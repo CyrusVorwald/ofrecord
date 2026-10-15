@@ -20,8 +20,8 @@
       "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
     },
     "@ofrecord/db": {
-      "lines": 3868,
-      "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
+      "lines": 3869,
+      "reason": "wave 5 fixes: permission rules and modes are written only at a layer the writer manages (DB1)"
     },
     "@ofrecord/engine": {
       "lines": 8063,

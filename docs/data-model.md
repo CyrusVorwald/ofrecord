@@ -303,8 +303,8 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `webhook_deliveries` (wave 5) | yes, and the worker for a settled one last tried 30 days ago | yes | `status`, `attempts`, `next_attempt_at`, `delivered_at` | the worker, 30 days after its last try once settled |
 | `webhook_delivery_attempts` (wave 5) | yes, and the worker for a try made 30 days ago | yes | no | the worker, 30 days after the try |
 | `drafts` (wave 5) | its owner's, and an administrator's audit read of the one Draft it names (`app.draft_audit_id`), set only after the opening is recorded | its owner's | `amended_input`, `provenance`, `base_version`, `status`, `discard_reason`, `resolved_at`, `resolved_by_actor_id`, `sent_channel`, `result` of its owner's; the rest frozen by trigger | no |
-| `draft_events`, `permission_rules` (wave 5) | with its Draft; a rule of the Organization or a Project, and the reader's own | yes | no | no |
-| `permission_modes` (wave 5) | the Organization's and the Projects', and the reader's own | the same | `modes` | the same |
+| `draft_events`, `permission_rules` (wave 5) | with its Draft; a rule of the Organization or a Project, and the reader's own | yes; a rule only at a layer its writer manages: the Organization's with `org.manage`, a Project's with `project.manage`, a person's by them (`holds_organization_permission`, migration 0082) | no | no |
+| `permission_modes` (wave 5) | the Organization's and the Projects', and the reader's own | at a layer its writer manages, as rules | `modes`, the same | the same |
 | `unsent_texts` (wave 4) | own rows, and the worker for rows untouched 30 days | own rows, about a case or Record the writer reads | `body` and `client_at` of own rows | own rows, and the worker's purge |
 | `delivery_failures` (wave 4) | as its Case | yes | no | no |
 | `email_addresses` (wave 5) | its Organization's Members | yes | `state`, `failed_at`, `notification_id`, `cleared_at`, `cleared_by_actor_id` | no |

@@ -521,6 +521,77 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await admin().updater("cases", project().caseId)("version = version + 1")).toBe(DENIED);
   });
 
+  it("never updates a webhook delivery's try, and lets the worker alone delete a try made 30 days ago (DB3)", async () => {
+    const attempt = fx.rows.find(
+      (r) => r.table === "webhook_delivery_attempts" && r.organizationId === fx.A.id,
+    )?.id as string;
+    // A try is what was sent and answered: no role changes it.
+    expect(await admin().updater("webhook_delivery_attempts", attempt)("status_code = 200")).toBe(
+      DENIED,
+    );
+    expect(await worker().updater("webhook_delivery_attempts", attempt)("status_code = 200")).toBe(
+      DENIED,
+    );
+    // A fresh try is no one's to delete; the Organization's own session never deletes one.
+    expect(await removed(admin(), "webhook_delivery_attempts", attempt)).toBe(0);
+    expect(await removed(worker(), "webhook_delivery_attempts", attempt)).toBe(0);
+    const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
+    const aged = await actingAs(client, { worker: true }, owner).tx(
+      async (c) => {
+        await c.query(`ALTER TABLE "webhook_delivery_attempts" NO FORCE ROW LEVEL SECURITY`);
+        await c.query(
+          "UPDATE webhook_delivery_attempts SET created_at = now() - interval '31 days' WHERE id = $1",
+          [attempt],
+        );
+        await c.query(`ALTER TABLE "webhook_delivery_attempts" FORCE ROW LEVEL SECURITY`);
+        await c.query("SET LOCAL ROLE ofrecord_app");
+        return (await c.query("DELETE FROM webhook_delivery_attempts WHERE id = $1", [attempt]))
+          .rowCount;
+      },
+      { commit: false },
+    );
+    expect(aged).toBe(1);
+  });
+
+  it("lets the worker delete a settled delivery last tried 30 days ago, never one still being tried (DB3)", async () => {
+    const [delivery] = fx.rows.filter(
+      (r) => r.table === "webhook_deliveries" && r.organizationId === fx.A.id,
+    );
+    const id = delivery?.id as string;
+    expect(await removed(admin(), "webhook_deliveries", id)).toBe(0);
+    const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
+    const purge = (status: "pending" | "failed") =>
+      actingAs(client, { worker: true }, owner).tx(
+        async (c) => {
+          await c.query(`ALTER TABLE "webhook_deliveries" NO FORCE ROW LEVEL SECURITY`);
+          await c.query(
+            "ALTER TABLE webhook_deliveries DISABLE TRIGGER webhook_deliveries_set_updated_at",
+          );
+          await c.query(
+            "UPDATE webhook_deliveries SET status = $2, updated_at = now() - interval '31 days' WHERE id = $1",
+            [id, status],
+          );
+          await c.query(
+            "ALTER TABLE webhook_deliveries ENABLE TRIGGER webhook_deliveries_set_updated_at",
+          );
+          await c.query(`ALTER TABLE "webhook_deliveries" FORCE ROW LEVEL SECURITY`);
+          await c.query(`ALTER TABLE "webhook_delivery_attempts" NO FORCE ROW LEVEL SECURITY`);
+          await c.query(
+            "UPDATE webhook_delivery_attempts SET created_at = now() - interval '31 days' WHERE delivery_id = $1",
+            [id],
+          );
+          await c.query(`ALTER TABLE "webhook_delivery_attempts" FORCE ROW LEVEL SECURITY`);
+          // Then as the worker purges (packages/service/src/sql.ts, purgeDeliveryLog).
+          await c.query("SET LOCAL ROLE ofrecord_app");
+          await c.query("DELETE FROM webhook_delivery_attempts WHERE delivery_id = $1", [id]);
+          return (await c.query("DELETE FROM webhook_deliveries WHERE id = $1", [id])).rowCount;
+        },
+        { commit: false },
+      );
+    expect(await purge("pending")).toBe(0);
+    expect(await purge("failed")).toBe(1);
+  });
+
   it("deletes only completed jobs", async () => {
     const { openJobId, completedJobId } = project();
     expect(await removed(admin(), "jobs", openJobId)).toBe(0);
