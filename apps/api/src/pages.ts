@@ -11,7 +11,7 @@ import { pageCss, pageStyleSource } from "./page-style.ts";
  * sign-out form does so the post may leave for the identity provider.
  */
 export type Markup = ReturnType<typeof html>;
-export type PageStatus = 200 | 202 | 400 | 403 | 404 | 409 | 410 | 413 | 422 | 500 | 503;
+export type PageStatus = 200 | 202 | 400 | 401 | 403 | 404 | 409 | 410 | 413 | 422 | 500 | 503;
 
 /**
  * A page runs no script, loads nothing, allows only its own stylesheet by its hash, takes no base
@@ -55,6 +55,10 @@ export function page(
  */
 export const header = (organization: string, recipient?: string, notYou = false) =>
   html`<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">${organization}</p>${recipient ? html`<p class="text-muted-foreground">For ${recipient}${notYou ? " · Not you? Close this page." : ""}</p>` : ""}</header>`;
+
+/** A link in a page's text, as tall as a touch target. */
+export const textLink =
+  "flex min-h-11 w-fit items-center rounded-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** The page's one heading. */
 export const heading = (title: string) =>

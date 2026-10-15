@@ -12,6 +12,7 @@ import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
 import type { TimestampPort } from "./timestamps.ts";
 
+export { isReservedAddress, reservedRefusingLookup } from "./addresses.ts";
 export * from "./audit-filings.ts";
 export type {
   ChatAccess,

@@ -457,7 +457,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     }
   });
 
-  it("offers a person in two organizations a chooser on the consent page, starting at the last one used", async () => {
+  it("offers a person in two organizations a link to each other one on the consent page, the last one used marked", async () => {
     const { createHarness } = await import("@ofrecord/service/testing");
     const other = await createHarness({ publicUrl: t.profile.publicUrl });
     try {
@@ -483,21 +483,20 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       const page = (headers: Record<string, string>) =>
         t.app.request(`/oauth/authorize?${new URLSearchParams(fields)}`, { headers });
       const first = await (await page({ cookie })).text();
-      expect(first).toContain('<select id="organization" name="organization"');
-      expect(first).toContain(`<option value="${ours.organization.slug}" selected>`);
-      expect(first).toContain(`<option value="${other.slug}">`);
-      // Choosing the other organization signs the person in to it first, then comes back here.
-      const switched = await t.postForm(
-        "/oauth/authorize",
-        [...fields, ["organization", other.slug], ["decision", "allow"]],
-        { cookie },
-      );
+      expect(first).toContain(`will act as you in ${ours.organization.name}.`);
+      // Each other organization is a link to this request there, outside the form.
+      const theirs = (await other.run("whoami", "admin", {})) as { organization: { name: string } };
+      const link = new RegExp(`<a href="([^"]+)"[^>]*>${theirs.organization.name}</a>`);
+      const href = (link.exec(first)?.[1] ?? "").replaceAll("&amp;", "&");
+      expect(new URL(href, "http://x").searchParams.get("organization")).toBe(other.slug);
+      // Following it signs the person in to the other organization first, then comes back here.
+      const switched = await t.app.request(href, { headers: { cookie } });
       expect(switched.status).toBe(302);
       const to = new URL(switched.headers.get("location") as string, "http://x");
       expect(to.pathname).toBe("/auth/sign-in");
       expect(to.searchParams.get("organization")).toBe(other.slug);
       expect(to.searchParams.get("return_to")).toContain(`organization=${other.slug}`);
-      // Connecting here remembers the organization, which the chooser starts at next time.
+      // Connecting here remembers the organization, which the chooser marks next time.
       const connected = await t.postForm(
         "/oauth/authorize",
         [...fields, ["organization", ours.organization.slug], ["decision", "allow"]],
@@ -507,10 +506,11 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       expect(connected.headers.get("set-cookie")).toContain(
         `ofrecord_oauth_organization=${ours.organization.slug}`,
       );
+      expect(first).not.toContain("Last used");
       const again = await (
         await page({ cookie: `${cookie}; ofrecord_oauth_organization=${other.slug}` })
       ).text();
-      expect(again).toContain(`<option value="${other.slug}" selected>`);
+      expect(again).toContain("Last used");
     } finally {
       await other.close();
     }

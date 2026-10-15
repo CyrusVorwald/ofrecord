@@ -307,6 +307,8 @@ export interface HarnessOptions {
   chat?: ChatPorts;
   /** A real PDF renderer in place of the static fake; the caller closes it. */
   pdfRenderer?: PdfRendererPort;
+  /** Reads a client's metadata document in place of the network, when one is allowed. */
+  fetchClientMetadata?: (url: string) => Promise<string>;
 }
 
 const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
@@ -340,6 +342,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ...options.defaults,
     },
     publicUrl,
+    ...(options.fetchClientMetadata ? { fetchClientMetadata: options.fetchClientMetadata } : {}),
     // The emit-coverage check (registry-coverage.test.ts) reads which operations and jobs wrote one.
     observeEvents: (subject, written) => {
       if (written > 0) recordCovered(`${EMITTED}${subject.kind}:${subject.name}`);

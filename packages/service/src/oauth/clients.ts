@@ -1,6 +1,6 @@
-import { lookup } from "node:dns/promises";
+import { request } from "node:https";
 import { isIP } from "node:net";
-import { boundedFetch, isPortError } from "@ofrecord/ports";
+import { isReservedAddress, reservedRefusingLookup } from "@ofrecord/ports";
 import { z } from "zod";
 import { invalid, ServiceError } from "../errors.ts";
 
@@ -44,6 +44,8 @@ function redirectProblem(uri: string): string | null {
     return `${uri} is not a web address.`;
   }
   if (url.hash) return `${uri} has a fragment, which a redirect address may not.`;
+  if (url.username || url.password)
+    return `${uri} carries a user name or password, which a redirect address may not.`;
   if (url.protocol === "https:") return null;
   if (url.protocol === "http:" && isLoopback(url.hostname)) return null;
   return `${uri} must use https, or http on this computer's own address.`;
@@ -142,50 +144,86 @@ const isMetadataDocumentId = (clientId: string): boolean => {
   }
 };
 
-/** Refuses an address that resolves to a private, loopback, or reserved network (SSRF). */
-async function refusePrivate(host: string): Promise<void> {
-  const addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
-  if (addresses.some(({ address }) => isPrivateAddress(address)))
-    throw invalid("That client's address is on a private network, which OfRecord does not read.");
-}
-
-/** Private, loopback, link-local, unique-local, carrier-grade, and unspecified addresses. */
-export function isPrivateAddress(address: string): boolean {
-  const v4 = address.startsWith("::ffff:") ? address.slice(7) : address;
-  if (isIP(v4) === 4) {
-    const [a = 0, b = 0] = v4.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      a >= 224
-    );
-  }
-  const lower = address.toLowerCase();
-  return (
-    lower === "::" ||
-    lower === "::1" ||
-    lower.startsWith("fc") ||
-    lower.startsWith("fd") ||
-    lower.startsWith("fe80")
-  );
-}
-
 /** Reads a client's metadata document from its address: no redirects, 1 MB, 5 seconds. */
 export type MetadataFetcher = (url: string) => Promise<string>;
 
-const fetchMetadataDocument: MetadataFetcher = async (url) => {
-  await refusePrivate(new URL(url).hostname);
-  return boundedFetch(
-    url,
-    { headers: { accept: "application/json" } },
-    { who: "client's metadata document", timeoutMs: 5000 },
-  );
-};
+const DOCUMENT_BYTES = 1024 * 1024;
+const DOCUMENT_MS = 5000;
+const privateDocument =
+  "That client's metadata document is on a private network, which OfRecord does not read.";
+const unreadable = "That client's metadata document could not be read. Try again later.";
+
+/**
+ * The read itself (MCP specification, Client ID Metadata Documents, security considerations): https
+ * only, its name resolved once by the socket's own lookup, which refuses a reserved address, so the
+ * connection is made to the address that was checked (no second resolution to rebind); an address
+ * written as an IP is checked as written. A redirect, another status, a body over 1 MB, or 5 seconds
+ * passing refuses it, each with one sentence that says nothing of the network behind it.
+ */
+const fetchMetadataDocument: MetadataFetcher = (address) =>
+  new Promise((resolve, reject) => {
+    const url = new URL(address);
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    if (isIP(host) !== 0 && isReservedAddress(host)) return reject(invalid(privateDocument));
+    const failed = () => reject(new ServiceError("unavailable", unreadable));
+    const req = request(
+      url,
+      {
+        method: "GET",
+        headers: { accept: "application/json" },
+        lookup: reservedRefusingLookup(privateDocument),
+        signal: AbortSignal.timeout(DOCUMENT_MS),
+      },
+      (response) => {
+        if (response.statusCode !== 200) {
+          response.resume();
+          return failed();
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > DOCUMENT_BYTES) {
+            response.destroy();
+            return failed();
+          }
+          chunks.push(chunk);
+        });
+        response.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+        response.on("error", failed);
+      },
+    );
+    req.on("error", (error: NodeJS.ErrnoException) =>
+      error.code === "EADDRNOTAVAIL" ? reject(invalid(privateDocument)) : failed(),
+    );
+    req.end();
+  });
+
+/**
+ * What a client id says of itself, read with no request anywhere, as the sign-in reads it before
+ * anyone is signed in (docs/security.md: a metadata document is never read at sign-in): a
+ * registration's name and redirect URIs, or a metadata document's host alone, its redirect URIs
+ * being the ones an administrator's allowing it stored. Null for any other text, and for a document
+ * where the deployment reads none.
+ */
+export type IdentifiedClient =
+  | DescribedClient
+  | { clientId: string; kind: "metadata_document"; name: string; redirectUris: null };
+
+export function identifyClient(
+  clientId: string,
+  options: { metadataDocuments: boolean },
+): IdentifiedClient | null {
+  const issued = registered(clientId);
+  if (issued) return issued;
+  if (!options.metadataDocuments || !isMetadataDocumentId(clientId)) return null;
+  return {
+    clientId,
+    kind: "metadata_document",
+    name: new URL(clientId).hostname,
+    redirectUris: null,
+  };
+}
 
 /**
  * What a client id names: its registration, read from the id, or its metadata document, read from
@@ -206,13 +244,7 @@ export async function describeClient(
     throw invalid(
       "This deployment does not read client metadata documents. The client must register with OfRecord instead.",
     );
-  let body: string;
-  try {
-    body = await (options.fetch ?? fetchMetadataDocument)(clientId);
-  } catch (error) {
-    if (isPortError(error)) throw new ServiceError("unavailable", error.message);
-    throw error;
-  }
+  const body = await (options.fetch ?? fetchMetadataDocument)(clientId);
   let parsed: z.infer<typeof MetadataDocument>;
   try {
     parsed = MetadataDocument.parse(JSON.parse(body));

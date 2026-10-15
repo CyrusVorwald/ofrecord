@@ -29,6 +29,7 @@ export type OAuthScope = "read" | "read write";
 export interface AllowedClient {
   id: string;
   client_id: string;
+  kind: "metadata_document" | "registered";
   name: string;
   slug: string;
   access: "read" | "write";
@@ -36,7 +37,7 @@ export interface AllowedClient {
   api_version: string;
 }
 
-const clientColumns = sql`id, client_id, name, slug, access, redirect_uris, api_version`;
+const clientColumns = sql`id, client_id, kind, name, slug, access, redirect_uris, api_version`;
 
 /** The live allowlist entry for a client id in the session's Organization, or null. */
 export const allowedClient = (tx: Tx, clientId: string) =>

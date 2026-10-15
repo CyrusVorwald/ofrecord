@@ -1,6 +1,7 @@
 import { createHmac, createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { isReservedAddress } from "@ofrecord/ports";
 import type { AppManifest, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -15,7 +16,7 @@ import {
   type StartedCase,
 } from "../testing/harness.ts";
 import { RETRY_MINUTES } from "../webhooks/deliveries.ts";
-import { addressRefusal, isReservedAddress } from "../webhooks/destination.ts";
+import { addressRefusal } from "../webhooks/destination.ts";
 import { checkRequirements, resolveScopes } from "./manifest.ts";
 
 /**

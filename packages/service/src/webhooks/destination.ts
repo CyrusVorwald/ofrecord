@@ -1,5 +1,6 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
-import { BlockList, isIP } from "node:net";
+import { isIP } from "node:net";
+import { isReservedAddress, reservedRefusingLookup } from "@ofrecord/ports";
 import type { WebhookDestinations } from "../registry/definition.ts";
 
 /**
@@ -11,47 +12,6 @@ import type { WebhookDestinations } from "../registry/definition.ts";
  * inside the socket's own name lookup, so a name that resolves differently a second time (DNS
  * rebinding) is refused at the address actually used.
  */
-
-const reserved = new BlockList();
-for (const [net, prefix] of [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.0.0.0", 24],
-  ["192.0.2.0", 24],
-  ["192.88.99.0", 24],
-  ["192.168.0.0", 16],
-  ["198.18.0.0", 15],
-  ["198.51.100.0", 24],
-  ["203.0.113.0", 24],
-  ["224.0.0.0", 4],
-  ["240.0.0.0", 4],
-] as const)
-  reserved.addSubnet(net, prefix, "ipv4");
-for (const [net, prefix] of [
-  ["::", 128],
-  ["::1", 128],
-  ["64:ff9b::", 96],
-  ["100::", 64],
-  ["2001::", 23],
-  ["2001:db8::", 32],
-  ["fc00::", 7],
-  ["fe80::", 10],
-  ["ff00::", 8],
-] as const)
-  reserved.addSubnet(net, prefix, "ipv6");
-
-/** Whether an address is private, loopback, link-local, or otherwise not on the public internet. */
-export function isReservedAddress(address: string): boolean {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
-  if (mapped) return reserved.check(mapped, "ipv4");
-  const family = isIP(address);
-  if (family === 0) return true;
-  return reserved.check(address, family === 4 ? "ipv4" : "ipv6");
-}
 
 /** Why an address may not be sent to, or null: its scheme, its credentials, or its host. */
 export function addressRefusal(raw: string, rules: WebhookDestinations): string | null {
@@ -104,27 +64,10 @@ export async function destinationRefusal(
   }
 }
 
-type LookupCallback = (
-  error: NodeJS.ErrnoException | null,
-  address: string | LookupAddress[],
-  family?: number,
-) => void;
-
 /**
- * The `lookup` a delivery's socket uses: the system's, then refused when the profile refuses private
- * addresses and any address it answers is one.
+ * The `lookup` a delivery's socket uses: the system's, refused at the address actually used when the
+ * profile refuses private addresses and any address it answers is one.
  */
 export function guardedLookup(rules: WebhookDestinations) {
-  return (hostname: string, options: { all?: boolean }, callback: LookupCallback): void => {
-    dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
-      if (error) return callback(error, []);
-      if (!rules.private_addresses && addresses.some((a) => isReservedAddress(a.address))) {
-        const refused = Object.assign(new Error(privateRefusal), { code: "EADDRNOTAVAIL" });
-        return callback(refused, []);
-      }
-      if (options.all) return callback(null, addresses);
-      const first = addresses[0] as LookupAddress;
-      return callback(null, first.address, first.family);
-    });
-  };
+  return rules.private_addresses ? dnsLookup : reservedRefusingLookup(privateRefusal);
 }

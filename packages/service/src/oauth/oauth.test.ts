@@ -7,7 +7,7 @@ import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
   describeClient,
-  isPrivateAddress,
+  identifyClient,
   redirectAllowed,
   register,
   registered,
@@ -70,19 +70,40 @@ describe("a client naming itself", () => {
     );
   });
 
-  it("never reads a document on a private network", () => {
-    for (const a of [
-      "127.0.0.1",
-      "10.1.2.3",
-      "172.16.0.1",
-      "192.168.1.1",
-      "169.254.169.254",
-      "::1",
-      "fd00::1",
-      "::ffff:10.0.0.1",
+  it("never reads a document on a private network, whether its address names the network or resolves to it", async () => {
+    for (const id of [
+      "https://127.0.0.1/client.json",
+      "https://10.1.2.3/client.json",
+      "https://169.254.169.254/latest",
+      "https://[::ffff:7f00:1]/client.json",
+      "https://[fd00::1]/client.json",
+      // A name that resolves to the loopback address, refused at the address the socket would use.
+      "https://localhost/client.json",
     ])
-      expect(isPrivateAddress(a), a).toBe(true);
-    for (const a of ["8.8.8.8", "2606:4700::1111"]) expect(isPrivateAddress(a), a).toBe(false);
+      await expect(describeClient(id, { metadataDocuments: true }), id).rejects.toThrow(
+        "That client's metadata document is on a private network, which OfRecord does not read.",
+      );
+  });
+
+  it("refuses a redirect URI that carries a user name or password", () => {
+    expect(
+      register({ client_name: "X", redirect_uris: ["https://user:pw@app.example/cb"] }),
+    ).toMatchObject({ ok: false, error: "invalid_redirect_uri" });
+  });
+
+  it("identifies a client from its id alone, reading nothing, as the sign-in does", () => {
+    const r = register({ client_name: "Claude Code", redirect_uris: [redirect] });
+    if (!r.ok) throw new Error("registration refused");
+    expect(identifyClient(r.client.clientId, { metadataDocuments: true })).toEqual(r.client);
+    const id = "https://client.example/oauth/metadata.json";
+    expect(identifyClient(id, { metadataDocuments: true })).toEqual({
+      clientId: id,
+      kind: "metadata_document",
+      name: "client.example",
+      redirectUris: null,
+    });
+    expect(identifyClient(id, { metadataDocuments: false })).toBeNull();
+    expect(identifyClient("some-client", { metadataDocuments: true })).toBeNull();
   });
 
   it("names a client's channel once in the organization, numbering a repeat", () => {

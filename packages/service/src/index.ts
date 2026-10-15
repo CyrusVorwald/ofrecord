@@ -64,7 +64,7 @@ import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
 import { sendAgainOperations } from "./notifications/send-again.ts";
-import { describeClient, register } from "./oauth/clients.ts";
+import { identifyClient, register } from "./oauth/clients.ts";
 import {
   allowedClient,
   exchangeCode,
@@ -303,11 +303,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
      */
     oauth: {
       register,
-      describe: (clientId: string) =>
-        describeClient(clientId, {
-          metadataDocuments: options.defaults.oauth_metadata_documents,
-          ...(options.fetchClientMetadata ? { fetch: options.fetchClientMetadata } : {}),
-        }),
+      /** What a client id says of itself, read with no request anywhere, as the sign-in reads it. */
+      identify: (clientId: string) =>
+        identifyClient(clientId, { metadataDocuments: options.defaults.oauth_metadata_documents }),
       /** The live entry for a client id in the session's Organization, or null. */
       allowed: async (session: BoundSession, clientId: string) =>
         (await withSession(db, session, (tx) => allowedClient(tx, clientId))) ?? null,
