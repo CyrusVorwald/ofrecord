@@ -123,7 +123,8 @@ describe("subaward monitoring", () => {
     expect(requirementOf(start, "q1-reports", "2026-10-01")).toMatchObject({
       status: "open",
       waitingOn: ["dana"],
-      dueSentence: "It is due on 30 October 2026, 3 months and 29 days after Budget period start.",
+      dueSentence:
+        "It is due on 30 October 2026, 3 months and 29 days after Budget period start (1 July 2026).",
     });
     expect(requirementOf(start, "q1-review", "2026-10-01")?.status).toBe("blocked");
     // Each later quarter's reports are asked when the quarter ends, since they cover an ended quarter.
@@ -269,7 +270,7 @@ describe("subaward monitoring", () => {
     const visit = (day: string) =>
       evaluate(high, when(day), avery, "ada").requirements.find((r) => r.id === "site-visit");
     expect(visit("2027-04-02")?.dueSentence).toBe(
-      "It was due on 1 April 2027, 9 months after Budget period start.",
+      "It was due on 1 April 2027, 9 months after Budget period start (1 July 2026).",
     );
     expect(visit("2027-04-15")?.waitingOn).toEqual(["avery"]);
     expect(visit("2027-04-16")?.waitingOn).toEqual(["avery", "ada"]);

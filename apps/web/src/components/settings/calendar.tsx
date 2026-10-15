@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
+import { InlineConfirm } from "@/components/inline-confirm";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import {
@@ -270,27 +271,46 @@ function ClosedDays({
  * moved (docs/process-definition.md, Deadlines).
  */
 function Recompute() {
+  const preview = useWrite("recompute-deadlines", { invalidates: [] });
   const recompute = useWrite("recompute-deadlines", {
     invalidates: [keys.lists("cases"), keys.lists("assignments")],
   });
   const offline = useOfflineReason();
+  const [plan, setPlan] = useState<{ cases: number; moved: number } | null>(null);
   const done = recompute.data;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (plan && plan.moved > 0)
+    return (
+      <InlineConfirm
+        text={`This moves ${plural(plan.moved, "open deadline", "open deadlines")} in ${plural(plan.cases, "case", "cases")} to the days they fall on in this calendar.`}
+        action={`Move ${plural(plan.moved, "deadline", "deadlines")}`}
+        destructive={false}
+        pending={recompute.isPending}
+        error={recompute.error}
+        describedBy={offline}
+        onCancel={() => setPlan(null)}
+        onConfirm={() => recompute.mutate({}, { onSuccess: () => setPlan(null) })}
+      />
+    );
   return (
     <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
       <p className="text-muted-foreground" role="status">
         {done
           ? `${done.moved} open ${done.moved === 1 ? "deadline" : "deadlines"} moved in ${done.cases} ${done.cases === 1 ? "case" : "cases"}.`
-          : "A change reaches cases started after it. Open deadlines keep the day they were set."}
+          : plan
+            ? "No open deadline would move."
+            : "A change reaches cases started after it. Open deadlines keep the day they were set."}
       </p>
       <CommandButton
         variant="ghost"
         touch
-        pending={recompute.isPending}
+        pending={preview.isPending}
         aria-describedby={offline}
-        onClick={() => recompute.mutate({})}
+        onClick={() => preview.mutate({ dry_run: true }, { onSuccess: setPlan })}
       >
         Recompute open deadlines
       </CommandButton>
+      {preview.error && <ErrorMessage error={preview.error} />}
     </div>
   );
 }

@@ -1,28 +1,34 @@
+import type { CaseCommandName } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Textarea } from "@ofrecord/ui/components/textarea";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { PageHeader, PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import {
+  audienceWords,
   type DraftDetail,
   draftLabel,
   draftOptions,
   editedInput,
+  isCaseCommand,
   type Provenance,
+  whyLines as reasonLines,
   respan,
   STALE_LINE,
   sendLabel,
   shown,
-  whyLines,
 } from "@/lib/act-drafts";
+import type { Input } from "@/lib/api";
+import { casePreviewOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
+import { SEND_KEYS, sendKeys } from "@/lib/send-keys";
 import { useWrite } from "@/lib/writes";
 
 const HEADING = "draft-heading";
@@ -38,21 +44,10 @@ type Field = DraftDetail["fields"][number];
  */
 export function DraftPage({ draftId }: { draftId: string }) {
   const draft = useSuspenseQuery(draftOptions(draftId)).data;
+  const home = subjectHome(draft);
   const crumbs = [
     { label: "My work", link: <Link to="/work" /> },
-    ...(draft.subject
-      ? [
-          {
-            label: `Case ${draft.subject.case_number}`,
-            link: (
-              <Link
-                to="/projects/$projectSlug/cases/$caseId"
-                params={{ projectSlug: draft.subject.project_slug, caseId: draft.case_id ?? "" }}
-              />
-            ),
-          },
-        ]
-      : []),
+    ...(draft.subject && home ? [{ label: subjectCrumb(draft.subject), link: home }] : []),
     { label: "Draft" },
   ];
   return (
@@ -62,21 +57,58 @@ export function DraftPage({ draftId }: { draftId: string }) {
         <div className="flex flex-col gap-1">
           {draft.subject && (
             <p className="text-sm text-muted-foreground">
-              {draft.subject.case_title}
+              {draft.subject.label}
               {draft.subject.requirement_name && ` · ${draft.subject.requirement_name}`}
             </p>
           )}
           <PageHeading id={HEADING}>{draft.confirmation}</PageHeading>
           <DraftedLabel draft={draft} />
         </div>
-        {draft.status === "open" || draft.status === "stale" ? (
+        {sendable(draft) ? (
           <OpenDraft key={draft.amended_input ? "edited" : "proposed"} draft={draft} />
+        ) : unsendable(draft) ? (
+          <Unsendable draft={draft} />
         ) : (
           <Resolved draft={draft} />
         )}
       </div>
     </>
   );
+}
+
+/** A Draft the reader may still send: open, or stale until they review it again. */
+const sendable = (draft: DraftDetail) => draft.status === "open" || draft.status === "stale";
+/**
+ * A Draft its case moved past for good, its requirement no longer waiting or the case ended, which
+ * the server sets aside on read and never sends: discarded only (GitHub's stale review, Linear's
+ * conflict).
+ */
+const unsendable = (draft: DraftDetail) =>
+  draft.status === "superseded" && draft.resolved_at === null;
+
+/** The crumb that names the subject: "Case 4" for a case, the record's name for a record. */
+const subjectCrumb = (subject: NonNullable<DraftDetail["subject"]>) =>
+  subject.case_number === null ? subject.label : `Case ${subject.case_number}`;
+
+/** The subject's own page, which the crumb and "Open the case" or "Open the record" go to. */
+function subjectHome(draft: DraftDetail) {
+  const s = draft.subject;
+  if (!s?.project_slug) return undefined;
+  if (s.kind === "case" && draft.case_id)
+    return (
+      <Link
+        to="/projects/$projectSlug/cases/$caseId"
+        params={{ projectSlug: s.project_slug, caseId: draft.case_id }}
+      />
+    );
+  if (s.kind === "record" && s.object_slug)
+    return (
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
+        params={{ projectSlug: s.project_slug, objectSlug: s.object_slug, recordId: s.id }}
+      />
+    );
+  return undefined;
 }
 
 /** Who drafted it, in words beside a mark, never by colour alone; gone once sent, as the act is the reader's. */
@@ -107,6 +139,81 @@ function Resolved({ draft }: { draft: DraftDetail }) {
   );
 }
 
+/** A Draft that can no longer be sent: what changed, and Discard alone. */
+function Unsendable({ draft }: { draft: DraftDetail }) {
+  return (
+    <>
+      <Changed
+        line="This draft can no longer be sent. The case moved on since it was made."
+        changes={draft.stale_changes}
+      />
+      <Actions draft={draft} discardOnly />
+    </>
+  );
+}
+
+/** What changed since the draft was made, in the case's own sentences, above everything. */
+function Changed({
+  line,
+  changes,
+  children,
+}: {
+  line: string;
+  changes: readonly string[] | null;
+  children?: ReactNode;
+}) {
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+      <p className="font-medium">{line}</p>
+      {(changes ?? []).length > 0 && (
+        <ul className="list-disc pl-5 text-muted-foreground">
+          {(changes ?? []).map((sentence) => (
+            <li key={sentence}>{sentence}</li>
+          ))}
+        </ul>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Reviewing a stale Draft again (X-S7): the Draft is read again, and a command on a case rehearsed
+ * again on the case as it now stands, so the page shows the confirmation and what sending does
+ * now, not when it was drafted; one the case refuses now can only be discarded. Once reviewed, a
+ * send names the case's version now.
+ */
+function useReview(draft: DraftDetail, input: Record<string, unknown>) {
+  const queryClient = useQueryClient();
+  const [reviewed, setReviewed] = useState(false);
+  const stale = draft.status === "stale" && !reviewed;
+  const rehearse = reviewed && draft.case_id !== null && isCaseCommand(draft.operation);
+  const { expected_version: _version, ...body } = input;
+  const fresh = useQuery({
+    ...casePreviewOptions(
+      draft.operation as CaseCommandName,
+      {
+        ...body,
+        case_id: draft.case_id ?? "",
+      } as Input<CaseCommandName> & { case_id: string },
+    ),
+    enabled: rehearse,
+  });
+  return {
+    stale,
+    base: reviewed ? draft.case_version : draft.base_version,
+    review: () => {
+      setReviewed(true);
+      void queryClient.invalidateQueries({ queryKey: keys.draft(draft.id) });
+    },
+    /** The confirmation and what sending does now, once rehearsed again. */
+    now: rehearse ? fresh.data : undefined,
+    checking: rehearse && fresh.isPending,
+    /** The case's refusal now: the Draft can only be discarded. */
+    refused: rehearse ? fresh.error : null,
+  };
+}
+
 /** The fields the reader edits, the staleness line, and Send and Discard. */
 function OpenDraft({ draft }: { draft: DraftDetail }) {
   const id = useId();
@@ -117,12 +224,11 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
     () => new Set(draft.fields.filter((f) => f.included).map((f) => f.field)),
   );
   const [provenance, setProvenance] = useState<Provenance[]>(draft.provenance);
-  const [base, setBase] = useState(draft.base_version);
-  const stale = draft.status === "stale" && base === draft.base_version;
+  const input = editedInput(draft, values, ticked);
+  const review = useReview(draft, input);
   const invalidates = [keys.lists("drafts"), keys.draft(draft.id)];
   const update = useWrite("update-draft", { invalidates: [] });
   const send = useWrite("send-draft", { invalidates: [...invalidates, keys.everyCase()] });
-  const input = editedInput(draft, values, ticked);
   const dirty =
     Object.keys(values).length > 0 || draft.fields.some((f) => f.included !== ticked.has(f.field));
   const edit = (field: Field, text: string) => {
@@ -137,33 +243,29 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
   const submit = async () => {
     // The edits are kept first, so the Draft sent is the one this page shows.
     if (dirty) await update.mutateAsync({ draft_id: draft.id, input, provenance });
-    await send.mutateAsync({ draft_id: draft.id, input, base_version: base });
+    await send.mutateAsync({ draft_id: draft.id, input, base_version: review.base });
     await queryClient.invalidateQueries({ queryKey: keys.draft(draft.id) });
-    if (draft.subject && draft.case_id)
-      void navigate({
-        to: "/projects/$projectSlug/cases/$caseId",
-        params: { projectSlug: draft.subject.project_slug, caseId: draft.case_id },
-      });
+    const home = subjectHome(draft);
+    if (home) void navigate(home.props);
   };
   const ticks = draft.fields.filter((f) => ticked.has(f.field)).length;
+  const changes = review.now?.difference.sentences ?? draft.changes;
   return (
-    <>
-      {stale && (
-        <div role="status" className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-sm">
-          <p className="font-medium">{STALE_LINE}</p>
-          {(draft.stale_changes ?? []).length > 0 && (
-            <ul className="list-disc pl-5 text-muted-foreground">
-              {(draft.stale_changes ?? []).map((sentence) => (
-                <li key={sentence}>{sentence}</li>
-              ))}
-            </ul>
-          )}
+    // biome-ignore lint/a11y/noStaticElementInteractions: Cmd or Ctrl with Enter is heard from the page's own fields and buttons, which take focus.
+    <div className="flex flex-col gap-6" onKeyDown={sendKeys(`${id}-send`)}>
+      {review.stale && (
+        <Changed line={STALE_LINE} changes={draft.stale_changes}>
           <div>
-            <Button variant="outline" size="sm" touch onClick={() => setBase(draft.case_version)}>
+            <Button variant="outline" size="sm" touch onClick={review.review}>
               Review again
             </Button>
           </div>
-        </div>
+        </Changed>
+      )}
+      {review.now && (
+        <p role="status" className="text-sm">
+          Sending it now: {review.now.confirmation}
+        </p>
       )}
       {draft.fields.length > 0 && (
         <Section title="What it sets">
@@ -189,10 +291,10 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
           </ul>
         </Section>
       )}
-      {draft.changes.length > 0 && (
+      {changes.length > 0 && (
         <Section title="What sending does">
           <ul className="flex flex-col gap-1 text-sm">
-            {draft.changes.map((sentence) => (
+            {changes.map((sentence) => (
               <li key={sentence}>{sentence}</li>
             ))}
           </ul>
@@ -200,22 +302,37 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
       )}
       <Section title="Why it waits for you">
         <ul className="flex flex-col gap-1 text-sm">
-          {draft.why.map((why) => (
-            <li key={why}>{whyLines[why]}</li>
+          {whyLines(draft).map((line) => (
+            <li key={line}>{line}</li>
           ))}
         </ul>
       </Section>
       <Actions
         draft={draft}
+        sendId={`${id}-send`}
         sendLabel={sendLabel(draft, ticks)}
-        stale={stale}
+        stale={review.stale || review.checking}
+        refused={review.refused}
         pending={update.isPending || send.isPending}
         error={update.error ?? send.error}
         onSend={() => void submit().catch(() => {})}
       />
-    </>
+    </div>
   );
 }
+
+/**
+ * Why the act waits, one sentence per reason; who outside would see it named, "Visible to Ferncliff
+ * Housing Alliance" (DECISIONS.md, the Draft page strings), in place of the generic outside line, as
+ * Slack's composer names a shared channel's audience before sending.
+ */
+const whyLines = (draft: DraftDetail): string[] => {
+  const seen = draft.audience.length > 0;
+  return [
+    ...draft.why.filter((why) => !(seen && why === "outside")).map((why) => reasonLines[why]),
+    ...(seen ? [`Visible to ${audienceWords(draft.audience)}, outside the organization.`] : []),
+  ];
+};
 
 /**
  * One field: its label and, when the reader may leave it out, a tick; a text the drafter wrote,
@@ -280,104 +397,122 @@ function FieldRow({
   );
 }
 
-/** Send, and Discard with an optional reason, confirmed in place. */
+/**
+ * Send, and Discard with an optional reason, confirmed in place; Cmd or Ctrl with Enter sends, and
+ * Escape leaves the reason (Claude's approval card keys). A Draft the case refuses now, or one that
+ * can no longer be sent, offers Discard alone.
+ */
 function Actions({
   draft,
+  sendId,
   sendLabel: label,
-  stale,
-  pending,
-  error,
+  stale = false,
+  refused = null,
+  discardOnly = false,
+  pending = false,
+  error = null,
   onSend,
 }: {
   draft: DraftDetail;
-  sendLabel: string;
-  stale: boolean;
-  pending: boolean;
-  error: Error | null;
-  onSend: () => void;
+  sendId?: string;
+  sendLabel?: string;
+  stale?: boolean;
+  refused?: Error | null;
+  discardOnly?: boolean;
+  pending?: boolean;
+  error?: Error | null;
+  onSend?: () => void;
 }) {
   const id = useId();
   const [discarding, setDiscarding] = useState(false);
-  const [reason, setReason] = useState("");
-  const discard = useWrite("discard-draft", {
-    invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
-  });
-  if (discarding)
-    return (
-      <form
-        aria-label="Discard draft"
-        className="flex flex-col gap-2 text-sm"
-        onSubmit={(event) => {
-          event.preventDefault();
-          discard.mutate({
-            draft_id: draft.id,
-            ...(reason.trim() ? { reason: reason.trim() } : {}),
-          });
-        }}
-        onKeyDown={(event) => event.key === "Escape" && setDiscarding(false)}
-      >
-        <label htmlFor={`${id}-reason`} className="font-medium">
-          Why, if you want to say{" "}
-          <span className="font-normal text-muted-foreground">(optional)</span>
-        </label>
-        <Textarea
-          id={`${id}-reason`}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          className="text-foreground"
-        />
-        <p className="text-muted-foreground">
-          {draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told, so it
-          can do better next time.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <CommandButton
-            type="submit"
-            variant="destructive"
-            size="sm"
-            pending={discard.isPending}
-            touch
-          >
-            Discard
-          </CommandButton>
-          <Button variant="ghost" size="sm" autoFocus touch onClick={() => setDiscarding(false)}>
-            Cancel
-          </Button>
-        </div>
-        {discard.error && <ErrorMessage error={discard.error} />}
-      </form>
-    );
+  const home = subjectHome(draft);
+  if (discarding) return <DiscardForm draft={draft} onCancel={() => setDiscarding(false)} />;
+  const sends = !discardOnly && !refused;
   return (
     <div className="flex flex-col gap-2">
+      {refused && <ErrorMessage error={refused}>This draft can no longer be sent.</ErrorMessage>}
       <div className="flex flex-wrap items-center gap-2">
-        <CommandButton
-          pending={pending}
-          disabled={stale}
-          aria-describedby={stale ? `${id}-stale` : undefined}
-          onClick={onSend}
-          touch
-        >
-          {label}
-        </CommandButton>
-        <Button variant="ghost" touch onClick={() => setDiscarding(true)}>
+        {sends && (
+          <CommandButton
+            id={sendId}
+            pending={pending}
+            disabled={stale}
+            aria-describedby={stale ? `${id}-stale` : undefined}
+            aria-keyshortcuts={SEND_KEYS}
+            onClick={onSend}
+            touch
+          >
+            {label}
+          </CommandButton>
+        )}
+        <Button variant={sends ? "ghost" : "outline"} touch onClick={() => setDiscarding(true)}>
           Discard
         </Button>
-        {draft.subject && draft.case_id && (
-          <Link
-            to="/projects/$projectSlug/cases/$caseId"
-            params={{ projectSlug: draft.subject.project_slug, caseId: draft.case_id }}
-            className={`${textLink} ml-auto text-sm`}
-          >
-            Open the case
+        {home && (
+          <Link {...home.props} className={`${textLink} ml-auto text-sm`}>
+            {draft.subject?.kind === "record" ? "Open the record" : "Open the case"}
           </Link>
         )}
       </div>
-      {stale && (
+      {sends && stale && (
         <p id={`${id}-stale`} className="text-sm text-muted-foreground">
           Review it again to send.
         </p>
       )}
       {error && <ErrorMessage error={error} />}
     </div>
+  );
+}
+
+/** Discard, with an optional reason the drafter is told, confirmed in place. */
+function DiscardForm({ draft, onCancel }: { draft: DraftDetail; onCancel: () => void }) {
+  const id = useId();
+  const [reason, setReason] = useState("");
+  const discard = useWrite("discard-draft", {
+    invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
+  });
+  return (
+    <form
+      aria-label="Discard draft"
+      className="flex flex-col gap-2 text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        discard.mutate({
+          draft_id: draft.id,
+          ...(reason.trim() ? { reason: reason.trim() } : {}),
+        });
+      }}
+      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+    >
+      <label htmlFor={`${id}-reason`} className="font-medium">
+        Why, if you want to say{" "}
+        <span className="font-normal text-muted-foreground">(optional)</span>
+      </label>
+      <Textarea
+        id={`${id}-reason`}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        className="text-foreground"
+      />
+      <p className="text-muted-foreground">
+        {draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told, so it
+        can do better next time.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <CommandButton
+          type="submit"
+          variant="destructive"
+          size="sm"
+          pending={discard.isPending}
+          touch
+        >
+          Discard
+        </CommandButton>
+        <Button variant="ghost" size="sm" autoFocus touch onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+      {discard.error && <ErrorMessage error={discard.error} />}
+    </form>
   );
 }

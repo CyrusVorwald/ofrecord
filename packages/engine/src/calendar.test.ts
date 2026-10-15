@@ -216,7 +216,7 @@ describe("a deadline from a fact, to the next business day", () => {
       dueOn: "2026-11-02",
       dueAt: "2026-11-03T05:00:00.000Z",
       dueSentence:
-        "It is due on 2 November 2026, 9 months after Fiscal year end, or the next business day.",
+        "It is due on 2 November 2026, 9 months after Fiscal year end (31 January 2026), or the next business day.",
     });
     // Every day works without a calendar, so the day stands, and falls due at midnight UTC.
     expect(

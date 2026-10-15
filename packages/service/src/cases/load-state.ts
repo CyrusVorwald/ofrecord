@@ -22,12 +22,12 @@ import {
   type AttributeDef,
   attributesOfObject,
   attributesOfProcess,
-  effectiveValues,
+  effectiveValuesOf,
   toLiteral,
 } from "../records/values.ts";
 import type { ServiceDefaults } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { textArray } from "../sql.ts";
+import { textArray, uuidArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { delegationStands, type PartyFacts, resolveEligibility } from "./eligibility.ts";
@@ -76,13 +76,41 @@ const calendarPart = (calendar: WorkingCalendar | null) => (calendar ? { calenda
 const starterIdOf = (row: CaseRow & { requested_for_actor_id?: string | null }): string =>
   row.requested_for_actor_id ?? row.created_by_actor_id;
 
+/** A Case's row as `loadCase` reads it, with its Process's object, its name, and the stored title. */
+type FoundCase = CaseRow & {
+  started_at: Date;
+  ended_at: Date | null;
+  process_object_id: string;
+  process_name: string;
+  title: string;
+  calendar: WorkingCalendar | null;
+};
+
+/** The transaction, the clock's instant, and the deployment's defaults a load reads with. */
+type LoadDeps = { tx: Tx; now: Date; defaults?: ServiceDefaults | undefined };
+
+/** How Cases are read: as of an instant, with the Organization's names already read, with every history column. */
+interface LoadOptions {
+  asOf: Date | null;
+  names?: OrganizationNames | undefined;
+  withHistory?: boolean | undefined;
+}
+
+/** The Cases' rows, the processes rows read, not locked; with `forUpdate`, the Cases' rows locked. */
+const caseRowsOf = (tx: Tx, caseIds: readonly string[], forUpdate = false) =>
+  rows<FoundCase>(
+    tx,
+    sql`SELECT ${caseColumns}, cases.title, cases.calendar, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
+         WHERE cases.id = ANY(${uuidArray([...caseIds])}) ORDER BY cases.id ${forUpdate ? sql`FOR NO KEY UPDATE OF cases` : sql``}`,
+  );
+
 export async function loadCase(
   /**
    * The transaction, the clock's instant the Project's delegations are read at, unless `asOf`, and
    * the deployment's defaults, without participant links asking no Party's people (2); a read
    * outside an operation, as a projection report, passes none and reads them as on.
    */
-  { tx, now, defaults }: { tx: Tx; now: Date; defaults?: ServiceDefaults | undefined },
+  deps: LoadDeps,
   input: {
     caseId: string;
     projectId?: string;
@@ -94,79 +122,214 @@ export async function loadCase(
     withHistory?: boolean;
   },
 ): Promise<LoadedCase> {
-  // The processes row is read, not locked.
-  const found = await one<
-    CaseRow & {
-      started_at: Date;
-      ended_at: Date | null;
-      process_object_id: string;
-      process_name: string;
-      title: string;
-      calendar: WorkingCalendar | null;
-    }
-  >(
-    tx,
-    sql`SELECT ${caseColumns}, cases.title, cases.calendar, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
-         WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR NO KEY UPDATE OF cases` : sql``}`,
-  );
+  const [found] = await caseRowsOf(deps.tx, [input.caseId], input.forUpdate);
   if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
+  const asOf = input.asOf ?? null;
+  // A Case read as of an instant before it started did not exist yet.
+  if (asOf && asOf < found.started_at) throw notFound("That case was not found.");
+  const [loaded] = await assembleCases(deps, [found], {
+    asOf,
+    names: input.names,
+    withHistory: input.withHistory,
+  });
+  return loaded as LoadedCase;
+}
+
+/**
+ * Many Cases now, as a list's page reads them, by id: each table read once for all of them, so a
+ * page costs the statements of one Case plus each Case's eligibility. A Case not found is left out.
+ */
+export async function loadCases(
+  deps: LoadDeps,
+  caseIds: readonly string[],
+  names?: OrganizationNames,
+): Promise<Map<string, LoadedCase>> {
+  if (caseIds.length === 0) return new Map();
+  const found = await caseRowsOf(deps.tx, [...new Set(caseIds)]);
+  const shared = names ?? (await organizationNames(deps.tx));
+  const loaded = await assembleCases(deps, found, { asOf: null, names: shared });
+  return new Map(loaded.map((l) => [l.row.id, l]));
+}
+
+/** What the Cases' own tables say, each read once for all of them, by Case id. */
+interface CaseTables {
+  history: Map<string, HistoryRow[]>;
+  definitions: Map<string, { definition: ProcessDefinition; versionNumber: number }>;
+  attributes: Map<string, AttributeDef[]>;
+  requirementRows: Map<string, { id: string; requirement_id: string }[]>;
+  decisions: Map<string, Decision[]>;
+  evidence: Map<string, ReadEvidence>;
+  values: Map<string, Record<string, unknown>>;
+}
+
+/** Each Case's state from its rows, every table read once for all of them. */
+async function assembleCases(
+  deps: LoadDeps,
+  found: readonly FoundCase[],
+  options: LoadOptions,
+): Promise<LoadedCase[]> {
+  const tables = await readCaseTables(deps.tx, found, options);
+  const delegations = new Map<string, Delegation[]>();
+  const loaded: LoadedCase[] = [];
+  for (const row of found) {
+    if (!delegations.has(row.project_id)) {
+      const held = await projectDelegations(deps.tx, row.project_id, options.asOf, deps.now);
+      delegations.set(row.project_id, held);
+    }
+    loaded.push(
+      await assembleCase(deps, row, tables, delegations.get(row.project_id) ?? [], options),
+    );
+  }
+  return loaded;
+}
+
+/** The tables `assembleCases` reads, in one statement each however many Cases. */
+async function readCaseTables(
+  tx: Tx,
+  found: readonly FoundCase[],
+  options: LoadOptions,
+): Promise<CaseTables> {
+  const ids = found.map((f) => f.id);
+  const history = await readHistories(tx, ids, options);
+  const definitions = await readDefinitions(
+    tx,
+    found.map((f) => versionIdOf(f, history.get(f.id) ?? [], options.asOf)),
+  );
+  const attributes = await attributesOfCases(tx, found);
+  const requirementRows = byCase(
+    await rows<{ of_case: string; id: string; requirement_id: string }>(
+      tx,
+      sql`SELECT case_id AS of_case, id, requirement_id FROM case_requirements WHERE case_id = ANY(${uuidArray(ids)})`,
+    ),
+  );
+  const last = new Map(found.map((f) => [f.id, history.get(f.id)?.at(-1)?.sequence ?? 0]));
+  const decisions = await readDecisions(tx, last);
+  const evidence = await readEvidence(tx, last, options.asOf);
+  const read = await effectiveValuesOf(
+    tx,
+    found.map((row) => ({ row, attributes: attributes.get(row.id) ?? [] })),
+    options.asOf,
+  );
+  const values = new Map(found.map((f, i) => [f.id, read[i] ?? {}]));
+  return { history, definitions, attributes, requirementRows, decisions, evidence, values };
+}
+
+/**
+ * The history the Cases read, in order, each Case's own: as of an instant, the prefix up to the
+ * last entry recorded by then, a cut by sequence, so the entries, Decisions, and Evidence read
+ * after always agree with one another; with every column a public entry has, when the caller
+ * prints the history too.
+ */
+async function readHistories(
+  tx: Tx,
+  ids: readonly string[],
+  { asOf, withHistory }: LoadOptions,
+): Promise<Map<string, HistoryRow[]>> {
+  const columns = withHistory
+    ? sql`${historyColumns}, h.case_requirement_id`
+    : sql`h.id, h.sequence::int AS sequence, h.command, h.authority, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail`;
+  // One Case is cut by its own id, which reads its last entry by then once; several by each entry's.
+  const cut = historyCutAt(ids.length === 1 ? (ids[0] as string) : sql`h.case_id`, asOf);
+  const found = await rows<HistoryRow & { of_case: string }>(
+    tx,
+    sql`SELECT ${columns}, a.slug AS attribute_slug, h.case_id AS of_case
+          FROM case_history h
+          LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
+          LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
+          LEFT JOIN attributes a ON a.id = v.attribute_id
+         WHERE h.case_id = ANY(${uuidArray([...ids])}) AND ${cut}
+         ORDER BY h.case_id, h.sequence`,
+  );
+  return byCase(found);
+}
+
+/** Rows read for many Cases, each Case's in the order read, without the column that named its Case. */
+function byCase<T extends { of_case: string }>(
+  found: readonly T[],
+): Map<string, Omit<T, "of_case">[]> {
+  const out = new Map<string, Omit<T, "of_case">[]>();
+  for (const { of_case, ...row } of found) {
+    const own = out.get(of_case) ?? [];
+    own.push(row);
+    out.set(of_case, own);
+  }
+  return out;
+}
+
+/**
+ * The version a Case is read under: as of an instant, the one in force at the last entry by then,
+ * not today's pointer, so a Case read as of before a migration shows the version it ran under.
+ */
+const versionIdOf = (row: FoundCase, history: readonly HistoryRow[], asOf: Date | null) => {
+  const lastEntry = history.at(-1);
+  return asOf && lastEntry ? lastEntry.process_version_id : row.process_version_id;
+};
+
+/** Each Process version's definition, by id, read and parsed once however many Cases run under it. */
+async function readDefinitions(tx: Tx, versionIds: readonly string[]) {
+  const found = await rows<{ id: string; definition: unknown; version_number: number }>(
+    tx,
+    sql`SELECT id, definition, version_number FROM process_versions WHERE id = ANY(${uuidArray([...new Set(versionIds)])})`,
+  );
+  return new Map(
+    found.map((v) => [
+      v.id,
+      { definition: ProcessDefinition.parse(v.definition), versionNumber: v.version_number },
+    ]),
+  );
+}
+
+/** Each Case's Attributes, its Process's object's then its Process's own, each set read once. */
+async function attributesOfCases(tx: Tx, found: readonly FoundCase[]) {
+  const ofObject = new Map<string, AttributeDef[]>();
+  const ofProcess = new Map<string, AttributeDef[]>();
+  for (const f of found) {
+    if (!ofObject.has(f.process_object_id))
+      ofObject.set(f.process_object_id, await attributesOfObject(tx, f.process_object_id));
+    if (!ofProcess.has(f.process_id))
+      ofProcess.set(f.process_id, await attributesOfProcess(tx, f.process_id));
+  }
+  return new Map(
+    found.map((f) => [
+      f.id,
+      [...(ofObject.get(f.process_object_id) ?? []), ...(ofProcess.get(f.process_id) ?? [])],
+    ]),
+  );
+}
+
+/** One Case's state from the tables read for it, with what the engine reads beside them. */
+async function assembleCase(
+  { tx, defaults }: LoadDeps,
+  row: FoundCase,
+  tables: CaseTables,
+  delegations: Delegation[],
+  { asOf, names }: LoadOptions,
+): Promise<LoadedCase> {
   const {
     process_object_id: processObjectId,
     process_name: processName,
     title,
     calendar: caseCalendar,
-    ...row
-  } = found;
-  const asOf = input.asOf ?? null;
-  // A Case read as of an instant before it started did not exist yet.
-  if (asOf && asOf < row.started_at) throw notFound("That case was not found.");
-  // As of an instant, the history is the prefix up to the last entry recorded by then: a cut by
-  // sequence, so the entries, Decisions, and Evidence read below always agree with one another.
-  // With every column a public entry has, when the caller prints the history too.
-  const columns = input.withHistory
-    ? sql`${historyColumns}, h.case_requirement_id`
-    : sql`h.id, h.sequence::int AS sequence, h.command, h.authority, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail`;
-  const history = await rows<HistoryRow>(
-    tx,
-    sql`SELECT ${columns}, a.slug AS attribute_slug
-          FROM case_history h
-          LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
-          LEFT JOIN attribute_values v ON v.id = h.attribute_value_id
-          LEFT JOIN attributes a ON a.id = v.attribute_id
-         WHERE h.case_id = ${row.id} AND ${historyCutAt(row.id, asOf)}
-         ORDER BY h.sequence`,
-  );
-  const lastEntry = history[history.length - 1];
-  // As of an instant, the definition is the one in force at the last entry by then, not today's
-  // pointer, so a Case read as of before a migration shows the version it ran under.
-  const processVersionId =
-    asOf && lastEntry ? lastEntry.process_version_id : row.process_version_id;
-  const version = await one<{ definition: unknown; version_number: number }>(
-    tx,
-    sql`SELECT definition, version_number FROM process_versions WHERE id = ${processVersionId}`,
-  );
+    ...caseRow
+  } = row;
+  const history = tables.history.get(row.id) ?? [];
+  const lastEntry = history.at(-1);
+  const processVersionId = versionIdOf(row, history, asOf);
+  const version = tables.definitions.get(processVersionId);
   if (!version) throw notFound("That case was not found.");
-  const definition = ProcessDefinition.parse(version.definition);
-  const attributes = [
-    ...(await attributesOfObject(tx, processObjectId)),
-    ...(await attributesOfProcess(tx, row.process_id)),
-  ];
-
+  const { definition } = version;
+  const attributes = tables.attributes.get(row.id) ?? [];
   const lastSequence = lastEntry?.sequence ?? 0;
-  const requirementRows = await rows<{ id: string; requirement_id: string }>(
-    tx,
-    sql`SELECT id, requirement_id FROM case_requirements WHERE case_id = ${row.id}`,
-  );
+  const requirementRows = tables.requirementRows.get(row.id) ?? [];
   const requirementRowIds = new Map(requirementRows.map((r) => [r.requirement_id, r.id]));
   const definitionIdOf = new Map(requirementRows.map((r) => [r.id, r.requirement_id]));
 
   const { changes, openedAt, reassignments, factChanges } = readHistory(history, definitionIdOf);
   const calendar = await calendarAt(tx, history, { caseId: row.id, asOf, kept: caseCalendar });
-  const decisions = await readDecisions(tx, row.id, lastSequence);
-  const { evidence, documentNames } = await readEvidence(tx, row.id, lastSequence, asOf);
-  const values = await effectiveValues(tx, row, attributes, asOf);
+  const { evidence, documentNames } = tables.evidence.get(row.id) ?? noEvidence();
+  const values = tables.values.get(row.id) ?? {};
   const facts: CaseState["facts"] = Object.fromEntries(
     attributes.map((a) => [a.slug, toLiteral(a, values[a.slug] ?? null)]),
   );
@@ -181,18 +344,15 @@ export async function loadCase(
     changes,
     { facts, links: defaults?.external_participant_links ?? true },
     documentNames,
-    input.names,
+    names,
     asOf,
   );
-
-  const delegations = await projectDelegations(tx, row.project_id, asOf, now);
-  const ended = endOf(changes);
   const state: CaseState = {
     definition,
     facts,
     factChanges,
     evidence,
-    decisions,
+    decisions: tables.decisions.get(row.id) ?? [],
     changes,
     reassignments,
     openedAt,
@@ -204,17 +364,17 @@ export async function loadCase(
   };
   return {
     row: asOf
-      ? caseRowAsOf(row, {
+      ? caseRowAsOf(caseRow, {
           lastSequence,
           lastAt: lastEntry?.occurred_at ?? null,
           processVersionId,
-          ended,
+          ended: endOf(changes),
         })
-      : row,
+      : caseRow,
     title,
     projectId: row.project_id,
     definition,
-    versionNumber: version.version_number,
+    versionNumber: version.versionNumber,
     processObjectId,
     processName,
     attributes,
@@ -289,9 +449,18 @@ function readHistory(
   return { changes, openedAt, reassignments, factChanges };
 }
 
-/** The Case's Decisions through an entry, in entry order, as the engine reads them. */
-async function readDecisions(tx: Tx, caseId: string, lastSequence: number): Promise<Decision[]> {
-  const found = await rows<Record<string, unknown>>(
+/** Rows of many Cases each Case keeps through its last entry read, by Case. */
+const throughLast = <T extends { of_case: string; sequence: unknown }>(
+  found: readonly T[],
+  last: ReadonlyMap<string, number>,
+) => byCase(found.filter((r) => Number(r.sequence) <= (last.get(r.of_case) ?? 0)));
+
+/** Each Case's Decisions through its last entry read, in entry order, as the engine reads them. */
+async function readDecisions(
+  tx: Tx,
+  last: ReadonlyMap<string, number>,
+): Promise<Map<string, Decision[]>> {
+  const found = await rows<Record<string, unknown> & { of_case: string; sequence: number }>(
     tx,
     sql`SELECT d.id, h.sequence::int AS sequence, h.occurred_at AS at,
                CASE WHEN d.reconfirms_decision_id IS NULL THEN 'decide' ELSE 'reconfirm' END AS kind,
@@ -299,32 +468,38 @@ async function readDecisions(tx: Tx, caseId: string, lastSequence: number): Prom
                COALESCE(d.on_behalf_of_actor_id, d.actor_id) AS "deciderId", d.outcome, d.effect,
                NULLIF(d.rationale, '') AS rationale, d.evidence_ids AS "evidenceIds",
                d.policy_version_ids AS "policyVersionIds", d.due_at_snapshot AS "dueAt", d.authority,
-               d.reconfirms_decision_id AS "reconfirmsDecisionId"
+               d.reconfirms_decision_id AS "reconfirmsDecisionId", d.case_id AS of_case
           FROM decisions d
           JOIN case_history h ON h.id = d.history_id
           JOIN case_requirements cr ON cr.id = d.case_requirement_id
-         WHERE d.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+         WHERE d.case_id = ANY(${uuidArray([...last.keys()])}) ORDER BY h.sequence`,
   );
   // The optional fields are absent, not null, as the engine's own Decisions leave them.
-  return found.map(
-    (d) =>
-      Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as unknown as Decision,
-  );
+  const present = (d: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as unknown as Decision;
+  return new Map([...throughLast(found, last)].map(([caseId, own]) => [caseId, own.map(present)]));
 }
 
+/** A Case's Evidence, and the names of the Documents it binds, for the engine's sentences. */
+interface ReadEvidence {
+  evidence: EvidenceItem[];
+  documentNames: Record<string, string>;
+}
+
+const noEvidence = (): ReadEvidence => ({ evidence: [], documentNames: {} });
+
 /**
- * The Case's Evidence through an entry, in entry order, with each Document's current Version as of
- * the instant; and the names of the Documents it binds, for the engine's sentences.
+ * Each Case's Evidence through its last entry read, in entry order, with each Document's current
+ * Version as of the instant; and the names of the Documents it binds, for the engine's sentences.
  */
 async function readEvidence(
   tx: Tx,
-  caseId: string,
-  lastSequence: number,
+  last: ReadonlyMap<string, number>,
   asOf: Date | null,
-): Promise<{ evidence: EvidenceItem[]; documentNames: Record<string, string> }> {
+): Promise<Map<string, ReadEvidence>> {
   // A change at the source counts from when the poll saw it, so a read as of earlier ignores it.
   const until = sql`${asOf ?? sql`'infinity'`}::timestamptz`;
-  const found = await rows<Record<string, unknown>>(
+  const found = await rows<Record<string, unknown> & { of_case: string; sequence: number }>(
     tx,
     sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at AS at, e.kind, cr.requirement_id AS "requirementId",
                e.role, dv.document_id AS "documentId", e.document_version_id AS "documentVersionId",
@@ -332,7 +507,7 @@ async function readEvidence(
                CASE WHEN dv.source_changed_at <= ${until} THEN true END AS "sourceChanged",
                CASE WHEN d.archived_at <= ${until} THEN true END AS "documentArchived",
                fv.form_id AS "formId", f.slug AS "formSlug", e.form_response_id AS "formResponseId",
-               h.actor_id AS "addedBy", d.name AS "documentName"
+               h.actor_id AS "addedBy", d.name AS "documentName", e.case_id AS of_case
           FROM evidence e
           JOIN case_history h ON h.id = e.history_id
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
@@ -341,10 +516,14 @@ async function readEvidence(
           LEFT JOIN form_responses fr ON fr.id = e.form_response_id
           LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
           LEFT JOIN forms f ON f.id = fv.form_id
-         WHERE e.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
+         WHERE e.case_id = ANY(${uuidArray([...last.keys()])}) ORDER BY h.sequence`,
   );
+  return new Map([...throughLast(found, last)].map(([caseId, own]) => [caseId, evidenceOf(own)]));
+}
+
+/** One Case's Evidence rows as the engine reads them, the optional fields absent, not null. */
+function evidenceOf(found: readonly Record<string, unknown>[]): ReadEvidence {
   const documentNames: Record<string, string> = {};
-  // The optional fields are absent, not null, as the engine's own Evidence leaves them.
   const evidence = found.map((row) => {
     const { documentName, ...e } = Object.fromEntries(
       Object.entries(row).filter(([, v]) => v !== null && v !== ""),

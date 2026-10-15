@@ -15,6 +15,7 @@ import {
   preview,
   requesterSummary,
   returnedLead,
+  withSummary,
 } from "@ofrecord/engine";
 import type {
   Channel,
@@ -349,12 +350,16 @@ function uploadOf(
   };
 }
 
-/** The Requirement as the page shows it, waiting on others than the reader, by name. */
+/**
+ * The Requirement as the page shows it, waiting on others than the reader, by name; the Checks' own
+ * checklist line is left out where the page lists their runs, so its count is too.
+ */
 function requirementView(
   requirement: RequirementShown,
   spec: Spec,
   readerId: string,
   names: Readonly<Record<string, string>>,
+  listsChecks: boolean,
 ) {
   return {
     id: requirement.id,
@@ -370,8 +375,7 @@ function requirementView(
       .filter((id) => id !== readerId)
       .map((id) => names[id] ?? "Someone"),
     missing: requirement.evidence.missing,
-    checklist: requirement.checklist,
-    ...(requirement.checklistSummary ? { checklistSummary: requirement.checklistSummary } : {}),
+    ...shownChecklist(requirement.checklist, listsChecks),
   };
 }
 
@@ -451,6 +455,7 @@ export async function landingFor(
     const signInSatisfied = !required || signedInAs === link.actor.id;
 
     const upload = uploadOf(evaluation, requirement, spec, link.requirementId, signInSatisfied);
+    const runs = await submissionChecks(ctx, link, requirement.kind);
     return {
       ...addressedTo(link, requirement.whyYouMayAct),
       case: {
@@ -459,7 +464,7 @@ export async function landingFor(
         facts: await caseFacts(tx, loaded),
         ...(evaluation.ended && evaluation.blockers[0] ? { ended: evaluation.blockers[0] } : {}),
       },
-      requirement: requirementView(requirement, spec, link.actor.id, names),
+      requirement: requirementView(requirement, spec, link.actor.id, names, runs !== null),
       evidence: evidence.map((e) =>
         landingEvidence(e, requirementNames, loaded.row.intake_form_response_id),
       ),
@@ -468,7 +473,7 @@ export async function landingFor(
       upload,
       ...(await latestThreads(tx, link.caseId, now)),
       mayComment: ctx.permissions.project(link.projectId).has("project.write"),
-      checks: await submissionChecks(ctx, link, requirement.kind),
+      checks: runs,
       asks: await namedAsks(ctx, loaded, link.requirementId, outcomes),
       ...(cannotDecide ? { cannotDecide } : {}),
       signIn: signInView(link, options.returnTo, { required, signedInAs, names }),
@@ -767,6 +772,14 @@ async function namedAsks(
     }
   }
   return found.size ? { candidates: [...found.values()] } : null;
+}
+
+/**
+ * The checklist as the page shows it, with the line above it counting only those lines: where the
+ * page lists the Checks' runs itself, their line is left out, and so is its count.
+ */
+export function shownChecklist(checklist: ChecklistLine[], listsChecks: boolean) {
+  return withSummary(listsChecks ? checklist.filter((l) => l.kind !== "checks") : checklist);
 }
 
 /**

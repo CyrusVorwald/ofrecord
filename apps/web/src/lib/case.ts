@@ -114,6 +114,8 @@ export interface CaseSearch {
   requirement?: string;
   file?: string;
   act?: Act;
+  /** The reader's Draft of a decision on the requirement open, which its panel opens prefilled. */
+  draft?: string;
   /** The Teams or Slack card, or Teams tab, whose link opened the case, which its first open records. */
   via?: "teams" | "slack";
 }
@@ -124,12 +126,13 @@ export interface CaseSearch {
  * case's form.
  */
 export function validateCaseSearch(search: Record<string, unknown>): CaseSearch {
-  const { tab, requirement, file, act, via } = search;
+  const { tab, requirement, file, act, via, draft } = search;
   const named = typeof requirement === "string" && requirement !== "";
   const caseAct = isAct(act) && !isRequirementAct(act);
   return {
     ...(tab === "evidence" || tab === "history" ? { tab } : {}),
     ...(named && !caseAct ? { requirement } : {}),
+    ...(named && !caseAct && typeof draft === "string" && draft ? { draft } : {}),
     ...(typeof file === "string" && file ? { file } : {}),
     ...(isAct(act) && (named || caseAct) ? { act } : {}),
     ...(via === "teams" || via === "slack" ? { via } : {}),

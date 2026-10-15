@@ -55,6 +55,17 @@ describe("the case page's search", () => {
     });
   });
 
+  it("reads the reader's Draft on the requirement open, and drops one with no requirement", () => {
+    expect(validateCaseSearch({ requirement: "approval", draft: "d1" })).toEqual({
+      requirement: "approval",
+      draft: "d1",
+    });
+    expect(validateCaseSearch({ draft: "d1" })).toEqual({});
+    expect(validateCaseSearch({ requirement: "approval", draft: "" })).toEqual({
+      requirement: "approval",
+    });
+  });
+
   it.each(["reassign", "waive", "reopen", "remove"])(
     "reads the %s form on a requirement",
     (act) => {

@@ -136,25 +136,38 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     const after = await api(atApproval.approver.ctx).get<CaseDetail>(atApproval.casePath);
     expect(after.evaluation.requirements.find((r) => r.id === "approval")?.status).toBe("open");
 
-    // The Draft waits in My work and the palette's Needs attention, labelled in words.
+    // The Draft waits in My work and the palette's Needs attention, labelled in words, naming the
+    // case it acts on.
     await page.goto("/work");
     // Runs beside this one draft for the same approver, so this run's row is found by its address.
-    const row = page.getByRole("list", { name: "Drafts" }).locator(`a[href="/drafts/${draft.id}"]`);
+    const row = page.getByRole("list", { name: "Drafts" }).locator(`a[href$="draft=${draft.id}"]`);
     await expect(row).toContainText(`Drafted in ${NAME}`);
+    await expect(row).toContainText(`Case ${atApproval.caseNumber}`);
     await openPalette(page);
     await expect(page.getByRole("group", { name: "Needs attention" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.screenshot({ path: test.info().outputPath("work-drafts.png") });
 
-    // The approver opens it, sees the decision as drafted, and decides from it.
+    // A decision opens in the case's own decision panel, prefilled, the conditions above it, and
+    // the drafted Outcome sends the Draft as the approver.
     await row.click();
-    await expect(page).toHaveURL(new RegExp(`/drafts/${draft.id}$`));
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Approve");
+    await expect(page).toHaveURL(
+      new RegExp(`/cases/${atApproval.caseId}\\?requirement=approval&draft=${draft.id}$`),
+    );
     await expect(page.getByText(`Drafted in ${NAME}`)).toBeVisible();
-    await expect(page.getByText("Only a person decides a review or an approval.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Discard draft" })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("draft.png"), fullPage: true });
-    await page.getByRole("button", { name: "Decide" }).click();
-    await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}`));
+    // Its own page sends a decision to the panel too.
+    await page.goto(`/drafts/${draft.id}`);
+    await expect(page).toHaveURL(
+      new RegExp(`/cases/${atApproval.caseId}\\?requirement=approval&draft=`),
+    );
+    const approve = page.getByRole("button", { name: "Approve", exact: true });
+    await expect(approve).toHaveAccessibleDescription(/\S/);
+    const sent = page.waitForResponse((r) => r.url().endsWith(`/drafts/${draft.id}/send`));
+    await approve.click();
+    expect((await sent).status()).toBe(200);
+    await expect(page).not.toHaveURL(/draft=/);
     await expect
       .poll(async () => {
         const now = await api(atApproval.approver.ctx).get<CaseDetail>(atApproval.casePath);
@@ -181,7 +194,8 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     const apps = page.getByRole("list", { name: "Connected clients" });
     await expect(apps).toContainText(NAME);
     await page.screenshot({ path: test.info().outputPath("connected-clients.png") });
-    await apps.getByRole("button", { name: `Disconnect ${NAME}` }).click();
+    await apps.getByRole("button", { name: `Actions for ${NAME}` }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
     await apps.getByRole("button", { name: "Disconnect", exact: true }).click();
     await expect(page.getByText(NAME, { exact: true })).toHaveCount(0);
     await expect(client.callTool({ name: "whoami", arguments: {} })).rejects.toThrow();

@@ -89,7 +89,11 @@ export async function sendCommand<N extends CommandName>(
 }
 
 /** A refused command's case, as the refusal carries it, read again, its previews gone on a conflict. */
-async function readRefused(queryClient: QueryClient, error: ApiError, caseId: string | undefined) {
+export async function readRefused(
+  queryClient: QueryClient,
+  error: ApiError,
+  caseId: string | undefined,
+) {
   if (error.current) await writeCaseDetail(queryClient, error.current);
   if (!caseId) return;
   if (error.code === "conflict") queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
@@ -121,7 +125,16 @@ export async function readAfter(queryClient: QueryClient, sent: readonly Answere
 
 export function useCommand<N extends CommandName>(
   command: N,
-  { projectId, caseId }: { projectId: string; caseId?: string },
+  {
+    projectId,
+    caseId,
+    onRefused,
+  }: {
+    projectId: string;
+    caseId?: string;
+    /** Hears a refusal with the input it answered, even once the control that sent it has gone. */
+    onRefused?: (error: ApiError, input: Input<N>) => void;
+  },
 ) {
   const queryClient = useQueryClient();
   // The key lives as long as the body, until the server stores an answer to it; the version a
@@ -145,7 +158,8 @@ export function useCommand<N extends CommandName>(
       // focus on what it changed, finds the answer drawn.
       await new Promise<void>((resolve) => notifyManager.schedule(resolve));
     },
-    onError: (error) => {
+    onError: (error, input) => {
+      if (error instanceof ApiError) onRefused?.(error, input);
       // Every answer the server stored ends the key, so the next press is judged afresh; it stores
       // none for a network or server failure, a request still in flight, or an answer the app
       // cannot read.

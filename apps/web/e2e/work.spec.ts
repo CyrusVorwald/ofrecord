@@ -89,6 +89,8 @@ test("j from the page chooses a row beside the list, and a decision there goes o
     testInfo.project.name !== "desktop",
     "The list and its pane are side by side from 1280 px.",
   );
+  // It drives a second case to Approval in its own body, as many commands again as the fixture.
+  test.slow();
   const next = await driveToApproval({
     requester: (await person("requester")).ctx,
     reviewer: (await person("reviewer")).ctx,
@@ -307,6 +309,8 @@ test("a row newly chosen opens its pane at its top, then lands on its decision",
     testInfo.project.name !== "desktop",
     "The list and its pane are side by side from 1280 px.",
   );
+  // It drives a second case to Approval in its own body, as many commands again as the fixture.
+  test.slow();
   // Two cases at Approval whose titles alone are taller than the pane, so even the outline a pane
   // shows before it settles scrolls: a scroll box kept from the last row could keep its position.
   const drive = (suffix: string) =>

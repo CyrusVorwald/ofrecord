@@ -45,12 +45,13 @@ export const askedWords = (r: Requirement, attributes: Record<string, string>): 
 /**
  * A requirement's deadline after "due": "within 72 hours", or from a fact "6 months after Audit
  * accepted", with "from month end to month end" under `monthEnd` unless `onDay`, where a sentence
- * names the day it reaches; undefined for none.
+ * names the day it reaches, and `factDay` names the fact's own day beside it; undefined for none.
  */
 export function deadlineWords(
   r: Requirement,
   attributes: Record<string, string>,
   onDay = false,
+  factDay?: string,
 ): string | undefined {
   const from = r.deadlineFrom;
   if (!from) {
@@ -58,17 +59,19 @@ export function deadlineWords(
       return onDay ? undefined : `within ${count(r.deadlineBusinessDays, "business day")}`;
     return r.deadlineHours === undefined ? undefined : `within ${count(r.deadlineHours, "hour")}`;
   }
-  return dayWords(from, attributes, onDay);
+  return dayWords(from, attributes, onDay, factDay);
 }
 
 /**
  * A day counted from a fact: "3 months after Budget period start", "on Period of performance end",
- * with ", or the next business day" under `nextBusinessDay`; undefined for none.
+ * with ", or the next business day" under `nextBusinessDay`, and the fact's own day after its name,
+ * "3 months after Budget period start (30 June 2026)", when `factDay` is given; undefined for none.
  */
 export function dayWords(
   from: Requirement["deadlineFrom"] | Requirement["opensFrom"],
   attributes: Record<string, string>,
   onDay = false,
+  factDay?: string,
 ): string | undefined {
   if (!from) return undefined;
   const parts = [
@@ -78,7 +81,8 @@ export function dayWords(
   const ends = from.monthEnd && from.months && !onDay ? ", from month end to month end" : "";
   const rolls =
     "nextBusinessDay" in from && from.nextBusinessDay ? ", or the next business day" : "";
-  const fact = attributes[from.fact] ?? from.fact;
+  const named = attributes[from.fact] ?? from.fact;
+  const fact = factDay ? `${named} (${factDay})` : named;
   return parts.length ? `${joinNames(parts)} after ${fact}${ends}${rolls}` : `on ${fact}${rolls}`;
 }
 

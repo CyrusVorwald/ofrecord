@@ -1,8 +1,10 @@
+import type { CaseCommandName } from "@ofrecord/schemas";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { respan } from "@ofrecord/schemas/provenance";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
 import { keys } from "./keys";
+import type { ProjectKey } from "./project-key";
 
 // A Draft the assistant or an outside client prepared for the reader (ADR 0013, section 4;
 // docs/client-architecture.md, Drafts): its reads, and the pure rules its page follows, the label,
@@ -18,11 +20,96 @@ export const openDrafts = queryOptions({
   queryFn: ({ signal }) => apiFetch("list-drafts", {}, { signal }),
 });
 
+/** The reader's open Drafts on one case: the case page's "Your draft" line. */
+export const caseDrafts = (caseId: string) =>
+  queryOptions({
+    queryKey: keys.lists("drafts", { case_id: caseId }),
+    queryFn: ({ signal }) => apiFetch("list-drafts", { case_id: caseId }, { signal }),
+  });
+
 export const draftOptions = (id: string) =>
   queryOptions({
     queryKey: keys.draft(id),
     queryFn: ({ signal }) => apiFetch("get-draft", { draft_id: id }, { signal }),
   });
+
+/**
+ * Where a Draft opens (P-A4, DECISIONS.md, where Drafts show): a decision in its case's own
+ * decision panel, prefilled, with the conditions and the evidence above it, as Linear opens a draft
+ * in the issue's own composer; every other act, and a decision whose case the reader cannot see, on
+ * the Draft's own page.
+ */
+export function draftLink(draft: Pick<DraftSummary, "id" | "operation" | "case_id" | "subject">) {
+  const { subject, case_id } = draft;
+  if (draft.operation === "decide" && case_id && subject?.project_slug && subject.requirement_id)
+    return {
+      to: "/projects/$projectSlug/cases/$caseId",
+      params: { projectSlug: subject.project_slug, caseId: case_id },
+      search: { requirement: subject.requirement_id, draft: draft.id },
+    } as const;
+  return { to: "/drafts/$draftId", params: { draftId: draft.id } } as const;
+}
+
+/**
+ * What a Draft's row names first: what it acts on, a case's title or a record's name, as Attio's
+ * card heads itself "Update company / Airbnb"; for a Draft about neither, what sending it does.
+ */
+export const subjectName = (draft: Pick<DraftSummary, "subject" | "confirmation">): string =>
+  draft.subject?.label ?? draft.confirmation;
+
+/**
+ * What a Draft acts on as words beside its act, where no column shows the case's number: "PUR Case
+ * 2 · Laptop refresh", led by the Project's key when the reader sees several, so two cases numbered
+ * alike are told apart; a record by its name.
+ */
+export function subjectWords(
+  subject: DraftSummary["subject"],
+  project: Pick<ProjectKey, "key"> | undefined,
+): string {
+  if (!subject) return "";
+  if (subject.case_number === null) return subject.label;
+  const number = `Case ${subject.case_number}`;
+  return `${project ? `${project.key} ${number}` : number} · ${subject.label}`;
+}
+
+/**
+ * The commands on a case, the only acts the server can rehearse (`dry_run`), so a Draft of one is
+ * reviewed again against the case as it now stands; every other act runs no rehearsal and is never
+ * sent one. Held to the contracts' own list by type.
+ */
+const caseCommands = [
+  "decide",
+  "reconfirm",
+  "add-evidence",
+  "set-fact",
+  "add-requirement",
+  "remove-requirement",
+  "waive-requirement",
+  "override-veto",
+  "reassign",
+  "claim-assignment",
+  "reopen-requirement",
+  "close-case",
+  "reopen-case",
+  "migrate-case",
+] as const satisfies readonly CaseCommandName[];
+// Every case command is listed: a contract added without a line here fails typecheck.
+const _every: Exclude<CaseCommandName, (typeof caseCommands)[number]> extends never ? true : false =
+  true;
+void _every;
+
+export const isCaseCommand = (operation: string): operation is CaseCommandName =>
+  (caseCommands as readonly string[]).includes(operation);
+
+/**
+ * The words that join outside parties for the "Visible to …" line (DECISIONS.md, the Draft page
+ * strings), as Slack's composer names a channel's audience before sending: "Ferncliff Housing
+ * Alliance", "A and B", "A, B, and C".
+ */
+export function audienceWords(names: readonly string[]): string {
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+}
 
 /** Where the label names the drafter: "Drafted in Claude", or "Drafted by the assistant". */
 const draftedBy = (by: string) =>

@@ -529,7 +529,10 @@ export const recomputeDeadlines = contract({
   sensitive: ["irreversible"],
   method: "POST",
   path: "/organization/recompute-deadlines",
-  input: z.strictObject({}),
+  input: z.strictObject({
+    /** Count what would move and change nothing, so the person can confirm the number first. */
+    dry_run: z.boolean().optional(),
+  }),
   output: z.object({
     /** The open cases moved onto the Organization's calendar. */
     cases: z.int(),
@@ -540,7 +543,7 @@ export const recomputeDeadlines = contract({
   archived: "allowed",
   confirmation: "Count the open deadlines again in the organization's working calendar.",
   description:
-    "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. A change of the calendar otherwise reaches only cases started after it.",
+    "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. With dry_run it only counts what would move and changes nothing. A change of the calendar otherwise reaches only cases started after it.",
 });
 
 export const updateProjectAuditWatch = contract({

@@ -53,7 +53,8 @@ const claimantOf = (a: RequirementAnalysis, analysis: CaseAnalysis): string | un
 /**
  * What each active Requirement asks of `actor`, who reads it, and its deadline, as a list of their
  * assignments shows them, from one analysis: `ask` as `askSentence` words it, the deadline as the
- * evaluation's `dueSentence`, whether the actions let them take its pool, and who took it (2).
+ * evaluation's `dueSentence` and, for a deadline that is a day, the day it names (`dueOn`), whether
+ * the actions let them take its pool, and who took it (2).
  */
 export function asks(
   state: CaseState,
@@ -61,7 +62,13 @@ export function asks(
   actor: Actor,
 ): Map<
   string,
-  { ask: string | null; dueSentence: string | null; claimable: boolean; claimedBy: string | null }
+  {
+    ask: string | null;
+    dueSentence: string | null;
+    dueOn: string | null;
+    claimable: boolean;
+    claimedBy: string | null;
+  }
 > {
   const analysis = analyze(state, now);
   const actions = actionsFor(analysis, state, actor, now);
@@ -73,6 +80,7 @@ export function asks(
         {
           ask: askSentence(a, analysis, state, actions, actor.id),
           dueSentence: dueSentenceOf(a, state, now),
+          dueOn: (isWorkable(a.status) && a.dueAt && a.dueOn) || null,
           claimable: actions.some(
             (x) => x.command === "claim-assignment" && x.requirementId === id && !x.release,
           ),

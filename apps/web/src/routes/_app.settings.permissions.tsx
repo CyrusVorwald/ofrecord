@@ -1,14 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LoadError } from "@/components/error-message";
-import { PermissionsPage, permissionRules } from "@/components/settings/permissions";
+import {
+  oauthClientList,
+  PermissionsPage,
+  permissionRules,
+} from "@/components/settings/permissions";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
-import { administersOrganization } from "@/lib/session";
+import { setsPermissions } from "@/lib/session";
+import { projectList } from "@/lib/tables";
 
-/** What the assistant and outside clients may do by themselves: modes and rules (ADR 0013, section 9). */
+/**
+ * What the assistant and outside clients may do by themselves: modes and rules (ADR 0013, section
+ * 9), with the allowed clients and the Projects they name by name.
+ */
 export const Route = createFileRoute("/_app/settings/permissions")({
   loader: async ({ context: { queryClient, session } }) => {
-    if (!administersOrganization(session)) return;
-    await queryClient.ensureQueryData(permissionRules);
+    if (!setsPermissions(session)) return;
+    await Promise.all([
+      queryClient.ensureQueryData(permissionRules),
+      queryClient.ensureQueryData(oauthClientList),
+      queryClient.ensureQueryData(projectList),
+    ]);
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Permissions">

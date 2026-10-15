@@ -158,13 +158,25 @@ export const Add: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
-    await userEvent.click(form.getByRole("checkbox", { name: "Ended case.ended" }));
+    await userEvent.click(form.getByRole("checkbox", { name: "A case ended" }));
     await expect(form.getByRole("checkbox", { name: "All events" })).not.toBeChecked();
     await userEvent.click(form.getByRole("button", { name: "Add webhook" }));
     await waitFor(() =>
       expect(sent).toEqual([{ url: "https://hooks.example.com/x", events: ["case.ended"] }]),
     );
     await expect(await canvas.findByText("whsec_sentinel")).toBeVisible();
+  },
+};
+
+/** Events come in plain-named groups, each with an All checkbox that chooses its events. */
+export const AddByGroup: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
+    await userEvent.click(form.getByRole("checkbox", { name: "All assignments" }));
+    await expect(form.getByRole("checkbox", { name: "An assignment is overdue" })).toBeChecked();
+    await expect(form.getByRole("checkbox", { name: "A case ended" })).not.toBeChecked();
+    await userEvent.click(form.getByRole("checkbox", { name: "An assignment closed" }));
+    await expect(form.getByRole("checkbox", { name: "All assignments" })).not.toBeChecked();
   },
 };
 

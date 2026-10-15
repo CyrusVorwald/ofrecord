@@ -71,6 +71,9 @@ export async function onlyInboxOn(page: Page, caseIds: string | string[] | { tit
  * Approval, open to the approver, and one at its two reviews, open to the reviewer. Every session
  * a test opens is disposed of after it.
  */
+/** How long a driven case may take to set up, apart from the test's own timeout. */
+const SETUP_MS = 90_000;
+
 export const test = base.extend<{
   origin: string;
   person: (username: string, organization?: string) => Promise<SignedIn>;
@@ -104,29 +107,38 @@ export const test = base.extend<{
       return { ...signedIn, page };
     });
   },
-  atApproval: async ({ person, signedIn, origin }, use) => {
-    const [requester, reviewer] = [await person("requester"), await person("reviewer")];
-    const approver = await signedIn("approver");
-    const run = marker();
-    const driven = await driveToApproval({
-      requester: requester.ctx,
-      reviewer: reviewer.ctx,
-      marker: run,
-      baseURL: origin,
-    });
-    await use({ ...driven, approver, run });
-  },
-  atReviews: async ({ person, signedIn, origin }, use) => {
-    const requester = await person("requester");
-    const reviewer = await signedIn("reviewer");
-    const run = marker();
-    const driven = await driveToReviews({
-      requester: requester.ctx,
-      marker: run,
-      baseURL: origin,
-    });
-    await use({ ...driven, reviewer, run });
-  },
+  // Driving a case through its requirements is some twenty commands and a check's job, which a
+  // loaded machine stretches from about 3 s to over 25 s (work.spec.ts under four workers): each
+  // runs on a timeout of its own, so setting up never eats the time the test's own steps have.
+  atApproval: [
+    async ({ person, signedIn, origin }, use) => {
+      const [requester, reviewer] = [await person("requester"), await person("reviewer")];
+      const approver = await signedIn("approver");
+      const run = marker();
+      const driven = await driveToApproval({
+        requester: requester.ctx,
+        reviewer: reviewer.ctx,
+        marker: run,
+        baseURL: origin,
+      });
+      await use({ ...driven, approver, run });
+    },
+    { timeout: SETUP_MS },
+  ],
+  atReviews: [
+    async ({ person, signedIn, origin }, use) => {
+      const requester = await person("requester");
+      const reviewer = await signedIn("reviewer");
+      const run = marker();
+      const driven = await driveToReviews({
+        requester: requester.ctx,
+        marker: run,
+        baseURL: origin,
+      });
+      await use({ ...driven, reviewer, run });
+    },
+    { timeout: SETUP_MS },
+  ],
 });
 
 export { expect } from "@playwright/test";

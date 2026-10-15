@@ -2,12 +2,33 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { type DraftDetail, draftOptions } from "@/lib/act-drafts";
 import { keys } from "@/lib/keys";
-import { json } from "@/testing/fixtures";
-import { CASE_ID, mockApi, PROJECT_ID, people, session, withShell } from "@/testing/stories";
+import { failure, json } from "@/testing/fixtures";
+import {
+  CASE_ID,
+  mockApi,
+  PROJECT_ID,
+  people,
+  preview,
+  session,
+  withShell,
+} from "@/testing/stories";
 import { DraftPage } from "./draft-page";
 
 const DRAFT_ID = "0190a000-0000-7000-8000-0000000000f1";
 const at = "2026-10-14T09:00:00.000Z";
+
+/** The case a Draft is on, and the requirement a decision is on. */
+const caseSubject = (requirement: string | null): DraftDetail["subject"] => ({
+  kind: "case",
+  id: CASE_ID,
+  label: "Laptops for the field team",
+  project_slug: "purchasing",
+  case_number: 35,
+  case_title: "Laptops for the field team",
+  requirement_id: requirement ? "approval" : null,
+  requirement_name: requirement,
+  object_slug: null,
+});
 
 /** Every sentence the server would write is a sentinel the story finds as is. */
 const draft = (fields: Partial<DraftDetail> = {}): DraftDetail => ({
@@ -23,13 +44,9 @@ const draft = (fields: Partial<DraftDetail> = {}): DraftDetail => ({
   case_id: CASE_ID,
   url: `http://localhost/drafts/${DRAFT_ID}`,
   created_at: at,
-  subject: {
-    project_slug: "purchasing",
-    case_number: 35,
-    case_title: "Laptops for the field team",
-    requirement_name: null,
-  },
+  subject: caseSubject(null),
   changes: ["Sentinel a comment is added."],
+  audience: [],
   decision: {
     effect: "draft",
     why: ["text"],
@@ -62,6 +79,18 @@ const draft = (fields: Partial<DraftDetail> = {}): DraftDetail => ({
 
 const values = draft({
   operation: "update-record",
+  case_id: null,
+  subject: {
+    kind: "record",
+    id: CASE_ID,
+    label: "Northwind Traders",
+    project_slug: "purchasing",
+    case_number: null,
+    case_title: null,
+    requirement_id: null,
+    requirement_name: null,
+    object_slug: "vendors",
+  },
   confirmation: "Sentinel change the record's values.",
   why: ["text"],
   input: { record_id: CASE_ID, values: { vendor: "Ferncliff", amount: "1250.00" } },
@@ -94,12 +123,7 @@ const decision = draft({
   operation: "decide",
   confirmation: "Sentinel approve satisfies Approval.",
   why: ["judgement"],
-  subject: {
-    project_slug: "purchasing",
-    case_number: 35,
-    case_title: "Laptops for the field team",
-    requirement_name: "Approval",
-  },
+  subject: caseSubject("Approval"),
   input: {
     case_id: CASE_ID,
     requirement_id: "approval",
@@ -243,6 +267,42 @@ export const Values: Story = {
   },
 };
 
+/**
+ * A record's Draft names the record it changes, in the trail and above the act, and goes back to
+ * it, as Attio's card heads itself with its target.
+ */
+export const RecordSubject: Story = {
+  parameters: { queries: queries(values) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Northwind Traders" })).toHaveAttribute(
+      "href",
+      `/projects/purchasing/objects/vendors/records/${CASE_ID}`,
+    );
+    await expect(canvas.getByRole("link", { name: "Open the record" })).toBeVisible();
+  },
+};
+
+/** An act someone outside would see names them before sending (DECISIONS.md, "Visible to …"). */
+export const Audience: Story = {
+  parameters: {
+    queries: queries(draft({ why: ["text"], audience: ["Ferncliff Housing Alliance"] })),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Visible to Ferncliff Housing Alliance, outside the organization."),
+    ).toBeVisible();
+  },
+};
+
+/** Cmd or Ctrl with Enter sends from the page, as Claude's approval card takes it. */
+export const SendKey: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("textbox", { name: "Text" }));
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(sent.at(-1)?.line).toBe(`POST /api/v1/drafts/${DRAFT_ID}/send`));
+  },
+};
+
 /** A decision drafted for the reader reads as the decision: the requirement, the outcome, the reason. */
 export const Decision: Story = {
   parameters: { queries: queries(decision) },
@@ -273,8 +333,115 @@ export const Stale: Story = {
       "true",
     );
     await userEvent.click(canvas.getByRole("button", { name: "Review again" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ base_version: 6 }));
+    await sendsAtNow(canvas, userEvent);
+  },
+};
+
+/** Send, once reviewed again, names the case's version now as the base. */
+async function sendsAtNow(
+  canvas: { getByRole: (role: "button", options: { name: string }) => HTMLElement },
+  userEvent: { click: (element: HTMLElement) => Promise<void> },
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ base_version: 6 }));
+}
+
+const closing = draft({
+  operation: "close-case",
+  confirmation: "Sentinel close case 35.",
+  why: ["command"],
+  status: "stale",
+  case_version: 6,
+  stale_changes: ["Sentinel the quote was replaced."],
+  input: { project_id: PROJECT_ID, case_id: CASE_ID, reason: "Bought elsewhere." },
+  fields: [],
+  provenance: [],
+  changes: ["Sentinel closing it as drafted."],
+});
+
+/**
+ * A stale command, reviewed again, is rehearsed on the case as it now stands: the confirmation and
+ * what sending does are today's, and the send names the case's version now (GitHub's stale review).
+ */
+export const StaleReviewed: Story = {
+  parameters: { queries: queries(closing) },
+  beforeEach: () => {
+    sent = [];
+    mockApi([
+      [
+        /POST \/api\/v1\/projects\/.*\/close-case\?dry_run=true$/,
+        () => json(200, preview("Sentinel close case 35 now.", ["Sentinel closing it today."])),
+      ],
+      [
+        /POST \/api\/v1\/drafts\//,
+        (request, body) => {
+          sent.push({ line: `${request.method} ${new URL(request.url).pathname}`, body });
+          return json(200, { draft: draft({ status: "sent" }), result: {} });
+        },
+      ],
+      [/GET \/api\/v1\/drafts\//, () => json(200, closing)],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Sentinel closing it as drafted.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Review again" }));
+    await expect(
+      await canvas.findByText("Sending it now: Sentinel close case 35 now."),
+    ).toBeVisible();
+    await expect(canvas.getByText("Sentinel closing it today.")).toBeVisible();
+    await expect(canvas.queryByText("Sentinel closing it as drafted.")).toBeNull();
+    await sendsAtNow(canvas, userEvent);
+  },
+};
+
+/** A stale command the case refuses now can no longer be sent: the reason, and Discard alone. */
+export const StaleRefused: Story = {
+  parameters: { queries: queries(closing) },
+  beforeEach: () =>
+    mockApi([
+      [
+        /\?dry_run=true$/,
+        () =>
+          json(
+            422,
+            failure("refused", "Sentinel this case ended.", {
+              refusal: { code: "case-ended", message: "Sentinel this case ended." },
+            }),
+          ),
+      ],
+      [/GET \/api\/v1\/drafts\//, () => json(200, closing)],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Review again" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel this case ended. This draft can no longer be sent.",
+    );
+    await expect(canvas.queryByRole("button", { name: "Send" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Discard" })).toBeVisible();
+  },
+};
+
+/**
+ * A Draft the case moved past for good, its requirement settled or the case ended, says what
+ * changed and offers Discard alone.
+ */
+export const Unsendable: Story = {
+  parameters: {
+    queries: queries(
+      draft({
+        ...decision,
+        status: "superseded",
+        stale_changes: ["Sentinel Avery Admin chose Approve."],
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("This draft can no longer be sent. The case moved on since it was made."),
+    ).toBeVisible();
+    await expect(canvas.getByText("Sentinel Avery Admin chose Approve.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Decide" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Discard" })).toBeVisible();
   },
 };
 

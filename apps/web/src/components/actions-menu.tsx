@@ -23,19 +23,26 @@ export interface MenuAction {
 
 /**
  * Actions behind one "..." control, named by `label`, each at the touch size on a phone; a
- * `hidden` control keeps its place.
+ * `hidden` control keeps its place, and one `onRow` shows only with its row's pointer or focus.
  */
 export function ActionsMenu({
   id,
   label,
   actions,
   hidden = false,
+  onRow = false,
   className,
 }: {
   id?: string;
   label: string;
   actions: MenuAction[];
   hidden?: boolean;
+  /**
+   * A settings row's menu, as Linear's rows have one: no control at rest from 768 px, shown while
+   * the pointer is on the row (`group/row`), the row holds focus, or the menu is open; always on a
+   * phone, which has no hover.
+   */
+  onRow?: boolean;
   className?: string;
 }) {
   const opening = useRef(false);
@@ -53,7 +60,13 @@ export function ActionsMenu({
             size="icon-sm"
             touch
             aria-label={label}
-            className={cn("max-md:-my-2", hidden && "invisible", className)}
+            className={cn(
+              "max-md:-my-2",
+              hidden && "invisible",
+              onRow &&
+                "md:opacity-0 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:data-popup-open:opacity-100",
+              className,
+            )}
           />
         }
       >

@@ -140,10 +140,12 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     expect((await budgetOf(c.id))?.dueSentence).toBe(
       "It has no deadline until Audit accepted is set.",
     );
-    await accept(c.record_id, acceptedFor(10));
+    const accepted = acceptedFor(10);
+    await accept(c.record_id, accepted);
     const set = await budgetOf(c.id);
+    // The fact's own day is named beside the date it gives (wave 5 fixes, X-N14).
     expect(set?.dueSentence).toBe(
-      `It is due on ${day(set?.dueOn)}, 6 months after Audit accepted.`,
+      `It is due on ${day(set?.dueOn)}, 6 months after Audit accepted (${day(accepted)}).`,
     );
     await accept(c.record_id, acceptedFor(20));
     const moved = await budgetOf(c.id);
@@ -318,6 +320,28 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     await accept(c.record_id, acceptedFor(-3));
     expect((await budgetOf(c.id))?.overdue).toBe(true);
     expect(await healthOverdue("budget")).toBe((before ?? 0) + 1);
+  });
+
+  it("My work names the day a fact deadline falls on, as its sentence does, not the next day in UTC", async () => {
+    const c = await h.submittedPurchase({ vendor: "Named day" });
+    await accept(c.record_id, acceptedFor(5));
+    const budget = await budgetOf(c.id);
+    const { items } = await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", {
+      mine: true,
+      case_id: c.id,
+    });
+    const row = items.find((a) => a.requirement_id === "budget");
+    expect(row?.due_on).toBe(budget?.dueOn);
+    expect(row?.due_sentence).toContain(day(row?.due_on ?? undefined));
+    // The instant is the midnight that ends the day, the next day's date in UTC.
+    expect(row?.due_at).toBe(addCalendar(parseDay(row?.due_on) as Date, 0, 1).toISOString());
+    // A deadline that is an instant, an hour after Legal review opens, names no day of its own.
+    const legal = await h.run<{ items: AssignmentListItem[] }>("list-assignments", "admin", {
+      case_id: c.id,
+      requirement_name: "Legal review",
+    });
+    expect(legal.items[0]?.due_at).not.toBeNull();
+    expect(legal.items[0]?.due_on).toBeNull();
   });
 
   it("a fact set to a day long past asks the escalation once and tells the policy's people it is overdue", async () => {

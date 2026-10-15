@@ -243,20 +243,28 @@ export function RowAge({
   );
 }
 
-/** A deadline as a column: the overdue mark once passed, else its day; the engine's sentence to a screen reader. */
+/**
+ * A deadline as a column: the overdue mark once passed, else its day; the engine's sentence to a
+ * screen reader. A deadline that is a day names it in `dueOn`, since its instant is the midnight
+ * that ends the day in the calendar's zone, the next day in UTC; one that is an instant names its
+ * UTC day, as its sentence does.
+ */
 export function DueCell({
   overdue,
   dueAt,
+  dueOn = null,
   sentence,
   className,
 }: {
   overdue: boolean;
   dueAt: string | null;
+  dueOn?: string | null;
   sentence: string | null;
   className?: string;
 }) {
   let shown: ReactNode = null;
   if (overdue) shown = <Overdue />;
+  else if (dueOn) shown = formatShortDate(`${dueOn}T00:00:00Z`);
   else if (dueAt) shown = formatShortDate(dueAt);
   return (
     <span

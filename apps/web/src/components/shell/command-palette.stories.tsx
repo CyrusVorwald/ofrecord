@@ -517,6 +517,7 @@ const openDraft = (n: number): DraftSummary => ({
   edited: false,
   project_id: PROJECT_ID,
   case_id: null,
+  subject: null,
   url: "",
   created_at: "2026-10-14T09:00:00.000Z",
 });

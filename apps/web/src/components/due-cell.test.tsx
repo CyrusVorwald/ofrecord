@@ -1,0 +1,56 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { DueCell } from "./list-rows";
+
+/** The day the cell shows sighted readers, beside the sentence a screen reader hears. */
+const shown = (cell: React.ReactElement) =>
+  /<span aria-hidden="true">([^<]+)<\/span>/.exec(renderToStaticMarkup(cell))?.[1];
+
+// A deadline that is a day (business days, or counted from a fact) falls due at the midnight that
+// ends the day in the calendar's zone, so `due_at` is the next day's date in UTC; the engine names
+// the day itself, and the column names the same day.
+describe("DueCell", () => {
+  it("shows the day its sentence names, not the next day in UTC", () => {
+    const cell = (
+      <DueCell
+        overdue={false}
+        dueAt="2026-10-20T00:00:00.000Z"
+        dueOn="2026-10-19"
+        sentence="It is due on 19 October 2026."
+      />
+    );
+    expect(shown(cell)).toBe("19 Oct");
+  });
+
+  it("shows the day in the calendar's own zone, west of UTC", () => {
+    const cell = (
+      <DueCell
+        overdue={false}
+        dueAt="2026-10-28T04:00:00.000Z"
+        dueOn="2026-10-27"
+        sentence="It is due on 27 October 2026."
+      />
+    );
+    expect(shown(cell)).toBe("27 Oct");
+  });
+
+  it("shows the day of a deadline that is an instant, as its sentence does", () => {
+    const cell = (
+      <DueCell
+        overdue={false}
+        dueAt="2026-10-20T15:00:00.000Z"
+        dueOn={null}
+        sentence="It is due on 20 October 2026."
+      />
+    );
+    expect(shown(cell)).toBe("20 Oct");
+  });
+
+  it("shows overdue once passed, whatever the day", () => {
+    const html = renderToStaticMarkup(
+      <DueCell overdue dueAt="2026-10-20T00:00:00.000Z" dueOn="2026-10-19" sentence={null} />,
+    );
+    expect(html).not.toContain("19 Oct");
+    expect(html).not.toContain("20 Oct");
+  });
+});

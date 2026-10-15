@@ -6,6 +6,7 @@ import {
   byRequirement,
   deadlineOf,
   filtered,
+  heldInPlace,
   isSelected,
   nextAfter,
   selectionOf,
@@ -191,5 +192,24 @@ describe("My work's filters and order", () => {
     expect(filtered({ due: undefined, order: "newest" })).toBe(false);
     expect(filtered({ project: "p1" })).toBe(true);
     expect(filtered({ process: "pr1" })).toBe(true);
+  });
+});
+
+describe("a row the reader is reading, held in place", () => {
+  const r = (id: string) => ({ id });
+  it("stays where it was among the rows still listed, until the reader moves on", () => {
+    const before = [r("a"), r("b"), r("c"), r("d")];
+    expect(heldInPlace([r("a"), r("c"), r("d")], r("b"), before).map((x) => x.id)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
+    expect(heldInPlace([r("b"), r("c")], r("a"), before).map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(heldInPlace([r("a")], r("d"), before).map((x) => x.id)).toEqual(["a", "d"]);
+  });
+  it("leaves the rows as they are when the row is still listed", () => {
+    const now = [r("a"), r("b")];
+    expect(heldInPlace(now, r("b"), now)).toBe(now);
   });
 });

@@ -299,7 +299,12 @@ function Losing(props: Parameters<typeof WorkView>[0]) {
   return <WorkView {...props} rows={shown} />;
 }
 
-/** A row chosen that leaves the list stays shown, with a notice and a way to the next. */
+/**
+ * A row chosen that leaves the list by another's hand stays shown, with a notice and a way to the
+ * next, and its row stays where it was, the cursor on it, marked no longer waiting, until the reader
+ * moves on, as Linear's inbox holds a row the reader is reading: the list and the pane never
+ * disagree, and nothing drifts to another case (exploratory X-S2).
+ */
 export const SelectedRowGone: Story = {
   name: "Selected row gone",
   parameters: { url: choose(first) },
@@ -307,8 +312,11 @@ export const SelectedRowGone: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText("This is no longer waiting on you.")).toBeVisible();
     await expect(within(await pane(canvas, 32)).getByText("Sentinel case title 32")).toBeVisible();
-    await expect(links(canvas)).toHaveLength(2);
+    await expect(links(canvas)).toHaveLength(3);
+    await expect(links(canvas)[0]).toHaveAttribute("aria-current", "page");
+    await expect(links(canvas)[0]).toHaveTextContent("No longer waiting on you");
     await userEvent.click(canvas.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(links(canvas)).toHaveLength(2));
     await waitFor(() => expect(links(canvas)[0]).toHaveAttribute("aria-current", "page"));
     await expect(within(await pane(canvas, 33)).getByText("Sentinel case title 33")).toBeVisible();
     await expect(canvas.queryByText("This is no longer waiting on you.")).toBeNull();

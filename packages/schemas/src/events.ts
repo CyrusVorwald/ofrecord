@@ -55,14 +55,6 @@ export const eventTypes = [
 export type EventType = (typeof eventTypes)[number];
 
 /**
- * The events a Webhook may carry: every type but a person's own Drafts', which reach only their
- * own pages (ADR 0013, section 4).
- */
-export const webhookEventTypes = eventTypes.filter(
-  (t): t is Exclude<EventType, "draft.changed"> => !t.startsWith("draft."),
-);
-
-/**
  * One message on the stream: the `events` row it announces, with no event name, or a heartbeat,
  * which names nothing and carries the stream's cursor as its id. `project_id` is null for an Organization-level subject; `sync_id` is the
  * row's place in the change feed (ADR 0011), which the stream also sends as the message's id.

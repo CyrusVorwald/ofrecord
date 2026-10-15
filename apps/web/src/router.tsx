@@ -8,7 +8,7 @@ import { ErrorMessage } from "./components/error-message";
 import { PageLoading } from "./components/page-loading";
 import { retryTransient } from "./lib/api";
 import { noteArrival } from "./lib/back";
-import { focusArrival } from "./lib/focus";
+import { focusArrival, noteNavigationStart } from "./lib/focus";
 import { LoaderQueryClient } from "./lib/query-client";
 import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
 import { routeTree } from "./routeTree.gen";
@@ -62,6 +62,8 @@ export function getRouter() {
   setupRouterSsrQueryIntegration({ router, queryClient });
   // Only a page's load sends the browser to sign in; from the second page on, focus never falls to
   // the page's body.
+  // What asked for a navigation, before it can move focus: a document's way back (document-viewer).
+  router.subscribe("onBeforeNavigate", noteNavigationStart);
   router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
     noteArrival(fromLocation, toLocation);
     if (loadFoundSignedOut(router.state.matches)) window.location.assign(signInHere(queryClient));

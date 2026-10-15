@@ -635,14 +635,45 @@ export async function effectiveValues(
   asOf: Date | null,
   held: Held = "value",
 ): Promise<Record<string, unknown>> {
-  const recordValues = await readValues(
+  const [values = {}] = await effectiveValuesOf(tx, [{ row, attributes }], asOf, held);
+  return values;
+}
+
+/** `effectiveValues` for many Cases in two statements, each by its own Attributes, in order. */
+export async function effectiveValuesOf(
+  tx: Tx,
+  cases: readonly { row: { id: string; record_id: string }; attributes: readonly AttributeDef[] }[],
+  asOf: Date | null,
+  held: Held = "value",
+): Promise<Record<string, unknown>[]> {
+  const recordValues = await readOwners(
     tx,
-    { record_id: row.record_id },
-    attributes.filter((a) => a.process_id === null),
+    "record_id",
+    cases.map((c) => ({
+      id: c.row.record_id,
+      attributes: c.attributes.filter((a) => a.process_id === null),
+    })),
     asOf,
     held,
   );
-  const caseValues = await readValues(tx, { case_id: row.id }, attributes, asOf, held);
+  const caseValues = await readOwners(
+    tx,
+    "case_id",
+    cases.map((c) => ({ id: c.row.id, attributes: c.attributes })),
+    asOf,
+    held,
+  );
+  return cases.map((c, i) =>
+    caseOverRecord(c.attributes, caseValues[i] ?? {}, recordValues[i] ?? {}),
+  );
+}
+
+/** Each Attribute's Case value unless it is empty, else the Record's. */
+function caseOverRecord(
+  attributes: readonly AttributeDef[],
+  caseValues: Record<string, unknown>,
+  recordValues: Record<string, unknown>,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const a of attributes) {
     const own = caseValues[a.slug];

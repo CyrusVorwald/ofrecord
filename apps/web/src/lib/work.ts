@@ -162,6 +162,25 @@ export function nextAfter<T extends { id: string }>(
   return found && present.get(found.id);
 }
 
+/**
+ * The rows listed now with `held`, the row the reader is reading, kept where it was in `before`
+ * after the last row before it that is still listed, once another's hand took it from the list: the
+ * cursor and the pane stay on it until the reader moves on, as Linear's inbox holds the issue being
+ * read (exploratory X-S2). Unchanged while it is still listed.
+ */
+export function heldInPlace<T extends { id: string }>(now: T[], held: T, before: T[]): T[] {
+  if (now.some((row) => row.id === held.id)) return now;
+  const listed = new Set(now.map((row) => row.id));
+  const at = before.findIndex((row) => row.id === held.id);
+  const after = before.slice(0, Math.max(at, 0)).findLast((row) => listed.has(row.id));
+  const index = after
+    ? now.findIndex((row) => row.id === after.id) + 1
+    : at === -1
+      ? now.length
+      : 0;
+  return [...now.slice(0, index), held, ...now.slice(index)];
+}
+
 /** The rows within `reach` of the row at `index`, it among them, to read ahead of the reader. */
 export const around = <T>(rows: T[], index: number, reach = 2): T[] =>
   index < 0 ? [] : rows.slice(Math.max(0, index - reach), index + reach + 1);

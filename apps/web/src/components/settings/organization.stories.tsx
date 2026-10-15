@@ -382,7 +382,7 @@ export const RemindersChange: Story = {
 
 /**
  * Once confirmed, a change reaches new cases only, said under the sentence; Recompute open deadlines
- * counts the open ones again and says how many moved.
+ * asks to confirm with how many would move, then counts the open ones again and says how many moved.
  */
 export const CalendarRecompute: Story = {
   parameters: { queries: queries({ ...unset, calendar: newYork }) },
@@ -400,6 +400,12 @@ export const CalendarRecompute: Story = {
       ),
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Recompute open deadlines" }));
+    await expect(
+      await canvas.findByText(
+        "This moves 7 open deadlines in 3 cases to the days they fall on in this calendar.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Move 7 deadlines" }));
     await expect(await canvas.findByText("7 open deadlines moved in 3 cases.")).toBeVisible();
   },
 };

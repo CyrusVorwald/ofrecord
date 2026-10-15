@@ -1,21 +1,22 @@
-import { buttonVariants } from "@ofrecord/ui/components/button";
+import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, Outlet, useMatchRoute } from "@tanstack/react-router";
-import { Fragment, type ReactNode } from "react";
-import { OFFLINE_REASON } from "@/components/command-button";
+import { Fragment, type ReactNode, useEffect, useRef } from "react";
+import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
+import { ErrorMessage } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
 import { useOnline } from "@/lib/online";
 import {
   administers,
-  administersOrganization,
   isMember,
   mayDelegate,
   mayRun,
   type Session,
   seesSettings,
+  setsPermissions,
   useSession,
 } from "@/lib/session";
 
@@ -35,7 +36,7 @@ const sections = {
   Projects: { path: "/settings/projects", sees: administers },
   Organization: { path: "/settings/organization", sees: administers },
   Apps: { path: "/settings/apps", sees: (s: Session) => mayRun(s, "install-app") },
-  Permissions: { path: "/settings/permissions", sees: administersOrganization },
+  Permissions: { path: "/settings/permissions", sees: setsPermissions },
   Notifications: { path: "/settings/notifications", sees: isMember, account: true },
   Delegations: { path: "/settings/delegations", sees: mayDelegate, account: true },
   // A Member's own; an administrator reads every one there too (ADR 0014).
@@ -87,9 +88,24 @@ export function SettingsLoading({ section }: { section: Section }) {
   );
 }
 
+/** The tab strip, its current tab scrolled into view within it on a phone, never the page. */
+function useCurrentInView(path: string) {
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = strip.current;
+    const current = nav?.querySelector<HTMLElement>("[aria-current=page]");
+    if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({ left: current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2 });
+  }, [path]);
+  return strip;
+}
+
 /**
  * A settings section, as a workspace's settings are in Linear: its header and actions, then the
- * sections beside the page from 768 px, or a row of tabs above it on a phone, and the page. A
+ * sections beside the page from 768 px, or on a phone one row of tabs above it that scrolls within
+ * itself, the one shown scrolled into view, as GitHub's and Linear's mobile settings, so the page
+ * never scrolls sideways at 390 px; and the page in one centred column, the same width on every section, each row's action
+ * at the column's end. A
  * page within the section, such as one project's, is the last crumb and names itself in its `h1`.
  * Offline, a line above the page says why its writes are disabled.
  */
@@ -107,6 +123,7 @@ export function SettingsLayout({
   const to = sections[section].path;
   const offline = useOfflineReason();
   const shown = sectionsFor(useSession());
+  const strip = useCurrentInView(to);
   return (
     <>
       <PageHeader
@@ -120,7 +137,8 @@ export function SettingsLayout({
       <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
         <nav
           aria-label="Settings"
-          className="flex gap-4 overflow-x-auto border-b px-4 md:w-48 md:shrink-0 md:flex-col md:gap-0.5 md:overflow-visible md:border-r md:border-b-0 md:p-2"
+          ref={strip}
+          className="relative flex shrink-0 gap-x-4 overflow-x-auto overscroll-x-contain border-b px-4 md:w-48 md:flex-col md:gap-0.5 md:overflow-visible md:border-r md:border-b-0 md:p-2"
         >
           {shown.map((label) => (
             <Fragment key={label}>
@@ -142,7 +160,7 @@ export function SettingsLayout({
           ))}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col md:overflow-y-auto">
-          <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
             {page === undefined && <h1 className="sr-only">{section}</h1>}
             {offline && (
               <p id={offline} className="text-sm text-muted-foreground">
@@ -154,5 +172,52 @@ export function SettingsLayout({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * A settings form opened in place, as Add webhook's and Add rule's are: its fields, the refusal no
+ * field shows, then its act and Cancel; Escape cancels.
+ */
+export function SettingsForm({
+  label,
+  act,
+  pending,
+  error,
+  onSubmit,
+  onCancel,
+  children,
+}: {
+  label: string;
+  act: string;
+  pending: boolean;
+  error: Error | null;
+  onSubmit: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  const offline = useOfflineReason();
+  return (
+    <form
+      noValidate
+      aria-label={label}
+      className="flex flex-col gap-4 rounded-lg border p-4"
+      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      {children}
+      {error && <ErrorMessage error={error} />}
+      <div className="flex gap-2">
+        <CommandButton type="submit" touch pending={pending} aria-describedby={offline}>
+          {act}
+        </CommandButton>
+        <Button variant="ghost" touch onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

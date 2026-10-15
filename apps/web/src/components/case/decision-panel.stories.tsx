@@ -205,6 +205,25 @@ export const DecideAsksFirst: Story = {
 };
 
 /**
+ * A quick press before the confirmation arrived sends nothing, and once it shows says so: "Press
+ * Approve again to send it.", so the press is never taken for nothing (exploratory X-N1).
+ */
+export const PressedEarly: Story = {
+  name: "Pressed before the confirmation",
+  beforeEach: () => commandApi(held(previews[1]))(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await expect(canvas.queryByText(/again to send it/)).toBeNull();
+    release();
+    await expect(await canvas.findByText(/Press Approve again to send it\./)).toBeVisible();
+    await expect(posted).toEqual([]);
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(canvas.queryByText(/again to send it/)).toBeNull();
+  },
+};
+
+/**
  * A missing reason comes back at the field, marked invalid, with the text kept, and is said there
  * once; typing a reason clears the mark.
  */

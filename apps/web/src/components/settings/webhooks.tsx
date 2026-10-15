@@ -1,4 +1,3 @@
-import { eventTypes } from "@ofrecord/schemas/events";
 import { Button } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -33,6 +32,7 @@ import {
   type Webhook,
   webhookList,
 } from "@/lib/tables";
+import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { useWrite } from "@/lib/writes";
 import { SecretOnce } from "./secret-once";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
@@ -128,59 +128,6 @@ export function WebhooksPage() {
 
 type Made = Output<"create-webhook">;
 
-/** Each event's group, by what it is about, as GitHub groups a webhook's events (exploratory X-N13). */
-const groupOf: Record<string, string> = {
-  case: "Cases",
-  assignment: "Assignments",
-  notice: "Notices",
-  document_version: "Documents",
-  document: "Documents",
-  evidence: "Documents",
-  record: "Records",
-  comment: "Comments",
-  view: "Views",
-  definition: "Settings",
-  audit_package: "Audit packages",
-  check_run: "Checks",
-  member: "People and access",
-  role_grant: "People and access",
-  delegation: "People and access",
-  project: "Settings",
-  organization: "Settings",
-  installation: "Apps and webhooks",
-  webhook: "Apps and webhooks",
-  notification: "Inbox",
-  inbox_state: "Inbox",
-};
-
-/** The events by group, in the order each group first appears. */
-export function eventGroups(): [string, string[]][] {
-  const groups = new Map<string, string[]>();
-  for (const type of eventTypes) {
-    const group = groupOf[type.slice(0, type.indexOf("."))] ?? "Other";
-    groups.set(group, [...(groups.get(group) ?? []), type]);
-  }
-  return [...groups];
-}
-
-/** The subjects that share a group with another, whose events name their subject too. */
-const shared = new Set(
-  Object.keys(groupOf).filter((k) =>
-    Object.keys(groupOf).some((other) => other !== k && groupOf[other] === groupOf[k]),
-  ),
-);
-
-/**
- * An event's plain name, from its id: `case.requirement_changed` is "Requirement changed", and
- * `project.changed`, in a group with others, "Project changed".
- */
-export const eventName = (type: string): string => {
-  const subject = type.slice(0, type.indexOf("."));
-  const what = type.slice(type.indexOf(".") + 1).replaceAll("_", " ");
-  const words = shared.has(subject) ? `${subject.replaceAll("_", " ")} ${what}` : what;
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-};
-
 /** The events to choose from, as checks, with All events first, which clears the rest. */
 function EventChoice({
   id,
@@ -201,26 +148,36 @@ function EventChoice({
         onChange={(on) => on && onChange([])}
       />
       <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
-        {eventGroups().map(([group, types]) => (
-          <div key={group} className="flex flex-col">
-            <span className="text-xs font-medium text-muted-foreground">{group}</span>
-            {types.map((type) => (
+        {webhookEventGroups.map((group) => {
+          const types: string[] = group.events.map((e) => e.type);
+          const all = types.every((t) => chosen.includes(t));
+          return (
+            <fieldset key={group.name} className="flex flex-col">
+              <legend className="mb-0.5 text-xs font-medium text-muted-foreground">
+                {group.name}
+              </legend>
               <Check
-                key={type}
-                id={`${id}-${type}`}
-                label={
-                  <span>
-                    {eventName(type)} <code className="text-xs text-muted-foreground">{type}</code>
-                  </span>
-                }
-                checked={chosen.includes(type)}
+                id={`${id}-${group.name.replaceAll(" ", "-")}-all`}
+                label={`All ${group.name.toLowerCase()}`}
+                checked={all}
                 onChange={(on) =>
-                  onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))
+                  onChange([...chosen.filter((t) => !types.includes(t)), ...(on ? types : [])])
                 }
               />
-            ))}
-          </div>
-        ))}
+              {group.events.map(({ type, label }) => (
+                <Check
+                  key={type}
+                  id={`${id}-${type}`}
+                  label={label}
+                  checked={chosen.includes(type)}
+                  onChange={(on) =>
+                    onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))
+                  }
+                />
+              ))}
+            </fieldset>
+          );
+        })}
       </div>
     </fieldset>
   );
@@ -251,7 +208,7 @@ function AddWebhook({ onClose }: { onClose: () => void }) {
     create.mutate(
       {
         url: String(data.get("url") ?? ""),
-        ...(events.length ? { events: events as (typeof eventTypes)[number][] } : {}),
+        ...(events.length ? { events: events as WebhookEvent[] } : {}),
         ...(description ? { description } : {}),
       },
       { onSuccess: setMade },

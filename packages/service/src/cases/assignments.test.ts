@@ -19,8 +19,10 @@ import {
   type Person,
 } from "../testing/harness.ts";
 import { caseCommands, runCaseCommand } from "./command.ts";
+import { type LoadedCase, loadCase, loadCases } from "./load-state.ts";
 import { projectionReport, repairProjections } from "./projections.ts";
 import { listAssignments } from "./reads.ts";
+import { caseFacts, caseFactsOf } from "./summary.ts";
 
 /**
  * Assignments as the command transaction and the projection repair keep them, and as the inbox
@@ -606,11 +608,39 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       },
     );
     expect(new Set(page.items.map((a) => a.case_id)).size).toBe(25);
-    // The page, its count, its requirement names, titles, and definitions, the Organization's names
-    // once, then fifteen statements a case to read it whole, on the largest page (DECISIONS.md, the inbox).
-    expect(statements.length).toBeLessThanOrEqual(9 + 15 * 25);
+    // The page, its count and requirement names, the Organization's names, then each table of its
+    // cases once for the whole page; only each case's eligibility and Policies are read a case
+    // (DECISIONS.md, My work reads its page's cases together).
+    expect(statements.length).toBeLessThanOrEqual(30 + 2 * 25);
     // The Organization's names are read once, not once a case.
     expect(statements.filter((s) => /FROM actors\b/.test(s))).toHaveLength(1);
+  });
+
+  it("reads a page's cases together exactly as it reads each one alone", async () => {
+    const started = await h.startPurchase({ amount: "10", vendor: "Together started" });
+    const submitted = await smallSubmitted();
+    const decided = await h.purchaseToApproval({ vendor: "Together decided" });
+    await h.run("create-comment", "reviewer", { case_id: decided.case.id, body: "Looks fine." });
+    const ids = [started.case.id, submitted, decided.case.id];
+    const { together, alone } = await h.inContext("approver", async (ctx) => {
+      const many = await loadCases(ctx, ids);
+      const loaded = ids.map((id) => many.get(id) as LoadedCase);
+      const each: LoadedCase[] = [];
+      const facts = [];
+      for (const caseId of ids) {
+        const one = await loadCase(ctx, { caseId });
+        each.push(one);
+        facts.push(await caseFacts(ctx.tx, one));
+      }
+      return {
+        together: { loaded, facts: await caseFactsOf(ctx.tx, loaded) },
+        alone: { loaded: each, facts },
+      };
+    });
+    expect(together.loaded.map((l) => l.row.id)).toEqual(ids);
+    expect(together.loaded[2]?.state.decisions.length).toBeGreaterThan(0);
+    expect(together.loaded[2]?.state.evidence.length).toBeGreaterThan(0);
+    expect(together).toEqual(alone);
   });
 
   it("says what a submission is checked for on its Assignment, and nothing on a review or with checks off", async () => {

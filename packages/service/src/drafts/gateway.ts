@@ -20,7 +20,7 @@ import { placeOf } from "./place.ts";
 import { policyFor } from "./policy.ts";
 import { type Act, channelKindOf, decide, decidedBy, effectRecord, whySentence } from "./rules.ts";
 import { asDrafted, findRetry, inputHashOf, insertDraft, standingOf } from "./store.ts";
-import { namedConfirmation } from "./subject.ts";
+import { namedConfirmation } from "./target.ts";
 import {
   confirmationOf,
   isGatedChannel,

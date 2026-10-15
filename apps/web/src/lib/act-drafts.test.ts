@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { type DraftDetail, draftLabel, editedInput, respan, sendLabel } from "./act-drafts";
+import {
+  audienceWords,
+  type DraftDetail,
+  type DraftSummary,
+  draftLabel,
+  draftLink,
+  editedInput,
+  isCaseCommand,
+  respan,
+  sendLabel,
+  subjectName,
+  subjectWords,
+} from "./act-drafts";
 
 const field = (f: Partial<DraftDetail["fields"][number]>): DraftDetail["fields"][number] => ({
   field: "body",
@@ -86,5 +98,94 @@ describe("the reader's changes", () => {
     });
     expect(sendLabel({ operation: "create-comment", fields: draft.fields }, 1)).toBe("Send");
     expect(sendLabel({ operation: "decide", fields: [] }, 0)).toBe("Decide");
+  });
+});
+
+describe("where a Draft opens", () => {
+  const subject = {
+    kind: "case" as const,
+    id: "c1",
+    label: "Laptop refresh",
+    project_slug: "purchasing",
+    case_number: 4,
+    case_title: "Laptop refresh",
+    requirement_id: "approval",
+    requirement_name: "Approval",
+    object_slug: null,
+  };
+  const draft = (d: Partial<DraftSummary>) =>
+    ({ id: "d1", operation: "decide", case_id: "c1", subject, ...d }) as DraftSummary;
+
+  it("opens a decision in the case's own decision panel, prefilled", () => {
+    expect(draftLink(draft({}))).toEqual({
+      to: "/projects/$projectSlug/cases/$caseId",
+      params: { projectSlug: "purchasing", caseId: "c1" },
+      search: { requirement: "approval", draft: "d1" },
+    });
+  });
+
+  it("opens every other act, and a decision whose case is out of sight, on its own page", () => {
+    const own = { to: "/drafts/$draftId", params: { draftId: "d1" } };
+    expect(draftLink(draft({ operation: "create-comment" }))).toEqual(own);
+    expect(draftLink(draft({ subject: null }))).toEqual(own);
+    expect(draftLink(draft({ subject: { ...subject, requirement_id: null } }))).toEqual(own);
+  });
+});
+
+describe("what a Draft acts on, as its row names it", () => {
+  it("names a record by its name and a case by its title", () => {
+    expect(subjectName({ subject: null, confirmation: "Post the comment." })).toBe(
+      "Post the comment.",
+    );
+    expect(
+      subjectName({
+        subject: { kind: "record", label: "Northwind Traders" } as DraftSummary["subject"],
+        confirmation: "Change the record's values.",
+      }),
+    ).toBe("Northwind Traders");
+  });
+});
+
+describe("what a Draft acts on, in words beside its act", () => {
+  const caseSubject = {
+    kind: "case" as const,
+    id: "c1",
+    label: "Laptop refresh",
+    project_slug: "purchasing",
+    case_number: 2,
+    case_title: "Laptop refresh",
+    requirement_id: null,
+    requirement_name: null,
+    object_slug: null,
+  };
+  it("names a case by its Project's key and number among several Projects, then its title", () => {
+    expect(subjectWords(caseSubject, { key: "PUR" })).toBe("PUR Case 2 · Laptop refresh");
+    expect(subjectWords(caseSubject, undefined)).toBe("Case 2 · Laptop refresh");
+  });
+  it("names a record by its name, and nothing when there is no subject", () => {
+    expect(
+      subjectWords(
+        { ...caseSubject, kind: "record", case_number: null, label: "Northwind" },
+        undefined,
+      ),
+    ).toBe("Northwind");
+    expect(subjectWords(null, undefined)).toBe("");
+  });
+});
+
+describe("who outside would see it", () => {
+  it("joins the parties' names in words", () => {
+    expect(audienceWords(["Ferncliff Housing Alliance"])).toBe("Ferncliff Housing Alliance");
+    expect(audienceWords(["A", "B"])).toBe("A and B");
+    expect(audienceWords(["A", "B", "C"])).toBe("A, B, and C");
+  });
+});
+
+describe("which acts are reviewed against the case as it now stands", () => {
+  it("rehearses a command on a case and nothing else", () => {
+    expect(isCaseCommand("decide")).toBe(true);
+    expect(isCaseCommand("close-case")).toBe(true);
+    expect(isCaseCommand("create-comment")).toBe(false);
+    expect(isCaseCommand("follow-case")).toBe(false);
   });
 });

@@ -4,7 +4,8 @@ import { sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { valueTexter } from "../records/values.ts";
-import { one, type Tx } from "../session/index.ts";
+import { one, rows, type Tx } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import type { LoadedCase } from "./load-state.ts";
 
 /**
@@ -19,17 +20,66 @@ export async function caseFacts(
   loaded: Pick<LoadedCase, "row" | "attributes" | "values">,
   asOf: Date | null = null,
 ): Promise<{ slug: string; label: string; value: string }[]> {
-  const titling = (await recordDisplayNames(tx, [loaded.row], asOf)).attribute(
-    loaded.row.record_id,
+  const [facts = []] = await caseFactsOf(tx, [loaded], asOf);
+  return facts;
+}
+
+/** `caseFacts` for many Cases, in order, each kind of row read once for all of them. */
+export async function caseFactsOf(
+  tx: Tx,
+  loaded: readonly Pick<LoadedCase, "row" | "attributes" | "values">[],
+  asOf: Date | null = null,
+): Promise<{ slug: string; label: string; value: string }[][]> {
+  const titles = await recordDisplayNames(
+    tx,
+    loaded.map((l) => l.row),
+    asOf,
   );
-  const intake = loaded.row.intake_form_response_id
-    ? await one<{ values: Record<string, unknown>; schema: FormSchema }>(
-        tx,
-        sql`SELECT fr.values, fv.schema FROM form_responses fr JOIN form_versions fv ON fv.id = fr.form_version_id
-             WHERE fr.id = ${loaded.row.intake_form_response_id}`,
-      )
-    : undefined;
-  const held = [
+  const intakes = await intakeAnswers(
+    tx,
+    loaded.flatMap((l) => l.row.intake_form_response_id ?? []),
+  );
+  const helds = loaded.map((l) =>
+    heldFacts(
+      l,
+      titles.attribute(l.row.record_id),
+      intakes.get(l.row.intake_form_response_id ?? ""),
+      asOf,
+    ),
+  );
+  const textOf = await valueTexter(tx, helds.flat(), asOf);
+  return helds.map((held) =>
+    held.flatMap((f) => {
+      const value = textOf(f, f.value);
+      return value ? [{ slug: f.slug, label: f.label, value }] : [];
+    }),
+  );
+}
+
+type Intake = { values: Record<string, unknown>; schema: FormSchema };
+
+/** The intake answers and their Form's schema, by response id, in one statement. */
+async function intakeAnswers(tx: Tx, ids: readonly string[]): Promise<Map<string, Intake>> {
+  if (ids.length === 0) return new Map();
+  const found = await rows<Intake & { id: string }>(
+    tx,
+    sql`SELECT fr.id, fr.values, fv.schema FROM form_responses fr JOIN form_versions fv ON fv.id = fr.form_version_id
+         WHERE fr.id = ANY(${uuidArray([...ids])})`,
+  );
+  return new Map(found.map(({ id, ...intake }) => [id, intake]));
+}
+
+/**
+ * The Attribute values a Case holds, not archived by the instant and not the one that titles it,
+ * then the intake answers that name no Attribute, each with its label and value.
+ */
+function heldFacts(
+  loaded: Pick<LoadedCase, "attributes" | "values">,
+  titling: string | undefined,
+  intake: Intake | undefined,
+  asOf: Date | null,
+) {
+  return [
     ...loaded.attributes
       .filter(
         (a) => !(a.archived_at && a.archived_at <= (asOf ?? a.archived_at)) && a.id !== titling,
@@ -39,11 +89,6 @@ export async function caseFacts(
       .filter((f) => !f.attribute)
       .map((f) => ({ ...f, config: { options: f.options ?? [] }, value: intake?.values[f.slug] })),
   ];
-  const textOf = await valueTexter(tx, held, asOf);
-  return held.flatMap((f) => {
-    const value = textOf(f, f.value);
-    return value ? [{ slug: f.slug, label: f.label, value }] : [];
-  });
 }
 
 /** How the emailed pages and notices name a Case: its title, then its Process, number, and start. */

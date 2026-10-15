@@ -531,7 +531,8 @@ export const statusExplanation = (
 /**
  * The deadline of a Requirement still to be worked, as its own sentence: "It is due on 3 May
  * 2026.", one in business days naming the day it ends on; once passed, "It was due today." or "It was due 2 days ago." One counted from a fact
- * names its day and the fact, "It is due on 30 September 2026, 6 months after Audit accepted.", or
+ * names its day and the fact with its day, "It is due on 30 September 2026, 6 months after Audit
+ * accepted (31 March 2026).", or
  * says it waits for the fact: "It has no deadline until Audit accepted is set." Null otherwise.
  */
 export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Date): string | null {
@@ -543,7 +544,14 @@ export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Dat
       : null;
   const passed = a.dueAt.getTime() < now.getTime();
   if (a.dueOn) {
-    const words = deadlineWords(a.spec, state.names.attributes, true);
+    // An outside reader sees the fact's own day beside its name, not a count to work out.
+    const factDay = from && parseDay(state.facts[from.fact]);
+    const words = deadlineWords(
+      a.spec,
+      state.names.attributes,
+      true,
+      factDay ? formatDate(factDay) : undefined,
+    );
     const day = formatDate(parseDay(a.dueOn) as Date);
     return `It ${passed ? "was" : "is"} due on ${words ? `${day}, ${words}` : day}.`;
   }

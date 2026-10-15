@@ -143,8 +143,9 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
  */
 const recomputeDeadlines = implement(contracts.recomputeDeadlines, {
   scope: "organization",
-  async handler(ctx) {
+  async handler(ctx, input) {
     const organizationId = ctx.session.organizationId;
+    const dryRun = input.dry_run === true;
     const { cases, moved } = await asSystem(ctx.tx, ctx.session, async (tx, system) => {
       const calendar = (await calendarOf(tx, { organizationId })) ?? null;
       const open = await rows<{ id: string }>(
@@ -161,9 +162,11 @@ const recomputeDeadlines = implement(contracts.recomputeDeadlines, {
         channel: "system",
       };
       let count = 0;
-      for (const c of open) count += await recountOnCalendar(as, c.id, calendar);
+      for (const c of open) count += await recountOnCalendar(as, c.id, calendar, { dryRun });
       return { cases: open.length, moved: count };
     });
+    // A preview counts what would move and changes and records nothing.
+    if (dryRun) return { cases, moved };
     await record(ctx, "deadlines.recomputed", "organization", organizationId, { cases, moved });
     return { cases, moved };
   },

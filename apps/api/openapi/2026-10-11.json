@@ -705,6 +705,12 @@
               "null"
             ]
           },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "due_sentence": {
             "type": [
               "string",
@@ -821,6 +827,7 @@
           "facts",
           "since",
           "due_sentence",
+          "due_on",
           "due_soon",
           "unread_comments",
           "claimable",
@@ -4436,6 +4443,12 @@
               "null"
             ]
           },
+          "audience": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "base_version": {
             "type": [
               "integer",
@@ -4540,33 +4553,7 @@
             "type": "string"
           },
           "subject": {
-            "properties": {
-              "case_number": {
-                "type": "integer"
-              },
-              "case_title": {
-                "type": "string"
-              },
-              "project_slug": {
-                "type": "string"
-              },
-              "requirement_name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "project_slug",
-              "case_number",
-              "case_title",
-              "requirement_name"
-            ],
-            "type": [
-              "object",
-              "null"
-            ]
+            "$ref": "#/components/schemas/DraftSubject"
           },
           "url": {
             "type": "string"
@@ -4607,10 +4594,11 @@
           "edited",
           "project_id",
           "case_id",
+          "subject",
           "url",
           "created_at",
-          "subject",
           "changes",
+          "audience",
           "decision",
           "base_version",
           "case_version",
@@ -4756,6 +4744,75 @@
         ],
         "type": "object"
       },
+      "DraftSubject": {
+        "properties": {
+          "case_number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "case_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "case",
+              "record",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "object_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "project_slug",
+          "case_number",
+          "case_title",
+          "requirement_id",
+          "requirement_name",
+          "object_slug"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "DraftSummary": {
         "properties": {
           "case_id": {
@@ -4802,6 +4859,9 @@
             ],
             "type": "string"
           },
+          "subject": {
+            "$ref": "#/components/schemas/DraftSubject"
+          },
           "url": {
             "type": "string"
           },
@@ -4841,6 +4901,7 @@
           "edited",
           "project_id",
           "case_id",
+          "subject",
           "url",
           "created_at"
         ],
@@ -13849,8 +13910,25 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 fixes F1, F3 and F4: F4's additions (ping-webhook, an installation's secret rotation and last use, a webhook's disabled detail, the chat connect code) beside F1's and F3's",
-      "date": "2026-10-15"
+      "reason": "merge of wave 5 fix F2: a Draft's subject names a Case or a Record (kind, id, label, object_slug), and get-draft answers its audience",
+      "date": "2026-10-15",
+      "allowed_breaking": {
+        "reason": "2026-10-11 is not released (OfRecord has never shipped its public API): a Draft's subject may now be a Record, so its Case fields (project_slug, case_number, case_title) are null for one; no client was ever served the old shape",
+        "changes": [
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -21176,6 +21254,12 @@
                             "null"
                           ]
                         },
+                        "audience": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
                         "base_version": {
                           "type": [
                             "integer",
@@ -21316,33 +21400,7 @@
                           "type": "string"
                         },
                         "subject": {
-                          "properties": {
-                            "case_number": {
-                              "type": "integer"
-                            },
-                            "case_title": {
-                              "type": "string"
-                            },
-                            "project_slug": {
-                              "type": "string"
-                            },
-                            "requirement_name": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "project_slug",
-                            "case_number",
-                            "case_title",
-                            "requirement_name"
-                          ],
-                          "type": [
-                            "object",
-                            "null"
-                          ]
+                          "$ref": "#/components/schemas/DraftSubject"
                         },
                         "url": {
                           "type": "string"
@@ -21383,10 +21441,11 @@
                         "edited",
                         "project_id",
                         "case_id",
+                        "subject",
                         "url",
                         "created_at",
-                        "subject",
                         "changes",
+                        "audience",
                         "decision",
                         "base_version",
                         "case_version",
@@ -28270,7 +28329,7 @@
     },
     "/api/v1/organization/recompute-deadlines": {
       "post": {
-        "description": "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. A change of the calendar otherwise reaches only cases started after it.",
+        "description": "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. With dry_run it only counts what would move and changes nothing. A change of the calendar otherwise reaches only cases started after it.",
         "operationId": "recompute-deadlines",
         "parameters": [
           {
@@ -28292,6 +28351,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {

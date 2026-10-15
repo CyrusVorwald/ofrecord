@@ -95,7 +95,7 @@ export function ReferencePicker({
           </ComboboxValue>
         </ComboboxChips>
         <ComboboxContent anchor={anchor}>
-          <ComboboxList>
+          <ComboboxList aria-label={label}>
             {(g: (typeof groups)[number]) => (
               <ComboboxGroup key={g.group} items={g.items}>
                 {g.group && <ComboboxLabel>{g.group}</ComboboxLabel>}

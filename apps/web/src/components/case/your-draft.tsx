@@ -1,0 +1,99 @@
+import { Button } from "@ofrecord/ui/components/button";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { SparklesIcon } from "lucide-react";
+import { useState } from "react";
+import { InlineConfirm } from "@/components/inline-confirm";
+import { textLink } from "@/components/tab-link";
+import {
+  caseDrafts,
+  type DraftDetail,
+  type DraftSummary,
+  draftLabel,
+  draftLink,
+  draftOptions,
+} from "@/lib/act-drafts";
+import type { CaseSearch } from "@/lib/case";
+import { keys } from "@/lib/keys";
+import { useWrite } from "@/lib/writes";
+
+/**
+ * A decision the reader's outside client or the assistant drafted on this requirement (P-A4;
+ * DECISIONS.md, on the Case "Your draft"): the one waiting, and the one the decision panel opened
+ * with, which the address names (`?draft=`), read in full for its input.
+ */
+export function useDraftHere(caseId: string, requirementId: string) {
+  const named = useSearch({ strict: false, select: (s) => (s as { draft?: string }).draft });
+  const waiting = useQuery({
+    ...caseDrafts(caseId),
+    select: (data) =>
+      data.items.find(
+        (d) =>
+          d.operation === "decide" &&
+          d.subject?.requirement_id === requirementId &&
+          (d.status === "open" || d.status === "stale"),
+      ),
+  }).data;
+  const opened = useQuery({ ...draftOptions(named ?? ""), enabled: named !== undefined }).data;
+  const shown =
+    opened && opened.id === waiting?.id && opened.subject?.requirement_id === requirementId
+      ? opened
+      : undefined;
+  return { waiting, shown };
+}
+
+/**
+ * The line that says a Draft waits on the decision, quiet, with the one control that opens the
+ * panel prefilled: "Your draft from Claude Code: Approve ends Case 4 as approved. Review".
+ */
+export function DraftWaits({ draft }: { draft: DraftSummary }) {
+  const from = draft.drafted_by === "the assistant" ? "the assistant" : draft.drafted_by;
+  return (
+    <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+      <SparklesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className="text-pretty">
+        Your draft from {from}: {draft.confirmation}{" "}
+        <Link {...draftLink(draft)} className={textLink}>
+          Review
+        </Link>
+      </span>
+    </p>
+  );
+}
+
+/**
+ * Above the panel the Draft opened, who drafted it in words beside a mark (never by colour alone),
+ * and Discard, confirmed in place; pressing the drafted Outcome sends it as the reader.
+ */
+export function DraftedHeader({ draft }: { draft: DraftDetail }) {
+  const navigate = useNavigate();
+  const [confirming, setConfirming] = useState(false);
+  const discard = useWrite("discard-draft", {
+    invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
+  });
+  const leave = () =>
+    void navigate({
+      to: ".",
+      search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch => prev,
+    });
+  if (confirming)
+    return (
+      <InlineConfirm
+        text={`Discard this draft. ${draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told.`}
+        action="Discard"
+        pending={discard.isPending}
+        error={discard.error}
+        onConfirm={() => discard.mutate({ draft_id: draft.id }, { onSuccess: leave })}
+        onCancel={() => setConfirming(false)}
+      />
+    );
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <SparklesIcon aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1">{draftLabel(draft)}</span>
+      <Button variant="ghost" size="xs" touch onClick={() => setConfirming(true)}>
+        Discard draft
+      </Button>
+    </div>
+  );
+}

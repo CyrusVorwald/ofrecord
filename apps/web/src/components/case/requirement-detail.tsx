@@ -1,4 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
+import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
@@ -17,6 +18,7 @@ import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import { remindedText } from "@/lib/calendar";
 import { type Act, type CaseSearch, openAct, submitting } from "@/lib/case";
+import type { LostRace } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
@@ -30,6 +32,7 @@ import { ReconfirmButton } from "./reconfirm-button";
 import { RequirementCommand, RequirementMenu } from "./requirement-actions";
 import { ReturnedAsks } from "./returned-asks";
 import { SendAgain } from "./send-again";
+import { DraftedHeader, DraftWaits, useDraftHere } from "./your-draft";
 
 export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
@@ -121,7 +124,10 @@ export function RequirementDetail({
   const [added, setAdded] = useState<{ id: string; version: number } | null>(null);
   const { evaluation } = detail;
   const intake = detail.case.intake_form_response_id;
-  const cited = detail.decision_evidence_ids.flatMap((id) => {
+  // A delivery failure's acknowledgement is about the notice, not the case: its evidence is not
+  // repeated (DocuSign's correct and resend shows the recipient and the failure alone).
+  const aboutNotice = requirement.id in detail.delivery_failures;
+  const cited = (aboutNotice ? [] : detail.decision_evidence_ids).flatMap((id) => {
     const item = detail.evidence.find((e) => e.id === id);
     return item && (intake === null || item.form_response_id !== intake) ? [item] : [];
   });
@@ -255,6 +261,7 @@ export function RequirementDetail({
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? announce}
+        quietReason={aboutNotice}
       />
 
       <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
@@ -437,9 +444,24 @@ function Decision({
   fileLeads: boolean;
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
+  /** A delivery failure's acknowledgement, whose optional reason waits behind "Add a note". */
+  quietReason: boolean;
 }) {
+  const { waiting, shown } = useDraftHere(panel.detail.case.id, panel.requirement.id);
+  const navigate = useNavigate();
+  // A press another decision beat, kept here, since the case it brings back unmounts the panel.
+  const [lost, setLost] = useState<LostRace | null>(null);
   if (barred) return <p className="text-pretty">{barred}</p>;
-  if (!deciding) return null;
+  if (!deciding) return lost && <NotSent lost={lost} />;
+  // Sent from the panel, the Draft leaves the address with the decision it made.
+  const onDecided = (result: CaseDetail) => {
+    if (shown)
+      void navigate({
+        to: ".",
+        search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch => prev,
+      });
+    panel.onDecided(result);
+  };
   return (
     <div className="flex flex-col gap-4">
       <div className={cn("empty:hidden", conditionsClassName)}>
@@ -448,8 +470,36 @@ function Decision({
           summary={panel.requirement.checklistSummary}
         />
       </div>
-      <DecisionPanel {...panel} />
+      {shown ? <DraftedHeader draft={shown} /> : waiting && <DraftWaits draft={waiting} />}
+      <DecisionPanel
+        key={shown?.id ?? "own"}
+        {...panel}
+        draft={shown}
+        onDecided={onDecided}
+        onLost={setLost}
+      />
     </div>
+  );
+}
+
+/**
+ * A decision the reader pressed that another reached first, said where the panel was: what was not
+ * sent, then the server's sentence and what changed, so the reader who lost a race is told
+ * (exploratory X-S2).
+ */
+function NotSent({ lost }: { lost: LostRace }) {
+  return (
+    <Alert role="status">
+      <AlertTitle>
+        {lost.outcome ? `Your ${lost.outcome} was not sent.` : "Your decision was not sent."}{" "}
+        {lost.message}
+      </AlertTitle>
+      <AlertDescription>
+        {lost.changes.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+      </AlertDescription>
+    </Alert>
   );
 }
 

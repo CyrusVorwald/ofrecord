@@ -96,8 +96,11 @@ export function AssignmentList({
   more,
   grouped = true,
   selection,
+  held,
 }: {
   rows: AssignmentListItem[];
+  /** The row the reader is reading that no longer waits on them, held in place until they move on. */
+  held?: string | undefined;
   more?: Pages | undefined;
   /** Under the deadline headings, as the rows are ordered by deadline. */
   grouped?: boolean;
@@ -209,6 +212,7 @@ export function AssignmentList({
                   run={selectionRun(picked.ids, order, row.id)}
                   picked={picked}
                   project={projectKeyMap.get(row.project_id)}
+                  left={row.id === held}
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(workRowId(row.id));
@@ -280,9 +284,12 @@ function AssignmentRow({
   run,
   picked,
   project,
+  left = false,
   onClaimed,
 }: {
   row: AssignmentListItem;
+  /** No longer waiting on the reader, held in place while they read it. */
+  left?: boolean;
   actions: Action[];
   link: RowLink;
   run: SelectionRun | undefined;
@@ -336,7 +343,7 @@ function AssignmentRow({
           </RowTitle>
           {/* Positioned, so the fact's words to a screen reader are clipped with the line. */}
           <RowReason className="relative">
-            {row.ask ?? row.requirement_name}
+            {left ? "No longer waiting on you" : (row.ask ?? row.requirement_name)}
             {fact && (
               <>
                 <span aria-hidden> · </span>
@@ -370,6 +377,7 @@ function Due({ row }: { row: AssignmentListItem }): ReactNode {
     <DueCell
       overdue={row.overdue}
       dueAt={row.due_at}
+      dueOn={row.due_on}
       sentence={row.due_sentence}
       className={cn(row.overdue && "text-foreground")}
     />

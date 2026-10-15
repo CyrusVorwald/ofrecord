@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { webhookEventTypes } from "../events.ts";
+import { eventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -22,11 +22,11 @@ const webhookUrl = z
     "Enter a full address, such as https://hooks.example.com/ofrecord.",
   );
 
+/** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
+const webhookEvent = z.enum(eventTypes).exclude(["draft.changed"]);
 const events = z
-  .array(z.enum(webhookEventTypes as [string, ...string[]]), {
-    error: "Choose the events to send.",
-  })
-  .max(webhookEventTypes.length);
+  .array(webhookEvent, { error: "Choose the events to send." })
+  .max(webhookEvent.options.length);
 
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 

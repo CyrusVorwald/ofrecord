@@ -1,6 +1,7 @@
 import { type EventMessage, type EventType, eventTypes } from "@ofrecord/schemas";
 import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { caseDrafts, draftOptions, openDrafts } from "./act-drafts";
 import {
   FLUSH_MS,
   invalidationsFor,
@@ -274,6 +275,22 @@ describe("invalidationsFor", () => {
     const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
     expect(reaches(keys.underCase(caseId, "comment-versions"))).toBe(true);
     expect(reaches(keys.list("cases", { project_id: projectId, limit: 50 }, "pages"))).toBe(false);
+  });
+
+  /**
+   * A Draft an outside client or the assistant made, edited, sent, discarded, or set aside reaches
+   * the reader's open My work, palette, and case at once (Claude's realtime `tool_approval_dismiss`
+   * resolves a pending card by its id in every open client): the Drafts lists, the case's own
+   * "Your draft" line among them, and the Draft's page.
+   */
+  it("draft.changed reaches every list of the reader's Drafts and the Draft's own page", () => {
+    expect(eventTypes).toContain("draft.changed");
+    const marked = invalidationsFor(message("draft.changed"));
+    const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+    expect(reaches(openDrafts.queryKey)).toBe(true);
+    expect(reaches(caseDrafts(caseId).queryKey)).toBe(true);
+    expect(reaches(draftOptions(subject).queryKey)).toBe(true);
+    expect(reaches(draftOptions("another-draft").queryKey)).toBe(false);
   });
 
   it("marks nothing for a type this tab does not know", () => {

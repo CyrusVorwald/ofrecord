@@ -1,16 +1,19 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
+import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField, TextField } from "@/components/fields";
+import type { DraftDetail } from "@/lib/act-drafts";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { awaitsConfirmation, casePreviewOptions, previewFor } from "@/lib/case";
-import { type Body, useCommand } from "@/lib/command";
+import type { Body } from "@/lib/command";
+import { type LostRace, useDecideOrDraft, useDecisionReason } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
@@ -27,6 +30,57 @@ export const DECISION = "decision";
 const PRIMARY = "decision-primary";
 /** Outcomes in the destructive colour, as status.tsx gives vetoed and rejected. */
 const negative = new Set<string>(["rejects", "vetoes"]);
+
+/**
+ * A press before its Outcome's confirmation arrived, which asks for it and sends nothing (tier 4 is
+ * never sent unseen): once the confirmation shows, it says to press again, so a quick press is never
+ * taken for nothing (exploratory X-N1).
+ */
+function useEarlyPress() {
+  const [pressed, setPressed] = useState<string | null>(null);
+  return {
+    mark: (outcome: string) => setPressed(outcome),
+    clear: () => setPressed(null),
+    line: (outcome: string, confirmed: unknown) =>
+      pressed === outcome && confirmed ? (
+        <span className="text-foreground">Press {outcome} again to send it.</span>
+      ) : null,
+  };
+}
+
+/**
+ * A reason no Outcome needs, behind "Add a note" until the reader wants one or has one, as DocuSign's
+ * correct and resend asks for nothing to be explained (exploratory X-N14); otherwise the field.
+ */
+function QuietNote({
+  quiet,
+  outcomes,
+  text,
+  problem,
+  fieldId,
+  children,
+}: {
+  quiet: boolean;
+  outcomes: readonly Outcome[];
+  text: string;
+  problem: string | undefined;
+  fieldId: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) document.getElementById(fieldId)?.focus();
+  }, [open, fieldId]);
+  const needed = outcomes.some((o) => o.rationaleRequired);
+  if (!quiet || needed || open || text || problem) return children;
+  return (
+    <div>
+      <Button variant="ghost" size="sm" touch onClick={() => setOpen(true)}>
+        Add a note
+      </Button>
+    </div>
+  );
+}
 
 /** D puts focus on the decision's primary Outcome, as Linear's keys go to a control. */
 export const DECIDE_KEY = bind("d");
@@ -96,6 +150,9 @@ export function DecisionPanel({
   fileLeads = false,
   onBehalfOf,
   onDecided,
+  onLost,
+  quietReason = false,
+  draft,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
@@ -104,13 +161,27 @@ export function DecisionPanel({
   /** The delegator the reader decides for, under a delegation in force (2). */
   onBehalfOf?: string | undefined;
   onDecided: (result: CaseDetail) => void;
+  /**
+   * The reason waits behind "Add a note" while no Outcome needs one, as on a delivery failure's
+   * acknowledgement, which is about the notice and asks nothing to be explained.
+   */
+  quietReason?: boolean;
+  /** Hears a press another decision beat, to say so once the panel has gone. */
+  onLost?: ((lost: LostRace) => void) | undefined;
+  /** The reader's Draft of this decision, which the panel opens prefilled and sends (P-A4). */
+  draft?: DraftDetail | undefined;
 }) {
   const id = useId();
   const online = useOnline();
   const { case: theCase, evaluation } = detail;
-  const command = useCommand("decide", { projectId: theCase.project_id, caseId: theCase.id });
-  // The reason is kept unsent on the server for the reader alone, so a reload or another device has it.
-  const unsentReason = useUnsentText({ case_id: theCase.id }, `reason:${requirement.id}`);
+  const command = useDecideOrDraft(
+    { projectId: theCase.project_id, caseId: theCase.id },
+    draft,
+    onLost,
+  );
+  // The reason is kept unsent on the server for the reader alone, so a reload or another device has
+  // it; opened with a Draft, it is the Draft's.
+  const unsentReason = useDecisionReason(theCase.id, requirement.id, draft);
   const reason = unsentReason.text;
   const setReason = unsentReason.keep;
   // The reviewer's own asks are kept the same way, one a line.
@@ -203,10 +274,12 @@ export function DecisionPanel({
       ? previewFor(primaryPreview, primaryAsked, asked(outcome))
       : previewFor(otherPreview, intent, asked(outcome));
   const primaryLine = primary ? confirmation(primary.name) : "";
+  const early = useEarlyPress();
   const choose = async (outcome: string) => {
     // Tier 4 is sent only while its confirmation shows; a press before asks.
     const ask = () => setIntent(asked(outcome));
-    if (confirms(outcome) && awaitsConfirmation(askedFor(outcome), ask)) return;
+    if (confirms(outcome) && awaitsConfirmation(askedFor(outcome), ask)) return early.mark(outcome);
+    early.clear();
     setChosen(outcome);
     const result = await command.send(body(outcome, reason), { expectedVersion: theCase.version });
     setChosen(null);
@@ -341,7 +414,15 @@ export function DecisionPanel({
       <p role="status" className="sr-only">
         {command.isPending ? "Sending" : ""}
       </p>
-      {reasonField}
+      <QuietNote
+        quiet={quietReason}
+        outcomes={outcomes}
+        text={reason}
+        problem={missingReason}
+        fieldId={ids.reason}
+      >
+        {reasonField}
+      </QuietNote>
       {conditionField}
       {rest.length > 0 && <ReturnAsks asks={asks} error={command.error} />}
       <div ref={buttons} className="flex flex-col gap-2 md:flex-row md:flex-wrap">
@@ -357,6 +438,7 @@ export function DecisionPanel({
         {primary && (
           <div id={ids.confirm} className={cn("flex flex-col gap-2", other && "sr-only")}>
             {primaryLine}
+            {early.line(primary.name, askedFor(primary.name)?.data)}
             <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
           </div>
         )}
@@ -365,6 +447,7 @@ export function DecisionPanel({
             {other && (
               <>
                 {confirmation(other)}
+                {early.line(other, askedFor(other)?.data)}
                 <Unattended sentences={askedFor(other)?.data?.difference.unattended} />
               </>
             )}

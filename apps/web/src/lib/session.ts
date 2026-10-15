@@ -59,6 +59,13 @@ export const administers = (session: Session): boolean =>
 export const administersOrganization = (session: Session): boolean =>
   session.permissions.organization.includes("org.manage");
 
+/**
+ * Whether the reader sets permission rules and modes above their own: the Organization's under
+ * `org.manage`, or a Project's under `project.manage` there (ADR 0013, section 9).
+ */
+export const setsPermissions = (session: Session): boolean =>
+  administersOrganization(session) || mayGrant(session);
+
 /** Whether the reader may delegate their decisions somewhere, and so sees Delegations in the settings (2). */
 export const mayDelegate = (session: Session): boolean =>
   holdsAnywhere(session, "project.assignments.complete");
