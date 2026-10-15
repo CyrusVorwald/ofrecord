@@ -783,3 +783,48 @@ export const LostARace: Story = {
     await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
   },
 };
+
+/**
+ * Acknowledging a delivery failure is about the notice, not the case (DocuSign's correct and
+ * resend shows the recipient, the failure, and Correct or Resend, no form): the case's evidence is
+ * not repeated, and the optional reason waits behind "Add a note" until the reader wants one
+ * (exploratory X-N14).
+ */
+const acknowledging = (() => {
+  const failed = deliveryFailed("approval").args as { detail: CaseDetail };
+  const base = failed.detail;
+  return {
+    ...base,
+    evaluation: {
+      ...base.evaluation,
+      actions: [
+        {
+          command: "decide" as const,
+          requirementId: "budget",
+          outcomes: ["Acknowledge"],
+          authority: "eligibility" as const,
+        },
+      ],
+    },
+  };
+})();
+
+export const DeliveryFailedAcknowledge: Story = {
+  name: "Delivery failed, acknowledge",
+  args: {
+    detail: acknowledging,
+    requirement: requirementOf(acknowledging, "budget", {
+      kind: "acknowledgement",
+      explanation: "Sentinel added by System.",
+      reasonHelp: "Optional.",
+      outcomes: [{ name: "Acknowledge", effect: "satisfies", rationaleRequired: false }],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/Sentinel the notice to ada@example\.com/)).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Evidence" })).toBeNull();
+    await expect(canvas.queryByRole("textbox", { name: "Reason" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Add a note" }));
+    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveFocus();
+  },
+};

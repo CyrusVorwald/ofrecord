@@ -1,8 +1,9 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
+import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -45,6 +46,40 @@ function useEarlyPress() {
         <span className="text-foreground">Press {outcome} again to send it.</span>
       ) : null,
   };
+}
+
+/**
+ * A reason no Outcome needs, behind "Add a note" until the reader wants one or has one, as DocuSign's
+ * correct and resend asks for nothing to be explained (exploratory X-N14); otherwise the field.
+ */
+function QuietNote({
+  quiet,
+  outcomes,
+  text,
+  problem,
+  fieldId,
+  children,
+}: {
+  quiet: boolean;
+  outcomes: readonly Outcome[];
+  text: string;
+  problem: string | undefined;
+  fieldId: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) document.getElementById(fieldId)?.focus();
+  }, [open, fieldId]);
+  const needed = outcomes.some((o) => o.rationaleRequired);
+  if (!quiet || needed || open || text || problem) return children;
+  return (
+    <div>
+      <Button variant="ghost" size="sm" touch onClick={() => setOpen(true)}>
+        Add a note
+      </Button>
+    </div>
+  );
 }
 
 /** D puts focus on the decision's primary Outcome, as Linear's keys go to a control. */
@@ -116,6 +151,7 @@ export function DecisionPanel({
   onBehalfOf,
   onDecided,
   onLost,
+  quietReason = false,
   draft,
 }: {
   detail: CaseDetail;
@@ -125,6 +161,11 @@ export function DecisionPanel({
   /** The delegator the reader decides for, under a delegation in force (2). */
   onBehalfOf?: string | undefined;
   onDecided: (result: CaseDetail) => void;
+  /**
+   * The reason waits behind "Add a note" while no Outcome needs one, as on a delivery failure's
+   * acknowledgement, which is about the notice and asks nothing to be explained.
+   */
+  quietReason?: boolean;
   /** Hears a press another decision beat, to say so once the panel has gone. */
   onLost?: ((lost: LostRace) => void) | undefined;
   /** The reader's Draft of this decision, which the panel opens prefilled and sends (P-A4). */
@@ -373,7 +414,15 @@ export function DecisionPanel({
       <p role="status" className="sr-only">
         {command.isPending ? "Sending" : ""}
       </p>
-      {reasonField}
+      <QuietNote
+        quiet={quietReason}
+        outcomes={outcomes}
+        text={reason}
+        problem={missingReason}
+        fieldId={ids.reason}
+      >
+        {reasonField}
+      </QuietNote>
       {conditionField}
       {rest.length > 0 && <ReturnAsks asks={asks} error={command.error} />}
       <div ref={buttons} className="flex flex-col gap-2 md:flex-row md:flex-wrap">

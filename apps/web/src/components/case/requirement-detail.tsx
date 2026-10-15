@@ -124,7 +124,10 @@ export function RequirementDetail({
   const [added, setAdded] = useState<{ id: string; version: number } | null>(null);
   const { evaluation } = detail;
   const intake = detail.case.intake_form_response_id;
-  const cited = detail.decision_evidence_ids.flatMap((id) => {
+  // A delivery failure's acknowledgement is about the notice, not the case: its evidence is not
+  // repeated (DocuSign's correct and resend shows the recipient and the failure alone).
+  const aboutNotice = requirement.id in detail.delivery_failures;
+  const cited = (aboutNotice ? [] : detail.decision_evidence_ids).flatMap((id) => {
     const item = detail.evidence.find((e) => e.id === id);
     return item && (intake === null || item.form_response_id !== intake) ? [item] : [];
   });
@@ -258,6 +261,7 @@ export function RequirementDetail({
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? announce}
+        quietReason={aboutNotice}
       />
 
       <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
@@ -440,6 +444,8 @@ function Decision({
   fileLeads: boolean;
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
+  /** A delivery failure's acknowledgement, whose optional reason waits behind "Add a note". */
+  quietReason: boolean;
 }) {
   const { waiting, shown } = useDraftHere(panel.detail.case.id, panel.requirement.id);
   const navigate = useNavigate();
