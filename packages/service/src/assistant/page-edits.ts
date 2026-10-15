@@ -1,13 +1,17 @@
+import { blockTexts, type PageDoc } from "@ofrecord/schemas";
+
 /**
  * Selection actions on a page (ADR 0016, section 3; docs/client-architecture.md, Pages): the
  * assistant changes a page only by an operation on one named block, replacing its text or
  * inserting a paragraph after it, as Slack's canvases take section edits. Pure: the page's document
- * is read as slice A's `PageDocument` stores it, blocks with ids, and a new document comes out,
+ * is slice A's `PageDoc` (`@ofrecord/schemas`), blocks with ids, its text counted by A's
+ * `blockTexts`, and a new document comes out,
  * which the turn proposes as a `save-page-revision` the gateway holds as the person's Draft.
  */
 
-type Node = { type: string; attrs?: { id?: string }; content?: Node[]; text?: string };
-export type PageDoc = { type: "doc"; content: Node[] };
+/** A page's node as the walk below reads it, whatever its kind. */
+type Node = { type: string; attrs?: { id?: string | null }; content?: Node[]; text?: string };
+const nodesOf = (doc: PageDoc) => doc.content as Node[];
 
 const selectionActions = ["shorten", "draft_section", "find_citations"] as const;
 export type SelectionAction = (typeof selectionActions)[number];
@@ -22,10 +26,6 @@ export const actionAsks: Record<SelectionAction, string> = {
     "Find the results of this case that support or contradict the passage below, citing each, and say which claims none of them supports.",
 };
 
-/** The text of a node, its inline text joined. */
-const textOf = (node: Node): string =>
-  node.text ?? (node.content ?? []).map(textOf).join(node.type === "doc" ? "\n" : "");
-
 /** The block with `id`, wherever it sits, or null. */
 export function findBlock(doc: PageDoc, id: string): Node | null {
   const walk = (nodes: Node[]): Node | null => {
@@ -36,13 +36,12 @@ export function findBlock(doc: PageDoc, id: string): Node | null {
     }
     return null;
   };
-  return walk(doc.content);
+  return walk(nodesOf(doc));
 }
 
-export const blockText = (doc: PageDoc, id: string): string | null => {
-  const block = findBlock(doc, id);
-  return block ? textOf(block) : null;
-};
+/** A paragraph's or a heading's text as the page counts it (`blockTexts`), or null. */
+export const blockText = (doc: PageDoc, id: string): string | null =>
+  blockTexts(doc).get(id) ?? null;
 
 const paragraph = (id: string, text: string): Node => ({
   type: "paragraph",
@@ -79,10 +78,10 @@ export function sectionEdit(
   // Only a paragraph's or a heading's text is replaced whole; a list or a table is edited inside.
   if (!target || (edit.op === "replace" && !["paragraph", "heading"].includes(target.type)))
     return null;
-  const [content, found] = replaceIn(doc.content, edit.blockId, (block) =>
+  const [content, found] = replaceIn(nodesOf(doc), edit.blockId, (block) =>
     edit.op === "replace"
       ? [{ ...block, content: edit.text ? [{ type: "text", text: edit.text }] : [] }]
       : [block, paragraph(edit.newId, edit.text)],
   );
-  return found ? { type: "doc", content } : null;
+  return found ? { type: "doc", content: content as PageDoc["content"] } : null;
 }

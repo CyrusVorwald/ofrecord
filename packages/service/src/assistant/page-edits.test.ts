@@ -1,11 +1,12 @@
+import type { PageDoc } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { blockText, type PageDoc, sectionEdit } from "./page-edits.ts";
+import { blockText, sectionEdit } from "./page-edits.ts";
 
 /** Section operations on a page's document (ADR 0016, section 3): one named block at a time. */
 const doc: PageDoc = {
   type: "doc",
   content: [
-    { type: "heading", attrs: { id: "h1" }, content: [{ type: "text", text: "Budget" }] },
+    { type: "heading", attrs: { id: "h1", level: 2 }, content: [{ type: "text", text: "Budget" }] },
     {
       type: "paragraph",
       attrs: { id: "p1" },

@@ -1,11 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { CompletionMessage } from "@ofrecord/ports";
+import type { PageDoc } from "@ofrecord/schemas";
 import { ServiceError } from "../errors.ts";
 import {
   actionAsks,
   blockText,
   findBlock,
-  type PageDoc,
   type SelectionAction,
   sectionEdit,
 } from "./page-edits.ts";
