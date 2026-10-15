@@ -139,10 +139,9 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       ...who.permissions.organization,
       ...Object.values(who.permissions.projects).flat(),
     ]);
-    // What only the person's own session calls is never listed to a client (wave 5 OA-8, X-N6).
-    const ownSession = ["send-draft", "update-draft", "audit-draft", "record-case-open"];
+    // `usable` leaves out what only the person's own session calls (wave 5 OA-8, X-N6).
     return ops
-      .filter((op) => keep(op) && usable(op, held, true) && !ownSession.includes(op.name))
+      .filter((op) => keep(op) && usable(op, held, true))
       .map((op) => op.name)
       .sort();
   };

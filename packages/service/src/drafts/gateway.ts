@@ -25,7 +25,7 @@ import {
   confirmationOf,
   isGatedChannel,
   judgementKinds,
-  ownSessionOperations,
+  ownSessionOnly,
   requirementKindOf,
   tierReasons,
 } from "./tiers.ts";
@@ -197,7 +197,7 @@ export async function gateway(
   input: Record<string, unknown>,
 ): Promise<Gated> {
   if (caller.dryRun || op.kind === "read" || !isGatedChannel(caller.channel)) return {};
-  if (ownSessionOperations.has(op.name)) throw notPermitted("Only you can do this, in OfRecord.");
+  if (ownSessionOnly(op)) throw notPermitted("Only you can do this, in OfRecord.");
   if (caller.app && op.name === OWN_VERSION) return {};
   const kind = channelKindOf(caller.channel);
   const { act, policy } = await withSession(deps.db, caller.session, async (tx) => ({

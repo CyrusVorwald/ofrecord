@@ -28,7 +28,7 @@ import {
 import {
   isGatedChannel,
   judgementKinds,
-  ownSessionOperations,
+  ownSessionOnly,
   requirementKindOf,
   tierReasons,
 } from "../drafts/tiers.ts";
@@ -448,8 +448,9 @@ export async function deniedOperations(tx: Tx, channel: string): Promise<Set<str
   const rules = (await newestRules(tx)).filter((r) => !r.removed).map(storedRule);
   const modes = (await modeRows(tx, kindOf(channel))).map(storedMode);
   // What only a person's own session calls is never listed to a client (wave 5 OA-8, X-N6).
-  const denied = new Set<string>(isGatedChannel(channel) ? ownSessionOperations : []);
+  const denied = new Set<string>();
   for (const op of all) {
+    if (isGatedChannel(channel) && ownSessionOnly(op)) denied.add(op.name);
     if (op.kind === "read") continue;
     // Rules scoped to a Project, a Process, or a field may not reach every call: only a rule that
     // reaches every call leaves a tool out.
