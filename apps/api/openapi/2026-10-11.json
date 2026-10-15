@@ -1359,6 +1359,9 @@
                 "address_correctable": {
                   "type": "boolean"
                 },
+                "address_failing": {
+                  "type": "boolean"
+                },
                 "delivery_failure_id": {
                   "type": "string"
                 },
@@ -1366,6 +1369,12 @@
                   "type": "boolean"
                 },
                 "reassign_requirement_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "send_again_after": {
                   "type": [
                     "string",
                     "null"
@@ -1381,7 +1390,9 @@
                 "reassign_requirement_id",
                 "delivery_failure_id",
                 "may_send_again",
-                "address_correctable"
+                "address_correctable",
+                "address_failing",
+                "send_again_after"
               ],
               "type": "object"
             },
@@ -3200,6 +3211,9 @@
                 "address_correctable": {
                   "type": "boolean"
                 },
+                "address_failing": {
+                  "type": "boolean"
+                },
                 "delivery_failure_id": {
                   "type": "string"
                 },
@@ -3207,6 +3221,12 @@
                   "type": "boolean"
                 },
                 "reassign_requirement_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "send_again_after": {
                   "type": [
                     "string",
                     "null"
@@ -3222,7 +3242,9 @@
                 "reassign_requirement_id",
                 "delivery_failure_id",
                 "may_send_again",
-                "address_correctable"
+                "address_correctable",
+                "address_failing",
+                "send_again_after"
               ],
               "type": "object"
             },
@@ -13910,25 +13932,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 fix F2: a Draft's subject names a Case or a Record (kind, id, label, object_slug), and get-draft answers its audience",
-      "date": "2026-10-15",
-      "allowed_breaking": {
-        "reason": "2026-10-11 is not released (OfRecord has never shipped its public API): a Draft's subject may now be a Record, so its Case fields (project_slug, case_number, case_title) are null for one; no client was ever served the old shape",
-        "changes": [
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable",
-          "response-property-became-nullable"
-        ]
-      }
+      "reason": "merge of wave 5 fix F5 after F1 to F4: a delivery failure's permanence and its Reassign beside Send again, and the verified timestamp's details, beside the other slices' additions",
+      "date": "2026-10-15"
     }
   },
   "openapi": "3.1.0",
@@ -32164,7 +32169,7 @@
     },
     "/api/v1/projects/{project_id}/audit-packages/{audit_package_id}": {
       "get": {
-        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason.",
+        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
         "operationId": "get-audit-package",
         "parameters": [
           {
@@ -32204,6 +32209,56 @@
                   "allOf": [
                     {
                       "properties": {
+                        "archive": {
+                          "properties": {
+                            "download_url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "download_url_expires_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "file": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/FileInfo"
+                                },
+                                {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ]
+                                }
+                              ]
+                            },
+                            "renewals": {
+                              "type": "number"
+                            },
+                            "timestamped_at": {
+                              "type": "string"
+                            },
+                            "valid_until": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "timestamped_at",
+                            "valid_until",
+                            "renewals",
+                            "file",
+                            "download_url",
+                            "download_url_expires_at"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
                         "as_of": {
                           "type": "string"
                         },
@@ -32354,7 +32409,8 @@
                         "updated_at",
                         "file",
                         "download_url",
-                        "download_url_expires_at"
+                        "download_url_expires_at",
+                        "archive"
                       ],
                       "type": "object"
                     },

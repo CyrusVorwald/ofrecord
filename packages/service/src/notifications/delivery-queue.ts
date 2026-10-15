@@ -28,6 +28,8 @@ export const openedKey = (p: { magic_link_id: string }) =>
 export interface FailurePayload {
   notification_id: string;
   failure: DeliveryFailure;
+  /** Whether the address is gone for good (`DeliveryReport.permanent`). */
+  permanent: boolean;
   said: string;
   at: string;
 }

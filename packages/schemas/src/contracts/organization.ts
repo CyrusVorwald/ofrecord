@@ -1,7 +1,16 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
-import { emailAddress, idOf, isoDate, named, queryBoolean, rowId, slug } from "../inputs.ts";
+import {
+  emailAddress,
+  idOf,
+  isoDate,
+  isTimeZone,
+  named,
+  queryBoolean,
+  rowId,
+  slug,
+} from "../inputs.ts";
 import { checksCeilings, emailAddressStates, holidaySets } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -400,16 +409,6 @@ export const revokeRole = contract({
 
 const ceiling = z.enum(checksCeilings);
 
-/** Whether this runtime knows the IANA time zone `zone`. */
-function knownZone(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** The most closed days a working calendar lists. */
 const MAX_CLOSED_DAYS = 100;
 
@@ -421,7 +420,8 @@ const MAX_CLOSED_DAYS = 100;
  */
 const WorkingCalendar = z
   .strictObject({
-    time_zone: z.string().refine(knownZone, "Choose a time zone."),
+    // One validator for every time zone the API takes (inputs.ts), its length capped (N5).
+    time_zone: z.string().refine(isTimeZone, "Choose a time zone such as Europe/London."),
     working_days: z
       .array(z.int().min(0).max(6))
       .min(1, "Choose at least one working day.")

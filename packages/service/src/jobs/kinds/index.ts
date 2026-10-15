@@ -1,5 +1,6 @@
 import { uninstalledRepair } from "../../apps/uninstall.ts";
 import { generateAuditPackage } from "../../audit-package/job.ts";
+import { renewAuditPackage } from "../../audit-package/renewal.ts";
 import { chatJobKinds } from "../../chat/jobs.ts";
 import { chatWorkspaceJobKinds } from "../../chat/workspaces.ts";
 import { decideChecks } from "../../checks/decide.ts";
@@ -38,6 +39,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     reprojectOpenCases,
     reevaluateCase,
     documentProcessing,
+    renewAuditPackage,
     checkSourceVersions,
     generateAuditPackage,
     versionChecks,

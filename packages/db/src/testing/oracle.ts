@@ -191,6 +191,7 @@ export function expectedVisible(
       case "audit_packages":
         return owned(r, ownCase(r) || created(r));
       case "audit_package_cases":
+      case "audit_package_renewals":
         return inProject(r) && named("audit_packages", "id", value(r, "audit_package_id"));
       default:
         return byClass(r);

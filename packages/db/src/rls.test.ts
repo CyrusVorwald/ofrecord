@@ -579,6 +579,58 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toEqual(expect.not.arrayContaining([draft?.id]));
   });
 
+  it("lets a rule or a mode be written only at a layer its writer manages: the Organization's with org.manage, a Project's with project.manage, a person's by them (DB1)", async () => {
+    const [mine, other] = fx.B.projects;
+    const manager = await memberWith(["project.read", "project.manage"]);
+    const rule = (
+      session: { actorId: string },
+      layer: string,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      rule_id: uuidv7(),
+      version: 1,
+      layer,
+      effect: "deny",
+      name: "Nothing through clients",
+      operations: ["create-comment"],
+      examples: JSON.stringify([]),
+      created_by_actor_id: session.actorId,
+      ...extra,
+    });
+    const write = (session: Session, row: Record<string, unknown>) =>
+      as(session).insert("permission_rules", row);
+    // A plain Member may not write the Organization's rules, nor a Project's, nor another's own.
+    expect(await write(reader, rule(reader, "organization"))).toBe("42501");
+    expect(await write(reader, rule(reader, "project", { project_id: mine.id }))).toBe("42501");
+    expect(await write(reader, rule(reader, "person", { owner_actor_id: fx.B.adminActorId }))).toBe(
+      "42501",
+    );
+    expect(
+      await write(reader, rule(reader, "person", { owner_actor_id: reader.actorId })),
+    ).toBeNull();
+    // Whoever manages a Project writes its rules, and no other Project's, nor the Organization's.
+    expect(await write(manager, rule(manager, "project", { project_id: mine.id }))).toBeNull();
+    expect(await write(manager, rule(manager, "project", { project_id: other.id }))).toBe("42501");
+    expect(await write(manager, rule(manager, "organization"))).toBe("42501");
+    expect(await write(fx.B.admin, rule(fx.B.admin, "organization"))).toBeNull();
+    // Modes the same: a plain Member's change to the Organization's mode changes nothing.
+    const modes = (session: Session) =>
+      as(session).tx(
+        async (c) =>
+          (
+            await c.query(
+              "UPDATE permission_modes SET modes = '{read_only}' WHERE organization_id = $1 AND layer <> 'person'",
+              [fx.B.id],
+            )
+          ).rowCount,
+        { commit: false },
+      );
+    expect(await modes(reader)).toBe(0);
+    expect(await modes(fx.B.admin)).toBeGreaterThan(0);
+  });
+
   it("lists the Organizations an identity is an active Member of only to a request with no Actor and no Organization", async () => {
     const identity = { idpIssuer: "https://idp.example", idpSubject: `ada-${fx.A.slug}` };
     expect(await visibleIds("organizations", identity)).toEqual([fx.A.id]);

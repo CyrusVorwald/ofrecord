@@ -1,5 +1,5 @@
 import { canonical, caseLabel, jobFailure } from "@ofrecord/engine";
-import type { PdfRendererPort } from "@ofrecord/ports";
+import { isPortError, type PdfRendererPort } from "@ofrecord/ports";
 import type {
   AuditBundle,
   AuditFilterTerm,
@@ -9,7 +9,7 @@ import type {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { storeFile } from "../documents/files.ts";
+import { reservePendingUpload } from "../documents/files.ts";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
@@ -38,7 +38,9 @@ import {
   packageFiles,
   zipEntries,
 } from "./manifest.ts";
-import { type PackageSealer, packageSealer } from "./seal.ts";
+import { recordArchive } from "./renewal.ts";
+import { type ArchiveStamp, type PackageSealer, packageSealer } from "./seal.ts";
+import { storeReserved } from "./stored.ts";
 import { writeZip, type ZipEntry } from "./zip.ts";
 
 /**
@@ -69,6 +71,8 @@ interface AssembledPackage {
   /** `manifest.sig`, when sealed. */
   signature: Uint8Array | null;
   zip: Uint8Array;
+  /** The archive timestamp the PDF ends with (B-LTA), which its renewals follow. */
+  archive: ArchiveStamp | null;
 }
 
 /** The public check of a package hash on this deployment (apps/api/src/verify.ts). */
@@ -129,6 +133,7 @@ export async function assemblePackage(input: {
   const before = packageFiles({ packageJson, pdf: null, csv, evidence, signingKeyPem });
   let html: string | null = null;
   let pdf: Uint8Array | null = null;
+  let archive: ArchiveStamp | null = null;
   if (input.formats.includes("pdf")) {
     html = renderPackageHtml(bundle, {
       generatedAt: input.generatedAt.toISOString(),
@@ -147,7 +152,13 @@ export async function assemblePackage(input: {
       footerHtml: packageFooterHtml(packageHash),
     });
     if (input.sealer) {
-      pdf = await input.sealer.sealPdf(pdf, packageDocumentTitle(bundle), input.generatedAt);
+      const sealed = await input.sealer.sealPdf(
+        pdf,
+        packageDocumentTitle(bundle),
+        input.generatedAt,
+      );
+      pdf = sealed.pdf;
+      archive = sealed.archive;
     }
   }
   const files = packageFiles({ packageJson, html, pdf, csv, evidence, signingKeyPem, tsr });
@@ -170,7 +181,26 @@ export async function assemblePackage(input: {
   const zip = writeZip(zipEntries(manifestJson, files, signature), {
     modifiedAt: input.generatedAt,
   });
-  return { packageJson, csv, html, pdf, manifest, manifestJson, signature, zip };
+  return { packageJson, csv, html, pdf, manifest, manifestJson, signature, zip, archive };
+}
+
+/**
+ * Assembles and seals a package with the key in use, once more with the new one if the key was
+ * retired while this package rendered: the key the sealer read is printed on the cover, so the
+ * package is assembled again with its successor, at once, rather than failing a job attempt and
+ * waiting out its backoff (wave 5 quality, N9). A second retirement in one package fails the
+ * attempt as before.
+ */
+export async function assembleSealed(
+  input: Omit<Parameters<typeof assemblePackage>[0], "sealer">,
+  sealer: () => Promise<PackageSealer>,
+): Promise<AssembledPackage> {
+  try {
+    return await assemblePackage({ ...input, sealer: await sealer() });
+  } catch (error) {
+    if (!isPortError(error, "retired_key")) throw error;
+    return assemblePackage({ ...input, sealer: await sealer() });
+  }
 }
 
 interface PackageRow {
@@ -309,28 +339,44 @@ async function generateAuditPackageJob(
     if (!key) throw new Error(`File ${fileId} is not recorded.`);
     return key;
   });
-  const assembled = await assemblePackage({
-    bundle,
-    evidence: { entries, leftOut: plan.leftOut, include: row.include_file_content },
-    formats: row.formats,
-    generatedAt: read.now,
-    generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
-    pdfRenderer: read.pdfRenderer,
-    checkAt: read.checkAt,
-    sealer: await packageSealer(read.kms, read.keysAt, read.timestamps),
-  });
+  const assembled = await assembleSealed(
+    {
+      bundle,
+      evidence: { entries, leftOut: plan.leftOut, include: row.include_file_content },
+      formats: row.formats,
+      generatedAt: read.now,
+      generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
+      pdfRenderer: read.pdfRenderer,
+      checkAt: read.checkAt,
+    },
+    () => packageSealer(read.kms, read.keysAt, read.timestamps),
+  );
   const manifestHash = sha256Hex(assembled.manifestJson);
   // What the public check of its hash answers (verify.ts), so it reads this row alone.
   const caseNumbers = bundle.cases.map((c) => c.number).sort((a, b) => a - b);
   const packageHash = assembled.manifest.package_hash;
   const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
+  // The bytes' place is reserved in a commit of its own before they are stored, so a process that
+  // dies between storing them and the last commit leaves them to the sweep of unconfirmed uploads,
+  // never orphaned in storage (wave 5 quality: a worker killed there kept the blob).
+  const zipType = "application/zip";
+  const reserved = await worker.transaction((ctx) =>
+    reservePendingUpload(ctx, {
+      documentId: null,
+      projectId: row.project_id,
+      contentType: zipType,
+      sizeBytes: assembled.zip.byteLength,
+    }),
+  );
+  await read.storage.put(reserved.key, assembled.zip, zipType);
+
   await worker.transaction(async (ctx) => {
     const again = await loadForUpdate(ctx, id);
-    // Another run finished it while this one rendered.
+    // Another run finished it while this one rendered; the sweep removes these bytes.
     if (again?.status !== "queued") return;
-    const stored = await storeFile(ctx, assembled.zip, {
-      contentType: "application/zip",
+    const stored = await storeReserved(ctx, reserved, assembled.zip, {
+      contentType: zipType,
       originalName: packageFileName(stem, row.as_of),
     });
     await ctx.tx.execute(
@@ -342,6 +388,15 @@ async function generateAuditPackageJob(
             case_numbers = ${`{${caseNumbers.join(",")}}`}::integer[]
            WHERE id = ${row.id}`,
     );
+    // The archive timestamp the PDF ends with, which its renewals follow (renewal.ts).
+    if (assembled.archive)
+      await recordArchive(ctx, {
+        projectId: row.project_id,
+        auditPackageId: row.id,
+        sequence: 0,
+        fileId: null,
+        archive: assembled.archive,
+      });
     const detail = {
       audit_package_id: row.id,
       case_id: row.case_id,

@@ -58,6 +58,7 @@ export function emailContract(name: string, make: () => EmailFixture | Promise<E
       if (!refused) return;
       expect(await port.send(refused.message)).toEqual({
         refused: refused.failure,
+        permanent: expect.any(Boolean),
         said: expect.any(String),
       });
     });
@@ -76,7 +77,15 @@ export function emailContract(name: string, make: () => EmailFixture | Promise<E
           reports.genuine({ providerMessageId, reference, failure }),
         );
         expect(read).toEqual([
-          { reference, providerMessageId, failure, said: expect.any(String), at: expect.any(Date) },
+          {
+            reference,
+            providerMessageId,
+            failure,
+            // Each report says whether the address is gone for good (P-D2).
+            permanent: expect.any(Boolean),
+            said: expect.any(String),
+            at: expect.any(Date),
+          },
         ]);
       }
       expect(

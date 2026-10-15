@@ -631,6 +631,27 @@
       "when": 1792039185887,
       "tag": "0089_webhook_and_app_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1792039185888,
+      "tag": "0090_permission_rule_writers",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1792039185889,
+      "tag": "0091_delivery_permanence",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1792039185890,
+      "tag": "0092_audit_package_renewals",
+      "breakpoints": true
     }
   ]
 }

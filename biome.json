@@ -253,6 +253,19 @@
     {
       "includes": ["packages/ui/src/lib/command-score.ts"],
       "linter": { "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off" } } }
+    },
+    {
+      "includes": ["packages/service/src/audit-package/html.ts", "packages/engine/src/verify.ts"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": { "maxAllowedComplexity": 12 }
+            }
+          }
+        }
+      }
     }
   ]
 }

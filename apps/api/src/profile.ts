@@ -31,6 +31,7 @@ import {
 } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
+import { type ProcessClock, processClock, startingShift } from "./clock.ts";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
 import {
   allowedModelService,
@@ -40,7 +41,9 @@ import {
   participantLinks,
   shapes,
   teamsSurface,
+  timestampAnchors,
   timestampAuthority,
+  timestampRevocationHosts,
   webhookDestinations,
 } from "./profile-file.ts";
 
@@ -58,6 +61,12 @@ export interface Profile {
   /** The build this process runs (`OFRECORD_RELEASE`). */
   release: string;
   databaseUrl: string;
+  /** The most database sessions the process holds (`DATABASE_POOL_MAX`). */
+  databasePoolMax: number;
+  /** The server's clock: the database's time, which `main.ts` anchors it to (clock.ts). */
+  clock: ProcessClock;
+  /** The dev profile alone may shift its clock, at `/dev-clock` (app.ts). */
+  devClock: boolean;
   /** The Organization a sign-in falls back to when the request names none; required for a single tree. */
   defaultOrganizationSlug: string | undefined;
   ports: Ports;
@@ -144,7 +153,11 @@ const buildTimestamps = (l: Loading) => {
   if (l.spec.adapters.timestamps === "none") return undefined;
   const url = timestampAuthority(l.spec);
   if (!url) throw new Error(`Profile ${l.spec.profile} names no timestamp authority.`);
-  return rfc3161Timestamps({ url });
+  return rfc3161Timestamps({
+    url,
+    anchors: timestampAnchors(l.spec),
+    revocationHosts: timestampRevocationHosts(l.spec),
+  });
 };
 
 const buildIdentity = (l: Loading, kms: KmsPort) =>
@@ -485,9 +498,10 @@ export async function loadProfile({
 }: LoadProfileOptions = {}): Promise<Profile> {
   const spec = readProfileFile(name, profilesDir);
   const dev = spec.profile === "dev";
-  // The clock is a port for testability, not chosen per environment.
-  const clock: Clock = { now: () => new Date() };
-  const l: Loading = { spec, settings: parseEnv(env, { dev }), env, dev, clock };
+  const settings = parseEnv(env, { dev });
+  // A port for testability; the server's follows the database's time (clock.ts).
+  const clock = processClock(startingShift(settings.OFRECORD_DEV_CLOCK_SHIFT, dev));
+  const l: Loading = { spec, settings, env, dev, clock };
   checkSettings(l);
 
   // Keys and secrets first: the other adapters take their secrets from there.
@@ -539,6 +553,9 @@ export async function loadProfile({
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     release: l.settings.OFRECORD_RELEASE,
     databaseUrl: l.settings.DATABASE_URL,
+    databasePoolMax: l.settings.DATABASE_POOL_MAX,
+    clock,
+    devClock: dev,
     defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,
     ports,
     http: [storage.http, ...chat.surfaces].filter((s): s is HttpSurface => s !== undefined),

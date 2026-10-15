@@ -2,6 +2,7 @@ import { formatInstant, joinNames } from "@ofrecord/engine";
 import type { Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { html } from "hono/html";
+import { errorResponse } from "./caller.ts";
 import { lead, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -69,11 +70,15 @@ const sealed = (ids: (string | null)[]) => {
       ];
 };
 
-/** When a trusted authority says the package existed, or that none was asked. */
+/**
+ * When a trusted authority says the package existed, or that none was asked. A time is stored only
+ * from a token OfRecord verified when it sealed the package (its signature, and a certificate for
+ * timestamps chaining to the authority the profile pins), so the page says what was checked.
+ */
 const timestamped = (stamps: ({ at: string; authority: string } | null)[]) => {
   const [first] = stamps.filter((t) => t !== null);
   return first
-    ? html`<p class="text-pretty">${first.authority} timestamped it: it existed by ${formatInstant(new Date(first.at))}. Your copy's package.tsr states the same.</p>`
+    ? html`<p class="text-pretty">${first.authority} timestamped it: it existed by ${formatInstant(new Date(first.at))}. OfRecord checked the authority's signature and certificate before it recorded that time. Your copy's package.tsr states the same, and openssl ts -verify checks it against the authority's root.</p>`
     : html`<p class="text-pretty">It carries no trusted timestamp: this deployment names no timestamp authority, so the times above are OfRecord's own record.</p>`;
 };
 
@@ -138,7 +143,14 @@ export function bindVerify(app: Hono<Env>, deps: { service: Service }): void {
   app.get(VERIFY_PATH, async (c: Context) => {
     const hash = (c.req.query("package_hash") ?? "").trim().toLowerCase();
     const wantsJson = /\bapplication\/json\b/i.test(c.req.header("accept") ?? "");
-    if (!hash) return wantsJson ? c.json({ matches: false }, 400) : verifyFormPage(c);
+    if (!hash)
+      return wantsJson
+        ? errorResponse(c, {
+            status: 400,
+            code: "invalid",
+            message: "Give the package hash: the 64 characters on its cover.",
+          })
+        : verifyFormPage(c);
     const found = await deps.service.verifyAuditPackage(hash);
     if (wantsJson) return c.json(found, found.matches ? 200 : 404);
     return found.matches ? verifiedPage(c, hash, found) : notVerifiedPage(c, hash);

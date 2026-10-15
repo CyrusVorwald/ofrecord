@@ -113,3 +113,44 @@ export const auditPackageCases = pgTable(
     ];
   },
 );
+
+/**
+ * The archive timestamps of a package's PDF (PAdES B-LTA; docs/audit-package.md, The seal), in
+ * order: 0 is the document timestamp the PDF was sealed with, inside the package; each later one a
+ * renewal, made before the last one's authority certificate ends, stored as a copy of the PDF that
+ * begins with the package's own byte for byte and adds the last timestamp's validation data and a
+ * new document timestamp. `chain` is that timestamp's certificates, base64 DER, its signer first;
+ * `valid_until` when its signer's certificate ends, which the next renewal comes before.
+ * Append-only.
+ */
+export const auditPackageRenewals = pgTable(
+  "audit_package_renewals",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    auditPackageId: uuid("audit_package_id").notNull(),
+    sequence: integer("sequence").notNull(),
+    /** The renewed copy of the PDF; null for 0, the PDF inside the package. */
+    fileId: uuid("file_id"),
+    timestampedAt: timestamptz("timestamped_at").notNull(),
+    validUntil: timestamptz("valid_until").notNull(),
+    authority: text("authority").notNull(),
+    chain: text("chain").array().notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("audit_package_renewals", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.auditPackageId, () => auditPackages),
+      c.ref(t.fileId, () => files),
+      c.unique(t.auditPackageId, t.sequence),
+      c.check("sequence", sql`${t.sequence} >= 0 and (${t.sequence} = 0) = (${t.fileId} is null)`),
+      c.check("chain", sql`cardinality(${t.chain}) > 0`),
+      c.index(t.validUntil),
+      c.index(t.fileId),
+    ];
+  },
+);

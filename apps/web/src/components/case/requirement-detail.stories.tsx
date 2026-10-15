@@ -532,7 +532,12 @@ export const ConditionsAboveTheDecision: Story = {
 };
 
 /** An acknowledgement a delivery failure raised, led by the failure, worded for the reader. */
-const deliveryFailed = (reassign: string | null, correctable = false): Story => ({
+const deliveryFailed = (
+  reassign: string | null,
+  correctable = false,
+  failing = false,
+  sendAgainAfter: string | null = null,
+): Story => ({
   args: {
     detail: {
       ...detail,
@@ -544,6 +549,8 @@ const deliveryFailed = (reassign: string | null, correctable = false): Story => 
           delivery_failure_id: "0190a000-0000-7000-8000-0000000df001",
           may_send_again: reassign !== null,
           address_correctable: correctable,
+          address_failing: failing,
+          send_again_after: sendAgainAfter,
         },
       },
     },
@@ -583,6 +590,8 @@ export const DeliveryFailedSendAgain: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
+    // Reassign stays beside the open confirmation, the other way out.
+    await expect(canvas.getByRole("button", { name: "Reassign" })).toBeVisible();
     const email = canvas.getByLabelText("Email");
     await expect(email).toHaveValue("ada@example.com");
     await userEvent.clear(email);
@@ -595,6 +604,59 @@ export const DeliveryFailedSendAgain: Story = {
     await expect(
       await canvas.findByText("Sent again to ada@example.org, with a new link."),
     ).toBeVisible();
+  },
+};
+
+/**
+ * Opens Send again on a failure whose notice may not go yet, and finds the act waiting, focusable
+ * and described by `reason` (`aria-describedby`), with Reassign beside it.
+ */
+async function openWaiting(
+  { canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0],
+  reason: string,
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
+  await expect(canvas.getByText(reason)).toBeVisible();
+  const group = canvas.getByRole("group", { name: "Send again" });
+  const act = within(group).getByRole("button", { name: "Send again" });
+  await expect(act).toHaveAttribute("aria-disabled", "true");
+  await expect(within(group).getByRole("button", { name: "Reassign" })).toBeVisible();
+  return act;
+}
+
+/**
+ * The address bounces for good, so the notice goes again only to a corrected one, as AWS asks of
+ * a sender after a hard bounce: Send again waits, saying why, with Reassign beside it.
+ */
+export const DeliveryFailedStillBounces: Story = {
+  name: "Delivery failed, address still bounces",
+  ...deliveryFailed("approval", true, true),
+  beforeEach: () => mockApi([previews]),
+  play: async (context) => {
+    const act = await openWaiting(
+      context,
+      "This address still bounces. Correct it to send again. It replaces their address.",
+    );
+    const { canvas, userEvent } = context;
+    await userEvent.clear(canvas.getByLabelText("Email"));
+    await userEvent.type(canvas.getByLabelText("Email"), "ada@example.org");
+    await expect(act).toHaveAttribute("aria-disabled", "false");
+  },
+};
+
+/**
+ * A soft bounce (a full mailbox): the notice goes again unchanged, but only after the wait the
+ * server names, since the provider's retries just failed; Send again waits and says until when.
+ */
+export const DeliveryFailedSoftBounce: Story = {
+  name: "Delivery failed, soft bounce, not yet",
+  ...deliveryFailed("approval", false, false, "2099-05-03T15:05:07.000Z"),
+  beforeEach: () => mockApi([previews]),
+  play: async (context) => {
+    await openWaiting(
+      context,
+      "It could not be delivered for now. You can send it again after 3 May 2099, 15:05:07 UTC.",
+    );
   },
 };
 

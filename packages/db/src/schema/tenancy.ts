@@ -90,9 +90,17 @@ export const createdByActorId = () => uuid("created_by_actor_id").notNull();
 
 type Constrained = Scoped & { createdByActorId: AnyPgColumn; projectId?: AnyPgColumn };
 
-/** `col IN ('a', 'b')`; values are trusted literals from this package. */
-const inList = (column: AnyPgColumn, values: readonly string[]) =>
-  sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
+/**
+ * `col IN ('a', 'b')` for a CHECK constraint. DDL takes no bind parameters, so `sql.join` of
+ * parameters cannot write it; the values are this package's own literals, held to the shape an
+ * enum value has, so one that could close the quote fails at load, not in a migration (wave 5
+ * fix phase).
+ */
+const inList = (column: AnyPgColumn, values: readonly string[]) => {
+  const unsafe = values.find((v) => !/^[a-z0-9_.:-]+( [a-z0-9_.:-]+)*$/.test(v));
+  if (unsafe !== undefined) throw new Error(`"${unsafe}" is not a value a CHECK list may hold.`);
+  return sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
+};
 
 // Annotated so the tables that call `constraints` can be declared before these two.
 const actorsTable = (): Scoped => actors;

@@ -859,6 +859,7 @@ async function undeliverable(
   await enqueueFailure(ctx.tx, scopeOf(ctx), {
     notification_id: notice.id,
     failure: sent.refused,
+    permanent: sent.permanent,
     said: sent.said,
     at: ctx.now.toISOString(),
   });

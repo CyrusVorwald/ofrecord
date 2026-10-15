@@ -176,6 +176,7 @@ ul, ol { margin: 0 0 6pt; padding-left: 14pt; }
 blockquote { margin: 0 0 6pt; padding-left: 8pt; border-left: 2px solid var(--border); color: var(--muted-foreground); }
 code, pre { font-family: "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace; font-size: 9pt; }
 pre { margin: 0 0 6pt; white-space: pre-wrap; }
+.command { white-space: nowrap; }
 .gap { color: var(--destructive); }
 .stamp { font-size: 8pt; color: var(--muted-foreground); margin: 0 0 8pt; overflow-wrap: anywhere; }
 @media print { .banded .stamp { display: none; } }
@@ -714,25 +715,40 @@ ${migrationLines.length ? `<h3>Migrations</h3>${migrationLines.join("\n")}` : "<
 </section>`;
 }
 
+type PrintedComment = AuditCase["comments"][number];
+
+/** A deleted comment's line: who deleted it, when the deleter was not its author, and when. */
+const deletedText = (x: PrintedComment, reply: string, actorName: (id: string) => string) => {
+  const by =
+    x.deleted_by_actor_id && x.deleted_by_actor_id !== x.author_actor_id
+      ? `by ${actorName(x.deleted_by_actor_id)} `
+      : "";
+  return e(`${reply}[deleted ${by}at ${when(x.deleted_at)}]`);
+};
+
+/** An edited comment's note and its earlier bodies; the oldest is the row's own time, unsaid. */
+const editedHtml = (x: PrintedComment, html: (body: string) => string) => {
+  if (!x.edited_at) return "";
+  const earlier = (x.versions ?? []).map(
+    (v, i) =>
+      `<blockquote>${i ? `<p>${e(`Earlier, at ${when(v.created_at)}:`)}</p>` : ""}${html(v.body)}</blockquote>`,
+  );
+  return `<p class="muted">${e(`Edited at ${when(x.edited_at)}.`)}</p>${earlier.join("")}`;
+};
+
+/** One comment's row: when, who, and its words as printed, a deleted one said so. */
+function commentRow(x: PrintedComment, actorName: (id: string) => string): string {
+  const reply = x.parent_comment_id ? "Reply. " : "";
+  const html = (body: string) => commentHtml(body, { names: actorName, printed: true });
+  const text =
+    x.body === null
+      ? deletedText(x, reply, actorName)
+      : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${html(x.body)}${editedHtml(x, html)}`;
+  return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), text]);
+}
+
 function collaborationSection({ c, actorName, asOf }: CaseView): string {
-  const commentLine = (x: AuditCase["comments"][number]): string => {
-    const reply = x.parent_comment_id ? "Reply. " : "";
-    const by =
-      x.deleted_by_actor_id && x.deleted_by_actor_id !== x.author_actor_id
-        ? `by ${actorName(x.deleted_by_actor_id)} `
-        : "";
-    const html = (body: string) => commentHtml(body, { names: actorName, printed: true });
-    // The oldest body is the row's own time, so only a later one says when it was written.
-    const earlier = (x.versions ?? []).map(
-      (v, i) =>
-        `<blockquote>${i ? `<p>${e(`Earlier, at ${when(v.created_at)}:`)}</p>` : ""}${html(v.body)}</blockquote>`,
-    );
-    const text =
-      x.body === null
-        ? e(`${reply}[deleted ${by}at ${when(x.deleted_at)}]`)
-        : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${html(x.body)}${x.edited_at ? `<p class="muted">${e(`Edited at ${when(x.edited_at)}.`)}</p>${earlier.join("")}` : ""}`;
-    return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), text]);
-  };
+  const commentLine = (x: PrintedComment) => commentRow(x, actorName);
   return `<section>
 <h2>10. Shares and comments</h2>
 <h3>Shares</h3>
@@ -793,20 +809,26 @@ function leftOutHtml(meta: PackageMeta): string {
  * the hash shows OfRecord made it, so the steps say which is which.
  */
 const code = (text: string) => `<code>${e(text)}</code>`;
+/**
+ * A command a reader copies into a terminal: never wrapped, since a PDF breaks a line after a
+ * hyphen, and a copied `-outform` split in two fails (wave 5 quality, X-N8). The longest fits the
+ * Letter page's line at 9pt.
+ */
+const command = (text: string) => `<code class="command">${e(text)}</code>`;
 function howToCheck(checkAt: string | null, seal: PackageMeta["seal"] | null): string {
   const verifyAt = checkAt ? code(checkAt) : `${code("/verify")} on the OfRecord that made it`;
   const keysAt = seal?.keysAt
     ? code(seal.keysAt)
     : `${code("/verify/keys")} on the OfRecord that made it`;
   const steps = [
-    `Compute the SHA-256 of package.json: ${code("shasum -a 256 package.json")} on macOS or Linux, or ${code("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.`,
+    `Compute the SHA-256 of package.json: ${command("shasum -a 256 package.json")} on macOS or Linux, or ${command("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.`,
     `Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs from what the manifest lists is not the file the package was made with. package.html and package.pdf are listed in manifest.json only.`,
     ...(seal
       ? [
-          `Check the seal on manifest.json: ${code("openssl dgst -sha256 -verify signing-key.pem -signature manifest.sig manifest.json")} must print ${code("Verified OK")}. Then compute the key's fingerprint, ${code("openssl pkey -pubin -in signing-key.pem -outform DER | shasum -a 256")}, which must equal the signing key above and one OfRecord lists at ${keysAt}. A key listed there as retired still checks what it sealed before.`,
+          `Check the seal on manifest.json: ${command("openssl dgst -sha256 -verify signing-key.pem -signature manifest.sig manifest.json")} must print ${code("Verified OK")}. Then compute the key's fingerprint, ${command("openssl pkey -pubin -in signing-key.pem -outform DER | shasum -a 256")}, which must equal the signing key above and one OfRecord lists at ${keysAt}. A key listed there as retired still checks what it sealed before.`,
           ...(seal.timestamp
             ? [
-                `Check the trusted timestamp: ${code("openssl ts -verify -data package.json -in package.tsr -CAfile <the authority's root>")} must print ${code("Verification: OK")}, and ${code("openssl ts -reply -in package.tsr -text")} shows the time it states. The PDF's signature carries a timestamp of its own, which a PDF reader shows.`,
+                `Check the trusted timestamp: ${command("openssl ts -verify -data package.json -in package.tsr -CAfile <the authority's root>")} must print ${code("Verification: OK")}, and ${command("openssl ts -reply -in package.tsr -text")} shows the time it states. The PDF's signature carries a timestamp of its own, which a PDF reader shows.`,
               ]
             : []),
           "Open package.pdf in a PDF reader and look at its signature panel: the seal says whether the document changed after OfRecord sealed it. A reader that does not trust this deployment's certificate says the signer is unknown; the fingerprint above checks the key instead. A printed copy carries no seal, but its package hash still matches.",

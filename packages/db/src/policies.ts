@@ -44,6 +44,7 @@ export const fileReferences: readonly TableName[] = [
   "document_versions",
   "renditions",
   "audit_packages",
+  "audit_package_renewals",
 ];
 
 const referencedFiles: string = fileReferences
@@ -111,6 +112,12 @@ const COMMENT_DELETER = `author_actor_id = ${ACTOR} OR ${permitted("project.mana
 const DELEGATOR = `(from_actor_id = ${ACTOR} OR ${permitted("project.assignments.manage")}) AND (${PROJECTS})`;
 /** Making one: the same two, but a manager never names themselves delegate. */
 const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.assignments.manage")} AND to_actor_id <> ${ACTOR})) AND (${PROJECTS})`;
+/**
+ * Who writes a permission rule or mode at its layer: the person their own; whoever manages the
+ * Project its Project's; and a holder of `org.manage` the Organization's (migration 0082,
+ * `holds_organization_permission`).
+ */
+const RULE_WRITER = `(layer = 'person' AND owner_actor_id = ${ACTOR}) OR (layer = 'project' AND ${permitted("project.manage")}) OR (layer = 'organization' AND (SELECT holds_organization_permission('org.manage')))`;
 /** Whoever manages the row's Project, in a visible Project. */
 const PROJECT_MANAGER = `${permitted("project.manage")} AND (${PROJECTS})`;
 /**
@@ -482,16 +489,20 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`draft_id IN (SELECT id FROM drafts) AND (${HOME})`),
     insert: write(`actor_id = ${ACTOR} AND draft_id IN (SELECT id FROM drafts) AND (${HOME})`),
   },
-  /** The Organization's and Projects' rules are read by every Member; a person's own only by them. */
+  /**
+   * The Organization's and Projects' rules are read by every Member; a person's own only by them.
+   * Each is written only at a layer its writer manages, as the service checks first (ADR 0013,
+   * section 9), so a session the service did not check cannot loosen them (wave 5 fix phase, DB1).
+   */
   permission_rules: {
     select: read(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
-    insert: write(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
+    insert: write(`(${RULE_WRITER}) AND (${HOME})`),
   },
   permission_modes: {
     select: read(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
-    insert: write(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
-    update: both(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
-    delete: read(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
+    insert: write(`(${RULE_WRITER}) AND (${HOME})`),
+    update: both(`(${RULE_WRITER}) AND (${HOME})`),
+    delete: read(`(${RULE_WRITER}) AND (${HOME})`),
   },
   /**
    * Unsent words are their writer's alone, the System Actor's jobs included: written only about a
@@ -594,6 +605,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /** The Cases a package of several names, read as the package is. */
   audit_package_cases: {
     select: read(`audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})`),
+  },
+  /**
+   * A package's archive timestamps, read as the package is; the worker reads every one, to find
+   * those whose authority certificate nears its end.
+   */
+  audit_package_renewals: {
+    select: read(
+      `(audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})) OR ${WORKER}`,
+    ),
   },
   /**
    * A delegation is read across its Project, and made and revoked by its delegator or by whoever

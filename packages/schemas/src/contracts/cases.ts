@@ -286,6 +286,17 @@ export const CaseDetail = z
          */
         may_send_again: z.boolean(),
         address_correctable: z.boolean(),
+        /**
+         * Whether the address bounces or is blocked for good (a hard bounce, a suppressed address),
+         * so the notice goes again only to a corrected one (wave 5 fix phase); a Member's is not sent
+         * to at all until it changes, so `may_send_again` is false for them. A soft bounce is not.
+         */
+        address_failing: z.boolean(),
+        /**
+         * After a soft failure (a full mailbox), when the notice may go again unchanged; null when it
+         * may now, or the failure was no soft one (wave 5 fix phase).
+         */
+        send_again_after: z.string().nullable(),
       }),
     ),
     /**

@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { cleanError, databaseCode, isServiceError, ServiceError } from "../errors.ts";
+import { busyDatabase, cleanError, databaseCode, isServiceError, ServiceError } from "../errors.ts";
 import { EVENTS_CHANNEL, type EventNotification, type OutboundEvent } from "../events.ts";
 import {
   asActor,
@@ -207,9 +207,12 @@ async function recordFailure(
  * A unique violation the handler did not foresee is a conflict, not a crash; a value the database
  * cannot read as its column's type, such as an id that is not a UUID, or an instant outside the
  * range it holds, or a NUL character, which text and jsonb cannot hold, on a path outside the
- * registry's own refusal of one, is a request that is not valid.
+ * registry's own refusal of one, is a request that is not valid; a wait the pool's limits cut short
+ * is busy, to try again.
  */
 export function translateDatabaseError(error: unknown): unknown {
+  const busy = busyDatabase(error);
+  if (busy) return busy;
   const code = databaseCode(error);
   if (code === "23505") return new ServiceError("conflict", "That already exists.");
   if (code === "22P02" || code === "22008" || code === "22021" || code === "22P05") {

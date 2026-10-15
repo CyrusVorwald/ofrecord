@@ -1,5 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { Db } from "@ofrecord/db";
+import { type Db, poolReadiness } from "@ofrecord/db";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { fileSizeText, type Service } from "@ofrecord/service";
 import { bodyLimit } from "hono/body-limit";
@@ -7,12 +7,15 @@ import { except } from "hono/combine";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
+import { accessLog } from "./access-log.ts";
 import { apiVersion } from "./api-version.ts";
 import { appTokenOf } from "./app-caller.ts";
 import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
 import { bindChat } from "./chat.ts";
+import type { ClockState } from "./clock.ts";
 import { bindDeliveryReports, DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
+import { bindDevClock, DEV_CLOCK_PATH } from "./dev-clock.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
 import { bindMcp } from "./mcp/http.ts";
@@ -29,6 +32,8 @@ const surfacePath = /^\/[a-z][a-z0-9-]*$/;
 export const reservedPaths = [
   "/api",
   "/healthz",
+  "/readyz",
+  DEV_CLOCK_PATH,
   "/auth",
   "/email",
   "/assets",
@@ -47,7 +52,14 @@ export interface AppOptions {
   databaseUrl?: string;
   /** The stream's heartbeat and poll cadence; tests shorten them. */
   streamTiming?: Partial<StreamTiming>;
+  /** Where each request's access log line goes (access-log.ts); none writes none, as tests. */
+  accessLog?: (line: string) => void;
+  /** The pool `/readyz` asks, and how the server's clock last compared with the database's. */
+  readiness?: { pool: Parameters<typeof poolReadiness>[0]; clock: () => ClockState };
 }
+
+/** How long `/readyz` waits for the database before it calls the process not ready. */
+const READY_DEADLINE_MS = 2_000;
 
 export interface App {
   app: OpenAPIHono;
@@ -57,7 +69,8 @@ export interface App {
   close(): Promise<void>;
 }
 
-export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions): App {
+export function createApp(options: AppOptions): App {
+  const { profile, db, databaseUrl, streamTiming, readiness } = options;
   const app = new OpenAPIHono();
   const clock = profile.ports.clock;
   const service = serviceFor(profile, db);
@@ -74,6 +87,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // A request id of this process's own making: one a client sends is never adopted, so log lines
   // keyed on it cannot collide.
   app.use(requestId({ headerName: "" }));
+  if (options.accessLog) app.use(accessLog(options.accessLog));
   // Every response carries these, the surfaces' own headers on top (pages.ts, web-app.ts).
   // `same-origin` keeps a secret path out of other sites' logs and still lets a browser without
   // Fetch Metadata send the Origin a same-origin form post needs to pass the origin check.
@@ -134,6 +148,8 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
     if (failure.status >= 500) console.error(c.get("requestId"), error);
+    // Busy, or a dependency away: worth the same request again shortly (RFC 9110, 10.2.3).
+    if (failure.status === 503) c.header("Retry-After", "1");
     return errorResponse(c, failure);
   });
 
@@ -141,9 +157,30 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // outside /api so every API route still comes from the registry, and never on a reserved path.
   for (const surface of profile.http) app.all(`${surface.path}/*`, (c) => surface.fetch(c.req.raw));
 
+  // Liveness: the process answers. The web app's online probe asks it, so it touches nothing else.
   app.get("/healthz", (c) =>
     c.json({ ok: true, profile: profile.name, at: clock.now().toISOString() }),
   );
+  // Readiness (docs/deployment-profiles.md, Database pool): whether the database answers within
+  // the deadline through this process's own pool, so a load balancer stops sending to a process
+  // whose every client waits behind one lock, which /healthz alone never noticed (X-S3).
+  if (readiness)
+    app.get("/readyz", async (c) => {
+      const pool = await poolReadiness(readiness.pool, READY_DEADLINE_MS);
+      const ready = pool.database === "ok";
+      const clockNow = readiness.clock();
+      return c.json(
+        {
+          ready,
+          database: pool.database,
+          database_ms: pool.ms,
+          waiting: pool.waiting,
+          clock_offset_ms: clockNow.offsetMs,
+        },
+        ready ? 200 : 503,
+      );
+    });
+  if (profile.devClock) bindDevClock(app, profile.clock);
   bindAuth(app, {
     service,
     clock,

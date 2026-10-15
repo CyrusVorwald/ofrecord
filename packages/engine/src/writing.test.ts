@@ -1638,6 +1638,36 @@ describe("how the engine writes", () => {
       `Ask them another way, or ask an admin to reassign ${name.requirement}.`,
       `Remind them another way, or ask an admin to send it again or reassign ${name.requirement}.`,
     ]);
+    // An address that still bounces is never sent to unchanged (AWS's guidance on hard bounces): a
+    // member's comes from their invitation, a party's is corrected first (wave 5 fix phase, P-D2).
+    expect(deliveryFailure.next("bounced", name.requirement, true, "invite")).toBe(
+      `Check the address with them and invite them at the right one, or reassign ${name.requirement}.`,
+    );
+    expect(deliveryFailure.next("blocked", name.requirement, false, "invite")).toBe(
+      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
+    );
+    expect(deliveryFailure.next("bounced", name.requirement, true, "correct")).toBe(
+      `Check the address with them, correct it, and send it again, or reassign ${name.requirement}.`,
+    );
+    expect(deliveryFailure.next("bounced", name.requirement, false, "correct")).toBe(
+      `Check the address with them, or ask an admin to correct it and send it again or reassign ${name.requirement}.`,
+    );
+    // A soft bounce (a full mailbox) leaves the address good: it says so, and asks to send it again
+    // later, as SES retries one before it reports it (wave 5 fix phase).
+    expect(deliveryFailure.sentence("bounced", name.actor, "ada@example.com", false)).toBe(
+      `${name.actor}'s notice to ada@example.com could not be delivered for now.`,
+    );
+    expect(deliveryFailure.next("bounced", name.requirement, true, "later")).toBe(
+      `Send it again later, or reassign ${name.requirement}.`,
+    );
+    expect(deliveryFailure.next("blocked", name.requirement, false, "later")).toBe(
+      `Remind them another way, or ask an admin to send it again later or reassign ${name.requirement}.`,
+    );
+    // Neither changes what a complaint or an unopened link asks.
+    expect(deliveryFailure.next("unopened", name.requirement, true, "invite")).toBe(managers[3]);
+    expect(deliveryFailure.next("complained", name.requirement, false, "correct")).toBe(
+      requesters[2],
+    );
     const titles = failures.map((f) => deliveryFailure.title(f, name.requirement));
     expect(titles).toEqual([
       ...Array(3).fill(`Delivery failed: ${name.requirement}`),

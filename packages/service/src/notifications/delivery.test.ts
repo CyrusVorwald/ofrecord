@@ -2,7 +2,13 @@ import type { DeliveryReport } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { one, rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  asOwner,
+  createHarness,
+  type Harness,
+  hasDatabase,
+  type Person,
+} from "../testing/harness.ts";
 import { DELIVERY_REQUIREMENT_PREFIX } from "./delivery-queue.ts";
 import { createNotice } from "./index.ts";
 
@@ -52,10 +58,12 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
   const reportOf = (
     notice: { id: string; provider_message_id: string },
     failure: DeliveryReport["failure"] = "bounced",
+    permanent = true,
   ): DeliveryReport => ({
     reference: `${h.organization.organizationId}:${notice.id}`,
     providerMessageId: notice.provider_message_id,
     failure,
+    permanent,
     said: "HardBounce: The server was unable to deliver your message.",
     at: h.clock.now(),
   });
@@ -115,7 +123,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     expect(history.items.map((e) => e.reason)).toContain("Ada Approver's notice bounced.");
     const told = (await h.mailTo("requester")).at(-1);
     expect(told?.text).toContain(
-      "Ada Approver's notice bounced. Check the address with them, or ask an admin to send it again or reassign Approval.",
+      "Ada Approver's notice bounced. Check the address with them, or ask an admin to reassign Approval.",
     );
     const noteFor = async (person: Person) =>
       (
@@ -129,27 +137,34 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
               delivery_failure_id: string;
               may_send_again: boolean;
               address_correctable: boolean;
+              address_failing: boolean;
+              send_again_after: string | null;
             }
           >;
         }>("get-case", person, { project_id: h.organization.projectId, case_id: at.case.id })
       ).delivery_failures[row?.raised_requirement_id as string];
     // The requester may not reassign, so is not offered it; a Member reads the address.
     expect(await noteFor("requester")).toEqual({
-      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them, or ask an admin to send it again or reassign Approval. Acknowledge this once it is sorted out.`,
+      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them, or ask an admin to reassign Approval. Acknowledge this once it is sorted out.`,
       address: h.people.approver.email,
       reassign_requirement_id: null,
       delivery_failure_id: row?.id,
       may_send_again: false,
       address_correctable: false,
+      address_failing: false,
+      send_again_after: null,
     });
-    // Whoever manages the Project's Assignments is offered Reassign on the approval.
+    // Whoever manages the Project's Assignments is offered Reassign on the approval, and not Send
+    // again: a Member's address that still bounces waits for their invitation at the right one.
     expect(await noteFor("admin")).toEqual({
-      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them and send it again, or reassign Approval. Acknowledge this once it is sorted out.`,
+      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them and invite them at the right one, or reassign Approval. Acknowledge this once it is sorted out.`,
       address: h.people.approver.email,
       reassign_requirement_id: "approval",
       delivery_failure_id: row?.id,
-      may_send_again: true,
+      may_send_again: false,
       address_correctable: false,
+      address_failing: false,
+      send_again_after: null,
     });
 
     const events = await h.sql("system", (tx) =>
@@ -201,7 +216,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     const original = email.send.bind(email);
     email.send = async (message) =>
       message.to[0]?.address === h.people.approver.email
-        ? { refused: "blocked", said: "Inactive recipient." }
+        ? { refused: "blocked", permanent: true, said: "Inactive recipient." }
         : original(message);
     try {
       const at = await h.purchaseToApproval();
@@ -216,7 +231,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       const [row] = await failures(at.case.id);
       expect(row).toMatchObject({ failure: "blocked", said: "Inactive recipient." });
       expect((await h.mailTo("requester")).at(-1)?.text).toContain(
-        "Ada Approver's notice was blocked. Check the address with them, or ask an admin to send it again or reassign Approval.",
+        "Ada Approver's notice was blocked. Check the address with them, or ask an admin to reassign Approval.",
       );
       // A nudge, not a gate: the approval still ends the case with the acknowledgement open.
       const ended = await h.decide<{ case: { final_state: string | null } }>(
@@ -333,13 +348,18 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
 
   const addressState = (address: string) =>
     h.sql("system", (tx) =>
-      one<{ state: string; cleared_at: Date | null }>(
+      one<{
+        state: string;
+        cleared_at: Date | null;
+        permanent: boolean;
+        transient_failures: number;
+      }>(
         tx,
-        sql`SELECT state, cleared_at FROM email_addresses WHERE address = ${address.toLowerCase()}`,
+        sql`SELECT state, cleared_at, permanent, transient_failures FROM email_addresses WHERE address = ${address.toLowerCase()}`,
       ),
     );
 
-  it("keeps a failure on the address, stops reminders to it, and sends the notice again, which clears it", async () => {
+  it("keeps a failure on the address, stops reminders to it, and sends the notice again only once the address changes", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
     const notice = await sentNotice(at.case.id, "approver");
@@ -374,23 +394,122 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     await expect(send("admin", { email: "elsewhere@example.test" })).rejects.toThrow(
       "A member's address comes from their invitation. Invite them at the right address, or reassign.",
     );
-    const before = (await h.mailTo("approver")).length;
-    const sent = await send("admin");
-    expect(sent).toMatchObject({
-      address: h.people.approver.email.toLowerCase(),
-      address_changed: false,
+    // The address still bounces, so nothing goes to it again unchanged (P-D2): a conflict, 409.
+    await expect(send("admin")).rejects.toMatchObject({
+      status: 409,
+      message:
+        "Their address still bounces. Check it with them, then invite them at the right one, or reassign.",
     });
+    // Once their membership carries an address that works (no operation changes it; the owner
+    // stands in for that here), the notice goes there.
+    const fixed = `fixed-${h.people.approver.email}`.toLowerCase();
+    await asOwner(
+      h,
+      ["members"],
+      sql`UPDATE members SET email = ${fixed} WHERE actor_id = ${h.people.approver.id}`,
+    );
+    const sent = await send("admin");
+    expect(sent).toMatchObject({ address: fixed, address_changed: false });
     await h.drain();
-    const mail = await h.mailTo("approver");
-    expect(mail.length).toBe(before + 1);
-    expect(mail.at(-1)?.text).toContain("Here is a new link for Approval.");
-    expect((await addressState(h.people.approver.email))?.cleared_at).not.toBeNull();
     expect(await h.auditDetails("notice.sent_again", failure?.id as string)).toEqual([
       expect.objectContaining({ notification_id: sent.notification_id, address_changed: false }),
     ]);
-    // Reminders reach the address again.
+    // The old address keeps its bounce; reminders reach the new one.
+    expect((await addressState(h.people.approver.email))?.cleared_at).toBeNull();
     const again = await noticeTo(at.case.id, "approver", "reminder");
     expect(again).toMatchObject({ drop_reason: null });
+    await asOwner(
+      h,
+      ["members"],
+      sql`UPDATE members SET email = ${h.people.approver.email} WHERE actor_id = ${h.people.approver.id}`,
+    );
+  });
+
+  /** Clears the approver's address, as a send again would, so a test starts from a working address. */
+  const clearApprover = () =>
+    asOwner(
+      h,
+      ["email_addresses"],
+      sql`UPDATE email_addresses SET cleared_at = now(), cleared_by_actor_id = ${h.people.admin.id}
+           WHERE address = ${h.people.approver.email.toLowerCase()} AND cleared_at IS NULL`,
+    );
+
+  it("takes a soft bounce as the address's for now: reminders stop only after the third, and the notice goes again unchanged after an hour", async () => {
+    await clearApprover();
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const notice = await sentNotice(at.case.id, "approver");
+    if (!notice) throw new Error("The approver was not told.");
+    // A full mailbox, which SES reports only once it has stopped retrying (P-D2).
+    await h.service.recordDeliveryReports([reportOf(notice, "bounced", false)]);
+    await h.drain();
+    expect(await addressState(h.people.approver.email)).toMatchObject({
+      state: "bounced",
+      permanent: false,
+      transient_failures: 1,
+    });
+    // One soft bounce does not silence the address: its reminders still go.
+    expect(await noticeTo(at.case.id, "approver", "reminder")).toMatchObject({ drop_reason: null });
+    const [failure] = await failures(at.case.id);
+    const note = (
+      await h.run<{
+        delivery_failures: Record<
+          string,
+          { sentence: string; may_send_again: boolean; send_again_after: string | null }
+        >;
+      }>("get-case", "admin", { project_id: h.organization.projectId, case_id: at.case.id })
+    ).delivery_failures[failure?.raised_requirement_id as string];
+    expect(note).toMatchObject({
+      sentence: `Ada Approver's notice to ${h.people.approver.email} could not be delivered for now. Send it again later, or reassign Approval. Acknowledge this once it is sorted out.`,
+      may_send_again: true,
+      send_again_after: new Date(h.clock.now().getTime() + 3_600_000).toISOString(),
+    });
+    const send = () =>
+      h.run<{ address: string }>("send-notice-again", "admin", {
+        project_id: h.organization.projectId,
+        case_id: at.case.id,
+        delivery_failure_id: failure?.id,
+      });
+    // Within the hour the provider's retries just failed: not again yet.
+    await expect(send()).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(
+        /^Their notice could not be delivered for now\. Send it again after /,
+      ),
+    });
+    h.clock.advance(3_600_001);
+    // A member's own address, unchanged: the soft failure allows it.
+    expect(await send()).toMatchObject({ address: h.people.approver.email.toLowerCase() });
+    expect((await addressState(h.people.approver.email))?.cleared_at).not.toBeNull();
+  });
+
+  it("stops chasing an address after three soft bounces in a row, and a hard one stops it at once", async () => {
+    await clearApprover();
+    // Three notices on three cases, each soft-bounced: three in a row reach the address.
+    let at = await h.purchaseToApproval();
+    let notice: Awaited<ReturnType<typeof sentNotice>>;
+    for (let i = 0; i < 3; i++) {
+      if (i > 0) at = await h.purchaseToApproval();
+      await h.drain();
+      notice = await sentNotice(at.case.id, "approver");
+      if (!notice) throw new Error("The approver was not told.");
+      await h.service.recordDeliveryReports([reportOf(notice, "bounced", false)]);
+      await h.drain();
+      expect((await addressState(h.people.approver.email))?.transient_failures).toBe(i + 1);
+      // Reminders still go after one or two; the third stops them.
+      expect((await noticeTo(at.case.id, "approver", "reminder"))?.drop_reason).toBe(
+        i < 2 ? null : "address_suppressed",
+      );
+    }
+    if (!notice) throw new Error("No notice.");
+
+    // A hard bounce after soft ones stands for good, and a later soft one does not soften it.
+    await h.service.recordDeliveryReports([reportOf(notice, "blocked", true)]);
+    await h.drain();
+    expect(await addressState(h.people.approver.email)).toMatchObject({
+      state: "blocked",
+      permanent: true,
+    });
   });
 
   it("never sends again to someone who marked the notice as spam, and keeps the complaint over a later bounce", async () => {

@@ -76,6 +76,12 @@ export { isJsonObject, type JsonObject, jsonAt, textOf } from "./json.ts";
 export type { KmsPort, SigningKey } from "./kms.ts";
 export * from "./model.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
+export {
+  checkCrl,
+  checkOcspResponse,
+  ocspRequest,
+  type ValidationData,
+} from "./revocation.ts";
 export { isStorageKey, type SignedUpload, type StoragePort } from "./storage.ts";
 export {
   readTimestampResponse,
@@ -85,7 +91,7 @@ export {
   timestampRequest,
   tokenInfo,
 } from "./timestamps.ts";
-export { certificateParts, OID, selfSignedCertificate } from "./x509.ts";
+export { certificateParts, OID, readCertificate, selfSignedCertificate } from "./x509.ts";
 
 export interface Ports {
   clock: Clock;

@@ -475,6 +475,12 @@ export const deliveryFailures = pgTable(
     /** The person the notice was for. */
     actorId: uuid("actor_id").notNull(),
     failure: text("failure", { enum: deliveryFailureKinds }).notNull(),
+    /**
+     * Whether the address itself will not take mail (a hard bounce, a suppressed address, a
+     * complaint), as SES's suppression list judges it; false for a soft bounce, a refusal of this
+     * message's content, and `unopened` (wave 5 fix phase).
+     */
+    permanent: boolean("permanent").notNull().default(true),
     raisedRequirementId: text("raised_requirement_id"),
     said: text("said").notNull().default(""),
     occurredAt: timestamptz("occurred_at").notNull(),
@@ -522,6 +528,13 @@ export const emailAddresses = pgTable(
     state: text("state", { enum: emailAddressStates }).notNull(),
     /** When the provider said the last failure happened. */
     failedAt: timestamptz("failed_at").notNull(),
+    /**
+     * Whether the standing failure is the address's for good (`delivery_failures.permanent`); a
+     * soft one is counted in `transient_failures`, and reminders stop only after the third
+     * (wave 5 fix phase).
+     */
+    permanent: boolean("permanent").notNull().default(true),
+    transientFailures: integer("transient_failures").notNull().default(0),
     /** The notice whose failure set it. */
     notificationId: uuid("notification_id"),
     clearedAt: timestamptz("cleared_at"),
@@ -538,6 +551,7 @@ export const emailAddresses = pgTable(
       c.actor(t.clearedByActorId, "cleared_by_actor_id"),
       c.oneOf(t.state, emailAddressStates),
       c.check("address", sql`${t.address} = lower(${t.address}) and length(${t.address}) <= 320`),
+      c.check("transient", sql`${t.transientFailures} >= 0`),
       c.check("cleared", sql`(${t.clearedAt} is null) = (${t.clearedByActorId} is null)`),
       unique("email_addresses_address_unique").on(t.organizationId, t.address),
     ];

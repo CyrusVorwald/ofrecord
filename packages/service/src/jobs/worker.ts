@@ -1,5 +1,6 @@
 import type { Channel } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { startRenewals } from "../audit-package/renewal.ts";
 import { purgeAbandonedUploads } from "../documents/files.ts";
 import { cleanError } from "../errors.ts";
 import { startDigests } from "../notifications/digest.ts";
@@ -62,8 +63,9 @@ export interface Worker {
   /**
    * Reclaims expired leases per kind, deletes old succeeded jobs, expired idempotency keys,
    * sessions, emailed links, unsent words untouched for 30 days, webhook deliveries last tried 30 days ago, removes expired uploads with the bytes of those never confirmed,
-   * tells each Organization of a changed profile ceiling (A), and starts the hourly daily-summary
-   * run in each Organization with none waiting. One instance at a time.
+   * tells each Organization of a changed profile ceiling (A), starts the hourly daily-summary
+   * run in each Organization with none waiting, and queues the renewal of each Audit package's
+   * archive timestamp that is due (audit-package/renewal.ts). One instance at a time.
    */
   maintenance(): Promise<{
     reclaimed: number;
@@ -78,6 +80,8 @@ export interface Worker {
     uploads: number;
     ceilings: number;
     digests: number;
+    /** Audit packages whose archive timestamp is due for renewal, queued (wave 5 fix phase). */
+    renewals: number;
   } | null>;
   start(): void;
   /** Stops claiming and waits for in-flight jobs; never rejects. */
@@ -341,6 +345,9 @@ export function createWorker(options: WorkerOptions): Worker {
         ...purged,
         ceilings: await noticeCeilingChanges(options, told),
         digests: await startDigests(options, options.clock.now(), started),
+        renewals: await startRenewals(options.db, options.clock.now(), (error) =>
+          options.onError?.("worker: renewals", error),
+        ),
       }
     );
   };

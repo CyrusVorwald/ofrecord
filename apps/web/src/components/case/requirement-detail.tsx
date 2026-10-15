@@ -351,7 +351,12 @@ function DeliveryFailed({
   const navigate = useNavigate();
   const on = failed.reassign_requirement_id;
   const reassign = on && (
-    <Button variant="outline" size="sm" onClick={() => void openAct(navigate, "reassign", on)}>
+    <Button
+      variant="outline"
+      size="sm"
+      touch
+      onClick={() => void openAct(navigate, "reassign", on)}
+    >
       Reassign
     </Button>
   );

@@ -19,6 +19,8 @@ export function InlineConfirm({
   describedBy,
   errorAction,
   cancelId,
+  disabled = false,
+  alternative,
 }: {
   text: string;
   action: string;
@@ -32,6 +34,10 @@ export function InlineConfirm({
   errorAction?: ReactNode;
   /** Cancel's id, for a confirmation opened from elsewhere to move focus to. */
   cancelId?: string;
+  /** The act cannot be taken yet; `describedBy` says why. */
+  disabled?: boolean;
+  /** Another way out that stays beside Cancel, such as Reassign beside Send again. */
+  alternative?: ReactNode;
 }) {
   const group = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
@@ -55,6 +61,7 @@ export function InlineConfirm({
           variant={destructive ? "destructive" : "default"}
           size="sm"
           pending={pending}
+          disabled={disabled}
           onClick={onConfirm}
           aria-describedby={describedBy}
           touch
@@ -64,6 +71,7 @@ export function InlineConfirm({
         <Button id={cancelId} variant="ghost" size="sm" autoFocus onClick={onCancel} touch>
           Cancel
         </Button>
+        {alternative}
       </div>
       {error && <ErrorMessage error={error}>{errorAction}</ErrorMessage>}
     </fieldset>

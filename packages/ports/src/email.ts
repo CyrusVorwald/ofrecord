@@ -39,6 +39,8 @@ export type SendResult =
   | { providerMessageId: string }
   | {
       refused: DeliveryFailure;
+      /** Whether the address itself will not take mail (`DeliveryReport.permanent`). */
+      permanent: boolean;
       /** The provider's own words, for the audit log; never shown to a person. */
       said: string;
     };
@@ -49,6 +51,13 @@ export interface DeliveryReport {
   reference?: string;
   providerMessageId: string;
   failure: DeliveryFailure;
+  /**
+   * Whether the address itself will not take mail, as SES's suppression list judges it: a hard
+   * (Permanent) bounce, an address already suppressed, or a complaint. A soft bounce (a full
+   * mailbox, an undetermined reason) or a refusal of this message's content is not: the address may
+   * take the next one.
+   */
+  permanent: boolean;
   /** The provider's own words, for the audit log; never shown to a person. */
   said: string;
   at: Date;
@@ -72,15 +81,25 @@ export interface EmailPort {
  * reserved `.test`) is refused with that failure and never sent, so a person, a test, or the demo
  * can watch a failure raised (docs/deployment-profiles.md, Email).
  */
-export const simulatedFailureDomains: Record<string, DeliveryFailure> = {
-  "bounce.ofrecord.test": "bounced",
-  "blocked.ofrecord.test": "blocked",
-  "complaint.ofrecord.test": "complained",
+export const simulatedFailureDomains: Record<
+  string,
+  { failure: DeliveryFailure; permanent: boolean }
+> = {
+  "bounce.ofrecord.test": { failure: "bounced", permanent: true },
+  "mailboxfull.ofrecord.test": { failure: "bounced", permanent: false },
+  "blocked.ofrecord.test": { failure: "blocked", permanent: true },
+  "complaint.ofrecord.test": { failure: "complained", permanent: true },
 };
 
 /** The failure a simulated domain answers for `message`'s first recipient, if any. */
 export function simulatedFailure(message: OutboundEmail): SendResult | undefined {
   const domain = message.to[0]?.address.split("@").pop()?.toLowerCase() ?? "";
-  const failure = simulatedFailureDomains[domain];
-  return failure ? { refused: failure, said: `Simulated: ${domain} is ${failure}.` } : undefined;
+  const simulated = simulatedFailureDomains[domain];
+  return simulated
+    ? {
+        refused: simulated.failure,
+        permanent: simulated.permanent,
+        said: `Simulated: ${domain} is ${simulated.permanent ? "" : "for now "}${simulated.failure}.`,
+      }
+    : undefined;
 }

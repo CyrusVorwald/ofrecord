@@ -311,7 +311,7 @@ export function unsealed(zip: Uint8Array): Record<string, string> {
     const text = Buffer.from(e.data).toString("latin1");
     out[e.path] =
       e.path === "package.pdf"
-        ? text.replace(/\/Contents <[0-9A-F]+>/, "/Contents <>")
+        ? sealedRevision(text).replace(/\/Contents <[0-9A-F]+>/, "/Contents <>")
         : e.path === "manifest.json"
           ? unsealedManifest(text)
           : text;
@@ -319,13 +319,23 @@ export function unsealed(zip: Uint8Array): Record<string, string> {
   return out;
 }
 
-/** The manifest with the PDF's and the timestamp's hashes, and the timestamp's size, taken out. */
+/**
+ * The PDF up to the end of the revision its seal covers: the long-term validation data after it
+ * holds revocation answers, which the responder signs anew each time.
+ */
+function sealedRevision(text: string): string {
+  const range = /\/ByteRange \[\d+ \d+\s+(\d+)\s+(\d+)\s*\]/.exec(text);
+  return range ? text.slice(0, Number(range[1]) + Number(range[2])) : text;
+}
+
+/** The manifest with the PDF's and the timestamp's hashes, and their sizes, taken out. */
 function unsealedManifest(text: string): string {
   const manifest = JSON.parse(text) as {
     files: { path: string; sha256: string; size_bytes: number }[];
   };
   for (const f of manifest.files) {
-    if (f.path === "package.pdf") f.sha256 = "sealed";
+    // The PDF's validation data carries revocation answers whose DER length varies too.
+    if (f.path === "package.pdf") Object.assign(f, { sha256: "sealed", size_bytes: 0 });
     // A signature's DER length varies by a byte or two, so the timestamp's size does too.
     if (f.path === "package.tsr") Object.assign(f, { sha256: "sealed", size_bytes: 0 });
   }

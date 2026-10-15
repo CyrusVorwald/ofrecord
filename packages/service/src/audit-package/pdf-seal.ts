@@ -201,8 +201,8 @@ function withWidget(page: string, widget: number): string {
   return `${page.slice(0, -2)} /Annots [${widget} 0 R] >>`;
 }
 
-/** What the update builds on: the trailer's size and root, the catalog, and the first page. */
-function readForSeal(text: string) {
+/** The file's last revision: where its table is, every object's offset, its trailer, size, and catalog. */
+function readTail(text: string) {
   const tail = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(text.slice(-1024));
   if (!tail) throw unsupported("it has no startxref");
   const startxref = Number(tail[1]);
@@ -211,7 +211,12 @@ function readForSeal(text: string) {
   const root = refIn(trailer, "Root");
   if (!size || root === null) throw unsupported("its trailer names no size or root");
   if (/\/Encrypt\b/.test(trailer)) throw unsupported("it is encrypted");
-  const catalog = objectDict(text, offsets, root);
+  return { startxref, offsets, trailer, size, root, catalog: objectDict(text, offsets, root) };
+}
+
+/** What the update builds on: the trailer's size and root, the catalog, and the first page. */
+function readForSeal(text: string) {
+  const { startxref, offsets, size, root, catalog } = readTail(text);
   if (/\/(Metadata|AcroForm|OutputIntents)\b/.test(catalog)) {
     throw unsupported("its catalog already names metadata, a form, or an output intent");
   }
@@ -307,22 +312,38 @@ async function signInPlace(
 
 /** The archival, sealed PDF. */
 export async function sealPdf(input: SealInput): Promise<Uint8Array> {
-  const text = latin1(input.pdf);
-  const read = readForSeal(text);
+  const read = readForSeal(latin1(input.pdf));
   // A timestamp token carries the authority's certificates, a few kilobytes.
   const capacity =
     input.certificates.reduce((n, c) => n + c.byteLength, 0) + (input.timestamped ? 24_576 : 4096);
   const update = updateObjects(input, read, capacity);
   const id = Buffer.from(sha256Bytes(input.pdf).subarray(0, 16)).toString("hex").toUpperCase();
 
-  const chunks: Buffer[] = [
-    Buffer.from(input.pdf.buffer, input.pdf.byteOffset, input.pdf.byteLength),
-  ];
+  const { file, at } = appendUpdate(input.pdf, update.objects, {
+    size: update.size,
+    root: read.root,
+    rest: `/Info ${update.info} 0 R /ID [<${id}> <${id}>]`,
+    prev: read.startxref,
+  });
+  await signInPlace(file, at.get(update.sig) as number, capacity, input.signDigest);
+  return new Uint8Array(file);
+}
+
+/**
+ * One incremental update (ISO 32000-1, 7.5.6) appended to `pdf`: its objects, a cross-reference
+ * section for them, and a trailer naming the size, the root, `rest`, and the table before.
+ */
+function appendUpdate(
+  pdf: Uint8Array,
+  objects: readonly [number, Buffer][],
+  trailer: { size: number; root: number; rest: string; prev: number },
+): { file: Buffer; at: Map<number, number> } {
+  const chunks: Buffer[] = [Buffer.from(pdf.buffer, pdf.byteOffset, pdf.byteLength)];
   // A file that does not end its last line gets one, so the update starts on its own line.
-  if (!text.endsWith("\n")) chunks.push(Buffer.from("\n"));
+  if (pdf.at(-1) !== 0x0a) chunks.push(Buffer.from("\n"));
   let length = chunks.reduce((n, c) => n + c.byteLength, 0);
   const at = new Map<number, number>();
-  for (const [num, body] of update.objects) {
+  for (const [num, body] of objects) {
     at.set(num, length);
     const piece = Buffer.concat([pdfObject(`${num} 0 obj\n`), body, pdfObject("\nendobj\n")]);
     chunks.push(piece);
@@ -330,10 +351,127 @@ export async function sealPdf(input: SealInput): Promise<Uint8Array> {
   }
   chunks.push(
     pdfObject(
-      `${xrefSection(at)}trailer\n<< /Size ${update.size} /Root ${read.root} 0 R /Info ${update.info} 0 R /ID [<${id}> <${id}>] /Prev ${read.startxref} >>\nstartxref\n${length}\n%%EOF\n`,
+      `${xrefSection(at)}trailer\n<< /Size ${trailer.size} /Root ${trailer.root} 0 R ${trailer.rest} /Prev ${trailer.prev} >>\nstartxref\n${length}\n%%EOF\n`,
     ),
   );
-  const file = Buffer.concat(chunks);
-  await signInPlace(file, at.get(update.sig) as number, capacity, input.signDigest);
+  return { file: Buffer.concat(chunks), at };
+}
+
+/** The trailer's `/Info` and `/ID`, which a later update repeats. */
+const trailerRest = (trailer: string) =>
+  [/\/Info\s+\d+\s+\d+\s+R/, /\/ID\s*\[[^\]]*\]/]
+    .map((pattern) => pattern.exec(trailer)?.[0] ?? "")
+    .join(" ");
+
+/** What a Document Security Store holds (ETSI EN 319 142-1, 5.4.2): certificates, OCSP responses, CRLs, DER. */
+export interface DssContents {
+  certificates: readonly Uint8Array[];
+  ocsps: readonly Uint8Array[];
+  crls: readonly Uint8Array[];
+}
+
+/** Each distinct value once, in order. */
+const distinct = (items: readonly Uint8Array[]) => {
+  const seen = new Set<string>();
+  return items.filter((b) => {
+    const key = Buffer.from(b).toString("base64");
+    return !seen.has(key) && Boolean(seen.add(key));
+  });
+};
+
+/**
+ * Makes a sealed PDF PAdES baseline B-LT (ETSI EN 319 142-1, 5.4): a second incremental update after
+ * the signature, which it leaves covering exactly the bytes it covered, adds a Document Security
+ * Store to the catalog holding every certificate of the signer's and the timestamp authority's
+ * chains and the OCSP responses and CRLs that showed them unrevoked when sealed, as pyHanko's
+ * `DocumentSecurityStore.add_dss` does after signing (`sign/validation/dss.py`); on a PDF that has
+ * one already, it adds to it. It writes no VRI dictionary, which pyHanko notes current PAdES
+ * validators do not rely on.
+ */
+export function appendDss(pdf: Uint8Array, contents: DssContents): Uint8Array {
+  const text = latin1(pdf);
+  const tail = readTail(text);
+  // A renewal adds to the store the seal made, as pyHanko's `DocumentSecurityStore.read_dss` does.
+  const existing = refIn(tail.catalog, "DSS");
+  const before = existing === null ? "" : objectDict(text, tail.offsets, existing);
+  const kept = (key: string) => /\[([^\]]*)\]/.exec(before.split(`/${key}`)[1] ?? "")?.[1]?.trim();
+  let next = tail.size;
+  const objects: [number, Buffer][] = [];
+  const streams = (items: readonly Uint8Array[]) =>
+    distinct(items).map((bytes) => {
+      objects.push([next, stream("", bytes)]);
+      return `${next++} 0 R`;
+    });
+  const lists: [string, string[]][] = [
+    ["Certs", streams(contents.certificates)],
+    ["OCSPs", streams(contents.ocsps)],
+    ["CRLs", streams(contents.crls)],
+  ];
+  const dss = existing ?? next++;
+  const listed = lists
+    .map(([key, refs]) => [key, [kept(key), ...refs].filter(Boolean)] as const)
+    .map(([key, refs]) => (refs.length > 0 ? ` /${key} [${refs.join(" ")}]` : ""))
+    .join("");
+  objects.push([dss, pdfObject(`<< /Type /DSS${listed} >>`)]);
+  if (existing === null)
+    objects.unshift([tail.root, pdfObject(`${tail.catalog.slice(0, -2)} /DSS ${dss} 0 R >>`)]);
+  const { file } = appendUpdate(pdf, objects, {
+    size: next,
+    root: tail.root,
+    rest: trailerRest(tail.trailer),
+    prev: tail.startxref,
+  });
+  return new Uint8Array(file);
+}
+
+/** Room for a document timestamp's token: the authority's signature and certificates, a few kilobytes. */
+const DOCUMENT_TIMESTAMP_CAPACITY = 24_576;
+
+/**
+ * Makes a B-LT seal PAdES baseline B-LTA (ETSI EN 319 142-1, 5.5): one more incremental update adds
+ * a document timestamp, an invisible signature field whose `/Contents` is an RFC 3161 token over
+ * every byte before it, Document Security Store included (`/SubFilter /ETSI.RFC3161`), as pyHanko's
+ * `PdfTimeStamper.timestamp_pdf` does after `add_dss` (`sign/signers/pdf_signer.py`,
+ * `post_signature_processing`). It protects the validation data with a third party's time, so the
+ * seal still validates after the certificates and revocation answers it holds have ended.
+ * `stamp` answers the token for a SHA-256 digest. The `n`th archive timestamp is named so.
+ */
+export async function appendDocumentTimestamp(
+  pdf: Uint8Array,
+  stamp: (digest: Uint8Array) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
+  const text = latin1(pdf);
+  const tail = readTail(text);
+  const pageNum = firstPage(text, tail.offsets, tail.catalog);
+  const page = objectDict(text, tail.offsets, pageNum);
+  if (!/\/Fields\s*\[/.test(tail.catalog)) throw unsupported("it has no signature field to add to");
+  // Numbered after those before it, so a renewed seal reads "Archive timestamp 2".
+  const n = (text.match(/\/Type \/DocTimeStamp/g)?.length ?? 0) + 1;
+  const [sig, field, ap] = [tail.size, tail.size + 1, tail.size + 2];
+  const objects: [number, Buffer][] = [
+    [tail.root, pdfObject(tail.catalog.replace(/\/Fields\s*\[/, `/Fields [${field} 0 R `))],
+    [pageNum, pdfObject(withWidget(page, field))],
+    [
+      sig,
+      pdfObject(
+        `<< /Type /DocTimeStamp /Filter /Adobe.PPKLite /SubFilter /ETSI.RFC3161 ${BYTE_RANGE_PLACEHOLDER} /Contents <${"0".repeat(DOCUMENT_TIMESTAMP_CAPACITY * 2)}> >>`,
+      ),
+    ],
+    [
+      field,
+      pdfObject(
+        `<< /Type /Annot /Subtype /Widget /FT /Sig /T (Archive timestamp ${n}) /V ${sig} 0 R /Rect [0 0 0 0] /F 132 /P ${pageNum} 0 R /AP << /N ${ap} 0 R >> >>`,
+      ),
+    ],
+    [ap, stream("/Type /XObject /Subtype /Form /BBox [0 0 0 0]", new Uint8Array())],
+  ];
+  const rest = trailerRest(tail.trailer);
+  const { file, at } = appendUpdate(pdf, objects, {
+    size: tail.size + 3,
+    root: tail.root,
+    rest,
+    prev: tail.startxref,
+  });
+  await signInPlace(file, at.get(sig) as number, DOCUMENT_TIMESTAMP_CAPACITY, stamp);
   return new Uint8Array(file);
 }
