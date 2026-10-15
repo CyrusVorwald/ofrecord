@@ -287,6 +287,24 @@ describe("the package HTML", () => {
     expect(text).not.toContain("was changed after the package was made");
   });
 
+  it("never wraps a command a reader copies, since a PDF breaks a line after a hyphen (X-N8)", () => {
+    expect(html).toContain(".command { white-space: nowrap; }");
+    const sealed = renderPackageHtml(bundle, {
+      ...metaOf(bundle),
+      seal: {
+        keyId: "c".repeat(64),
+        keysAt: "https://ofrecord.example/verify/keys",
+        timestamp: { authority: "timestamp.test", at: "2026-05-09T12:30:00.000Z" },
+      },
+    });
+    for (const command of [
+      "shasum -a 256 package.json",
+      "openssl pkey -pubin -in signing-key.pem -outform DER | shasum -a 256",
+      "openssl ts -reply -in package.tsr -text",
+    ])
+      expect(sealed).toContain(`<code class="command">${command}</code>`);
+  });
+
   it("has the cover, then sections 2 to 12 in order, each on a new page", () => {
     const titles = lines.filter((l) => /^\d+\. /.test(l));
     expect(titles).toEqual([

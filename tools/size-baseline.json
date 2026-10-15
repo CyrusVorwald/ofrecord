@@ -16,12 +16,12 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6317,
-      "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
+      "lines": 6325,
+      "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
     },
     "@ofrecord/db": {
-      "lines": 3869,
-      "reason": "wave 5 fixes: permission rules and modes are written only at a layer the writer manages (DB1)"
+      "lines": 3890,
+      "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
     },
     "@ofrecord/engine": {
       "lines": 8063,
@@ -32,12 +32,12 @@
       "reason": "wave 5 fixes: the seal is PAdES B-LT, with checked OCSP responses or CRLs for both chains in a Document Security Store"
     },
     "@ofrecord/schemas": {
-      "lines": 8923,
-      "reason": "wave 5 fixes: Send again never goes to an address that still bounces unchanged, and Reassign stays beside it (P-D2)"
+      "lines": 8924,
+      "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
     },
     "@ofrecord/service": {
-      "lines": 32548,
-      "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
+      "lines": 32599,
+      "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
     },
     "@ofrecord/ui": {
       "lines": 3951,

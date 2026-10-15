@@ -173,26 +173,6 @@ export async function recordFile(
 }
 
 /**
- * Stores bytes in hand as a File and answers it, reusing a File with the same hash before anything
- * is stored. The stored bytes go if the transaction rolls back.
- */
-export async function storeFile(
-  ctx: OperationContext,
-  body: Uint8Array,
-  meta: { contentType: string; originalName: string },
-): Promise<{ id: string; sha256: string; size: number }> {
-  const hashed = { sha256: sha256Hex(body), size: body.byteLength };
-  const existing = await fileByHash(ctx, hashed.sha256);
-  if (existing) return { id: existing.id, ...hashed };
-  const fileId = uuidv7();
-  const key = fileKey(ctx.session.organizationId, fileId);
-  ctx.onRollback(() => ctx.ports.storage.delete(key));
-  await ctx.ports.storage.put(key, body, meta.contentType);
-  const id = await recordFile(ctx, { fileId, key, ...hashed, ...meta });
-  return { id, ...hashed };
-}
-
-/**
  * Stores a stream under `key` and reads it back once, outside any transaction, as `readStoredFile`
  * does. If either fails the bytes are deleted; a delete that fails too leaves them to the sweep of
  * unconfirmed uploads where a reserved upload names the key.

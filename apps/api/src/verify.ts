@@ -2,6 +2,7 @@ import { formatInstant, joinNames } from "@ofrecord/engine";
 import type { Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { html } from "hono/html";
+import { errorResponse } from "./caller.ts";
 import { lead, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -142,7 +143,14 @@ export function bindVerify(app: Hono<Env>, deps: { service: Service }): void {
   app.get(VERIFY_PATH, async (c: Context) => {
     const hash = (c.req.query("package_hash") ?? "").trim().toLowerCase();
     const wantsJson = /\bapplication\/json\b/i.test(c.req.header("accept") ?? "");
-    if (!hash) return wantsJson ? c.json({ matches: false }, 400) : verifyFormPage(c);
+    if (!hash)
+      return wantsJson
+        ? errorResponse(c, {
+            status: 400,
+            code: "invalid",
+            message: "Give the package hash: the 64 characters on its cover.",
+          })
+        : verifyFormPage(c);
     const found = await deps.service.verifyAuditPackage(hash);
     if (wantsJson) return c.json(found, found.matches ? 200 : 404);
     return found.matches ? verifiedPage(c, hash, found) : notVerifiedPage(c, hash);

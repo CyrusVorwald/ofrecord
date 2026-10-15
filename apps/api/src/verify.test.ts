@@ -65,7 +65,12 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
     expect(other.status).toBe(404);
     expect(await other.json()).toEqual({ matches: false });
     expect((await json("?package_hash=not-a-hash")).status).toBe(404);
-    expect((await json("")).status).toBe(400);
+    // Asked with no hash, the API's error shape, as every other API refusal (N7).
+    const empty = await json("");
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toMatchObject({
+      error: { code: "invalid", message: "Give the package hash: the 64 characters on its cover." },
+    });
     const page = await t.app.request(`/verify?package_hash=${"0".repeat(64)}`);
     expect(page.status).toBe(404);
     expect(await page.text()).toContain("No package with this hash");

@@ -1,5 +1,5 @@
 import { canonical, caseLabel, jobFailure } from "@ofrecord/engine";
-import type { PdfRendererPort } from "@ofrecord/ports";
+import { isPortError, type PdfRendererPort } from "@ofrecord/ports";
 import type {
   AuditBundle,
   AuditFilterTerm,
@@ -9,7 +9,7 @@ import type {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { storeFile } from "../documents/files.ts";
+import { recordFile, reservePendingUpload } from "../documents/files.ts";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/worker.ts";
@@ -173,6 +173,51 @@ export async function assemblePackage(input: {
   return { packageJson, csv, html, pdf, manifest, manifestJson, signature, zip };
 }
 
+/**
+ * Assembles and seals a package with the key in use, once more with the new one if the key was
+ * retired while this package rendered: the key the sealer read is printed on the cover, so the
+ * package is assembled again with its successor, at once, rather than failing a job attempt and
+ * waiting out its backoff (wave 5 quality, N9). A second retirement in one package fails the
+ * attempt as before.
+ */
+export async function assembleSealed(
+  input: Omit<Parameters<typeof assemblePackage>[0], "sealer">,
+  sealer: () => Promise<PackageSealer>,
+): Promise<AssembledPackage> {
+  try {
+    return await assemblePackage({ ...input, sealer: await sealer() });
+  } catch (error) {
+    if (!isPortError(error, "retired_key")) throw error;
+    return assemblePackage({ ...input, sealer: await sealer() });
+  }
+}
+
+/**
+ * Records stored bytes as a File in the place reserved for them and confirms the reservation, so
+ * the sweep keeps them; bytes another File already holds are left unconfirmed, for the sweep.
+ */
+async function storeReserved(
+  ctx: OperationContext,
+  reserved: { id: string; key: string },
+  body: Uint8Array,
+  meta: { contentType: string; originalName: string },
+): Promise<{ id: string; sha256: string }> {
+  const hashed = { sha256: sha256Hex(body), size: body.byteLength };
+  // A failure here rolls back, and the bytes go at once; a process that dies leaves them to the sweep.
+  ctx.onRollback(() => ctx.ports.storage.delete(reserved.key));
+  const fileId = await recordFile(ctx, {
+    fileId: reserved.id,
+    key: reserved.key,
+    ...hashed,
+    ...meta,
+  });
+  if (fileId === reserved.id)
+    await ctx.tx.execute(
+      sql`UPDATE pending_uploads SET confirmed_at = ${ctx.now} WHERE id = ${reserved.id}`,
+    );
+  return { id: fileId, sha256: hashed.sha256 };
+}
+
 interface PackageRow {
   id: string;
   project_id: string;
@@ -309,28 +354,44 @@ async function generateAuditPackageJob(
     if (!key) throw new Error(`File ${fileId} is not recorded.`);
     return key;
   });
-  const assembled = await assemblePackage({
-    bundle,
-    evidence: { entries, leftOut: plan.leftOut, include: row.include_file_content },
-    formats: row.formats,
-    generatedAt: read.now,
-    generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
-    pdfRenderer: read.pdfRenderer,
-    checkAt: read.checkAt,
-    sealer: await packageSealer(read.kms, read.keysAt, read.timestamps),
-  });
+  const assembled = await assembleSealed(
+    {
+      bundle,
+      evidence: { entries, leftOut: plan.leftOut, include: row.include_file_content },
+      formats: row.formats,
+      generatedAt: read.now,
+      generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
+      pdfRenderer: read.pdfRenderer,
+      checkAt: read.checkAt,
+    },
+    () => packageSealer(read.kms, read.keysAt, read.timestamps),
+  );
   const manifestHash = sha256Hex(assembled.manifestJson);
   // What the public check of its hash answers (verify.ts), so it reads this row alone.
   const caseNumbers = bundle.cases.map((c) => c.number).sort((a, b) => a - b);
   const packageHash = assembled.manifest.package_hash;
   const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
+  // The bytes' place is reserved in a commit of its own before they are stored, so a process that
+  // dies between storing them and the last commit leaves them to the sweep of unconfirmed uploads,
+  // never orphaned in storage (wave 5 quality: a worker killed there kept the blob).
+  const zipType = "application/zip";
+  const reserved = await worker.transaction((ctx) =>
+    reservePendingUpload(ctx, {
+      documentId: null,
+      projectId: row.project_id,
+      contentType: zipType,
+      sizeBytes: assembled.zip.byteLength,
+    }),
+  );
+  await read.storage.put(reserved.key, assembled.zip, zipType);
+
   await worker.transaction(async (ctx) => {
     const again = await loadForUpdate(ctx, id);
-    // Another run finished it while this one rendered.
+    // Another run finished it while this one rendered; the sweep removes these bytes.
     if (again?.status !== "queued") return;
-    const stored = await storeFile(ctx, assembled.zip, {
-      contentType: "application/zip",
+    const stored = await storeReserved(ctx, reserved, assembled.zip, {
+      contentType: zipType,
       originalName: packageFileName(stem, row.as_of),
     });
     await ctx.tx.execute(

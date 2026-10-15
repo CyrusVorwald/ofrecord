@@ -40,6 +40,7 @@ import {
   yesNoCheck,
 } from "../testing/checks.ts";
 import {
+  asOwner,
   createHarness,
   type Harness,
   hasDatabase,
@@ -47,12 +48,15 @@ import {
   isNotPermitted,
   type Person,
 } from "../testing/harness.ts";
+import { memoryKms } from "../testing/ports.ts";
 import { buildBundle } from "./bundle.ts";
 import {
   AUDIT_PACKAGE_FAILED_REASON,
   AUDIT_PACKAGE_JOB,
   AUDIT_PACKAGE_REVOKED_REASON,
+  assembleSealed,
 } from "./job.ts";
+import { packageSealer } from "./seal.ts";
 
 type PackageRow = z.infer<typeof getAuditPackage.output>;
 
@@ -792,6 +796,94 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(changed.status).toBe("fulfilled");
     expect(read.status).toBe("fulfilled");
     if (read.status === "fulfilled") expect(read.value.cases[0]?.id).toBe(open.case.id);
+  });
+
+  it("reserves the package's place before storing it, so bytes a dead worker stored are swept, never orphaned", async () => {
+    const storage = h.ports.storage;
+    const put = storage.put.bind(storage);
+    const before = new Set(storage.objects.keys());
+    // The worker stores the bytes, then dies before its last commit.
+    storage.put = async (...args: Parameters<typeof put>) => {
+      await put(...args);
+      throw new Error("The worker died.");
+    };
+    try {
+      // A later instant, so the ZIP is new bytes that must be stored.
+      h.clock.advance(HOUR);
+      await generate({ as_of: s.at.approved.toISOString() });
+      await h.drain();
+    } finally {
+      storage.put = put;
+    }
+    const left = [...storage.objects.keys()].filter((k) => !before.has(k));
+    expect(left).toHaveLength(1);
+    const [reservation] = await h.sql("system", (tx) =>
+      rows<{ confirmed_at: Date | null }>(
+        tx,
+        sql`SELECT confirmed_at FROM pending_uploads WHERE storage_key = ${left[0] ?? ""}`,
+      ),
+    );
+    expect(reservation).toEqual({ confirmed_at: null });
+    // Once the reservation lapses, the sweep deletes them.
+    await asOwner(
+      h,
+      ["pending_uploads"],
+      sql.raw(`ALTER TABLE pending_uploads DISABLE TRIGGER USER;
+        UPDATE pending_uploads SET expires_at = now() - interval '1 minute' WHERE storage_key = '${left[0] ?? ""}';
+        ALTER TABLE pending_uploads ENABLE TRIGGER USER`),
+    );
+    await h.worker.maintenance();
+    expect(storage.objects.has(left[0] ?? "")).toBe(false);
+    await settle();
+  });
+
+  it("seals with the new key at once when the key is retired while the package renders (N9)", async () => {
+    const kms = memoryKms();
+    let rotated = false;
+    // The deployment rotates its key between the sealer reading it and the first signature.
+    const rotating = {
+      ...kms,
+      async sign(input: Parameters<typeof kms.sign>[0]) {
+        if (!rotated) {
+          rotated = true;
+          await kms.rotate(h.clock.now());
+        }
+        return kms.sign(input);
+      },
+    };
+    const assembled = await assembleSealed(
+      {
+        bundle: await h.sql("admin", (tx) =>
+          buildBundle(tx, {
+            caseId: s.caseId,
+            projectId: h.organization.projectId,
+            asOf: s.at.approved,
+          }),
+        ),
+        formats: ["json"],
+        generatedAt: h.clock.now(),
+        generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
+        pdfRenderer: h.ports.staticPdf,
+      },
+      () => packageSealer(rotating, null),
+    );
+    const [inUse] = (await kms.signingKeys()).filter((k) => k.retiredAt === null);
+    expect(assembled.manifest.signing?.key_id).toBe(inUse?.id);
+    expect(
+      verify(
+        "sha256",
+        new TextEncoder().encode(assembled.manifestJson),
+        {
+          key: createPublicKey({
+            key: Buffer.from(inUse?.publicKey ?? []),
+            format: "der",
+            type: "spki",
+          }),
+          dsaEncoding: "der",
+        },
+        assembled.signature ?? new Uint8Array(),
+      ),
+    ).toBe(true);
   });
 
   it("removes the stored ZIP when marking the package ready fails", async () => {

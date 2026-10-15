@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildBundle } from "../audit-package/bundle.ts";
 import { assemblePackage } from "../audit-package/job.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import { asOwner, createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import { calendarOf } from "./calendar.ts";
 
 describe.skipIf(!hasDatabase())("organization settings", () => {
   let h: Harness;
@@ -167,6 +168,31 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       expect(await setCalendar(newYork)).toMatchObject({ calendar: { closed_days: [] } });
     });
 
+    it("says so, once, when the runtime no longer knows a stored zone, rather than count in UTC silently (N6)", async () => {
+      expect(await setCalendar(newYork)).toMatchObject({
+        calendar: { time_zone: "America/New_York" },
+      });
+      await asOwner(
+        h,
+        ["organization_settings"],
+        sql`UPDATE organization_settings SET calendar_time_zone = 'Atlantis/Lost' WHERE organization_id = ${h.organization.organizationId}`,
+      );
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      onTestFinished(async () => {
+        warned.mockRestore();
+        await setCalendar(newYork);
+      });
+      for (let i = 0; i < 2; i++)
+        await h.sql("admin", (tx) =>
+          calendarOf(tx, { organizationId: h.organization.organizationId }),
+        );
+      const said = warned.mock.calls
+        .map(([line]) => String(line))
+        .filter((l) => l.includes("calendar.zone_unknown"));
+      expect(said).toHaveLength(1);
+      expect(JSON.parse(said[0] as string)).toMatchObject({ zone: "Atlantis/Lost" });
+    });
+
     it("needs org.manage, a known zone, and a working day", async () => {
       await fails(setCalendar(newYork, "reviewer"), "not_permitted");
       await expect(setCalendar({ ...newYork, time_zone: "Mars/Olympus" })).rejects.toHaveProperty(
@@ -174,11 +200,15 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         [
           {
             path: ["calendar", "time_zone"],
-            message: "Choose a time zone.",
+            message: "Choose a time zone such as Europe/London.",
             code: "invalid_value",
           },
         ],
       );
+      // The one validator every time zone goes through caps its length (N5).
+      await expect(
+        setCalendar({ ...newYork, time_zone: `America/${"X".repeat(80)}` }),
+      ).rejects.toHaveProperty("details.issues.0.path", ["calendar", "time_zone"]);
       await expect(setCalendar({ ...newYork, working_days: [] })).rejects.toHaveProperty(
         "details.issues",
         [
