@@ -6,7 +6,12 @@ const migrationsFolder = resolve(import.meta.dirname, "../migrations");
 
 /** Applies every pending migration in journal order, in one transaction. Run as the owner role. */
 export async function migrate(connectionString: string): Promise<void> {
-  const { db, pool } = createDb(connectionString);
+  // A migration may wait for locks and run long; the server's limits do not apply.
+  const { db, pool } = createDb(connectionString, {
+    lockTimeoutMs: 0,
+    statementTimeoutMs: 0,
+    idleInTransactionMs: 0,
+  });
   try {
     await applyMigrations(db, { migrationsFolder });
   } finally {

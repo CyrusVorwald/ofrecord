@@ -250,6 +250,8 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
         return unavailable(c, status, error, signInPath(pending.organization));
       }
       const { code, message } = error as { code: string; message: string };
+      // Audited, and on the request's access log line, where an operator reading the server sees it.
+      c.set("accessNote", `sign_in.failed: ${code}`);
       await deps.service.sessions.recordFailure({
         organizationSlug: pending.organization,
         reason: code,

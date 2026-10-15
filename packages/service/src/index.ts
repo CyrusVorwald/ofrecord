@@ -110,7 +110,13 @@ export type {
   RejectedLinkView,
   UsedLinkView,
 } from "./email/landing.ts";
-export { isServiceError, ServiceError, UNKNOWN_FIELD, unknownSummary } from "./errors.ts";
+export {
+  busyDatabase,
+  isServiceError,
+  ServiceError,
+  UNKNOWN_FIELD,
+  unknownSummary,
+} from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export { redirectAllowed } from "./oauth/clients.ts";

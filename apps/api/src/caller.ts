@@ -6,6 +6,7 @@ import {
   type Meta,
 } from "@ofrecord/schemas";
 import {
+  busyDatabase,
   type CallerContext,
   isServiceError,
   type ResolvedLink,
@@ -106,6 +107,9 @@ export function apiErrorOf(error: unknown): Failure {
     };
   }
   if (error instanceof ApiFailure) return error.failure;
+  // A database wait the pool's limits cut short, outside the registry's own translation.
+  const busy = busyDatabase(error);
+  if (busy) return { status: busy.status, code: busy.code, message: busy.message };
   return { status: 500, code: "internal", message: "The request could not be completed." };
 }
 

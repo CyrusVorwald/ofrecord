@@ -16,12 +16,12 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6138,
-      "reason": "wave 5 fixes: the seal is PAdES B-LT, with checked OCSP responses or CRLs for both chains in a Document Security Store"
+      "lines": 6317,
+      "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
     },
     "@ofrecord/db": {
-      "lines": 3813,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 3868,
+      "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
     },
     "@ofrecord/engine": {
       "lines": 8046,
@@ -36,8 +36,8 @@
       "reason": "wave 5 merge follow-up: the operation table marks send-notice-again, the chat workspace operations and disconnect-connection sensitive"
     },
     "@ofrecord/service": {
-      "lines": 32490,
-      "reason": "wave 5 fixes: the seal is PAdES B-LT, with checked OCSP responses or CRLs for both chains in a Document Security Store"
+      "lines": 32548,
+      "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
     },
     "@ofrecord/ui": {
       "lines": 3951,

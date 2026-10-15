@@ -1,14 +1,23 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
-import { createDb } from "@ofrecord/db";
+import { createDb, databaseTime } from "@ofrecord/db";
 import { createApp } from "./app.ts";
+import { watchClock } from "./clock.ts";
 import { loadProfile } from "./profile.ts";
 import { mountWebApp, type StartEntry } from "./web-app.ts";
 
 const profile = await loadProfile();
-const { db, pool } = createDb(profile.databaseUrl);
-const { app, service, close } = createApp({ profile, db });
+const { db, pool } = createDb(profile.databaseUrl, { max: profile.databasePoolMax });
+// The record's times are the database's (clock.ts), checked before the first request is served.
+const clockWatch = watchClock(profile.clock, () => databaseTime(pool));
+await clockWatch.ready;
+const { app, service, close } = createApp({
+  profile,
+  db,
+  accessLog: (line) => console.log(line),
+  readiness: { pool, clock: clockWatch.state },
+});
 // One production process (docs/client-architecture.md, Server): the API, the event stream, the
 // jobs worker (whose built-in kinds include sending the emailed notices), the emailed pages, and
 // the built web app.
@@ -60,6 +69,7 @@ const shutdown = async () => {
       server.close((error) => (error ? failed(error) : done())),
     );
     await worker.stop();
+    clockWatch.stop();
     await profile.ports.pdfRenderer.close();
     await pool.end();
   } catch (error) {

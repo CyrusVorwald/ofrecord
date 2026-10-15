@@ -25,6 +25,13 @@ const devDefaults = {
 
 export const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
+  /** How many database sessions this process holds at most (docs/deployment-profiles.md, Database pool). */
+  DATABASE_POOL_MAX: z.coerce.number().int().min(2).max(200).default(10),
+  /**
+   * The dev profile's clock shift, `6h`, `-2d`, `90m` (docs/deployment-profiles.md, Clock), to watch
+   * deadlines and reminders fall due; refused in every other profile.
+   */
+  OFRECORD_DEV_CLOCK_SHIFT: z.string().min(1).optional(),
   OFRECORD_PUBLIC_URL: z.url(),
   /** The build, answered in `OfRecord-Release` and by `get-meta`; the image sets it, and unset is `development`. */
   OFRECORD_RELEASE: z.string().min(1).default("development"),

@@ -175,6 +175,23 @@ export const idTaken = () => new ServiceError("conflict", "That id is already ta
 /** The SQLSTATE a database error carries, on it or on its cause. */
 export const databaseCode = (error: unknown): string | undefined =>
   (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
+/**
+ * A wait the database pool cut short (`@ofrecord/db` `serverPoolLimits`): a lock held past the
+ * lock limit (55P03), a statement past its limit (57014), a transaction idle past its limit
+ * (25P03), or no client free within the wait. Answered 503 to try again, never a 500, since the
+ * same request a moment later usually goes through.
+ */
+export function busyDatabase(error: unknown): ServiceError | null {
+  const code = databaseCode(error);
+  const waited =
+    code === "55P03" ||
+    code === "57014" ||
+    code === "25P03" ||
+    /timeout exceeded when trying to connect/i.test(String((error as Error | undefined)?.message));
+  return waited
+    ? new ServiceError("unavailable", "OfRecord is busy. Try again in a moment.")
+    : null;
+}
 export const inFlight = () =>
   new ServiceError("in_flight", "This request is still being processed.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>
