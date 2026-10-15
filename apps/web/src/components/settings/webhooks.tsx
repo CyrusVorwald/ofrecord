@@ -1,4 +1,3 @@
-import { eventTypes } from "@ofrecord/schemas/events";
 import { Button } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -25,6 +24,7 @@ import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
 import { formatAge, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { useSession } from "@/lib/session";
 import {
   type Delivery,
@@ -141,16 +141,37 @@ function EventChoice({
         checked={chosen.length === 0}
         onChange={(on) => on && onChange([])}
       />
-      <div className="grid gap-x-4 md:grid-cols-2">
-        {eventTypes.map((type) => (
-          <Check
-            key={type}
-            id={`${id}-${type}`}
-            label={<code className="text-xs">{type}</code>}
-            checked={chosen.includes(type)}
-            onChange={(on) => onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))}
-          />
-        ))}
+      <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
+        {webhookEventGroups.map((group) => {
+          const types: string[] = group.events.map((e) => e.type);
+          const all = types.every((t) => chosen.includes(t));
+          return (
+            <fieldset key={group.name} className="flex flex-col">
+              <legend className="mb-0.5 text-xs font-medium text-muted-foreground">
+                {group.name}
+              </legend>
+              <Check
+                id={`${id}-${group.name.replaceAll(" ", "-")}-all`}
+                label={`All ${group.name.toLowerCase()}`}
+                checked={all}
+                onChange={(on) =>
+                  onChange([...chosen.filter((t) => !types.includes(t)), ...(on ? types : [])])
+                }
+              />
+              {group.events.map(({ type, label }) => (
+                <Check
+                  key={type}
+                  id={`${id}-${type}`}
+                  label={label}
+                  checked={chosen.includes(type)}
+                  onChange={(on) =>
+                    onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))
+                  }
+                />
+              ))}
+            </fieldset>
+          );
+        })}
       </div>
     </fieldset>
   );
@@ -181,7 +202,7 @@ function AddWebhook({ onClose }: { onClose: () => void }) {
     create.mutate(
       {
         url: String(data.get("url") ?? ""),
-        ...(events.length ? { events: events as (typeof eventTypes)[number][] } : {}),
+        ...(events.length ? { events: events as WebhookEvent[] } : {}),
         ...(description ? { description } : {}),
       },
       { onSuccess: setMade },
@@ -388,7 +409,7 @@ function Deliveries({ webhookId }: { webhookId: string }) {
                 >
                   <Glyph status={d.status} />
                   <span className="w-24 shrink-0">{deliveryText(d)}</span>
-                  <code className="min-w-0 flex-1 truncate text-xs">{d.event_type}</code>
+                  <code className="min-w-0 flex-1 break-all text-xs">{d.event_type}</code>
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {answer}
                   </span>
