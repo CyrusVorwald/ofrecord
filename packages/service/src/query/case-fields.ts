@@ -1,0 +1,153 @@
+import { builtInFields, type QueryField, type QueryOperator } from "@ofrecord/schemas/query";
+import { type SQL, sql } from "drizzle-orm";
+import { caseDeliveryFailed, caseOverdue } from "../cases/case-predicates.ts";
+import { uuid, waitingOn } from "../cases/eligibility.ts";
+import { textArray } from "../sql.ts";
+import { inForce } from "./attributes.ts";
+import type { QueryEnv, QueryTime, SqlField } from "./compile.ts";
+
+/**
+ * A Case's built-in fields as SQL over Case `c` (docs/api-surface.md, The case query), each read
+ * now from the projections, or as of an earlier instant from the history: the last entry at or
+ * before it gives the Process version, the Milestones, and each Requirement's status, as
+ * `get-case` with `as_of` reads them (`historyCutAt`).
+ */
+
+const at = (env: QueryTime) => sql`${env.at}::timestamptz`;
+
+/** The last history entry's `column` at the query's instant. */
+const lastAt = (env: QueryTime, column: SQL) =>
+  sql`(SELECT ${column} FROM case_history h WHERE h.case_id = c.id${env.asOf ? sql` AND h.occurred_at <= ${at(env)}` : sql``} ORDER BY h.sequence DESC LIMIT 1)`;
+
+/** Whether Case `c` had ended by the query's instant. */
+export const endedAt = (env: QueryTime) =>
+  env.asOf
+    ? sql`(c.ended_at IS NOT NULL AND c.ended_at <= ${at(env)})`
+    : sql`(c.final_state IS NOT NULL)`;
+
+const milestonesAt = (env: QueryTime) =>
+  sql`COALESCE(${lastAt(env, sql`h.milestones_after`)}, '{}')`;
+const versionAt = (env: QueryTime) =>
+  env.asOf
+    ? sql`COALESCE(${lastAt(env, sql`h.process_version_id`)}, c.process_version_id)`
+    : sql`c.process_version_id`;
+
+/**
+ * Whether case Requirement `r` of Case `c` was still to be worked at the query's instant: open,
+ * which stores blocked too, now; open or blocked in the last entry's statuses before.
+ */
+export const requirementOpenAt = (env: QueryTime, r = sql`r`) =>
+  env.asOf ? sql`(${statusAt(env, r)}) IN ('open', 'blocked')` : sql`${r}.status = 'open'`;
+
+/** Case Requirement `r`'s status in the last entry at the query's instant. */
+export const statusAt = (env: QueryTime, r = sql`r`) =>
+  sql`${lastAt(env, sql`h.requirement_statuses_after`)} ->> ${r}.requirement_id`;
+
+/** Whether Assignment `a` was open at the query's instant. */
+export const assignmentOpenAt = (env: QueryTime, a = sql`a`) =>
+  env.asOf
+    ? sql`(${a}.created_at <= ${at(env)} AND (${a}.closed_at > ${at(env)} OR (${a}.closed_at IS NULL AND ${a}.status = 'open')))`
+    : sql`${a}.status = 'open'`;
+
+/** Whether Case `c` was overdue at the query's instant: open, with a Requirement to work past due. */
+export const overdueAt = (env: QueryTime) =>
+  env.asOf
+    ? sql`(NOT ${endedAt(env)} AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (${statusAt(env)}) IN ('open', 'blocked', 'needs_reconfirmation') AND r.due_at < ${at(env)}))`
+    : caseOverdue(env.at);
+
+/** The Case's state at the query's instant: active, or how it ended. */
+const stateAt = (env: QueryTime) =>
+  env.asOf
+    ? sql`(CASE WHEN ${endedAt(env)} THEN c.final_state ELSE 'active' END)`
+    : sql`COALESCE(c.final_state, 'active')`;
+
+const yesNo =
+  (predicate: (env: QueryEnv) => SQL) => (_op: QueryOperator, value: unknown, env: QueryEnv) =>
+    sql`${predicate(env)} = ${value === true}`;
+
+/** Of a list, "any of" as OR and "includes all of" as AND of one test per value; "is empty" its own. */
+function perValue(
+  test: (value: string, env: QueryEnv) => SQL,
+  empty: (env: QueryEnv) => SQL,
+): NonNullable<SqlField["custom"]> {
+  return (op, value, env) => {
+    if (op === "is_empty") return empty(env);
+    const list = (value as string[]).map((v) => (v === "me" ? env.me : v));
+    return sql`(${sql.join(
+      list.map((v) => test(v, env)),
+      op === "includes_all" ? sql` AND ` : sql` OR `,
+    )})`;
+  };
+}
+
+/** The Cases that name a Record in a value of an Attribute not archived, in force at the instant. */
+const naming = (recordId: string, env: QueryEnv) => {
+  const values = sql`FROM attribute_values v JOIN attributes ad ON ad.id = v.attribute_id AND ad.archived_at IS NULL WHERE ${inForce(env)} AND v.reference_record_id = ${uuid(recordId)}`;
+  return sql`(c.record_id = ${uuid(recordId)} OR c.id IN (SELECT v.case_id ${values}) OR c.record_id IN (SELECT v.record_id ${values}))`;
+};
+
+const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
+  process: { column: () => sql`c.process_id::text` },
+  process_version: { column: (env) => sql`${versionAt(env)}::text` },
+  state: {
+    custom: (op, value, env) => {
+      if (op === "is_empty") return sql`false`;
+      const list = value as string[];
+      // Active alone now is the partial index of open Cases.
+      if (!env.asOf && list.length === 1 && list[0] === "active") return sql`c.final_state IS NULL`;
+      return sql`${stateAt(env)} = ANY(${textArray(list)})`;
+    },
+  },
+  stage: {
+    valueSet: (env) => ({
+      from: sql`FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) AS st(stage)
+                 WHERE pv.id = ${versionAt(env)} AND NOT ${endedAt(env)}
+                   AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(${milestonesAt(env)}))
+                   AND NOT COALESCE((st.stage->>'completesAt') = ANY(${milestonesAt(env)}), false)`,
+      value: sql`(st.stage->>'id')`,
+    }),
+  },
+  open_requirement: {
+    valueSet: (env) => ({
+      from: sql`FROM case_requirements r WHERE r.case_id = c.id AND ${requirementOpenAt(env)} AND NOT ${endedAt(env)}`,
+      value: sql`r.requirement_id`,
+    }),
+  },
+  milestone: {
+    valueSet: (env) => ({
+      from: sql`FROM unnest(${milestonesAt(env)}) AS m(id) WHERE true`,
+      value: sql`m.id`,
+    }),
+  },
+  waiting_on: {
+    custom: perValue(
+      (actor, env) =>
+        sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)} AND ${waitingOn(uuid(actor))})`,
+      (env) =>
+        sql`NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)})`,
+    ),
+  },
+  overdue: { custom: yesNo(overdueAt) },
+  delivery_failed: { custom: yesNo(() => caseDeliveryFailed) },
+  record: { column: () => sql`c.record_id::text` },
+  party: { custom: perValue(naming, () => sql`false`) },
+  number: { column: () => sql`c.number` },
+  title: { column: () => sql`c.title` },
+  started: { column: () => sql`c.started_at` },
+  finished: {
+    column: (env) =>
+      env.asOf ? sql`(CASE WHEN ${endedAt(env)} THEN c.ended_at END)` : sql`c.ended_at`,
+  },
+  updated: {
+    column: (env) =>
+      env.asOf
+        ? sql`(SELECT max(h.occurred_at) FROM case_history h WHERE h.case_id = c.id AND h.occurred_at <= ${at(env)})`
+        : sql`c.updated_at`,
+  },
+};
+
+/** A Case's built-in fields with their SQL. */
+export const caseFields: SqlField[] = builtInFields.cases.map((f) => ({
+  ...f,
+  ...(sqlOf[f.key] as Omit<SqlField, keyof QueryField>),
+}));

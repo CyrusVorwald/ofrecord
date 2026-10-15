@@ -249,6 +249,12 @@ export const operations = {
     permissions: ["project.write"],
     confirmation: "Change the record's values. Earlier values are kept.",
   },
+  "count-record-values": {
+    method: "GET",
+    path: "/record-values",
+    pathFields: [],
+    permissions: ["project.read"],
+  },
   "list-processes": {
     method: "GET",
     path: "/projects/{project_id}/processes",
@@ -422,6 +428,12 @@ export const operations = {
   "list-cases": {
     method: "GET",
     path: "/projects/{project_id}/cases",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "count-case-values": {
+    method: "GET",
+    path: "/projects/{project_id}/case-values",
     pathFields: ["project_id"],
     permissions: ["project.read"],
   },
@@ -775,6 +787,51 @@ export const operations = {
     permissions: ["project.read"],
     confirmation: "Delete the view.",
     sensitive: true,
+  },
+  "list-view-preferences": {
+    method: "GET",
+    path: "/projects/{project_id}/view-preferences",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "set-view-preference": {
+    method: "PATCH",
+    path: "/projects/{project_id}/view-preferences",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "reset-view-preference": {
+    method: "DELETE",
+    path: "/projects/{project_id}/view-preferences",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "list-view-tabs": {
+    method: "GET",
+    path: "/projects/{project_id}/view-tabs",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "pin-view": {
+    method: "POST",
+    path: "/projects/{project_id}/view-tabs",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+    confirmation: "Pin the view as a tab.",
+  },
+  "move-view-tab": {
+    method: "PATCH",
+    path: "/projects/{project_id}/view-tabs/{view_tab_id}",
+    pathFields: ["project_id", "view_tab_id"],
+    permissions: ["project.read"],
+    confirmation: "Move the tab.",
+  },
+  "unpin-view": {
+    method: "DELETE",
+    path: "/projects/{project_id}/view-tabs/{view_tab_id}",
+    pathFields: ["project_id", "view_tab_id"],
+    permissions: ["project.read"],
+    confirmation: "Remove the tab.",
   },
   "list-inbox": {
     method: "GET",

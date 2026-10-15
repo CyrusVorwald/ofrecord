@@ -12,6 +12,7 @@ import { inGroup, useActions } from "@/lib/actions";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { type DataObject, type Project, recordName, records } from "@/lib/tables";
 import { RecordForm } from "./record-form";
+import { type RecordListState, RecordViewsBar } from "./record-views";
 
 const NEW = "new-record";
 export const RECORD_HEADING = "record-heading";
@@ -26,7 +27,14 @@ export function RecordList({
   mayCreate: boolean;
 }) {
   const navigate = useNavigate();
-  const query = useInfiniteQuery(records.infiniteListOptions({ object_id: object.id, limit: 50 }));
+  const [shown, setShown] = useState<RecordListState>({ viewId: null, filter: undefined });
+  const query = useInfiniteQuery(
+    records.infiniteListOptions({
+      object_id: object.id,
+      limit: 50,
+      ...(shown.filter ? { filter: shown.filter } : {}),
+    }),
+  );
   const { data, error } = query;
   const [creating, setCreating] = useState(false);
   const focusOn = useFocusOn();
@@ -58,7 +66,12 @@ export function RecordList({
   );
   let list: ReactNode;
   if (!data) list = <Pending error={error} what="records" />;
-  else if (!rows.length) list = <p className="text-muted-foreground">No records</p>;
+  else if (!rows.length)
+    list = (
+      <p className="text-muted-foreground">
+        {shown.filter ? "No records match these filters" : "No records"}
+      </p>
+    );
   else
     list = (
       <ul aria-label={object.plural_name} className="-mx-4 flex flex-col divide-y">
@@ -104,6 +117,12 @@ export function RecordList({
             New record
           </AddButton>
         ))}
+      <RecordViewsBar
+        projectId={project.id}
+        objectId={object.id}
+        state={shown}
+        onChange={setShown}
+      />
       {list}
       <ShowMore pages={query} onMore={focusFirstLoaded} />
     </div>

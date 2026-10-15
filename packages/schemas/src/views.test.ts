@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { caseFilters, listCases } from "./contracts/cases.ts";
 import { caseStates } from "./lists.ts";
-import { CaseViewDefinition, CaseViewFilters, viewDefinitionSchemas } from "./views.ts";
+import {
+  CaseViewDefinition,
+  CaseViewFilters,
+  readViewDefinition,
+  storedDefinition,
+  viewDefinitionSchemas,
+} from "./views.ts";
 
 const definition = {
   filters: { final_state: "active", assignee_actor_id: "me" },
@@ -51,10 +57,51 @@ describe("View definitions", () => {
     }
   });
 
-  it("accept a saved list-cases query, with or without the columns earlier ones stored", () => {
-    expect(CaseViewDefinition.parse(definition)).toEqual(definition);
+  it("accept a saved list-cases query, with or without columns, the columns a list shows", () => {
+    const shown = { ...definition, columns: ["number", "stage"] };
+    expect(CaseViewDefinition.parse(shown)).toEqual(shown);
     const { columns: _columns, ...current } = definition;
     expect(CaseViewDefinition.parse(current)).toEqual(current);
+    // A column no list shows is dropped as the View is stored.
+    expect(storedDefinition(CaseViewDefinition.parse(definition)).columns).toEqual([
+      "number",
+      "stage",
+    ]);
+  });
+
+  it("store flat filters as conditions of the case query's tree, joined with a tree given", () => {
+    const tree = { field: "overdue", op: "is", value: true } as const;
+    expect(
+      storedDefinition(
+        CaseViewDefinition.parse({ ...definition, columns: ["number"], filter: tree }),
+      ),
+    ).toEqual({
+      ...definition,
+      columns: ["number"],
+      filters: {},
+      filter: {
+        and: [
+          { field: "state", op: "any_of", value: ["active"] },
+          { field: "waiting_on", op: "any_of", value: ["me"] },
+          tree,
+        ],
+      },
+    });
+  });
+
+  it("read version 1 as version 2: its filters as the tree, its unread columns dropped", () => {
+    expect(readViewDefinition(1, definition)).toEqual({
+      ...definition,
+      columns: ["number", "stage"],
+      filters: {},
+      filter: {
+        and: [
+          { field: "state", op: "any_of", value: ["active"] },
+          { field: "waiting_on", op: "any_of", value: ["me"] },
+        ],
+      },
+    });
+    expect(() => readViewDefinition(9, definition)).toThrow();
   });
 
   it("refuse an unknown filter and a grouping list-cases cannot keep whole", () => {
@@ -66,6 +113,7 @@ describe("View definitions", () => {
       // A search is not a saved filter.
       { ...definition, filters: { q: "Northwind" } },
       { ...definition, group: "active_stage" },
+      { ...definition, sort: "attribute", sort_attribute: "amount" },
       { ...definition, extra: true },
     ]) {
       expect(CaseViewDefinition.safeParse(bad).success, JSON.stringify(bad)).toBe(false);

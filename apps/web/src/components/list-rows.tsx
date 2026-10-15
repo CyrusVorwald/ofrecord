@@ -159,34 +159,57 @@ const listHeadingVariants = cva("text-xs font-medium text-muted-foreground", {
 });
 
 /**
+ * A group's heading: its name and how many it holds; a sub-group's (`level` 3) sits inside its
+ * group's, indented, as Linear's sub-grouped list nests one heading under another.
+ */
+export function GroupHeading({
+  name,
+  count,
+  level = 2,
+  layout,
+}: {
+  name: string;
+  count?: number | undefined;
+  level?: 2 | 3;
+} & VariantProps<typeof listHeadingVariants>) {
+  const Heading = level === 3 ? "h3" : "h2";
+  return (
+    <Heading className={cn(listHeadingVariants({ layout }), level === 3 && "pt-2 pl-8")}>
+      {name}
+      {count !== undefined && (
+        <>
+          {" "}
+          <span className="tabular-nums">{count}</span>
+        </>
+      )}
+    </Heading>
+  );
+}
+
+/**
  * A group of rows: its heading when `titled`, with how many when `count` says, then its rows, named
  * `name`, as `layout` lays them out (`ListRow`).
  */
 export function ListGroup({
   name,
+  title = name,
   titled = false,
   count,
+  level = 2,
   layout,
   children,
 }: {
   name: string;
+  /** The heading's words, where they are shorter than the list's name, as a sub-group's are. */
+  title?: string;
   titled?: boolean;
   count?: number | undefined;
+  level?: 2 | 3;
   children: ReactNode;
 } & VariantProps<typeof listGroupVariants>) {
   return (
     <>
-      {titled && (
-        <h2 className={listHeadingVariants({ layout })}>
-          {name}
-          {count !== undefined && (
-            <>
-              {" "}
-              <span className="tabular-nums">{count}</span>
-            </>
-          )}
-        </h2>
-      )}
+      {titled && <GroupHeading name={title} count={count} level={level} layout={layout} />}
       <ul aria-label={name} className={listGroupVariants({ layout })}>
         {children}
       </ul>
@@ -224,7 +247,7 @@ export function RowAge({
   className,
 }: {
   at: string;
-  label: "Waiting since" | "Last changed" | "on";
+  label: "Waiting since" | "Last changed" | "Started" | "on";
   className?: string;
 }) {
   return (

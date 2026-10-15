@@ -1,18 +1,26 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
-  processFilters,
+  type CaseViewDefinition,
+  namesProcessParts,
+  readViewDefinition,
+  storedDefinition,
   VIEW_DEFINITION_SCHEMA_VERSION,
   type ViewRow,
-  viewDefinitionSchemas,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
+import { audit } from "../audit/log.ts";
+import { caseListDisplay } from "../cases/list-display.ts";
+import { nowEnv } from "../cases/reads.ts";
 import { idTaken, invalid, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { idKey, pagedRowsBy, textKey } from "../pagination.ts";
+import { checkedFilter, queryCatalog } from "../query/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
+import { unpinAll } from "./tabs.ts";
 
 /**
  * Views (docs/api-surface.md, Collaboration; docs/data-model.md, views): a saved `list-cases`
@@ -36,13 +44,10 @@ type StoredView = Omit<z.input<typeof ViewRow>, "definition" | "may_change" | "m
  * caller may do with it by the rules `update-view` and `delete-view` enforce.
  */
 function parsed(ctx: OperationContext, row: StoredView): z.input<typeof ViewRow> {
-  const schema = viewDefinitionSchemas[row.definition_schema_version];
-  if (!schema)
-    throw new Error("A view is stored under a definition version this build does not know.");
   const owner = row.owner_actor_id === ctx.actor.id;
   return {
     ...row,
-    definition: schema.parse(row.definition),
+    definition: readViewDefinition(row.definition_schema_version, row.definition),
     may_change: changeRefusal(ctx, row, row.is_shared) === null,
     may_share: owner && mayShare(ctx, row.project_id),
   };
@@ -51,18 +56,18 @@ function parsed(ctx: OperationContext, row: StoredView): z.input<typeof ViewRow>
 async function loadView(ctx: OperationContext, projectId: string, viewId: string) {
   const row = await one<StoredView>(
     ctx.tx,
-    sql`SELECT ${columns} FROM views WHERE id = ${viewId} AND project_id = ${projectId} AND target = 'cases'`,
+    sql`SELECT ${columns} FROM views WHERE id = ${viewId} AND project_id = ${projectId}`,
   );
   if (!row) throw notFound("That view was not found.");
   return parsed(ctx, row);
 }
 
-/** Case Views by id as `get-view` answers them, those the caller cannot read left out (ADR 0011). */
+/** Views by id as `get-view` answers them, those the caller cannot read left out (ADR 0011). */
 export async function viewsByIds(ctx: OperationContext, ids: readonly string[]) {
   const found = await rows<StoredView>(
     ctx.tx,
     sql`SELECT ${columns} FROM views
-         WHERE id = ANY(${uuidArray([...ids])}) AND target = 'cases' AND ${ctx.permissions.projectFilter("project.read")}
+         WHERE id = ANY(${uuidArray([...ids])}) AND ${ctx.permissions.projectFilter("project.read")}
          ORDER BY id`,
   );
   return found.map((row) => parsed(ctx, row));
@@ -114,12 +119,9 @@ async function changeableView(
  * View must name the Process. An id the Process's current version no longer has is kept, and the
  * View still loads: the list simply matches no Case by it.
  */
-function requireProcessFor(
-  definition: z.input<typeof ViewRow>["definition"],
-  processId: string | null,
-) {
+function requireProcessFor(definition: CaseViewDefinition, processId: string | null) {
   if (processId !== null) return;
-  if (processFilters.some((key) => definition.filters[key] !== undefined)) {
+  if (namesProcessParts(definition)) {
     throw invalid("Choose a process before filtering by its stages or requirements.", [
       {
         path: ["process_id"],
@@ -127,6 +129,69 @@ function requireProcessFor(
       },
     ]);
   }
+}
+
+/** What a View chooses rows of: a Project's Cases, or one Object's Records. */
+type ViewScope = { projectId: string; target: "cases" | "records"; objectId: string | null };
+
+/**
+ * A definition as a View stores it (DECISIONS.md, The case query): flat filters moved into the
+ * tree, the tree checked over the View's rows and its Attributes named by id, and a Cases View's
+ * order and groupings ones the list can keep, each refusal at its path under `definition`.
+ */
+async function checkedDefinition(
+  ctx: OperationContext,
+  scope: ViewScope,
+  given: CaseViewDefinition,
+): Promise<CaseViewDefinition> {
+  const definition = storedDefinition(given);
+  const records = scope.target === "records";
+  const place = records ? { objectId: scope.objectId ?? "" } : { projectId: scope.projectId };
+  const checked = definition.filter
+    ? await checkedFilter(ctx, {
+        subject: records ? "records" : "cases",
+        place,
+        filter: definition.filter,
+        path: ["definition", "filter"],
+      })
+    : { filter: undefined, catalog: await queryCatalog(ctx, place) };
+  if (!records) caseListDisplay(definition, nowEnv(ctx), checked.catalog, "check");
+  return checked.filter ? { ...definition, filter: checked.filter } : definition;
+}
+
+/**
+ * A View names what it chooses from: a Records View its Object, of the Project or the
+ * Organization, and no Process; a Cases View no Object.
+ */
+async function requireSubject(
+  ctx: OperationContext,
+  input: {
+    project_id: string;
+    target: "cases" | "records";
+    object_id?: string | undefined;
+    process_id?: string | undefined;
+  },
+) {
+  if (input.target === "cases") {
+    if (input.object_id !== undefined)
+      throw invalid("A view of cases names no object.", [
+        { path: ["object_id"], message: "is only for a view of records" },
+      ]);
+    return;
+  }
+  if (input.object_id === undefined)
+    throw invalid("Choose the object whose records the view lists.", [
+      { path: ["object_id"], message: "is required for a view of records" },
+    ]);
+  if (input.process_id !== undefined)
+    throw invalid("A view of records names no process.", [
+      { path: ["process_id"], message: "is only for a view of cases" },
+    ]);
+  const object = await one(
+    ctx.tx,
+    sql`SELECT 1 FROM objects WHERE id = ${input.object_id} AND (project_id IS NULL OR project_id = ${input.project_id})`,
+  );
+  if (!object) throw notFound("That object was not found.");
 }
 
 /** A Process named by a View is one of the View's Project, else not found. */
@@ -173,6 +238,7 @@ const listViews = implement(contracts.listViews, {
       },
       (p) => sql`SELECT ${columns}${p.keys} FROM views
            WHERE project_id = ${input.project_id} AND target = ${input.target}
+             AND (${input.object_id ?? null}::uuid IS NULL OR object_id = ${input.object_id ?? null}::uuid)
              AND ${p.after} ${p.tail}`,
     );
     return { ...found, items: found.items.map((row) => parsed(ctx, row)) };
@@ -190,14 +256,21 @@ const createView = implement(contracts.createView, {
   scope: "project",
   async handler(ctx, input) {
     if (input.is_shared && !mayShare(ctx, input.project_id)) throw notPermitted(shareRefusal);
-    requireProcessFor(input.definition, input.process_id ?? null);
+    await requireSubject(ctx, input);
+    const objectId = input.object_id ?? null;
+    const definition = await checkedDefinition(
+      ctx,
+      { projectId: input.project_id, target: input.target, objectId },
+      input.definition,
+    );
+    requireProcessFor(definition, input.process_id ?? null);
     await requireProcess(ctx, input.project_id, input.process_id ?? null);
     const id = input.id ?? uuidv7();
     const inserted = await rows<{ id: string }>(
       ctx.tx,
-      sql`INSERT INTO views (id, organization_id, project_id, name, target, process_id, definition, definition_schema_version, owner_actor_id, is_shared, created_at, updated_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${input.name}, 'cases', ${input.process_id ?? null},
-                  ${jsonb(input.definition)}, ${VIEW_DEFINITION_SCHEMA_VERSION}, ${ctx.actor.id}, ${input.is_shared}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
+      sql`INSERT INTO views (id, organization_id, project_id, name, target, process_id, object_id, definition, definition_schema_version, owner_actor_id, is_shared, created_at, updated_at, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${input.name}, ${input.target}, ${input.process_id ?? null}, ${objectId},
+                  ${jsonb(definition)}, ${VIEW_DEFINITION_SCHEMA_VERSION}, ${ctx.actor.id}, ${input.is_shared}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
           ON CONFLICT DO NOTHING RETURNING id`,
     );
     if (inserted.length === 0) throw idTaken();
@@ -221,7 +294,19 @@ const updateView = implement(contracts.updateView, {
       (v) => input.is_shared ?? v.is_shared,
     );
     const processId = input.process_id === undefined ? view.process_id : input.process_id;
-    const definition = input.definition ?? view.definition;
+    const definition = input.definition
+      ? await checkedDefinition(
+          ctx,
+          { projectId: input.project_id, target: view.target, objectId: view.object_id },
+          input.definition,
+        )
+      : view.definition;
+    if (view.target === "records" && processId !== null)
+      throw invalid("A view of records names no process.", [
+        { path: ["process_id"], message: "is only for a view of cases" },
+      ]);
+    // Only a shared View is pinned as a tab, so one made private leaves its pages.
+    if (view.is_shared && input.is_shared === false) await unpinAll(ctx, view.id);
     requireProcessFor(definition, processId);
     await requireProcess(ctx, input.project_id, processId);
     // A View is one person's intent, so a stale copy is refused rather than merged (DECISIONS.md).
@@ -243,19 +328,64 @@ const updateView = implement(contracts.updateView, {
       throw new ServiceError("conflict", "This view changed since you opened it.");
     }
     if (updated) {
-      viewEvent(ctx, "view.updated", {
-        ...view,
-        shared: view.is_shared || (input.is_shared ?? view.is_shared),
-      });
+      await changedView(
+        ctx,
+        view,
+        view.is_shared || (input.is_shared ?? view.is_shared),
+        definition,
+      );
     }
     return loadView(ctx, input.project_id, view.id);
   },
 });
 
+/** A View changed: its event, and the audit log's entry while it is or was shared. */
+async function changedView(
+  ctx: OperationContext,
+  view: {
+    id: string;
+    name: string;
+    definition: unknown;
+    project_id: string;
+    owner_actor_id: string;
+  },
+  shared: boolean,
+  definition: unknown,
+) {
+  if (shared) await auditDefault(ctx, view, definition as Record<string, unknown>);
+  viewEvent(ctx, "view.updated", { ...view, shared });
+}
+
+/**
+ * A shared View's definition changed: its default filter and display for everyone who opens it,
+ * recorded in the audit log with the parts that changed (DECISIONS.md, A reader's display of a
+ * list is theirs).
+ */
+async function auditDefault(
+  ctx: OperationContext,
+  view: { id: string; name: string; definition: unknown },
+  definition: Record<string, unknown>,
+) {
+  const before = (view.definition ?? {}) as Record<string, unknown>;
+  const parts = [...new Set([...Object.keys(before), ...Object.keys(definition)])]
+    .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(definition[k]))
+    .sort();
+  if (parts.length === 0) return;
+  await audit(ctx.tx, scopeOf(ctx), {
+    kind: "view.default_changed",
+    actorId: ctx.actor.id,
+    channel: ctx.channel,
+    subjectKind: "view",
+    subjectId: view.id,
+    detail: { name: view.name, parts },
+  });
+}
+
 const deleteView = implement(contracts.deleteView, {
   scope: "project",
   async handler(ctx, input) {
     const view = await changeableView(ctx, input.project_id, input.view_id, (v) => v.is_shared);
+    await unpinAll(ctx, view.id);
     const gone = await one(ctx.tx, sql`DELETE FROM views WHERE id = ${view.id} RETURNING id`);
     if (!gone) throw notFound("That view was not found.");
     viewEvent(ctx, "view.deleted", { ...view, shared: view.is_shared });

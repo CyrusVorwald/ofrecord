@@ -1,0 +1,87 @@
+import { builtInFields, type QueryField, type QuerySubject } from "@ofrecord/schemas/query";
+import { type SQL, sql } from "drizzle-orm";
+import { uuid, waitingOn } from "../cases/eligibility.ts";
+import { displayNameOf } from "../records/display-name.ts";
+import { assignmentOpenAt, caseFields, statusAt } from "./case-fields.ts";
+import type { QueryTime, SqlField } from "./compile.ts";
+
+/**
+ * The built-in fields of Requirements, Decisions, and Records as SQL (docs/api-surface.md, The
+ * case query). A Requirement row is case Requirement `cr` of Case `c`; a Decision row is Decision
+ * `d` on case Requirement `cr` of Case `c`; a Record row is `records`. A Requirement's or a
+ * Decision's `case` field is a Case filter over its `c`, compiled with the Case's own fields.
+ */
+
+const at = (env: QueryTime) => sql`${env.at}::timestamptz`;
+
+/** When case Requirement `cr` closed, by the query's instant; null while it was still open. */
+const closedAt = (env: QueryTime) => {
+  const closed = sql`(SELECT h.occurred_at FROM case_history h WHERE h.id = cr.closed_by_history_id)`;
+  return env.asOf ? sql`(CASE WHEN ${closed} <= ${at(env)} THEN ${closed} END)` : closed;
+};
+
+/** How case Requirement `cr` stands against its due time at the query's instant (design 3.4). */
+const timeliness = (env: QueryTime) =>
+  sql`(CASE WHEN cr.due_at IS NULL THEN 'no_due'
+            WHEN ${closedAt(env)} IS NOT NULL THEN CASE WHEN ${closedAt(env)} <= cr.due_at THEN 'on_time' ELSE 'late' END
+            WHEN cr.due_at < ${at(env)} THEN 'overdue'
+            WHEN cr.due_at <= ${at(env)} + interval '1 day' THEN 'due_within_day'
+            WHEN cr.due_at <= ${at(env)} + interval '7 days' THEN 'due_within_week'
+            ELSE 'not_due' END)`;
+
+const column = (expression: SQL) => ({ column: () => expression });
+
+type FieldSql = Omit<SqlField, keyof QueryField>;
+
+const requirementSql: Record<string, FieldSql> = {
+  requirement: column(sql`cr.requirement_id`),
+  requirement_kind: column(sql`cr.kind`),
+  status: { column: (env) => (env.asOf ? sql`(${statusAt(env, sql`cr`)})` : sql`cr.status`) },
+  process: column(sql`c.process_id::text`),
+  opened: column(sql`cr.opened_at`),
+  due: column(sql`cr.due_at`),
+  closed: { column: closedAt },
+  timeliness: { column: timeliness },
+  waiting_on: {
+    custom: (op, value, env) => {
+      const open = sql`FROM assignments a WHERE a.case_requirement_id = cr.id AND ${assignmentOpenAt(env)}`;
+      if (op === "is_empty") return sql`NOT EXISTS (SELECT 1 ${open})`;
+      const list = (value as string[]).map((v) => (v === "me" ? env.me : v));
+      return sql`(${sql.join(
+        list.map((v) => sql`EXISTS (SELECT 1 ${open} AND ${waitingOn(uuid(v))})`),
+        op === "includes_all" ? sql` AND ` : sql` OR `,
+      )})`;
+    },
+  },
+  case: { nested: "cases" },
+};
+
+const decisionSql: Record<string, FieldSql> = {
+  outcome: column(sql`d.outcome`),
+  effect: column(sql`d.effect`),
+  requirement: column(sql`cr.requirement_id`),
+  process: column(sql`c.process_id::text`),
+  decided_by: column(sql`d.actor_id::text`),
+  on_behalf_of: column(sql`d.on_behalf_of_actor_id::text`),
+  decided: column(sql`d.occurred_at`),
+  how_identified: column(sql`d.identification_method`),
+  channel: column(sql`d.channel`),
+  authority: column(sql`d.authority`),
+  case: { nested: "cases" },
+};
+
+const recordSql: Record<string, FieldSql> = {
+  title: { column: (env) => displayNameOf(sql`records.id`, env.asOf ? env.at : null) },
+  created: column(sql`records.created_at`),
+};
+
+const withSql = (subject: QuerySubject, fieldSql: Record<string, FieldSql>): SqlField[] =>
+  builtInFields[subject].map((f) => ({ ...f, ...(fieldSql[f.key] as FieldSql) }));
+
+/** Each subject's built-in fields with their SQL. */
+export const subjectFields: Record<QuerySubject, SqlField[]> = {
+  cases: caseFields,
+  requirements: withSql("requirements", requirementSql),
+  decisions: withSql("decisions", decisionSql),
+  records: withSql("records", recordSql),
+};

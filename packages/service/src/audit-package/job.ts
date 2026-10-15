@@ -209,6 +209,8 @@ interface PackageRow {
   /** Null for a package of several Cases. */
   case_id: string | null;
   case_filter: AuditFilterTerm[] | null;
+  /** When the package was asked for: the instant its filter chose its Cases at. */
+  created_at: Date;
   as_of: Date;
   formats: AuditPackageFormat[];
   include_file_content: boolean;
@@ -219,7 +221,7 @@ interface PackageRow {
 const loadForUpdate = (ctx: OperationContext, id: string) =>
   one<PackageRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, case_filter, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, project_id, case_id, case_filter, created_at, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
 
 /** The Cases a package names, in its order: its one Case, or the rows of a package of several. */
@@ -323,7 +325,7 @@ async function generateAuditPackageJob(
       ),
     );
   }
-  const plan = planPackageFiles(packageBundle(bundles, row.case_filter), {
+  const plan = planPackageFiles(packageBundle(bundles, row.case_filter, row.created_at), {
     include: row.include_file_content,
   });
   const bundle = plan.bundle;

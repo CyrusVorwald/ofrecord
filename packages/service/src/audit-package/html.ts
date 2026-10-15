@@ -334,8 +334,10 @@ function coverEnd(bundle: AuditBundle, meta: PackageMeta, unfiltered?: string): 
     bundle.filter.list_cases
       ?.map((t) => e([filterLabels[t.field], t.text].filter(Boolean).join(": ")))
       .join("<br>") || unfiltered;
+  const judged = bundle.filter.chosen_at;
   return [
     ...(chosen ? [["Chosen", chosen] as [string, string]] : []),
+    ...(judged ? [["Chosen at", e(instant(judged))] as [string, string]] : []),
     ["As of", e(instant(bundle.as_of))],
     ["Generated", e(`${when(meta.generatedAt)} by ${meta.generatedBy}`)],
     ["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`],

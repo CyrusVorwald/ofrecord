@@ -153,7 +153,8 @@ test("a View is saved, reopened after a reload, changed, and saved again", async
     await viewIsCurrent(page, `Late ${run}`);
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
-    await page.goto(`${page.url()}&group=process`);
+    // A filter changed from the View's; a display is the reader's own and changes no View.
+    await page.goto(`${page.url()}&assignee_actor_id=me`);
     await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
     const saved = page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
@@ -163,7 +164,7 @@ test("a View is saved, reopened after a reload, changed, and saved again", async
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
     await page.reload();
-    await expect(page).toHaveURL(/group=process/);
+    await expect(page).toHaveURL(/assignee_actor_id=me/);
     await viewIsCurrent(page, `Late ${run}`);
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
   } finally {
@@ -209,7 +210,7 @@ test("a shared View appears for another member and they cannot change it", async
     }
     await expect(other).toHaveURL(/overdue=true/);
     await expect(other.getByRole("button", { name: `Actions for Team ${run}` })).toHaveCount(0);
-    await other.goto(`${other.url()}&group=process`);
+    await other.goto(`${other.url()}&assignee_actor_id=me`);
     await expect(other.getByRole("button", { name: "Save as new view" })).toBeVisible();
     await expect(other.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
@@ -286,7 +287,7 @@ test("focus stays on the control a person used", async ({ page, signedIn }, test
     await expect(page).not.toHaveURL(/overdue=true/);
     await expect(filter).toBeFocused();
 
-    await page.goto(`${list}?view=active&final_state=active&q=${run}&group=process`);
+    await page.goto(`${list}?view=active&final_state=active&q=${run}&overdue=true`);
     await page.getByRole("button", { name: "Save as new view" }).click();
     await page.getByRole("textbox", { name: "Name of the view" }).fill(`Focus ${run}`);
     const created = page.waitForResponse(
@@ -298,7 +299,7 @@ test("focus stays on the control a person used", async ({ page, signedIn }, test
     ).toBeFocused();
     // The tab shows before the server answers; the page read next must find the View saved.
     expect((await created).status()).toBe(201);
-    await page.goto(page.url().replace("&group=process", ""));
+    await page.goto(page.url().replace("&overdue=true", ""));
     await page.getByRole("button", { name: "Reset" }).click();
     await expect(
       page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: `Focus ${run}` }),
@@ -439,7 +440,7 @@ test("the open Display menu passes an accessibility scan and Escape returns to i
   await page.goto(list);
   const display = page.getByRole("button", { name: "Display · Last changed first" });
   await display.click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Display" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(display).toBeFocused();

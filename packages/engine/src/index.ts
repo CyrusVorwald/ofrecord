@@ -183,3 +183,4 @@ export function evidenceStanding(state: CaseState): Map<string, EvidenceStanding
     }),
   );
 }
+export { coverageNote } from "./query-sentences.ts";

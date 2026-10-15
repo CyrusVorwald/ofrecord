@@ -95,6 +95,17 @@ export type EventMessage =
       occurred_at: string;
     }
   /**
+   * Sent with no id to a reader's own streams alone when their display or last filter of a list
+   * changes (wave 6), so their other open pages read their preferences again, as Linear syncs a
+   * reader's `ViewPreferences`. Kept nowhere, and never moves the cursor.
+   */
+  | {
+      type: "view_preference.changed";
+      project_id: string;
+      view_key: string;
+      occurred_at: string;
+    }
+  /**
    * Sent under the event name `reset` when a stream cannot resume from the cursor it was given
    * (ADR 0011): the client reads everything again, and the stream goes on from the newest event.
    */

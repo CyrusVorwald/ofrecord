@@ -81,6 +81,10 @@ export const keys = {
   conversation: (id: string) => ["conversations", "one", id] as const,
   /** The Organization's settings, which no list holds. */
   organizationSettings: () => ["organization-settings"] as const,
+  /** The reader's own display of a Project's lists, which only they read (wave 6). */
+  viewPreferences: (projectId: string) => ["view-preferences", projectId] as const,
+  /** The Views pinned as tabs on a Process's or a Record's page (wave 6). */
+  viewTabs: (projectId: string, page: Params) => ["view-tabs", projectId, page] as const,
   /** The reader's own notification settings, which no list holds. */
   notificationPreferences: () => ["notification-preferences"] as const,
   chatIdentities: () => ["chat-identities"] as const,

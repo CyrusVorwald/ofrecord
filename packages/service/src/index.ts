@@ -36,8 +36,9 @@ import {
 } from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
 import { openOperations } from "./cases/opens.ts";
-import { caseReadOperations } from "./cases/reads.ts";
+import { caseReadOperations, caseRowReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
+import { caseValueCountOperations } from "./cases/value-counts.ts";
 import { confirmConnect, connecting } from "./chat/connect.ts";
 import { chatIdentityOperations } from "./chat/identities.ts";
 import { afterReply, receiveChat, receiveThenDraw } from "./chat/receive.ts";
@@ -92,6 +93,7 @@ import { deniedOperations, permissionOperations } from "./permissions/operations
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
 import { dataOperations } from "./records/index.ts";
+import { recordValueCountOperations } from "./records/value-counts.ts";
 import type { CallerContext, ServiceDeps, SignIn } from "./registry/definition.ts";
 import { type Executor, execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
@@ -99,6 +101,8 @@ import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
 import { unsentOperations } from "./unsent/index.ts";
 import { viewOperations } from "./views/index.ts";
+import { viewPreferenceOperations } from "./views/preferences.ts";
+import { viewTabOperations } from "./views/tabs.ts";
 import { callbackOperations } from "./webhooks/callbacks.ts";
 import { webhookOperations } from "./webhooks/operations.ts";
 
@@ -127,7 +131,7 @@ export {
   UNKNOWN_FIELD,
   unknownSummary,
 } from "./errors.ts";
-export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
+export { EVENTS_CHANNEL, EventNotification, type OwnNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export {
   type CaptureConnection,
@@ -147,10 +151,13 @@ export type {
 export const operations = [
   ...organizationOperations,
   ...dataOperations,
+  ...recordValueCountOperations,
   ...processOperations,
   startCase,
   ...commandOperations,
   ...caseReadOperations,
+  ...caseValueCountOperations,
+  ...caseRowReadOperations,
   ...delegationOperations,
   ...sendAgainOperations,
   ...formOperations,
@@ -160,6 +167,8 @@ export const operations = [
   ...unreadOperations,
   ...preferenceOperations,
   ...viewOperations,
+  ...viewPreferenceOperations,
+  ...viewTabOperations,
   ...inboxOperations,
   ...unsentOperations,
   ...auditOperations,

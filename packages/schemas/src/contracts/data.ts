@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { filterFor } from "../case-query.ts";
 import {
   named,
   nullableProject,
@@ -12,7 +13,7 @@ import {
 import { attributeOwnerKinds, attributeTypeNames, emailAddressStates } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { CaseListItem, Fact } from "./cases.ts";
+import { CaseListItem, Fact, ValueCounts, valueCountInput } from "./cases.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
 
@@ -296,13 +297,18 @@ export const listRecords = contract({
     project_id: nullableProject,
     /** Keeps the Records whose display name (`title`) contains it, whatever its case, ranked by how it matches. */
     q: since(searchQuery.optional(), "2026-10-11"),
+    /**
+     * The case query over the Object's Records (docs/api-surface.md, The case query): its name,
+     * when it was made, and its Attributes. As JSON, or its JSON text in a query string.
+     */
+    filter: filterFor("records").optional(),
     as_of: optionalInstant,
     ...pageInput,
   }),
   output: page(RecordRow),
   permissions: ["project.read"],
   description:
-    "The records of an object with their current values, or their values as of a time; with q, those whose display name contains it, the name itself first, then names that start with it.",
+    "The records of an object with their current values, or their values as of a time; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
 });
 
 export const getRecordsByIds = contract({
@@ -387,6 +393,30 @@ export const updateRecord = contract({
     "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409.",
 });
 
+/**
+ * Per-value counts for a records list's filter menu, as `count-case-values` counts a case list's:
+ * over the Records the list's other filters keep, at its instant, among those the caller reads.
+ */
+export const countRecordValues = contract({
+  name: "count-record-values",
+  group: "data",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/record-values",
+  input: z.strictObject({
+    object_id: rowId,
+    project_id: nullableProject,
+    filter: filterFor("records").optional(),
+    as_of: optionalInstant,
+    ...valueCountInput,
+  }),
+  output: ValueCounts,
+  permissions: ["project.read"],
+  description:
+    "How many of the records a list's filters keep hold each of some values of one attribute, and how many hold none, at an instant if one is given, counted over the records the caller can read. A filter menu shows them beside each value.",
+});
+
 export const dataContracts = [
   listObjects,
   listAttributeDefinitions,
@@ -401,4 +431,5 @@ export const dataContracts = [
   listRecordCases,
   createRecord,
   updateRecord,
+  countRecordValues,
 ];

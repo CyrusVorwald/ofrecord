@@ -18,7 +18,18 @@ const definition = {
   sort: "updated",
   direction: "desc",
   group: "process",
-  columns: ["number", "title", "stage", "waiting", "due"],
+  columns: ["number", "stage", "waiting_on", "due"],
+};
+/** The definition as a View stores it: its flat filters as conditions of the case query's tree. */
+const stored = {
+  ...definition,
+  filters: {},
+  filter: {
+    and: [
+      { field: "state", op: "any_of", value: ["active"] },
+      { field: "waiting_on", op: "any_of", value: ["me"] },
+    ],
+  },
 };
 
 describe.skipIf(!hasDatabase())("views", () => {
@@ -54,8 +65,8 @@ describe.skipIf(!hasDatabase())("views", () => {
       name: "My open purchases",
       target: "cases",
       process_id: processId,
-      definition,
-      definition_schema_version: 1,
+      definition: stored,
+      definition_schema_version: 2,
       owner_actor_id: h.people.requester.id,
       is_shared: true,
     });
@@ -141,14 +152,14 @@ describe.skipIf(!hasDatabase())("views", () => {
       name: "Open purchases",
       is_shared: false,
       process_id: null,
-      definition: { ...definition, sort: "created", columns: ["number", "title"] },
+      definition: { ...definition, sort: "created", columns: ["number", "process"] },
     });
     expect(changed).toMatchObject({
       id: shared.id,
       name: "Open purchases",
       is_shared: false,
       process_id: null,
-      definition: { sort: "created", columns: ["number", "title"] },
+      definition: { sort: "created", columns: ["number", "process"] },
     });
     const kept = await h.run<View>("update-view", "requester", {
       project_id: projectId,
@@ -271,12 +282,13 @@ describe.skipIf(!hasDatabase())("views", () => {
     ).rejects.toSatisfy(isNotFound);
   });
 
-  it("lists and reads only Views of Cases, so a stored View of Records, which arrive later, breaks nothing", async () => {
+  it("lists Views of Cases unless asked for Records, and reads a stored View of Records", async () => {
     const records = uuidv7();
+    const objectId = (await h.installPurchaseRequest()).objectId;
     await h.sql("requester", (tx) =>
       tx.execute(
-        sql`INSERT INTO views (id, organization_id, project_id, name, target, definition, definition_schema_version, owner_actor_id, is_shared, created_by_actor_id)
-            VALUES (${records}, ${h.organization.organizationId}, ${projectId}, 'Suppliers', 'records', '{}'::jsonb, 1, ${h.people.requester.id}, false, ${h.people.requester.id})`,
+        sql`INSERT INTO views (id, organization_id, project_id, name, target, object_id, definition, definition_schema_version, owner_actor_id, is_shared, created_by_actor_id)
+            VALUES (${records}, ${h.organization.organizationId}, ${projectId}, 'Suppliers', 'records', ${objectId}, ${JSON.stringify(stored)}::jsonb, 2, ${h.people.requester.id}, false, ${h.people.requester.id})`,
       ),
     );
     const listed = await h.run<{ items: View[] }>("list-views", "requester", {
@@ -284,9 +296,9 @@ describe.skipIf(!hasDatabase())("views", () => {
       limit: 200,
     });
     expect(listed.items.map((v) => v.id)).not.toContain(records);
-    await expect(
-      h.run("get-view", "requester", { project_id: projectId, view_id: records }),
-    ).rejects.toSatisfy(isNotFound);
+    expect(
+      await h.run<View>("get-view", "requester", { project_id: projectId, view_id: records }),
+    ).toMatchObject({ target: "records", object_id: objectId });
   });
 
   it("saves, changes, and deletes Views in an archived project, whose cases are still read", async () => {
@@ -364,7 +376,8 @@ describe.skipIf(!hasDatabase())("views", () => {
       process_id: processId,
       definition: { ...definition, filters: { stage_id: "gone-in-a-later-version" } },
     });
-    expect(anchored.definition.filters).toEqual({ stage_id: "gone-in-a-later-version" });
+    const gone = { field: "stage", op: "any_of", value: ["gone-in-a-later-version"] };
+    expect(anchored.definition).toMatchObject({ filters: {}, filter: gone });
     await expect(
       h.run("update-view", "requester", {
         project_id: projectId,
@@ -374,8 +387,8 @@ describe.skipIf(!hasDatabase())("views", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     expect(
       (await h.run<View>("get-view", "requester", { project_id: projectId, view_id: anchored.id }))
-        .definition.filters,
-    ).toEqual({ stage_id: "gone-in-a-later-version" });
+        .definition.filter,
+    ).toEqual(gone);
   });
 
   describe("sharing", () => {

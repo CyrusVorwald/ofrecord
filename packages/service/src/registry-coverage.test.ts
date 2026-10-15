@@ -53,6 +53,16 @@ const emitsNothing: Record<string, string> = {
   "job:send-notification": "A notice goes by email; it changes no row a client holds.",
   "operation:update-notification-preferences":
     "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
+  "operation:set-view-preference":
+    "A reader's display of a list is their own, and the answer carries it; no other reader holds it, and their other pages read it when a list opens (wave 6).",
+  "operation:reset-view-preference":
+    "A reader's display of a list is their own, and the answer says it was reset; no other reader holds it (wave 6).",
+  "operation:pin-view":
+    "A page's tabs are read whole when the page opens, and the answer carries the tab; no client holds them as rows (wave 6).",
+  "operation:move-view-tab":
+    "A page's tabs are read whole when the page opens, and the answer carries them in order (wave 6).",
+  "operation:unpin-view":
+    "A page's tabs are read whole when the page opens; the View itself is unchanged (wave 6).",
   "job:send-digests": "A daily summary goes by email; it changes no row a client holds.",
   "operation:connect-chat-identity":
     "A Teams or Slack account is the caller's own, and the answer carries it; no client holds it as a row.",

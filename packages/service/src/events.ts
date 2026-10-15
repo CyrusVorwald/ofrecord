@@ -55,19 +55,32 @@ export const EVENTS_CHANNEL = "ofrecord_events";
 
 /**
  * What `pg_notify` carries on commit: the stream wakes the Organization it names, or, for a
- * change to someone's unsent words, tells that person's own streams which place changed, with no
- * words and nothing stored (wave 4).
+ * change to someone's unsent words (wave 4) or their display of a list (wave 6), tells that
+ * person's own streams which place or list changed, with nothing else and nothing stored.
  */
-export const UnsentNotice = z.object({
+const UnsentNotice = z.object({
   actor_id: z.string(),
   case_id: z.string().nullable(),
   record_id: z.string().nullable(),
   place: z.string(),
 });
-export type UnsentNotice = z.infer<typeof UnsentNotice>;
+type UnsentNotice = z.infer<typeof UnsentNotice>;
+/**
+ * A reader's own display or last filter of a list changed (wave 6): told to that person's streams
+ * alone, so their other open pages read their preferences again, as Linear syncs `ViewPreferences`.
+ */
+const PreferenceNotice = z.object({
+  actor_id: z.string(),
+  project_id: z.string(),
+  view_key: z.string(),
+});
+type PreferenceNotice = z.infer<typeof PreferenceNotice>;
+/** What only one person's own streams hear: their unsent words or their list preferences changed. */
+export type OwnNotice = { unsent: UnsentNotice } | { view_preference: PreferenceNotice };
 export const EventNotification = z.union([
   z.object({ organization_id: z.string(), last_sequence: z.int() }),
   z.object({ organization_id: z.string(), unsent: UnsentNotice }),
+  z.object({ organization_id: z.string(), view_preference: PreferenceNotice }),
 ]);
 export type EventNotification = z.infer<typeof EventNotification>;
 

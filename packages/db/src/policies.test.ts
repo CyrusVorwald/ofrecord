@@ -197,6 +197,10 @@ const reviewedWidenings: Record<string, string> = {
     "The home class deletes nothing; a layer clears its mode for a channel by deleting its row, under the same condition it reads it by.",
   "unsent_texts.delete":
     "The home class deletes nothing; a person deletes their own unsent words, as sending or clearing them does (wave 4).",
+  "view_preferences.delete":
+    "The home class deletes nothing; a reader resets their own display of a list by deleting its row, under the condition they read it by (wave 6).",
+  "view_tabs.delete":
+    "The project class deletes nothing; unpinning a View deletes its tab, by whoever may share a View (wave 6).",
   "idempotency_keys.delete":
     "The home class deletes nothing; an Organization deletes its in-flight and expired responses.",
   "project_audit_watches.delete":

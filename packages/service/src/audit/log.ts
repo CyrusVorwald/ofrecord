@@ -103,6 +103,8 @@ export const auditKinds = [
   "meeting.objected",
   "meeting.speaker_excluded",
   "meeting.redacted",
+  /** A shared View's default filter or display for everyone changed (wave 6). */
+  "view.default_changed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

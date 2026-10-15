@@ -13,6 +13,7 @@ import type { Project } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
+  caseListExtras,
   caseRow,
   listQueries,
   mockApi,
@@ -82,7 +83,14 @@ function Page() {
 
 const found = (q: RegExp, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Response] => [
   new RegExp(`GET .*\\/projects\\/[^/]+\\/cases\\?.*q=${q.source}(&|$)`),
-  () => json(200, { items: rows, next_cursor: null, total: rows.length, group_totals: null }),
+  () =>
+    json(200, {
+      items: rows,
+      next_cursor: null,
+      total: rows.length,
+      group_totals: null,
+      ...caseListExtras,
+    }),
 ];
 
 const meta = {
@@ -112,7 +120,14 @@ const meta = {
       ]),
       [
         /GET .*\/cases\?/,
-        () => json(200, { items: [], next_cursor: null, total: 0, group_totals: null }),
+        () =>
+          json(200, {
+            items: [],
+            next_cursor: null,
+            total: 0,
+            group_totals: null,
+            ...caseListExtras,
+          }),
       ],
     ]);
   },
@@ -387,7 +402,13 @@ export const ReadAgain: Story = {
         /GET .*\/cases\?/,
         () =>
           searches++ === 0
-            ? json(200, { items: [caseRow(12)], next_cursor: null, total: 1, group_totals: null })
+            ? json(200, {
+                items: [caseRow(12)],
+                next_cursor: null,
+                total: 1,
+                group_totals: null,
+                ...caseListExtras,
+              })
             : never(),
       ],
     ]);

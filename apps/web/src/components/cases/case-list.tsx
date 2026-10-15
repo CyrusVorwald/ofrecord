@@ -1,14 +1,14 @@
 import type { CaseListItem } from "@ofrecord/schemas";
-import type { caseGroups } from "@ofrecord/schemas/lists";
 import {
   type UseNavigateResult,
   useLocation,
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { focusDecision } from "@/components/case/decision-panel";
 import { requirementSearch } from "@/components/case/requirement-detail";
-import { groupRuns, ListGroup } from "@/components/list-rows";
+import { GroupHeading, groupRuns, ListGroup } from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { RowCheckbox, selectAction } from "@/components/selection/row-checkbox";
 import { type Pages, ShowMore } from "@/components/show-more";
@@ -16,16 +16,34 @@ import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigatio
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
+import type { ListDisplay } from "@/lib/case-list";
 import { CaseRow } from "./case-row";
 import { CaseSelection } from "./case-selection";
 
-type GroupTotals = NonNullable<Output<"list-cases">["group_totals"]>;
+type Listed = Output<"list-cases">;
+/** What a list's first page and every page say of its groups, its sub-groups, and its columns. */
+export interface ListPlaces {
+  groupTotals: Listed["group_totals"];
+  subGroupTotals: Listed["sub_group_totals"];
+  /** Each row's group and sub-group by its id, from every page read. */
+  groupKeys: Record<string, string>;
+  subGroupKeys: Record<string, string>;
+  columnValues: Record<string, Record<string, string>>;
+}
 
-const groupKeys = {
-  none: () => "",
-  process: (row: CaseListItem) => row.process_id,
-  final_state: (row: CaseListItem) => row.final_state ?? "active",
-};
+/**
+ * The group a row is in: by its own Process or state, so a row the store changes moves at once;
+ * by the key the server gave it for any other grouping.
+ */
+const groupOf =
+  (group: ListDisplay["group"], keys: Record<string, string>) => (row: CaseListItem) =>
+    group === "none"
+      ? ""
+      : group === "process"
+        ? row.process_id
+        : group === "final_state"
+          ? (row.final_state ?? "active")
+          : (keys[row.id] ?? "");
 
 /**
  * What a case's row menu offers: open it, decide on each requirement waiting on the reader, which
@@ -69,6 +87,10 @@ function caseActions(
   ];
 }
 
+/** A group's name as its heading says it; a Case with no value for the grouping is in "No value". */
+const groupName = (group: ListDisplay["group"], name: string | undefined) =>
+  name ? name : group === "stage" ? "No active stage" : "No value";
+
 /**
  * A Project's cases, one row each, grouped as the server grouped them under a heading with the
  * group's name and count; arrow keys or j and k move through every row and Enter opens one. A list
@@ -80,22 +102,27 @@ export function CaseList({
   list,
   pending,
   projectSlug,
-  group,
-  groupTotals,
+  display,
+  places,
+  columnNames = {},
   more,
 }: {
   rows: CaseListItem[];
   list: string;
   pending: boolean;
   projectSlug: string;
-  group: (typeof caseGroups)[number];
-  groupTotals: GroupTotals | null;
+  display: ListDisplay;
+  places: ListPlaces;
+  /** An Attribute column's name by `attribute:<id>`. */
+  columnNames?: Record<string, string>;
   more?: Pages | undefined;
 }) {
-  const groupOf = groupKeys[group];
+  const group = display.group;
+  const keyOf = groupOf(group, places.groupKeys);
+  const subOf = (row: CaseListItem) => places.subGroupKeys[row.id] ?? "";
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
   const shown = useSteadyOrder(rows, list, {
-    groupOf: group === "none" ? undefined : groupOf,
+    groupOf: group === "none" ? undefined : keyOf,
     pending,
     memory: `cases@${entry}`,
   });
@@ -112,7 +139,10 @@ export function CaseList({
       selectable: true,
     },
   );
-  const showProcess = group !== "process" && new Set(rows.map((row) => row.process_id)).size > 1;
+  const showProcess =
+    display.columns.includes("process") &&
+    group !== "process" &&
+    new Set(rows.map((row) => row.process_id)).size > 1;
   const router = useRouter();
   const navigate = useNavigate();
   const hrefOf = (row: CaseListItem) =>
@@ -123,40 +153,66 @@ export function CaseList({
 
   return (
     <>
-      {groupRuns(shown, groupOf).map((section) => {
-        const totals = groupTotals?.find((g) => g.key === section.key);
+      {groupRuns(shown, keyOf).map((section) => {
+        const totals = places.groupTotals?.find((g) => g.key === section.key);
+        const name = group === "none" ? "Cases" : groupName(group, totals?.name);
+        const count = totals?.total ?? section.rows.length;
+        const rowsOf = (rows: CaseListItem[]) =>
+          rows.map((row) => (
+            <RowMenu
+              key={row.id}
+              label={`Case ${row.number}`}
+              actions={caseActions(row, hrefOf(row), projectSlug, navigate, picked)}
+              render={<li className="group/row relative flex items-stretch" />}
+            >
+              <CaseRow
+                row={row}
+                projectSlug={projectSlug}
+                showProcess={showProcess}
+                columns={display.columns}
+                values={places.columnValues[row.id]}
+                columnNames={columnNames}
+                selectable
+                {...itemProps(row.id)}
+              />
+              <RowCheckbox
+                label={`Select Case ${row.number}`}
+                checked={picked.ids.has(row.id)}
+                selecting={picked.ids.size > 0}
+                tabIndex={itemProps(row.id).tabIndex}
+                onToggle={(range) => picked.toggle(row.id, range)}
+                className="max-md:order-first md:absolute md:inset-y-0 md:left-1 md:z-10 md:w-6"
+              />
+            </RowMenu>
+          ));
+        if (!display.sub_group || group === "none") {
+          return (
+            <ListGroup key={section.key} name={name} titled={group !== "none"} count={count}>
+              {rowsOf(section.rows)}
+            </ListGroup>
+          );
+        }
         return (
-          <ListGroup
-            key={section.key}
-            name={group === "none" ? "Cases" : (totals?.name ?? "")}
-            titled={group !== "none"}
-            count={totals?.total ?? section.rows.length}
-          >
-            {section.rows.map((row) => (
-              <RowMenu
-                key={row.id}
-                label={`Case ${row.number}`}
-                actions={caseActions(row, hrefOf(row), projectSlug, navigate, picked)}
-                render={<li className="group/row relative flex items-stretch" />}
-              >
-                <CaseRow
-                  row={row}
-                  projectSlug={projectSlug}
-                  showProcess={showProcess}
-                  selectable
-                  {...itemProps(row.id)}
-                />
-                <RowCheckbox
-                  label={`Select Case ${row.number}`}
-                  checked={picked.ids.has(row.id)}
-                  selecting={picked.ids.size > 0}
-                  tabIndex={itemProps(row.id).tabIndex}
-                  onToggle={(range) => picked.toggle(row.id, range)}
-                  className="max-md:order-first md:absolute md:inset-y-0 md:left-1 md:z-10 md:w-6"
-                />
-              </RowMenu>
-            ))}
-          </ListGroup>
+          <Fragment key={section.key}>
+            <GroupHeading name={name} count={count} />
+            {groupRuns(section.rows, subOf).map((sub) => {
+              const subTotals = places.subGroupTotals?.find(
+                (g) => g.group_key === section.key && g.key === sub.key,
+              );
+              return (
+                <ListGroup
+                  key={sub.key}
+                  name={`${name}, ${groupName(display.sub_group ?? "none", subTotals?.name)}`}
+                  title={groupName(display.sub_group ?? "none", subTotals?.name)}
+                  titled
+                  level={3}
+                  count={subTotals?.total ?? sub.rows.length}
+                >
+                  {rowsOf(sub.rows)}
+                </ListGroup>
+              );
+            })}
+          </Fragment>
         );
       })}
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />

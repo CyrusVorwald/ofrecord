@@ -219,6 +219,95 @@ export const views = pgTable(
 );
 
 /**
+ * A reader's own display of a list (wave 6; docs/data-model.md, Collaboration): how they order,
+ * group, and show the columns of a View or a built-in list, over the View's shared default, as
+ * Linear keeps a `ViewPreferences` row per reader. `view_key` names the list: `view:<id>` for a
+ * saved View, or a built-in list's key (`builtin:active`). Theirs alone, soft, with no history;
+ * Reset deletes it. `insight` is the reader's own Insights reading, which slice V2 fills.
+ */
+export const viewPreferences = pgTable(
+  "view_preferences",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    viewKey: text("view_key").notNull(),
+    display: jsonb("display").$type<Record<string, unknown>>().notNull().default(emptyObject),
+    /** The reader's last filter of the list, which its plain address brings back; null for the View's own. */
+    filter: jsonb("filter").$type<Record<string, unknown>>(),
+    insight: jsonb("insight").$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("view_preferences", t);
+    return [
+      ...c.scoped(),
+      unique("view_preferences_reader_list_unique").on(
+        t.organizationId,
+        t.actorId,
+        t.projectId,
+        t.viewKey,
+      ),
+      c.actor(t.actorId),
+      c.check("view_key", sql`${t.viewKey} ~ '^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$'`),
+      c.index(t.projectId),
+    ];
+  },
+);
+
+/** What a pinned View is a tab of: a Process's page, or a Record's (a Party's). */
+export const viewTabSources = ["process", "record"] as const;
+
+/**
+ * A shared View pinned as a tab on a Process's page or a Record's page (wave 6; docs/data-model.md,
+ * Collaboration), in `position` order, as Linear's `Facet` pins a saved view on a team or project
+ * page. One View is pinned at most once on a page. Soft; pinning takes what sharing a View takes,
+ * and only a shared View is pinned: making it private or deleting it removes its tabs first.
+ */
+export const viewTabs = pgTable(
+  "view_tabs",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    viewId: uuid("view_id").notNull(),
+    source: text("source", { enum: viewTabSources }).notNull(),
+    processId: uuid("process_id"),
+    recordId: uuid("record_id"),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("view_tabs", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.viewId, (): Scoped => views),
+      c.ref(t.processId, (): Scoped => processes),
+      c.ref(t.recordId, (): Scoped => records),
+      c.oneOf(t.source, viewTabSources),
+      c.check(
+        "page",
+        sql`(${t.source} = 'process' and ${t.processId} is not null and ${t.recordId} is null) or (${t.source} = 'record' and ${t.recordId} is not null and ${t.processId} is null)`,
+      ),
+      uniqueIndex("view_tabs_view_process_unique")
+        .on(t.viewId, t.processId)
+        .where(sql`${t.processId} is not null`),
+      uniqueIndex("view_tabs_view_record_unique")
+        .on(t.viewId, t.recordId)
+        .where(sql`${t.recordId} is not null`),
+      c.index(t.processId),
+      c.index(t.recordId),
+      c.index(t.projectId),
+    ];
+  },
+);
+
+/**
  * Single use, bound to one Actor and one Assignment, stored hashed (docs/security.md). Carries its
  * Assignment's Project, so a Member sees only the links of the Projects it can see.
  */

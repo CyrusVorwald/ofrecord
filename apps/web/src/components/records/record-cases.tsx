@@ -4,6 +4,7 @@ import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
 import { Pending } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { ShowMore } from "@/components/show-more";
+import { PinViewMenu } from "@/components/views/pinned-views";
 import { useStoredRows } from "@/lib/replica";
 import { recordCases } from "@/lib/tables";
 
@@ -50,6 +51,9 @@ export function RecordCases({ recordId }: { recordId: string }) {
                     projectId={project.id}
                     filter={{ party_record_id: recordId }}
                   />
+                </div>
+                <div className="px-2 empty:hidden">
+                  <PinViewMenu project={project} page={{ record_id: recordId }} />
                 </div>
               </div>
             );

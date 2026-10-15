@@ -378,6 +378,11 @@ export const AuditBundle = z.strictObject({
   filter: z.strictObject({
     case_ids: z.array(z.string()).min(1),
     list_cases: z.array(AuditFilterTerm).optional(),
+    /**
+     * When the filter chose the Cases: the instant the package was asked for, at which its
+     * conditions, relative dates among them, were judged (wave 6).
+     */
+    chosen_at: z.string().optional(),
   }),
   cases: z.array(AuditCase),
   actors: z.array(AuditActor),

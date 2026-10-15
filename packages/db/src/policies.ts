@@ -107,6 +107,11 @@ const OWN_NULLABLE_PROJECT = `actor_id = ${ACTOR} AND (project_id IS NULL OR ${P
  * owner as they could then change it.
  */
 const VIEW_CHANGE = `${PROJECTS} AND ((NOT is_shared AND ${OWNER}) OR (is_shared AND ((${OWNER} AND ${permitted("project.write")}) OR ${permitted("project.definitions.manage")})))`;
+/**
+ * A View pinned as a tab (wave 6): pinned, moved, and removed by whoever may share a View, with
+ * write access or managing the Project's definitions, and only for a shared View they can see.
+ */
+const TAB_CHANGE = `(${permitted("project.write")} OR ${permitted("project.definitions.manage")}) AND view_id IN (SELECT id FROM views WHERE is_shared) AND (${PROJECTS})`;
 const COMMENT_DELETER = `author_actor_id = ${ACTOR} OR ${permitted("project.manage")}`;
 /** A delegation's own delegator, or whoever manages the Project's assignments, in a visible Project. */
 const DELEGATOR = `(from_actor_id = ${ACTOR} OR ${permitted("project.assignments.manage")}) AND (${PROJECTS})`;
@@ -515,6 +520,20 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
   },
+  /** A reader's own display of a list is theirs alone, in a Project they read (wave 6). */
+  view_preferences: {
+    select: read(OWN_IN_PROJECT),
+    insert: write(OWN_IN_PROJECT),
+    update: both(OWN_IN_PROJECT),
+    delete: read(OWN_IN_PROJECT),
+  },
+  /** A pinned View's tab is read with its View; written as `TAB_CHANGE` says (wave 6). */
+  view_tabs: {
+    select: read(`view_id IN (SELECT id FROM views) AND (${PROJECTS})`),
+    insert: write(TAB_CHANGE),
+    update: both(TAB_CHANGE),
+    delete: read(TAB_CHANGE),
+  },
   /**
    * A Draft is its owner's alone (ADR 0013, section 4); an administrator reads the one Draft the
    * audit read names, after the service recorded the opening (ADR 0013, section 6).
@@ -858,6 +877,8 @@ export const ownerScopes: Partial<
     ["assignment_id", "assignments", "assignment"],
   ],
   pending_uploads: [["document_id", "documents", "document"]],
+  /** A tab is in its View's Project; its page's Record may be the Organization's, as a Party's is. */
+  view_tabs: [["view_id", "views", "view"]],
   audit_packages: [["case_id", "cases", "case"]],
   audit_package_cases: [["case_id", "cases", "case"]],
   check_runs: [

@@ -1,19 +1,23 @@
 import { z } from "zod";
 import { authorities } from "../actors.ts";
+import {
+  attributeKey,
+  CountCoverage,
+  caseOrderAndGroups,
+  filterFor,
+  QueryCoverage,
+} from "../case-query.ts";
 import { evidenceKinds } from "../commands.ts";
 import { Evaluation, requirementStatuses } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
 import { actorOrMe, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
 import {
   assignmentStatuses,
-  caseGroups,
-  caseSorts,
   caseStates,
   checkRunResults,
   finalStates,
   identificationMethods,
   signInFactors,
-  sortDirections,
 } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { checkSettings, outcomeEffects, requirementKinds } from "../process-definition.ts";
@@ -369,8 +373,15 @@ export const caseFilters = {
   started_until: optionalInstant,
 };
 
-/** What the case list shows: a View's filters and the search, as `list-cases` takes them. */
-export const caseListFilter = z.strictObject({ ...caseFilters, q: searchQuery.optional() });
+/** The case query's tree over Cases, as `list-cases` and a package of several take it. */
+const caseQueryFilter = filterFor("cases").optional();
+
+/** What the case list shows: a View's filters, its filter tree, and the search, as `list-cases` takes them. */
+export const caseListFilter = z.strictObject({
+  ...caseFilters,
+  filter: caseQueryFilter,
+  q: searchQuery.optional(),
+});
 
 export const listCases = contract({
   name: "list-cases",
@@ -384,16 +395,42 @@ export const listCases = contract({
     ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
     process_version_id: rowId.optional(),
+    /**
+     * The case query (docs/api-surface.md, The case query): a filter tree over the Cases' fields
+     * and Attributes, joined with AND to the flat filters, which name conditions of it. As JSON, or
+     * its JSON text in a query string.
+     */
+    filter: caseQueryFilter,
+    /** The list as it stood at an instant: state, Stages, waits, and values then. */
+    as_of: optionalInstant,
     q: searchQuery.optional(),
-    sort: z.enum(caseSorts).default("created"),
-    direction: z.enum(sortDirections).default("asc"),
-    group: z.enum(caseGroups).default("none"),
+    ...caseOrderAndGroups,
+    sort: caseOrderAndGroups.sort.default("created"),
+    direction: caseOrderAndGroups.direction.default("asc"),
+    group: caseOrderAndGroups.group.default("none"),
+    /** Attributes whose values each row carries, for the list's columns (`attribute:<id>`). */
+    columns: z.array(attributeKey).max(20).optional(),
     ...pageInput,
   }),
   output: countedPage(CaseListItem).extend({
+    /** On the first page, what the count covers: the cases the caller can read now, and when. */
+    coverage: QueryCoverage.nullable(),
     /** On the first page of a grouped list, how many cases each group holds, in group order. */
     group_totals: z
       .array(z.object({ key: z.string(), name: z.string(), total: z.int() }))
+      .nullable(),
+    /**
+     * In a grouped list, the group each row is in by its id, as `group_totals` keys it ("" for no
+     * value): a row's place in this list, not a field of the Case.
+     */
+    group_keys: z.record(z.string(), z.string()).nullable(),
+    /** In a sub-grouped list, the sub-group each row is in within its group, by its id. */
+    sub_group_keys: z.record(z.string(), z.string()).nullable(),
+    /** The Attribute columns asked for, by row id, then `attribute:<id>`, as a person reads them. */
+    column_values: z.record(z.string(), z.record(z.string(), z.string())).nullable(),
+    /** On the first page of a sub-grouped list, how many each sub-group within each group holds. */
+    sub_group_totals: z
+      .array(z.object({ group_key: z.string(), key: z.string(), name: z.string(), total: z.int() }))
       .nullable(),
   }),
   permissions: ["project.read"],
@@ -477,4 +514,62 @@ export const listCaseReaders = contract({
     "The active members who can read the case, by name: those a comment on it can mention.",
 });
 
-export const caseContracts = [listCases, getCase, explainCase, getCaseHistory, listCaseReaders];
+/** How many values a count asks about at once: a closed list's, or the first page of a search's. */
+const MAX_COUNTED_VALUES = 100;
+
+/** What a filter menu's count asks: one field, and some of its values. */
+export const valueCountInput = {
+  /** The field counted: a built-in one of a closed set, or an Attribute (`attribute:<id or slug>`). */
+  field: z
+    .string()
+    .min(1)
+    .max(MAX_SLUG_LENGTH + 10),
+  /** The values counted, each as a condition names it: an option's, a Process's, a person's, or a Record's id, `me`, or `true` and `false`. */
+  values: z.array(z.string().min(1).max(MAX_SLUG_LENGTH)).min(1).max(MAX_COUNTED_VALUES),
+};
+
+/** How many rows hold each value asked about, and none. */
+export const ValueCounts = z.object({
+  /** The field as stored: an Attribute named by slug comes back as `attribute:<id>`. */
+  field: z.string(),
+  /** Each value asked about and how many rows hold it, in the order asked. */
+  items: z.array(z.object({ value: z.string(), count: z.int() })),
+  /** How many hold no value, where the field can be empty; null where it cannot. */
+  empty: z.int().nullable(),
+  coverage: CountCoverage,
+});
+
+/**
+ * Per-value counts for a filter menu, as Linear's filter search says "Status › Backlog · 1 issue":
+ * over the Cases the list's other filters keep (the caller leaves out the field's own condition),
+ * at its instant, among those the caller can read.
+ */
+export const countCaseValues = contract({
+  name: "count-case-values",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/case-values",
+  input: z.strictObject({
+    project_id: rowId,
+    ...caseFilters,
+    filter: caseQueryFilter,
+    as_of: optionalInstant,
+    q: searchQuery.optional(),
+    ...valueCountInput,
+  }),
+  output: ValueCounts,
+  permissions: ["project.read"],
+  description:
+    "How many of the cases a list's filters keep hold each of some values of one field, and how many hold none, at an instant if one is given, counted over the cases the caller can read. A filter menu shows them beside each value.",
+});
+
+export const caseContracts = [
+  listCases,
+  countCaseValues,
+  getCase,
+  explainCase,
+  getCaseHistory,
+  listCaseReaders,
+];

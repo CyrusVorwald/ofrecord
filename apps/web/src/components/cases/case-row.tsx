@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { RowAge, rowLink, UnreadDot } from "@/components/list-rows";
 import { Overdue, WaitingOnYou } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
+import { defaultColumns } from "@/lib/case-list";
 import { caseStateLabels } from "@/lib/format";
 
 /**
@@ -18,6 +19,9 @@ export function CaseRow({
   projectSlug,
   showProcess,
   selectable = false,
+  columns = defaultColumns,
+  values,
+  columnNames = {},
   ...props
 }: {
   row: CaseListItem;
@@ -25,7 +29,14 @@ export function CaseRow({
   showProcess: boolean;
   /** From 768 px the row leaves room at its start for the checkbox laid over it. */
   selectable?: boolean;
+  /** The parts of the row the reader shows (`caseColumns`), and Attributes as `attribute:<id>`. */
+  columns?: readonly string[];
+  /** The Attribute columns' values, by `attribute:<id>`. */
+  values?: Record<string, string> | undefined;
+  columnNames?: Record<string, string>;
 } & Partial<ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>>) {
+  const shows = (column: string) => columns.includes(column);
+  const attributes = columns.filter((c) => c.startsWith("attribute:"));
   const { summary } = row;
   const ended = row.final_state !== null;
   const requirements = summary.open_requirements;
@@ -42,7 +53,12 @@ export function CaseRow({
         selectable && "md:pl-10",
       )}
     >
-      <span className="relative w-22 shrink-0 text-muted-foreground tabular-nums">
+      <span
+        className={cn(
+          "relative shrink-0 text-muted-foreground tabular-nums",
+          shows("number") ? "w-22" : "sr-only",
+        )}
+      >
         {/* In the row's gutter, so the dots line up down the list (Linear). */}
         <UnreadDot
           unread={row.unread_comments > 0}
@@ -62,14 +78,34 @@ export function CaseRow({
         )}
       </span>
       {/* After the title on a phone; from 768 px, after the process, as `order` places it. */}
-      <span className="max-w-1/3 shrink-0 truncate text-muted-foreground @max-3xl:empty:hidden @3xl:order-1 @3xl:w-24 @3xl:max-w-none">
-        {summary.active_stages.map((stage) => stage.name).join(", ")}
-      </span>
-      <RowAge
-        at={row.updated_at}
-        label="Last changed"
-        className="@3xl:order-last @3xl:w-8 @3xl:text-right"
-      />
+      {shows("stage") && (
+        <span className="max-w-1/3 shrink-0 truncate text-muted-foreground @max-3xl:empty:hidden @3xl:order-1 @3xl:w-24 @3xl:max-w-none">
+          {summary.active_stages.map((stage) => stage.name).join(", ")}
+        </span>
+      )}
+      {attributes.map((key) => (
+        <span
+          key={key}
+          className="shrink-0 truncate text-right text-muted-foreground tabular-nums @max-3xl:hidden @3xl:order-2 @3xl:w-28"
+        >
+          <span className="sr-only">{columnNames[key] ?? "Value"}: </span>
+          {values?.[key] ?? ""}
+        </span>
+      ))}
+      {shows("started") && (
+        <RowAge
+          at={row.started_at}
+          label="Started"
+          className="@3xl:order-last @3xl:w-8 @3xl:text-right"
+        />
+      )}
+      {shows("updated") && (
+        <RowAge
+          at={row.updated_at}
+          label="Last changed"
+          className="@3xl:order-last @3xl:w-8 @3xl:text-right"
+        />
+      )}
       {/* On a phone, one line: the marks, the process, and the first requirement, whose words give way. */}
       <span className="relative flex w-full min-w-0 items-baseline gap-x-3 overflow-hidden text-muted-foreground @3xl:contents">
         {marks && <span className="flex shrink-0 items-baseline gap-1 @3xl:hidden">{marks}</span>}
@@ -79,7 +115,7 @@ export function CaseRow({
           </span>
         )}
         <span className="@max-3xl:contents @3xl:order-1 @3xl:flex @3xl:min-w-0 @3xl:flex-1 @3xl:flex-wrap @3xl:items-baseline @3xl:gap-x-4 @3xl:gap-y-0.5">
-          {requirements.map((r, i) => (
+          {(shows("open_requirements") ? requirements : []).map((r, i) => (
             // On a phone the overdue mark keeps its room, and the words before it give way.
             <span
               key={r.id}
@@ -87,10 +123,14 @@ export function CaseRow({
             >
               <span className="min-w-0 @max-3xl:truncate">
                 <span className="text-foreground">{r.name}</span>
-                <Separator />
-                <span>{r.waiting_on}</span>
+                {shows("waiting_on") && (
+                  <>
+                    <Separator />
+                    <span>{r.waiting_on}</span>
+                  </>
+                )}
               </span>
-              {r.due_text && (
+              {r.due_text && shows("due") && (
                 <span className="shrink-0 whitespace-pre">
                   <Separator />
                   {r.overdue ? <Overdue /> : <span className="tabular-nums">{r.due_text}</span>}

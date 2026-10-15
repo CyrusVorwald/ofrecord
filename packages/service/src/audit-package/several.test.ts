@@ -148,6 +148,9 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     ]);
     expect(unresolvedIds(bundle)).toEqual([]);
     expect(h.ports.staticPdf.lastHtml).toContain("Process: Purchase request<br>State: Active");
+    // The filter was judged when the package was asked for, and the package says when.
+    expect(bundle.filter.chosen_at).toBe(new Date(asked.created_at).toISOString());
+    expect(h.ports.staticPdf.lastHtml).toContain("<dt>Chosen at</dt>");
 
     expect((await failure(ask({ filter: { final_state: "rejected" } }, "admin"))).message).toBe(
       "No cases match this filter.",
@@ -156,6 +159,28 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       expect((await failure(ask(wrong, "admin"))).details.issues).toEqual([
         { path: [], code: "invalid_value", message: "Name the cases or a filter, not both." },
       ]);
+  });
+
+  it("judges a relative date in a filter at the instant the package is asked for, whenever it is made", async () => {
+    const asked = await ask(
+      { filter: { filter: { field: "started", op: "after", value: "-P30D" } } },
+      "admin",
+    );
+    const day = new Date(h.clock.now().getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+    // Made three days later, the package still holds the Cases chosen when it was asked for.
+    h.clock.advance(3 * 86_400_000);
+    await h.drain();
+    const bundle = AuditBundle.parse(
+      JSON.parse(text((await filesOf(await get(asked.id, "admin"))).get("package.json"))),
+    );
+    expect(bundle.cases.length).toBeGreaterThan(0);
+    expect(bundle.filter.chosen_at).toBe(new Date(asked.created_at).toISOString());
+    const words = new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(`${day}T00:00:00Z`));
+    expect(bundle.filter.list_cases?.[0]?.text).toBe(`Started after 30 days ago · ${words}`);
   });
 
   it("gives one case asked for by id on either path the same package", async () => {

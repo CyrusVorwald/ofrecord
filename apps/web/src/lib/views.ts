@@ -1,5 +1,7 @@
 import type { ViewRow } from "@ofrecord/schemas";
+import type { FormEvent } from "react";
 import type { Input, Output } from "./api";
+import { uuidv7 } from "./ids";
 import { useStoredRows } from "./replica";
 import type { Session } from "./session";
 import { views } from "./tables";
@@ -44,7 +46,10 @@ function useViewWrite<N extends Write>(
 
 /** A Project's Views as the store holds them now, by name, as `list-views` orders them. */
 export function useViewRows(rows: ViewRow[], projectId: string): ViewRow[] {
-  return useStoredRows("view", rows, { scope: `project:${projectId}`, order: byName }).rows;
+  // A View of Records, which the store holds beside them, is not one of the case list's.
+  return useStoredRows("view", rows, { scope: `project:${projectId}`, order: byName }).rows.filter(
+    (row) => row.target === "cases",
+  );
 }
 
 /** What `create-view` takes to make `row` again, under its own id. */
@@ -92,11 +97,11 @@ export function pendingRow(
     id: input.id ?? "",
     project_id: projectId,
     name: input.name,
-    target: "cases",
+    target: input.target ?? "cases",
     process_id: input.process_id ?? null,
-    object_id: null,
+    object_id: input.object_id ?? null,
     definition: input.definition,
-    definition_schema_version: 1,
+    definition_schema_version: 2,
     owner_actor_id: session.actor.id,
     is_shared: input.is_shared ?? false,
     created_at: now,
@@ -151,4 +156,14 @@ export function useViewWrites(
       },
   );
   return { create, update, remove };
+}
+
+/**
+ * The name a Save view form holds, trimmed, and an id minted for the View it makes, or null for no
+ * name; the form's submit goes no further.
+ */
+export function namedView(event: FormEvent<HTMLFormElement>): { name: string; id: string } | null {
+  event.preventDefault();
+  const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+  return name ? { name, id: uuidv7() } : null;
 }

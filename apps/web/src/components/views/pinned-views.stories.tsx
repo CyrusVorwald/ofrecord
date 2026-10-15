@@ -1,0 +1,130 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { json } from "@/testing/fixtures";
+import {
+  caseRow,
+  listQueries,
+  mockApi,
+  PROCESS_ID,
+  PROJECT_ID,
+  people,
+  session,
+  viewRow,
+  wide,
+} from "@/testing/stories";
+import { PinnedViews } from "./pinned-views";
+
+const shared = viewRow({
+  id: "0190a000-0000-7000-8000-00000000e002",
+  name: "Sentinel team overdue",
+  is_shared: true,
+  definition: {
+    ...viewRow({ id: "x", name: "x" }).definition,
+    filter: { field: "overdue", op: "is", value: true },
+  },
+});
+const other = viewRow({
+  id: "0190a000-0000-7000-8000-00000000e003",
+  name: "Sentinel large",
+  is_shared: true,
+});
+const tab = {
+  id: "0190a000-0000-7000-8000-00000000d001",
+  project_id: PROJECT_ID,
+  view_id: shared.id,
+  source: "process",
+  process_id: PROCESS_ID,
+  record_id: null,
+  position: 0,
+  created_at: "2026-10-15T09:00:00.000Z",
+  updated_at: "2026-10-15T09:00:00.000Z",
+  created_by_actor_id: shared.owner_actor_id,
+};
+
+const meta = {
+  title: "Views/Pinned tabs",
+  component: PinnedViews,
+  parameters: { layout: "padded", queries: listQueries([shared, other]) },
+  args: { project: { id: PROJECT_ID, slug: "purchasing" }, page: { process_id: PROCESS_ID } },
+  beforeEach: () =>
+    mockApi([
+      [/GET .*\/view-tabs/, () => json(200, { items: [tab] })],
+      [/POST .*\/view-tabs/, () => json(201, tab)],
+      [
+        /GET .*\/cases\?/,
+        (request) => {
+          const late = new URL(request.url).searchParams.get("overdue") === "true";
+          return json(200, {
+            items: late ? [caseRow(7)] : [caseRow(14), caseRow(13)],
+            next_cursor: null,
+            total: late ? 1 : 12,
+            coverage: null,
+            group_totals: null,
+            sub_group_totals: null,
+            group_keys: null,
+            sub_group_keys: null,
+            column_values: null,
+          });
+        },
+      ],
+    ]),
+} satisfies Meta<typeof PinnedViews>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * The page's open cases first, then each pinned View's cases of the page, as Linear's pinned view
+ * tabs; a tab shows the first cases and links to the whole list.
+ */
+export const Tabs: Story = {
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    const nav = within(canvas.getByRole("navigation", { name: "Case views" }));
+    await waitFor(() =>
+      expect(nav.getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Open cases",
+        "Sentinel team overdue",
+      ]),
+    );
+    await expect(nav.getByRole("button", { name: "Open cases" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(await canvas.findByRole("link", { name: "All 12 in Cases" })).toBeVisible();
+    await userEvent.click(nav.getByRole("button", { name: "Sentinel team overdue" }));
+    await expect(await canvas.findByRole("link", { name: "Open in Cases" })).toBeVisible();
+    await expect(canvas.getByRole("list", { name: "Sentinel team overdue" }).children).toHaveLength(
+      1,
+    );
+  },
+};
+
+/** Whoever may share a View pins another, or removes the tab shown, from one quiet menu. */
+export const PinAndRemove: Story = {
+  name: "Pin and remove",
+  globals: wide,
+  parameters: {
+    queries: [
+      ...listQueries([shared, other]),
+      [
+        keys.session(),
+        session(people.ada, {
+          organization: [],
+          projects: { [PROJECT_ID]: ["project.read", "project.write"] },
+        }),
+      ],
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Sentinel team overdue" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Tabs" }));
+    const menu = within(await screen.findByRole("menu"));
+    await waitFor(() =>
+      expect(menu.getByRole("menuitem", { name: "Sentinel large" })).toBeVisible(),
+    );
+    await expect(
+      menu.getByRole("menuitem", { name: "Remove the tab Sentinel team overdue" }),
+    ).toBeVisible();
+  },
+};

@@ -167,6 +167,8 @@ export function invalidationsFor(message: EventMessage): QueryKey[] {
   if (message.type === "heartbeat" || message.type === "reset") return [];
   // The reader's own unsent words changed on another device: the place's field reads them again.
   if (message.type === "unsent_text.changed") return [unsentOf(message)];
+  // The reader's own display or last filter of a list changed on another page: theirs follows.
+  if (message.type === "view_preference.changed") return [keys.viewPreferences(message.project_id)];
   return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
 }
 

@@ -322,6 +322,17 @@ describe("invalidationsFor", () => {
     ]);
   });
 
+  it("reads again the reader's own list preferences another page of theirs changed", () => {
+    expect(
+      invalidationsFor({
+        type: "view_preference.changed",
+        project_id: "p1",
+        view_key: "builtin:active",
+        occurred_at: "2026-10-15T10:00:00.000Z",
+      }),
+    ).toEqual([keys.viewPreferences("p1")]);
+  });
+
   it("marks nothing for a heartbeat or a reset, which the stream handles itself", () => {
     expect(
       invalidationsFor({ type: "heartbeat", occurred_at: "2026-09-27T10:00:00.000Z" }),

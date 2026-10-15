@@ -14,6 +14,7 @@ import {
   VersionSection,
   VersionsList,
 } from "@/components/versions-list";
+import { PinnedViews } from "@/components/views/pinned-views";
 import { everyCheck } from "@/lib/check-draft";
 import { mayRun, useSession } from "@/lib/session";
 import {
@@ -130,6 +131,7 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
           processId={process.id}
         />
       )}
+      <PinnedViews project={project} page={{ process_id: process.id }} />
       {current ? (
         <Version version={current}>
           <VersionsList

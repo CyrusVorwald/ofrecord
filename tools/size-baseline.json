@@ -16,36 +16,36 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7509,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 7510,
+      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "@ofrecord/db": {
-      "lines": 4614,
-      "reason": "wave 6: assistant citations unified under slice A's references (evidence, comment and history readers, the standing rule in the engine)"
+      "lines": 4701,
+      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "@ofrecord/engine": {
-      "lines": 8454,
-      "reason": "wave 6: assistant citations unified under slice A's references (evidence, comment and history readers, the standing rule in the engine)"
+      "lines": 8472,
+      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "@ofrecord/ports": {
       "lines": 2079,
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/schemas": {
-      "lines": 10957,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 12186,
+      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "@ofrecord/service": {
-      "lines": 39631,
-      "reason": "wave 6 merge: inbox writes lock each group, not the person's whole inbox"
+      "lines": 41128,
+      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 37795,
-      "reason": "wave 6: assistant citations unified under slice A's references (evidence, comment and history readers, the standing rule in the engine)"
+      "lines": 40650,
+      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "tools": {
       "lines": 2288,

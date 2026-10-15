@@ -1,12 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import type { CasesSearch } from "@/lib/case-list";
+import { type CasesSearch, listDefaults } from "@/lib/case-list";
+import type { ListField } from "@/lib/query-fields";
 import { objectList, recordOptions, records } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
 import {
   inPalette,
   listQueries,
+  mockApi,
   objectRow,
+  openFieldEditor,
   openPalette,
   PROCESS_ID,
   PROJECT_ID,
@@ -22,7 +26,22 @@ const meta = {
   title: "Cases/Filter bar",
   component: FilterBar,
   parameters: { layout: "fullscreen", queries: listQueries() },
-  args: { projectId: PROJECT_ID, search: {}, go: fn() },
+  args: {
+    projectId: PROJECT_ID,
+    search: {},
+    cleared: {},
+    go: fn(),
+    display: {
+      display: listDefaults,
+      onChange: fn(),
+      differs: false,
+      onReset: fn(),
+      fields: [],
+      asOf: undefined,
+      onAsOf: fn(),
+    },
+    fields: [],
+  },
   // The bar reads the address the page holds; here, the story's own.
   render: function Render(args) {
     const [search, setSearch] = useState<CasesSearch>(args.search);
@@ -202,25 +221,141 @@ export const SearchOverSearch: Story = {
   },
 };
 
-/** The order and the grouping share one menu, whose button says the order. */
+/**
+ * The display is one popover, whose button says the order: each change is the reader's own, a dot
+ * on the button says theirs differs, and Reset and Set default for everyone close it; the
+ * default for everyone asks first, naming whom it changes.
+ */
 export const Display: Story = {
   globals: wide,
+  args: {
+    display: {
+      display: listDefaults,
+      onChange: fn(),
+      differs: true,
+      onReset: fn(),
+      onSetDefault: fn(),
+      defaultFor: { whom: "everyone who opens Sentinel open in Purchasing", shared: true },
+      fields: [],
+      asOf: undefined,
+      onAsOf: fn(),
+    },
+  },
   play: async ({ canvas, args, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Display · Last changed first" }));
-    const menu = within(await screen.findByRole("menu"));
-    await userEvent.click(menu.getByRole("menuitemradio", { name: "Started, oldest first" }));
-    await expect(args.go).toHaveBeenLastCalledWith(
-      { sort: "created", direction: "asc" },
-      undefined,
+    const button = canvas.getByRole("button", { name: /^Display · Last changed first/ });
+    await expect(within(button).getByRole("img", { name: "Your own display" })).toBeVisible();
+    await userEvent.click(button);
+    const panel = within(await screen.findByRole("dialog"));
+    await userEvent.selectOptions(
+      panel.getByRole("combobox", { name: "Ordering" }),
+      "Due soonest first",
     );
-    // A radio item leaves the menu open.
-    await userEvent.click(menu.getByRole("menuitemradio", { name: "By process" }));
+    await expect(args.display.onChange).toHaveBeenLastCalledWith({
+      sort: "due",
+      sort_attribute: undefined,
+      direction: "asc",
+    });
+    await userEvent.selectOptions(panel.getByRole("combobox", { name: "Grouping" }), "Timeliness");
+    await expect(args.display.onChange).toHaveBeenLastCalledWith({
+      group: "timeliness",
+      group_attribute: undefined,
+    });
+    await userEvent.click(panel.getByRole("button", { name: "Started" }));
+    await expect(args.display.onChange).toHaveBeenLastCalledWith({
+      columns: [...listDefaults.columns, "started"],
+    });
+    await userEvent.click(panel.getByRole("button", { name: "Set default for everyone" }));
+    const asked = await screen.findByRole("dialog", { name: "Set this display as the default?" });
+    await waitFor(() => expect(asked).toBeVisible());
+    const confirm = within(asked);
+    await expect(confirm.getByText(/everyone who opens Sentinel open in Purchasing/)).toBeVisible();
+    await expect(confirm.getByText(/recorded in the audit log/)).toBeVisible();
+    await expect(args.display.onSetDefault).not.toHaveBeenCalled();
+    await userEvent.click(confirm.getByRole("button", { name: "Set as default" }));
+    await expect(args.display.onSetDefault).toHaveBeenCalled();
+    await userEvent.click(panel.getByRole("button", { name: "Reset" }));
+    await expect(args.display.onReset).toHaveBeenCalled();
+  },
+};
+
+const amount: ListField = {
+  key: "attribute:01a14000-0000-7000-8000-00000000a001",
+  name: "Sentinel amount",
+  kind: "number",
+  many: false,
+};
+const category: ListField = {
+  key: "attribute:01a14000-0000-7000-8000-00000000a002",
+  name: "Sentinel category",
+  kind: "choice",
+  many: false,
+  options: [
+    { id: "equipment", label: "Sentinel equipment" },
+    { id: "services", label: "Sentinel services" },
+  ],
+};
+
+/**
+ * An Attribute's condition: its operators, closed by what it holds, and its value; once applied, a
+ * chip in three parts, which opens the editor again and clears on its own.
+ */
+export const AttributeCondition: Story = {
+  name: "An attribute's condition",
+  globals: wide,
+  args: { fields: [amount, category] },
+  play: async ({ canvas, args, userEvent }) => {
+    const form = await openFieldEditor(canvas, userEvent, "Sentinel amount");
+    await expect(
+      [...form.getByRole("combobox", { name: "Operator" }).querySelectorAll("option")].map(
+        (o) => o.textContent,
+      ),
+    ).toEqual(["is", "is not", "less than", "more than", "between", "is empty", "is not empty"]);
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Operator" }), "more than");
+    await userEvent.click(form.getByRole("button", { name: "Apply" }));
+    await expect(form.getByRole("alert")).toHaveTextContent(
+      "Sentinel amount more than needs a value.",
+    );
+    await userEvent.type(form.getByRole("spinbutton", { name: "Value" }), "10000");
+    await userEvent.click(form.getByRole("button", { name: "Apply" }));
+    const tree = { field: amount.key, op: "more_than", value: 10000 };
     await expect(args.go).toHaveBeenLastCalledWith(
-      { sort: "created", direction: "asc", group: "process" },
+      expect.objectContaining({ filter: tree }),
       undefined,
     );
     await expect(
-      canvas.getByRole("button", { name: "Display · Started, oldest first" }),
+      canvas.getByRole("button", { name: "Sentinel amount more than 10,000" }),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear Sentinel amount" }));
+    await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+  },
+};
+
+/** A closed set's values are found by typing them, as Linear's filter finds values; a second joins the first. */
+export const ValueFirst: Story = {
+  name: "A value found first",
+  globals: wide,
+  args: { fields: [amount, category] },
+  play: async ({ canvas, args, userEvent }) => {
+    const filter = canvas.getByRole("combobox", { name: "Filter" });
+    for (const value of ["Sentinel equipment", "Sentinel services"]) {
+      await userEvent.click(filter);
+      const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
+      await waitFor(() => expect(find).toHaveFocus());
+      await userEvent.keyboard(value);
+      await waitFor(() => expect(screen.getByRole("option", { name: value })).toBeVisible());
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(filter).toHaveFocus());
+    }
+    await expect(args.go).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filter: { field: category.key, op: "any_of", value: ["equipment", "services"] },
+      }),
+      undefined,
+    );
+    await expect(
+      canvas.getByRole("button", {
+        name: "Sentinel category is any of Sentinel equipment or Sentinel services",
+      }),
     ).toBeVisible();
   },
 };
@@ -271,19 +406,19 @@ export const FilterSheet: Story = {
       undefined,
     );
     await expect(document.querySelector("[role=dialog]")).toHaveAttribute("data-open");
-    await expect(sheet.getByRole("combobox", { name: "Order" })).toHaveValue("Last changed first");
+    await expect(sheet.getByRole("combobox", { name: "Ordering" })).toHaveValue("updated|desc");
     await userEvent.selectOptions(sheet.getByRole("combobox", { name: "State" }), "Any");
     await expect(args.go).toHaveBeenLastCalledWith(
       { overdue: true, assignee_actor_id: "me" },
       undefined,
     );
-    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Grouping" }), "By state");
-    await expect(args.go).toHaveBeenLastCalledWith(
-      { overdue: true, assignee_actor_id: "me", group: "final_state" },
-      undefined,
-    );
+    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Grouping" }), "State");
+    await expect(args.display.onChange).toHaveBeenLastCalledWith({
+      group: "final_state",
+      group_attribute: undefined,
+    });
     await userEvent.click(sheet.getByRole("button", { name: "Clear filters" }));
-    await expect(args.go).toHaveBeenLastCalledWith({ group: "final_state" }, undefined);
+    await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 
     // "/" pressed on a control in the sheet is not the list's: focus stays in the sheet, and the
@@ -297,5 +432,49 @@ export const FilterSheet: Story = {
     await waitFor(() => expect(document.querySelector("[role=dialog]")).toBeNull());
     await expect(canvas.getByRole("button", { name: "Search" })).toBeVisible();
     await expect(canvas.queryByRole("searchbox")).toBeNull();
+  },
+};
+
+/** Values asked about by each count, by field, as the stories' API answered them. */
+const countedValues: Record<string, string[]> = {};
+
+/**
+ * Each value in the Filter menu with how many cases hold it, counted over the list's other
+ * filters, as Linear's filter search says "Status › Backlog · 1 issue"; the field's own condition
+ * is left out of its count.
+ */
+export const CountedValues: Story = {
+  name: "Counted values",
+  globals: wide,
+  args: { search: { final_state: "active", overdue: true } },
+  beforeEach: () => {
+    mockApi([
+      [
+        /GET \/api\/v1\/projects\/[^/]+\/case-values\?/,
+        (request) => {
+          const query = new URL(request.url).searchParams;
+          const field = query.get("field") as string;
+          const values = query.getAll("values");
+          countedValues[field] = [...query.keys()].filter((k) => k !== "values");
+          return json(200, {
+            field,
+            items: values.map((value, i) => ({ value, count: i + 2 })),
+            empty: 0,
+            coverage: { counted: 9, as_of: null, time_zone: "UTC", note: "Counted." },
+          });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("combobox", { name: "Filter" }));
+    await userEvent.keyboard("Active");
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Active" })).toHaveAccessibleDescription("2 cases"),
+    );
+    // The State count leaves out the list's own State, and keeps its other filters.
+    await expect(countedValues.state).not.toContain("final_state");
+    await expect(countedValues.state).toContain("overdue");
+    await expect(countedValues.overdue).toContain("final_state");
   },
 };
