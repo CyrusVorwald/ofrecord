@@ -22,7 +22,6 @@ export const isGatedChannel = (channel: string): boolean =>
   channel.startsWith("api:") ||
   channel.startsWith("app:");
 
-
 /** Why the tiers alone hold an operation for a person, or nothing when they let it act. */
 export function tierReasons(op: Operation): DraftReason[] {
   const mode = assistantOf(op);
