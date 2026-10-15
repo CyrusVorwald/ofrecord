@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 35880,
-      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
+      "lines": 35882,
+      "reason": "wave 6 V1: typed filters, display, as of, pinned tabs and views over records in the web, measured after the phone row for Pin a view"
     },
     "tools": {
       "lines": 2286,
