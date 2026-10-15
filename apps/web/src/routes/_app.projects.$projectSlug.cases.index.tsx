@@ -1,11 +1,11 @@
-import { Button } from "@ofrecord/ui/components/button";
+import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { CaseList } from "@/components/cases/case-list";
 import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
@@ -16,6 +16,7 @@ import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
 import { PageLoading } from "@/components/page-loading";
+import { DECISIONS_ANCHOR } from "@/components/process/decision-measures";
 import { PageHeader } from "@/components/shell/page-header";
 import {
   type CasesSearch,
@@ -153,6 +154,7 @@ function CasesPage() {
       total={
         isPlaceholderData || typeof first?.total !== "number" ? undefined : first.total - hidden
       }
+      processId={search.process_id}
     >
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
         <ViewsBar projectId={project.id} search={search} go={go} />
@@ -199,15 +201,31 @@ function CasesPage() {
   );
 }
 
-/** The header names the list and how many cases match, and offers a new case to a reader who may. */
-function Page({ total, children }: { total?: number | undefined; children: ReactNode }) {
+/**
+ * The header names the list and how many cases match, offers a new case to a reader who may, and,
+ * while the list is one process's, the way to how its decisions are going (wave 6).
+ */
+function Page({
+  total,
+  processId,
+  children,
+}: {
+  total?: number | undefined;
+  processId?: string | undefined;
+  children: ReactNode;
+}) {
   const project = useProject();
   const { mayStart } = useStart();
   return (
     <>
       <PageHeader
         crumbs={[{ label: project.name }, { label: "Cases" }]}
-        actions={mayStart && <NewCaseLink projectSlug={project.slug} header />}
+        actions={
+          <>
+            {processId && <InsightsLink processId={processId} />}
+            {mayStart && <NewCaseLink projectSlug={project.slug} header />}
+          </>
+        }
       >
         {total !== undefined && (
           <span className="text-sm text-muted-foreground tabular-nums">
@@ -219,6 +237,24 @@ function Page({ total, children }: { total?: number | undefined; children: React
       <h1 className="sr-only">Cases</h1>
       {children}
     </>
+  );
+}
+
+/** To the process page's "How decisions are going", for a reader who may read it. */
+function InsightsLink({ processId }: { processId: string }) {
+  const project = useProject();
+  const session = useSession();
+  const process = useQuery(processList(project.id)).data?.items.find((p) => p.id === processId);
+  if (!process || !mayRun(session, "get-process-health", project.id)) return null;
+  return (
+    <Link
+      to="/projects/$projectSlug/processes/$processSlug"
+      params={{ projectSlug: project.slug, processSlug: process.slug }}
+      hash={DECISIONS_ANCHOR}
+      className={buttonVariants({ variant: "ghost", touch: true })}
+    >
+      Insights
+    </Link>
   );
 }
 

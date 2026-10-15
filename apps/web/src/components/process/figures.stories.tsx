@@ -99,7 +99,6 @@ export const NoRunsYet: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("No check has run on a case yet.")).toBeVisible();
     await expect(canvas.getByText("No case has started on this process yet.")).toBeVisible();
-    await expect(canvas.queryByText("What changed in the last four weeks")).toBeNull();
   },
 };
 
@@ -187,91 +186,6 @@ export const ProcessHealth: Story = {
     await expect(second.queryByText("Returned after a submission")).toBeNull();
     const waiting = within(canvas.getByRole("region", { name: "Cases waiting" }));
     await expect(waiting.getByText("Sentinel review").nextSibling).toHaveTextContent("2");
-  },
-};
-
-/**
- * What changed in the last four weeks, first under the health: each measure now, then what it was
- * in the four weeks before, plain, with no arrow or colour; a figure with nothing before says so.
- */
-export const WhatChanged: Story = {
-  name: "What changed",
-  parameters: {
-    queries: reads(
-      accuracy(),
-      health(
-        { cases: 7, requirements: [documents] },
-        {
-          before: {
-            judgements: 9,
-            hours_to_decide: { median: 31, p90: 70.5 },
-            cases_judged: 5,
-            cases_returned: 2,
-            returned_share: 0.4,
-            naming_evidence: 9,
-            opened_evidence: 3,
-            opened_evidence_share: 1 / 3,
-          },
-          after: {
-            judgements: 12,
-            hours_to_decide: { median: 24, p90: 52 },
-            cases_judged: 6,
-            cases_returned: 2,
-            returned_share: 1 / 3,
-            naming_evidence: 12,
-            opened_evidence: 11,
-            opened_evidence_share: 11 / 12,
-            citing_page: 3,
-            drafts: {
-              sent_as_is: 3,
-              edited: 1,
-              discarded: 0,
-              hours_to_resolve: { median: 0.5, p90: 4 },
-            },
-          },
-        },
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    const changed = within(
-      canvas.getByRole("region", { name: "What changed in the last four weeks" }),
-    );
-    for (const [term, value] of [
-      ["Review and approval decisions", "12, from 9"],
-      ["Hours to decide, median", "24 h, from 31 h"],
-      ["Hours to decide, 90th", "52 h, from 70.5 h"],
-      ["Cases returned", "33%, from 40%"],
-      ["Evidence opened before deciding", "92%, from 33%"],
-      ["Decisions citing a page", "3, from 0"],
-      ["Drafts sent as is, edited, and discarded", "3, 1, and 0, from 0, 0, and 0"],
-    ] as const)
-      await expect(changed.getByText(term).nextSibling).toHaveTextContent(value);
-  },
-};
-
-/** The first four weeks of a process: nothing before them, so each figure says none before. */
-export const WhatChangedFirstWeeks: Story = {
-  name: "What changed, first weeks",
-  parameters: {
-    queries: reads(
-      accuracy(),
-      health(
-        { cases: 2, requirements: [documents] },
-        { after: { judgements: 2, hours_to_decide: { median: 4, p90: 6 }, returned_share: 0 } },
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    const changed = within(
-      canvas.getByRole("region", { name: "What changed in the last four weeks" }),
-    );
-    await expect(changed.getByText("Hours to decide, median").nextSibling).toHaveTextContent(
-      "4 h, none before",
-    );
-    await expect(changed.getByText("Cases returned").nextSibling).toHaveTextContent(
-      "0%, none before",
-    );
   },
 };
 

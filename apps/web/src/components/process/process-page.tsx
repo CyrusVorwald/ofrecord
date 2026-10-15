@@ -25,6 +25,7 @@ import {
   processList,
   versionList,
 } from "@/lib/tables";
+import { DecisionMeasures } from "./decision-measures";
 import { DefinitionView, Group } from "./definition-view";
 import { CheckAccuracy, ProcessHealth } from "./figures";
 import { OpenCases } from "./open-cases";
@@ -92,7 +93,8 @@ function Version({ version, children }: { version: ProcessVersion; children: Rea
 }
 
 /**
- * A process (docs/client-architecture.md, The process editor): its current version read-only,
+ * A process (docs/client-architecture.md, The process editor): how decisions are going first, to a
+ * reader who may read it, then its current version read-only,
  * every version newest first, then the current one's report and definition, its attributes, and,
  * to a reader who may read each, its checks' figures, when it has a check, and its health.
  */
@@ -121,6 +123,13 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
       headingId="process-heading"
       actions={edit}
     >
+      {mayRun(session, "get-process-health", project.id) && (
+        <DecisionMeasures
+          projectId={project.id}
+          projectSlug={project.slug}
+          processId={process.id}
+        />
+      )}
       {current ? (
         <Version version={current}>
           <VersionsList
@@ -170,7 +179,7 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
           <CheckAccuracy projectId={project.id} processId={process.id} />
         )}
       {mayRun(session, "get-process-health", project.id) && (
-        <ProcessHealth projectId={project.id} processId={process.id} />
+        <ProcessHealth projectId={project.id} processId={process.id} projectSlug={project.slug} />
       )}
     </ProjectPage>
   );

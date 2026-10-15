@@ -306,9 +306,10 @@ test("the process page ends with each check's figures and the process's health o
     /\d+%/,
   );
   const health = page.getByRole("region", { name: "Process health" });
+  const decisions = page.getByRole("region", { name: "How decisions are going" });
   await expect(
-    health.getByRole("region", { name: "What changed in the last four weeks" }),
-  ).toContainText(/Review and approval decisions\s*\d+, (from \d+|none before)/);
+    decisions.getByRole("rowheader", { name: "Review and approval decisions" }),
+  ).toBeVisible();
   await expect(
     health
       .getByRole("list", { name: "Requirements" })

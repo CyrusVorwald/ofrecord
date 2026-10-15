@@ -1,8 +1,10 @@
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Pending } from "@/components/error-message";
 import { type Fact, Facts } from "@/components/facts";
+import { textLink } from "@/components/tab-link";
 import type { Output } from "@/lib/api";
 import { ceilingLabels, formatHours, formatShare } from "@/lib/format";
 import { checkAccuracy, processHealth } from "@/lib/tables";
@@ -10,9 +12,7 @@ import { Group } from "./definition-view";
 
 type CheckFigures = Output<"get-check-accuracy">["checks"][number];
 type Tally = CheckFigures["figures"];
-type HealthRead = Output<"get-process-health">;
-type Health = HealthRead["totals"];
-type Window = HealthRead["changed"]["after"];
+type Health = Output<"get-process-health">["totals"];
 type Process = { projectId: string; processId: string };
 
 /** A tally's rates, then its scores, with the returns that carried no asks beside them. */
@@ -129,68 +129,19 @@ function RequirementRow({ r }: { r: Health["requirements"][number] }) {
   );
 }
 
-/** Now, then what it was in the window before: "24 h, from 31 h", or "24 h, none before". */
-const fromBefore = (now: string, before: string) =>
-  before === "None" ? `${now}, none before` : `${now}, from ${before}`;
-const draftsOf = (w: Window) =>
-  new Intl.ListFormat("en").format(
-    [w.drafts.sent_as_is, w.drafts.edited, w.drafts.discarded].map(String),
-  );
-
 /**
- * The process's measures over the last four weeks beside the four before (docs/assisted-submission.md,
- * Measures): each figure now, then what it was, plain, with no arrow or colour to read for it.
+ * The process's health from `get-process-health`, read at now: each requirement, then the stages,
+ * each stage's count a link to the cases waiting in it, which the case list filters by.
  */
-function WhatChanged({ before, after }: { before: Window; after: Window }) {
-  const facts: Fact[] = [
-    ["Review and approval decisions", fromBefore(`${after.judgements}`, `${before.judgements}`)],
-    [
-      "Hours to decide, median",
-      fromBefore(
-        formatHours(after.hours_to_decide.median),
-        formatHours(before.hours_to_decide.median),
-      ),
-    ],
-    [
-      "Hours to decide, 90th",
-      fromBefore(formatHours(after.hours_to_decide.p90), formatHours(before.hours_to_decide.p90)),
-    ],
-    [
-      "Cases returned",
-      fromBefore(formatShare(after.returned_share), formatShare(before.returned_share)),
-    ],
-    [
-      "Evidence opened before deciding",
-      fromBefore(
-        formatShare(after.opened_evidence_share),
-        formatShare(before.opened_evidence_share),
-      ),
-    ],
-    ["Decisions citing a page", fromBefore(`${after.citing_page}`, `${before.citing_page}`)],
-    ["Drafts sent as is, edited, and discarded", fromBefore(draftsOf(after), draftsOf(before))],
-  ];
-  return (
-    <section aria-labelledby="what-changed" className="flex flex-col gap-2">
-      <h3 id="what-changed" className="text-sm font-medium">
-        What changed in the last four weeks
-      </h3>
-      <Facts facts={facts} />
-    </section>
-  );
-}
-
-/**
- * The process's health from `get-process-health`, read at now: what changed in the last four
- * weeks, each requirement, then the stages.
- */
-export function ProcessHealth({ projectId, processId }: Process) {
+export function ProcessHealth({
+  projectId,
+  processId,
+  projectSlug,
+}: Process & { projectSlug?: string }) {
   const { data, error } = useQuery(processHealth(projectId, processId));
   const totals = data?.totals;
   return (
     <Group level={2} title="Process health">
-      {data && totals?.cases ? (
-        <WhatChanged before={data.changed.before} after={data.changed.after} />
-      ) : null}
       {!totals ? (
         <Pending error={error} what="process health" />
       ) : totals.cases === 0 ? (
@@ -205,7 +156,25 @@ export function ProcessHealth({ projectId, processId }: Process) {
       {totals?.cases && totals.stages.length ? (
         <section aria-label="Cases waiting" className="flex flex-col gap-1">
           <h3 className="text-sm font-medium">Cases waiting</h3>
-          <Facts facts={totals.stages.map((s): Fact => [s.stage_name, s.cases_waiting])} />
+          <Facts
+            facts={totals.stages.map(
+              (s): Fact => [
+                s.stage_name,
+                projectSlug && s.cases_waiting > 0 ? (
+                  <Link
+                    to="/projects/$projectSlug/cases"
+                    params={{ projectSlug }}
+                    search={{ process_id: processId, stage_id: s.stage_id }}
+                    className={textLink}
+                  >
+                    {s.cases_waiting}
+                  </Link>
+                ) : (
+                  s.cases_waiting
+                ),
+              ],
+            )}
+          />
         </section>
       ) : null}
     </Group>
