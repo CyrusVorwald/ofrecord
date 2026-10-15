@@ -260,6 +260,8 @@ export const NotificationPreferences = z
     decided: mode,
     commented: mode,
     checks_ceiling_raised: mode,
+    /** A case newly matching a view the caller subscribes to (wave 6). */
+    view_matched: mode,
     always_at_once: z.array(z.enum(atOnceNoticeKinds)),
     /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */
     time_zone: z.string().nullable(),
@@ -299,6 +301,7 @@ export const updateNotificationPreferences = contract({
       decided: mode.optional(),
       commented: mode.optional(),
       checks_ceiling_raised: mode.optional(),
+      view_matched: mode.optional(),
       time_zone: timeZone.optional(),
     },
     {
@@ -609,6 +612,117 @@ export const unpinView = contract({
   description: "Removes a view's tab from its page; the view stays.",
 });
 
+/** A View a reader keeps in their sidebar's Favorites (docs/api-surface.md, Collaboration). */
+export const ViewFavouriteRow = z
+  .object({
+    view_id: z.string(),
+    project_id: z.string(),
+    /** The Project's slug and name, for the sidebar's link and label. */
+    project_slug: z.string(),
+    project_name: z.string(),
+    name: z.string(),
+    target: z.enum(viewTargets),
+    object_id: z.string().nullable(),
+    /** A View of Records' Object's slug, for its page's link; null for a View of Cases. */
+    object_slug: z.string().nullable(),
+    position: z.int(),
+  })
+  .meta({ id: "ViewFavouriteRow" });
+
+export const listFavouriteViews = contract({
+  name: "list-favourite-views",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/view-favourites",
+  input: z.strictObject({}),
+  output: z.object({ items: z.array(ViewFavouriteRow) }),
+  permissions: [],
+  description:
+    "The caller's favourite views in every project they read, in their order, as the sidebar lists them. Nobody else reads them.",
+});
+
+export const favouriteView = contract({
+  name: "favourite-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "POST",
+  path: "/projects/{project_id}/view-favourites",
+  input: z.strictObject({ project_id: rowId, view_id: rowId }),
+  output: ViewFavouriteRow,
+  permissions: ["project.read"],
+  archived: "allowed",
+  description:
+    "Adds a view the caller can read to their favourites, last; one there already is answered as it is.",
+});
+
+export const unfavouriteView = contract({
+  name: "unfavourite-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "DELETE",
+  path: "/projects/{project_id}/view-favourites/{view_id}",
+  input: z.strictObject({ project_id: rowId, view_id: rowId }),
+  output: z.object({ view_id: z.string(), favourite: z.literal(false) }),
+  permissions: ["project.read"],
+  archived: "allowed",
+  description: "Removes a view from the caller's favourites; the view stays.",
+});
+
+/** A reader's subscription to a View (docs/api-surface.md, Collaboration). */
+export const ViewSubscriptionRow = z
+  .object({ view_id: z.string(), project_id: z.string(), created_at: z.string() })
+  .meta({ id: "ViewSubscriptionRow" });
+
+export const listViewSubscriptions = contract({
+  name: "list-view-subscriptions",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/view-subscriptions",
+  input: z.strictObject({ project_id: rowId }),
+  output: z.object({ items: z.array(ViewSubscriptionRow) }),
+  permissions: ["project.read"],
+  description: "The views of a project the caller subscribes to.",
+});
+
+export const subscribeView = contract({
+  name: "subscribe-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "POST",
+  path: "/projects/{project_id}/view-subscriptions",
+  input: z.strictObject({ project_id: rowId, view_id: rowId }),
+  output: ViewSubscriptionRow,
+  permissions: ["project.read"],
+  archived: "allowed",
+  description:
+    "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it. A view whose filter names a field known only now cannot be subscribed to.",
+});
+
+export const unsubscribeView = contract({
+  name: "unsubscribe-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "DELETE",
+  path: "/projects/{project_id}/view-subscriptions/{view_id}",
+  input: z.strictObject({ project_id: rowId, view_id: rowId }),
+  output: z.object({ view_id: z.string(), subscribed: z.literal(false) }),
+  permissions: ["project.read"],
+  archived: "allowed",
+  description: "Ends the caller's subscription to a view.",
+});
+
 export const collaborationContracts = [
   createComment,
   listComments,
@@ -632,4 +746,10 @@ export const collaborationContracts = [
   pinView,
   moveViewTab,
   unpinView,
+  listFavouriteViews,
+  favouriteView,
+  unfavouriteView,
+  listViewSubscriptions,
+  subscribeView,
+  unsubscribeView,
 ];

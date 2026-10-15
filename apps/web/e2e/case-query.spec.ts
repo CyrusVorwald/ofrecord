@@ -348,3 +348,51 @@ test("shows a case in each group of a field of several values, and says so in th
     ).toBeVisible();
   }
 });
+
+test("keeps a favourite View in the sidebar, and a subscription tells the Inbox of a newly matching case", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  test.skip(phone(page), "The sidebar and the View's menu are the desktop's here.");
+  const run = marker();
+  const admin = await signedIn("admin");
+  const project = (await projectId(admin.ctx, "purchasing")) as string;
+  const view = await api(admin.ctx).post<{ id: string }>(`/api/v1/projects/${project}/views`, {
+    name: `Watched ${run}`,
+    is_shared: true,
+    definition: {
+      filters: {},
+      filter: { field: "title", op: "contains", value: run },
+      sort: "updated",
+      direction: "desc",
+      group: "none",
+    },
+  });
+  try {
+    await page.goto(`${list}?view=${view.id}`);
+    await page.getByRole("button", { name: `Actions for Watched ${run}` }).click();
+    const menu = page.getByRole("menu");
+    await menu.getByRole("menuitemcheckbox", { name: "Favorite" }).click();
+    await menu.getByRole("menuitemcheckbox", { name: "Subscribe to new matches" }).click();
+    await page.keyboard.press("Escape");
+    const favorite = page.getByRole("list", { name: "Favorites" }).getByRole("link", {
+      name: `Watched ${run}`,
+    });
+    await expect(favorite).toBeVisible();
+    // A case that newly matches the View reaches the Inbox.
+    const requester = await person("requester");
+    const started = await startPurchase({ requester: requester.ctx, marker: run });
+    await expect(async () => {
+      await page.goto("/inbox");
+      await expect(page.getByText(`Now matches Watched ${run}.`)).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByText(`Case ${started.caseNumber}`).first()).toBeVisible();
+    await favorite.click();
+    await expect(page).toHaveURL(new RegExp(`view=${view.id}`));
+  } finally {
+    await admin.ctx.delete(`/api/v1/projects/${project}/views/${view.id}`, {
+      headers: { "content-type": "application/json" },
+    });
+  }
+});

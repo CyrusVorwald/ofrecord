@@ -13,6 +13,7 @@ import {
 import type { Scope } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
+import { queueJudgement } from "../views/judge-queue.ts";
 import { queueDispatch } from "../webhooks/dispatch-queue.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 
@@ -148,6 +149,13 @@ export async function writeEvents(
   // A logged try at a delivery is sent to no webhook (webhooks/dispatch.ts), so it queues none.
   if (events.some((e) => !("delivery_id" in (e.payload ?? {}))))
     await queueDispatch(tx, scope, caseIds);
+  // A change to a Case or a Record may make a Case newly match a View someone subscribes to.
+  await queueJudgement(tx, scope, {
+    caseIds,
+    recordIds: [
+      ...new Set(events.flatMap((e) => (e.type.startsWith("record.") ? [e.subjectId] : []))),
+    ],
+  });
   await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {

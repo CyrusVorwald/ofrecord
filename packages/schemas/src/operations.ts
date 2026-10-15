@@ -833,6 +833,42 @@ export const operations = {
     permissions: ["project.read"],
     confirmation: "Remove the tab.",
   },
+  "list-favourite-views": {
+    method: "GET",
+    path: "/view-favourites",
+    pathFields: [],
+    permissions: [],
+  },
+  "favourite-view": {
+    method: "POST",
+    path: "/projects/{project_id}/view-favourites",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "unfavourite-view": {
+    method: "DELETE",
+    path: "/projects/{project_id}/view-favourites/{view_id}",
+    pathFields: ["project_id", "view_id"],
+    permissions: ["project.read"],
+  },
+  "list-view-subscriptions": {
+    method: "GET",
+    path: "/projects/{project_id}/view-subscriptions",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "subscribe-view": {
+    method: "POST",
+    path: "/projects/{project_id}/view-subscriptions",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "unsubscribe-view": {
+    method: "DELETE",
+    path: "/projects/{project_id}/view-subscriptions/{view_id}",
+    pathFields: ["project_id", "view_id"],
+    permissions: ["project.read"],
+  },
   "list-inbox": {
     method: "GET",
     path: "/inbox",

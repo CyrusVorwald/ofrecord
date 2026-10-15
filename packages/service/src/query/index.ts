@@ -141,7 +141,14 @@ export interface SentFilter {
  */
 export async function queryWhere(
   ctx: OperationContext,
-  query: { subject: QuerySubject; place: QueryPlace; filters: SentFilter[]; asOf: Date | null },
+  query: {
+    subject: QuerySubject;
+    place: QueryPlace;
+    filters: SentFilter[];
+    asOf: Date | null;
+    /** Whom `me` names: the caller, unless a job judges a filter for someone else (a subscriber). */
+    me?: string;
+  },
 ): Promise<{ where: SQL; filters: QueryFilter[]; catalog: QueryCatalog; env: QueryEnv }> {
   const catalog = await queryCatalog(ctx, query.place);
   const filters = query.filters.map((f) => ({ ...f, filter: canonicalFilter(f.filter, catalog) }));
@@ -158,7 +165,7 @@ export async function queryWhere(
     at: query.asOf ?? ctx.now,
     asOf: query.asOf !== null,
     timeZone: await queryZone(ctx),
-    me: ctx.actor.id,
+    me: query.me ?? ctx.actor.id,
     fieldOf: (subject, key) => {
       const field = catalog.fieldOf(subject, key);
       return field === "ambiguous" ? undefined : field;

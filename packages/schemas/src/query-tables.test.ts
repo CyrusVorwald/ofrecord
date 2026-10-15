@@ -144,7 +144,7 @@ describe("the tables", () => {
         "on_behalf_of:On behalf of:person",
         "decided:Decided:instant[before,after,between]",
         "how_identified:How identified:choice{11}",
-        "channel:Channel:choice{9}",
+        "channel:Channel:choice{10}",
         "authority:Authority:choice",
         "case:Case:case",
       ],

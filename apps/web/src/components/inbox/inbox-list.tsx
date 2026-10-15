@@ -11,6 +11,7 @@ import {
   CircleCheckIcon,
   CircleDotIcon,
   ClockIcon,
+  LayersIcon,
   type LucideIcon,
   MessageSquareIcon,
   ReplyIcon,
@@ -58,6 +59,7 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
   decided: CircleCheckIcon,
   job_failed: TriangleAlertIcon,
   checks_ceiling_raised: ShieldCheckIcon,
+  view_matched: LayersIcon,
 };
 
 /**

@@ -1,0 +1,175 @@
+import type { ViewRow } from "@ofrecord/schemas";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing/harness.ts";
+
+/**
+ * A reader's favourite Views and their subscriptions to Views (docs/api-surface.md, Collaboration;
+ * wave 6): favourites in the sidebar, theirs alone across Projects; a subscription that tells their
+ * Inbox once when a case newly matches the View, judged at the change's instant, while they can
+ * read the case.
+ */
+type Notice = { kind: string; reason: string };
+type Row = { case: { id: string } | null; main: Notice; others: Notice[] };
+
+const definition = { filters: {}, sort: "updated", direction: "desc", group: "none" };
+
+describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
+  let h: Harness;
+  let projectId: string;
+  let large: ViewRow;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    ({ projectId } = await h.installPurchaseRequest());
+    large = await h.run<ViewRow>("create-view", "admin", {
+      project_id: projectId,
+      name: "Large purchases",
+      definition: {
+        ...definition,
+        filter: { field: "attribute:amount", op: "more_than", value: 10000 },
+      },
+      is_shared: true,
+    });
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  /** Each view match the person's Inbox holds, by case. */
+  const matches = async (person: "requester" | "admin") => {
+    const pages = await h.runAll<{ items: Row[]; next_cursor: string | null }>(
+      "list-inbox",
+      person,
+      {},
+    );
+    return pages
+      .flatMap((p) => p.items)
+      .flatMap((r) =>
+        [r.main, ...r.others]
+          .filter((n) => n.kind === "view_matched")
+          .map((n) => [r.case?.id, n.reason]),
+      );
+  };
+
+  it("keeps a reader's favourite Views theirs alone, with the Project they are in, once each", async () => {
+    const added = await h.run("favourite-view", "requester", {
+      project_id: projectId,
+      view_id: large.id,
+    });
+    expect(added).toMatchObject({
+      view_id: large.id,
+      project_id: projectId,
+      name: "Large purchases",
+      target: "cases",
+    });
+    expect(
+      await h.run("favourite-view", "requester", { project_id: projectId, view_id: large.id }),
+    ).toEqual(added);
+    const listed = await h.run<{ items: unknown[] }>("list-favourite-views", "requester", {});
+    expect(listed.items).toEqual([added]);
+    expect((await h.run<{ items: unknown[] }>("list-favourite-views", "admin", {})).items).toEqual(
+      [],
+    );
+    const theirs = await h.run<ViewRow>("create-view", "admin", {
+      project_id: projectId,
+      name: "Mine alone",
+      definition,
+    });
+    await expect(
+      h.run("favourite-view", "requester", { project_id: projectId, view_id: theirs.id }),
+    ).rejects.toSatisfy(isNotFound);
+    await h.run("unfavourite-view", "requester", { project_id: projectId, view_id: large.id });
+    expect(
+      (await h.run<{ items: unknown[] }>("list-favourite-views", "requester", {})).items,
+    ).toEqual([]);
+  });
+
+  it("tells a subscriber once when a case newly matches, and not of a case they cannot read", async () => {
+    for (const person of ["requester", "admin"] as const)
+      await h.run("subscribe-view", person, { project_id: projectId, view_id: large.id });
+    const subscribed = await h.run<{ items: { view_id: string }[] }>(
+      "list-view-subscriptions",
+      "requester",
+      { project_id: projectId },
+    );
+    expect(subscribed.items.map((s) => s.view_id)).toEqual([large.id]);
+
+    const small = await h.startPurchase({ amount: "500", vendor: "Small vendor" });
+    const big = await h.startPurchase({ amount: "50000", vendor: "Big vendor" });
+    await h.drain();
+    expect(await matches("requester")).toEqual([[big.case.id, "Now matches Large purchases."]]);
+
+    // A change that makes a case match tells once; another while it still matches does not.
+    const record = (small.case as { record_id: string }).record_id;
+    for (const amount of ["20000", "30000"]) {
+      await h.run("update-record", "requester", {
+        record_id: record,
+        values: { amount: { amount, currency: "USD" } },
+      });
+      await h.drain();
+    }
+    expect((await matches("requester")).map(([id]) => id).sort()).toEqual(
+      [big.case.id, small.case.id].sort(),
+    );
+
+    // A case the requester cannot read reaches the administrator alone.
+    const theirs = await h.startPurchase({ amount: "90000", vendor: "Other vendor", by: "admin" });
+    await h.drain();
+    expect((await matches("requester")).map(([id]) => id)).not.toContain(theirs.case.id);
+    expect((await matches("admin")).map(([id]) => id)).toContain(theirs.case.id);
+
+    // Unsubscribed, nothing more comes.
+    await h.run("unsubscribe-view", "requester", { project_id: projectId, view_id: large.id });
+    const later = await h.startPurchase({ amount: "70000", vendor: "Later vendor" });
+    await h.drain();
+    expect((await matches("requester")).map(([id]) => id)).not.toContain(later.case.id);
+  });
+
+  it("removes others' favourites and subscriptions of a View made private, and every one of a View deleted", async () => {
+    const watched = await h.run<ViewRow>("create-view", "admin", {
+      project_id: projectId,
+      name: "Watched",
+      definition,
+      is_shared: true,
+    });
+    const of = { project_id: projectId, view_id: watched.id };
+    for (const person of ["requester", "admin"] as const) {
+      await h.run("favourite-view", person, of);
+      await h.run("subscribe-view", person, of);
+    }
+    const favourites = async (person: "requester" | "admin") =>
+      (await h.run<{ items: { view_id: string }[] }>("list-favourite-views", person, {})).items
+        .map((f) => f.view_id)
+        .filter((id) => id === watched.id);
+    await h.run("update-view", "admin", { ...of, is_shared: false });
+    expect(await favourites("requester")).toEqual([]);
+    expect(await favourites("admin")).toEqual([watched.id]);
+    await h.run("delete-view", "admin", of);
+    expect(await favourites("admin")).toEqual([]);
+    expect(
+      (
+        await h.run<{ items: unknown[] }>("list-view-subscriptions", "admin", {
+          project_id: projectId,
+        })
+      ).items,
+    ).not.toContainEqual(expect.objectContaining({ view_id: watched.id }));
+  });
+
+  it("refuses a subscription to a View whose filter is known only now", async () => {
+    const failing = await h.run<ViewRow>("create-view", "admin", {
+      project_id: projectId,
+      name: "Failing deliveries",
+      definition: { ...definition, filter: { field: "delivery_failed", op: "is", value: true } },
+      is_shared: true,
+    });
+    await expect(
+      h.run("subscribe-view", "requester", { project_id: projectId, view_id: failing.id }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        e.message ===
+          "Delivery failed is known only now, so a subscription cannot tell when a case newly matches.",
+    );
+  });
+});

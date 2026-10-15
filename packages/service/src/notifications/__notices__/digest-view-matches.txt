@@ -1,0 +1,14 @@
+Your OfRecord summary: 1 case with new view matches
+Here is what happened in Example since your last summary.
+
+Northwind Traders
+Purchase request, Case 12
+Now matches Large purchases.
+Open Case 12
+https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2Fc1
+
+Open my work
+https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fwork
+
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.
