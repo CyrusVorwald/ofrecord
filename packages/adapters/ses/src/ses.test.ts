@@ -68,7 +68,7 @@ function signed(
   const m = {
     MessageId: "4b5c1a2e-0000-4000-8000-000000000001",
     TopicArn: topicArn,
-    Timestamp: "2026-10-11T12:00:00.000Z",
+    Timestamp: "2026-10-12T11:59:00.000Z",
     SignatureVersion: "2",
     SigningCertURL: certUrl,
     ...fields,
@@ -272,6 +272,26 @@ describe("ses email", () => {
     ])
       await refused(fake, signed({ ...message, SigningCertURL: url }));
     await refused(provider(otherPem).fake, signed(message));
+    // Signed by SNS, but long ago: a replay (static review, SNS).
+    await refused(fake, signed({ ...message, Timestamp: "2026-10-12T10:30:00.000Z" }));
+  });
+
+  it("names a sender whose display name is not ASCII as an RFC 2047 encoded word, as SES requires", async () => {
+    // Static review C-9.
+    const { fake, calls } = provider();
+    await adapter(fake).send({
+      to: [{ address: "ada@example.test", name: "Zoë Ångström" }],
+      subject: "s",
+      text: "t",
+      html: "<p>t</p>",
+      reference: "notice:1",
+    });
+    const body = JSON.parse(String(calls.at(-1)?.init?.body)) as {
+      Destination: { ToAddresses: string[] };
+    };
+    expect(body.Destination.ToAddresses).toEqual([
+      `=?UTF-8?B?${Buffer.from("Zoë Ångström").toString("base64")}?= <ada@example.test>`,
+    ]);
   });
 
   it("answers a report it cannot check yet as one to try again, never a refusal SNS would discard", async () => {

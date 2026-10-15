@@ -16,6 +16,7 @@ test("an administrator installs an app, then uninstalls it", async ({ page, sign
   await signedIn("admin");
   await page.goto("/settings/apps");
   await page.getByRole("button", { name: "Install app", expanded: false }).click();
+  await page.getByRole("button", { name: "Paste a manifest instead" }).click();
   await page.getByLabel("Manifest").fill(
     JSON.stringify({
       slug: `expense-${run}`,
@@ -64,7 +65,8 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
       body += c;
     });
     req.on("end", () => {
-      if (req.headers["webhook-signature"]) received.push(body);
+      // A new webhook's ping is not the event this test waits for.
+      if (req.headers["webhook-signature"] && !body.includes('"type":"ping"')) received.push(body);
       res.end("ok");
     });
   });
@@ -77,7 +79,7 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     const form = page.getByRole("form", { name: "Add a webhook" });
     await form.getByLabel("Address").fill(url);
     await form.getByLabel("Description").fill(`Installs ${run}`);
-    await form.getByRole("checkbox", { name: "installation.changed" }).check();
+    await form.getByRole("checkbox", { name: "Changed installation.changed" }).check();
     await form.getByRole("button", { name: "Add webhook" }).click();
     await expect(page.getByText(/^whsec_/)).toBeVisible();
     await page.getByRole("button", { name: "Done" }).click();
@@ -104,14 +106,15 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
       api_version: "2026-10-11",
     });
 
+    // The log hears each try as it is logged (exploratory X-S9), so no reload is needed.
     const log = page.getByRole("list", { name: "Recent deliveries" });
-    await expect(async () => {
-      await page.reload();
-      await expect(log.getByText("Delivered").first()).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 30_000 });
-    await log.getByRole("button", { expanded: false }).first().click();
+    const event = log.getByRole("button", { name: /installation\.changed/ }).first();
+    await expect(event).toBeVisible({ timeout: 30_000 });
+    await expect(event).toContainText("Delivered");
+    await event.click();
     await log.getByRole("button", { name: "Send again" }).click();
     await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(1);
+    await expect(log.getByText(/^Try 2/)).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Delete" }).click();
     await page
       .getByRole("group", { name: "Delete" })

@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 31966,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 32373,
+      "reason": "wave 5 fixes: App form, last use and secret rotation, webhook test sends, grouped events, chat first in Notifications; SES names and SNS checks"
     },
     "tools": {
       "lines": 2119,
@@ -68,8 +68,8 @@
       "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     },
     "@ofrecord/adapter-ses": {
-      "lines": 491,
-      "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
+      "lines": 566,
+      "reason": "wave 5 fixes: App form, last use and secret rotation, webhook test sends, grouped events, chat first in Notifications; SES names and SNS checks"
     },
     "@ofrecord/adapter-tsa": {
       "lines": 58,

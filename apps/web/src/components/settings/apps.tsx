@@ -17,11 +17,12 @@ import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
-import { formatDate } from "@/lib/format";
+import { formatAge, formatDate, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, type Session } from "@/lib/session";
 import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
+import { DescribeApp, handOn, ManifestForm } from "./app-form";
 import { SecretOnce } from "./secret-once";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
@@ -43,11 +44,19 @@ export async function loadApps({
 }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** What a row says under an App's name: its channel, its projects, and whether it waits. */
+/** When an App was last used, as a row says it (parity P-B2, as GitHub's installations say). */
+export const lastUsed = (at: string | null, now: Date = new Date()) => {
+  if (!at) return "Not used yet";
+  const age = formatAge(at, now);
+  return age === "now" ? "Used just now" : `Used ${age} ago`;
+};
+
+/** What a row says under an App's name: its channel, its projects, its last use, and whether it waits. */
 const standing = (a: Installation) =>
   [
     a.channel,
     plural(a.project_ids.length, "project", "projects"),
+    ...(a.status === "active" ? [lastUsed(a.last_used_at)] : []),
     ...(a.status === "uninstalled" ? ["Uninstalled"] : []),
     ...(a.pending ? [`Version ${a.pending.version} is waiting for approval`] : []),
   ].join(" · ");
@@ -139,6 +148,7 @@ type Installed = Output<"install-app">;
  */
 function InstallApp({ onClose }: { onClose: () => void }) {
   const [manifest, setManifest] = useState<AppManifest | null>(null);
+  const [pasting, setPasting] = useState(false);
   const [installed, setInstalled] = useState<Installed | null>(null);
   if (installed)
     return (
@@ -152,10 +162,14 @@ function InstallApp({ onClose }: { onClose: () => void }) {
         onDone={onClose}
       />
     );
-  return manifest ? (
-    <Consent manifest={manifest} onBack={() => setManifest(null)} onInstalled={setInstalled} />
-  ) : (
+  if (manifest)
+    return (
+      <Consent manifest={manifest} onBack={() => setManifest(null)} onInstalled={setInstalled} />
+    );
+  return pasting ? (
     <PasteManifest onRead={setManifest} onCancel={onClose} />
+  ) : (
+    <DescribeApp onRead={setManifest} onPaste={() => setPasting(true)} onCancel={onClose} />
   );
 }
 
@@ -170,18 +184,14 @@ function PasteManifest({
   const [problem, setProblem] = useState<string>();
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const read = readManifest(String(new FormData(event.currentTarget).get("manifest") ?? ""));
-    if (typeof read === "string") setProblem(read);
-    else onRead(read);
+    handOn(
+      readManifest(String(new FormData(event.currentTarget).get("manifest") ?? "")),
+      setProblem,
+      onRead,
+    );
   };
   return (
-    <form
-      noValidate
-      onSubmit={submit}
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      aria-label="Install an app"
-      className="flex flex-col gap-3"
-    >
+    <ManifestForm label="Install an app" onSubmit={submit} onCancel={onCancel}>
       <TextareaField
         id={`${id}-manifest`}
         name="manifest"
@@ -200,7 +210,7 @@ function PasteManifest({
           Cancel
         </Button>
       </div>
-    </form>
+    </ManifestForm>
   );
 }
 
@@ -365,6 +375,7 @@ function AppSettings({ app }: { app: Installation }) {
       "Installed",
       `${formatDate(app.installed_at)} by ${nameOf(app.installed_by_actor_id) ?? "Unknown"}`,
     ],
+    ["Last used", app.last_used_at ? formatDateTime(app.last_used_at) : "Not used yet"],
     ...(app.uninstalled_at ? ([["Uninstalled", formatDate(app.uninstalled_at)]] as Fact[]) : []),
   ];
   return (
@@ -408,6 +419,7 @@ function AppSettings({ app }: { app: Installation }) {
         />
       )}
       <Facts facts={facts} />
+      {live && <Credentials app={app} />}
       {app.pending && live && (
         <Section title={`Version ${app.pending.version} is waiting for approval`}>
           <p className="text-sm">It asks for more than it holds now:</p>
@@ -493,5 +505,77 @@ function Hosts({ hosts }: { hosts: Installation["hosts"] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const ROTATE_CLIENT = "app-rotate-client";
+
+/**
+ * Its secrets, rotated on request (static review B5), as GitHub Apps rotate theirs: a new client
+ * secret ends the old one at once, so it asks first; a new signing secret signs beside the old one
+ * for a day, so it needs no confirmation. Each new one shows once.
+ */
+function Credentials({ app }: { app: Installation }) {
+  const offline = useOfflineReason();
+  const focusOn = useFocusOn();
+  const rotate = useWrite("update-installation", { invalidates });
+  const [confirming, setConfirming] = useState(false);
+  const [shown, setShown] = useState<[string, string][] | null>(null);
+  const run = (input: { rotate_client_secret?: true; rotate_signing_secret?: true }) =>
+    rotate.mutate(
+      { installation_id: app.id, ...input },
+      {
+        onSuccess: (r) => {
+          setConfirming(false);
+          setShown(
+            r.client_secret
+              ? [["Client secret", r.client_secret]]
+              : [["Signing secret", r.signing_secret ?? ""]],
+          );
+        },
+      },
+    );
+  return (
+    <Section title="Secrets">
+      <div className="flex flex-wrap gap-2">
+        {!confirming && (
+          <Button
+            id={ROTATE_CLIENT}
+            variant="outline"
+            size="sm"
+            touch
+            onClick={() => setConfirming(true)}
+          >
+            Rotate client secret
+          </Button>
+        )}
+        <CommandButton
+          variant="outline"
+          size="sm"
+          touch
+          pending={rotate.isPending && !confirming}
+          aria-describedby={offline}
+          onClick={() => run({ rotate_signing_secret: true })}
+        >
+          Rotate signing secret
+        </CommandButton>
+      </div>
+      {confirming && (
+        <InlineConfirm
+          text={`Issue a new client secret for ${app.name}. The old one stops at once.`}
+          action="Rotate"
+          pending={rotate.isPending}
+          error={rotate.error}
+          describedBy={offline}
+          onConfirm={() => run({ rotate_client_secret: true })}
+          onCancel={() => {
+            setConfirming(false);
+            focusOn(ROTATE_CLIENT);
+          }}
+        />
+      )}
+      {!confirming && rotate.error && <ErrorMessage error={rotate.error} />}
+      {shown && <SecretOnce title="The new secret" values={shown} onDone={() => setShown(null)} />}
+    </Section>
   );
 }

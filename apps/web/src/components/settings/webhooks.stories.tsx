@@ -24,6 +24,7 @@ const hook = (n: number, fields: Partial<Webhook> = {}): Webhook => ({
   events: [],
   status: "active",
   disabled_reason: null,
+  disabled_detail: null,
   disabled_at: null,
   owner_actor_id: people.ada.id,
   installation_id: null,
@@ -157,7 +158,7 @@ export const Add: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
-    await userEvent.click(form.getByRole("checkbox", { name: "case.ended" }));
+    await userEvent.click(form.getByRole("checkbox", { name: "Ended case.ended" }));
     await expect(form.getByRole("checkbox", { name: "All events" })).not.toBeChecked();
     await userEvent.click(form.getByRole("button", { name: "Add webhook" }));
     await waitFor(() =>
@@ -214,6 +215,16 @@ export const Detail: Story = {
       log.getByText("The receiver could not be reached.", { selector: "span" }),
     ).toBeVisible();
     await userEvent.click(log.getByRole("button", { name: "Send again" }));
+    await waitFor(() => expect(sent).toEqual([{}]));
+  },
+};
+
+/** Send a test pings the webhook, as GitHub's ping and Stripe's test event do (parity P-B1). */
+export const SendTest: Story = {
+  render: () => <WebhookPage webhookId={id(1)} />,
+  beforeEach: api([[/POST \/api\/v1\/webhooks\/[^/]+\/pings$/, () => json(202, deliveries[0])]]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Send a test" }));
     await waitFor(() => expect(sent).toEqual([{}]));
   },
 };

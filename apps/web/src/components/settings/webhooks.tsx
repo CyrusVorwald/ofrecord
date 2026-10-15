@@ -44,13 +44,19 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const eventsText = (events: string[]) =>
   events.length === 0 ? "All events" : plural(events.length, "event", "events");
 
+/** Why a webhook is off, in words, the closer reason first. */
+const offBecause: Record<string, string> = {
+  by_owner: "Off",
+  failing: "Off: its deliveries failed for three days",
+  receiver_gone: "Off: its receiver said it is gone",
+  owner_removed: "Off: its owner left the organization",
+};
+
 /** A webhook's standing in words, never by colour alone. */
 const statusText = (w: Webhook) =>
   w.status === "active"
     ? "On"
-    : w.disabled_reason === "failing"
-      ? "Off: its deliveries failed for three days"
-      : "Off";
+    : (offBecause[w.disabled_detail ?? w.disabled_reason ?? "by_owner"] ?? "Off");
 
 /**
  * Webhooks (ADR 0014; docs/client-architecture.md, Settings), as Linear's API settings list them:
@@ -122,6 +128,47 @@ export function WebhooksPage() {
 
 type Made = Output<"create-webhook">;
 
+/** Each event's group, by what it is about, as GitHub groups a webhook's events (exploratory X-N13). */
+const groupOf: Record<string, string> = {
+  case: "Cases",
+  assignment: "Assignments",
+  notice: "Notices",
+  document_version: "Documents",
+  document: "Documents",
+  evidence: "Documents",
+  record: "Records",
+  comment: "Comments",
+  view: "Views",
+  definition: "Settings",
+  audit_package: "Audit packages",
+  check_run: "Checks",
+  member: "People and access",
+  role_grant: "People and access",
+  delegation: "People and access",
+  project: "Settings",
+  organization: "Settings",
+  installation: "Apps and webhooks",
+  webhook: "Apps and webhooks",
+  notification: "Inbox",
+  inbox_state: "Inbox",
+};
+
+/** The events by group, in the order each group first appears. */
+export function eventGroups(): [string, string[]][] {
+  const groups = new Map<string, string[]>();
+  for (const type of eventTypes) {
+    const group = groupOf[type.slice(0, type.indexOf("."))] ?? "Other";
+    groups.set(group, [...(groups.get(group) ?? []), type]);
+  }
+  return [...groups];
+}
+
+/** An event's plain name, from its id: `case.requirement_changed` is "Requirement changed". */
+export const eventName = (type: string): string => {
+  const words = type.slice(type.indexOf(".") + 1).replaceAll("_", " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+};
+
 /** The events to choose from, as checks, with All events first, which clears the rest. */
 function EventChoice({
   id,
@@ -141,15 +188,26 @@ function EventChoice({
         checked={chosen.length === 0}
         onChange={(on) => on && onChange([])}
       />
-      <div className="grid gap-x-4 md:grid-cols-2">
-        {eventTypes.map((type) => (
-          <Check
-            key={type}
-            id={`${id}-${type}`}
-            label={<code className="text-xs">{type}</code>}
-            checked={chosen.includes(type)}
-            onChange={(on) => onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))}
-          />
+      <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
+        {eventGroups().map(([group, types]) => (
+          <div key={group} className="flex flex-col">
+            <span className="text-xs font-medium text-muted-foreground">{group}</span>
+            {types.map((type) => (
+              <Check
+                key={type}
+                id={`${id}-${type}`}
+                label={
+                  <span>
+                    {eventName(type)} <code className="text-xs text-muted-foreground">{type}</code>
+                  </span>
+                }
+                checked={chosen.includes(type)}
+                onChange={(on) =>
+                  onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))
+                }
+              />
+            ))}
+          </div>
         ))}
       </div>
     </fieldset>
@@ -254,6 +312,7 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
   const update = useWrite("update-webhook", { invalidates });
   const remove = useWrite("delete-webhook", { invalidates });
   const rotate = useWrite("rotate-webhook-secret", { invalidates });
+  const ping = useWrite("ping-webhook", { invalidates });
   const on = hook.status === "active";
   const facts: Fact[] = [
     [
@@ -294,6 +353,16 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
           variant="ghost"
           size="sm"
           touch
+          pending={ping.isPending}
+          aria-describedby={offline}
+          onClick={() => ping.mutate({ webhook_id: hook.id })}
+        >
+          Send a test
+        </CommandButton>
+        <CommandButton
+          variant="ghost"
+          size="sm"
+          touch
           pending={rotate.isPending}
           aria-describedby={offline}
           onClick={() =>
@@ -310,6 +379,7 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
       </div>
       {update.error && <ErrorMessage error={update.error} />}
       {rotate.error && <ErrorMessage error={rotate.error} />}
+      {ping.error && <ErrorMessage error={ping.error} />}
       {rotated && (
         <SecretOnce
           title="The new secret"
@@ -388,7 +458,9 @@ function Deliveries({ webhookId }: { webhookId: string }) {
                 >
                   <Glyph status={d.status} />
                   <span className="w-24 shrink-0">{deliveryText(d)}</span>
-                  <code className="min-w-0 flex-1 truncate text-xs">{d.event_type}</code>
+                  <code className="min-w-0 flex-1 text-xs max-md:break-all md:truncate">
+                    {d.event_type}
+                  </code>
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {answer}
                   </span>
