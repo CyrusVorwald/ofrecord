@@ -426,6 +426,66 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     });
   });
 
+  it("shortens a block of a page as the person's own suggestion Draft of it, never saving it", async () => {
+    const passage = "The quote is fine, and the vendor, which we have used before, is also fine.";
+    const page = await h.run<{ id: string; head: { id: string; number: number } }>(
+      "create-page",
+      "approver",
+      {
+        ...at,
+        kind: "memo",
+        title: "Vendor memo",
+        content: {
+          type: "doc",
+          content: [
+            { type: "paragraph", attrs: { id: "p1" }, content: [{ type: "text", text: passage }] },
+          ],
+        },
+      },
+    );
+    let shown = "";
+    script((input) => {
+      shown = sourcesIn(input).find((s) => s.id.startsWith("page_block:"))?.text ?? "";
+      return { text: "The quote and the vendor are fine." };
+    });
+    const { turns } = await ask("approver", {
+      task: "page_selection",
+      page_id: page.id,
+      block_id: "p1",
+      action: "shorten",
+      text: "Shorten this part of the page.",
+    });
+    expect(shown).toBe(passage);
+    expect(turns[1].drafts.map((d) => d.operation)).toEqual(["save-page-revision"]);
+    const [draft] = await h.sql("approver", (tx) =>
+      rows<{
+        drafted_via: string;
+        owner_actor_id: string;
+        input: {
+          base_revision_id: string;
+          content: { content: { content: { text: string }[] }[] };
+        };
+      }>(
+        tx,
+        sql`SELECT drafted_via, owner_actor_id, input FROM drafts WHERE id = ${turns[1].drafts[0]?.id}`,
+      ),
+    );
+    expect(draft?.drafted_via).toBe("assistant");
+    expect(draft?.owner_actor_id).toBe(h.people.approver.id);
+    expect(draft?.input.base_revision_id).toBe(page.head.id);
+    expect(draft?.input.content.content[0]?.content[0]?.text).toBe(
+      "The quote and the vendor are fine.",
+    );
+    // The page is unchanged; the change waits under its suggestions for the person to accept.
+    const read = await h.run<{ head_number: number; suggestions: { draft_id: string }[] }>(
+      "get-page",
+      "approver",
+      { ...at, page_id: page.id },
+    );
+    expect(read.head_number).toBe(1);
+    expect(read.suggestions.map((s) => s.draft_id)).toEqual([turns[1].drafts[0]?.id]);
+  });
+
   it("refuses a reason without an outcome on a requirement", async () => {
     script(citeEachSource);
     expect((await failure(ask("approver", { task: "draft_reason" }))).message).toBe(

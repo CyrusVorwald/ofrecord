@@ -21,6 +21,13 @@ import { BlockIds, FlaggedReferences, flaggedKey, Reference } from "./page-exten
 import { CitePopover, QuoteDialog, referenceTo, useCiting } from "./reference-picker";
 import { indexText, textblocks } from "./text-index";
 import type { MentionSource } from "./unlinked-mentions";
+
+/** The block the cursor is in, by its id, and whether it is a heading; null outside one. */
+export interface CursorBlock {
+  id: string;
+  heading: boolean;
+}
+
 import "./page-editor.css";
 
 interface OnCase {
@@ -33,6 +40,14 @@ export interface PageEditorHandle extends MentionSource {
   doc(): PageDoc | null;
   setDoc(doc: PageDoc): void;
   flag(referenceIds: readonly string[]): void;
+  cursorBlock(): CursorBlock | null;
+}
+
+/** The textblock the selection starts in, when it carries an id. */
+function blockAtCursor(editor: Editor): CursorBlock | null {
+  const parent = editor.state.selection.$from.parent;
+  const id = parent.attrs.id;
+  return typeof id === "string" ? { id, heading: parent.type.name === "heading" } : null;
 }
 
 /** Each block of the page with an id, indexed for finding names in it. */
@@ -164,6 +179,7 @@ export function PageEditor({
       doc: () => (editor ? toPageDoc(editor.getJSON()) : null),
       setDoc: (doc) => editor?.commands.setContent(doc, { emitUpdate: false }),
       flag: (ids) => editor?.view.dispatch(editor.state.tr.setMeta(flaggedKey, ids)),
+      cursorBlock: () => (editor ? blockAtCursor(editor) : null),
       mentionBlocks: () =>
         editor
           ? indexedBlocks(editor).map((b) => ({

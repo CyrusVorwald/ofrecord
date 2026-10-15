@@ -112,7 +112,7 @@ const queriesFor = (page: PageDetail) => [
 const meta = {
   title: "Pages/Page",
   component: PageView,
-  args: { at },
+  args: { at, projectSlug: "purchasing" },
   parameters: { queries: queriesFor(detail()) },
   beforeEach: () => mockApi([]),
 } satisfies Meta<typeof PageView>;
