@@ -114,8 +114,12 @@ function SourceLine({
   const outside = source.outside_author
     ? `, written outside your organization by ${source.outside_author}`
     : "";
-  if (!search || !source.case_id) return <span>Source unavailable</span>;
-  if (!here) return <span>{`${name}${outside}`}</span>;
+  if (!search || !source.case_id || source.standing === "unavailable")
+    return <span>Source unavailable</span>;
+  // Replaced since the answer read it: what replaced it, as ADR 0013 asks, beside the name cited.
+  const since =
+    source.standing === "superseded" ? `. ${source.newer_label ?? "Changed since"}` : "";
+  if (!here) return <span>{`${name}${outside}${since}`}</span>;
   return (
     <span>
       <Link
@@ -127,6 +131,7 @@ function SourceLine({
         {name}
       </Link>
       {outside}
+      {since}
     </span>
   );
 }

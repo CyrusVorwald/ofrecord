@@ -32,20 +32,20 @@
       "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/schemas": {
-      "lines": 9307,
-      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
+      "lines": 9309,
+      "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown"
     },
     "@ofrecord/service": {
-      "lines": 36316,
-      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
+      "lines": 36450,
+      "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34804,
-      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
+      "lines": 34808,
+      "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown"
     },
     "tools": {
       "lines": 2287,

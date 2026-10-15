@@ -14,6 +14,7 @@ import { one, rows, withSession } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
 import type { Execute } from "./reads.ts";
+import { type Stood, standingsOf } from "./standing.ts";
 import { draftReason, pageSelection } from "./tasks.ts";
 import { runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
 
@@ -40,11 +41,18 @@ type TurnScopeJson =
   | { kind: "case"; project_id: string; case_id: string }
   | { kind: "party"; record_id: string };
 
+/** A citation as stored: its standing is read when shown, never stored. */
+type StoredCitation = {
+  start: number;
+  end: number;
+  sources: Omit<Turn["citations"][number]["sources"][number], "standing" | "newer_label">[];
+};
+
 interface TurnRow {
   id: string;
   role: "person" | "assistant";
   text: string;
-  citations: Turn["citations"];
+  citations: StoredCitation[];
   coverage: Turn["coverage"] | Record<string, never>;
   work_log: Turn["work_log"];
   drafts: Turn["drafts"];
@@ -64,11 +72,20 @@ const conversationOf = (r: ConversationRow) => ({
   updated_at: r.updated_at.toISOString(),
 });
 
-const turnOf = (r: TurnRow): Turn => ({
+const turnOf = (r: TurnRow, stood: Map<string, Stood>): Turn => ({
   id: r.id,
   role: r.role,
   text: r.text,
-  citations: r.citations,
+  citations: r.citations.map((c) => ({
+    ...c,
+    sources: c.sources.map((s) => ({
+      ...s,
+      ...(stood.get(`${s.kind}:${s.id}`) ?? {
+        standing: "unavailable" as const,
+        newer_label: null,
+      }),
+    })),
+  })),
   coverage: r.coverage && "sentence" in r.coverage ? (r.coverage as Turn["coverage"]) : null,
   work_log: r.work_log,
   drafts: r.drafts,
@@ -81,6 +98,13 @@ const turnOf = (r: TurnRow): Turn => ({
   worked_ms: r.usage?.worked_ms ?? 0,
   created_at: r.created_at.toISOString(),
 });
+
+/** The turns as the reader reads them now: each cited source with where it stands today. */
+async function shownTurns(ctx: OperationContext, turns: TurnRow[]): Promise<Turn[]> {
+  const cited = turns.flatMap((t) => t.citations.flatMap((c) => c.sources));
+  const stood = await standingsOf(ctx.tx, cited);
+  return turns.map((t) => turnOf(t, stood));
+}
 
 const ONLY_HERE = "Only you can ask the assistant, in OfRecord.";
 const ownSession = (channel: string) => {
@@ -138,7 +162,10 @@ const getConversation = implement(contracts.getConversation, {
   async handler(ctx, input) {
     await served(ctx);
     const found = await readConversation(ctx.tx, input.conversation_id);
-    return { ...conversationOf(found), turns: (await readTurns(ctx.tx, found.id)).map(turnOf) };
+    return {
+      ...conversationOf(found),
+      turns: await shownTurns(ctx, await readTurns(ctx.tx, found.id)),
+    };
   },
 });
 
@@ -296,7 +323,10 @@ const askAssistant = implement(contracts.askAssistant, {
       } as TurnRow["usage"],
       started_at: outcome.startedAt,
     });
-    return { conversation: conversationOf(conversation), turns: [turnOf(asked), turnOf(answered)] };
+    return {
+      conversation: conversationOf(conversation),
+      turns: await shownTurns(ctx, [asked, answered]),
+    };
   },
 });
 

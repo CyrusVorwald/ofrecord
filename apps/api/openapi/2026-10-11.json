@@ -3506,6 +3506,12 @@
           "label": {
             "type": "string"
           },
+          "newer_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "outside_author": {
             "type": [
               "string",
@@ -3517,6 +3523,16 @@
               "string",
               "null"
             ]
+          },
+          "standing": {
+            "enum": [
+              "current",
+              "superseded",
+              "unavailable",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "version": {
             "type": [
@@ -3533,7 +3549,9 @@
           "label",
           "case_id",
           "project_id",
-          "outside_author"
+          "outside_author",
+          "standing",
+          "newer_label"
         ],
         "type": "object"
       },
@@ -14489,7 +14507,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 slice B: the organization's assistant setting, additive before the version ships",
+      "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown, additive before the version ships",
       "date": "2026-10-15"
     }
   },

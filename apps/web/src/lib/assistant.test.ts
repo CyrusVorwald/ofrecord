@@ -50,6 +50,8 @@ describe("where a source opens", () => {
     case_id,
     project_id: "p",
     outside_author: null,
+    standing: "current",
+    newer_label: null,
   });
   it("opens history and evidence on their tabs, the rest on the case, and nothing of no case", () => {
     expect(sourceSearch(source("history", "c"))).toEqual({ tab: "history" });

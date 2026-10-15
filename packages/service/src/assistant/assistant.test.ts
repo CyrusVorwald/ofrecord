@@ -222,6 +222,40 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       ).toBe("not_found");
   });
 
+  it("reads each cited source's standing when the answer is shown: edited since, then gone", async () => {
+    const commentId = uuidv7();
+    await h.run("create-comment", web("approver"), {
+      id: commentId,
+      case_id: at.case_id,
+      body: "The vendor confirmed delivery by Friday.",
+    });
+    script((input) => {
+      const s = sourcesIn(input).find((x) => x.id === `comment:${commentId}`);
+      return {
+        text: "Delivery is by Friday.",
+        cite: s ? [{ start: 0, end: 22, sourceIds: [s.id] }] : [],
+      };
+    });
+    const { conversation, turns } = await ask("approver", { text: "When is delivery?" });
+    expect(turns[1].citations[0]?.sources[0]).toMatchObject({
+      kind: "comment",
+      standing: "current",
+    });
+    const shown = async () =>
+      (
+        await h.run<{ turns: Turn[] }>("get-conversation", web("approver"), {
+          conversation_id: conversation.id,
+        })
+      ).turns[1]?.citations[0]?.sources[0];
+    await h.run("update-comment", web("approver"), {
+      comment_id: commentId,
+      body: "The vendor now says Monday.",
+    });
+    expect(await shown()).toMatchObject({ standing: "superseded", newer_label: "Edited since" });
+    await h.run("delete-comment", web("approver"), { comment_id: commentId });
+    expect(await shown()).toMatchObject({ standing: "unavailable" });
+  });
+
   it("drops a citation naming a row the turn did not read, so no answer cites model text or a guess", async () => {
     script(() => ({
       text: "It was approved already.",

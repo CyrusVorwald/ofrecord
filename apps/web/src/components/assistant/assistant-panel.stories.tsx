@@ -17,6 +17,8 @@ const evidenceSource = {
   case_id: CASE_ID,
   project_id: PROJECT_ID,
   outside_author: null,
+  standing: "current" as const,
+  newer_label: null,
 };
 
 /** An answer as the server stores it: two cited sentences, the coverage note, and the work log. */
@@ -281,5 +283,36 @@ export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
   ),
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByText("Source unavailable");
+  },
+};
+
+/** A source replaced since names what replaced it; one deleted since reads "Source unavailable". */
+export const StaleSources: StoryObj<typeof AssistantAnswer> = {
+  render: () => (
+    <AssistantAnswer
+      scope={scope}
+      projectSlug="operations"
+      turn={answer({
+        citations: [
+          {
+            start: 0,
+            end: 26,
+            sources: [
+              { ...evidenceSource, standing: "superseded", newer_label: "Desk quote, version 3" },
+            ],
+          },
+          {
+            start: 27,
+            end: 54,
+            sources: [{ ...evidenceSource, kind: "comment", standing: "unavailable" }],
+          },
+        ],
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/Desk quote, version 3/);
+    await canvas.findByText("Source unavailable");
   },
 };

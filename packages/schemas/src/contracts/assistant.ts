@@ -53,6 +53,12 @@ const CitedSource = z
     project_id: z.string().nullable(),
     /** Written outside the Organization, by whom. */
     outside_author: z.string().nullable(),
+    /**
+     * Where it stands now, read as the reader when the answer is shown: as cited; replaced since,
+     * with what replaced it in `newer_label`; or gone or no longer readable ("Source unavailable").
+     */
+    standing: z.enum(["current", "superseded", "unavailable"]),
+    newer_label: z.string().nullable(),
   })
   .meta({ id: "CitedSource" });
 

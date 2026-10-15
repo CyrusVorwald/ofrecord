@@ -3506,6 +3506,12 @@
           "label": {
             "type": "string"
           },
+          "newer_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "outside_author": {
             "type": [
               "string",
@@ -3517,6 +3523,16 @@
               "string",
               "null"
             ]
+          },
+          "standing": {
+            "enum": [
+              "current",
+              "superseded",
+              "unavailable",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "version": {
             "type": [
@@ -3533,7 +3549,9 @@
           "label",
           "case_id",
           "project_id",
-          "outside_author"
+          "outside_author",
+          "standing",
+          "newer_label"
         ],
         "type": "object"
       },
