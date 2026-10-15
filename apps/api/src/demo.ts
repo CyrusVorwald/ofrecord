@@ -393,7 +393,7 @@ const ownPurchases: DemoCase[] = [
     path: "returned",
     daysAgo: 4,
     filer: "approver",
-    returnReason: "Over 2,000 the policy asks for three quotes; attach the other two.",
+    returnReason: "Over 2,000 the policy asks for three quotes; put all three in the one quote you attach.",
   },
   {
     vendor: "Larkspur Learning",
