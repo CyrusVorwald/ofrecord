@@ -335,6 +335,12 @@ function ConditionRow({
   );
 }
 
+/** The first row handle within `root` whose row passes `which`. */
+const handleIn = (root: Element | null | undefined, which: (row: string) => boolean) =>
+  [...(root?.querySelectorAll<HTMLElement>("button") ?? [])].find(
+    (b) => b.dataset.rowHandle !== undefined && which(b.dataset.rowHandle),
+  );
+
 /** What a key pressed on a row's handle does, if anything. */
 function keyed(
   event: KeyboardEvent,
@@ -384,8 +390,8 @@ function RowHandle({
     requestAnimationFrame(() => {
       const target =
         run === actions.remove
-          ? neighbour?.querySelector<HTMLElement>("[data-row-handle]")
-          : form?.querySelector<HTMLElement>(`[data-row-handle="${row?.dataset.row}"]`);
+          ? handleIn(neighbour, () => true)
+          : handleIn(form, (id) => id === row?.dataset.row);
       (target ?? form?.querySelector<HTMLElement>("button"))?.focus();
     });
   };

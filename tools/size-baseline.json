@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 36989,
-      "reason": "wave 6 V1 round 2: per-value counts, the advanced filter, filter memory, live display, relative dates, and the default confirmation in the web"
+      "lines": 36993,
+      "reason": "wave 6 V1 round 2: the advanced filter finds a row's handle without a selector the class check reads as a class"
     },
     "tools": {
       "lines": 2286,
