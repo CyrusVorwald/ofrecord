@@ -307,6 +307,9 @@ test("the process page ends with each check's figures and the process's health o
   );
   const health = page.getByRole("region", { name: "Process health" });
   await expect(
+    health.getByRole("region", { name: "What changed in the last four weeks" }),
+  ).toContainText(/Review and approval decisions\s*\d+, (from \d+|none before)/);
+  await expect(
     health
       .getByRole("list", { name: "Requirements" })
       .getByRole("heading", { name: "Quote and justification" }),

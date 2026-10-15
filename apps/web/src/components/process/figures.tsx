@@ -10,7 +10,9 @@ import { Group } from "./definition-view";
 
 type CheckFigures = Output<"get-check-accuracy">["checks"][number];
 type Tally = CheckFigures["figures"];
-type Health = Output<"get-process-health">["totals"];
+type HealthRead = Output<"get-process-health">;
+type Health = HealthRead["totals"];
+type Window = HealthRead["changed"]["after"];
 type Process = { projectId: string; processId: string };
 
 /** A tally's rates, then its scores, with the returns that carried no asks beside them. */
@@ -97,6 +99,10 @@ function RequirementRow({ r }: { r: Health["requirements"][number] }) {
       "Hours to satisfy, median and 90th",
       formatHours(r.hours_to_satisfy.median, r.hours_to_satisfy.p90),
     ],
+    [
+      "Hours to decide, median and 90th",
+      formatHours(r.hours_to_decide.median, r.hours_to_decide.p90),
+    ],
     ["Hours open, median, 90th, and longest", formatHours(median, p90, longest)],
     ["Open", r.open],
     ["Overdue", r.overdue],
@@ -123,12 +129,65 @@ function RequirementRow({ r }: { r: Health["requirements"][number] }) {
   );
 }
 
-/** The process's health from `get-process-health`, read at now: each requirement, then the stages. */
+/** Now, then what it was in the window before: "24 h, from 31 h", or "24 h, none before". */
+const fromBefore = (now: string, before: string) =>
+  before === "None" ? `${now}, none before` : `${now}, from ${before}`;
+const draftsOf = (w: Window) =>
+  new Intl.ListFormat("en").format(
+    [w.drafts.sent_as_is, w.drafts.edited, w.drafts.discarded].map(String),
+  );
+
+/**
+ * The process's measures over the last four weeks beside the four before (docs/assisted-submission.md,
+ * Measures): each figure now, then what it was, plain, with no arrow or colour to read for it.
+ */
+function WhatChanged({ before, after }: { before: Window; after: Window }) {
+  const facts: Fact[] = [
+    ["Review and approval decisions", fromBefore(`${after.judgements}`, `${before.judgements}`)],
+    [
+      "Hours to decide, median",
+      fromBefore(
+        formatHours(after.hours_to_decide.median),
+        formatHours(before.hours_to_decide.median),
+      ),
+    ],
+    [
+      "Hours to decide, 90th",
+      fromBefore(formatHours(after.hours_to_decide.p90), formatHours(before.hours_to_decide.p90)),
+    ],
+    [
+      "Cases returned",
+      fromBefore(formatShare(after.returned_share), formatShare(before.returned_share)),
+    ],
+    [
+      "Decisions citing evidence",
+      fromBefore(formatShare(after.citing_share), formatShare(before.citing_share)),
+    ],
+    ["Decisions citing a page", fromBefore(`${after.citing_page}`, `${before.citing_page}`)],
+    ["Drafts sent as is, edited, and discarded", fromBefore(draftsOf(after), draftsOf(before))],
+  ];
+  return (
+    <section aria-labelledby="what-changed" className="flex flex-col gap-2">
+      <h3 id="what-changed" className="text-sm font-medium">
+        What changed in the last four weeks
+      </h3>
+      <Facts facts={facts} />
+    </section>
+  );
+}
+
+/**
+ * The process's health from `get-process-health`, read at now: what changed in the last four
+ * weeks, each requirement, then the stages.
+ */
 export function ProcessHealth({ projectId, processId }: Process) {
   const { data, error } = useQuery(processHealth(projectId, processId));
   const totals = data?.totals;
   return (
     <Group level={2} title="Process health">
+      {data && totals?.cases ? (
+        <WhatChanged before={data.changed.before} after={data.changed.after} />
+      ) : null}
       {!totals ? (
         <Pending error={error} what="process health" />
       ) : totals.cases === 0 ? (
