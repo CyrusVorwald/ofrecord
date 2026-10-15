@@ -5,6 +5,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { sameDoc, toPageDoc } from "@/lib/page-doc";
 import { type PageDetail, SAVE_AFTER_MS } from "@/lib/pages";
+import { say } from "@/lib/toasts";
 import type { PageEditorHandle } from "./page-editor";
 
 interface OnPage {
@@ -182,20 +183,47 @@ export function usePageWriting(
     [editor, changed],
   );
 
-  const restore = useCallback(
-    async (revisionId: string) => {
-      if (!base.current) return;
-      const detail = await apiFetch("restore-page-revision", {
-        ...at,
-        revision_id: revisionId,
-        base_revision_id: base.current,
-      });
-      dirty.current = false;
-      answered(detail);
-      if (detail.head) editor.current?.setDoc(detail.head.content);
-      setWriting({ state: "saved" });
+  /** Brings an earlier revision back as the head, a new revision; answers whether it did. */
+  const bringBack = useCallback(
+    async (revisionId: string): Promise<PageDetail | null> => {
+      if (!base.current) return null;
+      try {
+        const detail = await apiFetch("restore-page-revision", {
+          ...at,
+          revision_id: revisionId,
+          base_revision_id: base.current,
+        });
+        dirty.current = false;
+        answered(detail);
+        if (detail.head) editor.current?.setDoc(detail.head.content);
+        setWriting({ state: "saved" });
+        return detail;
+      } catch (error) {
+        setWriting({
+          state: "failed",
+          message: failureOf(error, "The page could not be restored."),
+        });
+        return null;
+      }
     },
     [at, answered, editor],
+  );
+
+  /**
+   * Restore, as Linear's history restores: a forward edit, said in a toast with Undo, which brings
+   * back the revision that was the head.
+   */
+  const restore = useCallback(
+    async (revisionId: string) => {
+      const before = base.current;
+      const detail = await bringBack(revisionId);
+      const number = detail?.head?.restored_from_number;
+      if (!detail || !before || number == null) return;
+      say(`Restored revision ${number}`, {
+        undo: async () => (await bringBack(before)) !== null,
+      });
+    },
+    [bringBack],
   );
 
   return {

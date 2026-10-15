@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 36078,
-      "reason": "wave 6 slice A quality phase: no-op editor updates ignored, touch targets, Cited by placed after the citing requirements"
+      "lines": 36100,
+      "reason": "wave 6 slice A parity: Restore said in a toast with Undo, as Linear's history restores"
     },
     "tools": {
       "lines": 2286,

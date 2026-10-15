@@ -33,11 +33,14 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   await expect(option.first()).toBeVisible();
   await page.keyboard.press("Enter");
   const source = page.getByRole("textbox", { name: /^Text of Procurement policy/ });
-  await expect(source).not.toHaveValue("");
+  // The source's own text, not "Reading…" while it is read.
+  await expect(source).toHaveValue(/Purchases/);
   // The first twelve characters selected, as a drag would select them.
   await source.focus();
-  await source.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 12));
-  await page.keyboard.press("Shift");
+  await source.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(0, 12);
+    el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  });
   await expect(page.getByText("Quoting 12 characters.")).toBeVisible();
   await page.getByRole("button", { name: "Quote passage" }).click();
   await expect(editor.locator("span[data-reference]")).toHaveCount(1);
@@ -74,6 +77,7 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   const first = page.getByRole("button", { name: /^Revision 1/ });
   await first.click();
   await page.getByRole("button", { name: "Restore revision 1" }).click();
+  await expect(page.getByText("Restored revision 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Revision \d+ · current/ })).toContainText(
     /Restored revision 1/,
   );
