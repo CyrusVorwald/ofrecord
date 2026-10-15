@@ -1,11 +1,12 @@
 import type { ProcessDefinition, RequirementStatus } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import type { ScanEntry, ScanVersion } from "./history-scan.ts";
-import { type CaseRun, type DraftFate, decideSpans, kindsOf, measuresOf } from "./measures.ts";
+import { type CaseRun, decideSpans, kindsOf, measuresOf } from "./measures.ts";
 
 /**
  * The baseline measures on fixed histories (docs/assisted-submission.md, Process health,
- * Measures): spans to decide, judgements, returns, citing, and Drafts, each in its window.
+ * Measures): spans to decide, judgements, returns, evidence opened first, and pages cited, each
+ * in its window; the Drafts' counts come from `draft_counts` and pass through.
  */
 const HOUR = 3_600_000;
 const at = (hours: number) => new Date(hours * HOUR);
@@ -31,7 +32,8 @@ function entry(hours: number, before: Statuses, after: Statuses, patch: Partial<
     detail: { changes: [] },
     effect: null,
     asks: null,
-    cites_evidence: true,
+    names_document: true,
+    opened_evidence: false,
     cites_page: false,
     ...patch,
   } satisfies ScanEntry;
@@ -160,7 +162,7 @@ describe("measures", () => {
       { review: "open" },
       { review: "satisfied", approval: "open" },
       {
-        ...decision("review", "satisfies", { cites_page: true }),
+        ...decision("review", "satisfies", { cites_page: true, opened_evidence: true }),
       },
     ),
     entry(
@@ -168,7 +170,7 @@ describe("measures", () => {
       { approval: "open" },
       { approval: "satisfied" },
       {
-        ...decision("approval", "satisfies", { cites_evidence: false }),
+        ...decision("approval", "satisfies", { names_document: false }),
       },
     ),
   ]);
@@ -184,22 +186,19 @@ describe("measures", () => {
       },
     ),
   ]);
-  const fates: DraftFate[] = [
-    { case_id: "c1", status: "sent", edited: false, resolved_at: at(31) },
-    { case_id: "c1", status: "sent", edited: true, resolved_at: at(10) },
-    { case_id: "c2", status: "discarded", edited: false, resolved_at: at(41) },
-  ];
+  const drafts = { sent_as_is: 1, edited: 1, discarded: 1 };
 
   it("count a person's decisions on reviews and approvals, never a submission", () => {
-    expect(measuresOf([first, second], fates, { kindOf, window: all })).toEqual({
+    expect(measuresOf([first, second], drafts, { kindOf, window: all })).toEqual({
       judgements: 4,
       // Review 3 to the Return, 6 from the second submission, 20 for the approval, 2 on the second case.
       hours_to_decide: { median: 3, p90: 20 },
       cases_judged: 2,
       cases_returned: 1,
       returned_share: 0.5,
-      citing: 3,
-      citing_share: 0.75,
+      naming_evidence: 3,
+      opened_evidence: 1,
+      opened_evidence_share: 1 / 3,
       citing_page: 1,
       drafts: { sent_as_is: 1, edited: 1, discarded: 1 },
     });
@@ -207,27 +206,31 @@ describe("measures", () => {
 
   it("count each in the window that holds it, a span by the decision that closed it", () => {
     const window = { from: at(10).getTime(), to: at(41).getTime() };
-    expect(measuresOf([first, second], fates, { kindOf, window })).toMatchObject({
+    expect(measuresOf([first, second], drafts, { kindOf, window })).toMatchObject({
       judgements: 2,
       hours_to_decide: { median: 6, p90: 20 },
       cases_judged: 1,
       cases_returned: 0,
       returned_share: 0,
-      drafts: { sent_as_is: 1, edited: 0, discarded: 1 },
+      naming_evidence: 1,
+      opened_evidence: 1,
+      opened_evidence_share: 1,
     });
   });
 
   it("say none where nothing was judged", () => {
-    expect(measuresOf([], [], { kindOf, window: all })).toEqual({
+    const none = { sent_as_is: 0, edited: 0, discarded: 0 };
+    expect(measuresOf([], none, { kindOf, window: all })).toEqual({
       judgements: 0,
       hours_to_decide: { median: null, p90: null },
       cases_judged: 0,
       cases_returned: 0,
       returned_share: null,
-      citing: 0,
-      citing_share: null,
+      naming_evidence: 0,
+      opened_evidence: 0,
+      opened_evidence_share: null,
       citing_page: 0,
-      drafts: { sent_as_is: 0, edited: 0, discarded: 0 },
+      drafts: none,
     });
   });
 });

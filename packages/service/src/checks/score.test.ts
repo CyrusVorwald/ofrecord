@@ -36,7 +36,8 @@ function history(...parts: Partial<ScanEntry>[]): ScanEntry[] {
     detail: { changes: [] },
     effect: null,
     asks: null,
-    cites_evidence: false,
+    names_document: false,
+    opened_evidence: false,
     cites_page: false,
     ...p,
   }));

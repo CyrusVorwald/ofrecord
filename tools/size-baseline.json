@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6781,
-      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
+      "lines": 6798,
+      "reason": "wave 6, slice M fixes: draft_counts in place of the tally setting, and evidence opened before deciding in place of citing evidence"
     },
     "@ofrecord/db": {
       "lines": 4043,
@@ -32,8 +32,8 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/schemas": {
-      "lines": 9153,
-      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
+      "lines": 9154,
+      "reason": "wave 6, slice M fixes: draft_counts in place of the tally setting, and evidence opened before deciding in place of citing evidence"
     },
     "@ofrecord/service": {
       "lines": 35156,

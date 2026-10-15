@@ -303,8 +303,9 @@ const RequirementHealth = z.object({
 /**
  * The Process's baseline measures over a window (wave 6; docs/assisted-submission.md, Process
  * health, Measures): its judgements, a person's Decisions on review and approval Requirements, how
- * long each took from opened, how many Cases were returned, how many cite Evidence, and what became
- * of the Drafts made on its Cases. Shares are null with nothing to measure.
+ * long each took from opened, how many Cases were returned, how many were made after the decider
+ * opened the Evidence named, how many cite a frozen page, and what became of the Drafts made on its
+ * Cases. Shares are null with nothing to measure.
  */
 const Measures = z.object({
   judgements: z.int(),
@@ -313,9 +314,14 @@ const Measures = z.object({
   cases_judged: z.int(),
   cases_returned: z.int(),
   returned_share: z.number().nullable(),
-  /** Judgements whose Decision names Evidence, and those naming a frozen page among it. */
-  citing: z.int(),
-  citing_share: z.number().nullable(),
+  /**
+   * Judgements whose Decision names a document's Version as Evidence, and of those, the ones whose
+   * decider opened one of them before deciding.
+   */
+  naming_evidence: z.int(),
+  opened_evidence: z.int(),
+  opened_evidence_share: z.number().nullable(),
+  /** Judgements naming a frozen page among their Evidence. */
   citing_page: z.int(),
   /** Drafts resolved in the window: sent as drafted, sent after the person edited them, discarded. */
   drafts: z.object({ sent_as_is: z.int(), edited: z.int(), discarded: z.int() }),
@@ -360,7 +366,7 @@ export const getProcessHealth = contract({
   }),
   permissions: ["project.read"],
   description:
-    "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions citing evidence, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
+    "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
 });
 
 export const processContracts = [

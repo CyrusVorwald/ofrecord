@@ -29,11 +29,6 @@ export interface Session {
    * it has recorded the opening and checked `org.audit.read` (ADR 0013, section 6).
    */
   draftAuditId?: string;
-  /**
-   * Shows process health the resolved Drafts on the Cases the caller reads, to count what became of
-   * them and never to read them, set only around that count (wave 6; ADR 0013, section 4).
-   */
-  draftTally?: boolean;
 }
 
 /** A bound session: an enabled Actor of the Organization. */
@@ -53,7 +48,6 @@ export const settingNames: Record<keyof Session, string> = {
   installationClientId: "app.installation_client_id",
   installationTokenHash: "app.installation_token_hash",
   draftAuditId: "app.draft_audit_id",
-  draftTally: "app.draft_tally",
 };
 
 /**

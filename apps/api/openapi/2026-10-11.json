@@ -14090,8 +14090,21 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6, slice M: process health adds since, hours to decide, the measures, and what changed",
-      "date": "2026-10-15"
+      "reason": "wave 6, slice M: process health measures evidence opened before deciding in place of citing evidence",
+      "date": "2026-10-15",
+      "allowed_breaking": {
+        "reason": "citing and citing_share were added on this branch and never released; they always read 100% and are replaced before landing",
+        "changes": [
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -43558,7 +43571,7 @@
     },
     "/api/v1/projects/{project_id}/processes/{process_id}/health": {
       "get": {
-        "description": "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions citing evidence, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
+        "description": "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
         "operationId": "get-process-health",
         "parameters": [
           {
@@ -43634,17 +43647,8 @@
                                   "cases_returned": {
                                     "type": "integer"
                                   },
-                                  "citing": {
-                                    "type": "integer"
-                                  },
                                   "citing_page": {
                                     "type": "integer"
-                                  },
-                                  "citing_share": {
-                                    "type": [
-                                      "number",
-                                      "null"
-                                    ]
                                   },
                                   "drafts": {
                                     "properties": {
@@ -43689,6 +43693,18 @@
                                   "judgements": {
                                     "type": "integer"
                                   },
+                                  "naming_evidence": {
+                                    "type": "integer"
+                                  },
+                                  "opened_evidence": {
+                                    "type": "integer"
+                                  },
+                                  "opened_evidence_share": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
                                   "returned_share": {
                                     "type": [
                                       "number",
@@ -43702,8 +43718,9 @@
                                   "cases_judged",
                                   "cases_returned",
                                   "returned_share",
-                                  "citing",
-                                  "citing_share",
+                                  "naming_evidence",
+                                  "opened_evidence",
+                                  "opened_evidence_share",
                                   "citing_page",
                                   "drafts"
                                 ],
@@ -43916,17 +43933,8 @@
                                 "cases_returned": {
                                   "type": "integer"
                                 },
-                                "citing": {
-                                  "type": "integer"
-                                },
                                 "citing_page": {
                                   "type": "integer"
-                                },
-                                "citing_share": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
                                 },
                                 "drafts": {
                                   "properties": {
@@ -43974,6 +43982,18 @@
                                 "judgements": {
                                   "type": "integer"
                                 },
+                                "naming_evidence": {
+                                  "type": "integer"
+                                },
+                                "opened_evidence": {
+                                  "type": "integer"
+                                },
+                                "opened_evidence_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
                                 "returned_share": {
                                   "type": [
                                     "number",
@@ -43990,8 +44010,9 @@
                                 "cases_judged",
                                 "cases_returned",
                                 "returned_share",
-                                "citing",
-                                "citing_share",
+                                "naming_evidence",
+                                "opened_evidence",
+                                "opened_evidence_share",
                                 "citing_page",
                                 "drafts",
                                 "from",
@@ -44007,17 +44028,8 @@
                                 "cases_returned": {
                                   "type": "integer"
                                 },
-                                "citing": {
-                                  "type": "integer"
-                                },
                                 "citing_page": {
                                   "type": "integer"
-                                },
-                                "citing_share": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
                                 },
                                 "drafts": {
                                   "properties": {
@@ -44065,6 +44077,18 @@
                                 "judgements": {
                                   "type": "integer"
                                 },
+                                "naming_evidence": {
+                                  "type": "integer"
+                                },
+                                "opened_evidence": {
+                                  "type": "integer"
+                                },
+                                "opened_evidence_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
                                 "returned_share": {
                                   "type": [
                                     "number",
@@ -44081,8 +44105,9 @@
                                 "cases_judged",
                                 "cases_returned",
                                 "returned_share",
-                                "citing",
-                                "citing_share",
+                                "naming_evidence",
+                                "opened_evidence",
+                                "opened_evidence_share",
                                 "citing_page",
                                 "drafts",
                                 "from",
@@ -44121,17 +44146,8 @@
                                 "cases_returned": {
                                   "type": "integer"
                                 },
-                                "citing": {
-                                  "type": "integer"
-                                },
                                 "citing_page": {
                                   "type": "integer"
-                                },
-                                "citing_share": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
                                 },
                                 "drafts": {
                                   "properties": {
@@ -44176,6 +44192,18 @@
                                 "judgements": {
                                   "type": "integer"
                                 },
+                                "naming_evidence": {
+                                  "type": "integer"
+                                },
+                                "opened_evidence": {
+                                  "type": "integer"
+                                },
+                                "opened_evidence_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
                                 "returned_share": {
                                   "type": [
                                     "number",
@@ -44189,8 +44217,9 @@
                                 "cases_judged",
                                 "cases_returned",
                                 "returned_share",
-                                "citing",
-                                "citing_share",
+                                "naming_evidence",
+                                "opened_evidence",
+                                "opened_evidence_share",
                                 "citing_page",
                                 "drafts"
                               ],

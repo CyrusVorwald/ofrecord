@@ -1,10 +1,9 @@
-import { settingNames } from "@ofrecord/db/session";
 import { isPending, isPerson } from "@ofrecord/engine";
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import type * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { rows, type Tx } from "../session/index.ts";
+import { exactlyOne, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { returnedBy, type ScanEntry, type ScanVersion, time } from "./history-scan.ts";
 
@@ -12,7 +11,8 @@ import { returnedBy, type ScanEntry, type ScanVersion, time } from "./history-sc
  * The baseline measures of a Process (docs/assisted-submission.md, Process health, Measures): how
  * long a person takes to decide each Requirement from when it opened, and over the judgements, a
  * person's Decisions on review and approval Requirements, how long they took, how many Cases were
- * returned, how many cite Evidence, and what became of the Drafts on its Cases, over a window.
+ * returned, how many were made after their decider opened the Evidence they name, how many cite a
+ * frozen page, and what became of the Drafts on its Cases, over a window.
  * From the history alone, with no model, pure after the reads.
  */
 type Measures = z.output<typeof contracts.getProcessHealth.output>["totals"]["measures"];
@@ -45,13 +45,8 @@ export interface CaseRun {
   spans: DecideSpan[];
 }
 
-/** What became of a Draft on a Case, and when. */
-export interface DraftFate {
-  case_id: string;
-  status: "sent" | "discarded";
-  edited: boolean;
-  resolved_at: Date;
-}
+/** What became of the Drafts on some Cases in a window, as `draft_counts` answers. */
+export type DraftCounts = Measures["drafts"];
 
 /** An instant window, `from` excluded and `to` included; the whole history has `from` -Infinity. */
 export interface Window {
@@ -113,21 +108,14 @@ const isJudgement = (e: ScanEntry, kindOf: KindOf) => {
   return kind === "review" || kind === "approval";
 };
 
-/** What became of the Drafts resolved in the window. */
-function draftsIn(fates: DraftFate[], w: Window) {
-  const resolved = fates.filter((f) => within(w, f.resolved_at));
-  const sent = resolved.filter((f) => f.status === "sent");
-  return {
-    sent_as_is: sent.filter((f) => !f.edited).length,
-    edited: sent.filter((f) => f.edited).length,
-    discarded: resolved.length - sent.length,
-  };
-}
-
-/** The measures of `cases` and their Drafts over `w`. */
+/**
+ * The measures of `cases` over `w`, with `drafts`, what became of their Drafts in it. Hook for slice
+ * A: once a reason cites by reference (`text_references` with `source_kind` `case_history`), the
+ * scan adds whether each Decision's reason cites, and a count of those judgements joins these.
+ */
 export function measuresOf(
   cases: CaseRun[],
-  fates: DraftFate[],
+  drafts: DraftCounts,
   at: { kindOf: KindOf; window: Window },
 ): Measures {
   const { kindOf, window: w } = at;
@@ -138,38 +126,33 @@ export function measuresOf(
   const returned = casesJudged.filter((c) =>
     c.entries.some((e) => within(w, e.occurred_at) && returnedBy(e, null)),
   ).length;
-  const citing = judgements.filter((e) => e.cites_evidence).length;
-  const citingPage = judgements.filter((e) => e.cites_page).length;
+  const naming = judgements.filter((e) => e.names_document).length;
+  const opened = judgements.filter((e) => e.opened_evidence).length;
   return {
     judgements: judgements.length,
     hours_to_decide: spread(spans.map((s) => hours(s.ms))),
     cases_judged: casesJudged.length,
     cases_returned: returned,
     returned_share: share(returned, casesJudged.length),
-    citing,
-    citing_share: share(citing, judgements.length),
-    citing_page: citingPage,
-    drafts: draftsIn(fates, w),
+    naming_evidence: naming,
+    opened_evidence: opened,
+    opened_evidence_share: share(opened, naming),
+    citing_page: judgements.filter((e) => e.cites_page).length,
+    drafts,
   };
 }
 
 /**
- * What became of the Drafts on `caseIds` resolved by `asOf`. A Draft is its owner's alone, so the
- * count runs in a savepoint that sets the tally, which shows the resolved Drafts on the Cases the
- * caller reads and nothing else (ADR 0013, section 4), and reads their fate, never their content.
+ * What became of the Drafts on `caseIds` resolved in `w`. A Draft is its owner's alone, so the
+ * count is the definer-rights function `draft_counts`, which reads only the resolved Drafts on the
+ * Cases the caller reads and answers counts, never rows (ADR 0013, section 4).
  */
-export async function draftFates(tx: Tx, caseIds: string[], asOf: Date): Promise<DraftFate[]> {
-  if (!caseIds.length) return [];
-  const tally = (value: string) =>
-    sql`SELECT set_config(${settingNames.draftTally}, ${value}, true)`;
-  return tx.transaction(async (inner) => {
-    await inner.execute(tally("on"));
-    const found = await rows<DraftFate>(
-      inner,
-      sql`SELECT case_id, status, amended_input IS NOT NULL AS edited, resolved_at FROM drafts
-           WHERE case_id = ANY(${uuidArray(caseIds)}) AND status IN ('sent', 'discarded') AND resolved_at <= ${asOf}`,
-    );
-    await inner.execute(tally(""));
-    return found;
-  });
+export function draftCounts(tx: Tx, caseIds: string[], w: Window): Promise<DraftCounts> {
+  const instant = (ms: number) =>
+    Number.isFinite(ms) ? new Date(ms).toISOString() : ms > 0 ? "infinity" : "-infinity";
+  return exactlyOne<DraftCounts>(
+    tx,
+    sql`SELECT * FROM draft_counts(${uuidArray(caseIds)}, ${instant(w.from)}::timestamptz, ${instant(w.to)}::timestamptz)`,
+    "draft counts",
+  );
 }

@@ -41,8 +41,12 @@ export interface ScanEntry {
   /** The entry's Decision, when it records one. */
   effect: OutcomeEffect | null;
   asks: StoredReturnAsk[] | null;
-  /** Whether the entry's Decision names Evidence, and a frozen page among it; false with none. */
-  cites_evidence: boolean;
+  /**
+   * Whether the entry's Decision names a document's Version as Evidence, whether its decider opened
+   * one of those before deciding (case_opens, wave 4), and whether one is a frozen page; false with none.
+   */
+  names_document: boolean;
+  opened_evidence: boolean;
   cites_page: boolean;
 }
 
@@ -85,7 +89,10 @@ export async function scanProcess(
     sql`SELECT h.case_id, h.sequence::int AS sequence, h.occurred_at, h.command, h.process_version_id, cr.requirement_id,
                a.kind AS actor_kind, h.authority, h.check_run_ids, h.check_overrides, h.milestones_before, h.milestones_after,
                h.requirement_statuses_before, h.requirement_statuses_after, h.detail, d.effect, d.asks,
-               coalesce(cardinality(d.evidence_ids) > 0, false) AS cites_evidence,
+               EXISTS (SELECT 1 FROM evidence e WHERE e.id = ANY(d.evidence_ids) AND e.document_version_id IS NOT NULL) AS names_document,
+               EXISTS (SELECT 1 FROM evidence e JOIN case_opens o
+                         ON o.case_id = e.case_id AND o.document_version_id = e.document_version_id
+                        WHERE e.id = ANY(d.evidence_ids) AND o.actor_id = d.actor_id AND o.opened_at < d.occurred_at) AS opened_evidence,
                EXISTS (SELECT 1 FROM evidence e JOIN document_versions v ON v.id = e.document_version_id
                         WHERE e.id = ANY(d.evidence_ids) AND v.source = 'authored') AS cites_page
           FROM case_history h JOIN cases c ON c.id = h.case_id LEFT JOIN actors a ON a.id = h.actor_id

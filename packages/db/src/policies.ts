@@ -164,6 +164,13 @@ const VISIBLE_DELIVERY = `webhook_id IN (SELECT id FROM webhooks) OR case_callba
 const VISIBLE_ATTEMPT = "delivery_id IN (SELECT id FROM webhook_deliveries)";
 
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
+/**
+ * The role that owns `draft_counts` (migration 0095): no login, a member of `ofrecord_app` so it
+ * reads Cases as the caller's session does, and the only role whose session sees another person's
+ * resolved Drafts, inside that function, which answers counts and never rows.
+ */
+const COUNTER = "ofrecord_counter";
+
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
 
 /**
@@ -475,12 +482,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A Draft is its owner's alone (ADR 0013, section 4); an administrator reads the one Draft the
-   * audit read names, after the service recorded the opening (ADR 0013, section 6); and process
-   * health counts the resolved ones on the Cases its caller reads, while it sets the tally (wave 6).
+   * audit read names, after the service recorded the opening (ADR 0013, section 6); and the
+   * counting function `draft_counts`, which runs as `ofrecord_counter` and answers only counts,
+   * sees the resolved ones on the Cases its caller reads (wave 6).
    */
   drafts: {
     select: read(
-      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")}) OR (${setting("draftTally")} = 'on' AND status <> 'open' AND case_id IN (SELECT id FROM cases))) AND (${HOME})`,
+      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")}) OR (current_user = '${COUNTER}' AND status <> 'open' AND case_id IN (SELECT id FROM cases))) AND (${HOME})`,
     ),
     insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),

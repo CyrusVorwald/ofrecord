@@ -39,20 +39,23 @@ describe.skipIf(!databaseUrl())("grants", () => {
   it("creates the roles without superuser or bypass rights", async () => {
     // LOGIN is granted out of band on a deployment, so it is not asserted on a shared cluster.
     const r = await client.query<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }>(
-      "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN ('ofrecord_app', 'ofrecord_sql') ORDER BY rolname",
+      "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN ('ofrecord_app', 'ofrecord_counter', 'ofrecord_sql') ORDER BY rolname",
     );
     expect(r.rows).toEqual([
       { rolname: "ofrecord_app", rolsuper: false, rolbypassrls: false },
+      { rolname: "ofrecord_counter", rolsuper: false, rolbypassrls: false },
       { rolname: "ofrecord_sql", rolsuper: false, rolbypassrls: false },
     ]);
   });
 
-  it("lets ofrecord_app execute no definer-rights function", async () => {
+  // But `draft_counts`, which answers process health only counts of the Drafts on Cases the caller
+  // reads, and no row (wave 6; ADR 0013, section 4); rls.test.ts holds it to that.
+  it("lets ofrecord_app execute no definer-rights function but the Draft count", async () => {
     const r = await client.query<{ proname: string; ok: boolean }>(
       "SELECT p.proname, has_function_privilege('ofrecord_app', p.oid, 'EXECUTE') AS ok FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef",
     );
     expect(r.rows.length).toBeGreaterThan(0);
-    expect(r.rows.filter((f) => f.ok).map((f) => f.proname)).toEqual([]);
+    expect(r.rows.filter((f) => f.ok).map((f) => f.proname)).toEqual(["draft_counts"]);
   });
 
   // A SQL function with a SET clause is planned again on every call; PL/pgSQL plans once per connection.

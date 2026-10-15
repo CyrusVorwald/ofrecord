@@ -580,8 +580,9 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toEqual(expect.not.arrayContaining([draft?.id]));
   });
 
-  it("shows process health a resolved Draft only while it counts, on a Case its reader reads (wave 6)", async () => {
+  it("counts another person's resolved Drafts only through draft_counts, on Cases the reader reads, never as rows (wave 6)", async () => {
     const draft = fx.rows.find((r) => r.table === "drafts" && r.organizationId === fx.A.id);
+    const caseId = draft?.values.case_id as string;
     const noCases = await memberWith(["project.read"], fx.A);
     // The owner resolves it, then each session looks, all in one transaction rolled back.
     const seen = (session: Session, resolve = true) =>
@@ -594,20 +595,28 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
             );
           for (const [name, value] of sessionSettings(session))
             await c.query("SELECT set_config($1, $2, true)", [name, value]);
-          const found = await c.query<{ id: string }>("SELECT id FROM drafts WHERE id = $1", [
-            draft?.id,
-          ]);
-          return found.rows.length;
+          const rows = await c.query("SELECT id FROM drafts WHERE id = $1", [draft?.id]);
+          const counted = await c.query<{ discarded: number }>(
+            "SELECT * FROM draft_counts($1, '-infinity', 'infinity')",
+            [[caseId]],
+          );
+          return { rows: rows.rows.length, counts: counted.rows };
         },
         { commit: false },
       );
-    const other = fx.A.system;
-    expect(await seen(other)).toBe(0);
-    expect(await seen({ ...other, draftTally: true })).toBe(1);
+    const one = [{ sent_as_is: 0, edited: 0, discarded: 1 }];
+    const none = [{ sent_as_is: 0, edited: 0, discarded: 0 }];
+    // The System Actor stands for any other reader of the Case: a count, and no row.
+    expect(await seen(fx.A.system)).toEqual({ rows: 0, counts: one });
     // Never an open one, never on a Case the reader cannot read, never another Organization's.
-    expect(await seen({ ...other, draftTally: true }, false)).toBe(0);
-    expect(await seen({ ...noCases, draftTally: true })).toBe(0);
-    expect(await seen({ ...fx.B.admin, draftTally: true })).toBe(0);
+    expect(await seen(fx.A.system, false)).toEqual({ rows: 0, counts: none });
+    expect(await seen(noCases)).toEqual({ rows: 0, counts: none });
+    expect(await seen(fx.B.admin)).toEqual({ rows: 0, counts: none });
+    // The application is no member of the counting role, so it never reads as it outside the count.
+    const { rows } = await client.query<{ member: boolean }>(
+      "SELECT pg_has_role('ofrecord_app', 'ofrecord_counter', 'MEMBER') AS member",
+    );
+    expect(rows).toEqual([{ member: false }]);
   });
 
   it("lets a rule or a mode be written only at a layer its writer manages: the Organization's with org.manage, a Project's with project.manage, a person's by them (DB1)", async () => {

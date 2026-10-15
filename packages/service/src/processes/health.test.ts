@@ -1,9 +1,11 @@
 import { canonical } from "@ofrecord/engine";
 import type { CaseDetail, ProcessDefinition } from "@ofrecord/schemas";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
+import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 
 type Health = z.output<typeof getProcessHealth.output>;
@@ -56,7 +58,21 @@ describe.skipIf(!hasDatabase())("process health", () => {
     });
     wait(1);
     await submit(returned);
-    wait(4);
+    // The reviewer opens the quote after the Return and before the approval.
+    wait(1);
+    const [quote] = await h.sql("reviewer", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM evidence WHERE case_id = ${returned} AND kind = 'document' ORDER BY id LIMIT 1`,
+      ),
+    );
+    await h.run(
+      "record-case-open",
+      "reviewer",
+      { project_id: projectId, case_id: returned, evidence_id: quote?.id },
+      { channel: "web" },
+    );
+    wait(3);
     await h.decide("reviewer", returned, "budget", "Approve");
     // Submitted in 10 hours, then its budget review left open past its 72 hours.
     const late = await started();
@@ -119,7 +135,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
     expect(first.by_version.map((v) => [v.version_number, v.cases])).toEqual([[1, 3]]);
   });
 
-  it("measures the judgements: hours to decide, cases returned, and decisions citing evidence", async () => {
+  it("measures the judgements: hours to decide, cases returned, and evidence opened before deciding", async () => {
     const { totals, by_version } = await health("admin");
     const measures = {
       judgements: 2,
@@ -127,8 +143,10 @@ describe.skipIf(!hasDatabase())("process health", () => {
       cases_judged: 1,
       cases_returned: 1,
       returned_share: 1,
-      citing: 2,
-      citing_share: 1,
+      naming_evidence: 2,
+      // Opened after the Return, so it counts for the approval alone.
+      opened_evidence: 1,
+      opened_evidence_share: 0.5,
       citing_page: 0,
       drafts: { sent_as_is: 0, edited: 0, discarded: 0 },
     };
@@ -149,6 +167,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
       cases_judged: 1,
       cases_returned: 1,
       returned_share: 1,
+      opened_evidence_share: 0,
     });
     expect(changed.after).toMatchObject({
       from: since.toISOString(),
@@ -158,7 +177,8 @@ describe.skipIf(!hasDatabase())("process health", () => {
       cases_judged: 1,
       cases_returned: 0,
       returned_share: 0,
-      citing: 1,
+      opened_evidence: 1,
+      opened_evidence_share: 1,
     });
     // By default the last four weeks, against the four before: nothing was judged before them.
     const plain = await health("admin");
@@ -168,7 +188,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
       hours_to_decide: { median: null, p90: null },
       cases_judged: 0,
       returned_share: null,
-      citing_share: null,
+      opened_evidence_share: null,
     });
     expect(plain.changed.after).toMatchObject({ judgements: 2, cases_returned: 1 });
   });

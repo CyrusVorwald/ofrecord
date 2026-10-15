@@ -108,6 +108,29 @@ async function attach(d: Purchases, caseId: string, versionId: string, by: Perso
   });
 }
 
+let judged = 0;
+
+/**
+ * Before two judgements in three, the decider opens the case's first file, recorded as a first
+ * open (wave 4), so process health has evidence opened before deciding to count (wave 6).
+ */
+async function lookFirst(d: Purchases, person: Person, caseId: string) {
+  judged += 1;
+  if (judged % 3 === 0) return;
+  const at = { project_id: d.projectId, case_id: caseId };
+  const detail = (await run(d, person, "get-case", at)) as {
+    evidence: { id: string; document_id: string | null }[];
+  };
+  const file = detail.evidence.find((e) => e.document_id !== null);
+  if (!file) return;
+  // Only the person's own page records an open.
+  await d.service.execute(
+    "record-case-open",
+    { ...d.people[person], channel: "web" },
+    { ...at, evidence_id: file.id },
+  );
+}
+
 async function decide(
   d: Purchases,
   person: Person,
@@ -116,6 +139,7 @@ async function decide(
   outcome: string,
   extra: Record<string, unknown> = {},
 ) {
+  if (requirementId !== "documents") await lookFirst(d, person, caseId);
   d.clock.advance(3 * HOUR + Math.floor(Math.random() * 5 * HOUR));
   await run(d, person, "decide", {
     project_id: d.projectId,
