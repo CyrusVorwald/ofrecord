@@ -1,9 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
+import { organizationSlug } from "./support/env.ts";
+import { test as base, expect, marker, onlyWorkOn } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
 import { type DrivenCase, driveToApproval } from "./support/purchase.ts";
-import type { SignedIn } from "./support/session.ts";
+import { type SignedIn, signIn } from "./support/session.ts";
 import { inboxRow } from "./support/work.ts";
 
 // Selecting rows of My work and acting on all of them at once (docs/client-architecture.md,
@@ -11,28 +12,75 @@ import { inboxRow } from "./support/work.ts";
 // release in one toast each, and N separate decisions confirmed in one panel, one of them refused
 // for a change underneath and left selected.
 
-interface Fixtures {
-  person: (username: string) => Promise<SignedIn>;
-  signedIn: (username: string) => Promise<SignedIn & { page: Page }>;
-  origin: string;
+/**
+ * How long a step waits on the server's answers: three confirmations read, three takes, or three
+ * decisions at once take seconds on a loaded machine, past the default five.
+ */
+const SERVER_MS = 15_000;
+
+/** How long driving three cases may take, apart from the test's own timeout. */
+const SETUP_MS = 120_000;
+
+/**
+ * Three purchase requests at their Approval for each test, from a worker's own supply: the
+ * requester and reviewer sign in once per worker, and the next three cases are driven while a test
+ * runs, so a loaded machine's seconds of uploads, document checks,
+ * and reviews never come out of a test's own budget.
+ */
+interface Supply {
+  take(): Promise<DrivenCase[]>;
 }
 
-/** Three purchase requests at their Approval, open to the approver, who reads the page. */
-async function threeAtApproval({ person, signedIn, origin }: Fixtures) {
-  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
-  const approver = await signedIn("approver");
-  const cases: DrivenCase[] = [];
-  for (let i = 0; i < 3; i++)
-    cases.push(
-      await driveToApproval({
-        requester: requester.ctx,
-        reviewer: reviewer.ctx,
-        marker: marker(),
-        baseURL: origin,
-      }),
-    );
-  return { approver, cases };
-}
+const test = base.extend<
+  { threeAtApproval: { approver: SignedIn; cases: DrivenCase[] } },
+  { supply: Supply }
+>({
+  supply: [
+    async ({ playwright }, use, workerInfo) => {
+      const origin = workerInfo.project.use.baseURL;
+      if (!origin) throw new Error("The e2e projects set a baseURL.");
+      const [requester, reviewer] = await Promise.all(
+        ["requester", "reviewer"].map((who) => signIn(playwright, origin, organizationSlug(), who)),
+      );
+      // One case after another: three at once from each of four workers is load enough to make
+      // the database cut waits short.
+      const three = async () => {
+        const cases: DrivenCase[] = [];
+        for (let i = 0; i < 3; i++)
+          cases.push(
+            await driveToApproval({
+              requester: (requester as SignedIn).ctx,
+              reviewer: (reviewer as SignedIn).ctx,
+              marker: marker(),
+              baseURL: origin,
+            }),
+          );
+        return cases;
+      };
+      let next = three();
+      // A supply no test takes, or whose driving failed, is not this worker's failure until taken.
+      next.catch(() => {});
+      await use({
+        take: async () => {
+          const taken = await next;
+          next = three();
+          next.catch(() => {});
+          return taken;
+        },
+      });
+      await next.catch(() => {});
+      await Promise.all([requester, reviewer].map((p) => p?.ctx.dispose()));
+    },
+    { scope: "worker", timeout: SETUP_MS },
+  ],
+  threeAtApproval: [
+    async ({ supply, signedIn }, use) => {
+      const approver = await signedIn("approver");
+      await use({ approver, cases: await supply.take() });
+    },
+    { timeout: SETUP_MS },
+  ],
+});
 
 /** Whether a row's link is drawn selected, in the tinted block. */
 const expectSelected = (row: Locator) => expect(row).toHaveAttribute("data-selected", "true");
@@ -61,12 +109,10 @@ const bar = (page: Page) => page.getByRole("region", { name: "Selected rows" });
 
 test("a press with Shift extends the selection to a row, selects no text, and draws no checkbox", async ({
   page,
-  person,
-  signedIn,
-  origin,
+  threeAtApproval,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "A phone selects by a long press.");
-  const { cases } = await threeAtApproval({ person, signedIn, origin });
+  const { cases } = threeAtApproval;
   await onlyWorkOn(
     page,
     cases.map((c) => c.caseId),
@@ -90,11 +136,9 @@ test("a press with Shift extends the selection to a row, selects no text, and dr
 
 test("rows taken stay selected, as Linear's do, so Release can follow on the same rows", async ({
   page,
-  person,
-  signedIn,
-  origin,
+  threeAtApproval,
 }) => {
-  const { cases } = await threeAtApproval({ person, signedIn, origin });
+  const { cases } = threeAtApproval;
   await onlyWorkOn(
     page,
     cases.map((c) => c.caseId),
@@ -104,7 +148,7 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
   for (const row of rows) await expect(row).toBeVisible();
   await select(page, rows);
   await bar(page).getByRole("button", { name: /^Take/ }).click();
-  await expect(toast(page, "Took 3 cases.")).toBeVisible();
+  await expect(toast(page, "Took 3 cases.")).toBeVisible({ timeout: SERVER_MS });
   // Each row's assignment is new once taken; the selection holds the rows by what waits.
   await expect(page.getByRole("img", { name: "Taken by you" })).toHaveCount(3);
   await expect(bar(page)).toContainText("3 selected");
@@ -112,7 +156,7 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
   await bar(page)
     .getByRole("button", { name: /^Release/ })
     .click();
-  await expect(toast(page, "Released 3 cases.")).toBeVisible();
+  await expect(toast(page, "Released 3 cases.")).toBeVisible({ timeout: SERVER_MS });
   await expect(bar(page)).toContainText("3 selected");
   await bar(page).getByRole("button", { name: "Clear the selection" }).click();
   await expect(bar(page)).toHaveCount(0);
@@ -120,11 +164,9 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
 
 test("Decide on 3 shows each confirmation, approves each case, and all three leave My work", async ({
   page,
-  person,
-  signedIn,
-  origin,
+  threeAtApproval,
 }) => {
-  const { approver, cases } = await threeAtApproval({ person, signedIn, origin });
+  const { approver, cases } = threeAtApproval;
   await onlyWorkOn(
     page,
     cases.map((c) => c.caseId),
@@ -156,14 +198,15 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
   const listed = panel.getByRole("region", { name: "Cases to decide on" }).getByRole("listitem");
   for (const [index, c] of cases.entries()) {
     const item = listed.filter({ hasText: `Case ${c.caseNumber}` });
-    await expect(item).toContainText(confirmations[index] as string);
+    await expect(item).toContainText(confirmations[index] as string, { timeout: SERVER_MS });
     await expect(item).toContainText("30,000.00 USD");
   }
   expect(await axe(page)).toEqual([]);
   const approve = panel.getByRole("button", { name: "Approve 3 cases" });
-  await expect(approve).toBeEnabled();
+  await expect(approve).toBeEnabled({ timeout: SERVER_MS });
   await approve.click();
-  await expect(panel.getByRole("status")).toHaveText("Chose Approve on 3.");
+  // Three decisions at once on a loaded server take seconds, as in the refused case below.
+  await expect(panel.getByRole("status")).toHaveText("Chose Approve on 3.", { timeout: SERVER_MS });
   await panel.getByRole("button", { name: "Done" }).click();
   for (const row of rows) await expect(row).toHaveCount(0);
   await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
@@ -182,10 +225,9 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
 test("a case changed underneath is refused with what changed, and stays selected", async ({
   page,
   person,
-  signedIn,
-  origin,
+  threeAtApproval,
 }) => {
-  const { cases } = await threeAtApproval({ person, signedIn, origin });
+  const { cases } = threeAtApproval;
   // The page does not hear of the change, as when it lands between the look and the press.
   await page.route(/\/api\/v1\/(events\/stream|sync\/delta)/, (route) => route.abort());
   await onlyWorkOn(
@@ -201,7 +243,7 @@ test("a case changed underneath is refused with what changed, and stays selected
     .click();
   const panel = page.getByRole("dialog", { name: "Decide on 3 cases" });
   const approve = panel.getByRole("button", { name: "Approve 3 cases" });
-  await expect(approve).toBeEnabled();
+  await expect(approve).toBeEnabled({ timeout: SERVER_MS });
 
   // The second case changes after its confirmation was shown: an administrator adds a requirement.
   const changed = cases[1] as DrivenCase;
@@ -222,7 +264,7 @@ test("a case changed underneath is refused with what changed, and stays selected
   // three decisions at once, so the default five seconds is not enough.
   await expect(panel.getByRole("status").filter({ hasText: /needs a look/ })).toHaveText(
     "Chose Approve on 2. 1 needs a look.",
-    { timeout: 15_000 },
+    { timeout: SERVER_MS },
   );
   const refused = panel
     .getByRole("region", { name: "Cases to decide on" })
