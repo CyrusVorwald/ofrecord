@@ -422,4 +422,4 @@ Later: authorization managed by the identity provider (ID-JAG) where the Organiz
 
 ## Excluded
 
-Email, calendar, meeting, or call-recording tools; contact enrichment; outbound sequences; cross-tenant queries; `merge-records`.
+Email and calendar tools; starting, pausing, or stopping a meeting's capture, reading a person's notes, or connecting a calendar from an outside client, since capture is a person's act on OfRecord's own page ([ADR 0018](adr/0018-meetings.md), section 11); contact enrichment; outbound sequences; cross-tenant queries; `merge-records`. Meetings, transcripts, and pages are read tools and resources under the same row rules (wave 6).

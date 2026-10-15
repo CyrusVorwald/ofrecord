@@ -44,7 +44,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 
 ## Phase 3: automation and AI
 
-- DocuSign and Granola notes as Evidence sources (ADR 0014). Sooner when a customer asks.
+- DocuSign as an Evidence source (ADR 0014), and a Granola import as one more transcript source of a Meeting (ADR 0018). Sooner when a customer asks.
 - Automations: triggers (Requirement opened or overdue, Evidence added, fact changed, schedule, inbound email, webhook), conditions, actions (notify, assign, set fact, add Evidence, request Evidence, call webhook, start Case, decide a submission or acknowledgement only).
 - Agents (ADR 0017): the Agent Actor with goal, bounded tools, Policies to cite, budget, Sponsor, and version; Drafts addressed to the people a Requirement asks; the registry field saying what an Agent never does, only drafts, or may do inside an Envelope; the Agent act row, with the judge's review on it, from its first migration. They draft for people to confirm, and act by themselves only inside a Process version's Envelope and under an Organization permission rule, in the order ADR 0017 fixes: the floor, then deny, draft, and act rules, then the Envelope and any pre-act Check. In `auto`, a separate judge then reviews every act, may only narrow what the rules allow, always reviews a judgement, and never reads outside text. A judgement acts by itself only past the judge, after the Agent and the judge each prove themselves against blind decisions on that Requirement, under a rule two people holding `org.manage` set and confirmed, and once the rule names the customer's auditors who accepted it. A Run that read outside text drafts unless a Process version allows otherwise under such a rule; the Outcomes `DECISIONS.md` names stay Drafts; waiving and overriding are never theirs, nor is a bypass of separation of duties. Submissions and acknowledgements first, then one review Requirement. Runs retained with the Case by reference and hash, not prompts verbatim. Checks on what is submitted are not Agents and ship earlier, in the assisted submission slice.
 - Model: text completion joins the typed decisions the assisted submission slice ships; adapters run in the API process, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint. A gateway service is weighed when a second consumer arrives or a profile requires one egress point, and holds no task logic (ADR 0009).
@@ -78,6 +78,6 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 4. Teams (Phase 2, moved from Phase 4).
 5. Slack (Phase 2, right after Teams).
 6. The Power Platform custom connector generated from OpenAPI (Phase 2, late).
-7. DocuSign and Granola notes as Evidence (Phase 3, or sooner on demand).
+7. DocuSign as Evidence (Phase 3, or sooner on demand); Granola as a transcript source on demand (ADR 0018).
 8. Zapier and Make, SaaS only (on demand).
 9. The private app platform; then WebAssembly functions and a public directory (Later).

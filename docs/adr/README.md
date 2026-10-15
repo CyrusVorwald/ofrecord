@@ -25,6 +25,7 @@ Each decision is stated once, in the record whose question it answers. Another r
 | [0015](0015-api-versioning.md) | API versioning | How does the public API change over time, so old clients keep working, new clients fail loudly, and meaning never varies by client? |
 | [0016](0016-the-workspace.md) | The workspace: references pinned to versions, replayable questions, working text | How do writing, citing, and finding live inside a Case, and how does working text become Evidence? |
 | [0017](0017-agents-decide-under-two-keys-and-a-judge.md) | Agents decide reviews and approvals under two keys and a calibrated judge | When may an Agent OfRecord runs decide by itself, what reviews each act before it lands, and what must the record keep to prove it? |
+| [0018](0018-meetings.md) | Meetings: one Meeting on a Case, any transcript source, consent before capture | How is a meeting about a Case captured or fetched, transcribed, kept apart from the record until a person adds it, and what must hold before anyone is captured? |
 
 ## Former numbers
 

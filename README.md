@@ -14,7 +14,7 @@ The test for every feature: does it help an organization reach better decisions,
 
 ## What it is not
 
-Not a CRM, project management, chat, a general document editor or notes app, a general-purpose AI assistant, email or calendar ingestion, contact enrichment, or outbound email sequences. It holds the working text a Case needs, such as a memorandum, a determination, or minutes, and nothing written outside a Case, Record, or Policy. Editing of files happens in SharePoint, Drive, or Box; the platform owns the submission boundary and the record.
+Not a CRM, project management, chat, a general document editor or notes app, a general-purpose AI assistant, email ingestion, calendar ingestion, contact enrichment, or outbound email sequences. It holds what a Case's decision is made with: the working text it needs, such as a memorandum, a determination, or minutes; the meetings about it, with their notes and transcripts; and an assistant that answers over it. Nothing is written outside a Case, Record, or Policy, and a calendar is read only, by a person's choice, to link a meeting to a Case ([ADR 0018](docs/adr/0018-meetings.md)). Editing of files happens in SharePoint, Drive, or Box; the platform owns the submission boundary and the record.
 
 ## How it works
 
