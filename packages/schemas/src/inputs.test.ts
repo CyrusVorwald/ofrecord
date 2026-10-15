@@ -19,6 +19,30 @@ describe("a date and an instant", () => {
     expect(instant.safeParse("2026-02-30T09:00:00Z").success).toBe(false);
     expect(instant.safeParse("2026-04-31T09:00:00+02:00").success).toBe(false);
   });
+
+  // Postgres refuses an offset past 15:59 and the year 0, which RFC 3339 and zod allow.
+  it.each([
+    ["2026-10-01T03:42:00-15:59", true],
+    ["2026-10-01T03:42:00+14:00", true],
+    ["2026-10-01T03:42:00-16:00", false],
+    ["2026-10-01T03:42:00+23:59", false],
+    ["0001-01-01T00:00:00Z", true],
+    ["0000-01-01T00:00:00Z", false],
+    ["9999-12-31T23:59:59.999Z", true],
+  ])("%s is an instant Postgres holds: %s", (value, ok) => {
+    expect(instant.safeParse(value).success).toBe(ok);
+    expect(optionalInstant.safeParse(value).success).toBe(ok);
+  });
+
+  it("says why an instant Postgres cannot hold is refused", () => {
+    expect(instant.safeParse("2026-10-01T03:42:00-21:00").error?.issues[0]?.message).toBe(
+      "Enter a time zone offset of at most 15:59 from UTC.",
+    );
+    expect(isoDate.safeParse("0000-01-01").error?.issues[0]?.message).toBe(
+      "Enter a date from year 1.",
+    );
+    expect(isoDate.safeParse("0001-01-01").success).toBe(true);
+  });
 });
 
 describe("a slug", () => {

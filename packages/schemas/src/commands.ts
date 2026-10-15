@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { documentName, named, rowId, written } from "./inputs.ts";
+import { documentName, instantOf, named, rowId, written } from "./inputs.ts";
 import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
 import { checkOverrideReasonKinds } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
@@ -61,7 +61,7 @@ const CaseCallback = z.strictObject(
     url: z
       .url({ protocol: /^https?$/, error: "Enter a full address, such as https://example.com/1." })
       .max(2000),
-    expires_at: z.iso.datetime({ offset: true, error: "Give a time with its zone." }).optional(),
+    expires_at: instantOf("Give a time with its zone.").optional(),
   },
   { error: "Give the address to call back." },
 );

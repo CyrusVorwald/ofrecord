@@ -59,14 +59,42 @@ export const emailAddress = z
   .email("Enter an email address.")
   .max(320, "An email address is at most 320 characters.");
 
-/** An ISO 8601 instant with its offset, as JSON carries one. */
-export const instant = z.iso.datetime({ offset: true, error: "Enter a date and time." });
+/**
+ * Whether a day or an instant falls in a year Postgres holds: from year 1, since ISO 8601's year 0
+ * is refused ("date/time field value out of range").
+ */
+const fromYearOne = (s: string) => !s.startsWith("0000");
+
+/**
+ * Whether an RFC 3339 instant's offset is one Postgres reads: at most fifteen hours and fifty-nine
+ * minutes either side of UTC, past which it refuses the value ("time zone displacement out of
+ * range"). Every zone in use lies between -12:00 and +14:00.
+ */
+const heldOffset = (s: string) => {
+  const hours = /[+-](\d{2}):\d{2}$/.exec(s)?.[1];
+  return hours === undefined || Number(hours) <= 15;
+};
+
+/**
+ * An RFC 3339 instant with its offset, as JSON carries one, bounded to what Postgres holds, so
+ * every handler may bind it as it came; `error` is what a value that is no instant is told.
+ */
+export const instantOf = (error: string) =>
+  z.iso
+    .datetime({ offset: true, error })
+    .refine(fromYearOne, "Enter a date from year 1.")
+    .refine(heldOffset, "Enter a time zone offset of at most 15:59 from UTC.");
+
+/** An instant, as `instantOf` reads one. */
+export const instant = instantOf("Enter a date and time.");
 
 /** An ISO 8601 instant read as a Date, or absent: `as_of`, and a range's bounds (docs/api-surface.md). */
 export const optionalInstant = instant.transform((d) => new Date(d)).optional();
 
 /** A day, `YYYY-MM-DD`. */
-export const isoDate = z.iso.date({ error: "Enter a date." });
+export const dayOf = (error: string) =>
+  z.iso.date({ error }).refine(fromYearOne, "Enter a date from year 1.");
+export const isoDate = dayOf("Enter a date.");
 
 /** An ISO 4217 currency code. */
 const notCurrency = "A currency is three capital letters, such as USD.";

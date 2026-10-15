@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RequirementEvaluation } from "../evaluation.ts";
-import { emailAddress, idOf, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
+import { emailAddress, idOf, instantOf, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
 import {
   assignmentDueGroups,
   assignmentSorts,
@@ -168,9 +168,7 @@ export const delegate = contract({
     /** When it starts; now when absent or earlier. */
     starts_at: optionalInstant,
     /** When it stops holding: the next midnight UTC after the last day it holds, within five years. */
-    ends_at: z.iso
-      .datetime({ offset: true, error: "Choose when it ends." })
-      .transform((d) => new Date(d)),
+    ends_at: instantOf("Choose when it ends.").transform((d) => new Date(d)),
   }),
   output: DelegationRow,
   status: 201,
