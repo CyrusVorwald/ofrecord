@@ -446,7 +446,7 @@ function RuleRow({
     </>
   );
   return (
-    <ListRow layout="plain" render={<li />} className="group/rule flex-col items-stretch gap-2">
+    <ListRow layout="plain" render={<li />} className="group/row flex-col items-stretch gap-2">
       <div className="flex w-full items-center gap-3">
         {editable ? (
           <button
@@ -463,7 +463,7 @@ function RuleRow({
         {editable && !confirming && (
           <ActionsMenu
             label={`Actions for ${rule.name}`}
-            className="md:opacity-0 md:group-hover/rule:opacity-100 md:group-focus-within/rule:opacity-100 md:data-popup-open:opacity-100"
+            onRow
             actions={[
               { label: "Edit", run: () => setEditing(true), opens: true },
               { label: "Remove", run: () => setConfirming(true), opens: true, destructive: true },

@@ -3,6 +3,7 @@ import { useForm } from "@tanstack/react-form";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { ActionsMenu } from "@/components/actions-menu";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow } from "@/components/list-rows";
@@ -66,7 +67,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
   });
   const access = connection.scope.includes("write") ? "Reads and drafts" : "Reads only";
   return (
-    <ListRow layout="plain" render={<li />} className="flex-col items-stretch gap-2">
+    <ListRow layout="plain" render={<li />} className="group/row flex-col items-stretch gap-2">
       <div className="flex w-full items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="font-medium">{connection.name}</span>
@@ -76,17 +77,18 @@ function ConnectionRow({ connection }: { connection: Connection }) {
           </span>
         </span>
         {!confirming && (
-          <Button
-            variant="ghost"
-            size="xs"
-            touch
-            aria-label={`Disconnect ${connection.name}`}
-            aria-describedby={offline}
-            className="text-muted-foreground"
-            onClick={() => setConfirming(true)}
-          >
-            Disconnect
-          </Button>
+          <ActionsMenu
+            label={`Actions for ${connection.name}`}
+            onRow
+            actions={[
+              {
+                label: "Disconnect",
+                run: () => setConfirming(true),
+                opens: true,
+                destructive: true,
+              },
+            ]}
+          />
         )}
       </div>
       {confirming && (
@@ -187,7 +189,7 @@ function AllowedRow({ client }: { client: AllowedClient }) {
     ? `Revoked ${formatDate(client.revoked_at)}`
     : `Allowed ${formatDate(client.created_at)}`;
   return (
-    <ListRow layout="plain" render={<li />} className="flex-col items-stretch gap-2">
+    <ListRow layout="plain" render={<li />} className="group/row flex-col items-stretch gap-2">
       <div className="flex w-full items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className={client.revoked_at ? "text-muted-foreground" : "font-medium"}>
@@ -198,17 +200,13 @@ function AllowedRow({ client }: { client: AllowedClient }) {
           </span>
         </span>
         {!client.revoked_at && !confirming && (
-          <Button
-            variant="ghost"
-            size="xs"
-            touch
-            aria-label={`Revoke ${client.name}`}
-            aria-describedby={offline}
-            className="text-muted-foreground"
-            onClick={() => setConfirming(true)}
-          >
-            Revoke
-          </Button>
+          <ActionsMenu
+            label={`Actions for ${client.name}`}
+            onRow
+            actions={[
+              { label: "Revoke", run: () => setConfirming(true), opens: true, destructive: true },
+            ]}
+          />
         )}
       </div>
       {confirming && (

@@ -3,7 +3,15 @@ import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
-import { administrator, mockApi, people, type Route, session, withShell } from "@/testing/stories";
+import {
+  administrator,
+  mockApi,
+  people,
+  phone,
+  type Route,
+  session,
+  withShell,
+} from "@/testing/stories";
 import { ConnectionsPage, connectionList } from "./connections";
 import { oauthClientList, permissionRules } from "./permissions";
 
@@ -131,7 +139,12 @@ export const List: Story = {
     await expect(list.getByText("Claude Code")).toBeVisible();
     await expect(list.getByText(/Reads and drafts · Connected/)).toBeVisible();
     await expect(list.getByText(/Reads only · Connected/)).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Disconnect Claude Code" })).toBeVisible();
+    // No control at rest, as Linear's settings rows: the row's menu shows under the pointer or focus.
+    await expect(list.queryByRole("button", { name: /^Disconnect/ })).toBeNull();
+    const menu = canvas.getByRole("button", { name: "Actions for Claude Code" });
+    await expect(getComputedStyle(menu).opacity).toBe("0");
+    menu.focus();
+    await waitFor(() => expect(getComputedStyle(menu).opacity).toBe("1"));
     await expect(canvas.queryByRole("heading", { name: "Allowed clients" })).toBeNull();
   },
 };
@@ -139,7 +152,10 @@ export const List: Story = {
 /** Disconnect is confirmed in place, then ends the client's tokens and leaves the list. */
 export const Disconnect: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Disconnect Claude Code" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Claude Code" }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "Disconnect" }),
+    );
     await expect(
       canvas.getByText("Disconnect Claude Code. It stops acting as you at once."),
     ).toBeVisible();
@@ -198,8 +214,11 @@ export const AllowedClients: Story = {
     const list = within(canvas.getByRole("list", { name: "Allowed clients" }));
     await expect(list.getByText(/Reads and drafts · MCP client · Allowed/)).toBeVisible();
     await expect(list.getByText(/Reads only · MCP client · Revoked/)).toBeVisible();
-    await expect(list.queryByRole("button", { name: "Revoke Sentinel old client" })).toBeNull();
-    await userEvent.click(list.getByRole("button", { name: "Revoke Claude Code" }));
+    await expect(
+      list.queryByRole("button", { name: "Actions for Sentinel old client" }),
+    ).toBeNull();
+    await userEvent.click(list.getByRole("button", { name: "Actions for Claude Code" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Revoke" }));
     await expect(
       list.getByText(
         "Revoke Claude Code. Every member connected through it is signed out of it at once.",
@@ -250,5 +269,15 @@ export const AllowRefused: Story = {
     await userEvent.type(field, "nope");
     await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(field).toHaveAccessibleDescription(/Sentinel that is not a client/));
+  },
+};
+
+/** On a phone, which has no hover, the row's menu shows at rest, at the touch size. */
+export const Phone: Story = {
+  globals: phone,
+  play: async ({ canvas }) => {
+    const menu = canvas.getByRole("button", { name: "Actions for Claude Code" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   },
 };

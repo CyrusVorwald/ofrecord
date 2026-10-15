@@ -194,7 +194,8 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     const apps = page.getByRole("list", { name: "Connected clients" });
     await expect(apps).toContainText(NAME);
     await page.screenshot({ path: test.info().outputPath("connected-clients.png") });
-    await apps.getByRole("button", { name: `Disconnect ${NAME}` }).click();
+    await apps.getByRole("button", { name: `Actions for ${NAME}` }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
     await apps.getByRole("button", { name: "Disconnect", exact: true }).click();
     await expect(page.getByText(NAME, { exact: true })).toHaveCount(0);
     await expect(client.callTool({ name: "whoami", arguments: {} })).rejects.toThrow();
