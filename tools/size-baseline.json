@@ -36,8 +36,8 @@
       "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, one shared reserved-address classification with a pinned metadata read, the two-phase authorization endpoint, own-pages-only operations, and the app assertion's clock leeway"
     },
     "@ofrecord/service": {
-      "lines": 32414,
-      "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, one shared reserved-address classification with a pinned metadata read, the two-phase authorization endpoint, own-pages-only operations, and the app assertion's clock leeway"
+      "lines": 32421,
+      "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, the pinned metadata read, the app assertion's clock leeway, and revocation bound to the issuing client"
     },
     "@ofrecord/ui": {
       "lines": 3951,
