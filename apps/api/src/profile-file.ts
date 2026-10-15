@@ -17,7 +17,7 @@ const adapterNames = {
   document_sources: ["local", "graph", "drive", "box"],
   document_processing: ["local", "extend"],
   pdf_renderer: ["chromium"],
-  model_text: ["none", "vertex", "endpoint"],
+  model_text: ["none", "fixture", "claude", "endpoint"],
   model_decisions: ["none", "fixture", "jev", "claude", "endpoint"],
   audit_filings: ["none", "file", "fac"],
   logs: ["stdout", "otel"],
@@ -38,41 +38,48 @@ const chatClouds = ["commercial", "gcc", "gcc-high", "dod", "local"] as const;
 const slackHosts = ["slack.com", "slack-gov.com", "local"] as const;
 
 type ModelDecisions = (typeof adapterNames.model_decisions)[number];
+type ModelText = (typeof adapterNames.model_text)[number];
 type IdentityExternal = (typeof adapterNames.identity_external)[number];
 type AuditFilings = (typeof adapterNames.audit_filings)[number];
 
 /**
- * Per shape: the typed-decision adapters a profile may select, its `checks_ceiling` when the file
+ * Per shape: the typed-decision and text completion adapters a profile may select (text completion
+ * in SaaS only under a provider's signed terms, ADR 0009, section 1), its `checks_ceiling` when the file
  * leaves it out, and what an Organization with no ceiling of its own is at. A deployment the
  * customer runs opts in. docs/deployment-profiles.md, Checks per shape, is this table.
  */
 export const shapes = {
   dev: {
     model_decisions: ["fixture", "endpoint", "jev", "claude", "none"],
+    model_text: ["fixture", "claude", "endpoint", "none"],
     checks_ceiling: "decide",
     organization_default: "profile",
     mcp: true,
   },
   saas: {
     model_decisions: ["jev", "claude", "none"],
+    model_text: ["claude", "none"],
     checks_ceiling: "require",
     organization_default: "profile",
     mcp: true,
   },
   "state-local": {
     model_decisions: ["endpoint", "none"],
+    model_text: ["endpoint", "none"],
     checks_ceiling: "advise",
     organization_default: "off",
     mcp: false,
   },
   "federal-civilian": {
     model_decisions: ["endpoint", "none"],
+    model_text: ["endpoint", "none"],
     checks_ceiling: "require",
     organization_default: "off",
     mcp: false,
   },
   il5: {
     model_decisions: ["endpoint", "none"],
+    model_text: ["endpoint", "none"],
     checks_ceiling: "off",
     organization_default: "off",
     mcp: false,
@@ -81,6 +88,7 @@ export const shapes = {
   string,
   {
     model_decisions: readonly ModelDecisions[];
+    model_text: readonly ModelText[];
     checks_ceiling: ChecksCeiling;
     organization_default: "profile" | "off";
     /**
@@ -145,7 +153,7 @@ const auditFilingsShapes: Record<Shape, readonly AuditFilings[]> = {
 
 /** The adapters that call a provider the profile must list (ADR 0009, ADR 0010), and their ports. */
 const listed: readonly string[] = ["jev", "claude", "fac"];
-type Listing = "model_decisions" | "audit_filings";
+type Listing = "model_decisions" | "model_text" | "audit_filings";
 
 /**
  * Where a listed adapter may call: its provider's host name, with no scheme, port, or path, the
@@ -269,6 +277,8 @@ const profileFileSchema = z
     allowed_services: z
       .strictObject({
         model_decisions: z.array(allowedService).default([]),
+        /** Where text completion's `claude` may call (ADR 0009, section 2), as typed decisions list theirs. */
+        model_text: z.array(allowedService).default([]),
         audit_filings: z.array(registryService).default([]),
         /** The hosts a boundary's webhooks and callbacks may send to, each with why (ADR 0006, section 5). */
         webhooks: z
@@ -276,7 +286,13 @@ const profileFileSchema = z
           .default([]),
         timestamps: z.array(timestampService).max(1).default([]),
       })
-      .default({ model_decisions: [], audit_filings: [], webhooks: [], timestamps: [] }),
+      .default({
+        model_decisions: [],
+        model_text: [],
+        audit_filings: [],
+        webhooks: [],
+        timestamps: [],
+      }),
   })
   .superRefine((file, ctx) => {
     const refuse = (path: (string | number)[], message: string) =>
@@ -292,6 +308,7 @@ const profileFileSchema = z
       refuse(["allowed_services", "timestamps"], "lists a timestamp authority it does not select.");
     const allowances = {
       model_decisions: shapes[file.shape].model_decisions,
+      model_text: shapes[file.shape].model_text,
       audit_filings: auditFilingsShapes[file.shape],
     };
     for (const [port, allowed] of Object.entries(allowances) as [Listing, readonly string[]][]) {
@@ -409,14 +426,18 @@ function chatProblems(file: {
  * Refuses a provider call the profile does not list: one entry must name the adapter, host, model,
  * and region it would use.
  */
-export function allowedModelService(spec: ProfileFile, used: Omit<AllowedService, "credentials">) {
+export function allowedModelService(
+  spec: ProfileFile,
+  used: Omit<AllowedService, "credentials">,
+  port: "model_decisions" | "model_text" = "model_decisions",
+) {
   const { adapter, host, model, region } = used;
-  const entry = spec.allowed_services.model_decisions.find(
+  const entry = spec.allowed_services[port].find(
     (e) => e.adapter === adapter && e.host === host && e.model === model && e.region === region,
   );
   if (entry) return entry;
   throw new Error(
-    `Profile ${spec.profile} does not list ${adapter} at ${host} with model ${model} in region ${region}.`,
+    `Profile ${spec.profile} does not list ${adapter} at ${host} with model ${model} in region ${region}${port === "model_text" ? " for text completion" : ""}.`,
   );
 }
 

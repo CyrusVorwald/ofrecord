@@ -10,6 +10,7 @@ import type { KmsPort } from "./kms.ts";
 import type { ModelPort } from "./model.ts";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
+import type { TextCompletionPort } from "./text-completion.ts";
 import type { TimestampPort } from "./timestamps.ts";
 
 export { isReservedAddress, reservedRefusingLookup } from "./addresses.ts";
@@ -83,6 +84,7 @@ export {
   type ValidationData,
 } from "./revocation.ts";
 export { isStorageKey, type SignedUpload, type StoragePort } from "./storage.ts";
+export * from "./text-completion.ts";
 export {
   readTimestampResponse,
   type Timestamp,
@@ -107,6 +109,11 @@ export interface Ports {
   pdfRenderer: PdfRendererPort;
   /** Typed decisions (A); an empty object when the profile selects `none`. */
   model: ModelPort;
+  /**
+   * Text completion (ADR 0009, section 2): the assistant and Enhanced notes; absent when the
+   * profile selects `none`, and every feature on it then says it is unavailable in this deployment.
+   */
+  text?: TextCompletionPort;
   /** Single audits from a public registry; absent when the profile selects `none`. */
   auditFilings?: AuditFilingsPort;
   /** Trusted timestamps (RFC 3161, wave 5); absent when the profile names no authority. */

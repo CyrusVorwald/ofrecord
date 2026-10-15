@@ -68,3 +68,11 @@ Speech-to-text for meetings is a port of its own, the transcription port, beside
 
 - Checks on Claude and on Jev start at `advise`. `require` and `decide` wait on measurement, and then on each Check's blind sample.
 - The port stays whatever serves it, and the core does not change: a gateway service bought or built, an agency's own service through `endpoint` or its own gateway, a key through the KMS port in place of federation, or a new adapter version.
+
+## As built (wave 6, slice B)
+
+- **Text completion** is its own port interface beside typed decisions, `TextCompletionPort` (`packages/ports/src/text-completion.ts`), each served by the adapter the profile selects for it (`model_text`, `model_decisions`). A round takes fixed system text, the conversation, and the tools offered, and answers text, citations as character spans naming sources by the ids the caller gave in tool results, tool calls, and the stop; a citation to a source no tool result gave breaks the contract. Its suite (`textCompletionContract`) runs on every adapter.
+- **`claude`** (`packages/adapters/claude/src/text.ts`) pins `claude-opus-5-5` in region `us` at effort `low`, one `POST` per round over `fetch`, never retried; tool results go as `search_result` blocks with citations on, a source written outside the Organization a block of its own titled so. Its replies are drafted from Anthropic's documentation, since no key was configured to record them.
+- **`fixture`** (`packages/adapters/local/src/text-fixture.ts`) plays `dev/assistant-replies.json`, or answers one cited line per source it read, quoting outside text and never acting on it.
+- **The dev profile** selects `claude`; with no `anthropic-key` it serves `fixture` and says so once. SaaS stays off until question 34's terms are signed.
+

@@ -1,0 +1,25 @@
+{
+  "model": { "name": "fixture", "version": "1" },
+  "replies": [
+    {
+      "contains": ["missing"],
+      "sentences": [
+        {
+          "text": "This is what the case still waits on, as its evaluation says.",
+          "cite": "case:"
+        },
+        { "text": "The newest evidence item is the one cited here.", "cite": "evidence:" }
+      ]
+    },
+    {
+      "contains": ["draft my reason"],
+      "sentences": [
+        { "text": "The evidence on file supports this outcome.", "cite": "evidence:" },
+        {
+          "text": "The case's requirements and their status are as the case shows them.",
+          "cite": "case:"
+        }
+      ]
+    }
+  ]
+}

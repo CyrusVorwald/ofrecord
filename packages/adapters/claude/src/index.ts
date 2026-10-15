@@ -4,7 +4,6 @@ import {
   type AnswerOutput,
   answerInputProblems,
   answerOutputProblems,
-  boundedFetch,
   confidenceOf,
   type ModelDescription,
   type ModelPort,
@@ -12,7 +11,7 @@ import {
   type Question,
   visibleText,
 } from "@ofrecord/ports";
-import { authenticator, type Credentials, limit } from "./credentials.ts";
+import { type Credentials, limit, postMessage, startAuthenticated } from "./credentials.ts";
 
 /**
  * Typed decisions from Claude Haiku 5.5 over the Messages API (docs/assisted-submission.md, The
@@ -200,17 +199,8 @@ function read(input: AnswerInput, raw: Json, texts: string[], latencyMs: number)
  * restart brings them back. Every call is one `POST`, never retried, a refusal included.
  */
 export async function claudeModel(options: ClaudeModelOptions): Promise<ModelPort | null> {
-  const base = options.url ?? `https://${CLAUDE.host}`;
-  const metadataUrl = options.metadataUrl ?? "http://metadata.google.internal";
-  const authenticate = authenticator(options.credentials, { base, metadataUrl });
-  try {
-    await authenticate();
-  } catch (error) {
-    (options.log ?? console.error)(
-      `Typed decisions are unavailable until a restart. ${(error as Error).message}`,
-    );
-    return null;
-  }
+  const api = await startAuthenticated(options, CLAUDE.host, "Typed decisions are");
+  if (!api) return null;
   return {
     describe: () => description,
     async answer(input) {
@@ -219,14 +209,7 @@ export async function claudeModel(options: ClaudeModelOptions): Promise<ModelPor
       const started = performance.now();
       const deadline = limit(input.timeoutMs);
       const texts = input.state.map((s) => visibleText(s.text));
-      const headers = {
-        ...(await authenticate(deadline)),
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      };
-      const init = { method: "POST", headers, body: requestBody(input, texts) };
-      const who = "Claude API";
-      const text = await boundedFetch(`${base}/v1/messages`, init, { who, ...deadline });
+      const text = await postMessage(api, requestBody(input, texts), deadline);
       try {
         const output = read(
           input,
@@ -242,3 +225,4 @@ export async function claudeModel(options: ClaudeModelOptions): Promise<ModelPor
     },
   };
 }
+export { CLAUDE_TEXT, claudeText } from "./text.ts";

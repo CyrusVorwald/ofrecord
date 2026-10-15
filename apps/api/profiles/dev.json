@@ -12,15 +12,30 @@
     "document_sources": ["local"],
     "document_processing": "local",
     "pdf_renderer": "chromium",
-    "model_text": "none",
+    "model_text": "claude",
     "model_decisions": "fixture",
     "audit_filings": "file",
     "logs": "stdout",
     "chat": ["teams", "slack"]
   },
   "chat": {
-    "teams": { "cloud": "local" },
-    "slack": { "host": "local" }
+    "teams": {
+      "cloud": "local"
+    },
+    "slack": {
+      "host": "local"
+    }
+  },
+  "allowed_services": {
+    "model_text": [
+      {
+        "adapter": "claude",
+        "host": "api.anthropic.com",
+        "model": "claude-opus-5-5",
+        "region": "us",
+        "credentials": "key"
+      }
+    ]
   },
   "defaults": {
     "require_sign_in_for_decisions": false,

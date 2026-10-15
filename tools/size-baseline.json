@@ -8,16 +8,16 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-local": {
-      "lines": 1049,
-      "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
+      "lines": 1177,
+      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6752,
-      "reason": "the revocation endpoint's metadata names the client proofs it takes, from one list it shares with the token endpoint"
+      "lines": 6795,
+      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/db": {
       "lines": 4041,
@@ -28,8 +28,8 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/ports": {
-      "lines": 1697,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 1850,
+      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/schemas": {
       "lines": 9133,
@@ -48,8 +48,8 @@
       "reason": "a change to who may read what is checked again only in the Project it reaches, so a grant elsewhere leaves this Project's lists alone"
     },
     "tools": {
-      "lines": 2286,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 2287,
+      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
@@ -60,8 +60,8 @@
       "reason": "ADR 0009 M2: the jev adapter over /v1/systemone, nouls, choices divided by their sum, scores from the most likely level, questions by their place in the call, and no call for the steering probe alone, 149 lines (new)"
     },
     "@ofrecord/adapter-claude": {
-      "lines": 256,
-      "reason": "The a2 and a3 system text, 256 lines (+2)"
+      "lines": 421,
+      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/adapter-teams": {
       "lines": 976,

@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { chromiumPdfRenderer } from "@ofrecord/adapter-chromium";
-import { CLAUDE, claudeModel } from "@ofrecord/adapter-claude";
+import { CLAUDE, CLAUDE_TEXT, claudeModel, claudeText } from "@ofrecord/adapter-claude";
 import { endpointModel } from "@ofrecord/adapter-endpoint";
 import { JEV, jevModel } from "@ofrecord/adapter-jev";
 import {
   fileAuditFilings,
   fixtureModel,
+  fixtureText,
   localDocumentProcessing,
   localFolderSource,
   localKms,
@@ -28,6 +29,7 @@ import {
   type KmsPort,
   type ModelPort,
   type Ports,
+  type TextCompletionPort,
 } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
@@ -280,15 +282,7 @@ const buildModel = (l: Loading, kms: KmsPort) =>
     },
     claude: async () => {
       const entry = allowedModelService(l.spec, { adapter: "claude", ...CLAUDE });
-      const credentials =
-        "credentials" in entry && entry.credentials === "federation"
-          ? federation(l.settings)
-          : {
-              key: (await kms.getSecret("anthropic-key")).trim(),
-              ...(l.settings.ANTHROPIC_WORKSPACE_ID && {
-                workspaceId: l.settings.ANTHROPIC_WORKSPACE_ID,
-              }),
-            };
+      const credentials = await claudeCredentials(l, kms, entry);
       return (await claudeModel({ credentials })) ?? {};
     },
     fixture: () => fixtureModel({ source: resolve(repoRoot, "dev/model-answers.json") }),
@@ -297,6 +291,44 @@ const buildModel = (l: Loading, kms: KmsPort) =>
       if (!url) throw new Error("The endpoint for model_decisions needs MODEL_DECISIONS_URL.");
       const key = await kms.getSecret("model-decisions-key");
       return (await endpointModel({ url, key })) ?? {};
+    },
+  });
+
+/** The `claude` adapter's credentials as the profile's entry names them: federation or the key. */
+async function claudeCredentials(l: Loading, kms: KmsPort, entry: object) {
+  if ("credentials" in entry && entry.credentials === "federation") return federation(l.settings);
+  return {
+    key: (await kms.getSecret("anthropic-key")).trim(),
+    ...(l.settings.ANTHROPIC_WORKSPACE_ID && { workspaceId: l.settings.ANTHROPIC_WORKSPACE_ID }),
+  };
+}
+
+const textFixture = () => fixtureText({ source: resolve(repoRoot, "dev/assistant-replies.json") });
+
+/**
+ * Text completion (ADR 0009, section 2): none, the committed replies, or Claude at the host the
+ * profile lists. In dev, `claude` with no key configured serves the committed replies instead and
+ * says so once, so a checkout runs the assistant with no secret and no key is ever committed.
+ */
+const buildText = (l: Loading, kms: KmsPort) =>
+  build<TextCompletionPort | undefined>("model_text", l.spec.adapters.model_text, {
+    none: () => undefined,
+    fixture: textFixture,
+    claude: async () => {
+      const entry = allowedModelService(
+        l.spec,
+        { adapter: "claude", ...CLAUDE_TEXT },
+        "model_text",
+      );
+      const credentials = await claudeCredentials(l, kms, entry).catch((error) => {
+        if (l.dev && isPortError(error, "unknown_secret")) return null;
+        throw error;
+      });
+      if (credentials === null) {
+        console.log("No Anthropic key is configured: the committed replies serve text completion.");
+        return textFixture();
+      }
+      return (await claudeText({ credentials })) ?? undefined;
     },
   });
 
@@ -507,6 +539,7 @@ export async function loadProfile({
   // Keys and secrets first: the other adapters take their secrets from there.
   const kms = await buildKms(l);
   const model = await buildModel(l, kms);
+  const text = await buildText(l, kms);
   const identity = await buildIdentity(l, kms);
   const email = await buildEmail(l, kms);
   const storage = await buildStorage(l, kms);
@@ -516,13 +549,13 @@ export async function loadProfile({
   const auditFilings = await buildAuditFilings(l);
   const timestamps = buildTimestamps(l);
   const chat = await buildChat(l, kms);
-  // identity_external, email_in, logs, and model_text select no adapter in Phase 1: magic links are
-  // built in the service, and identity_external only turns External Participants' links on or off
-  // (`external_participant_links`); inbound mail is Phase 2, logs go to stdout, and no AI feature
-  // ships yet. Every identity_external the schema allows is built in, so only the other three refuse.
+  // identity_external, email_in, and logs select no adapter yet: magic links are built in the
+  // service, and identity_external only turns External Participants' links on or off
+  // (`external_participant_links`); inbound mail is Phase 2, and logs go to stdout. Every
+  // identity_external the schema allows is built in, so only the other two refuse; text
+  // completion's `endpoint` is refused by its builder until an agency's endpoint is wired.
   await nothingBuilt("email_in", spec.adapters.email_in, ["mailpit", "none"]);
   await nothingBuilt("logs", spec.adapters.logs, ["stdout"]);
-  await nothingBuilt("model_text", spec.adapters.model_text, ["none"]);
 
   const ports: Ports = {
     clock: l.clock,
@@ -534,6 +567,7 @@ export async function loadProfile({
     documentProcessing,
     pdfRenderer,
     model,
+    ...(text && { text }),
     ...(auditFilings && { auditFilings }),
     ...(timestamps && { timestamps }),
     ...(chat.ports && { chat: chat.ports }),

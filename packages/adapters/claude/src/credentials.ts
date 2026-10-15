@@ -69,7 +69,7 @@ async function exchange(f: Federation, base: string, metadataUrl: string, deadli
  * every call that needs it; a call waits for it, within its own time limit, only once the held
  * token no longer serves, so a renewal that fails never fails a call the held token can make.
  */
-export function authenticator(
+function authenticator(
   credentials: Credentials,
   { base, metadataUrl }: { base: string; metadataUrl: string },
 ): Authenticate {
@@ -99,4 +99,48 @@ export function authenticator(
     const { token } = (serves ? held : await renewal) as Token;
     return { authorization: `Bearer ${token}` };
   };
+}
+
+/**
+ * The authenticator for `credentials`, tried once at startup: with federation the first token is
+ * exchanged then, and when that fails the failure is logged as `what` and the answer is null, so
+ * the process starts with that method absent and a restart brings it back.
+ */
+export async function startAuthenticated(
+  options: {
+    credentials: Credentials;
+    url?: string;
+    metadataUrl?: string;
+    log?: (m: string) => void;
+  },
+  host: string,
+  what: string,
+): Promise<{ base: string; authenticate: Authenticate } | null> {
+  const base = options.url ?? `https://${host}`;
+  const metadataUrl = options.metadataUrl ?? "http://metadata.google.internal";
+  const authenticate = authenticator(options.credentials, { base, metadataUrl });
+  try {
+    await authenticate();
+  } catch (error) {
+    (options.log ?? console.error)(
+      `${what} unavailable until a restart. ${(error as Error).message}`,
+    );
+    return null;
+  }
+  return { base, authenticate };
+}
+
+/** One `POST` to the Messages API within `deadline`, authenticated, never retried; its body as text. */
+export async function postMessage(
+  { base, authenticate }: { base: string; authenticate: Authenticate },
+  body: string,
+  deadline: Deadline,
+): Promise<string> {
+  const headers = {
+    ...(await authenticate(deadline)),
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json",
+  };
+  const init = { method: "POST", headers, body };
+  return boundedFetch(`${base}/v1/messages`, init, { who: "Claude API", ...deadline });
 }

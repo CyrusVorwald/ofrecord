@@ -1,10 +1,10 @@
 /**
  * The model port's typed decisions (docs/assisted-submission.md, The model port): a state and typed
  * questions in, one typed answer per question out. Submitted text travels only as state; a question
- * is the author's text. `complete` is Phase 3's and has no adapter yet.
+ * is the author's text. Text completion is the port's other method, `TextCompletionPort`
+ * (text-completion.ts), served by the adapter the profile selects for it (ADR 0009, section 2).
  */
 export interface ModelPort {
-  complete?(input: { prompt: string; maxTokens: number }): Promise<{ text: string }>;
   /**
    * One answer per question, by id, or `unsupported` for one it cannot answer. Throws `timeout` or
    * `provider_error` for a failure worth trying again, `refused` for the provider's refusal, and
@@ -214,6 +214,16 @@ export function answerOutputProblems(input: AnswerInput, output: AnswerOutput): 
     if (!q) out.push(`Answer ${a.id} answers no question.`);
     else if (!keeps(q, a)) out.push(`Answer ${a.id} is not of its question's type and ranges.`);
   }
+  return [...out, ...recordProblems(output)];
+}
+
+/** How a model call's record breaks the contract: its model named, its usage counted, its latency a duration. */
+export function recordProblems(output: {
+  model?: { name: string; version: string };
+  usage?: { inputUnits: number; outputUnits: number };
+  latencyMs: number;
+}): string[] {
+  const out: string[] = [];
   if (!named(output.model)) out.push("The model is not named.");
   if (!count(output.usage?.inputUnits) || !count(output.usage?.outputUnits))
     out.push("Usage is not a count.");
