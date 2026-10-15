@@ -886,6 +886,71 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     ).toBe(true);
   });
 
+  it("records the archive timestamp a package's PDF ends with, and renews it before its certificate ends (B-LTA)", async () => {
+    h.clock.advance(HOUR);
+    const asked = (await generate({ as_of: s.at.approved.toISOString() })).body;
+    await settle();
+    const ready = await get(asked.id);
+    const renewals = () =>
+      h.sql("system", (tx) =>
+        rows<{ sequence: number; file_id: string | null; valid_until: Date; authority: string }>(
+          tx,
+          sql`SELECT sequence, file_id, valid_until, authority FROM audit_package_renewals
+               WHERE audit_package_id = ${asked.id} ORDER BY sequence`,
+        ),
+      );
+    // 0: the document timestamp the package's own PDF ends with, until its signer's certificate ends.
+    expect(await renewals()).toEqual([
+      {
+        sequence: 0,
+        file_id: null,
+        valid_until: new Date("2036-01-01T00:00:00Z"),
+        authority: "timestamp.test",
+      },
+    ]);
+    // Nothing is due while the certificate has years left.
+    expect((await h.worker.maintenance())?.renewals).toBe(0);
+    // Half a year before it ends, the worker renews it.
+    await asOwner(
+      h,
+      ["audit_package_renewals"],
+      sql`UPDATE audit_package_renewals SET valid_until = now() + interval '30 days' WHERE audit_package_id = ${asked.id}`,
+    );
+    expect((await h.worker.maintenance())?.renewals).toBe(1);
+    // Queued once a day at most, however often maintenance runs.
+    expect((await h.worker.maintenance())?.renewals).toBe(0);
+    await h.drain();
+    const [, renewed] = await renewals();
+    expect(renewed).toMatchObject({ sequence: 1, authority: "timestamp.test" });
+    // The copy begins with the package's own PDF byte for byte, so the manifest's hash still holds
+    // for that prefix, then adds the last timestamp's validation data and a new one.
+    const original = readZip(await zipOf(ready.file?.id as string)).find(
+      (e) => e.path === "package.pdf",
+    )?.data;
+    const copy = await h.sql("system", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT storage_key FROM files WHERE id = ${renewed?.file_id ?? ""}`,
+      ),
+    );
+    const bytes = h.ports.storage.objects.get(copy[0]?.storage_key ?? "")?.bytes;
+    if (!original || !bytes) throw new Error("A PDF is missing.");
+    expect(Buffer.from(bytes.subarray(0, original.byteLength)).equals(Buffer.from(original))).toBe(
+      true,
+    );
+    const added = Buffer.from(bytes.subarray(original.byteLength)).toString("latin1");
+    expect(added).toMatch(/\/Type \/DSS \/Certs \[[^\]]+\] \/OCSPs \[[^\]]+\]/);
+    expect(added).toContain("/T (Archive timestamp 2)");
+    expect(added).toContain("/Type /DocTimeStamp");
+    // The package's reader is offered the renewed copy.
+    expect((await get(asked.id)).archive).toMatchObject({
+      renewals: 1,
+      valid_until: "2036-01-01T00:00:00.000Z",
+      file: { id: renewed?.file_id, content_type: "application/pdf" },
+      download_url: expect.any(String),
+    });
+  });
+
   it("removes the stored ZIP when marking the package ready fails", async () => {
     // A later instant, so the ZIP is new bytes that must be stored.
     h.clock.advance(HOUR);

@@ -28,6 +28,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "case_history",
     "delivery_failures",
     "audit_package_cases",
+    "audit_package_renewals",
     "comment_versions",
     "audit_events",
     "events",

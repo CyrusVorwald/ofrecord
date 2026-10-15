@@ -357,6 +357,12 @@ function appendUpdate(
   return { file: Buffer.concat(chunks), at };
 }
 
+/** The trailer's `/Info` and `/ID`, which a later update repeats. */
+const trailerRest = (trailer: string) =>
+  [/\/Info\s+\d+\s+\d+\s+R/, /\/ID\s*\[[^\]]*\]/]
+    .map((pattern) => pattern.exec(trailer)?.[0] ?? "")
+    .join(" ");
+
 /** What a Document Security Store holds (ETSI EN 319 142-1, 5.4.2): certificates, OCSP responses, CRLs, DER. */
 export interface DssContents {
   certificates: readonly Uint8Array[];
@@ -378,13 +384,17 @@ const distinct = (items: readonly Uint8Array[]) => {
  * the signature, which it leaves covering exactly the bytes it covered, adds a Document Security
  * Store to the catalog holding every certificate of the signer's and the timestamp authority's
  * chains and the OCSP responses and CRLs that showed them unrevoked when sealed, as pyHanko's
- * `DocumentSecurityStore.add_dss` does after signing (`sign/validation/dss.py`). It writes no VRI
- * dictionary, which pyHanko notes current PAdES validators do not rely on.
+ * `DocumentSecurityStore.add_dss` does after signing (`sign/validation/dss.py`); on a PDF that has
+ * one already, it adds to it. It writes no VRI dictionary, which pyHanko notes current PAdES
+ * validators do not rely on.
  */
 export function appendDss(pdf: Uint8Array, contents: DssContents): Uint8Array {
   const text = latin1(pdf);
   const tail = readTail(text);
-  if (/\/DSS\b/.test(tail.catalog)) throw unsupported("it already has a document security store");
+  // A renewal adds to the store the seal made, as pyHanko's `DocumentSecurityStore.read_dss` does.
+  const existing = refIn(tail.catalog, "DSS");
+  const before = existing === null ? "" : objectDict(text, tail.offsets, existing);
+  const kept = (key: string) => /\[([^\]]*)\]/.exec(before.split(`/${key}`)[1] ?? "")?.[1]?.trim();
   let next = tail.size;
   const objects: [number, Buffer][] = [];
   const streams = (items: readonly Uint8Array[]) =>
@@ -392,27 +402,76 @@ export function appendDss(pdf: Uint8Array, contents: DssContents): Uint8Array {
       objects.push([next, stream("", bytes)]);
       return `${next++} 0 R`;
     });
-  const certs = streams(contents.certificates);
-  const ocsps = streams(contents.ocsps);
-  const crls = streams(contents.crls);
-  const dss = next++;
-  const listed = (key: string, refs: string[]) =>
-    refs.length > 0 ? ` /${key} [${refs.join(" ")}]` : "";
-  objects.push([
-    dss,
-    pdfObject(
-      `<< /Type /DSS${listed("Certs", certs)}${listed("OCSPs", ocsps)}${listed("CRLs", crls)} >>`,
-    ),
-  ]);
-  objects.unshift([tail.root, pdfObject(`${tail.catalog.slice(0, -2)} /DSS ${dss} 0 R >>`)]);
-  const rest = [/\/Info\s+\d+\s+\d+\s+R/, /\/ID\s*\[[^\]]*\]/]
-    .map((pattern) => pattern.exec(tail.trailer)?.[0] ?? "")
-    .join(" ");
+  const lists: [string, string[]][] = [
+    ["Certs", streams(contents.certificates)],
+    ["OCSPs", streams(contents.ocsps)],
+    ["CRLs", streams(contents.crls)],
+  ];
+  const dss = existing ?? next++;
+  const listed = lists
+    .map(([key, refs]) => [key, [kept(key), ...refs].filter(Boolean)] as const)
+    .map(([key, refs]) => (refs.length > 0 ? ` /${key} [${refs.join(" ")}]` : ""))
+    .join("");
+  objects.push([dss, pdfObject(`<< /Type /DSS${listed} >>`)]);
+  if (existing === null)
+    objects.unshift([tail.root, pdfObject(`${tail.catalog.slice(0, -2)} /DSS ${dss} 0 R >>`)]);
   const { file } = appendUpdate(pdf, objects, {
     size: next,
+    root: tail.root,
+    rest: trailerRest(tail.trailer),
+    prev: tail.startxref,
+  });
+  return new Uint8Array(file);
+}
+
+/** Room for a document timestamp's token: the authority's signature and certificates, a few kilobytes. */
+const DOCUMENT_TIMESTAMP_CAPACITY = 24_576;
+
+/**
+ * Makes a B-LT seal PAdES baseline B-LTA (ETSI EN 319 142-1, 5.5): one more incremental update adds
+ * a document timestamp, an invisible signature field whose `/Contents` is an RFC 3161 token over
+ * every byte before it, Document Security Store included (`/SubFilter /ETSI.RFC3161`), as pyHanko's
+ * `PdfTimeStamper.timestamp_pdf` does after `add_dss` (`sign/signers/pdf_signer.py`,
+ * `post_signature_processing`). It protects the validation data with a third party's time, so the
+ * seal still validates after the certificates and revocation answers it holds have ended.
+ * `stamp` answers the token for a SHA-256 digest. The `n`th archive timestamp is named so.
+ */
+export async function appendDocumentTimestamp(
+  pdf: Uint8Array,
+  stamp: (digest: Uint8Array) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
+  const text = latin1(pdf);
+  const tail = readTail(text);
+  const pageNum = firstPage(text, tail.offsets, tail.catalog);
+  const page = objectDict(text, tail.offsets, pageNum);
+  if (!/\/Fields\s*\[/.test(tail.catalog)) throw unsupported("it has no signature field to add to");
+  // Numbered after those before it, so a renewed seal reads "Archive timestamp 2".
+  const n = (text.match(/\/Type \/DocTimeStamp/g)?.length ?? 0) + 1;
+  const [sig, field, ap] = [tail.size, tail.size + 1, tail.size + 2];
+  const objects: [number, Buffer][] = [
+    [tail.root, pdfObject(tail.catalog.replace(/\/Fields\s*\[/, `/Fields [${field} 0 R `))],
+    [pageNum, pdfObject(withWidget(page, field))],
+    [
+      sig,
+      pdfObject(
+        `<< /Type /DocTimeStamp /Filter /Adobe.PPKLite /SubFilter /ETSI.RFC3161 ${BYTE_RANGE_PLACEHOLDER} /Contents <${"0".repeat(DOCUMENT_TIMESTAMP_CAPACITY * 2)}> >>`,
+      ),
+    ],
+    [
+      field,
+      pdfObject(
+        `<< /Type /Annot /Subtype /Widget /FT /Sig /T (Archive timestamp ${n}) /V ${sig} 0 R /Rect [0 0 0 0] /F 132 /P ${pageNum} 0 R /AP << /N ${ap} 0 R >> >>`,
+      ),
+    ],
+    [ap, stream("/Type /XObject /Subtype /Form /BBox [0 0 0 0]", new Uint8Array())],
+  ];
+  const rest = trailerRest(tail.trailer);
+  const { file, at } = appendUpdate(pdf, objects, {
+    size: tail.size + 3,
     root: tail.root,
     rest,
     prev: tail.startxref,
   });
+  await signInPlace(file, at.get(sig) as number, DOCUMENT_TIMESTAMP_CAPACITY, stamp);
   return new Uint8Array(file);
 }

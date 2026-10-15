@@ -20,8 +20,8 @@
       "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
     },
     "@ofrecord/db": {
-      "lines": 3902,
-      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
+      "lines": 3939,
+      "reason": "wave 5 fixes: the seal is PAdES B-LTA, its archive timestamp renewed before its certificate ends"
     },
     "@ofrecord/engine": {
       "lines": 8074,
@@ -32,12 +32,12 @@
       "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/schemas": {
-      "lines": 8926,
-      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
+      "lines": 8936,
+      "reason": "wave 5 fixes: the seal is PAdES B-LTA, its archive timestamp renewed before its certificate ends"
     },
     "@ofrecord/service": {
-      "lines": 32653,
-      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
+      "lines": 32982,
+      "reason": "wave 5 fixes: the seal is PAdES B-LTA, its archive timestamp renewed before its certificate ends"
     },
     "@ofrecord/ui": {
       "lines": 3951,

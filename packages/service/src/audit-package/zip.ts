@@ -1,4 +1,4 @@
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 /**
  * A bounded ZIP writer for the Audit package (ADR 0007: in-house, following yazl's layout). Every
@@ -153,4 +153,40 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
   chunks.push(end);
 
   return Buffer.concat(chunks);
+}
+
+/**
+ * One entry of a ZIP `writeZip` wrote, by its path, read back from the central directory: what a
+ * package's renewal reads its PDF from (renewal.ts); null when it holds no such entry. Checks the
+ * CRC, so a stored package that changed is never renewed.
+ */
+export function readZipEntry(zip: Uint8Array, path: string): Uint8Array | null {
+  const buf = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
+  const end = buf.byteLength - END_SIZE;
+  if (end < 0 || buf.readUInt32LE(end) !== END_OF_CENTRAL_DIRECTORY) return null;
+  const count = buf.readUInt16LE(end + 10);
+  const wanted = Buffer.from(path, "utf8");
+  for (let i = 0, at = buf.readUInt32LE(end + 16); i < count; i++) {
+    if (buf.readUInt32LE(at) !== CENTRAL_DIRECTORY_HEADER) return null;
+    const nameLength = buf.readUInt16LE(at + 28);
+    const name = buf.subarray(at + 46, at + 46 + nameLength);
+    if (name.equals(wanted)) return entryAt(buf, at);
+    at += CENTRAL_HEADER_SIZE + nameLength;
+  }
+  return null;
+}
+
+/** The data of the entry whose central record starts at `at`, inflated and its CRC checked. */
+function entryAt(buf: Buffer, at: number): Uint8Array {
+  const method = buf.readUInt16LE(at + 10);
+  const crc = buf.readUInt32LE(at + 16);
+  const compressed = buf.readUInt32LE(at + 20);
+  const local = buf.readUInt32LE(at + 42);
+  if (buf.readUInt32LE(local) !== LOCAL_FILE_HEADER) throw new Error("The ZIP does not parse.");
+  const start =
+    local + LOCAL_HEADER_SIZE + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+  const body = buf.subarray(start, start + compressed);
+  const data = method === DEFLATE ? inflateRawSync(body) : body;
+  if (crc32(data) !== crc) throw new Error("The ZIP entry does not match its CRC.");
+  return new Uint8Array(data);
 }

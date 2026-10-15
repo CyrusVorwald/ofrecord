@@ -164,10 +164,27 @@ export const getAuditPackage = contract({
     download_url: z.string().nullable(),
     /** When `download_url` stops working, never later than the link's own expiry. */
     download_url_expires_at: z.string().nullable(),
+    /**
+     * The PDF's archive timestamps (PAdES B-LTA, wave 5 fix phase): when the last was made and when
+     * its authority certificate ends, the next renewal coming before; how many renewals followed the
+     * one it was sealed with; and the newest renewed copy of the PDF, which begins with the
+     * package's own byte for byte, with a link valid five minutes. Null for a package with no
+     * timestamp authority, or not ready.
+     */
+    archive: z
+      .object({
+        timestamped_at: z.string(),
+        valid_until: z.string(),
+        renewals: z.number(),
+        file: FileInfo.nullable(),
+        download_url: z.string().nullable(),
+        download_url_expires_at: z.string().nullable(),
+      })
+      .nullable(),
   }),
   permissions: ["project.read"],
   description:
-    "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason.",
+    "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
 });
 
 export const listAuditPackages = contract({

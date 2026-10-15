@@ -589,6 +589,13 @@
       "when": 1792036611586,
       "tag": "0083_delivery_permanence",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1792038004528,
+      "tag": "0084_audit_package_renewals",
+      "breakpoints": true
     }
   ]
 }

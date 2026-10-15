@@ -94,13 +94,43 @@ const generateCasesAuditPackage = implement(contracts.generateCasesAuditPackage,
   },
 });
 
+/** A package's last archive timestamp and its newest renewed copy, with a link (renewal.ts). */
+async function archiveOf(ctx: OperationContext, auditPackageId: string) {
+  const last = await one<{
+    sequence: number;
+    file_id: string | null;
+    timestamped_at: Date;
+    valid_until: Date;
+  }>(
+    ctx.tx,
+    sql`SELECT sequence, file_id, timestamped_at, valid_until FROM audit_package_renewals
+         WHERE audit_package_id = ${auditPackageId} ORDER BY sequence DESC LIMIT 1`,
+  );
+  if (!last) return null;
+  const copy = last.file_id ? await signedFile(ctx, last.file_id) : null;
+  return {
+    timestamped_at: last.timestamped_at.toISOString(),
+    valid_until: last.valid_until.toISOString(),
+    renewals: last.sequence,
+    file: copy?.file ?? null,
+    download_url: copy?.url ?? null,
+    download_url_expires_at: copy?.expiresAt.toISOString() ?? null,
+  };
+}
+
 const getAuditPackage = implement(contracts.getAuditPackage, {
   scope: "project",
   async handler(ctx, input) {
     const row = await loadPackage(ctx, input.audit_package_id, input.project_id);
     if (!row) throw notFound("That audit package was not found.");
     if (!row.file_id) {
-      return { ...row, file: null, download_url: null, download_url_expires_at: null };
+      return {
+        ...row,
+        file: null,
+        download_url: null,
+        download_url_expires_at: null,
+        archive: null,
+      };
     }
     const signed = await signedFile(ctx, row.file_id);
     if (!signed) throw notFound("That audit package was not found.");
@@ -109,6 +139,7 @@ const getAuditPackage = implement(contracts.getAuditPackage, {
       file: signed.file,
       download_url: signed.url,
       download_url_expires_at: signed.expiresAt.toISOString(),
+      archive: await archiveOf(ctx, row.id),
     };
   },
 });

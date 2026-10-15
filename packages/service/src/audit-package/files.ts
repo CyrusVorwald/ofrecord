@@ -100,7 +100,7 @@ export function planPackageFiles(
   return { bundle: { ...bundle, cases }, files, leftOut };
 }
 
-async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+export async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   for await (const chunk of body) chunks.push(chunk);
   return Buffer.concat(chunks);

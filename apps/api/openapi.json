@@ -31712,7 +31712,7 @@
     },
     "/api/v1/projects/{project_id}/audit-packages/{audit_package_id}": {
       "get": {
-        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason.",
+        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
         "operationId": "get-audit-package",
         "parameters": [
           {
@@ -31752,6 +31752,56 @@
                   "allOf": [
                     {
                       "properties": {
+                        "archive": {
+                          "properties": {
+                            "download_url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "download_url_expires_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "file": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/FileInfo"
+                                },
+                                {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ]
+                                }
+                              ]
+                            },
+                            "renewals": {
+                              "type": "number"
+                            },
+                            "timestamped_at": {
+                              "type": "string"
+                            },
+                            "valid_until": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "timestamped_at",
+                            "valid_until",
+                            "renewals",
+                            "file",
+                            "download_url",
+                            "download_url_expires_at"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
                         "as_of": {
                           "type": "string"
                         },
@@ -31902,7 +31952,8 @@
                         "updated_at",
                         "file",
                         "download_url",
-                        "download_url_expires_at"
+                        "download_url_expires_at",
+                        "archive"
                       ],
                       "type": "object"
                     },

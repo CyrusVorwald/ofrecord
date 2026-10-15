@@ -1517,6 +1517,17 @@ async function seedProject(
     position: 0,
     ...base,
   });
+  // The archive timestamp a package's PDF was sealed with (wave 5 fix phase).
+  await s.insert("audit_package_renewals", {
+    id: uuidv7(),
+    audit_package_id: severalPackageId,
+    sequence: 0,
+    timestamped_at: new Date(),
+    valid_until: new Date(Date.now() + 365 * 86_400_000),
+    authority: "timestamp.test",
+    chain: ["MAA="],
+    ...base,
+  });
   const pendingUploadId = uuidv7();
   await s.insert("pending_uploads", {
     id: pendingUploadId,

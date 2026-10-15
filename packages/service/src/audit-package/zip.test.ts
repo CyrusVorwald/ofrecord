@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readZip } from "../testing/audit-scenario.ts";
-import { dosDateTime, FILE_ATTRIBUTES, MAX_ENTRIES, validZipPath, writeZip } from "./zip.ts";
+import {
+  dosDateTime,
+  FILE_ATTRIBUTES,
+  MAX_ENTRIES,
+  readZipEntry,
+  validZipPath,
+  writeZip,
+} from "./zip.ts";
 
 /**
  * Tests ported from yazl (test/test.js) and its byte layout (index.js): local file headers, the
@@ -46,6 +53,25 @@ describe("writeZip", () => {
       { modifiedAt },
     );
     expect(Buffer.from(zip).toString("hex")).toBe(golden);
+  });
+
+  it("reads one entry back by its path, stored or deflated, and refuses one whose bytes changed", () => {
+    const pdf = new Uint8Array(Buffer.from("%PDF-1.7 ".repeat(200)));
+    const zip = writeZip(
+      [
+        { path: "a.txt", data: new Uint8Array([1]) },
+        { path: "package.pdf", data: pdf },
+      ],
+      { modifiedAt: new Date("2026-05-03T14:05:07Z") },
+    );
+    expect(readZipEntry(zip, "package.pdf")).toEqual(pdf);
+    expect(readZipEntry(zip, "a.txt")).toEqual(new Uint8Array([1]));
+    expect(readZipEntry(zip, "missing")).toBeNull();
+    const tampered = new Uint8Array(zip);
+    // A byte of the PDF's deflated data, which follows its local header and name.
+    const inside = Buffer.from(zip).indexOf("package.pdf") + "package.pdf".length + 2;
+    tampered[inside] = (tampered[inside] ?? 0) ^ 0xff;
+    expect(() => readZipEntry(tampered, "package.pdf")).toThrow();
   });
 
   it("round trips names and contents, deflating only when it is smaller", () => {

@@ -176,6 +176,8 @@ export const tableGrants = {
     freeze: [],
   },
   audit_package_cases: { policy: "project", update: [], delete: false },
+  /** A package's archive timestamps, appended by its renewal job; never changed (wave 5 fix phase). */
+  audit_package_renewals: { policy: "project", update: [], delete: false },
   /** `revoked_at` once, from null, by trigger: a delegation is revoked and never restored (2). */
   delegations: { policy: "project", update: ["revoked_at"], delete: false, freeze: [] },
   /** A Project's single audit watch (2): its Process and `starts_cases` change; deleting it turns it off. */

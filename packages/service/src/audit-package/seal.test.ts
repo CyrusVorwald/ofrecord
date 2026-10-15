@@ -1,5 +1,5 @@
 import { createPublicKey, verify, X509Certificate } from "node:crypto";
-import { der, derChildren, readDer, TSA_OID } from "@ofrecord/ports";
+import { der, derChildren, readDer, TSA_OID, tokenInfo } from "@ofrecord/ports";
 import { memoryTimestamps, minimalPdf, minimalPdfLines, pdfTextOf } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
@@ -63,7 +63,7 @@ describe("the package seal", () => {
     const kms = memoryKms();
     const sealer = await packageSealer(kms, null);
     const original = minimalPdf([["Case 12", "Package hash abc"], ["Integrity"]]);
-    const sealed = await sealer.sealPdf(original, "Audit package, Case 12 · Vendor ü", at);
+    const sealed = (await sealer.sealPdf(original, "Audit package, Case 12 · Vendor ü", at)).pdf;
 
     // An incremental update: the original bytes untouched, then the update.
     expect(Buffer.from(sealed.subarray(0, original.byteLength)).equals(Buffer.from(original))).toBe(
@@ -118,8 +118,8 @@ describe("the package seal", () => {
     const blank = (pdf: Uint8Array) =>
       latin1(pdf).replace(/\/Contents <[0-9A-F]+>/, "/Contents <>");
     const [a, b] = [
-      await sealer.sealPdf(original, "T", at),
-      await sealer.sealPdf(original, "T", at),
+      (await sealer.sealPdf(original, "T", at)).pdf,
+      (await sealer.sealPdf(original, "T", at)).pdf,
     ];
     expect(blank(a)).toBe(blank(b));
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(false);
@@ -155,7 +155,7 @@ describe("the package seal", () => {
   it("carries a trusted timestamp of its signature when the profile names an authority (B-T)", async () => {
     const sealer = await packageSealer(memoryKms(), null, await memoryTimestamps());
     expect(sealer.timestampAuthority).toBe("timestamp.test");
-    const sealed = await sealer.sealPdf(minimalPdf([["One page"]]), "T", at);
+    const sealed = (await sealer.sealPdf(minimalPdf([["One page"]]), "T", at)).pdf;
     const cms = sealOf(sealed).cms;
     // The unsigned attribute signature-time-stamp-token, by its object identifier, and its token.
     const oid = Buffer.from(der.oid(TSA_OID.signatureTimeStampToken));
@@ -170,7 +170,7 @@ describe("the package seal", () => {
 
   it("adds the long-term validation data after the seal, which still covers its own revision (B-LT)", async () => {
     const sealer = await packageSealer(memoryKms(), null, await memoryTimestamps());
-    const sealed = await sealer.sealPdf(minimalPdf([["One page"]]), "T", at);
+    const sealed = (await sealer.sealPdf(minimalPdf([["One page"]]), "T", at)).pdf;
     const text = latin1(sealed);
     const { ranges } = sealOf(sealed);
     const [, , c, d] = ranges as [number, number, number, number];
@@ -187,6 +187,29 @@ describe("the package seal", () => {
     expect(after).toMatch(/\/Prev \d+ >>\nstartxref\n\d+\n%%EOF\n$/);
     // B-B, with no authority, has no store.
     const bare = await packageSealer(memoryKms(), null);
-    expect(latin1(await bare.sealPdf(minimalPdf([["One page"]]), "T", at))).not.toMatch(/\/DSS/);
+    expect(latin1((await bare.sealPdf(minimalPdf([["One page"]]), "T", at)).pdf)).not.toMatch(
+      /\/DSS/,
+    );
+  });
+
+  it("ends with a document timestamp over every byte before it, the store included (B-LTA)", async () => {
+    const sealer = await packageSealer(memoryKms(), null, await memoryTimestamps());
+    const sealed = (await sealer.sealPdf(minimalPdf([["One page"]]), "T", at)).pdf;
+    const text = latin1(sealed);
+    const stamp = text.lastIndexOf("/Type /DocTimeStamp");
+    expect(stamp).toBeGreaterThan(text.indexOf("/Type /DSS"));
+    expect(text.slice(stamp)).toMatch(
+      /^\/Type \/DocTimeStamp \/Filter \/Adobe\.PPKLite \/SubFilter \/ETSI\.RFC3161 /,
+    );
+    const range = /\/ByteRange \[(\d+) (\d+)\s+(\d+)\s+(\d+)\s*\]/.exec(text.slice(stamp));
+    const [a, b, c, d] = (range?.slice(1) ?? []).map(Number) as [number, number, number, number];
+    // It covers the whole file but its own token.
+    expect([a, c + d]).toEqual([0, sealed.byteLength]);
+    const padded = new Uint8Array(Buffer.from(text.slice(b + 1, c - 1), "hex"));
+    const token = padded.subarray(0, readDer(padded).end);
+    const digest = sha256Bytes(sealed.subarray(a, b), sealed.subarray(c, c + d));
+    expect(Buffer.from(tokenInfo(token).digest).equals(Buffer.from(digest))).toBe(true);
+    // A second field, named as the archive timestamp it is.
+    expect(text).toContain("/T (Archive timestamp 1)");
   });
 });

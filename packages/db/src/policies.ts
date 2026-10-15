@@ -44,6 +44,7 @@ export const fileReferences: readonly TableName[] = [
   "document_versions",
   "renditions",
   "audit_packages",
+  "audit_package_renewals",
 ];
 
 const referencedFiles: string = fileReferences
@@ -541,6 +542,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /** The Cases a package of several names, read as the package is. */
   audit_package_cases: {
     select: read(`audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})`),
+  },
+  /**
+   * A package's archive timestamps, read as the package is; the worker reads every one, to find
+   * those whose authority certificate nears its end.
+   */
+  audit_package_renewals: {
+    select: read(
+      `(audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})) OR ${WORKER}`,
+    ),
   },
   /**
    * A delegation is read across its Project, and made and revoked by its delegator or by whoever
