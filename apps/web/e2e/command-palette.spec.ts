@@ -64,7 +64,11 @@ test("leaves out the page already shown and marks the view in force", async ({
     await page.keyboard.press("j");
     await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
     await openPalette(page);
-    const row = page.getByRole("group").first();
+    // Needs attention leads when other runs left the approver an open Draft; the row's case follows.
+    const row = page
+      .getByRole("group")
+      .filter({ hasNot: page.getByText("Needs attention", { exact: true }) })
+      .first();
     // Named with its Project once the reader sees several, as other runs' grants may make them.
     await expect(row).toHaveAccessibleName(new RegExp(`^Case ${atApproval.caseNumber}( in .+)?$`));
     await Promise.all([

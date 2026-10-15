@@ -98,7 +98,8 @@ export function PageSelectionActions({
           render={<Button touch size="sm" variant="ghost" aria-busy={ask.isPending || undefined} />}
         >
           <SparklesIcon aria-hidden />
-          {ask.isPending ? "Asking" : "Ask"}
+          {/* Its icon alone on a phone, so the row of actions keeps to one line as saving starts. */}
+          <span className="max-md:sr-only">{ask.isPending ? "Asking" : "Ask"}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
           {actions.map((a) => (
