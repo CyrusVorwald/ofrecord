@@ -136,6 +136,12 @@ function elicited({ draft }: Drafted): InputRequiredResult {
   });
 }
 
+/** A held write's Draft while it is still open, else nothing. */
+const openDraft = (result: { status: number; body: unknown }): Drafted | undefined => {
+  const drafted = result.status === 202 ? Drafted.safeParse(result.body).data : undefined;
+  return drafted?.draft.status === "open" ? drafted : undefined;
+};
+
 /** Whether the client said it opens a URL for the person (`elicitation.url`). */
 const opensUrls = (server: Server) =>
   (server.getClientCapabilities()?.elicitation as { url?: unknown } | undefined)?.url !== undefined;
@@ -245,9 +251,8 @@ export function createMcpEndpoint(deps: {
     const warning = renamedWarning(found);
     try {
       const result = await service.execute(found.op.name, caller, args ?? {});
-      const drafted = result.status === 202 ? Drafted.safeParse(result.body) : null;
-      if (elicit && drafted?.success && drafted.data.draft.status === "open")
-        return elicited(drafted.data);
+      const drafted = elicit ? openDraft(result) : undefined;
+      if (drafted) return elicited(drafted);
       return answered(result, warning, {
         "ofrecord/request_id": scope.requestId,
         "ofrecord/channel": caller.channel,
