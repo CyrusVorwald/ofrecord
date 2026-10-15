@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-14",
-  "reason": "wave 5 slice C: @microsoft/teams-js 2.57.0 (MIT) for the Teams tab's single sign-on, loaded only in the tab's own chunk (ADR 0007 reason 3, an official SDK of a moving platform protocol)",
+  "date": "2026-10-15",
+  "reason": "wave 6 slice A: @tiptap/extension-heading and @tiptap/extension-table for the page editor (DECISIONS.md, Pages keep TipTap's document)",
   "apps": {
     "@ofrecord/api": [
       "@asteasolutions/zod-to-openapi@9.1.0",
@@ -176,12 +176,14 @@
       "@tiptap/extension-code@3.31.4",
       "@tiptap/extension-document@3.31.4",
       "@tiptap/extension-hard-break@3.31.4",
+      "@tiptap/extension-heading@3.31.4",
       "@tiptap/extension-italic@3.31.4",
       "@tiptap/extension-link@3.31.4",
       "@tiptap/extension-list@3.31.4",
       "@tiptap/extension-mention@3.31.4",
       "@tiptap/extension-paragraph@3.31.4",
       "@tiptap/extension-strike@3.31.4",
+      "@tiptap/extension-table@3.31.4",
       "@tiptap/extension-text@3.31.4",
       "@tiptap/extensions@3.31.4",
       "@tiptap/pm@3.31.4",

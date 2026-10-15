@@ -16,36 +16,36 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6798,
-      "reason": "wave 6, slice M fixes: draft_counts in place of the tally setting, and evidence opened before deciding in place of citing evidence"
+      "lines": 6905,
+      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
     },
     "@ofrecord/db": {
-      "lines": 4077,
-      "reason": "wave 6, slice M: draft_outcomes, a content-free record of each Draft's fate, in place of the counting function"
+      "lines": 4255,
+      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
     },
     "@ofrecord/engine": {
-      "lines": 8115,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 8338,
+      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
     },
     "@ofrecord/ports": {
       "lines": 1697,
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/schemas": {
-      "lines": 9159,
-      "reason": "wave 6, slice M: draft_outcomes, a content-free record of each Draft's fate, in place of the counting function"
+      "lines": 10314,
+      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
     },
     "@ofrecord/service": {
-      "lines": 35166,
-      "reason": "wave 6, slice M: draft_outcomes, a content-free record of each Draft's fate, in place of the counting function"
+      "lines": 36654,
+      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34384,
-      "reason": "wave 6, slice M: how decisions are going as a table at the top of the process page, linked from the case list"
+      "lines": 36549,
+      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
     },
     "tools": {
       "lines": 2286,

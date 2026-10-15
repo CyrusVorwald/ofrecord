@@ -53,6 +53,9 @@ export const eventTypes = [
   // A Draft was made, edited, reviewed again, sent, discarded, or superseded: read only by its
   // owner, as the Draft is, so their open pages and palette read it again (wave 5, parity P-A1).
   "draft.changed",
+  // A page was started, saved, restored, frozen, or its writer's place moved: read as its Case
+  // (ADR 0016, section 4), so its open pages read it again.
+  "page.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 

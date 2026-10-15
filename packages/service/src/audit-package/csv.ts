@@ -1,5 +1,6 @@
 import { type AuditBundle, type AuditCase, checkOverrideReasonLabels } from "@ofrecord/schemas";
 import { identificationDetail } from "@ofrecord/schemas/identification";
+import { citationsIn, citationText, withoutCiteLinks } from "@ofrecord/schemas/page-text";
 import type { BundleIndex } from "./lookup.ts";
 
 /**
@@ -300,6 +301,13 @@ export function bundleCsvFiles(
         ),
         col("identified_by", ({ item: d }) => identificationDetail(d)),
         ...checks.decisions,
+        // A reason as read, and what it cites by kind, id, version, and span (ADR 0016).
+        col("rationale_text", ({ item: d }) =>
+          d.rationale ? withoutCiteLinks(d.rationale) : null,
+        ),
+        col("citations", ({ item: d }) =>
+          d.rationale ? citationsIn(d.rationale).map(citationText).join("; ") || null : null,
+        ),
       ],
       onCases((c) => c.decisions),
     ),

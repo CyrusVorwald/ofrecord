@@ -153,6 +153,7 @@ export function expectedVisible(
       case "attribute_values":
       case "comments":
       case "comment_versions":
+      case "text_references":
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":
         // An event about a row with a reader rule of its own only with that row (ADR 0011); a
@@ -169,7 +170,13 @@ export function expectedVisible(
       case "notifications":
         return noticeVisible(r);
       case "documents":
-        return ownedNullable(r, () => created(r) || named("evidence", "document_id", r.id));
+        return ownedNullable(
+          r,
+          () =>
+            created(r) ||
+            named("evidence", "document_id", r.id) ||
+            named("pages", "document_id", r.id),
+        );
       case "document_versions":
         return ownedNullable(r, () => named("documents", "id", value(r, "document_id")));
       case "renditions":

@@ -1,11 +1,17 @@
-import { commentMarkdown, isCommentLink, mentionId } from "@ofrecord/schemas/comment-markdown";
+import {
+  citationHref,
+  commentMarkdown,
+  isCommentLink,
+  mentionId,
+} from "@ofrecord/schemas/comment-markdown";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { citeLink, parseCiteLink, writeCitation } from "@ofrecord/schemas/page-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { textareaClasses } from "@ofrecord/ui/classes/textarea";
 import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { Extension, getSchema } from "@tiptap/core";
+import { type Editor, Extension, getSchema, Node as TiptapNode } from "@tiptap/core";
 import Blockquote from "@tiptap/extension-blockquote";
 import Bold from "@tiptap/extension-bold";
 import Code from "@tiptap/extension-code";
@@ -30,6 +36,10 @@ import {
   type MarkdownSerializerState,
 } from "prosemirror-markdown";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { referenceClasses } from "@/components/pages/reference-classes";
+import { CitePopover, useCiting } from "@/components/pages/reference-picker";
+import { indexText, textblocks } from "@/components/pages/text-index";
+import type { MentionSource } from "@/components/pages/unlinked-mentions";
 import "./comment-editor.css";
 
 const classes = (key: keyof typeof commentClasses) => ({
@@ -62,6 +72,36 @@ const content = [
     shouldAutoLink: (url) => /^https?:\/\//i.test(url),
   }),
 ];
+/**
+ * A citation (ADR 0016, section 2): an atom holding its link and label, stored as
+ * `[label](cite:...)`, drawn as a reference is drawn in a page.
+ */
+const Citation = TiptapNode.create({
+  name: "citation",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({
+    href: { default: null, rendered: false },
+    label: { default: null, rendered: false },
+  }),
+  parseHTML: () => [
+    {
+      tag: "span",
+      getAttrs: (el) =>
+        el.hasAttribute("data-citation")
+          ? { href: el.getAttribute("data-citation"), label: el.textContent }
+          : false,
+    },
+  ],
+  renderHTML: ({ node }) => [
+    "span",
+    { "data-citation": node.attrs.href as string, class: referenceClasses },
+    node.attrs.label as string,
+  ],
+  renderText: ({ node }) => node.attrs.label as string,
+});
+content.push(Citation);
 const schema = getSchema([...content, Mention]);
 
 /** How each markdown token becomes a node or a mark. */
@@ -86,6 +126,10 @@ const tokens: ConstructorParameters<typeof MarkdownParser>[2] = {
   mention: {
     node: "mention",
     getAttrs: (token) => ({ id: mentionId(token), label: token.content }),
+  },
+  citation: {
+    node: "citation",
+    getAttrs: (token) => ({ href: citationHref(token), label: token.content }),
   },
 };
 
@@ -125,6 +169,10 @@ const serializer = new MarkdownSerializer(
     hardBreak: d.hard_break,
     text: d.text,
     mention: (state, node) => state.write(mentionMarkdown(node.attrs.label, node.attrs.id)),
+    citation: (state, node) => {
+      const target = parseCiteLink(node.attrs.href as string);
+      state.write(target ? writeCitation(node.attrs.label as string, target) : node.attrs.label);
+    },
   },
   {
     bold: m.strong,
@@ -147,9 +195,25 @@ export const toMarkdown = (doc: Node) => serializer.serialize(doc, { tightLists:
 export const fromMarkdown = (text: string, into: Schema = schema): Node =>
   parserFor(into).parse(text);
 
-export interface CommentEditorHandle {
+export interface CommentEditorHandle extends MentionSource {
   /** Replaces what is typed with markdown, as after a failed send. */
   setMarkdown(text: string): void;
+}
+
+/** A comment's whole text as one block, for finding names in it. */
+const COMMENT_BLOCK = "comment";
+
+/** Replaces a mention's words with a citation of what it names, if they still stand there. */
+function citeIn(editor: Editor, m: Parameters<MentionSource["linkMention"]>[0]): boolean {
+  const index = indexText(textblocks(editor.state.doc));
+  const [from, to] = [index.posAt(m.start), index.posAt(m.end)];
+  if (from == null || to == null || editor.state.doc.textBetween(from, to) !== m.text) return false;
+  const href = citeLink({ ...m.target, target_start: null, target_end: null });
+  return editor
+    .chain()
+    .focus()
+    .insertContentAt({ from, to }, { type: "citation", attrs: { href, label: m.target.label } })
+    .run();
 }
 
 /** Someone a comment may mention, as `list-case-readers` names them. */
@@ -178,6 +242,31 @@ interface MentionMenu {
   insert: (person: Mentionable) => void;
 }
 
+/**
+ * "[[" in a comment on a case cites what the writer may read there (ADR 0016, section 2), a whole
+ * target, inserted as a citation the comment stores as a cite link; a record's comment cites none.
+ */
+function useCommentCiting(cite: { project_id: string; case_id: string } | undefined) {
+  const editor = useRef<ReturnType<typeof useEditor>>(null);
+  const menu = useCiting((target, range) =>
+    editor.current
+      ?.chain()
+      .focus()
+      .insertContentAt(range, [
+        {
+          type: "citation",
+          attrs: {
+            href: citeLink({ ...target, target_start: null, target_end: null }),
+            label: target.label,
+          },
+        },
+        { type: "text", text: " " },
+      ])
+      .run(),
+  );
+  return { editor, menu, extensions: cite ? [menu.trigger("[[")] : [] };
+}
+
 /** The comment field (docs/client-architecture.md, Comments), stored as markdown. */
 export function CommentEditor({
   id,
@@ -189,6 +278,7 @@ export function CommentEditor({
   compact = false,
   autoFocus,
   people,
+  cite,
   onFocus,
   onEmptyArrowUp,
   onChange,
@@ -207,6 +297,8 @@ export function CommentEditor({
   autoFocus?: () => boolean;
   /** Whom "@" offers, undefined while they are read. */
   people?: readonly Mentionable[] | undefined;
+  /** The case whose readable sources "[[" offers to cite; none on a record's comment. */
+  cite?: { project_id: string; case_id: string } | undefined;
   onFocus?: () => void;
   /** ArrowUp in the empty field; answers whether it did something. */
   onEmptyArrowUp?: () => boolean;
@@ -245,6 +337,7 @@ export function CommentEditor({
   };
   // While the menu is open, focus stays in the field and the chosen person is its active descendant.
   const activeId = menu && shown[active] ? `${listId}-${active}` : undefined;
+  const citing = useCommentCiting(cite);
   const editor = useEditor({
     immediatelyRender: false,
     injectCSS: false,
@@ -275,6 +368,7 @@ export function CommentEditor({
           },
         },
       }),
+      ...citing.extensions,
       UndoRedo,
       ListKeymap,
       Placeholder.configure({ placeholder }),
@@ -322,6 +416,7 @@ export function CommentEditor({
     onUpdate: ({ editor: e }) => onChange(e.isEmpty ? "" : toMarkdown(e.state.doc)),
     onFocus: () => onFocus?.(),
   });
+  citing.editor.current = editor;
   // Words set before the editor exists (a read of unsent words that lands while it is being made)
   // are kept, and put in once it does, before focus goes to their end.
   const early = useRef<string | undefined>(undefined);
@@ -344,6 +439,12 @@ export function CommentEditor({
         if (editor) editor.commands.setContent(fromMarkdown(text, editor.schema));
         else early.current = text;
       },
+      mentionBlocks: () => {
+        if (!editor) return [];
+        const index = indexText(textblocks(editor.state.doc));
+        return [{ id: COMMENT_BLOCK, text: index.text, linked: index.linked }];
+      },
+      linkMention: (m) => (editor ? citeIn(editor, m) : false),
     }),
     [editor],
   );
@@ -388,6 +489,7 @@ export function CommentEditor({
           )}
         </PopoverContent>
       </Popover>
+      {cite && <CitePopover at={cite} citing={citing.menu} listId={`${id}-cite`} />}
       <div role="status" className="sr-only">
         {menu &&
           people &&

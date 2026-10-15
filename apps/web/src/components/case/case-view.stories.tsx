@@ -410,6 +410,7 @@ export const FromThePalette: Story = {
     await expect(options()).toEqual([
       "Decide on Budget review",
       "Show evidence",
+      "Show pages",
       "Show history",
       "Open Quote and justification",
       "Open Budget review",

@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notFound, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { asActor } from "../permissions.ts";
 import type { CallerContext, OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -246,18 +247,36 @@ export async function summaryOf(
   };
 }
 
-/** A new Draft and its first event, written as the person it is for. */
+type NewDraft = {
+  operation: string;
+  input: Record<string, unknown>;
+  why: DraftReason[];
+  decision: PermissionDecision;
+  confirmation: string;
+  changes: string[];
+  provenance: Provenance[];
+};
+
+/**
+ * A new Draft and its first event, written as the person it is for: the caller, or `madeFor`, a
+ * person a suggestion is made for (a page's writer, ADR 0016, section 4), whose binding the rows are
+ * written under since a Draft is its owner's alone, the caller named as its creator.
+ */
 export async function insertDraft(
   ctx: OperationContext,
-  draft: {
-    operation: string;
-    input: Record<string, unknown>;
-    why: DraftReason[];
-    decision: PermissionDecision;
-    confirmation: string;
-    changes: string[];
-    provenance: Provenance[];
-  },
+  draft: NewDraft,
+  madeFor?: OperationContext["actor"],
+): Promise<DraftRow> {
+  if (!madeFor || madeFor.id === ctx.actor.id) return writeDraft(ctx, ctx.actor.id, draft);
+  return asActor(ctx.tx, madeFor.id, (tx) =>
+    writeDraft({ ...ctx, tx, actor: madeFor }, ctx.actor.id, draft),
+  );
+}
+
+async function writeDraft(
+  ctx: OperationContext,
+  createdBy: string,
+  draft: NewDraft,
 ): Promise<DraftRow> {
   const caseId = typeof draft.input.case_id === "string" ? draft.input.case_id : null;
   const where = caseId
@@ -280,7 +299,7 @@ export async function insertDraft(
         VALUES (${id}, ${scope.organizationId}, ${projectId}, ${where ? caseId : null}, ${ctx.actor.id}, ${draft.operation},
           ${jsonb(draft.input)}, ${hash}, ${jsonb(draft.provenance)}, ${where?.version ?? null},
           ${ctx.channel}, ${textArray(draft.why)}, ${jsonb(draft.decision)}, ${draft.confirmation}, ${textArray(draft.changes)},
-          'open', ${ctx.actor.id})
+          'open', ${createdBy})
         ON CONFLICT (organization_id, owner_actor_id, drafted_via, operation, input_hash) WHERE status = 'open' DO NOTHING
         RETURNING id`,
   );
@@ -292,15 +311,21 @@ export async function insertDraft(
     );
     if (open) return open;
   }
-  await recordEvent(ctx, { id, project_id: projectId, case_id: where ? caseId : null }, "made");
-  await audit(ctx.tx, scope, {
-    kind: "draft.made",
-    actorId: ctx.actor.id,
-    channel: ctx.channel,
-    subjectKind: "draft",
-    subjectId: id,
-    detail: { operation: draft.operation, why: draft.why, rule: draft.decision.rule },
+  await recordEvent(ctx, { id, project_id: projectId, case_id: where ? caseId : null }, "made", {
+    ...(createdBy === ctx.actor.id ? {} : { detail: { made_by: createdBy } }),
   });
+  await audit(
+    ctx.tx,
+    { ...scope, actorId: createdBy },
+    {
+      kind: "draft.made",
+      actorId: createdBy,
+      channel: ctx.channel,
+      subjectKind: "draft",
+      subjectId: id,
+      detail: { operation: draft.operation, why: draft.why, rule: draft.decision.rule },
+    },
+  );
   return readDraft(ctx.tx, id);
 }
 

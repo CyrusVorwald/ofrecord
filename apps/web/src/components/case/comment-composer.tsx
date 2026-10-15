@@ -4,6 +4,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
+import { UnlinkedMentions } from "@/components/pages/unlinked-mentions";
 import { ApiError, type Input } from "@/lib/api";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
@@ -81,6 +82,7 @@ export function CommentComposer({
   const text = unsent.text;
   const typed = useRef(text);
   const [posted, setPosted] = useState("");
+  const [edits, setEdits] = useState(0);
   const { actor } = useSession();
   const { queryKey } = commentList(place.subject);
   const write = useWrite("create-comment", {
@@ -119,28 +121,36 @@ export function CommentComposer({
       },
     );
   };
+  const onCase =
+    "case_id" in place.subject && place.projectId
+      ? { project_id: place.projectId, case_id: place.subject.case_id }
+      : null;
   return (
-    <CommentField
-      place={place}
-      fieldId={parentId ? `reply-${parentId}` : COMPOSER}
-      words={words}
-      text={text}
-      sendable={text.trim() !== ""}
-      offline={!online}
-      error={write.error}
-      standing={standing}
-      editor={editor}
-      autoFocus={parentId ? () => !standing : composerFocusWanted}
-      announced={posted}
-      onChange={(value) => {
-        keep(value);
-        if (write.error) write.reset();
-      }}
-      onSend={send}
-      onEscape={text ? undefined : onClose}
-      {...(onEditLast ? { onEditLast } : {})}
-      {...(onClose ? { onClose } : {})}
-    />
+    <>
+      <CommentField
+        place={place}
+        fieldId={parentId ? `reply-${parentId}` : COMPOSER}
+        words={words}
+        text={text}
+        sendable={text.trim() !== ""}
+        offline={!online}
+        error={write.error}
+        standing={standing}
+        editor={editor}
+        autoFocus={parentId ? () => !standing : composerFocusWanted}
+        announced={posted}
+        onChange={(value) => {
+          keep(value);
+          setEdits((n) => n + 1);
+          if (write.error) write.reset();
+        }}
+        onSend={send}
+        onEscape={text ? undefined : onClose}
+        {...(onEditLast ? { onEditLast } : {})}
+        {...(onClose ? { onClose } : {})}
+      />
+      {onCase && <UnlinkedMentions at={onCase} source={editor} edits={edits} enabled={edits > 0} />}
+    </>
   );
 }
 
@@ -257,6 +267,11 @@ function CommentField({
           compact={standing}
           autoFocus={autoFocus}
           people={mentionable.people}
+          cite={
+            "case_id" in place.subject && place.projectId
+              ? { project_id: place.projectId, case_id: place.subject.case_id }
+              : undefined
+          }
           onFocus={mentionable.want}
           {...(onEditLast ? { onEmptyArrowUp: onEditLast } : {})}
           onChange={onChange}

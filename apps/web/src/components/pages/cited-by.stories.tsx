@@ -1,0 +1,98 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { CASE_ID, caseQueries, PROJECT_ID, people, projectsQuery } from "@/testing/stories";
+import { CitedBy, CitedByCount } from "./cited-by";
+
+const TARGET = "0190a000-0000-7000-8000-00000000d001";
+const citedKey = keys.citedBy("policy_version", TARGET);
+
+const citation = (n: number, kind: "page_revision" | "comment_version" | "case_history") => ({
+  reference_id: `0190a000-0000-7000-8000-00000000d10${n}`,
+  source_kind: kind,
+  source_id: `0190a000-0000-7000-8000-00000000d20${n}`,
+  project_id: PROJECT_ID,
+  case_id: CASE_ID,
+  record_id: null,
+  page_id: kind === "page_revision" ? "0190a000-0000-7000-8000-00000000d301" : null,
+  page_title: kind === "page_revision" ? "Risk determination" : null,
+  case_number: 4,
+  comment_id: kind === "comment_version" ? "0190a000-0000-7000-8000-00000000d401" : null,
+  target_version: 3,
+  target_start: 0,
+  target_end: 18,
+  sentence: `Sentinel citing sentence ${n}.`,
+  created_at: "2026-10-15T09:00:00.000Z",
+  created_by_actor_id: people.rowan.id,
+});
+
+const meta = {
+  title: "Pages/Cited by",
+  component: CitedBy,
+  args: { kind: "policy_version", id: TARGET },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      projectsQuery(),
+      [citedKey, { items: [], next_cursor: null, total: 0 }],
+    ],
+  },
+} satisfies Meta<typeof CitedBy>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Nothing cites it: the count shows nothing, and says so. */
+export const Empty: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Nothing cites this yet.")).toBeVisible();
+  },
+};
+
+/** Each citing sentence with its page, comment, or reason, who wrote it, and when; the count first. */
+export const Listed: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      projectsQuery(),
+      [
+        citedKey,
+        {
+          items: [
+            citation(1, "page_revision"),
+            citation(2, "comment_version"),
+            citation(3, "case_history"),
+          ],
+          next_cursor: null,
+          total: 3,
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Sentinel citing sentence 1.")).toBeVisible();
+    await expect(canvas.getByText("3")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Risk determination, case 4" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Reason, case 4" })).toBeVisible();
+  },
+};
+
+const DECISION = "0190a000-0000-7000-8000-00000000d501";
+
+/** On a decision's record, Cited by folds under its count, opened to the citing sentences. */
+export const OnADecision: Story = {
+  render: () => <CitedByCount id={DECISION} />,
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      projectsQuery(),
+      [
+        keys.citedBy("decision", DECISION),
+        { items: [citation(4, "page_revision")], next_cursor: null, total: 1 },
+      ],
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Cited by 1" }));
+    await expect(await canvas.findByText("Sentinel citing sentence 4.")).toBeVisible();
+  },
+};

@@ -194,6 +194,8 @@ export const sendDraft = contract({
   permissions: [],
   confirmation: "Send this draft.",
   archived: "allowed",
+  // A suggestion to a page the writer has since changed in the same place (ADR 0016, section 4).
+  errors: ["page-merge-conflict"],
   description:
     "Sends one of the caller's open Drafts: runs its act as the caller, with the act's own confirmation and checks at this moment. Only from the caller's own session in OfRecord; no token or client can send a Draft. A stale Draft is refused until the person reviews it again.",
 });

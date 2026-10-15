@@ -14,6 +14,9 @@ export const Finding = z
     requirementIds: z.array(z.string()).optional(),
     milestoneIds: z.array(z.string()).optional(),
     checkIds: z.array(z.string()).optional(),
+    /** A Freeze's finding: the references that do not resolve or whose quote changed, and their blocks. */
+    referenceIds: z.array(z.string()).optional(),
+    blockIds: z.array(z.string()).optional(),
   })
   .meta({ id: "Finding" });
 export type Finding = z.infer<typeof Finding>;

@@ -1696,6 +1696,51 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe("42501");
   });
 
+  it("lets a page's revision be written only as its writer, on a page they read, and never changed", async () => {
+    const [mine, theirs] = fx.B.projects;
+    const revision = (overrides: Record<string, unknown> = {}) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      project_id: mine.id,
+      case_id: mine.caseId,
+      page_id: mine.pageId,
+      number: 2,
+      content: { type: "doc", content: [] },
+      text_hash: "7".repeat(64),
+      previous_hash: "3".repeat(64),
+      hash: "8".repeat(64),
+      spans: [],
+      channel: "web",
+      created_by_actor_id: fx.B.adminActorId,
+      ...overrides,
+    });
+    // Not as someone else, not into another case's page, and not as a first revision with a chain.
+    expect(
+      await as(fx.B.admin).insert(
+        "page_revisions",
+        revision({ created_by_actor_id: fx.B.limited.actorId }),
+      ),
+    ).toBe("42501");
+    expect(
+      await as(fx.B.admin).insert("page_revisions", revision({ page_id: theirs.pageId })),
+    ).not.toBeNull();
+    expect(await as(fx.B.admin).insert("page_revisions", revision({ number: 1 }))).toBe("23514");
+    expect(await as(fx.B.admin).insert("page_revisions", revision())).toBeNull();
+    // A reader who does not read the case writes nothing to its page: its owner check finds none.
+    const outsider = { ...fx.B.limited.other.session };
+    expect(
+      await as(outsider).insert(
+        "page_revisions",
+        revision({ number: 3, created_by_actor_id: outsider.actorId }),
+      ),
+    ).not.toBeNull();
+    expect(
+      await as(fx.B.admin).state("UPDATE page_revisions SET spans = '[]' WHERE id = $1", [
+        mine.pageRevisionId,
+      ]),
+    ).toBe("42501");
+  });
+
   /** A Member of `org` holding `permissions` in its first Project, signing in as `subject`. */
   async function memberWith(
     permissions: string[],

@@ -23,6 +23,7 @@ import {
   type HistoryCommand,
 } from "@ofrecord/schemas";
 import { identificationDetail } from "@ofrecord/schemas/identification";
+import { citationsIn, citationText, withoutCiteLinks } from "@ofrecord/schemas/page-text";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
 import { storedRun } from "../checks/views.ts";
@@ -495,7 +496,8 @@ ${pairs([
         : "None",
     ),
   ],
-  ["Reason", e(d.rationale ?? "None given")],
+  ["Reason", e(d.rationale ? withoutCiteLinks(d.rationale) : "None given")],
+  ...reasonReferences(d.rationale),
   ["Evidence cited", cited.length ? cited.join("<br>") : "None"],
   ["Policy versions cited", policies.length ? policies.join("<br>") : "None"],
   ["Conditions created", conditionsCreated(view, d)],
@@ -503,6 +505,23 @@ ${pairs([
   ...decisionChecks(view, d),
 ])}
 </div>`;
+}
+
+/**
+ * What a reason cites (ADR 0016, section 2), each by its label and its stable citation: kind, id,
+ * version, and the span quoted; a row only when the reason cites something.
+ */
+function reasonReferences(rationale: string | null): [string, string][] {
+  const cited = rationale ? citationsIn(rationale) : [];
+  if (cited.length === 0) return [];
+  return [
+    [
+      "References",
+      cited
+        .map((c) => `${e(c.label)} <span class="muted">${e(citationText(c))}</span>`)
+        .join("<br>"),
+    ],
+  ];
 }
 
 /** The Condition a Decision created (2), by its text, the name of its owner's Requirement, which comes first. */

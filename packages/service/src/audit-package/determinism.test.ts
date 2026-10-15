@@ -3,6 +3,7 @@ import { byCodeUnit, canonical } from "@ofrecord/engine";
 import { pdfTextOf } from "@ofrecord/ports/testing";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { writeCitation } from "@ofrecord/schemas/page-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadCase } from "../cases/load-state.ts";
@@ -160,6 +161,43 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     );
   });
 
+  it("prints a cited reason by its labels, lists what it cites by kind, id, version, and span, and gives the same bytes twice", async () => {
+    const policy = await h.run<{ id: string }>("create-policy", "admin", {
+      name: "Quote rule",
+      slug: `quote-rule-${uuidv7().slice(-6)}`,
+    });
+    const version = await h.run<{ id: string }>("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "Two quotes above the threshold.",
+      effective_from: "2024-01-01",
+    });
+    const started = await h.purchaseToApproval({ vendor: "Cited" });
+    const target = {
+      target_kind: "policy_version" as const,
+      target_id: version.id,
+      target_version: 1,
+      target_block_id: null,
+      target_start: 0,
+      target_end: 10,
+    };
+    await h.decide("approver", started.case.id, "approval", "Approve", {
+      rationale: `Within budget, as ${writeCitation("Quote rule, version 1", target)} asks.`,
+    });
+    h.clock.advance(MINUTE);
+    const at = h.clock.now();
+    const first = await assemble(await bundleAt(started.case.id, at), at);
+    const second = await assemble(await bundleAt(started.case.id, at), at);
+    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
+    expect(first.html).toContain("Within budget, as Quote rule, version 1 asks.");
+    expect(first.html).toContain(
+      `Quote rule, version 1 <span class="muted">Policy version ${version.id}, version 1, characters 0 to 10</span>`,
+    );
+    expect(first.html).not.toContain("cite:");
+    const decisions = first.csv["csv/decisions.csv"] ?? "";
+    expect(decisions).toContain("Within budget, as Quote rule, version 1 asks.");
+    expect(decisions).toContain(`Policy version ${version.id}, version 1, characters 0 to 10`);
+  });
+
   it("shows nothing after the as-of time: later commands, closes, supersessions, deletions, and the end", async () => {
     const started = await h.purchaseToApproval({ vendor: "Contoso" });
     const caseId = started.case.id;
@@ -260,7 +298,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       "case_number,sequence,id,occurred_at,command,sentence,state_after,requirement_id,requirement_name,actor_id,actor_name,on_behalf_of_actor_id,on_behalf_of_name,authority,channel,reason,process_version_id,process_version_name,decision_id,attribute_value_id,evidence_ids,policy_version_ids,open_requirements_after,milestone_names_after,xid",
     );
     expect(header("csv/decisions.csv")).toBe(
-      "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id,identification_method,identity_provider,sign_in_factors,signed_in_at,identified_by",
+      "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id,identification_method,identity_provider,sign_in_factors,signed_in_at,identified_by,rationale_text,citations",
     );
     expect(none.html).not.toContain("Automated checks");
     expect(none.html).toContain("12. Integrity");

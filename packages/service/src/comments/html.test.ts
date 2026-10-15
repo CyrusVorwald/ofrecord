@@ -43,3 +43,19 @@ describe("a comment as HTML", () => {
     ).toBe("<p>quote (https://example.com/q) https://example.com</p>");
   });
 });
+
+describe("a comment's citation as HTML", () => {
+  const id = "0192a7b0-0000-7000-8000-000000000001";
+  const body = `See [Quote rule, version 1](cite:policy_version/${id}@1#0-10).`;
+  const names = () => "";
+
+  it("shows its label on the screen, never the link", () => {
+    expect(commentHtml(body, { names })).toBe("<p>See <span>Quote rule, version 1</span>.</p>");
+  });
+
+  it("adds on paper what it cites, by kind, id, version, and span", () => {
+    expect(commentHtml(body, { names, printed: true })).toBe(
+      `<p>See <span>Quote rule, version 1</span> (Policy version ${id}, version 1, characters 0 to 10).</p>`,
+    );
+  });
+});

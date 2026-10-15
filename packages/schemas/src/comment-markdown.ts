@@ -1,5 +1,6 @@
 import MarkdownIt, { type Token } from "markdown-it";
 import { MENTION_SCHEME } from "./comment-text.ts";
+import { parseCiteLink } from "./page-text.ts";
 
 /**
  * The one markdown configuration a comment is read by (docs/api-surface.md, Collaboration): the
@@ -30,7 +31,8 @@ const MENTION = new RegExp(
   "i",
 );
 export const isCommentLink = (url: string) => /^(https?|mailto):/i.test(url);
-commentMarkdown.validateLink = (url) => isCommentLink(url) || MENTION.test(url);
+commentMarkdown.validateLink = (url) =>
+  isCommentLink(url) || MENTION.test(url) || parseCiteLink(url) !== null;
 
 /** The Actor a `mention` token names. */
 export const mentionId = (t: Token): string => (t.meta as { id: string }).id;
@@ -55,6 +57,33 @@ commentMarkdown.core.ruler.push("mention", (state) => {
     }
   }
 });
+
+/**
+ * A link to something cited (ADR 0016, section 2), `[label](cite:<kind>/<id>...)`, becomes one
+ * `citation` token holding its link and label, so every reader draws it as a citation, not a link.
+ */
+commentMarkdown.core.ruler.push("citation", (state) => {
+  for (const block of state.tokens) {
+    const children = block.children ?? [];
+    for (let i = 0; i < children.length; i++) {
+      const open = children[i];
+      const href = open?.type === "link_open" ? (open.attrGet("href") ?? "") : "";
+      if (parseCiteLink(href) === null) continue;
+      let close = i + 1;
+      while (close < children.length && children[close]?.type !== "link_close") close++;
+      const token = new state.Token("citation", "", 0);
+      token.meta = { href };
+      token.content = children
+        .slice(i + 1, close)
+        .map((t) => t.content)
+        .join("");
+      children.splice(i, close - i + 1, token);
+    }
+  }
+});
+
+/** The link a `citation` token cites. */
+export const citationHref = (t: Token): string => (t.meta as { href: string }).href;
 
 /** The mention a link to an Actor opening at `i` makes: whom, its label, and how many tokens it spans. */
 function mentionAt(children: Token[], i: number) {
@@ -91,6 +120,7 @@ export type CommentTag =
 export type CommentNode =
   | string
   | { mention: string }
+  | { citation: string; label: string }
   | { tag: CommentTag; href?: string; start?: number; children: CommentNode[] };
 
 function tree(tokens: Token[]): CommentNode[] {
@@ -136,6 +166,8 @@ function leaf(t: Token): CommentNode[] {
       return [{ tag: "br", children: [] }];
     case "mention":
       return [{ mention: mentionId(t) }];
+    case "citation":
+      return [{ citation: citationHref(t), label: t.content }];
     default:
       return [];
   }
@@ -155,6 +187,20 @@ export const mentionIds = (body: string): string[] => [
 
 const blockTags = new Set<CommentTag>(["p", "ul", "ol", "blockquote", "pre"]);
 
+/** One inline node as plain text: a mention by its name as now, a citation by its label. */
+function inlineText(
+  n: CommentNode,
+  inline: (nodes: CommentNode[]) => string,
+  nameOf: (actorId: string) => string,
+): string {
+  if (typeof n === "string") return n;
+  if ("mention" in n) return `@${nameOf(n.mention)}`;
+  if ("citation" in n) return n.label;
+  if (n.tag === "br") return "\n";
+  const text = inline(n.children);
+  return n.tag === "a" && n.href && n.href !== text ? `${text} (${n.href})` : text;
+}
+
 /**
  * A comment as plain text, a line each, for a notice's quote: a list item after "- " or its number,
  * a quote after "> ", code as typed, a mention as "@" and the name, and a link as its text and then
@@ -162,15 +208,7 @@ const blockTags = new Set<CommentTag>(["p", "ul", "ol", "blockquote", "pre"]);
  */
 export function commentPlainText(body: string, nameOf: (actorId: string) => string): string[] {
   const inline = (nodes: CommentNode[]): string =>
-    nodes
-      .map((n) => {
-        if (typeof n === "string") return n;
-        if ("mention" in n) return `@${nameOf(n.mention)}`;
-        if (n.tag === "br") return "\n";
-        const text = inline(n.children);
-        return n.tag === "a" && n.href && n.href !== text ? `${text} (${n.href})` : text;
-      })
-      .join("");
+    nodes.map((n) => inlineText(n, inline, nameOf)).join("");
   const item = (child: CommentNode[], marker: string) =>
     lines(child).map((l, i) => (i === 0 ? marker : " ".repeat(marker.length)) + l);
   const block = (n: { tag: CommentTag; start?: number; children: CommentNode[] }): string[] => {
