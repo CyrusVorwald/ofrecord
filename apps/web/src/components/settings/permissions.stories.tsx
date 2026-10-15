@@ -1,12 +1,23 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { json } from "@/testing/fixtures";
-import { administrator, mockApi, withShell } from "@/testing/stories";
-import { PermissionsPage, permissionRules } from "./permissions";
+import { failure, json } from "@/testing/fixtures";
+import {
+  administrator,
+  grants,
+  mockApi,
+  PROJECT_ID,
+  phone,
+  projectAdministrator,
+  projectsQuery,
+  type Route,
+  withShell,
+} from "@/testing/stories";
+import { oauthClientList, PermissionsPage, permissionRules } from "./permissions";
 
 type Rules = Output<"list-permission-rules">;
+type Client = Output<"list-oauth-clients">["items"][number];
 const rule = (n: number, fields: Partial<Rules["rules"][number]> = {}): Rules["rules"][number] => ({
   rule_id: `0190a000-0000-7000-8000-0000000000a${n}`,
   version: 2,
@@ -15,44 +26,73 @@ const rule = (n: number, fields: Partial<Rules["rules"][number]> = {}): Rules["r
   owner_actor_id: null,
   effect: "deny",
   name: `Sentinel rule ${n}`,
-  operations: ["create-comment"],
-  channels: ["mcp"],
+  operations: ["follow-case"],
+  channels: ["mcp:claude-code"],
   processes: [],
   fields: [],
   judge_required: false,
-  examples: [{ operation: "create-comment", channel: "mcp", expect: "deny" }],
+  examples: [{ operation: "follow-case", channel: "mcp:claude-code", expect: "deny" }],
   removed: false,
   created_at: "2026-10-14T09:00:00.000Z",
   created_by_actor_id: "0190a000-0000-7000-8000-000000000001",
   ...fields,
 });
+const client: Client = {
+  id: "0190a000-0000-7000-8000-0000000000c1",
+  client_id: "https://claude.example/client.json",
+  kind: "metadata_document",
+  name: "Claude Code",
+  channel: "mcp:claude-code",
+  redirect_uris: ["http://127.0.0.1:43123/callback"],
+  access: "write",
+  api_version: "2026-10-11",
+  allowed_by_actor_id: "0190a000-0000-7000-8000-000000000001",
+  created_at: "2026-10-12T09:00:00.000Z",
+  revoked_at: null,
+};
+const projectRule = rule(2, {
+  layer: "project",
+  project_id: PROJECT_ID,
+  effect: "draft",
+  name: "Sentinel comments are drafted",
+  operations: ["create-comment"],
+  channels: ["mcp"],
+  examples: [{ operation: "create-comment", channel: "mcp", expect: "draft" }],
+});
 const rules: Rules = {
-  rules: [rule(1)],
+  rules: [rule(1), projectRule],
   modes: [
     {
       layer: "organization",
       project_id: null,
       owner_actor_id: null,
       channel_kind: "mcp",
-      modes: ["draft_all", "read_only"],
+      modes: ["read_only", "draft_all"],
     },
   ],
 };
 let sent: Record<string, unknown>[] = [];
+let asked: string[] = [];
 
-const meta = {
-  title: "Settings/Permissions",
-  component: PermissionsPage,
-  parameters: {
-    layout: "fullscreen",
-    queries: [
-      [permissionRules.queryKey, rules],
-      [keys.session(), administrator()],
-    ],
-  },
-  beforeEach: () => {
+/** The explanation the server gives: the project rule decides, which the page names by its name. */
+const explained = {
+  effect: "draft",
+  why: ["permission"],
+  rule: { kind: "rule", layer: "project", id: projectRule.rule_id, version: 2, effect: "draft" },
+  matched: [
+    { kind: "rule", layer: "project", id: projectRule.rule_id, version: 2, effect: "draft" },
+  ],
+  chain: [],
+  sentence: "Create comment is drafted for you to send, under a rule of the project.",
+};
+
+const api =
+  (writes: Route[] = [], read: Rules = rules) =>
+  () => {
     sent = [];
+    asked = [];
     mockApi([
+      ...writes,
       [
         /POST \/api\/v1\/permission-modes/,
         (_r, body) => {
@@ -61,51 +101,249 @@ const meta = {
         },
       ],
       [
-        /GET \/api\/v1\/permission-rules\/explain/,
-        () =>
-          json(200, {
-            effect: "deny",
-            why: [],
-            rule: { kind: "rule", layer: "organization", id: "r", version: 2, effect: "deny" },
-            matched: [],
-            chain: [],
-            sentence: "Sentinel create comment is refused.",
-          }),
+        /POST \/api\/v1\/permission-rules$/,
+        (_r, body) => {
+          sent.push(body);
+          return json(201, rule(3, body as never));
+        },
       ],
-      [/GET \/api\/v1\/permission-rules/, () => json(200, rules)],
+      [
+        /GET \/api\/v1\/permission-rules\/explain/,
+        (request) => {
+          asked.push(new URL(request.url).search);
+          return json(200, explained);
+        },
+      ],
+      [/GET \/api\/v1\/permission-rules/, () => json(200, read)],
+      [/GET \/api\/v1\/oauth-clients/, () => json(200, { items: [client] })],
+      [
+        /GET \/api\/v1\/projects\/[^/]+\/processes/,
+        () => json(200, { items: [], next_cursor: null }),
+      ],
     ]);
+  };
+
+/** The page's reads, seeded: the rules, the allowed clients, the projects, and the reader. */
+const queries = ({
+  read = rules,
+  reader = administrator(),
+  projects = projectsQuery(),
+}: {
+  read?: Rules;
+  reader?: ReturnType<typeof administrator>;
+  projects?: ReturnType<typeof projectsQuery>;
+} = {}) => [
+  [permissionRules.queryKey, read],
+  [oauthClientList.queryKey, { items: [client] }],
+  projects,
+  [keys.session(), reader],
+];
+
+const meta = {
+  title: "Settings/Permissions",
+  component: PermissionsPage,
+  parameters: {
+    layout: "fullscreen",
+    queries: queries(),
   },
+  beforeEach: api(),
   decorators: [withShell],
 } satisfies Meta<typeof PermissionsPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The modes each channel offers, ticked, the rules with what each does at which layer and version,
- * and a check of one operation in the server's sentence.
+ * Each channel's loosest offered mode as one select with what members and projects may choose; the
+ * rules as sentences, each naming its client and its Project by name; and the check, in the first
+ * Project, naming the rule that decides.
  */
 export const Rules: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Sentinel rule 1")).toBeVisible();
+    const modes = canvas.getByRole("list", { name: "Modes" });
     await expect(
-      canvas.getByText(/Refuses create-comment through mcp · Organization ·/),
+      within(modes).getByRole("combobox", { name: "Loosest mode for MCP clients" }),
+    ).toHaveValue("draft_all");
+    await expect(
+      within(modes).getByText("Members and projects may choose read only or draft every write."),
     ).toBeVisible();
-    const mcp = canvas.getByRole("group", { name: "MCP clients" });
-    await expect(mcp).toBeVisible();
-    await expect(canvas.getAllByRole("checkbox", { name: "Read only" })[1]).toBeChecked();
+    const list = canvas.getByRole("list", { name: "Rules" });
+    await expect(
+      within(list).getByText("Refuses Follow case through Claude Code · Organization"),
+    ).toBeVisible();
+    await expect(
+      within(list).getByText("Drafts Create comment through any MCP client · Purchasing"),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/mcp:|follow-case/)).toBeNull();
     await waitFor(() =>
-      expect(canvas.getByRole("status")).toHaveTextContent("Sentinel create comment is refused."),
+      expect(canvas.getByRole("status")).toHaveTextContent(
+        "Create comment is drafted for you to send, under the rule Sentinel comments are drafted.",
+      ),
+    );
+    await expect(asked[0]).toContain(`project_id=${PROJECT_ID}`);
+  },
+};
+
+/** Choosing a looser mode offers every mode up to it, saved at once. */
+export const ChangeModes: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Loosest mode for MCP clients" }),
+      "read_only",
+    );
+    await waitFor(() =>
+      expect(sent).toEqual([{ layer: "organization", channel_kind: "mcp", modes: ["read_only"] }]),
     );
   },
 };
 
-/** Changing the modes a channel offers saves the set the organization offers. */
-export const ChangeModes: Story = {
+/** A Project's own mode, chosen from what the organization offers, saves at the project layer. */
+export const ProjectModes: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getAllByRole("checkbox", { name: "Read only" })[1] as HTMLElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(sent).toEqual([{ layer: "organization", channel_kind: "mcp", modes: ["draft_all"] }]),
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Modes for" }),
+      "Purchasing",
     );
+    await expect(canvas.getByText(/What Purchasing chooses for each channel/)).toBeVisible();
+    const mcp = canvas.getByRole("combobox", { name: "Mode for MCP clients" });
+    await expect(
+      within(mcp)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["As the organization sets", "Read only", "Draft every write"]);
+    await userEvent.selectOptions(mcp, "draft_all");
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { layer: "project", project_id: PROJECT_ID, channel_kind: "mcp", modes: ["draft_all"] },
+      ]),
+    );
+  },
+};
+
+/** With no rules, the empty line offers Add rule, the one control. */
+export const NoRules: Story = {
+  parameters: { queries: queries({ read: { rules: [], modes: [] } }) },
+  beforeEach: api([], { rules: [], modes: [] }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/No rules\. The tiers decide/)).toBeVisible();
+    await expect(canvas.getAllByRole("button", { name: "Add rule" })).toHaveLength(1);
+  },
+};
+
+/**
+ * Add rule: operations found by typing, the example following the first one, and the rule saved
+ * with it; the operations come from the registry, not a fixed few.
+ */
+export const AddRule: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add rule" }));
+    const form = within(canvas.getByRole("form", { name: "Add a rule" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "No client removes members");
+    await userEvent.type(form.getByRole("combobox", { name: "Operations" }), "remove mem");
+    await userEvent.click(
+      await within(document.body).findByRole("option", { name: "Remove member" }),
+    );
+    await expect(form.getByRole("combobox", { name: "Example 1" })).toHaveValue("remove-member");
+    await expect(form.getByRole("combobox", { name: "Should" })).toHaveValue("deny");
+    await userEvent.click(form.getByRole("button", { name: "Add rule" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          layer: "organization",
+          effect: "deny",
+          name: "No client removes members",
+          operations: ["remove-member"],
+          channels: [],
+          examples: [{ operation: "remove-member", channel: "mcp", expect: "deny" }],
+        },
+      ]),
+    );
+  },
+};
+
+/** The server's save-time check shows the example's own sentence under it, in place. */
+export const ExampleRefused: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/permission-rules$/,
+      () =>
+        json(
+          400,
+          failure("invalid", "Sentinel example 1 gets drafted, not refused.", {
+            issues: [
+              {
+                path: ["examples", 0, "expect"],
+                message: "Sentinel example 1 gets drafted, not refused.",
+              },
+            ],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Edit Sentinel rule 1/ }));
+    const form = within(canvas.getByRole("form", { name: "Edit Sentinel rule 1" }));
+    await userEvent.click(form.getByRole("button", { name: "Save rule" }));
+    const should = form.getByRole("combobox", { name: "Should" });
+    await waitFor(() =>
+      expect(should).toHaveAccessibleDescription(/Sentinel example 1 gets drafted/),
+    );
+    await expect(should).toHaveFocus();
+  },
+};
+
+/** Pressing a rule edits it in place: Save sends a new version of the same rule, its place kept. */
+export const EditRule: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: /Edit Sentinel comments are drafted/ }),
+    );
+    const form = within(canvas.getByRole("form", { name: "Edit Sentinel comments are drafted" }));
+    await expect(form.getByRole("combobox", { name: "Where" })).toBeDisabled();
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Does" }), "deny");
+    await userEvent.click(form.getByRole("button", { name: "Save rule" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        expect.objectContaining({
+          rule_id: projectRule.rule_id,
+          layer: "project",
+          project_id: PROJECT_ID,
+          effect: "deny",
+          examples: [
+            {
+              project_id: PROJECT_ID,
+              operation: "create-comment",
+              channel: "mcp",
+              expect: "draft",
+            },
+          ],
+        }),
+      ]),
+    );
+  },
+};
+
+/** A project administrator sets their Project's modes and rules; the organization's are read only. */
+export const ProjectAdministrator: Story = {
+  parameters: {
+    queries: queries({ reader: projectAdministrator(), projects: projectsQuery(grants) }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("combobox", { name: "Modes for" })).toBeNull();
+    await expect(canvas.getByRole("combobox", { name: "Mode for MCP clients" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /Edit Sentinel rule 1/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Remove Sentinel rule 1" })).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: "Remove Sentinel comments are drafted" }),
+    ).toBeVisible();
+  },
+};
+
+/** On a phone the rows stack, each control full width at the touch size. */
+export const Phone: Story = {
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("list", { name: "Rules" })).toBeVisible();
+    const remove = canvas.getByRole("button", { name: "Remove Sentinel rule 1" });
+    await expect(remove.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   },
 };
