@@ -1,6 +1,10 @@
 import type { ChatInbound, ChatPlatform, DeliveryReport } from "@ofrecord/ports";
 import { installationOperations } from "./apps/installations.ts";
-import { issueInstallationToken, resolveInstallationToken } from "./apps/tokens.ts";
+import {
+  issueInstallationToken,
+  resolveInstallationToken,
+  revokeInstallationToken,
+} from "./apps/tokens.ts";
 import { auditOperations } from "./audit/index.ts";
 import { audit } from "./audit/log.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
@@ -335,6 +339,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       issueToken: (input: Omit<Parameters<typeof issueInstallationToken>[1], "now">) =>
         issueInstallationToken(db, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveInstallationToken(db, token, clock.now()),
+      /** RFC 7009 for an App's token: its own client proven, revokes that token alone. */
+      revoke: (input: Omit<Parameters<typeof revokeInstallationToken>[1], "now">) =>
+        revokeInstallationToken(db, { ...input, now: clock.now() }),
     },
     /** The first open of a link's page, which says its notice arrived (delivery.ts). */
     markLinkOpened: (link: ResolvedLink) => markLinkOpened(db, link, clock.now()),

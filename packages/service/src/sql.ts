@@ -69,9 +69,13 @@ export async function purgeDeliveryLog(tx: Tx): Promise<number> {
   return deleted.rowCount ?? 0;
 }
 
-export async function purgeExpired(tx: Tx, table: "magic_links" | "sessions"): Promise<number> {
+export async function purgeExpired(
+  tx: Tx,
+  table: "magic_links" | "sessions" | "installation_tokens",
+  days = 1,
+): Promise<number> {
   const deleted = await tx.execute(
-    sql`DELETE FROM ${sql.identifier(table)} WHERE expires_at < now() - interval '1 day'`,
+    sql`DELETE FROM ${sql.identifier(table)} WHERE expires_at < now() - make_interval(days => ${days})`,
   );
   return deleted.rowCount ?? 0;
 }

@@ -83,6 +83,7 @@ describe.skipIf(!hasDatabase())("an App's credential", () => {
       iss: installed.client_id,
       sub: installed.client_id,
       aud: `${issuer}/oauth/token`,
+      iat: now,
       exp: now + 300,
       jti: randomUUID(),
     })}`;

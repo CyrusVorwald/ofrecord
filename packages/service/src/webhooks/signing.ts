@@ -41,7 +41,7 @@ export function signedHeaders(
 }
 
 /** What a secret is bound to, so a ciphertext moved to another row or Organization does not open. */
-type Owner = { organizationId: string } & (
+export type Owner = { organizationId: string } & (
   | { webhookId: string; installationId?: undefined }
   | { installationId: string; webhookId?: undefined }
 );
@@ -105,21 +105,4 @@ export async function secretsInForce(
       ),
     ),
   );
-}
-
-/** The newest secret's hint and, while an older one still signs, when it stops. */
-export async function secretState(
-  tx: Tx,
-  owner: Owner,
-  now: Date,
-): Promise<{ hint: string; previousExpiresAt: Date | null }> {
-  const column = owner.webhookId ? sql`webhook_id` : sql`installation_id`;
-  const found = await rows<{ hint: string; expires_at: Date | null }>(
-    tx,
-    sql`SELECT hint, expires_at FROM signing_secrets
-         WHERE ${column} = ${owner.webhookId ?? owner.installationId} AND (expires_at IS NULL OR expires_at > ${now})
-         ORDER BY id DESC`,
-  );
-  const previous = found.slice(1).find((f) => f.expires_at !== null);
-  return { hint: found[0]?.hint ?? "", previousExpiresAt: previous?.expires_at ?? null };
 }

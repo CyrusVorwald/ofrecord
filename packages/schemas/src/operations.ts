@@ -1118,6 +1118,14 @@ export const operations = {
     confirmation: "Send this delivery again, with the same id.",
     sensitive: true,
   },
+  "ping-webhook": {
+    method: "POST",
+    path: "/webhooks/{webhook_id}/pings",
+    pathFields: ["webhook_id"],
+    permissions: [],
+    confirmation: "Send a test event to this webhook's address.",
+    sensitive: true,
+  },
   "cancel-case-callback": {
     method: "POST",
     path: "/case-callbacks/{case_callback_id}/cancel",

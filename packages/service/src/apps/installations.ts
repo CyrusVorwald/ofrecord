@@ -1,8 +1,8 @@
-import { createPublicKey } from "node:crypto";
+import { createPublicKey, type JsonWebKeyInput } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { AppManifest, InstallationRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/apps";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { invalid, notFound, ServiceError } from "../errors.ts";
@@ -12,7 +12,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { newSigningSecret, storeSecret } from "../webhooks/signing.ts";
+import { expireSecrets, newSigningSecret, storeSecret } from "../webhooks/signing.ts";
 import {
   checkRequirements,
   grantedOperations,
@@ -52,13 +52,15 @@ interface InstallationDbRow {
   uninstalled_at: Date | null;
   created_by_actor_id: string;
   created_at: Date;
+  last_used_at: Date | null;
 }
 
-const columns = sql`id, slug, name, actor_id, client_id, public_key, api_version, version, manifest, sensitive,
-  project_ids, pending_manifest, pending_at, approved_by_actor_id, approved_at, uninstalled_at, created_by_actor_id, created_at`;
+const columns = sql`i.id, i.slug, i.name, i.actor_id, i.client_id, i.public_key, i.api_version, i.version, i.manifest, i.sensitive,
+  i.project_ids, i.pending_manifest, i.pending_at, i.approved_by_actor_id, i.approved_at, i.uninstalled_at, i.created_by_actor_id,
+  i.created_at, (SELECT max(t.last_used_at) FROM installation_tokens t WHERE t.installation_id = i.id) AS last_used_at`;
 
 const installationById = (tx: Tx, id: string) =>
-  one<InstallationDbRow>(tx, sql`SELECT ${columns} FROM installations WHERE id = ${id}`);
+  one<InstallationDbRow>(tx, sql`SELECT ${columns} FROM installations i WHERE i.id = ${id}`);
 
 const scopeRow = (s: ResolvedScope, ticked: readonly string[]) => ({
   operation: s.operation,
@@ -100,31 +102,41 @@ function uninstallSentence(
   return `Uninstall ${name}. ${(list as string).charAt(0).toUpperCase()}${(list as string).slice(1)}.`;
 }
 
-/** What uninstalling would stop, read as the System, since the Cases it touches may be any. */
-async function uninstallCounts(tx: Tx, organizationId: string, row: InstallationDbRow) {
-  const counts = await asSystem(tx, { organizationId }, (inner) =>
-    one<{ open_cases: number; webhooks: number; callbacks: number }>(
-      inner,
-      sql`SELECT
-            (SELECT count(DISTINCT a.case_id)::int FROM assignments a WHERE a.assignee_actor_id = ${row.actor_id} AND a.status = 'open') AS open_cases,
-            (SELECT count(*)::int FROM webhooks w WHERE w.installation_id = ${row.id} AND w.deleted_at IS NULL) AS webhooks,
-            (SELECT count(*)::int FROM case_callbacks c WHERE c.installation_id = ${row.id} AND c.ended_at IS NULL) AS callbacks`,
-    ),
-  );
-  return counts ?? { open_cases: 0, webhooks: 0, callbacks: 0 };
+type Counts = { open_cases: number; webhooks: number; callbacks: number };
+
+/** What uninstalling each would stop, as columns: the Cases it touches may be any. */
+const counts = sql`(SELECT count(DISTINCT a.case_id)::int FROM assignments a WHERE a.assignee_actor_id = i.actor_id AND a.status = 'open') AS open_cases,
+  (SELECT count(*)::int FROM webhooks w WHERE w.installation_id = i.id AND w.deleted_at IS NULL) AS webhooks,
+  (SELECT count(*)::int FROM case_callbacks c WHERE c.installation_id = i.id AND c.ended_at IS NULL) AS callbacks`;
+
+type Read = InstallationDbRow & Partial<Counts>;
+
+/**
+ * The Installations `where` names, by one query (exploratory X-S4): for an administrator with what
+ * uninstalling each would stop, read as the System, since the Cases it touches may be any.
+ */
+async function readInstallations(
+  ctx: Pick<OperationContext, "tx" | "session" | "permissions">,
+  where: SQL,
+): Promise<Read[]> {
+  const query = (withCounts: boolean) =>
+    sql`SELECT ${columns}${withCounts ? sql`, ${counts}` : sql``} FROM installations i WHERE ${where}
+         ORDER BY i.created_at DESC, i.id DESC`;
+  if (!ctx.permissions.organization.has("org.manage")) return rows<Read>(ctx.tx, query(false));
+  return asSystem(ctx.tx, ctx.session, (sys) => rows<Read>(sys, query(true)));
 }
 
 /** An Installation in its wire shape; what uninstalling would stop only for an administrator. */
-async function installationRow(
-  ctx: Pick<OperationContext, "tx" | "session" | "permissions">,
-  row: InstallationDbRow,
-): Promise<InstallationRow> {
+function installationRow(row: Read): InstallationRow {
   const scopes = resolveScopes(row.manifest);
   const pending = row.pending_manifest ? growth(row.manifest, row.pending_manifest) : null;
-  const admin = ctx.permissions.organization.has("org.manage");
-  const counts =
-    admin && !row.uninstalled_at
-      ? await uninstallCounts(ctx.tx, ctx.session.organizationId, row)
+  const stops: Counts | null =
+    row.open_cases !== undefined && !row.uninstalled_at
+      ? {
+          open_cases: row.open_cases,
+          webhooks: row.webhooks ?? 0,
+          callbacks: row.callbacks ?? 0,
+        }
       : null;
   return {
     id: row.id,
@@ -157,9 +169,14 @@ async function installationRow(
     approved_by_actor_id: row.approved_by_actor_id,
     approved_at: row.approved_at.toISOString(),
     uninstalled_at: row.uninstalled_at?.toISOString() ?? null,
-    uninstalling: counts ? { ...counts, confirmation: uninstallSentence(row.name, counts) } : null,
+    last_used_at: row.last_used_at?.toISOString() ?? null,
+    uninstalling: stops ? { ...stops, confirmation: uninstallSentence(row.name, stops) } : null,
   };
 }
+
+/** One Installation in its wire shape, read again. */
+const reread = async (ctx: Pick<OperationContext, "tx" | "session" | "permissions">, id: string) =>
+  installationRow((await readInstallations(ctx, sql`i.id = ${id}`))[0] as Read);
 
 /** The features a manifest may require: what this deployment makes available. */
 const featuresOf = (ctx: OperationContext): Record<string, boolean> => ({
@@ -171,12 +188,21 @@ const featuresOf = (ctx: OperationContext): Record<string, boolean> => ({
 function checkPublicKey(manifest: AppManifest): void {
   if (!manifest.public_key) return;
   try {
-    const key = createPublicKey({ key: manifest.public_key as never, format: "jwk" });
+    const key = createPublicKey({
+      key: manifest.public_key as JsonWebKeyInput["key"],
+      format: "jwk",
+    });
     const type = key.asymmetricKeyType;
     if (type !== "ec" && type !== "rsa") throw new Error(type);
+    // An RSA key under 2048 bits can be factored (NIST SP 800-131A; static review B10).
+    if (type === "rsa" && (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048)
+      throw new Error("short");
   } catch {
     throw invalid(`${manifest.name}'s public key is not one OfRecord can check signatures with.`, [
-      { path: ["manifest", "public_key"], message: "Give a P-256 or RSA public key as a JWK." },
+      {
+        path: ["manifest", "public_key"],
+        message: "Give a P-256 or RSA public key of at least 2048 bits as a JWK.",
+      },
     ]);
   }
 }
@@ -270,29 +296,26 @@ const recorded = (
 async function liveInstallation(tx: Tx, id: string): Promise<InstallationDbRow> {
   const row = await installationById(tx, id);
   if (!row) throw notFound("That app was not found.");
-  if (row.uninstalled_at) throw invalid(`${row.name} was uninstalled. Install it again.`);
+  // A conflict with the Installation's state, not a bad request (static review B16).
+  if (row.uninstalled_at)
+    throw new ServiceError("conflict", `${row.name} was uninstalled. Install it again.`);
   return row;
 }
 
 const listInstallations = implement(contracts.listInstallations, {
   scope: "organization",
   async handler(ctx, input) {
-    const found = await rows<InstallationDbRow>(
-      ctx.tx,
-      sql`SELECT ${columns} FROM installations
-           ${input.include_uninstalled ? sql`` : sql`WHERE uninstalled_at IS NULL`}
-           ORDER BY created_at DESC, id DESC`,
-    );
-    return { items: await Promise.all(found.map((r) => installationRow(ctx, r))) };
+    const live = input.include_uninstalled ? sql`true` : sql`i.uninstalled_at IS NULL`;
+    return { items: (await readInstallations(ctx, live)).map(installationRow) };
   },
 });
 
 const getInstallation = implement(contracts.getInstallation, {
   scope: "organization",
   async handler(ctx, input) {
-    const row = await installationById(ctx.tx, input.installation_id);
+    const [row] = await readInstallations(ctx, sql`i.id = ${input.installation_id}`);
     if (!row) throw notFound("That app was not found.");
-    return installationRow(ctx, row);
+    return installationRow(row);
   },
 });
 
@@ -354,9 +377,8 @@ const installApp = implement(contracts.installApp, {
       },
     );
     changed(ctx, id);
-    const stored = (await installationById(ctx.tx, id)) as InstallationDbRow;
     return {
-      ...(await installationRow(ctx, stored)),
+      ...(await reread(ctx, id)),
       client_secret: clientSecret,
       signing_secret: signingSecret,
     };
@@ -407,17 +429,72 @@ const updateInstallation = implement(contracts.updateInstallation, {
       projects,
       sensitive: ticked,
     });
+    const rotated = await rotateSecrets(ctx, row, input);
     changed(ctx, row.id);
-    return installationRow(ctx, (await installationById(ctx.tx, row.id)) as InstallationDbRow);
+    return { ...(await reread(ctx, row.id)), ...rotated };
   },
 });
 
-/** Whether a newer manifest asks for more: an operation, a host, or another key to sign with. */
+/** How long a rotated signing secret still signs beside the new one, as a webhook's does. */
+const SIGNING_OVERLAP_HOURS = 24;
+
+/**
+ * Rotates an Installation's secrets on request (static review B5), as GitHub Apps rotate theirs:
+ * a new client secret ends the old one at once, since a leaked one must stop; a new signing secret
+ * signs beside the old one for a day, so the App's receiver can change over. Each shown once.
+ */
+async function rotateSecrets(
+  ctx: OperationContext,
+  row: Pick<InstallationDbRow, "id" | "slug">,
+  input: { rotate_client_secret?: true | undefined; rotate_signing_secret?: true | undefined },
+) {
+  const out: {
+    client_secret?: string;
+    signing_secret?: string;
+    previous_signing_secret_expires_at?: string;
+  } = {};
+  if (input.rotate_client_secret) {
+    const clientSecret = `appsecret_${newSecret()}`;
+    await ctx.tx.execute(
+      sql`UPDATE installations SET secret_hash = ${hashSecret(clientSecret)} WHERE id = ${row.id}`,
+    );
+    await recorded(ctx, "installation.changed", row, { rotated: "client_secret" });
+    out.client_secret = clientSecret;
+  }
+  if (input.rotate_signing_secret) {
+    const owner = { organizationId: ctx.session.organizationId, installationId: row.id };
+    const until = new Date(ctx.now.getTime() + SIGNING_OVERLAP_HOURS * 3_600_000);
+    await expireSecrets(ctx.tx, owner, until);
+    const signingSecret = newSigningSecret();
+    await storeSecret(ctx.tx, ctx.ports.kms, owner, signingSecret, {
+      id: uuidv7(),
+      actorId: ctx.actor.id,
+      now: ctx.now,
+    });
+    await recorded(ctx, "installation.changed", row, { rotated: "signing_secret" });
+    out.signing_secret = signingSecret;
+    out.previous_signing_secret_expires_at = until.toISOString();
+  }
+  return out;
+}
+
+/**
+ * Whether a newer manifest asks for more, or says otherwise who it is: an operation, a host,
+ * another key to sign with, or another name, description, or publisher, since the history and the
+ * consent screen name the App by them (static review B13; GitHub holds a permission change).
+ */
 const asksMore = (before: AppManifest, after: AppManifest): boolean => {
   const grew = growth(before, after);
-  const key =
-    JSON.stringify(before.public_key ?? null) !== JSON.stringify(after.public_key ?? null);
-  return grew.scopes.length > 0 || grew.hosts.length > 0 || key;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const renamed = ["name", "description", "publisher"].some(
+    (k) => !same(before[k as keyof AppManifest], after[k as keyof AppManifest]),
+  );
+  return (
+    grew.scopes.length > 0 ||
+    grew.hosts.length > 0 ||
+    !same(before.public_key, after.public_key) ||
+    renamed
+  );
 };
 
 const submitAppVersion = implement(contracts.submitAppVersion, {
@@ -456,7 +533,7 @@ const submitAppVersion = implement(contracts.submitAppVersion, {
       waits_for_approval: held,
     });
     changed(ctx, row.id);
-    return installationRow(ctx, (await installationById(ctx.tx, row.id)) as InstallationDbRow);
+    return reread(ctx, row.id);
   },
 });
 
@@ -465,11 +542,11 @@ const uninstallApp = implement(contracts.uninstallApp, {
   async handler(ctx, input) {
     const row = await installationById(ctx.tx, input.installation_id);
     if (!row) throw notFound("That app was not found.");
-    if (row.uninstalled_at) return installationRow(ctx, row);
+    if (row.uninstalled_at) return reread(ctx, row.id);
     const ended = await endInstallation(ctx, row);
     await recorded(ctx, "installation.uninstalled", row, ended);
     changed(ctx, row.id);
-    return installationRow(ctx, (await installationById(ctx.tx, row.id)) as InstallationDbRow);
+    return reread(ctx, row.id);
   },
 });
 

@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type DeliveryRow, newestApiVersion, type WebhookRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/webhooks";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { invalid, notFound } from "../errors.ts";
 import { newestSequenceIn } from "../events.ts";
@@ -10,9 +10,10 @@ import { implement, type OperationContext, type ServiceDeps } from "../registry/
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { deliver } from "./deliveries.ts";
+import { createDelivery, deliver } from "./deliveries.ts";
 import { destinationRefusal } from "./destination.ts";
-import { expireSecrets, newSigningSecret, secretState, storeSecret } from "./signing.ts";
+import { requireApprovedHost } from "./hosts.ts";
+import { expireSecrets, newSigningSecret, storeSecret } from "./signing.ts";
 
 /**
  * Webhooks (ADR 0014, section 2): a Member or an App subscribes a URL to the events it reads, and
@@ -30,7 +31,7 @@ interface WebhookDbRow {
   events: string[];
   api_version: string;
   status: "active" | "disabled";
-  disabled_reason: "by_owner" | "failing" | null;
+  disabled_reason: "by_owner" | "failing" | "receiver_gone" | "owner_removed" | null;
   disabled_at: Date | null;
   deleted_at: Date | null;
   created_at: Date;
@@ -41,36 +42,75 @@ const columns = sql`id, owner_actor_id, installation_id, url, description, event
 
 const ownerOf = (organizationId: string, webhookId: string) => ({ organizationId, webhookId });
 
-/** A webhook in its wire shape, with its secret's hint and its newest delivery's standing. */
-async function webhookRow(ctx: OperationContext, row: WebhookDbRow): Promise<WebhookRow> {
-  const secret = await secretState(ctx.tx, ownerOf(ctx.session.organizationId, row.id), ctx.now);
-  const last = await one<{ status: string; at: Date; status_code: number | null }>(
-    ctx.tx,
-    sql`SELECT d.status, COALESCE(a.attempted_at, d.created_at) AS at, a.status_code
-          FROM webhook_deliveries d
-          LEFT JOIN LATERAL (SELECT attempted_at, status_code FROM webhook_delivery_attempts
-                              WHERE delivery_id = d.id ORDER BY number DESC LIMIT 1) a ON true
-         WHERE d.webhook_id = ${row.id} ORDER BY d.id DESC LIMIT 1`,
-  );
-  return {
-    id: row.id,
-    url: row.url,
-    description: row.description,
-    events: row.events,
-    status: row.status,
-    disabled_reason: row.disabled_reason,
-    disabled_at: row.disabled_at?.toISOString() ?? null,
-    owner_actor_id: row.owner_actor_id,
-    installation_id: row.installation_id,
-    api_version: row.api_version,
-    secret_hint: secret.hint,
-    previous_secret_expires_at: secret.previousExpiresAt?.toISOString() ?? null,
-    created_at: row.created_at.toISOString(),
-    last_delivery: last
-      ? { status: last.status, at: last.at.toISOString(), status_code: last.status_code }
-      : null,
-  };
+/**
+ * Webhooks with what their wire shape adds: the newest secret's hint and, while an older one still
+ * signs, when it stops; and the newest delivery's standing. One query for the whole list, so no
+ * list runs a query per row, nor two at once on one connection (exploratory X-S4; pg 9 refuses it).
+ */
+const withState = (now: Date, where: SQL) =>
+  sql`SELECT w.id, w.owner_actor_id, w.installation_id, w.url, w.description, w.events, w.api_version, w.status,
+             w.disabled_reason, w.disabled_at, w.deleted_at, w.created_at,
+             s.hint AS secret_hint, s.previous_expires_at, l.status AS last_status, l.at AS last_at, l.status_code AS last_status_code
+        FROM webhooks w
+        LEFT JOIN LATERAL (
+          SELECT (array_agg(hint ORDER BY id DESC))[1] AS hint,
+                 (array_agg(expires_at ORDER BY id DESC) FILTER (WHERE expires_at IS NOT NULL))[1] AS previous_expires_at
+            FROM signing_secrets WHERE webhook_id = w.id AND (expires_at IS NULL OR expires_at > ${now})) s ON true
+        LEFT JOIN LATERAL (
+          SELECT d.status, COALESCE(a.attempted_at, d.created_at) AS at, a.status_code
+            FROM webhook_deliveries d
+            LEFT JOIN LATERAL (SELECT attempted_at, status_code FROM webhook_delivery_attempts
+                                WHERE delivery_id = d.id ORDER BY number DESC LIMIT 1) a ON true
+           WHERE d.webhook_id = w.id ORDER BY d.id DESC LIMIT 1) l ON true
+       WHERE ${where}
+       ORDER BY w.created_at DESC, w.id DESC`;
+
+interface StatedRow extends WebhookDbRow {
+  secret_hint: string | null;
+  previous_expires_at: Date | null;
+  last_status: string | null;
+  last_at: Date | null;
+  last_status_code: number | null;
 }
+
+/** The stored reason as the wire says it: the API version's two, and the closer one beside them. */
+const wireReason = (
+  reason: WebhookDbRow["disabled_reason"],
+): Pick<WebhookRow, "disabled_reason" | "disabled_detail"> =>
+  reason === "receiver_gone"
+    ? { disabled_reason: "failing", disabled_detail: "receiver_gone" }
+    : reason === "owner_removed"
+      ? { disabled_reason: "by_owner", disabled_detail: "owner_removed" }
+      : { disabled_reason: reason, disabled_detail: null };
+
+/** A webhook in its wire shape, from a row `withState` read. */
+const webhookRow = (row: StatedRow): WebhookRow => ({
+  id: row.id,
+  url: row.url,
+  description: row.description,
+  events: row.events,
+  status: row.status,
+  ...wireReason(row.disabled_reason),
+  disabled_at: row.disabled_at?.toISOString() ?? null,
+  owner_actor_id: row.owner_actor_id,
+  installation_id: row.installation_id,
+  api_version: row.api_version,
+  secret_hint: row.secret_hint ?? "",
+  previous_secret_expires_at: row.previous_expires_at?.toISOString() ?? null,
+  created_at: row.created_at.toISOString(),
+  last_delivery:
+    row.last_status && row.last_at
+      ? {
+          status: row.last_status,
+          at: row.last_at.toISOString(),
+          status_code: row.last_status_code,
+        }
+      : null,
+});
+
+/** The webhooks `where` names, each in its wire shape, by one query. */
+const statedRows = async (ctx: OperationContext, where: SQL) =>
+  (await rows<StatedRow>(ctx.tx, withState(ctx.now, where))).map(webhookRow);
 
 const administers = (ctx: OperationContext) => ctx.permissions.organization.has("org.manage");
 
@@ -111,31 +151,20 @@ async function checkDestination(deps: ServiceDeps, url: string | undefined): Pro
 }
 
 const reread = async (ctx: OperationContext, id: string) =>
-  webhookRow(
-    ctx,
-    (await one<WebhookDbRow>(
-      ctx.tx,
-      sql`SELECT ${columns} FROM webhooks WHERE id = ${id}`,
-    )) as WebhookDbRow,
-  );
+  (await statedRows(ctx, sql`w.id = ${id}`))[0] as WebhookRow;
 
 const listWebhooks = implement(contracts.listWebhooks, {
   scope: "handler",
   async handler(ctx) {
-    const found = await rows<WebhookDbRow>(
-      ctx.tx,
-      sql`SELECT ${columns} FROM webhooks WHERE deleted_at IS NULL
-           ${administers(ctx) ? sql`` : sql`AND owner_actor_id = ${ctx.actor.id}`}
-           ORDER BY created_at DESC, id DESC`,
-    );
-    return { items: await Promise.all(found.map((r) => webhookRow(ctx, r))) };
+    const mine = administers(ctx) ? sql`` : sql`AND w.owner_actor_id = ${ctx.actor.id}`;
+    return { items: await statedRows(ctx, sql`w.deleted_at IS NULL ${mine}`) };
   },
 });
 
 const getWebhook = implement(contracts.getWebhook, {
   scope: "handler",
   async handler(ctx, input) {
-    return webhookRow(ctx, await ownWebhook(ctx, input.webhook_id));
+    return reread(ctx, (await ownWebhook(ctx, input.webhook_id)).id);
   },
 });
 
@@ -143,6 +172,7 @@ const createWebhook = implement(contracts.createWebhook, {
   scope: "handler",
   prepare: (deps, _caller, input) => checkDestination(deps, input.url),
   async handler(ctx, input) {
+    await requireApprovedHost(ctx.tx, ctx.app?.installationId, input.url, ["url"]);
     const id = uuidv7();
     // It hears what happens from now on: its cursor starts at the newest event.
     const cursor = await newestSequenceIn(ctx.tx, ctx.session.organizationId);
@@ -161,6 +191,7 @@ const createWebhook = implement(contracts.createWebhook, {
       now: ctx.now,
     });
     await recorded(ctx, "webhook.created", id, { url: input.url, events });
+    await ping(ctx, id, ctx.app?.apiVersion ?? newestApiVersion);
     changed(ctx, id);
     return { ...(await reread(ctx, id)), secret };
   },
@@ -184,6 +215,7 @@ const updateWebhook = implement(contracts.updateWebhook, {
   prepare: (deps, _caller, input) => checkDestination(deps, input.url),
   async handler(ctx, input) {
     const row = await ownWebhook(ctx, input.webhook_id);
+    await requireApprovedHost(ctx.tx, row.installation_id ?? undefined, input.url, ["url"]);
     const next = standingAfter(row, input.active, ctx.now);
     const turningOff = next.status === "disabled" && row.status === "active";
     // Turned on again it hears what happens from then on, not what it missed.
@@ -224,7 +256,7 @@ const deleteWebhook = implement(contracts.deleteWebhook, {
     );
     if (!row || (row.owner_actor_id !== ctx.actor.id && !administers(ctx)))
       throw notFound("That webhook was not found.");
-    if (row.deleted_at) return webhookRow(ctx, row);
+    if (row.deleted_at) return reread(ctx, row.id);
     await ctx.tx.execute(
       sql`UPDATE webhooks SET deleted_at = ${ctx.now}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${row.id}`,
     );
@@ -350,7 +382,44 @@ const redeliverWebhook = implement(contracts.redeliverWebhook, {
   },
 });
 
+/**
+ * A `ping`, signed as every message is and naming only its webhook, as GitHub sends one when a
+ * webhook is made and Stripe sends a test event on request (parity P-B1); its try joins the log.
+ */
+const ping = (ctx: OperationContext, webhookId: string, apiVersion: string) =>
+  createDelivery(
+    ctx.tx,
+    scopeOf(ctx),
+    { webhookId },
+    {
+      eventId: null,
+      body: {
+        id: uuidv7(),
+        type: "ping",
+        api_version: apiVersion,
+        created_at: ctx.now.toISOString(),
+        data: { webhook_id: webhookId },
+      },
+    },
+  );
+
+const pingWebhook = implement(contracts.pingWebhook, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const row = await ownWebhook(ctx, input.webhook_id);
+    const id = await ping(ctx, row.id, row.api_version);
+    await recorded(ctx, "webhook.pinged", row.id, { delivery_id: id });
+    const delivery = (await one<DeliveryDbRow>(
+      ctx.tx,
+      sql`SELECT ${deliveryColumns} FROM webhook_deliveries WHERE id = ${id}`,
+    )) as DeliveryDbRow;
+    const [answer] = await deliveryRows(ctx.tx, [delivery]);
+    return answer as DeliveryRow;
+  },
+});
+
 export const webhookOperations = [
+  pingWebhook,
   listWebhooks,
   getWebhook,
   createWebhook,

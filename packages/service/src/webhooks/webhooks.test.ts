@@ -1,0 +1,494 @@
+import { createHmac } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { AppManifest } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CallerContext } from "../registry/definition.ts";
+import { one, rows } from "../session/index.ts";
+import { asOwner, createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+import { RETRY_MINUTES } from "./deliveries.ts";
+import { post } from "./send.ts";
+
+/**
+ * Webhooks against the Standard Webhooks spec OfRecord adopted and the leaders' practice (wave 5
+ * fixes): a ping on creation and on request (GitHub's `ping`, Stripe's test event); retries with
+ * jitter, a 410 that turns the webhook off, and `Retry-After` honoured (Standard Webhooks
+ * `spec/standard-webhooks.md`); a deadline for the whole try; an App's hosts enforced as Slack's
+ * `outgoingDomains` are; and each list read with one query per list.
+ */
+
+interface Received {
+  headers: IncomingMessage["headers"];
+  body: string;
+}
+interface Receiver {
+  url: string;
+  received: Received[];
+  answer: (n: number, res: ServerResponse) => number;
+  close(): Promise<void>;
+}
+
+async function receiver(): Promise<Receiver> {
+  const r: Pick<Receiver, "received" | "answer"> = { received: [], answer: () => 200 };
+  const server: Server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => {
+      body += c;
+    });
+    req.on("end", () => {
+      r.received.push({ headers: req.headers, body });
+      res.statusCode = r.answer(r.received.length, res);
+      res.end("ok");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return Object.assign(r, {
+    url: `http://127.0.0.1:${port}/hook`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  });
+}
+
+const signedBy = (secret: string, request: Received): boolean => {
+  const id = String(request.headers["webhook-id"]);
+  const timestamp = String(request.headers["webhook-timestamp"]);
+  const key = Buffer.from(secret.slice("whsec_".length), "base64");
+  const expected = `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.${request.body}`).digest("base64")}`;
+  return String(request.headers["webhook-signature"]).split(" ").includes(expected);
+};
+
+const AUDIENCE = "http://localhost:3000/oauth/token";
+
+const manifest = (patch: Partial<AppManifest> = {}): AppManifest => ({
+  slug: "hook-app",
+  name: "Hook app",
+  api_version: "2026-10-11",
+  scopes: [
+    { operation: "list-cases", purpose: "Find what it filed." },
+    { operation: "start-case", purpose: "File a purchase." },
+    { operation: "create-webhook", purpose: "Hear when a purchase is decided." },
+  ],
+  hosts: [{ host: "127.0.0.1", purpose: "Its own receiver." }],
+  ...patch,
+});
+
+type Delivery = {
+  id: string;
+  event_type: string;
+  status: string;
+  next_attempt_at: string | null;
+  attempts: { status_code: number | null; error: string | null }[];
+};
+
+describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
+  let h: Harness;
+  let hooks: Receiver;
+  let processId: string;
+  beforeAll(async () => {
+    h = await createHarness();
+    processId = (await h.installPurchaseRequest()).processId;
+    hooks = await receiver();
+  });
+  afterAll(async () => {
+    await hooks.close();
+    await h.close();
+  });
+
+  const deliveries = async (webhookId: string, person: "admin" | "requester" = "admin") =>
+    (
+      await h.run<{ items: Delivery[] }>("list-webhook-deliveries", person, {
+        webhook_id: webhookId,
+      })
+    ).items;
+  const types = () => hooks.received.map((r) => JSON.parse(r.body).type as string);
+
+  let n = 0;
+  async function asApp(patch: Partial<AppManifest> = {}): Promise<CallerContext> {
+    const slug = `hook-app-${++n}`;
+    const installed = await h.run<{ client_id: string; client_secret: string }>(
+      "install-app",
+      "admin",
+      {
+        manifest: manifest({ name: `Hook app ${n}`, ...patch, slug }),
+        project_ids: [h.organization.projectId],
+        sensitive: ["create-webhook"],
+      },
+    );
+    const issued = await h.service.apps.issueToken({
+      clientId: installed.client_id,
+      clientSecret: installed.client_secret,
+      audience: [AUDIENCE],
+    });
+    if (!issued.ok) throw new Error(issued.description);
+    const resolved = await h.service.apps.resolve(issued.tokens.access_token);
+    if (!resolved) throw new Error("The token did not resolve.");
+    return resolved;
+  }
+
+  it("pings a new webhook, signed and in its log, and again whenever its owner asks", async () => {
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string; secret: string }>("create-webhook", "admin", {
+      url: hooks.url,
+      events: ["case.command_applied"],
+    });
+    await h.drain();
+    expect(types()).toEqual(["ping"]);
+    const [ping] = hooks.received;
+    expect(ping && signedBy(made.secret, ping)).toBe(true);
+    expect(JSON.parse(ping?.body ?? "{}")).toEqual({
+      id: expect.any(String),
+      type: "ping",
+      api_version: "2026-10-11",
+      created_at: expect.any(String),
+      data: { webhook_id: made.id },
+    });
+    const sent = await h.run<Delivery>("ping-webhook", "admin", { webhook_id: made.id });
+    expect(sent).toMatchObject({ event_type: "ping", status: "pending" });
+    await h.drain();
+    expect(types()).toEqual(["ping", "ping"]);
+    expect((await deliveries(made.id)).map((d) => [d.event_type, d.status])).toEqual([
+      ["ping", "delivered"],
+      ["ping", "delivered"],
+    ]);
+    expect((await failure(h.run("ping-webhook", "requester", { webhook_id: made.id }))).code).toBe(
+      "not_found",
+    );
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("spreads its retries by up to a tenth of each wait, so failing receivers are not retried in step", async () => {
+    hooks.received.length = 0;
+    hooks.answer = () => 500;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", {
+      url: hooks.url,
+      events: ["case.command_applied"],
+    });
+    await h.drain();
+    await h.startPurchase({ amount: "610" });
+    await h.drain();
+    const failing = (await deliveries(made.id)).filter((d) => d.event_type !== "ping");
+    const waits = failing.map(
+      (d) => (Date.parse(d.next_attempt_at ?? "") - h.clock.now().getTime()) / 60_000,
+    );
+    const first = RETRY_MINUTES[0];
+    expect(waits.length).toBeGreaterThan(0);
+    for (const wait of waits) {
+      expect(wait).toBeGreaterThanOrEqual(first * 0.9 - 0.01);
+      expect(wait).toBeLessThanOrEqual(first * 1.1 + 0.01);
+    }
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("waits as long as a receiver's Retry-After asks, when that is longer than the schedule", async () => {
+    hooks.received.length = 0;
+    hooks.answer = (_n, res) => {
+      res.setHeader("retry-after", "7200");
+      return 503;
+    };
+    const made = await h.run<{ id: string }>("create-webhook", "admin", {
+      url: hooks.url,
+      events: ["case.command_applied"],
+    });
+    await h.drain();
+    const [ping] = await deliveries(made.id);
+    const wait = (Date.parse(ping?.next_attempt_at ?? "") - h.clock.now().getTime()) / 60_000;
+    expect(wait).toBeGreaterThanOrEqual(119.9);
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("turns a webhook off when its receiver answers 410 Gone, and tells its owner", async () => {
+    hooks.received.length = 0;
+    hooks.answer = () => 410;
+    const made = await h.run<{ id: string }>("create-webhook", "requester", {
+      url: hooks.url,
+      events: ["case.command_applied"],
+    });
+    await h.drain();
+    const read = await h.run<{ status: string; disabled_reason: string }>(
+      "get-webhook",
+      "requester",
+      { webhook_id: made.id },
+    );
+    expect(read).toMatchObject({
+      status: "disabled",
+      disabled_reason: "failing",
+      disabled_detail: "receiver_gone",
+    });
+    expect(hooks.received).toHaveLength(1);
+    const told = await h.sql("system", (tx) =>
+      rows<{ what: string }>(
+        tx,
+        sql`SELECT detail->>'what' AS what FROM notifications
+             WHERE actor_id = ${h.people.requester.id} AND kind = 'job_failed' AND detail->>'job_kind' = 'webhook-deliver'`,
+      ),
+    );
+    expect(told.map((t) => t.what)).toContain(
+      `send events to 127.0.0.1:${new URL(hooks.url).port}`,
+    );
+    await h.run("delete-webhook", "requester", { webhook_id: made.id });
+  });
+
+  it("never leaves a delivery pending with no try queued when a try throws", async () => {
+    // Static review B6: one try per job, so a throw used to strand the delivery for ever.
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    // A secret that no longer opens makes the try throw before anything is sent.
+    const kms = h.deps.ports.kms;
+    const decrypt = kms.decrypt;
+    kms.decrypt = () => Promise.reject(new Error("The key is away."));
+    try {
+      await h.drain();
+    } finally {
+      kms.decrypt = decrypt;
+    }
+    expect(hooks.received).toEqual([]);
+    const [ping] = await deliveries(made.id);
+    expect(ping).toMatchObject({ status: "pending", next_attempt_at: expect.any(String) });
+    expect(ping?.attempts.at(-1)?.error).toBe("OfRecord could not send it: The key is away.");
+    const queued = await h.sql("system", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM jobs WHERE kind = 'webhook-deliver' AND completed_at IS NULL AND payload->>'delivery_id' = ${ping?.id ?? ""}`,
+      ),
+    );
+    expect(queued).toHaveLength(1);
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("emits a change as each try is logged, so an open log shows a try sent again", async () => {
+    // Exploratory X-S9: the try runs in a job after the write returned.
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    await h.drain();
+    const [delivery] = await deliveries(made.id);
+    const before = await h.sql("system", (tx) =>
+      one<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM events WHERE type = 'webhook.changed' AND subject_id = ${made.id}`,
+      ),
+    );
+    await h.run("redeliver-webhook", "admin", {
+      webhook_id: made.id,
+      delivery_id: delivery?.id,
+    });
+    await h.drain();
+    const after = await h.sql("system", (tx) =>
+      one<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM events WHERE type = 'webhook.changed' AND subject_id = ${made.id}`,
+      ),
+    );
+    expect((after?.n ?? 0) - (before?.n ?? 0)).toBe(1);
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("lists webhooks and installations without running queries at once on one connection", async () => {
+    // Exploratory X-S4: pg 9 refuses a query on a client already running one.
+    const made: string[] = [];
+    for (let i = 0; i < 3; i++)
+      made.push(
+        (await h.run<{ id: string }>("create-webhook", "admin", { url: `${hooks.url}${i}` })).id,
+      );
+    const warnings: string[] = [];
+    const hear = (w: Error) => warnings.push(w.message);
+    process.on("warning", hear);
+    try {
+      await h.run("list-webhooks", "admin", {});
+      await h.run("list-installations", "admin", {});
+      await new Promise((r) => setImmediate(r));
+    } finally {
+      process.off("warning", hear);
+    }
+    expect(warnings.filter((m) => m.includes("already executing a query"))).toEqual([]);
+    for (const id of made) await h.run("delete-webhook", "admin", { webhook_id: id });
+  });
+
+  it("lets an App send only to the hosts its approved manifest names, at creation and at every try", async () => {
+    // Static review B2, as Slack enforces a manifest's outgoing domains at runtime.
+    const app = await asApp({ hosts: [{ host: "hooks.example.com", purpose: "Its receiver." }] });
+    const refused = await failure(h.run("create-webhook", app, { url: hooks.url }));
+    expect(refused.message).toBe(
+      "Hook app 1 was approved to send to hooks.example.com only, and 127.0.0.1 is not one of them.",
+    );
+    const callback = await failure(
+      h.run("start-case", app, {
+        project_id: h.organization.projectId,
+        process_id: processId,
+        intake_values: {
+          amount: { amount: "1200", currency: "USD" },
+          vendor: "Northwind",
+          reason: "Laptops",
+        },
+        callback: { url: hooks.url },
+      }),
+    );
+    expect(callback.message).toBe(refused.message);
+    // A host the manifest named, later taken out of it, gets no more tries.
+    const other = await asApp();
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string; installation_id: string }>("create-webhook", other, {
+      url: hooks.url,
+    });
+    await asOwner(
+      h,
+      ["installations"],
+      sql.raw(
+        `UPDATE installations SET manifest = manifest - 'hosts' WHERE id = '${made.installation_id}'`,
+      ),
+    );
+    await h.drain();
+    expect(hooks.received).toEqual([]);
+    const [ping] = await deliveries(made.id);
+    expect(ping).toMatchObject({ status: "cancelled" });
+    expect(ping?.attempts.at(-1)?.error).toBe(
+      "Hook app 2 was approved to send to no host, and 127.0.0.1 is not one of them.",
+    );
+  });
+
+  it("gives up a try that drips its answer past the deadline, whatever the socket's idle time", async () => {
+    // Static review B6: a slow-drip receiver outlived the lease and was posted twice.
+    const server = createServer((_req, res) => {
+      res.writeHead(200);
+      const timer = setInterval(() => res.write("."), 50);
+      res.on("close", () => clearInterval(timer));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const sent = await post(
+        `http://127.0.0.1:${port}/drip`,
+        {},
+        "{}",
+        { hosts: null, private_addresses: true, http: true },
+        { deadlineMs: 400 },
+      );
+      expect(sent).toMatchObject({
+        status: null,
+        error: "The receiver did not answer within 0.4 seconds.",
+      });
+      expect(sent.durationMs).toBeLessThan(2000);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("turns a removed member's webhooks off, which deliver what they read", async () => {
+    // Static review B14.
+    const leaver = await h.addMember("leaver", "Lee Leaver", "Requester");
+    const made = await h.run<{ id: string }>("create-webhook", leaver, { url: hooks.url });
+    const member = await h.sql("system", (tx) =>
+      one<{ id: string }>(tx, sql`SELECT id FROM members WHERE actor_id = ${leaver.actor.id}`),
+    );
+    await h.run("remove-member", "admin", { member_id: member?.id });
+    const read = await h.run<{ status: string; disabled_reason: string }>("get-webhook", "admin", {
+      webhook_id: made.id,
+    });
+    expect(read).toMatchObject({
+      status: "disabled",
+      disabled_reason: "by_owner",
+      disabled_detail: "owner_removed",
+    });
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("sends an App's webhook only what its Projects hold and its own Installation, never the Organization's members", async () => {
+    // Static review B4.
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const app = await asApp();
+    const made = await h.run<{ id: string }>("create-webhook", app, { url: hooks.url });
+    await h.drain();
+    hooks.received.length = 0;
+    await h.addMember("newcomer", "Nia Newcomer", "Requester");
+    await h.startPurchase({ amount: "620" });
+    await h.drain();
+    const heard = types();
+    expect(heard).not.toContain("member.changed");
+    expect(heard).not.toContain("role_grant.changed");
+    expect(heard.length).toBeGreaterThan(0);
+    await h.run("delete-webhook", app, { webhook_id: made.id });
+  });
+
+  it("keeps a callback's address sealed, shows it without its query, and forgets it once the wait is over", async () => {
+    // Static review B8: a callback URL can carry a capability signature, as Power Automate's sig= does.
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const app = await asApp({
+      scopes: [...manifest().scopes, { operation: "get-case", purpose: "Read a purchase." }],
+    });
+    const url = `${hooks.url}?sig=capability-secret`;
+    const started = await h.run<{ case: { id: string }; callback: { id: string } }>(
+      "start-case",
+      app,
+      {
+        project_id: h.organization.projectId,
+        process_id: processId,
+        intake_values: {
+          amount: { amount: "1200", currency: "USD" },
+          vendor: "Northwind",
+          reason: "Laptops",
+        },
+        callback: { url },
+      },
+    );
+    const stored = () =>
+      h.sql("system", (tx) =>
+        one<{ url: string; url_sealed: string | null }>(
+          tx,
+          sql`SELECT url, url_sealed FROM case_callbacks WHERE id = ${started.callback.id}`,
+        ),
+      );
+    const before = await stored();
+    expect(before?.url).toBe(`${hooks.url}?…`);
+    expect(before?.url_sealed ?? "").not.toContain("capability-secret");
+    await h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+      reason: "Not needed",
+    });
+    await h.drain();
+    expect(hooks.received.at(-1)?.headers["webhook-id"]).toBeDefined();
+    expect(hooks.received.map((r) => JSON.parse(r.body).type)).toContain("case_callback.ended");
+    expect((await stored())?.url_sealed).toBeNull();
+    const logged = await h.sql("system", (tx) =>
+      rows<{ url: string }>(
+        tx,
+        sql`SELECT a.url FROM webhook_delivery_attempts a JOIN webhook_deliveries d ON d.id = a.delivery_id
+             WHERE d.case_callback_id = ${started.callback.id}`,
+      ),
+    );
+    expect(logged.map((l) => l.url)).toEqual([`${hooks.url}?…`]);
+  });
+
+  it("logs every try that left when two tries of one delivery run at once", async () => {
+    // Dynamic DT-2: both were sent, but the second's log row failed on its number.
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    await h.drain();
+    const [delivery] = await deliveries(made.id);
+    const before = hooks.received.length;
+    await Promise.all([
+      h.run("redeliver-webhook", "admin", { webhook_id: made.id, delivery_id: delivery?.id }),
+      h.run("redeliver-webhook", "admin", { webhook_id: made.id, delivery_id: delivery?.id }),
+    ]);
+    // One claim runs both jobs at once, as a worker with free slots does.
+    await h.worker.runOnce();
+    await h.drain();
+    const sent = hooks.received.length - before;
+    const logged = await h.sql("system", (tx) =>
+      one<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM webhook_delivery_attempts WHERE delivery_id = ${delivery?.id ?? ""} AND requested_by_actor_id IS NOT NULL`,
+      ),
+    );
+    expect(sent).toBe(2);
+    expect(logged?.n).toBe(sent);
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+});

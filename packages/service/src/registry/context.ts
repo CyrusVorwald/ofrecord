@@ -144,7 +144,9 @@ export async function writeEvents(
   // Webhooks and callbacks read the feed in a job of their own (webhooks/dispatch.ts), queued
   // before the lock so it is held for the inserts alone.
   const caseIds = [...new Set(events.flatMap((e) => (e.caseId ? [e.caseId] : [])))];
-  await queueDispatch(tx, scope, caseIds);
+  // A logged try at a delivery is sent to no webhook (webhooks/dispatch.ts), so it queues none.
+  if (events.some((e) => !("delivery_id" in (e.payload ?? {}))))
+    await queueDispatch(tx, scope, caseIds);
   await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {

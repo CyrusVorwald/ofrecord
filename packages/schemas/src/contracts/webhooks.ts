@@ -31,6 +31,12 @@ const description = z.string().trim().max(200, "A description is at most 200 cha
 const webhookStatuses = ["active", "disabled"] as const;
 /** Why a webhook stopped: its owner turned it off, or its deliveries failed for three days. */
 const disabledReasons = ["by_owner", "failing"] as const;
+/**
+ * What `disabled_reason` names more closely, added within the API version so its enum keeps its
+ * values: the receiver answered 410 Gone (Standard Webhooks; `failing`), or the owner was removed
+ * from the Organization (`by_owner`).
+ */
+const disabledDetails = ["receiver_gone", "owner_removed"] as const;
 
 export const WebhookRow = z
   .object({
@@ -41,6 +47,7 @@ export const WebhookRow = z
     events: z.array(z.string()),
     status: z.enum(webhookStatuses),
     disabled_reason: z.enum(disabledReasons).nullable(),
+    disabled_detail: z.enum(disabledDetails).nullable(),
     disabled_at: z.string().nullable(),
     /** The Member or App Actor it belongs to, whose reading decides what it delivers. */
     owner_actor_id: z.string(),
@@ -256,6 +263,24 @@ export const redeliverWebhook = contract({
     "Sends a delivery again now, with the same message id so a receiver can tell it apart from a new one, and a fresh timestamp and signature. The try joins its log.",
 });
 
+export const pingWebhook = contract({
+  name: "ping-webhook",
+  group: "apps",
+  kind: "write",
+  tier: 2,
+  assistant: "draft",
+  method: "POST",
+  path: "/webhooks/{webhook_id}/pings",
+  status: 202,
+  input: z.strictObject({ ...webhookId }),
+  output: DeliveryRow,
+  permissions: [],
+  archived: "allowed",
+  confirmation: "Send a test event to this webhook's address.",
+  description:
+    "Sends a `ping` event, signed like every other and naming only the webhook, so its owner can check the receiver, as GitHub sends one when a webhook is made. One is sent when a webhook is made too. The try joins its log.",
+});
+
 const CaseCallbackRow = z
   .object({
     id: z.string(),
@@ -297,5 +322,6 @@ export const webhookContracts = [
   rotateWebhookSecret,
   listWebhookDeliveries,
   redeliverWebhook,
+  pingWebhook,
   cancelCaseCallback,
 ];

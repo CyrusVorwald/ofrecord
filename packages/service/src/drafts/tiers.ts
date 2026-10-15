@@ -21,6 +21,7 @@ const sensitiveReasons: Partial<Record<string, DraftReason>> = {
   "create-webhook": "outside",
   "update-webhook": "outside",
   "redeliver-webhook": "outside",
+  "ping-webhook": "outside",
   "create-comment": "text",
   "update-comment": "text",
   "save-policy-version": "text",

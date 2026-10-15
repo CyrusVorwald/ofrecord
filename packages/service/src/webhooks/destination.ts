@@ -1,5 +1,5 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
-import { BlockList, isIP } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import type { WebhookDestinations } from "../registry/definition.ts";
 
 /**
@@ -104,18 +104,12 @@ export async function destinationRefusal(
   }
 }
 
-type LookupCallback = (
-  error: NodeJS.ErrnoException | null,
-  address: string | LookupAddress[],
-  family?: number,
-) => void;
-
 /**
  * The `lookup` a delivery's socket uses: the system's, then refused when the profile refuses private
  * addresses and any address it answers is one.
  */
-export function guardedLookup(rules: WebhookDestinations) {
-  return (hostname: string, options: { all?: boolean }, callback: LookupCallback): void => {
+export function guardedLookup(rules: WebhookDestinations): LookupFunction {
+  return (hostname, options, callback) => {
     dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
       if (error) return callback(error, []);
       if (!rules.private_addresses && addresses.some((a) => isReservedAddress(a.address))) {

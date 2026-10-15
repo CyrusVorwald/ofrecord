@@ -16,12 +16,12 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6189,
-      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
+      "lines": 6210,
+      "reason": "wave 5 fixes: webhooks and Apps to the leaders' practice (hosts enforced, ping, Standard Webhooks retries, row-level ownership, secret rotation, last use)"
     },
     "@ofrecord/db": {
-      "lines": 3822,
-      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
+      "lines": 3856,
+      "reason": "wave 5 fixes: webhooks and Apps to the leaders' practice (hosts enforced, ping, Standard Webhooks retries, row-level ownership, secret rotation, last use)"
     },
     "@ofrecord/engine": {
       "lines": 8061,
@@ -32,12 +32,12 @@
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/schemas": {
-      "lines": 8926,
-      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
+      "lines": 8961,
+      "reason": "wave 5 fixes: webhooks and Apps to the leaders' practice (hosts enforced, ping, Standard Webhooks retries, row-level ownership, secret rotation, last use)"
     },
     "@ofrecord/service": {
-      "lines": 32718,
-      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
+      "lines": 33157,
+      "reason": "wave 5 fixes: webhooks and Apps to the leaders' practice (hosts enforced, ping, Standard Webhooks retries, row-level ownership, secret rotation, last use)"
     },
     "@ofrecord/ui": {
       "lines": 3951,

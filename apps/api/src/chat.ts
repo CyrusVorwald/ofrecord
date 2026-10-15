@@ -6,11 +6,13 @@ import {
   type ChatPorts,
   isPortError,
 } from "@ofrecord/ports";
+import { ChatIdentityRow } from "@ofrecord/schemas";
 import { connectChatIdentity } from "@ofrecord/schemas/contracts/chat";
 import { isServiceError, SESSION_TTL_SECONDS, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { setCookie } from "hono/cookie";
+import { z } from "zod";
 import { callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import {
   connectCodePage,
@@ -226,7 +228,7 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
         token: pending,
         code,
       });
-      const row = connected.body as { platform: "teams" | "slack"; display_name: string | null };
+      const row = ChatIdentityRow.parse(connected.body);
       return connectedPage(c, row.platform, row.display_name);
     } catch (error) {
       return refusedBy(c, error);
@@ -293,15 +295,17 @@ const TAB_COOKIE = {
 
 /** The token the tab posted, and the Organization: the one it names, or the deployment's. */
 async function tabRequest(c: Context, fallback: string | undefined) {
-  const body = (await c.req.json().catch(() => ({}))) as {
-    token?: unknown;
-    organization?: unknown;
-  };
-  const organizationSlug = typeof body.organization === "string" ? body.organization : fallback;
-  return typeof body.token === "string" && organizationSlug
-    ? { token: body.token, organizationSlug }
-    : undefined;
+  const read = TabRequest.safeParse(await c.req.json().catch(() => null));
+  if (!read.success) return undefined;
+  const organizationSlug = read.data.organization ?? fallback;
+  return organizationSlug ? { token: read.data.token, organizationSlug } : undefined;
 }
+
+/** What the tab's page posts, parsed at the edge (static review S4). */
+const TabRequest = z.object({
+  token: z.string().min(1).max(20_000),
+  organization: z.string().min(1).max(100).optional(),
+});
 
 /**
  * Slack's browser sign-ins, each started from settings by a signed-in person and returned to with

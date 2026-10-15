@@ -34,6 +34,8 @@ const manifest = (patch: Partial<AppManifest> = {}): AppManifest => ({
     { operation: "decide", purpose: "Submit the purchase it filed." },
     { operation: "create-webhook", purpose: "Hear when a purchase is decided." },
   ],
+  // The tests' own receiver, the one host its webhooks and callbacks may reach (static review B2).
+  hosts: [{ host: "127.0.0.1", purpose: "The receiver it hears on." }],
   ...patch,
 });
 
@@ -155,6 +157,8 @@ async function receiver(): Promise<Receiver> {
       body += c;
     });
     req.on("end", () => {
+      // A new webhook's ping (webhooks.test.ts) is not what these tests count.
+      if (body.includes('"type":"ping"')) return void res.end("ok");
       r.received.push({ headers: req.headers, body });
       res.statusCode = r.answer(r.received.length);
       res.end("ok");
@@ -514,7 +518,8 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       installation_id: installed.id,
       manifest: manifest({
         slug: installed.channel.slice(4),
-        name: "Smaller",
+        // The same name: a rename waits for approval as asking more does (credentials.test.ts).
+        name: `App ${installed.channel.slice(4)}`,
         scopes: manifest().scopes.slice(0, 2),
       }),
     });
@@ -620,8 +625,15 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       // Thin: nothing of the Case's content is in it.
       expect(first?.body).not.toContain("Vendor");
       const log = await h.run<{
-        items: { id: string; status: string; attempts: { status_code: number }[] }[];
+        items: {
+          id: string;
+          event_type: string;
+          status: string;
+          attempts: { status_code: number }[];
+        }[];
       }>("list-webhook-deliveries", "admin", { webhook_id: made.id });
+      // Its ping is the oldest (webhooks.test.ts).
+      log.items = log.items.filter((d) => d.event_type !== "ping");
       expect(log.items.map((d) => [d.status, d.attempts.map((a) => a.status_code)])).toEqual([
         ["delivered", [200]],
       ]);
@@ -633,6 +645,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       const again = await h.run<{
         items: { attempts: { requested_by_actor_id: string | null }[] }[];
       }>("list-webhook-deliveries", "admin", { webhook_id: made.id });
+      again.items = again.items.slice(0, 1);
       expect(again.items[0]?.attempts.map((a) => a.requested_by_actor_id)).toEqual([
         null,
         h.people.admin.id,
@@ -680,7 +693,8 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       await h.startPurchase({ amount: "503" });
       await h.drain();
       for (const minutes of RETRY_MINUTES) {
-        h.clock.advance(minutes * 60_000);
+        // Each wait is spread by up to a tenth (deliveries.ts, `nextTryAt`).
+        h.clock.advance(minutes * 66_000);
         await h.drain();
       }
       expect(hooks.received).toHaveLength(RETRY_MINUTES.length + 1);
@@ -727,14 +741,12 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       await h.startPurchase({ amount: "505" });
       await h.startPurchase({ amount: "506" });
       await h.drain();
-      const log = () =>
-        h.run<{ items: { id: string; attempts: unknown[] }[] }>(
-          "list-webhook-deliveries",
-          "admin",
-          {
-            webhook_id: made.id,
-          },
-        );
+      const log = async () => {
+        const read = await h.run<{
+          items: { id: string; event_type: string; attempts: unknown[] }[];
+        }>("list-webhook-deliveries", "admin", { webhook_id: made.id });
+        return { items: read.items.filter((d) => d.event_type !== "ping") };
+      };
       const [newer, older] = (await log()).items;
       // The older delivery was last tried 31 days ago; the newer one too, but it is still being tried.
       await asOwner(
@@ -796,6 +808,8 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
         startAs(h.caller("requester"), { callback: { url: hooks.url } }),
       );
       expect(refused.message).toBe("Only an app can wait on a case.");
+      // 403, not 422: the request is well formed, its caller is not an App (static review B16).
+      expect(refused.code).toBe("not_permitted");
       const started = await startAs(app, { callback: { url: hooks.url } });
       const callback = (started as StartedCase & { callback: { id: string } }).callback;
       expect(callback.id).toEqual(expect.any(String));

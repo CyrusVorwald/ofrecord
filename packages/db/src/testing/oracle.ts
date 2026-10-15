@@ -99,6 +99,28 @@ export function expectedVisible(
     return home(r) && (value(r, "actor_id") === me || holdsOrganization("org.manage"));
   }
 
+  /**
+   * A webhook is its owner's and an administrator's; its secrets, deliveries, and their tries are
+   * read with it, a callback's delivery with its Case (static review B7).
+   */
+  function webhookRow(r: SeededRow): boolean {
+    return home(r) && webhookReader(r);
+  }
+
+  function webhookReader(r: SeededRow): boolean {
+    const admin = holdsOrganization("org.manage");
+    if (r.table === "webhooks") return value(r, "owner_actor_id") === me || admin;
+    if (r.table === "signing_secrets")
+      return named("webhooks", "id", value(r, "webhook_id")) || admin;
+    if (r.table === "webhook_deliveries")
+      return (
+        named("webhooks", "id", value(r, "webhook_id")) ||
+        named("case_callbacks", "id", value(r, "case_callback_id")) ||
+        admin
+      );
+    return named("webhook_deliveries", "id", value(r, "delivery_id"));
+  }
+
   function rule(r: SeededRow): boolean {
     switch (r.table) {
       case "cases":
@@ -112,6 +134,11 @@ export function expectedVisible(
       // A chat account: its owner's, and an administrator's and the System's (wave 5 fixes).
       case "chat_identities":
         return chatIdentity(r);
+      case "webhooks":
+      case "signing_secrets":
+      case "webhook_deliveries":
+      case "webhook_delivery_attempts":
+        return webhookRow(r);
       case "idempotency_keys":
       // A person's unsent words: theirs alone, the System Actor's jobs included (wave 4).
       case "unsent_texts":

@@ -324,11 +324,13 @@ export const tableGrants = {
       "approved_at",
       "uninstalled_at",
       "uninstalled_by_actor_id",
+      "secret_hash",
     ],
     delete: false,
   },
   /** An Installation's access token, revoked once when the Installation ends. */
-  installation_tokens: { policy: "home", update: ["revoked_at"], delete: false },
+  /** An expired token is purged by the worker a month on (static review B17). */
+  installation_tokens: { policy: "home", update: ["revoked_at", "last_used_at"], delete: true },
   /** A signing secret, given an expiry once when a newer one replaces it. */
   signing_secrets: { policy: "home", update: ["expires_at"], delete: false },
   /** A webhook's address, events, and standing change, and its cursor moves; deleting keeps the row. */
@@ -350,7 +352,7 @@ export const tableGrants = {
   /** A Case's callback (ADR 0014, section 3): its cursor moves, and it ends once. */
   case_callbacks: {
     policy: "case",
-    update: ["cursor", "ended_at", "end_reason"],
+    update: ["cursor", "ended_at", "end_reason", "url_sealed"],
     delete: false,
   },
   /**
