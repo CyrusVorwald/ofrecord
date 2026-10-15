@@ -70,11 +70,9 @@ const columnNames: Record<(typeof caseColumns)[number], string> = {
   updated: "Last change",
 };
 
-/** Fields a list groups by: one value of a closed set. */
+/** Fields a list groups by: a closed set, one value or several, a Case shown in each of its groups. */
 const groupable = (f: ListField) =>
-  f.attribute !== undefined &&
-  !f.many &&
-  ["choice", "yes_no", "reference", "person"].includes(f.kind);
+  f.attribute !== undefined && ["choice", "yes_no", "reference", "person"].includes(f.kind);
 /** Fields a list orders by: one number, date, or time. */
 const orderable = (f: ListField) =>
   f.attribute !== undefined && !f.many && ["number", "date", "instant"].includes(f.kind);

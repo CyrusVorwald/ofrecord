@@ -417,7 +417,15 @@ export const listCases = contract({
     coverage: QueryCoverage.nullable(),
     /** On the first page of a grouped list, how many cases each group holds, in group order. */
     group_totals: z
-      .array(z.object({ key: z.string(), name: z.string(), total: z.int() }))
+      .array(
+        z.object({
+          key: z.string(),
+          name: z.string(),
+          total: z.int(),
+          /** How many of the group's cases also show in another group, by a field of several values. */
+          shared: z.int(),
+        }),
+      )
       .nullable(),
     /**
      * In a grouped list, the group each row is in by its id, as `group_totals` keys it ("" for no
@@ -430,7 +438,23 @@ export const listCases = contract({
     column_values: z.record(z.string(), z.record(z.string(), z.string())).nullable(),
     /** On the first page of a sub-grouped list, how many each sub-group within each group holds. */
     sub_group_totals: z
-      .array(z.object({ group_key: z.string(), key: z.string(), name: z.string(), total: z.int() }))
+      .array(
+        z.object({
+          group_key: z.string(),
+          key: z.string(),
+          name: z.string(),
+          total: z.int(),
+          shared: z.int(),
+        }),
+      )
+      .nullable(),
+    /**
+     * In a list grouped by a field of several values, where a Case shows in each of its groups, as
+     * Linear shows an issue under each label: each row's group and sub-group, in the page's order,
+     * one for each row of `items`, which then repeats a Case once per group. Null otherwise.
+     */
+    placements: z
+      .array(z.object({ id: z.string(), group_key: z.string(), sub_group_key: z.string() }))
       .nullable(),
   }),
   permissions: ["project.read"],

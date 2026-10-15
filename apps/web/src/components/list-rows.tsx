@@ -165,11 +165,14 @@ const listHeadingVariants = cva("text-xs font-medium text-muted-foreground", {
 export function GroupHeading({
   name,
   count,
+  note,
   level = 2,
   layout,
 }: {
   name: string;
   count?: number | undefined;
+  /** Said after the count, quieter: "1 also in another group". */
+  note?: string | undefined;
   level?: 2 | 3;
 } & VariantProps<typeof listHeadingVariants>) {
   const Heading = level === 3 ? "h3" : "h2";
@@ -180,6 +183,12 @@ export function GroupHeading({
         <>
           {" "}
           <span className="tabular-nums">{count}</span>
+        </>
+      )}
+      {note && (
+        <>
+          {" "}
+          <span className="font-normal text-muted-foreground">· {note}</span>
         </>
       )}
     </Heading>
@@ -195,11 +204,13 @@ export function ListGroup({
   title = name,
   titled = false,
   count,
+  note,
   level = 2,
   layout,
   children,
 }: {
   name: string;
+  note?: string | undefined;
   /** The heading's words, where they are shorter than the list's name, as a sub-group's are. */
   title?: string;
   titled?: boolean;
@@ -209,7 +220,9 @@ export function ListGroup({
 } & VariantProps<typeof listGroupVariants>) {
   return (
     <>
-      {titled && <GroupHeading name={title} count={count} level={level} layout={layout} />}
+      {titled && (
+        <GroupHeading name={title} count={count} note={note} level={level} layout={layout} />
+      )}
       <ul aria-label={name} className={listGroupVariants({ layout })}>
         {children}
       </ul>

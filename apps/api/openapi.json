@@ -39545,6 +39545,9 @@
                               "name": {
                                 "type": "string"
                               },
+                              "shared": {
+                                "type": "integer"
+                              },
                               "total": {
                                 "type": "integer"
                               }
@@ -39552,7 +39555,8 @@
                             "required": [
                               "key",
                               "name",
-                              "total"
+                              "total",
+                              "shared"
                             ],
                             "type": "object"
                           },
@@ -39570,6 +39574,31 @@
                         "next_cursor": {
                           "type": [
                             "string",
+                            "null"
+                          ]
+                        },
+                        "placements": {
+                          "items": {
+                            "properties": {
+                              "group_key": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "sub_group_key": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "group_key",
+                              "sub_group_key"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
                             "null"
                           ]
                         },
@@ -39594,6 +39623,9 @@
                               "name": {
                                 "type": "string"
                               },
+                              "shared": {
+                                "type": "integer"
+                              },
                               "total": {
                                 "type": "integer"
                               }
@@ -39602,7 +39634,8 @@
                               "group_key",
                               "key",
                               "name",
-                              "total"
+                              "total",
+                              "shared"
                             ],
                             "type": "object"
                           },
@@ -39627,7 +39660,8 @@
                         "group_keys",
                         "sub_group_keys",
                         "column_values",
-                        "sub_group_totals"
+                        "sub_group_totals",
+                        "placements"
                       ],
                       "type": "object"
                     },
