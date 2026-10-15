@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { PageDocument } from "./page.ts";
 import {
@@ -5,6 +6,7 @@ import {
   type CiteTarget,
   citationsIn,
   citeLink,
+  findMentions,
   type PageDoc,
   pageChanges,
   parseCiteLink,
@@ -311,5 +313,51 @@ describe("the content schema", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("unlinked mentions", () => {
+  const names = [
+    { name: "Acme", key: "acme" },
+    { name: "Acme Holdings", key: "holdings" },
+    { name: "Case 12", key: "c12" },
+  ];
+
+  it("finds whole names, any case, the longer first, outside what is linked", () => {
+    const text = "acme holdings asked; ACME agreed. Acmeville is not. See case 12 and Case 123.";
+    expect(findMentions(text, names)).toEqual([
+      { start: 0, end: 13, key: "holdings" },
+      { start: 21, end: 25, key: "acme" },
+      { start: 56, end: 63, key: "c12" },
+    ]);
+    expect(findMentions(text, names, [{ start: 0, end: 13 }])).toEqual([
+      { start: 21, end: 25, key: "acme" },
+      { start: 56, end: 63, key: "c12" },
+    ]);
+  });
+
+  it("never overlaps, always matches its name but for case, and stays outside linked spans (property)", () => {
+    const word = fc.constantFrom("Acme", "acme", "Holdings", "Case", "12", "x", "Policy", "Acmes");
+    const run = fc.check(
+      fc.property(
+        fc.array(word, { maxLength: 12 }).map((w) => w.join(" ")),
+        fc.array(fc.tuple(fc.nat(60), fc.nat(10)), { maxLength: 2 }),
+        (text, spans) => {
+          const linked = spans.map(([s, n]) => ({ start: s, end: s + n }));
+          const found = findMentions(text, [...names, { name: "Policy", key: "p" }], linked);
+          const byKey = new Map(
+            [...names, { name: "Policy", key: "p" }].map((n) => [n.key, n.name]),
+          );
+          return found.every(
+            (m, i) =>
+              (i === 0 || (found[i - 1]?.end ?? 0) <= m.start) &&
+              text.slice(m.start, m.end).toLowerCase() === byKey.get(m.key)?.toLowerCase() &&
+              linked.every((l) => m.end <= l.start || m.start >= l.end),
+          );
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+    expect(run.failed, fc.defaultReportMessage(run) ?? "").toBe(false);
   });
 });

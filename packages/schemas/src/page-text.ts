@@ -17,6 +17,8 @@ export const referenceTargetKinds = [
   "case_requirement",
   "transcript_segment",
   "page_block",
+  "record",
+  "case",
 ] as const;
 export type ReferenceTargetKind = (typeof referenceTargetKinds)[number];
 export const referenceSourceKinds = [
@@ -278,6 +280,8 @@ const kindWords: Record<ReferenceTargetKind, string> = {
   case_requirement: "Requirement",
   transcript_segment: "Transcript segment",
   page_block: "Block of frozen page version",
+  record: "Record",
+  case: "Case",
 };
 
 /**
@@ -540,4 +544,62 @@ export function pageChanges(before: PageDoc | null, after: PageDoc): BlockChange
     out.push(...removed(id));
   }
   return out;
+}
+
+// Unlinked mentions ---------------------------------------------------------------------------------
+
+/** A name a mention may match, and the key of what it names. */
+export interface MentionName {
+  name: string;
+  key: string;
+}
+
+/** Where a name stands in a text, unlinked: its span and the key of what it names. */
+export interface Mention {
+  start: number;
+  end: number;
+  key: string;
+}
+
+const wordChar = /[\p{L}\p{N}]/u;
+const boundary = (text: string, at: number) => !wordChar.test(text[at] ?? "");
+
+/** Every place `name` stands in `lower` as whole words, case already folded. */
+function placesOf(lower: string, original: string, name: string): number[] {
+  const out: number[] = [];
+  for (let at = lower.indexOf(name); at !== -1; at = lower.indexOf(name, at + 1))
+    if (boundary(original, at - 1) && boundary(original, at + name.length)) out.push(at);
+  return out;
+}
+
+/**
+ * The unlinked mentions in a text (Obsidian's unlinked mentions, with no model): each place a name
+ * stands as whole words, matched exactly but for case, outside every span already linked. A longer
+ * name wins over a shorter one it holds, and no two mentions overlap. A text whose case-folding
+ * changes its length is matched as typed.
+ */
+export function findMentions(
+  text: string,
+  names: readonly MentionName[],
+  linked: readonly { start: number; end: number }[] = [],
+): Mention[] {
+  const folded = text.toLowerCase();
+  const lower = folded.length === text.length ? folded : text;
+  const taken: { start: number; end: number }[] = [...linked];
+  const free = (start: number, end: number) => taken.every((t) => end <= t.start || start >= t.end);
+  const found: Mention[] = [];
+  const byLength = [...names]
+    .map((n) => ({ ...n, name: n.name.trim() }))
+    .filter((n) => n.name.length >= 2)
+    .sort((a, b) => b.name.length - a.name.length || (a.key < b.key ? -1 : 1));
+  for (const n of byLength) {
+    const name = lower === text ? n.name : n.name.toLowerCase();
+    for (const start of placesOf(lower, text, name)) {
+      const end = start + name.length;
+      if (!free(start, end)) continue;
+      taken.push({ start, end });
+      found.push({ start, end, key: n.key });
+    }
+  }
+  return found.sort((a, b) => a.start - b.start);
 }

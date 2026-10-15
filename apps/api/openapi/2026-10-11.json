@@ -12551,7 +12551,9 @@
               "decision",
               "case_requirement",
               "transcript_segment",
-              "page_block"
+              "page_block",
+              "record",
+              "case"
             ],
             "type": "string"
           },
@@ -12634,6 +12636,8 @@
               "case_requirement",
               "transcript_segment",
               "page_block",
+              "record",
+              "case",
               "unknown"
             ],
             "type": "string",
@@ -12702,6 +12706,8 @@
               "case_requirement",
               "transcript_segment",
               "page_block",
+              "record",
+              "case",
               "unknown"
             ],
             "type": "string",
@@ -16635,8 +16641,45 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 slice A: pages, revisions, references, Cited by, and Freeze; the page.changed event; the suggestion Draft reason, with the shared Drafted response's enums open as every response enum is (ADR 0015, section 7); Freeze findings name references and blocks; send-draft lists a suggestion's merge conflict",
-      "date": "2026-10-15"
+      "reason": "wave 6 slice A: find-unlinked-mentions; the reference kinds record and case",
+      "date": "2026-10-15",
+      "allowed_breaking": {
+        "reason": "The page operations arrived in this unreleased branch today and no client has called them; widening ReferenceAttrs' target_kind to record and case re-splits the recursive page content schema's anyOf into its Read and request copies, a document change with no change to what any request or answer may hold beyond the two new kinds.",
+        "changes": [
+          "request-property-any-of-removed",
+          "request-property-any-of-removed",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "request-property-any-of-removed",
+          "request-property-any-of-removed",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "request-property-any-of-removed",
+          "request-property-any-of-removed",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -19479,7 +19522,9 @@
                 "decision",
                 "case_requirement",
                 "transcript_segment",
-                "page_block"
+                "page_block",
+                "record",
+                "case"
               ],
               "type": "string"
             }
@@ -43655,7 +43700,9 @@
                 "decision",
                 "case_requirement",
                 "transcript_segment",
-                "page_block"
+                "page_block",
+                "record",
+                "case"
               ],
               "type": "string"
             }
@@ -43813,7 +43860,9 @@
                 "decision",
                 "case_requirement",
                 "transcript_segment",
-                "page_block"
+                "page_block",
+                "record",
+                "case"
               ],
               "type": "string"
             }
@@ -43875,6 +43924,8 @@
                             "case_requirement",
                             "transcript_segment",
                             "page_block",
+                            "record",
+                            "case",
                             "unknown"
                           ],
                           "type": "string",
@@ -45391,6 +45442,240 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/unlinked-mentions": {
+      "post": {
+        "description": "The names in a text that could be linked and are not: Policy names, the case's Evidence, Parties, and case numbers the caller may read, each matched whole and exactly but for case, as Obsidian's unlinked mentions are; no model, and nothing is linked until the writer chooses it.",
+        "operationId": "find-unlinked-mentions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "blocks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "linked": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "end": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "start": {
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "start",
+                              "end"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        },
+                        "text": {
+                          "maxLength": 20000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "linked"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "blocks"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "block_id": {
+                                "type": "string"
+                              },
+                              "end": {
+                                "type": "integer"
+                              },
+                              "start": {
+                                "type": "integer"
+                              },
+                              "target": {
+                                "$ref": "#/components/schemas/ReferenceTarget"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "block_id",
+                              "start",
+                              "end",
+                              "text",
+                              "target"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "pages"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       }

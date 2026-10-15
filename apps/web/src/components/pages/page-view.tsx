@@ -20,6 +20,7 @@ import { mayRun, useSession } from "@/lib/session";
 import { PageChanges } from "./page-changes";
 import { PageEditor, type PageEditorHandle } from "./page-editor";
 import { PageHistory } from "./page-history";
+import { UnlinkedMentions } from "./unlinked-mentions";
 import { usePageWriting, type Writing } from "./use-page-writing";
 
 interface OnPage {
@@ -101,6 +102,7 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
   const session = useSession();
   const editor = useRef<PageEditorHandle>(null);
   const [history, setHistory] = useState(false);
+  const [edits, setEdits] = useState(0);
   const mayWrite = mayRun(session, "save-page-revision", at.project_id);
   const writing = usePageWriting(at, page, session.actor.id, editor);
   const { freezing, freeze } = useFreeze(at, editor, writing);
@@ -160,10 +162,19 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
               initial={page.head.content}
               label={page.title}
               editable={mayWrite}
-              onChange={writing.changed}
+              onChange={(doc) => {
+                writing.changed(doc);
+                setEdits((n) => n + 1);
+              }}
               onBlur={() => void writing.save()}
             />
           )}
+          <UnlinkedMentions
+            at={at}
+            source={editor}
+            edits={edits + (page.head_number ?? 0)}
+            enabled={mayWrite && !writing.heldByOther}
+          />
           {page.suggestions.length > 0 && <Suggestions at={at} page={page} onDone={refresh} />}
         </div>
       </div>

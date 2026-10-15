@@ -9,6 +9,7 @@ import { idKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { freezeHandler } from "./freeze.ts";
+import { unlinkedMentions } from "./mentions.ts";
 import { citedBy } from "./references.ts";
 import {
   appendRevision,
@@ -234,6 +235,20 @@ const getReferenceTarget = implement(contracts.getReferenceTarget, {
   },
 });
 
+const findUnlinkedMentions = implement(contracts.findUnlinkedMentions, {
+  scope: "project",
+  async handler(ctx, input) {
+    const c = await caseIn(ctx.tx, input);
+    return {
+      items: await unlinkedMentions(
+        ctx.tx,
+        { caseId: c.id, projectId: input.project_id },
+        input.blocks,
+      ),
+    };
+  },
+});
+
 const freezePage = implement(contracts.freezePage, { scope: "project", handler: freezeHandler });
 
 const suggestPageEdit = implement(contracts.suggestPageEdit, {
@@ -255,4 +270,5 @@ export const pageOperations = [
   listCitedBy,
   listReferenceTargets,
   getReferenceTarget,
+  findUnlinkedMentions,
 ];

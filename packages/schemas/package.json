@@ -21,6 +21,7 @@
     "@ofrecord/typescript-config": "workspace:*",
     "@types/markdown-it": "catalog:",
     "@types/node": "catalog:",
+    "fast-check": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

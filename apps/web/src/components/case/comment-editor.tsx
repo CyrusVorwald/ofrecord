@@ -11,7 +11,7 @@ import { textareaClasses } from "@ofrecord/ui/classes/textarea";
 import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { Extension, getSchema, Node as TiptapNode } from "@tiptap/core";
+import { type Editor, Extension, getSchema, Node as TiptapNode } from "@tiptap/core";
 import Blockquote from "@tiptap/extension-blockquote";
 import Bold from "@tiptap/extension-bold";
 import Code from "@tiptap/extension-code";
@@ -38,6 +38,8 @@ import {
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { referenceClasses } from "@/components/pages/reference-classes";
 import { CitePopover, useCiting } from "@/components/pages/reference-picker";
+import { indexText, textblocks } from "@/components/pages/text-index";
+import type { MentionSource } from "@/components/pages/unlinked-mentions";
 import "./comment-editor.css";
 
 const classes = (key: keyof typeof commentClasses) => ({
@@ -193,9 +195,25 @@ export const toMarkdown = (doc: Node) => serializer.serialize(doc, { tightLists:
 export const fromMarkdown = (text: string, into: Schema = schema): Node =>
   parserFor(into).parse(text);
 
-export interface CommentEditorHandle {
+export interface CommentEditorHandle extends MentionSource {
   /** Replaces what is typed with markdown, as after a failed send. */
   setMarkdown(text: string): void;
+}
+
+/** A comment's whole text as one block, for finding names in it. */
+const COMMENT_BLOCK = "comment";
+
+/** Replaces a mention's words with a citation of what it names, if they still stand there. */
+function citeIn(editor: Editor, m: Parameters<MentionSource["linkMention"]>[0]): boolean {
+  const index = indexText(textblocks(editor.state.doc));
+  const [from, to] = [index.posAt(m.start), index.posAt(m.end)];
+  if (from == null || to == null || editor.state.doc.textBetween(from, to) !== m.text) return false;
+  const href = citeLink({ ...m.target, target_start: null, target_end: null });
+  return editor
+    .chain()
+    .focus()
+    .insertContentAt({ from, to }, { type: "citation", attrs: { href, label: m.target.label } })
+    .run();
 }
 
 /** Someone a comment may mention, as `list-case-readers` names them. */
@@ -421,6 +439,12 @@ export function CommentEditor({
         if (editor) editor.commands.setContent(fromMarkdown(text, editor.schema));
         else early.current = text;
       },
+      mentionBlocks: () => {
+        if (!editor) return [];
+        const index = indexText(textblocks(editor.state.doc));
+        return [{ id: COMMENT_BLOCK, text: index.text, linked: index.linked }];
+      },
+      linkMention: (m) => (editor ? citeIn(editor, m) : false),
     }),
     [editor],
   );

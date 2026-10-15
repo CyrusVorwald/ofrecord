@@ -22,6 +22,8 @@ export const referenceTargetKinds = [
   "case_requirement",
   "transcript_segment",
   "page_block",
+  "record",
+  "case",
 ] as const;
 
 /**

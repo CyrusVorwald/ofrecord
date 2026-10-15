@@ -20,7 +20,7 @@ A reason, a Comment, or a page cites a Policy version span, an Evidence Version 
 
 The cited item lists everything that cites it ("Cited by"), with the citing sentence, counted over what the reader may read. A reader who cannot read a citation's target sees that the source is unavailable, never its text.
 
-Frozen text never changes, so a rename does not rewrite citations: a citation shows the target's current name beside the one it pinned.
+A name in text that could be a reference and is not (a Policy, an Evidence Version, a Party, a Case) is offered as an unlinked mention, matched exactly but for case, and linked only when the writer chooses it, as Obsidian offers unlinked mentions. Frozen text never changes, so a rename does not rewrite citations: a citation shows the target's current name beside the one it pinned.
 
 ### 3. Questions that replay
 

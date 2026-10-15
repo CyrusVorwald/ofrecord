@@ -55,6 +55,16 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
     await page.keyboard.type(header);
     await page.keyboard.press("Tab");
   }
+  // 3b. A name typed plainly is offered quietly as an unlinked mention, and linked only on Link.
+  await editor.locator("p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" The procurement policy applies.");
+  await page.getByRole("button", { name: /unlinked mention/ }).click();
+  await expect(editor.locator("span[data-reference]")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: /^Link procurement policy to Procurement policy/ })
+    .click();
+  await expect(editor.locator("span[data-reference]")).toHaveCount(2);
   await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText("Not saved yet")).toHaveCount(0, { timeout: 15_000 });
   expect(await axe(page)).toEqual([]);

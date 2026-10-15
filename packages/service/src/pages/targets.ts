@@ -6,6 +6,7 @@ import {
   type ReferenceTargetKind,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { displayNameOf } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 
@@ -174,6 +175,43 @@ async function pageBlocks(
   });
 }
 
+/** Records by their display name now, and the Object they are of: a Party, for an unlinked mention. */
+async function records(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+  const found = await rows<{ id: string; name: string | null; object: string }>(
+    tx,
+    sql`SELECT r.id, ${displayNameOf(sql`r.id`, null)} AS name, o.name AS object
+          FROM records r JOIN objects o ON o.id = r.object_id WHERE r.id = ANY(${uuidArray(ids)})`,
+  );
+  return found.map((r) => ({
+    kind: "record",
+    id: r.id,
+    version: null,
+    blockId: null,
+    label: r.name ?? r.object,
+    detail: r.object,
+    text: null,
+    caseId: null,
+  }));
+}
+
+/** Cases by their number, titled as their list titles them. */
+async function cases(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+  const found = await rows<{ id: string; number: number; title: string }>(
+    tx,
+    sql`SELECT id, number, title FROM cases WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  return found.map((c) => ({
+    kind: "case",
+    id: c.id,
+    version: null,
+    blockId: null,
+    label: `Case ${c.number}`,
+    detail: c.title,
+    text: null,
+    caseId: c.id,
+  }));
+}
+
 /** Each target the caller can read, by `targetKey`; one they cannot, or that is gone, is absent. */
 export async function resolveTargets(
   tx: Tx,
@@ -188,6 +226,8 @@ export async function resolveTargets(
     ["document_version", documentVersions],
     ["decision", decisions],
     ["case_requirement", requirements],
+    ["record", records],
+    ["case", cases],
   ];
   for (const [kind, reader] of read) {
     const wanted = ids(kind);
@@ -205,7 +245,7 @@ export async function resolveTargets(
   );
 }
 
-const asTarget = (r: ResolvedTarget): ReferenceTarget => ({
+export const asTarget = (r: ResolvedTarget): ReferenceTarget => ({
   target_kind: r.kind,
   target_id: r.id,
   target_version: r.version,

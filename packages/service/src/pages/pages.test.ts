@@ -654,6 +654,48 @@ describe.skipIf(!hasDatabase())("pages", () => {
       ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
     });
 
+    it("finds unlinked mentions of what the reader may read, whole names only, outside linked spans", async () => {
+      const at = await newCase();
+      const party = await h.run<{ id: string }>("create-record", "admin", {
+        object_id: h.organization.partyObjectId,
+        values: { name: "Ferncliff Housing" },
+      });
+      const number = (await h.run<{ case: { number: number } }>("get-case", "requester", at)).case
+        .number;
+      // A document only the admin reads is never offered.
+      await h.seedDocument({
+        name: "Board memo",
+        typeSlug: "quote",
+        projectId: h.organization.projectId,
+        by: "admin",
+      });
+      const text = `ferncliff housing asked; the procurement policy applies. See case ${number}. Board memo and Ferncliff Housingville.`;
+      const found = await h.run<{
+        items: {
+          block_id: string;
+          start: number;
+          end: number;
+          text: string;
+          target: { target_kind: string; target_id: string };
+        }[];
+      }>("find-unlinked-mentions", "requester", {
+        ...at,
+        blocks: [{ id: "b1", text, linked: [] }],
+      });
+      expect(found.items.map((m) => [m.text, m.target.target_kind])).toEqual([
+        ["ferncliff housing", "record"],
+        ["procurement policy", "policy_version"],
+        [`case ${number}`, "case"],
+      ]);
+      expect(found.items[0]?.target.target_id).toBe(party.id);
+      // A span already linked is never offered again.
+      const linked = await h.run<{ items: unknown[] }>("find-unlinked-mentions", "requester", {
+        ...at,
+        blocks: [{ id: "b1", text, linked: [{ start: 0, end: 17 }] }],
+      });
+      expect(linked.items).toHaveLength(2);
+    });
+
     it("offers the writer what they may cite on the case, with the text to quote from", async () => {
       const at = await newCase();
       const found = await h.run<{

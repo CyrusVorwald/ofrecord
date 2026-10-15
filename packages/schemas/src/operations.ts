@@ -1294,6 +1294,12 @@ export const operations = {
     pathFields: ["project_id", "case_id", "target_kind", "target_id"],
     permissions: ["project.read"],
   },
+  "find-unlinked-mentions": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/unlinked-mentions",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

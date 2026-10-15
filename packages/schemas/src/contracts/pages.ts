@@ -263,6 +263,43 @@ export const getReferenceTarget = contract({
     "One thing a writer may cite, with its text to choose a quote from: a Policy version's text, or an Evidence version's extracted text.",
 });
 
+export const findUnlinkedMentions = contract({
+  name: "find-unlinked-mentions",
+  group: "pages",
+  kind: "read",
+  tier: 1,
+  method: "POST",
+  path: "/projects/{project_id}/cases/{case_id}/unlinked-mentions",
+  input: z.strictObject({
+    ...onCase,
+    /** The text to look in, block by block, each with the spans already linked. */
+    blocks: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(64),
+          text: z.string().max(20_000),
+          linked: z.array(z.strictObject({ start: z.int().min(0), end: z.int().min(0) })).max(500),
+        }),
+      )
+      .max(500),
+  }),
+  output: z.object({
+    items: z.array(
+      z.object({
+        block_id: z.string(),
+        start: z.int(),
+        end: z.int(),
+        /** The words as they stand in the text. */
+        text: z.string(),
+        target: ReferenceTarget,
+      }),
+    ),
+  }),
+  permissions: ["project.read"],
+  description:
+    "The names in a text that could be linked and are not: Policy names, the case's Evidence, Parties, and case numbers the caller may read, each matched whole and exactly but for case, as Obsidian's unlinked mentions are; no model, and nothing is linked until the writer chooses it.",
+});
+
 export const pageContracts = [
   listPages,
   getPage,
@@ -277,4 +314,5 @@ export const pageContracts = [
   listCitedBy,
   listReferenceTargets,
   getReferenceTarget,
+  findUnlinkedMentions,
 ] as const;

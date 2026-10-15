@@ -19,6 +19,8 @@ import { toPageDoc } from "@/lib/page-doc";
 import type { ReferenceTarget } from "@/lib/pages";
 import { BlockIds, FlaggedReferences, flaggedKey, Reference } from "./page-extensions";
 import { CitePopover, QuoteDialog, referenceTo, useCiting } from "./reference-picker";
+import { indexText, textblocks } from "./text-index";
+import type { MentionSource } from "./unlinked-mentions";
 import "./page-editor.css";
 
 interface OnCase {
@@ -27,10 +29,31 @@ interface OnCase {
 }
 
 /** What a parent asks of the editor: its content now, a new one, and marks on refused references. */
-export interface PageEditorHandle {
+export interface PageEditorHandle extends MentionSource {
   doc(): PageDoc | null;
   setDoc(doc: PageDoc): void;
   flag(referenceIds: readonly string[]): void;
+}
+
+/** Each block of the page with an id, indexed for finding names in it. */
+const indexedBlocks = (editor: Editor) =>
+  textblocks(editor.state.doc).flatMap(({ node, start }) =>
+    typeof node.attrs.id === "string"
+      ? [{ id: node.attrs.id, index: indexText([{ node, start }]) }]
+      : [],
+  );
+
+/** Replaces a mention's words with a reference to what it names, if they still stand there. */
+function linkIn(editor: Editor, m: Parameters<MentionSource["linkMention"]>[0]): boolean {
+  const block = indexedBlocks(editor).find((b) => b.id === m.block_id);
+  const from = block?.index.posAt(m.start);
+  const to = block?.index.posAt(m.end);
+  if (from == null || to == null || editor.state.doc.textBetween(from, to) !== m.text) return false;
+  return editor
+    .chain()
+    .focus()
+    .insertContentAt({ from, to }, { type: "reference", attrs: referenceTo(m.target) })
+    .run();
 }
 
 const isTyped = (url: string) => /^(https?|mailto):/i.test(url);
@@ -141,6 +164,15 @@ export function PageEditor({
       doc: () => (editor ? toPageDoc(editor.getJSON()) : null),
       setDoc: (doc) => editor?.commands.setContent(doc, { emitUpdate: false }),
       flag: (ids) => editor?.view.dispatch(editor.state.tr.setMeta(flaggedKey, ids)),
+      mentionBlocks: () =>
+        editor
+          ? indexedBlocks(editor).map((b) => ({
+              id: b.id,
+              text: b.index.text,
+              linked: b.index.linked,
+            }))
+          : [],
+      linkMention: (m) => (editor ? linkIn(editor, m) : false),
     }),
     [editor],
   );

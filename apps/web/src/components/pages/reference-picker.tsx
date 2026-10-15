@@ -17,21 +17,12 @@ import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { useLayoutEffect, useRef, useState } from "react";
 import { type ReferenceTarget, referenceTargets, referenceTargetText } from "@/lib/pages";
+import { targetKindLabels } from "./target-kinds";
 
 interface OnCase {
   project_id: string;
   case_id: string;
 }
-
-/** The kinds as the picker groups them, in the order it lists them. */
-const targetKindLabels: Record<ReferenceTargetKind, string> = {
-  policy_version: "Policies",
-  document_version: "Evidence",
-  decision: "Decisions",
-  case_requirement: "Requirements",
-  page_block: "Frozen pages",
-  transcript_segment: "Transcripts",
-};
 
 const order = Object.keys(targetKindLabels) as ReferenceTargetKind[];
 
