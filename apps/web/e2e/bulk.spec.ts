@@ -105,6 +105,18 @@ async function select(page: Page, rows: Locator[]) {
   for (const row of rows) await expectSelected(row);
 }
 
+/** My work showing these cases alone, each row visible. */
+async function workOn(page: Page, cases: DrivenCase[]): Promise<Locator[]> {
+  await onlyWorkOn(
+    page,
+    cases.map((c) => c.caseId),
+  );
+  await page.goto("/work");
+  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
+  for (const row of rows) await expect(row).toBeVisible();
+  return rows;
+}
+
 const bar = (page: Page) => page.getByRole("region", { name: "Selected rows" });
 
 test("a press with Shift extends the selection to a row, selects no text, and draws no checkbox", async ({
@@ -113,13 +125,7 @@ test("a press with Shift extends the selection to a row, selects no text, and dr
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "A phone selects by a long press.");
   const { cases } = threeAtApproval;
-  await onlyWorkOn(
-    page,
-    cases.map((c) => c.caseId),
-  );
-  await page.goto("/work");
-  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
-  for (const row of rows) await expect(row).toBeVisible();
+  const rows = await workOn(page, cases);
   const [first, , last] = rows as [Locator, Locator, Locator];
   await first.focus();
   await page.keyboard.press("x");
@@ -139,13 +145,7 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
   threeAtApproval,
 }) => {
   const { cases } = threeAtApproval;
-  await onlyWorkOn(
-    page,
-    cases.map((c) => c.caseId),
-  );
-  await page.goto("/work");
-  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
-  for (const row of rows) await expect(row).toBeVisible();
+  const rows = await workOn(page, cases);
   await select(page, rows);
   await bar(page).getByRole("button", { name: /^Take/ }).click();
   await expect(toast(page, "Took 3 cases.")).toBeVisible({ timeout: SERVER_MS });
@@ -167,13 +167,7 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
   threeAtApproval,
 }) => {
   const { approver, cases } = threeAtApproval;
-  await onlyWorkOn(
-    page,
-    cases.map((c) => c.caseId),
-  );
-  await page.goto("/work");
-  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
-  for (const row of rows) await expect(row).toBeVisible();
+  const rows = await workOn(page, cases);
   await select(page, rows);
   if (phone(page))
     await bar(page)
@@ -230,13 +224,7 @@ test("a case changed underneath is refused with what changed, and stays selected
   const { cases } = threeAtApproval;
   // The page does not hear of the change, as when it lands between the look and the press.
   await page.route(/\/api\/v1\/(events\/stream|sync\/delta)/, (route) => route.abort());
-  await onlyWorkOn(
-    page,
-    cases.map((c) => c.caseId),
-  );
-  await page.goto("/work");
-  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
-  for (const row of rows) await expect(row).toBeVisible();
+  const rows = await workOn(page, cases);
   await select(page, rows);
   await bar(page)
     .getByRole("button", { name: /^Decide on 3/ })

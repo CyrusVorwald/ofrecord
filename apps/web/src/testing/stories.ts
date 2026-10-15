@@ -1699,3 +1699,26 @@ export const recorded = (writes: Route[], sent: Record<string, unknown>[]): Rout
       },
     ],
   );
+
+/** `get-meta` with the assistant served or not, as a story's query. */
+export const assistantMeta = (assistant: boolean) => [
+  keys.meta(),
+  { features: { assistant }, api_versions: {}, operations: [], toolsets: [], release: "dev" },
+];
+
+/** The open menu, wherever its portal drew it. */
+export const openMenu = () => within(document.body).findByRole("menu");
+
+/** Waits for the menu and its focus guards to go, as they do once an item is chosen. */
+export const menuClosed = () =>
+  waitFor(() =>
+    expect(document.body.querySelector("[data-base-ui-focus-guard], [role=menu]")).toBeNull(),
+  );
+
+/** No text completion here: an assistant control is not offered at all. */
+export const assistantUnavailable = {
+  parameters: { queries: [assistantMeta(false)] },
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector("button")).toBeNull());
+  },
+};

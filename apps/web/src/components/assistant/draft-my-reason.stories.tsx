@@ -1,36 +1,32 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
-import { mockApi, requirementOf, storyCase } from "@/testing/stories";
+import {
+  assistantMeta,
+  assistantUnavailable,
+  menuClosed,
+  mockApi,
+  openMenu,
+  requirementOf,
+  storyCase,
+} from "@/testing/stories";
 import { DraftMyReason } from "./draft-my-reason";
 
 const detail = storyCase();
-const meta = (assistant: boolean) => [
-  keys.meta(),
-  { features: { assistant }, api_versions: {}, operations: [], toolsets: [], release: "dev" },
-];
 
 export default {
   title: "Assistant/Draft my reason",
   component: DraftMyReason,
   args: { detail, requirement: requirementOf(detail, "budget") },
-  parameters: { queries: [meta(true)] },
+  parameters: { queries: [assistantMeta(true)] },
 } satisfies Meta<typeof DraftMyReason>;
 type Story = StoryObj<typeof DraftMyReason>;
-
-const menu = () => within(document.body).findByRole("menu");
-/** Waits for the menu and its focus guards to go, as they do once an item is chosen. */
-const closed = () =>
-  waitFor(() =>
-    expect(document.body.querySelector("[data-base-ui-focus-guard], [role=menu]")).toBeNull(),
-  );
 
 /** Opens the menu and chooses Approve, as a reader does. */
 async function chooseApprove(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
   await userEvent.click(await canvas.findByRole("button", { name: "Draft my reason" }));
-  await userEvent.click(within(await menu()).getByRole("menuitem", { name: "For Approve" }));
+  await userEvent.click(within(await openMenu()).getByRole("menuitem", { name: "For Approve" }));
   return canvas;
 }
 
@@ -40,7 +36,7 @@ export const Offered: Story = {
     await userEvent.click(
       await within(canvasElement).findByRole("button", { name: "Draft my reason" }),
     );
-    const items = within(await menu())
+    const items = within(await openMenu())
       .getAllByRole("menuitem")
       .map((i) => i.textContent);
     expect(items).toEqual(["For Approve", "For Return", "For Reject"]);
@@ -56,7 +52,7 @@ export const Drafting: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Drafting" })).toHaveAttribute("aria-busy", "true"),
     );
-    await closed();
+    await menuClosed();
   },
 };
 
@@ -104,14 +100,9 @@ export const NoDraft: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await chooseApprove(canvasElement);
     await canvas.findByText("Could not: The case changed since you last saw it.");
-    await closed();
+    await menuClosed();
   },
 };
 
 /** No text completion here: the control is not offered at all. */
-export const Unavailable: Story = {
-  parameters: { queries: [meta(false)] },
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector("button")).toBeNull());
-  },
-};
+export const Unavailable: Story = assistantUnavailable;

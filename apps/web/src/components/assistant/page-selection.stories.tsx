@@ -1,9 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import type { Turn } from "@/lib/assistant";
-import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
-import { CASE_ID, mockApi, PROJECT_ID } from "@/testing/stories";
+import {
+  assistantMeta,
+  assistantUnavailable,
+  CASE_ID,
+  menuClosed,
+  mockApi,
+  openMenu,
+  PROJECT_ID,
+} from "@/testing/stories";
 import { PageSelectionActions } from "./page-selection";
 
 const at = {
@@ -11,10 +18,6 @@ const at = {
   case_id: CASE_ID,
   page_id: "0190a000-0000-7000-8000-00000000e001",
 };
-const meta = (assistant: boolean) => [
-  keys.meta(),
-  { features: { assistant }, api_versions: {}, operations: [], toolsets: [], release: "dev" },
-];
 const paragraph = { id: "b1", heading: false };
 
 export default {
@@ -27,7 +30,7 @@ export default {
     beforeAsk: fn(async () => {}),
     onAnswered: fn(),
   },
-  parameters: { queries: [meta(true)] },
+  parameters: { queries: [assistantMeta(true)] },
 } satisfies Meta<typeof PageSelectionActions>;
 type Story = StoryObj<typeof PageSelectionActions>;
 
@@ -63,16 +66,10 @@ const answering = (answer: Turn) =>
     ],
   ]);
 
-const menu = () => within(document.body).findByRole("menu");
-/** Waits for the menu and its focus guards to go, as they do once an item is chosen. */
-const closed = () =>
-  waitFor(() =>
-    expect(document.body.querySelector("[data-base-ui-focus-guard], [role=menu]")).toBeNull(),
-  );
 async function choose(canvasElement: HTMLElement, name: string) {
   const canvas = within(canvasElement);
   await userEvent.click(await canvas.findByRole("button", { name: "Ask" }));
-  await userEvent.click(within(await menu()).getByRole("menuitem", { name }));
+  await userEvent.click(within(await openMenu()).getByRole("menuitem", { name }));
   return canvas;
 }
 
@@ -80,7 +77,7 @@ async function choose(canvasElement: HTMLElement, name: string) {
 export const InAParagraph: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: "Ask" }));
-    const items = within(await menu()).getAllByRole("menuitem");
+    const items = within(await openMenu()).getAllByRole("menuitem");
     expect(items.map((i) => [i.textContent, i.getAttribute("aria-disabled") === "true"])).toEqual([
       ["Shorten this", false],
       ["Draft this section", true],
@@ -94,7 +91,7 @@ export const OnAHeading: Story = {
   args: { selected: () => ({ id: "h1", heading: true }) },
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: "Ask" }));
-    const items = within(await menu()).getAllByRole("menuitem");
+    const items = within(await openMenu()).getAllByRole("menuitem");
     expect(items.every((i) => i.getAttribute("aria-disabled") !== "true")).toBe(true);
   },
 };
@@ -104,7 +101,7 @@ export const NothingSelected: Story = {
   args: { selected: () => null },
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: "Ask" }));
-    const items = within(await menu()).getAllByRole("menuitem");
+    const items = within(await openMenu()).getAllByRole("menuitem");
     expect(items.every((i) => i.getAttribute("aria-disabled") === "true")).toBe(true);
   },
 };
@@ -119,7 +116,7 @@ export const Asking: Story = {
       expect(canvas.getByRole("button", { name: "Asking" })).toHaveAttribute("aria-busy", "true"),
     );
     expect(args.beforeAsk).toHaveBeenCalled();
-    await closed();
+    await menuClosed();
   },
 };
 
@@ -142,7 +139,7 @@ export const Suggested: Story = {
     const canvas = await choose(canvasElement, "Shorten this");
     await canvas.findByText("The assistant suggested a change. It waits under Suggestions.");
     expect(args.onAnswered).toHaveBeenCalled();
-    await closed();
+    await menuClosed();
   },
 };
 
@@ -178,7 +175,7 @@ export const Answered: Story = {
     const canvas = await choose(canvasElement, "Find what supports this");
     await canvas.findByRole("article", { name: "Answer from the assistant" });
     await canvas.findByRole("link", { name: "Evidence: Desk quote, version 2" });
-    await closed();
+    await menuClosed();
   },
 };
 
@@ -201,14 +198,9 @@ export const NothingSuggested: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await choose(canvasElement, "Shorten this");
     await canvas.findByText("Could not: someone saved this page while you wrote.");
-    await closed();
+    await menuClosed();
   },
 };
 
 /** No text completion here: the control is not offered at all. */
-export const Unavailable: Story = {
-  parameters: { queries: [meta(false)] },
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector("button")).toBeNull());
-  },
-};
+export const Unavailable: Story = assistantUnavailable;

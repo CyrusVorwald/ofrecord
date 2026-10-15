@@ -1,6 +1,6 @@
 {
   "date": "2026-10-15",
-  "reason": "wave 6: the meeting lists the database's check constraints name are copied in @ofrecord/schemas, which imports no workspace package, and held equal by contract-lists.test.ts",
+  "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
