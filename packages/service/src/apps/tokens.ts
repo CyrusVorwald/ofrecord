@@ -305,6 +305,7 @@ async function standing(tx: Tx, token: TokenRow): Promise<ResolvedAppToken | nul
       slug: i.slug,
       name: i.name,
       operations: token.operations ? granted.filter((o) => token.operations?.includes(o)) : granted,
+      granted,
       apiVersion: i.api_version,
     },
   };

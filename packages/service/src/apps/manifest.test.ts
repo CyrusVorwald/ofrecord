@@ -57,6 +57,21 @@ describe("what no App holds", () => {
   });
 });
 
+describe("what needs a permission across the organization", () => {
+  it("is refused when asked for, since an App Actor holds permissions in its Projects only (B12)", () => {
+    for (const name of [
+      "list-audit-events",
+      "create-project",
+      "list-templates",
+      "create-document-type",
+    ])
+      expect([name, refusedForApps(op(name))]).toEqual([
+        name,
+        "it needs a permission across the organization, which no app holds",
+      ]);
+  });
+});
+
 describe("what an App Actor is granted", () => {
   const base = ["project.cases.read_all", "project.read"];
 

@@ -17,13 +17,8 @@ const emitsNothing: Record<string, string> = {
     "The organization's list of MCP clients is read through list-oauth-clients alone; no client store holds it, and the audit log records the change.",
   "operation:revoke-oauth-client":
     "As allow-oauth-client: the list is not replicated, and revoking ends the tokens on the next request.",
-  "operation:update-draft":
-    "A Draft is its owner's alone, read through list-drafts and get-draft; events are kept for good and read by the System Actor, so a Draft's text never enters them (ADR 0013, section 6).",
-  "operation:discard-draft": "As update-draft: the Draft is read by its owner alone.",
   "operation:audit-draft":
     "It records an opening in the audit log and changes no row a client holds.",
-  "operation:send-draft":
-    "It runs the Draft's own operation through the registry, which emits that operation's events.",
   "operation:save-permission-rule":
     "Rules are read through list-permission-rules and explain-permission alone, on every call; no client store holds them, and the audit log records the change.",
   "operation:remove-permission-rule": "As save-permission-rule.",

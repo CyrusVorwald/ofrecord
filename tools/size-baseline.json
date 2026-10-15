@@ -36,8 +36,8 @@
       "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
     },
     "@ofrecord/service": {
-      "lines": 33113,
-      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
+      "lines": 33119,
+      "reason": "wave 5 fixes F1: an App is never granted what it cannot call, and a narrowed token says what to ask for"
     },
     "@ofrecord/ui": {
       "lines": 3951,

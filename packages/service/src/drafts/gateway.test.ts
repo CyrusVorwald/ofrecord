@@ -134,6 +134,41 @@ describe.skipIf(!hasDatabase())("Apps pass the one gateway", () => {
     );
   });
 
+  it("stores a group's operations as granted, so a later release widens nothing (B11), and tells a narrowed token what to ask for (B16)", async () => {
+    const slug = `gate-${++n}`;
+    const installed = await h.run<{ id: string; client_id: string; client_secret: string }>(
+      "install-app",
+      "admin",
+      {
+        manifest: {
+          slug,
+          name: `App ${slug}`,
+          api_version: "2026-10-11",
+          scopes: [{ group: "cases", purpose: "For the test." }],
+        },
+        project_ids: [h.organization.projectId],
+      },
+    );
+    const listed = await h.run<{
+      rules: { installation_id: string | null; operations: string[] }[];
+    }>("list-permission-rules", "admin", {});
+    const grant = listed.rules.find((r) => r.installation_id === installed.id);
+    expect(grant?.operations).toContain("start-case");
+    expect(grant?.operations.some((o) => o.startsWith("group:") || o === "*")).toBe(false);
+    const issued = await h.service.apps.issueToken({
+      clientId: installed.client_id,
+      clientSecret: installed.client_secret,
+      audience: ["http://localhost:3000/oauth/token"],
+      scope: "list-cases",
+    });
+    if (!issued.ok) throw new Error(issued.description);
+    const narrow = await h.service.apps.resolve(issued.tokens.access_token);
+    if (!narrow) throw new Error("The token did not resolve.");
+    expect((await failure(start(narrow as CallerContext))).message).toBe(
+      "This token does not carry start-case. Ask for a token with it, or with no scope named.",
+    );
+  });
+
   it("refuses an App's write an Organization rule with no channel denies, and records the rule", async () => {
     const { caller, slug } = await appCaller(["start-case"]);
     await start(caller);

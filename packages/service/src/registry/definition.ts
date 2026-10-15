@@ -136,6 +136,8 @@ export interface AppCaller {
   name: string;
   /** The operations this token may call: the Installation's grants, or fewer when it asked fewer. */
   operations: readonly string[];
+  /** What its Installation was granted, which a narrowed token may hold fewer of. */
+  granted: readonly string[];
   /** The API version its calls are served at when they name none. */
   apiVersion: string;
 }

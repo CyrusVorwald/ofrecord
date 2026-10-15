@@ -24,8 +24,11 @@ function appRefusal(op: OperationDefinition, app: AppCaller): string | null {
     return `${app.name} is an app, and no app changes access, settings, or installations.`;
   // DECISIONS.md, Values the ADRs rely on, ADR 0014: where a person's call would be drafted.
   if (refusedForApps(op)) return `${app.name} cannot do that here. A person can.`;
+  // A token narrowed below the grant is asked for again, not granted more (static review B16).
   if (!app.operations.includes(op.name))
-    return `${app.name} was not granted ${op.name}. An administrator can grant it.`;
+    return app.granted.includes(op.name)
+      ? `This token does not carry ${op.name}. Ask for a token with it, or with no scope named.`
+      : `${app.name} was not granted ${op.name}. An administrator can grant it.`;
   return null;
 }
 
