@@ -88,8 +88,8 @@ function backTo(redirectUri: string, params: Record<string, string | undefined>)
 }
 
 /**
- * The Organization a person last connected a client in, which the consent page's chooser starts
- * at, as Slack's and Attio's workspace pickers start at the last one used.
+ * The Organization a person last connected a client in, which the consent page's chooser lists
+ * first and marks, as Slack's and Attio's workspace pickers start at the last one used.
  */
 const LAST_ORGANIZATION_COOKIE = "ofrecord_oauth_organization";
 
