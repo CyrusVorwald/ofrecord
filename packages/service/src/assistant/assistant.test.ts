@@ -126,6 +126,40 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(fromClient.code).toBe("not_permitted");
   });
 
+  it("turns off for an organization that turns it off, says so to its people, and audits the change", async () => {
+    script(citeEachSource);
+    const settings = (input: Record<string, unknown>) =>
+      h.run<{
+        assistant_enabled: boolean | null;
+        assistant_in_force: boolean;
+        assistant_enabled_default: boolean;
+      }>("update-organization-settings", "admin", input);
+    expect(await settings({ assistant_enabled: false })).toMatchObject({
+      assistant_enabled: false,
+      assistant_enabled_default: true,
+      assistant_in_force: false,
+    });
+    const meta = await h.run<{ features: { assistant: boolean } }>("get-meta", "approver", {});
+    expect(meta.features.assistant).toBe(false);
+    expect((await failure(ask("approver", {}))).message).toBe(
+      "The assistant is off for your organization. An administrator can turn it on in Settings.",
+    );
+    expect((await failure(h.run("list-conversations", web("approver"), {}))).code).toBe(
+      "not_permitted",
+    );
+    expect(await settings({ assistant_enabled: null })).toMatchObject({ assistant_in_force: true });
+    const audited = await h.auditDetails<{ setting: string; from: unknown; to: unknown }>(
+      "settings.changed",
+      h.organization.organizationId,
+    );
+    expect(
+      audited.filter((a) => a.setting === "assistant_enabled").map((a) => [a.from, a.to]),
+    ).toEqual([
+      [null, false],
+      [false, null],
+    ]);
+  });
+
   it("reads the case whole as the person, cites rows by id, version, and hash, and ends with the service's coverage note", async () => {
     const port = script(citeEachSource);
     const { conversation, turns } = await ask("approver", {});

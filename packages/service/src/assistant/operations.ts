@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, notFound, notPermitted, ServiceError } from "../errors.ts";
+import { invalid, notFound, notPermitted } from "../errors.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import {
   type CallerContext,
@@ -12,6 +12,7 @@ import {
 } from "../registry/definition.ts";
 import { one, rows, withSession } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
 import type { Execute } from "./reads.ts";
 import { draftReason, pageSelection } from "./tasks.ts";
 import { runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
@@ -86,6 +87,12 @@ const ownSession = (channel: string) => {
   if (channel !== "web") throw notPermitted(ONLY_HERE);
 };
 
+/** Refuses when the assistant does not serve the caller's Organization (`assistant_enabled`). */
+async function served(ctx: OperationContext) {
+  ownSession(ctx.channel);
+  refuseUnlessServed(await assistantSetting(ctx.tx, ctx, ctx.session.organizationId));
+}
+
 async function readConversation(tx: OperationContext["tx"], id: string) {
   const found = await one<ConversationRow>(
     tx,
@@ -107,7 +114,7 @@ const readTurns = (tx: OperationContext["tx"], conversationId: string) =>
 const listConversations = implement(contracts.listConversations, {
   scope: "handler",
   async handler(ctx, input) {
-    ownSession(ctx.channel);
+    await served(ctx);
     const found = await pagedRowsBy<ConversationRow>(
       ctx.tx,
       input,
@@ -129,7 +136,7 @@ const listConversations = implement(contracts.listConversations, {
 const getConversation = implement(contracts.getConversation, {
   scope: "handler",
   async handler(ctx, input) {
-    ownSession(ctx.channel);
+    await served(ctx);
     const found = await readConversation(ctx.tx, input.conversation_id);
     return { ...conversationOf(found), turns: (await readTurns(ctx.tx, found.id)).map(turnOf) };
   },
@@ -182,8 +189,11 @@ function taskOf(scope: TurnScopeJson, input: AskInput) {
 /** Works the turn as the person on the assistant's channel, before any transaction opens. */
 async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: AskInput) {
   ownSession(caller.channel);
-  if (!deps.ports.text)
-    throw new ServiceError("unavailable", "The assistant is unavailable in this deployment.");
+  refuseUnlessServed(
+    await withSession(deps.db, caller.session, (tx) =>
+      assistantSetting(tx, deps, caller.session.organizationId),
+    ),
+  );
   if (!deps.registryCall) throw new Error("The assistant needs the registry to call.");
   const { scope, history } = await priorOf(deps, caller, input);
   const task = taskOf(scope, input);

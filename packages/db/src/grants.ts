@@ -39,6 +39,7 @@ export const tableGrants = {
       "reminder_every_days",
       "reminder_warn_before_days",
       "reminder_max",
+      "assistant_enabled",
     ],
     delete: false,
   },

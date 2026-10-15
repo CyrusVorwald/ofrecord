@@ -673,6 +673,13 @@
       "when": 1792068454447,
       "tag": "0095_assistant_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1792074501506,
+      "tag": "0096_assistant_enabled",
+      "breakpoints": true
     }
   ]
 }

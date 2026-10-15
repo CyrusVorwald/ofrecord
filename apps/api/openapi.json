@@ -9252,6 +9252,21 @@
       },
       "OrganizationSettings": {
         "properties": {
+          "assistant_available": {
+            "type": "boolean"
+          },
+          "assistant_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "assistant_enabled_default": {
+            "type": "boolean"
+          },
+          "assistant_in_force": {
+            "type": "boolean"
+          },
           "calendar": {
             "$ref": "#/components/schemas/WorkingCalendarRead"
           },
@@ -9317,7 +9332,11 @@
           "checks_ceiling_in_force",
           "calendar",
           "reminders",
-          "reminders_default"
+          "reminders_default",
+          "assistant_enabled",
+          "assistant_enabled_default",
+          "assistant_available",
+          "assistant_in_force"
         ],
         "type": "object"
       },
@@ -30036,7 +30055,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
+        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them; and whether the assistant serves the organization, under the deployment's.",
         "operationId": "update-organization-settings",
         "parameters": [
           {
@@ -30064,6 +30083,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "assistant_enabled": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
                   "calendar": {
                     "$ref": "#/components/schemas/WorkingCalendar"
                   },

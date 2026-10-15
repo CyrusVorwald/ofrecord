@@ -185,6 +185,11 @@ export const organizationSettings = pgTable(
     reminderEveryDays: integer("reminder_every_days"),
     reminderWarnBeforeDays: integer("reminder_warn_before_days"),
     reminderMax: integer("reminder_max"),
+    /**
+     * Whether the assistant serves the Organization (ADR 0013, section 2; wave 6), under the
+     * deployment's text adapter as a ceiling; null, the profile's shape decides.
+     */
+    assistantEnabled: boolean("assistant_enabled"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),

@@ -23,6 +23,10 @@ const unset: Settings = {
   calendar: null,
   reminders: null,
   reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
+  assistant_enabled: null,
+  assistant_enabled_default: true,
+  assistant_available: true,
+  assistant_in_force: true,
 };
 const queries = (settings: Settings, reader = administrator()) => [
   [keys.organizationSettings(), settings],
@@ -73,7 +77,7 @@ const facts = (canvas: ReturnType<typeof within>) =>
  */
 export const Administrator: Story = {
   play: async ({ canvas, userEvent }) => {
-    await expect(facts(canvas)).toEqual([
+    await expect(facts(canvas).slice(0, 3)).toEqual([
       ["When not set", "Require"],
       ["This deployment allows at most", "Require"],
       ["In force", "Require"],
@@ -116,7 +120,7 @@ export const Unset: Story = {
 export const ReadOnly: Story = {
   parameters: { queries: queries(unset, projectAdministrator()) },
   play: async ({ canvas }) => {
-    await expect(facts(canvas).at(-1)).toEqual(["Check ceiling", "Not set"]);
+    await expect(facts(canvas)).toContainEqual(["Check ceiling", "Not set"]);
     await expect(canvas.queryByRole("combobox", { name: "Check ceiling" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
   },
@@ -130,6 +134,10 @@ const above: Settings = {
   calendar: null,
   reminders: null,
   reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
+  assistant_enabled: null,
+  assistant_enabled_default: true,
+  assistant_available: true,
+  assistant_in_force: true,
 };
 const refusal = "Sentinel this deployment allows check settings up to advise.";
 
@@ -407,5 +415,22 @@ export const CalendarRecompute: Story = {
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Move 7 deadlines" }));
     await expect(await canvas.findByText("7 open deadlines moved in 3 cases.")).toBeVisible();
+  },
+};
+
+/**
+ * The assistant, under the deployment's: what not set means and what is in force; turning it off
+ * sends the Organization's choice, which hides the panel for everyone in it.
+ */
+export const AssistantOff: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await expect(facts(canvas).slice(3)).toEqual([
+      ["When not set", "On"],
+      ["This deployment", "Serves the assistant"],
+      ["In force", "On"],
+    ]);
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Assistant" }), "off");
+    await userEvent.click(canvas.getByRole("button", { name: "Save assistant setting" }));
+    await waitFor(() => expect(sent).toEqual({ assistant_enabled: false }));
   },
 };

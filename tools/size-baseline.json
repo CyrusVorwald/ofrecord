@@ -20,8 +20,8 @@
       "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
     },
     "@ofrecord/db": {
-      "lines": 4122,
-      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): conversations and their turns, the turn's reads, tools, citations, coverage note, and tasks; attribute filters on list-cases; MCP resources"
+      "lines": 4124,
+      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
     },
     "@ofrecord/engine": {
       "lines": 8115,
@@ -32,20 +32,20 @@
       "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/schemas": {
-      "lines": 9302,
-      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
+      "lines": 9307,
+      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
     },
     "@ofrecord/service": {
-      "lines": 36246,
-      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
+      "lines": 36316,
+      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34713,
-      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
+      "lines": 34804,
+      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
     },
     "tools": {
       "lines": 2287,

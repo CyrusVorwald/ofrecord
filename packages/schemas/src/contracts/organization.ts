@@ -480,6 +480,14 @@ const OrganizationSettings = z
     reminders: RemindersSetting.nullable(),
     /** What a Process that sets no reminders gets while the Organization sets none. */
     reminders_default: RemindersSetting,
+    /**
+     * The assistant (wave 6): the Organization's own choice, null when it made none; what no
+     * choice means here; whether the deployment serves it at all; and whether it is on.
+     */
+    assistant_enabled: z.boolean().nullable(),
+    assistant_enabled_default: z.boolean(),
+    assistant_available: z.boolean(),
+    assistant_in_force: z.boolean(),
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -510,6 +518,8 @@ export const updateOrganizationSettings = contract({
     checks_ceiling: ceiling.nullable().optional(),
     calendar: WorkingCalendar.optional(),
     reminders: RemindersSetting.nullable().optional(),
+    /** Turns the assistant on or off for the organization; null unsets it, so the default applies. */
+    assistant_enabled: z.boolean().nullable().optional(),
   }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
@@ -518,7 +528,7 @@ export const updateOrganizationSettings = contract({
   confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile"],
   description:
-    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them; and whether the assistant serves the organization, under the deployment's.",
 });
 
 export const recomputeDeadlines = contract({

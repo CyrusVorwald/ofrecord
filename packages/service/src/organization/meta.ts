@@ -8,6 +8,7 @@ import {
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/meta";
 import { sql } from "drizzle-orm";
+import { assistantSetting } from "../assistant/enabled.ts";
 import { implement, type ServiceDeps } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 
@@ -68,9 +69,15 @@ const getMeta = implement(contracts.getMeta, {
       ctx.tx,
       sql`SELECT 1 FROM oauth_clients WHERE revoked_at IS NULL LIMIT 1`,
     );
+    // The assistant is on for the caller only where their Organization has it on (wave 6).
+    const assistant = await assistantSetting(ctx.tx, ctx, ctx.session.organizationId);
     return {
       ...meta,
-      features: { ...meta.features, mcp: meta.features.mcp && allowed !== undefined },
+      features: {
+        ...meta.features,
+        mcp: meta.features.mcp && allowed !== undefined,
+        assistant: assistant.in_force,
+      },
     };
   },
 });
