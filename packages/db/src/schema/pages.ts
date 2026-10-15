@@ -4,6 +4,7 @@ import { cases } from "./cases.ts";
 import { archivedAt, createdAt, id, timestamptz, updatedAt } from "./columns.ts";
 import { documents } from "./documents.ts";
 import { drafts } from "./drafts.ts";
+import { meetings } from "./meetings.ts";
 import { records } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -42,7 +43,7 @@ export const pages = pgTable(
     title: text("title").notNull(),
     /** The Outline of the Case's Process version it started from (slice E), by its id there. */
     outlineId: text("outline_id"),
-    /** The Meeting it records; its key to `meetings` comes with that table (slice C). */
+    /** The Meeting it records, its minutes. */
     meetingId: uuid("meeting_id"),
     headRevisionId: uuid("head_revision_id"),
     writerActorId: uuid("writer_actor_id"),
@@ -61,6 +62,7 @@ export const pages = pgTable(
       c.ref(t.caseId, (): Scoped => cases),
       c.ref(t.headRevisionId, (): Scoped => pageRevisions),
       c.ref(t.documentId, (): Scoped => documents),
+      c.ref(t.meetingId, (): Scoped => meetings),
       c.actor(t.writerActorId, "writer_actor_id"),
       c.oneOf(t.kind, pageKinds),
       c.check("title", sql`length(${t.title}) between 1 and 200`),

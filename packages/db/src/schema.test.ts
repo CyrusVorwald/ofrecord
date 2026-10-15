@@ -179,6 +179,26 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     );
   });
 
+  it("keeps a page's Meeting one of its own Organization's", async () => {
+    const [p] = fx.A.projects;
+    const page = (meetingId: string | null) =>
+      adminA().insert("pages", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        project_id: p.id,
+        case_id: p.caseId,
+        kind: "minutes",
+        title: "Minutes",
+        meeting_id: meetingId,
+        created_by_actor_id: fx.A.adminActorId,
+      });
+    const elsewhere = fx.rows.find((r) => r.table === "meetings" && r.organizationId === fx.B.id);
+    expect(elsewhere).toBeDefined();
+    expect(await page(uuidv7())).toBe("23503");
+    expect(await page(elsewhere?.id as string)).toBe("23503");
+    expect(await page(null)).toBeNull();
+  });
+
   it("numbers history without gaps, keeps the Case's version current, and holds its run record", async () => {
     const [p] = fx.A.projects;
     const append = (sequence: number, extra: Record<string, unknown> = {}) =>
