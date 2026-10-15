@@ -1,0 +1,296 @@
+import {
+  type AuthorSpan,
+  blockTexts,
+  type PageDoc,
+  type ParagraphNode,
+  type ReferenceAttrs,
+  referencesOf,
+} from "@ofrecord/schemas";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { type Author, freezeFindings, mergeBlocks, type Resolution, spansAfter } from "./pages.ts";
+import { canonical } from "./text.ts";
+
+/** Runs a property, failing the test with its counterexample. */
+function holds<T extends [unknown, ...unknown[]]>(
+  property: fc.IProperty<T>,
+  params?: fc.Parameters<T>,
+): void {
+  const run = fc.check(property, params);
+  expect(run.failed, fc.defaultReportMessage(run) ?? "").toBe(false);
+}
+
+/** Whether every block left as it was keeps exactly its spans. */
+function keepsUnchanged(
+  base: { doc: PageDoc; spans: AuthorSpan[] } | null,
+  doc: PageDoc,
+  spans: AuthorSpan[],
+): boolean {
+  if (!base) return true;
+  const before = blockTexts(base.doc);
+  const of = (list: AuthorSpan[], id: string) => canonical(list.filter((s) => s.block_id === id));
+  return [...blockTexts(doc)].every(
+    ([id, text]) => before.get(id) !== text || of(spans, id) === of(base.spans, id),
+  );
+}
+
+const rowan: Author = { by: "person", actor_id: "rowan" };
+const riley: Author = { by: "person", actor_id: "riley" };
+const assistant: Author = { by: "assistant", actor_id: "rowan" };
+
+const para = (id: string, text: string): ParagraphNode => ({
+  type: "paragraph",
+  attrs: { id },
+  ...(text ? { content: [{ type: "text", text }] } : {}),
+});
+const page = (...blocks: [string, string][]): PageDoc => ({
+  type: "doc",
+  content: blocks.map(([id, text]) => para(id, text)),
+});
+
+/** Whether the spans tile every block's text exactly: in order, touching, covering it all. */
+function tiles(doc: PageDoc, spans: AuthorSpan[]): boolean {
+  for (const [id, text] of blockTexts(doc)) {
+    const mine = spans.filter((s) => s.block_id === id);
+    let at = 0;
+    for (const s of mine) {
+      if (s.start !== at || s.end <= s.start) return false;
+      at = s.end;
+    }
+    if (at !== text.length) return false;
+  }
+  return spans.every((s) => blockTexts(doc).has(s.block_id));
+}
+
+describe("author spans", () => {
+  it("gives a new page's text to its writer", () => {
+    expect(spansAfter(null, page(["a", "Budget"]), rowan)).toEqual([
+      { block_id: "a", start: 0, end: 6, by: "person", actor_id: "rowan" },
+    ]);
+  });
+
+  it("keeps the spans of an unchanged block and of a changed block's head and tail", () => {
+    const first = spansAfter(null, page(["a", "one quote short"], ["b", "kept"]), rowan);
+    const second = spansAfter(
+      { doc: page(["a", "one quote short"], ["b", "kept"]), spans: first },
+      page(["a", "one second quote short"], ["b", "kept"]),
+      riley,
+    );
+    expect(second).toEqual([
+      { block_id: "a", start: 0, end: 4, by: "person", actor_id: "rowan" },
+      { block_id: "a", start: 4, end: 11, by: "person", actor_id: "riley" },
+      { block_id: "a", start: 11, end: 22, by: "person", actor_id: "rowan" },
+      { block_id: "b", start: 0, end: 4, by: "person", actor_id: "rowan" },
+    ]);
+  });
+
+  it("keeps the assistant's span apart from the person's", () => {
+    const first = spansAfter(null, page(["a", "Drafted"]), assistant);
+    const next = spansAfter(
+      { doc: page(["a", "Drafted"]), spans: first },
+      page(["a", "Drafted, edited"]),
+      rowan,
+    );
+    expect(next.map((s) => s.by)).toEqual(["assistant", "person"]);
+  });
+
+  it("tiles every block's text after any sequence of edits by anyone (property)", () => {
+    const text = fc.string({ maxLength: 12 });
+    const docArb = fc
+      .array(fc.tuple(fc.constantFrom("a", "b", "c", "d"), text), { maxLength: 4 })
+      .map((blocks) => page(...[...new Map(blocks)]));
+    const authorArb = fc.constantFrom(rowan, riley, assistant);
+    holds(
+      fc.property(
+        fc.array(fc.tuple(docArb, authorArb), { minLength: 1, maxLength: 6 }),
+        (steps) => {
+          let base: { doc: PageDoc; spans: AuthorSpan[] } | null = null;
+          for (const [doc, author] of steps) {
+            const spans = spansAfter(base, doc, author);
+            if (!tiles(doc, spans) || !keepsUnchanged(base, doc, spans)) return false;
+            base = { doc, spans };
+          }
+          return true;
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+
+  it("credits only the changed middle to the saver (property)", () => {
+    holds(
+      fc.property(fc.string(), fc.string(), fc.string(), fc.string(), (head, old, now, tail) => {
+        const before = page(["a", `${head}${old}${tail}`]);
+        const after = page(["a", `${head}${now}${tail}`]);
+        const spans = spansAfter(
+          { doc: before, spans: spansAfter(null, before, rowan) },
+          after,
+          riley,
+        );
+        const riley_ = spans
+          .filter((s) => s.actor_id === "riley")
+          .reduce((n, s) => n + s.end - s.start, 0);
+        return riley_ <= now.length;
+      }),
+      { numRuns: 2_000 },
+    );
+  });
+});
+
+describe("a suggestion carried onto a newer head", () => {
+  const base = page(["a", "One"], ["b", "Two"], ["c", "Three"]);
+
+  it("takes the suggestion whole when the head did not move, and the head when it suggests nothing", () => {
+    const theirs = page(["a", "One!"], ["b", "Two"]);
+    expect(mergeBlocks(base, base, theirs)).toEqual({ doc: theirs });
+    const head = page(["a", "One"], ["b", "Two?"], ["c", "Three"]);
+    expect(mergeBlocks(base, head, base)).toEqual({ doc: head });
+  });
+
+  it("applies what the suggestion changed where the writer left it, and adds its new blocks", () => {
+    const head = page(["a", "One"], ["b", "Two, written on"], ["c", "Three"]);
+    const theirs = page(["a", "One, suggested"], ["n", "New"], ["b", "Two"]);
+    expect(mergeBlocks(base, head, theirs)).toEqual({
+      doc: page(["a", "One, suggested"], ["n", "New"], ["b", "Two, written on"]),
+    });
+  });
+
+  it("refuses when both changed one block differently, naming it", () => {
+    const head = page(["a", "One by the writer"], ["b", "Two"], ["c", "Three"]);
+    const theirs = page(["a", "One by the suggester"], ["b", "Two"], ["c", "Three"]);
+    expect(mergeBlocks(base, head, theirs)).toEqual({ conflicts: ["a"] });
+  });
+
+  it("never loses the text of a block only one side changed (property)", () => {
+    const edit = fc.option(fc.string({ minLength: 1, maxLength: 8 }), { nil: undefined });
+    holds(
+      fc.property(
+        fc.tuple(edit, edit, edit),
+        fc.tuple(edit, edit, edit),
+        ([ha, hb, hc], [ta, tb, tc]) => {
+          const ids = ["a", "b", "c"];
+          const texts = ["One", "Two", "Three"];
+          const side = (edits: (string | undefined)[]) =>
+            page(...ids.map((id, i): [string, string] => [id, edits[i] ?? (texts[i] as string)]));
+          const head = side([ha, hb, hc]);
+          const theirs = side([ta, tb, tc]);
+          const merged = mergeBlocks(base, head, theirs);
+          if ("conflicts" in merged)
+            return merged.conflicts.every((id) => {
+              const i = ids.indexOf(id);
+              return [ha, hb, hc][i] !== undefined && [ta, tb, tc][i] !== undefined;
+            });
+          const out = blockTexts(merged.doc);
+          return ids.every((id, i) => {
+            const h = [ha, hb, hc][i];
+            const t = [ta, tb, tc][i];
+            const expected = t ?? h ?? texts[i];
+            return h !== undefined && t !== undefined
+              ? out.get(id) === h
+              : out.get(id) === expected;
+          });
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+});
+
+describe("what stops a Freeze", () => {
+  const ref = (over: Partial<ReferenceAttrs> = {}): ReferenceAttrs => ({
+    id: "r1",
+    target_kind: "policy_version",
+    target_id: "p",
+    target_version: 3,
+    target_block_id: null,
+    target_start: 0,
+    target_end: 5,
+    quote: "Rules",
+    label: "Procurement policy, version 3",
+    ...over,
+  });
+  const placed = (attrs: ReferenceAttrs, quoteHash: string | null) => ({
+    attrs,
+    block_id: "b1",
+    start: 0,
+    end: attrs.label.length,
+    quoteHash,
+  });
+  const ok = (spanHash: string | null): Resolution => ({
+    resolves: true,
+    label: "Procurement policy, version 3",
+    spanHash,
+  });
+
+  it("finds nothing when every reference resolves and every quote equals its span", () => {
+    expect(freezeFindings([placed(ref(), "h")], new Map([["r1", ok("h")]]))).toEqual([]);
+    const whole = ref({ target_start: null, target_end: null, quote: null });
+    expect(freezeFindings([placed(whole, null)], new Map([["r1", ok(null)]]))).toEqual([]);
+  });
+
+  it("names a reference that does not resolve, without the name of what the reader cannot read", () => {
+    expect(
+      freezeFindings([placed(ref(), "h")], new Map([["r1", { resolves: false, label: null }]])),
+    ).toEqual([
+      {
+        code: "reference-unresolved",
+        reference_id: "r1",
+        block_id: "b1",
+        message: "A source you cannot read cannot be found as it was cited.",
+      },
+    ]);
+  });
+
+  it("names a quote that no longer equals what it cites", () => {
+    expect(freezeFindings([placed(ref(), "old")], new Map([["r1", ok("new")]]))[0]).toMatchObject({
+      code: "quote-changed",
+      message: "The quote from Procurement policy, version 3 no longer matches what it cites.",
+    });
+  });
+
+  it("passes exactly when every reference resolves with its quote's hash (property)", () => {
+    holds(
+      fc.property(
+        fc.array(
+          fc.record({
+            resolves: fc.boolean(),
+            spanned: fc.boolean(),
+            quote: fc.constantFrom("x", "y"),
+            span: fc.constantFrom("x", "y"),
+          }),
+          { maxLength: 6 },
+        ),
+        (rows) => {
+          const refs = rows.map((r, i) =>
+            placed(
+              ref({
+                id: `r${i}`,
+                ...(r.spanned ? {} : { target_start: null, target_end: null, quote: null }),
+              }),
+              r.spanned ? r.quote : null,
+            ),
+          );
+          const resolved = new Map(
+            rows.map((r, i): [string, Resolution] => [
+              `r${i}`,
+              r.resolves ? ok(r.spanned ? r.span : null) : { resolves: false, label: null },
+            ]),
+          );
+          const clean = rows.every((r) => r.resolves && (!r.spanned || r.quote === r.span));
+          return (freezeFindings(refs, resolved).length === 0) === clean;
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+
+  it("reads the references of a page in order", () => {
+    const doc: PageDoc = {
+      type: "doc",
+      content: [
+        { type: "paragraph", attrs: { id: "b1" }, content: [{ type: "reference", attrs: ref() }] },
+      ],
+    };
+    expect(referencesOf(doc).map((r) => r.attrs.id)).toEqual(["r1"]);
+  });
+});

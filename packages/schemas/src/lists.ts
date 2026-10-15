@@ -308,6 +308,7 @@ export const draftReasons = [
   "pre_act_check",
   "judge_escalated",
   "judge_unavailable",
+  "suggestion",
 ] as const;
 export type DraftReason = (typeof draftReasons)[number];
 
@@ -344,6 +345,7 @@ export const draftReasonSentences: Record<DraftReason, string> = {
   pre_act_check: "A check before the act did not pass.",
   judge_escalated: "The judge asked for a person.",
   judge_unavailable: "The judge could not review it.",
+  suggestion: "Someone suggested it to a page you are writing.",
 };
 
 /**

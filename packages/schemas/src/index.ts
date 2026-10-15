@@ -13,6 +13,8 @@ export * from "./history.ts";
 export * from "./history-detail.ts";
 export { fieldSets, instant, isoDate, isRowId, queryBoolean, unwrapped } from "./inputs.ts";
 export * from "./lists.ts";
+export * from "./page.ts";
+export * from "./page-text.ts";
 export * from "./pagination.ts";
 export * from "./process-definition.ts";
 export * from "./refusal.ts";

@@ -1,0 +1,315 @@
+import { describe, expect, it } from "vitest";
+import { PageDocument } from "./page.ts";
+import {
+  blockTexts,
+  type CiteTarget,
+  citationsIn,
+  citeLink,
+  type PageDoc,
+  pageChanges,
+  parseCiteLink,
+  type ReferenceAttrs,
+  referencesOf,
+  renderPageText,
+  SOURCE_UNAVAILABLE,
+  withBlockIds,
+  withoutCiteLinks,
+  wordDiff,
+  writeCitation,
+} from "./page-text.ts";
+
+const POLICY = "0192a7b0-0000-7000-8000-000000000001";
+const REF = "0192a7b0-0000-7000-8000-0000000000aa";
+
+const reference = (over: Partial<ReferenceAttrs> = {}): ReferenceAttrs => ({
+  id: REF,
+  target_kind: "policy_version",
+  target_id: POLICY,
+  target_version: 3,
+  target_block_id: null,
+  target_start: 10,
+  target_end: 30,
+  quote: "two written quotes",
+  label: "Procurement policy, version 3",
+  ...over,
+});
+
+const doc = (): PageDoc => ({
+  type: "doc",
+  content: [
+    { type: "heading", attrs: { id: "h1", level: 1 }, content: [{ type: "text", text: "Risk" }] },
+    {
+      type: "paragraph",
+      attrs: { id: "p1" },
+      content: [
+        { type: "text", text: "The vendor gave " },
+        { type: "text", text: "one", marks: [{ type: "bold" }] },
+        { type: "text", text: " quote, short of " },
+        { type: "reference", attrs: reference() },
+        { type: "text", text: "." },
+      ],
+    },
+    {
+      type: "bulletList",
+      attrs: { id: "l1" },
+      content: [
+        {
+          type: "listItem",
+          attrs: { id: "i1" },
+          content: [
+            {
+              type: "paragraph",
+              attrs: { id: "p2" },
+              content: [{ type: "text", text: "Ask again" }],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "table",
+      attrs: { id: "t1" },
+      content: [
+        {
+          type: "tableRow",
+          attrs: { id: "r1" },
+          content: [
+            {
+              type: "tableHeader",
+              attrs: { id: "c1" },
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: { id: "p3" },
+                  content: [{ type: "text", text: "Vendor" }],
+                },
+              ],
+            },
+            {
+              type: "tableHeader",
+              attrs: { id: "c2" },
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: { id: "p4" },
+                  content: [{ type: "text", text: "Amount" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "tableRow",
+          attrs: { id: "r2" },
+          content: [
+            {
+              type: "tableCell",
+              attrs: { id: "c3" },
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: { id: "p5" },
+                  content: [{ type: "text", text: "Ferncliff | Co" }],
+                },
+              ],
+            },
+            {
+              type: "tableCell",
+              attrs: { id: "c4" },
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: { id: "p6" },
+                  content: [{ type: "text", text: "1200" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+});
+
+describe("page text", () => {
+  it("reads each block's text with a reference as its label", () => {
+    expect(blockTexts(doc()).get("p1")).toBe(
+      "The vendor gave one quote, short of Procurement policy, version 3.",
+    );
+  });
+
+  it("places each reference at its label's span in its block", () => {
+    const [placed] = referencesOf(doc());
+    const text = blockTexts(doc()).get("p1") ?? "";
+    expect(placed?.block_id).toBe("p1");
+    expect(text.slice(placed?.start, placed?.end)).toBe("Procurement policy, version 3");
+  });
+
+  it("renders the page as Markdown, then what it cites with each quote", () => {
+    expect(renderPageText(doc())).toBe(
+      [
+        "# Risk",
+        "",
+        `The vendor gave **one** quote, short of [Procurement policy, version 3](cite:policy_version/${POLICY}@3#10-30).`,
+        "",
+        "- Ask again",
+        "",
+        "| Vendor | Amount |\n| --- | --- |\n| Ferncliff \\| Co | 1200 |",
+        "",
+        "## References",
+        "",
+        `1. Procurement policy, version 3: cite:policy_version/${POLICY}@3#10-30 "two written quotes"`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("renders the same text for the same page, and another for another quote", () => {
+    const other = doc();
+    const p = other.content[1] as { content: { type: string; attrs?: ReferenceAttrs }[] };
+    (p.content[3] as { attrs: ReferenceAttrs }).attrs = reference({ quote: "one quote" });
+    expect(renderPageText(doc())).toBe(renderPageText(doc()));
+    expect(renderPageText(other)).not.toBe(renderPageText(doc()));
+  });
+
+  it("reads an unavailable reference as Source unavailable, never its label", () => {
+    const hidden = doc();
+    const p = hidden.content[1] as { content: { attrs?: ReferenceAttrs }[] };
+    (p.content[3] as { attrs: ReferenceAttrs }).attrs = reference({
+      unavailable: true,
+      label: "x",
+      quote: null,
+    });
+    expect(blockTexts(hidden).get("p1")).toContain(SOURCE_UNAVAILABLE);
+    expect(renderPageText(hidden)).not.toContain('"two written quotes"');
+  });
+
+  it("gives every block an id and names the ids that repeat", () => {
+    let n = 0;
+    const filled = withBlockIds(
+      {
+        type: "doc",
+        content: [
+          { type: "paragraph", attrs: {} },
+          { type: "paragraph", attrs: { id: "same" } },
+          { type: "paragraph", attrs: { id: "same" } },
+        ],
+      },
+      () => `new${++n}`,
+    );
+    expect(filled.doc.content.map((b) => b.attrs.id)).toEqual(["new1", "same", "same"]);
+    expect(filled.repeated).toEqual(["same"]);
+  });
+});
+
+describe("cite links", () => {
+  const target: CiteTarget = {
+    target_kind: "document_version",
+    target_id: POLICY,
+    target_version: 2,
+    target_block_id: null,
+    target_start: 4,
+    target_end: 9,
+  };
+
+  it("round-trips every part a link may name", () => {
+    expect(parseCiteLink(citeLink(target))).toEqual(target);
+    const block = {
+      ...target,
+      target_kind: "page_block" as const,
+      target_block_id: "p1",
+      target_start: null,
+      target_end: null,
+    };
+    expect(parseCiteLink(citeLink(block))).toEqual(block);
+  });
+
+  it("refuses a link it cannot cite", () => {
+    expect(parseCiteLink(`cite:policy_version/${POLICY}#9-4`)).toBeNull();
+    expect(parseCiteLink(`cite:page_block/${POLICY}`)).toBeNull();
+    expect(parseCiteLink(`cite:decision/${POLICY}/p1`)).toBeNull();
+    expect(parseCiteLink("cite:folder/x")).toBeNull();
+  });
+
+  it("finds the citations written in a comment, with their spans and labels", () => {
+    const text = `See ${writeCitation("Quote [v2]", target)} and \\[not](cite:decision/${POLICY}).`;
+    const [found, ...rest] = citationsIn(text);
+    expect(rest).toEqual([]);
+    expect(found?.label).toBe("Quote [v2]");
+    expect(text.slice(found?.start, found?.end)).toBe(writeCitation("Quote [v2]", target));
+    expect(withoutCiteLinks(text)).toBe(`See Quote [v2] and \\[not](cite:decision/${POLICY}).`);
+  });
+});
+
+describe("changes between revisions", () => {
+  it("diffs words, keeping what both share", () => {
+    expect(wordDiff("one quote short", "two quotes short")).toEqual([
+      { op: "delete", text: "one quote" },
+      { op: "insert", text: "two quotes" },
+      { op: "equal", text: " short" },
+    ]);
+  });
+
+  it("lists added, changed, and removed blocks in the later order", () => {
+    const before = doc();
+    const after: PageDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { id: "h1", level: 1 },
+          content: [{ type: "text", text: "Risk review" }],
+        },
+        { type: "paragraph", attrs: { id: "new" }, content: [{ type: "text", text: "Added" }] },
+      ],
+    };
+    const changes = pageChanges(before, after);
+    expect(changes.map((c) => [c.block_id, c.change])).toEqual([
+      ["h1", "changed"],
+      ["p1", "removed"],
+      ["p2", "removed"],
+      ["p3", "removed"],
+      ["p4", "removed"],
+      ["p5", "removed"],
+      ["p6", "removed"],
+      ["new", "added"],
+    ]);
+  });
+});
+
+describe("the content schema", () => {
+  it("takes the page as TipTap writes it", () => {
+    expect(PageDocument.safeParse(doc()).success).toBe(true);
+  });
+
+  it("refuses a node or an attribute OfRecord does not know", () => {
+    expect(
+      PageDocument.safeParse({ type: "doc", content: [{ type: "image", attrs: { id: "x" } }] })
+        .success,
+    ).toBe(false);
+    expect(
+      PageDocument.safeParse({
+        type: "doc",
+        content: [{ type: "paragraph", attrs: { id: "x", style: "red" } }],
+      }).success,
+    ).toBe(false);
+    expect(
+      PageDocument.safeParse({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            attrs: { id: "x" },
+            content: [
+              {
+                type: "text",
+                text: "a",
+                marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }],
+              },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+});
