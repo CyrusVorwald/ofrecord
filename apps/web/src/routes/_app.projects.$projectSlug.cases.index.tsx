@@ -329,6 +329,7 @@ function placesOf(pages: Output<"list-cases">[]): ListPlaces {
     subGroupTotals: pages[0]?.sub_group_totals ?? null,
     groupKeys: merge((p) => p.group_keys),
     subGroupKeys: merge((p) => p.sub_group_keys),
+    placements: pages[0]?.placements ? pages.flatMap((p) => p.placements ?? []) : null,
     columnValues: merge((p) => p.column_values),
   };
 }

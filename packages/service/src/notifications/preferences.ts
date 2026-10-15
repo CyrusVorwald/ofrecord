@@ -30,6 +30,8 @@ const DEFAULT_MODES: Record<HeldNoticeKind, NotificationMode> = {
   decided: "off",
   commented: "off",
   checks_ceiling_raised: "daily",
+  // A case newly matching a subscribed View reaches the Inbox alone unless email is chosen.
+  view_matched: "off",
 };
 
 /** The hour of the Member's own day the daily summary comes at. */

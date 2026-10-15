@@ -142,12 +142,74 @@ export const SharedByAnother: Story = {
   name: "Another's shared view",
   globals: wide,
   parameters: { url: `/?view=${shared.id}&overdue=true&final_state=active` },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByRole("button", { name: "Save changes" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Save as new view" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: /Actions for/ })).toBeNull();
+    // Its reader may keep it as a favourite or subscribe, but not share or delete it.
+    await userEvent.click(canvas.getByRole("button", { name: /Actions for/ }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await waitFor(() =>
+      expect(menu.getByRole("menuitemcheckbox", { name: "Favorite" })).toBeVisible(),
+    );
+    await expect(menu.queryByRole("menuitem", { name: "Delete view" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
   },
 };
+
+/** Favorite keeps the View in the sidebar, and Subscribe tells the reader of each new match. */
+export const FavoriteAndSubscribe: Story = {
+  name: "Favorite and subscribe",
+  globals: wide,
+  parameters: { url: `/?view=${shared.id}&overdue=true` },
+  beforeEach: () => {
+    sentFollows.length = 0;
+    return mockApi([
+      listed([mine, shared]),
+      [/GET .*\/view-favourites/, () => json(200, { items: [] })],
+      [/GET .*\/view-subscriptions/, () => json(200, { items: [] })],
+      [
+        /POST .*\/view-(favourites|subscriptions)$/,
+        (request, body) => {
+          sentFollows.push(`${new URL(request.url).pathname.split("/").at(-1)} ${body.view_id}`);
+          return json(200, {
+            view_id: body.view_id,
+            project_id: PROJECT_ID,
+            project_slug: "purchasing",
+            project_name: "Purchasing",
+            name: shared.name,
+            target: "cases",
+            object_id: null,
+            object_slug: null,
+            position: 0,
+            created_at: "2026-10-15T00:00:00.000Z",
+          });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const open = async () => {
+      await userEvent.click(await canvas.findByRole("button", { name: /Actions for/ }));
+      const menu = await within(document.body).findByRole("menu");
+      await waitFor(() => expect(menu).toBeVisible());
+      return within(menu);
+    };
+    // A checkbox item leaves the menu open, so both are chosen in one opening.
+    const menu = await open();
+    await userEvent.click(menu.getByRole("menuitemcheckbox", { name: "Favorite" }));
+    await userEvent.click(menu.getByRole("menuitemcheckbox", { name: "Subscribe to new matches" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(sentFollows).toEqual([
+        `view-favourites ${shared.id}`,
+        `view-subscriptions ${shared.id}`,
+      ]),
+    );
+    await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
+  },
+};
+const sentFollows: string[] = [];
 
 /** Saving changes sends the time the View was read, and leaves focus on its tab. */
 export const SavingChanges: Story = {

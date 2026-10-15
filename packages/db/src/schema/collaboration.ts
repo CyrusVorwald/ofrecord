@@ -308,6 +308,67 @@ export const viewTabs = pgTable(
 );
 
 /**
+ * A View a reader keeps in their sidebar's Favorites (wave 6; docs/data-model.md, Collaboration), in
+ * `position` order, as Linear's `Favorite` keeps a view; the reader's alone, once per View, soft.
+ */
+export const viewFavourites = pgTable(
+  "view_favourites",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    viewId: uuid("view_id").notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("view_favourites", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.viewId, (): Scoped => views),
+      c.actor(t.actorId),
+      unique("view_favourites_reader_view_unique").on(t.organizationId, t.actorId, t.viewId),
+      c.index(t.viewId),
+      c.index(t.projectId),
+    ];
+  },
+);
+
+/**
+ * A reader's subscription to a View (wave 6), as Linear's `NotificationSubscription` with
+ * `issueAddedToView`: a Case that newly matches the View's filter, judged at the instant of the
+ * change that made it match, reaches their Inbox as a `view_matched` notice, while they can read
+ * it. Theirs alone, once per View, soft; the System Actor reads it to judge each change.
+ */
+export const viewSubscriptions = pgTable(
+  "view_subscriptions",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    viewId: uuid("view_id").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("view_subscriptions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.viewId, (): Scoped => views),
+      c.actor(t.actorId),
+      unique("view_subscriptions_reader_view_unique").on(t.organizationId, t.actorId, t.viewId),
+      c.index(t.viewId),
+      c.index(t.projectId),
+    ];
+  },
+);
+
+/**
  * Single use, bound to one Actor and one Assignment, stored hashed (docs/security.md). Carries its
  * Assignment's Project, so a Member sees only the links of the Projects it can see.
  */
@@ -358,6 +419,8 @@ export const notificationKinds = [
   "commented",
   "reminder",
   "due_soon",
+  /** A Case newly matching a View the recipient subscribes to (wave 6). */
+  "view_matched",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -388,6 +451,7 @@ export const heldNoticeKinds = [
   "decided",
   "commented",
   "checks_ceiling_raised",
+  "view_matched",
 ] as const;
 
 /**
@@ -471,11 +535,11 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched')) = (${t.assignmentId} is null)`,
       ),
       c.check(
         "held",
-        sql`not ${t.held} or ${t.kind} in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised')`,
+        sql`not ${t.held} or ${t.kind} in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised', 'view_matched')`,
       ),
       c.check(
         "comment",

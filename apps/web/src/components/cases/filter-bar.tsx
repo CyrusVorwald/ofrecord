@@ -60,7 +60,7 @@ import type { ListField } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
 import { type CountedField, useValueCounts } from "@/lib/value-counts";
-import { DisplayMenu, DisplayPanel, type DisplayProps } from "./display-menu";
+import { DISPLAY_KEY, DisplayMenu, DisplayPanel, type DisplayProps } from "./display-menu";
 
 type FilterKey = (typeof filterKeys)[number];
 /**
@@ -317,7 +317,22 @@ export function FilterBar({
       ]);
     }, [options, search, go, display, changed, clear]),
   );
+  const [showing, setShowing] = useState(false);
   useActions([
+    {
+      id: "display",
+      label: "Show display options",
+      keywords: ["display", "group", "order", "columns"],
+      key: DISPLAY_KEY,
+      scope: "page",
+      kind: "focus",
+      opens: true,
+      // On a phone the display is the sheet's.
+      run: () => {
+        if (document.getElementById("display")?.checkVisibility()) setShowing((open) => !open);
+        else document.getElementById("filter-sheet")?.click();
+      },
+    },
     {
       id: "filter",
       label: "Filter",
@@ -458,7 +473,7 @@ export function FilterBar({
           Clear filters
         </Button>
       )}
-      <DisplayMenu {...display} />
+      <DisplayMenu {...display} open={showing} onOpenChange={setShowing} />
       <FilterSheet
         search={search}
         display={display}

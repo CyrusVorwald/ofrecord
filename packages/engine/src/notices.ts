@@ -281,7 +281,8 @@ export type InboxReasonKind =
   | "commented"
   | "decided"
   | "job_failed"
-  | "checks_ceiling_raised";
+  | "checks_ceiling_raised"
+  | "view_matched";
 
 /**
  * An inbox row's reason line (ADR 0012): one sentence saying why the notice reached the reader,
@@ -322,6 +323,9 @@ export function inboxReason(
     job_failed: () => jobFailure.couldNot(input.what ?? "finish a job"),
     checks_ceiling_raised: () =>
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
+    // A case that newly matches a View the reader subscribes to (wave 6), as Linear's
+    // "issue added to view": `what` is the View's name.
+    view_matched: () => `Now matches ${input.what ?? "a view you subscribe to"}`,
   };
   return line(reasons[kind]());
 }

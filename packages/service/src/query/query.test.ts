@@ -483,6 +483,94 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     expect(await refused({ sub_group: "stage" })).toBe("Choose a grouping before a sub-grouping.");
   });
 
+  it("groups by a field of several values, a case in each of its groups, saying how many show elsewhere", async () => {
+    type Placed = Listed & {
+      group_totals: { key: string; name: string; total: number; shared: number }[] | null;
+      placements: { id: string; group_key: string; sub_group_key: string }[] | null;
+      next_cursor: string | null;
+    };
+    const [object] = await h.sql("admin", (tx) =>
+      rows<{ object_id: string }>(
+        tx,
+        sql`SELECT object_id FROM attributes WHERE id = ${attribute.vendor}::uuid`,
+      ),
+    );
+    const areas = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: object?.object_id,
+      name: "Areas",
+      slug: "areas",
+      type: "multi_select",
+      config: {
+        options: [
+          { id: "north", label: "North" },
+          { id: "south", label: "South" },
+        ],
+      },
+    });
+    const acme = ids.get("Acme Ltd") as { id: string; record_id: string };
+    const bolt = ids.get("Bolt") as { id: string; record_id: string };
+    const delta = ids.get("Delta") as { id: string; record_id: string };
+    await h.run("update-record", "requester", {
+      record_id: acme.record_id,
+      values: { areas: [{ option_id: "north" }, { option_id: "south" }] },
+    });
+    await h.run("update-record", "requester", {
+      record_id: bolt.record_id,
+      values: { areas: [{ option_id: "south" }] },
+    });
+    const ours = {
+      field: "record",
+      op: "any_of",
+      value: [acme.record_id, bolt.record_id, delta.record_id],
+    };
+    const input = {
+      project_id: projectId,
+      filter: ours,
+      group: "attribute",
+      group_attribute: `attribute:${areas.id}`,
+      sort: "created",
+      direction: "asc",
+    };
+    const grouped = await h.run<Placed>("list-cases", "admin", { ...input, limit: 50 });
+    const placed = grouped.placements?.map((p) => [p.id, p.group_key]);
+    expect(placed).toEqual([
+      [acme.id, "north"],
+      [acme.id, "south"],
+      [bolt.id, "south"],
+      [delta.id, ""],
+    ]);
+    // Each placement is its row: a case shows once in each of its groups.
+    expect(grouped.items.map((c) => c.id)).toEqual(placed?.map(([id]) => id));
+    expect(grouped.group_totals).toEqual([
+      { key: "north", name: "North", total: 1, shared: 1 },
+      { key: "south", name: "South", total: 2, shared: 1 },
+      { key: "", name: "", total: 1, shared: 0 },
+    ]);
+    // The list's count is of cases, each once.
+    expect(grouped.total).toBe(3);
+    // Paged one placement at a time, each comes once, in the same order.
+    const walked: string[][] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await h.run<Placed>("list-cases", "admin", {
+        ...input,
+        limit: 1,
+        ...(cursor ? { cursor } : {}),
+      });
+      walked.push(...(page.placements ?? []).map((p) => [p.id, p.group_key]));
+      cursor = page.next_cursor ?? undefined;
+    } while (cursor);
+    expect(walked).toEqual(placed);
+    // A list grouped by a field of one value places each case once, as before.
+    const single = await h.run<Placed>("list-cases", "admin", {
+      ...input,
+      group_attribute: `attribute:${attribute.category}`,
+      limit: 50,
+    });
+    expect(single.items).toHaveLength(3);
+    expect(single.group_totals?.every((g) => g.shared === 0)).toBe(true);
+  });
+
   it("says a filter with the names a reader knows, as a package records it", async () => {
     const said = await h.sql("admin", async (tx) => {
       const ctx = {

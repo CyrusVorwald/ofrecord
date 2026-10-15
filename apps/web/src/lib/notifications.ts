@@ -48,6 +48,10 @@ export const heldKindLabels: Record<HeldNoticeKind, { label: string; description
     label: "Check ceiling",
     description: "This deployment lets checks do more in your organization.",
   },
+  view_matched: {
+    label: "Subscribed views",
+    description: "A case newly matches a view you subscribe to.",
+  },
 };
 
 /**

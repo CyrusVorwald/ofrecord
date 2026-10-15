@@ -19,6 +19,7 @@ const places = {
   subGroupTotals: null,
   groupKeys: {},
   subGroupKeys: {},
+  placements: null,
   columnValues: {},
 };
 const summary = (open_requirements = [budget], overdue = false) => ({
@@ -328,8 +329,8 @@ export const Grouped: Story = {
     places: {
       ...places,
       groupTotals: [
-        { key: "active", name: "Sentinel active", total: 41 },
-        { key: "approved", name: "Sentinel approved", total: 7 },
+        { key: "active", name: "Sentinel active", total: 41, shared: 0 },
+        { key: "approved", name: "Sentinel approved", total: 7, shared: 0 },
       ],
     },
     rows: [caseRow(14), caseRow(12, { final_state: "approved" })],
@@ -338,6 +339,42 @@ export const Grouped: Story = {
     await expect(canvas.getByRole("heading", { name: "Sentinel active 41" })).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "Sentinel approved 7" })).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Sentinel active" }).children).toHaveLength(1);
+  },
+};
+
+/**
+ * Grouped by a field of several values: a case shows in each of its groups, as Linear shows an
+ * issue under each label, and each heading says how many of its cases also show elsewhere.
+ */
+export const SeveralValues: Story = {
+  name: "Grouped by several values",
+  args: {
+    display: { ...listDefaults, group: "stage" },
+    places: {
+      ...places,
+      groupTotals: [
+        { key: "legal", name: "Sentinel legal", total: 1, shared: 1 },
+        { key: "review", name: "Sentinel review", total: 2, shared: 1 },
+      ],
+      placements: [
+        { id: caseRow(14).id, group_key: "legal", sub_group_key: "" },
+        { id: caseRow(14).id, group_key: "review", sub_group_key: "" },
+        { id: caseRow(12).id, group_key: "review", sub_group_key: "" },
+      ],
+    },
+    rows: [caseRow(14), caseRow(14), caseRow(12)],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("heading", { name: "Sentinel review 2 · 1 also in another group" }),
+    ).toBeVisible();
+    const legal = canvas.getByRole("list", { name: "Sentinel legal" });
+    const review = canvas.getByRole("list", { name: "Sentinel review" });
+    await expect(within(legal).getAllByRole("link", { name: /Case 14/ })).toHaveLength(1);
+    await expect(within(review).getAllByRole("link")).toHaveLength(2);
+    // Selecting a case in one group selects the case, counted once.
+    await userEvent.click(within(legal).getByRole("checkbox", { name: "Select Case 14" }));
+    await expect(canvas.getByText(/^1 selected/)).toBeVisible();
   },
 };
 
@@ -350,8 +387,8 @@ export const GroupedByProcess: Story = {
     places: {
       ...places,
       groupTotals: [
-        { key: caseRow(14).process_id, name: "Sentinel purchase", total: 3 },
-        { key: GRANT_ID, name: "Sentinel grant", total: 1 },
+        { key: caseRow(14).process_id, name: "Sentinel purchase", total: 3, shared: 0 },
+        { key: GRANT_ID, name: "Sentinel grant", total: 1, shared: 0 },
       ],
     },
     rows: [caseRow(14), caseRow(13, { process_id: GRANT_ID, process_name: "Sentinel grant" })],
@@ -384,13 +421,13 @@ export const SubGrouped: Story = {
     places: {
       ...places,
       groupTotals: [
-        { key: equipment, name: "Sentinel equipment", total: 2 },
-        { key: "", name: "", total: 1 },
+        { key: equipment, name: "Sentinel equipment", total: 2, shared: 0 },
+        { key: "", name: "", total: 1, shared: 0 },
       ],
       subGroupTotals: [
-        { group_key: equipment, key: "overdue", name: "Sentinel overdue", total: 1 },
-        { group_key: equipment, key: "not_due", name: "Sentinel not due yet", total: 1 },
-        { group_key: "", key: "no_due", name: "Sentinel nothing due", total: 1 },
+        { group_key: equipment, key: "overdue", name: "Sentinel overdue", total: 1, shared: 0 },
+        { group_key: equipment, key: "not_due", name: "Sentinel not due yet", total: 1, shared: 0 },
+        { group_key: "", key: "no_due", name: "Sentinel nothing due", total: 1, shared: 0 },
       ],
       groupKeys: {
         [caseRow(14).id]: equipment,

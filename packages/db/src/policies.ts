@@ -527,6 +527,25 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     update: both(OWN_IN_PROJECT),
     delete: read(OWN_IN_PROJECT),
   },
+  /**
+   * A reader's favourite View is theirs alone, in a Project they read; the System Actor reads and removes the
+   * favourites of a View deleted or made private (wave 6).
+   */
+  view_favourites: {
+    select: read(`(${OWN_IN_PROJECT}) OR (${SYSTEM_ACTOR})`),
+    insert: write(OWN_IN_PROJECT),
+    update: both(OWN_IN_PROJECT),
+    delete: read(`(${OWN_IN_PROJECT}) OR (${SYSTEM_ACTOR})`),
+  },
+  /**
+   * A reader's subscription to a View is theirs alone, in a Project they read; the System Actor, which
+   * judges each change against it, reads it (wave 6).
+   */
+  view_subscriptions: {
+    select: read(`(${OWN_IN_PROJECT}) OR (${SYSTEM_ACTOR})`),
+    insert: write(OWN_IN_PROJECT),
+    delete: read(`(${OWN_IN_PROJECT}) OR (${SYSTEM_ACTOR})`),
+  },
   /** A pinned View's tab is read with its View; written as `TAB_CHANGE` says (wave 6). */
   view_tabs: {
     select: read(`view_id IN (SELECT id FROM views) AND (${PROJECTS})`),
@@ -879,6 +898,8 @@ export const ownerScopes: Partial<
   pending_uploads: [["document_id", "documents", "document"]],
   /** A tab is in its View's Project; its page's Record may be the Organization's, as a Party's is. */
   view_tabs: [["view_id", "views", "view"]],
+  view_favourites: [["view_id", "views", "view"]],
+  view_subscriptions: [["view_id", "views", "view"]],
   audit_packages: [["case_id", "cases", "case"]],
   audit_package_cases: [["case_id", "cases", "case"]],
   check_runs: [

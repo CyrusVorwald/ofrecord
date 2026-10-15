@@ -64,6 +64,7 @@ const meta = {
             sub_group_totals: null,
             group_keys: null,
             sub_group_keys: null,
+            placements: null,
             column_values: null,
           });
         },

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
+import { favouriteViews } from "@/lib/follows";
 import { setSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { objectRow, partyObject, session } from "@/testing/stories";
@@ -97,6 +98,58 @@ export const WithObjects: Story = {
     await expect(nav.getByRole("link", { name: "Parties" })).toHaveAttribute(
       "href",
       "/projects/purchasing/objects/party",
+    );
+  },
+};
+
+/**
+ * The reader's favourite Views follow My work, as Linear's Favorites section does, each opening its
+ * list: a View of Cases its case list, a View of Records its Object's page.
+ */
+export const WithFavorites: Story = {
+  name: "With favorites",
+  parameters: {
+    queries: [
+      [
+        favouriteViews.queryKey,
+        {
+          items: [
+            {
+              view_id: "0190a000-0000-7000-8000-00000000e002",
+              project_id: purchasing.id,
+              project_slug: "purchasing",
+              project_name: "Purchasing",
+              name: "Sentinel large purchases",
+              target: "cases",
+              object_id: null,
+              object_slug: null,
+              position: 0,
+            },
+            {
+              view_id: "0190a000-0000-7000-8000-00000000e003",
+              project_id: purchasing.id,
+              project_slug: "purchasing",
+              project_name: "Purchasing",
+              name: "Sentinel big vendors",
+              target: "records",
+              object_id: partyObject.id,
+              object_slug: "party",
+              position: 1,
+            },
+          ],
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const favorites = within(await canvas.findByRole("list", { name: "Favorites" }));
+    await expect(favorites.getByRole("link", { name: "Sentinel large purchases" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/cases?view=0190a000-0000-7000-8000-00000000e002",
+    );
+    await expect(favorites.getByRole("link", { name: "Sentinel big vendors" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/objects/party?view=0190a000-0000-7000-8000-00000000e003",
     );
   },
 };

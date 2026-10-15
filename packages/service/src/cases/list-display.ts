@@ -21,11 +21,17 @@ import { jsonb, textArray } from "../sql.ts";
 /** The highest code point: what an empty text key sorts as, so it comes last. */
 const LAST_TEXT = sql`chr(1114111)`;
 
-/** A group: its key and name as the counts name it, and the keys it heads each page with. */
+/**
+ * A group: its key and name as the counts name it, and the keys it heads each page with. A grouping
+ * by a field of several values joins them (`join`), so a Case is a row in each of its groups
+ * (`many`), as Linear shows an issue under each of its labels.
+ */
 interface Grouping {
   key: SQL;
   name: SQL;
   keys: SortKey[];
+  join?: SQL;
+  many?: boolean;
 }
 
 /** The keys of a heading by name, its name and then its id, both ascending. */
@@ -61,13 +67,13 @@ const rankedGroup = (key: SQL, order: readonly string[], names: SQL): Grouping =
   ],
 });
 
-/** The Case's first active Stage at the list's instant, by definition order. */
-const firstStage = (time: QueryTime, part: "id" | "name") =>
-  sql`(SELECT st.stage->>${part} FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, n)
+/** Every active Stage of Case `c` at the list's instant, one row each, by definition order, as `alias`. */
+const everyStage = (time: QueryTime, alias: SQL) =>
+  sql`LEFT JOIN LATERAL (SELECT st.stage->>'id' AS key, st.stage->>'name' AS name
+        FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, n)
         WHERE pv.id = ${time.asOf ? sql`COALESCE(last.process_version_id, c.process_version_id)` : sql`c.process_version_id`} AND NOT ${endedAt(time)}
           AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
-          AND NOT COALESCE((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')), false)
-        ORDER BY st.n LIMIT 1)`;
+          AND NOT COALESCE((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')), false)) ${alias} ON true`;
 
 /** The soonest due time of a Requirement still to be worked at the list's instant. */
 const soonestDue = (time: QueryTime) =>
@@ -109,19 +115,49 @@ function attributeOf(catalog: QueryCatalog, key: string | undefined, path: strin
   const ref = attributeRef(key);
   const found = catalog.attributes.find((a) => a.id === ref);
   if (!found) throw refuse(path, "That attribute was not found.");
-  if (found.is_multi_value || found.type === "multi_select")
-    throw refuse(
-      path,
-      `${found.name} holds several values, so the list cannot ${path === "sort" ? "order" : "group"} by it.`,
-    );
+  if (path === "sort_attribute" && (found.is_multi_value || found.type === "multi_select"))
+    throw refuse(path, `${found.name} holds several values, so the list cannot order by it.`);
   return found;
 }
 
-/** Grouping by an Attribute of a closed set: a choice in its options' order, yes before no, a Record or a person by name. */
-function attributeGrouping(a: QueryAttribute, time: QueryTime, path: string): Grouping {
-  if (a.type === "select") {
+/** An Attribute's values of Case `c` at the list's instant, one row each, as `alias`, by `part`. */
+const everyValue = (a: QueryAttribute, time: QueryTime, part: SQL, alias: SQL) => {
+  const holder = a.owner_kind === "object" ? sql`v.record_id = c.record_id` : sql`v.case_id = c.id`;
+  return sql`LEFT JOIN LATERAL (SELECT DISTINCT ${part} AS key FROM attribute_values v
+               WHERE v.attribute_id = ${a.id}::uuid AND ${holder} AND ${inForce(time)}) ${alias} ON true`;
+};
+
+/** What a value of each type is keyed by. */
+const valueParts: Partial<Record<QueryAttribute["type"], SQL>> = {
+  select: sql`v.value->>'option_id'`,
+  multi_select: sql`v.value->>'option_id'`,
+  checkbox: sql`v.value #>> '{}'`,
+  record_reference: sql`v.value->>'record_id'`,
+  actor_reference: sql`v.value->>'actor_id'`,
+};
+
+/**
+ * Grouping by an Attribute of a closed set: a choice in its options' order, yes before no, a Record
+ * or a person by name. One of several values joins them, so a Case is in each of its groups.
+ */
+function attributeGrouping(
+  a: QueryAttribute,
+  time: QueryTime,
+  path: string,
+  alias: string,
+): Grouping {
+  const part = valueParts[a.type];
+  if (!part) throw refuse(path, `${a.name} is not a set of values the list can group by.`);
+  const many = a.is_multi_value || a.type === "multi_select";
+  const at = sql.raw(alias);
+  const key = many ? sql`${at}.key` : oneValue(a, time, part);
+  const grouping = attributeGroupingBy(a, time, key);
+  return many ? { ...grouping, join: everyValue(a, time, part, at), many } : grouping;
+}
+
+function attributeGroupingBy(a: QueryAttribute, time: QueryTime, key: SQL): Grouping {
+  if (a.type === "select" || a.type === "multi_select") {
     const options = optionsOf(a.config);
-    const key = oneValue(a, time, sql`v.value->>'option_id'`);
     const labels = Object.fromEntries(options.map((o) => [o.id, o.label]));
     return rankedGroup(
       key,
@@ -129,23 +165,15 @@ function attributeGrouping(a: QueryAttribute, time: QueryTime, path: string): Gr
       sql`COALESCE(${jsonb(labels)} ->> ${key}, '')`,
     );
   }
-  if (a.type === "checkbox") {
-    const key = oneValue(a, time, sql`v.value #>> '{}'`);
+  if (a.type === "checkbox")
     return rankedGroup(
       key,
       ["true", "false"],
       sql`CASE ${key} WHEN 'true' THEN 'Yes' WHEN 'false' THEN 'No' ELSE '' END`,
     );
-  }
-  if (a.type === "record_reference") {
-    const key = oneValue(a, time, sql`v.value->>'record_id'`);
+  if (a.type === "record_reference")
     return namedGroup(key, displayNameOf(sql`(${key})::uuid`, time.asOf ? time.at : null));
-  }
-  if (a.type === "actor_reference") {
-    const key = oneValue(a, time, sql`v.value->>'actor_id'`);
-    return namedGroup(key, sql`(SELECT ac.display_name FROM actors ac WHERE ac.id::text = ${key})`);
-  }
-  throw refuse(path, `${a.name} is not a set of values the list can group by.`);
+  return namedGroup(key, sql`(SELECT ac.display_name FROM actors ac WHERE ac.id::text = ${key})`);
 }
 
 /** The grouping a key names, at the list's instant. */
@@ -156,6 +184,8 @@ function groupingOf(
   catalog: QueryCatalog,
   path = "group_attribute",
 ): Grouping | null {
+  // A sub-grouping's joined values are named apart from the grouping's.
+  const alias = path === "group_attribute" ? "grp" : "sub";
   switch (group) {
     case "none":
       return null;
@@ -167,12 +197,19 @@ function groupingOf(
       };
     case "final_state":
       return rankedGroup(stateOf(time), caseStates, sql`''`);
-    case "stage":
-      return namedGroup(firstStage(time, "id"), firstStage(time, "name"));
+    case "stage": {
+      // Every active Stage: a Case in two shows in both, as Linear shows an issue under each label.
+      const at = sql.raw(alias);
+      return {
+        ...namedGroup(sql`${at}.key`, sql`${at}.name`),
+        join: everyStage(time, at),
+        many: true,
+      };
+    }
     case "timeliness":
       return rankedGroup(timelinessOf(time), caseTimeliness, sql`''`);
     default:
-      return attributeGrouping(attributeOf(catalog, attribute, path), time, path);
+      return attributeGrouping(attributeOf(catalog, attribute, path), time, path, alias);
   }
 }
 
@@ -277,7 +314,15 @@ export function caseListDisplay(
   time: QueryTime,
   catalog: QueryCatalog,
   listName: string,
-): { sort: KeysetSort; group: Grouping | null; subGroup: Grouping | null } {
+): {
+  sort: KeysetSort;
+  group: Grouping | null;
+  subGroup: Grouping | null;
+  /** The joins a grouping by a field of several values reads its rows through. */
+  joins: SQL;
+  /** Whether a Case may be a row in several groups. */
+  many: boolean;
+} {
   const group = groupingOf(input.group, input.group_attribute, time, catalog);
   if (input.sub_group !== undefined && group === null)
     throw refuse("sub_group", "Choose a grouping before a sub-grouping.");
@@ -309,6 +354,11 @@ export function caseListDisplay(
   return {
     group,
     subGroup,
+    joins: sql.join(
+      [group?.join, subGroup?.join].filter((j): j is SQL => j !== undefined),
+      sql` `,
+    ),
+    many: !!(group?.many || subGroup?.many),
     sort: {
       name,
       direction: input.direction,
