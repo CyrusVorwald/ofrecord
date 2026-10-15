@@ -201,7 +201,7 @@ export const freezePage = contract({
   }),
   permissions: ["project.write"],
   confirmation: "Freeze the page as a version.",
-  errors: ["project-archived", "references-unresolved"],
+  errors: ["project-archived", "page-writer-held", "references-unresolved"],
   description:
     "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not. The Version names the revision chain by its hash. Add it to a requirement with add-evidence.",
 });

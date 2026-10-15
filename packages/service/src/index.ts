@@ -84,6 +84,7 @@ import { organizationsOf } from "./oauth/organizations.ts";
 import { organizationOperations } from "./organization/index.ts";
 import { deploymentMeta } from "./organization/meta.ts";
 import type { MemberInput } from "./organization/writes.ts";
+import { pageOperations } from "./pages/operations.ts";
 import { deniedOperations, permissionOperations } from "./permissions/operations.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
@@ -161,6 +162,7 @@ export const operations = [
   ...callbackOperations,
   ...draftOperations,
   ...permissionOperations,
+  ...pageOperations,
 ];
 
 const defaultRegistry = new Registry(operations);

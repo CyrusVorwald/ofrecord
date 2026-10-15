@@ -79,6 +79,8 @@ export const auditKinds = [
   "permission_rule.saved",
   "permission_rule.removed",
   "permission_mode.changed",
+  /** A page frozen into a Version (ADR 0016, section 5): the revision, its chain's hash, the Version. */
+  "page.frozen",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

@@ -1,0 +1,634 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { revisionPreimage } from "@ofrecord/engine";
+import {
+  type CitedByRow,
+  type PageDetail,
+  type PageDoc,
+  type PageRevision,
+  type PageRevisionRow,
+  type ReferenceAttrs,
+  renderPageText,
+  writeCitation,
+} from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { sha256Hex } from "../hash.ts";
+import {
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  type Person,
+  refusedWith,
+} from "../testing/harness.ts";
+
+const web = { channel: "web" as const };
+const POLICY_TEXT = "Two written quotes are required above 10000. A sole source needs a reason.";
+
+const para = (
+  id: string,
+  ...content: NonNullable<PageDoc["content"][number]["content"]>
+): PageDoc["content"][number] =>
+  ({ type: "paragraph", attrs: { id }, content }) as PageDoc["content"][number];
+const text = (t: string) => ({ type: "text" as const, text: t });
+const doc = (...content: PageDoc["content"]): PageDoc => ({ type: "doc", content });
+
+describe.skipIf(!hasDatabase())("pages", () => {
+  let h: Harness;
+  let policyVersionId: string;
+  beforeAll(async () => {
+    h = await createHarness();
+    const policy = await h.run<{ id: string }>("create-policy", "admin", {
+      name: "Procurement policy",
+      slug: "procurement",
+      project_id: h.organization.projectId,
+    });
+    const version = await h.run<{ id: string }>("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: POLICY_TEXT,
+      effective_from: "2024-01-01",
+    });
+    policyVersionId = version.id;
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const quoteOf = (over: Partial<ReferenceAttrs> = {}): ReferenceAttrs => ({
+    id: uuidv7(),
+    target_kind: "policy_version",
+    target_id: policyVersionId,
+    target_version: 1,
+    target_block_id: null,
+    target_start: 0,
+    target_end: 18,
+    quote: "Two written quotes",
+    label: "Procurement policy, version 1",
+    ...over,
+  });
+
+  async function newCase() {
+    const c = await h.submittedPurchase();
+    return { project_id: c.project_id, case_id: c.id };
+  }
+
+  async function newPage(by: Person = "requester", content?: PageDoc) {
+    const at = await newCase();
+    const page = await h.run<PageDetail>("create-page", by, {
+      ...at,
+      kind: "determination",
+      title: "Risk determination",
+      ...(content ? { content } : {}),
+    });
+    return { at, page, onPage: { ...at, page_id: page.id } };
+  }
+
+  const save = (by: Person, onPage: Record<string, string>, base: string, content: PageDoc) =>
+    h.run<PageDetail>("save-page-revision", by, { ...onPage, base_revision_id: base, content });
+
+  it("starts a page as its first revision, its writer the one who started it", async () => {
+    const { page, at } = await newPage("requester", doc(para("a", text("Budget is short."))));
+    const listed = await h.run<{ items: { id: string; title: string }[] }>(
+      "list-pages",
+      "reviewer",
+      at,
+    );
+    expect(listed.items.map((p) => [p.id, p.title])).toEqual([[page.id, "Risk determination"]]);
+    expect(page).toMatchObject({
+      kind: "determination",
+      title: "Risk determination",
+      head_number: 1,
+      writer_actor_id: h.people.requester.id,
+      frozen_version_number: null,
+    });
+    expect(page.head?.previous_hash).toBe("");
+    expect(page.head?.spans).toEqual([
+      { block_id: "a", start: 0, end: 16, by: "person", actor_id: h.people.requester.id },
+    ]);
+    expect(page.head?.changes).toEqual([
+      { block_id: "a", change: "added", segments: [{ op: "insert", text: "Budget is short." }] },
+    ]);
+  });
+
+  it("keeps every revision in a chain whose hashes verify, and credits each part to its writer", async () => {
+    const { page, onPage } = await newPage("requester", doc(para("a", text("one quote short"))));
+    await h.clock.advance(11 * 60_000);
+    const second = await save(
+      "reviewer",
+      onPage,
+      page.head?.id ?? "",
+      doc(para("a", text("one second quote short"))),
+    );
+    expect(second.head?.spans.map((s) => [s.start, s.end, s.actor_id])).toEqual([
+      [0, 4, h.people.requester.id],
+      [4, 11, h.people.reviewer.id],
+      [11, 22, h.people.requester.id],
+    ]);
+    const list = await h.run<{ items: PageRevisionRow[] }>("list-page-revisions", "admin", onPage);
+    expect(list.items.map((r) => r.number)).toEqual([2, 1]);
+    const [two, one] = await Promise.all(
+      list.items.map((r) =>
+        h.run<PageRevision>("get-page-revision", "admin", { ...onPage, revision_id: r.id }),
+      ),
+    );
+    for (const r of [one, two]) {
+      if (!r) throw new Error("missing revision");
+      expect(r.text_hash).toBe(sha256Hex(renderPageText(r.content)));
+      expect(r.hash).toBe(sha256Hex(revisionPreimage(r.previous_hash, r.text_hash, r.spans)));
+    }
+    expect(two?.previous_hash).toBe(one?.hash);
+    expect(two?.changes).toEqual([
+      {
+        block_id: "a",
+        change: "changed",
+        segments: [
+          { op: "equal", text: "one " },
+          { op: "insert", text: "second " },
+          { op: "equal", text: "quote short" },
+        ],
+      },
+    ]);
+    // The chain cannot be rewritten: no one may change a revision.
+    await expect(
+      h.sql("admin", (tx) =>
+        tx.execute(sql`UPDATE page_revisions SET hash = previous_hash WHERE id = ${one?.id}`),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("refuses a save from a base that is no longer the head, and saves nothing for unchanged text", async () => {
+    const { page, onPage } = await newPage();
+    const first = page.head?.id ?? "";
+    const next = await save("requester", onPage, first, doc(para("a", text("Changed"))));
+    const stale = await failure(save("requester", onPage, first, doc(para("a", text("Other")))));
+    expect(stale.code).toBe("conflict");
+    const same = await save(
+      "requester",
+      onPage,
+      next.head?.id ?? "",
+      doc(para("a", text("Changed"))),
+    );
+    expect(same.head_number).toBe(2);
+  });
+
+  it("holds one writer's place, refuses everyone else while it holds, and lets it lapse after ten minutes", async () => {
+    const { page, onPage } = await newPage("requester");
+    const head = page.head?.id ?? "";
+    const held = await failure(save("reviewer", onPage, head, doc(para("a", text("Mine")))));
+    expect(held).toSatisfy(refusedWith("page-writer-held"));
+    expect(held.message).toBe(
+      `${h.people.requester.displayName} is editing this page. Suggest your change instead.`,
+    );
+    await expect(h.run("take-page-writer", "reviewer", onPage)).rejects.toSatisfy(
+      refusedWith("page-writer-held"),
+    );
+    await h.clock.advance(9 * 60_000);
+    // A save keeps the place for ten minutes more.
+    await save("requester", onPage, head, doc(para("a", text("Still mine"))));
+    await h.clock.advance(9 * 60_000);
+    await expect(h.run("take-page-writer", "reviewer", onPage)).rejects.toSatisfy(
+      refusedWith("page-writer-held"),
+    );
+    await h.clock.advance(2 * 60_000);
+    const taken = await h.run<PageDetail>("take-page-writer", "reviewer", onPage);
+    expect(taken.writer_actor_id).toBe(h.people.reviewer.id);
+  });
+
+  it("lets exactly one of two writers racing one page through, and the other learns why (race)", async () => {
+    const { page, onPage } = await newPage("requester");
+    await h.clock.advance(11 * 60_000);
+    const head = page.head?.id ?? "";
+    // Two people take a free place at once: one holds it.
+    const takes = await Promise.allSettled(
+      (["requester", "reviewer"] as const).map((p) =>
+        h.run<PageDetail>("take-page-writer", p, onPage),
+      ),
+    );
+    expect(takes.filter((t) => t.status === "fulfilled")).toHaveLength(1);
+    const lost = takes.find((t) => t.status === "rejected");
+    expect(lost?.status === "rejected" && refusedWith("page-writer-held")(lost.reason)).toBe(true);
+    const writer = takes.find(
+      (t) => t.status === "fulfilled",
+    ) as PromiseFulfilledResult<PageDetail>;
+    const who = writer.value.writer_actor_id === h.people.requester.id ? "requester" : "reviewer";
+    // The writer's two tabs save from one base at once: one revision, the other told to read again.
+    const saves = await Promise.allSettled(
+      ["Left tab", "Right tab"].map((t) => save(who, onPage, head, doc(para("a", text(t))))),
+    );
+    expect(saves.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+    const refused = saves.find((s) => s.status === "rejected");
+    expect(refused?.status === "rejected" && isServiceError(refused.reason, "conflict")).toBe(true);
+    const revisions = await h.run<{ items: PageRevisionRow[] }>(
+      "list-page-revisions",
+      "admin",
+      onPage,
+    );
+    expect(revisions.items.map((r) => r.number)).toEqual([2, 1]);
+  });
+
+  describe("suggestions", () => {
+    it("makes a Draft for the writer, which sent becomes a revision credited to the suggester", async () => {
+      const { page, onPage } = await newPage(
+        "requester",
+        doc(para("a", text("One")), para("b", text("Two"))),
+      );
+      const base = page.head?.id ?? "";
+      const made = await h.run<{ draft_id: string; writer_actor_id: string }>(
+        "suggest-page-edit",
+        "reviewer",
+        {
+          ...onPage,
+          base_revision_id: base,
+          content: doc(para("a", text("One, suggested")), para("b", text("Two"))),
+        },
+      );
+      expect(made.writer_actor_id).toBe(h.people.requester.id);
+      // The suggester reads no Draft of theirs; the writer reads it on the page.
+      const theirs = await h.run<PageDetail>("get-page", "requester", onPage);
+      expect(theirs.suggestions.map((s) => [s.draft_id, s.suggested_by_actor_id])).toEqual([
+        [made.draft_id, h.people.reviewer.id],
+      ]);
+      expect((await h.run<PageDetail>("get-page", "reviewer", onPage)).suggestions).toEqual([]);
+      // The writer saves on meanwhile; sending merges the suggestion onto the newer head.
+      const moved = await save(
+        "requester",
+        onPage,
+        base,
+        doc(para("a", text("One")), para("b", text("Two, by the writer"))),
+      );
+      const draft = await h.run<{ input: Record<string, unknown>; base_version: number | null }>(
+        "get-draft",
+        "requester",
+        { draft_id: made.draft_id },
+        web,
+      );
+      await h.run(
+        "send-draft",
+        "requester",
+        { draft_id: made.draft_id, input: draft.input, base_version: draft.base_version },
+        web,
+      );
+      const sent = await h.run<PageDetail>("get-page", "requester", onPage);
+      expect(sent.head_number).toBe((moved.head_number ?? 0) + 1);
+      expect(sent.head?.draft_id).toBe(made.draft_id);
+      expect(sent.head?.content).toEqual(
+        doc(para("a", text("One, suggested")), para("b", text("Two, by the writer"))),
+      );
+      expect(sent.head?.spans.filter((s) => s.block_id === "a").map((s) => s.actor_id)).toEqual([
+        h.people.requester.id,
+        h.people.reviewer.id,
+      ]);
+      expect(sent.suggestions).toEqual([]);
+    });
+
+    it("refuses a suggestion with no writer to send it, and a sent one that collides with the writer's change", async () => {
+      const { page, onPage } = await newPage("requester", doc(para("a", text("One"))));
+      const base = page.head?.id ?? "";
+      const made = await h.run<{ draft_id: string }>("suggest-page-edit", "reviewer", {
+        ...onPage,
+        base_revision_id: base,
+        content: doc(para("a", text("One, suggested"))),
+      });
+      await save("requester", onPage, base, doc(para("a", text("One, written"))));
+      const draft = await h.run<{ input: Record<string, unknown>; base_version: number | null }>(
+        "get-draft",
+        "requester",
+        { draft_id: made.draft_id },
+        web,
+      );
+      await expect(
+        h.run(
+          "send-draft",
+          "requester",
+          { draft_id: made.draft_id, input: draft.input, base_version: draft.base_version },
+          web,
+        ),
+      ).rejects.toSatisfy(refusedWith("page-merge-conflict"));
+      await h.clock.advance(11 * 60_000);
+      await expect(
+        h.run("suggest-page-edit", "reviewer", {
+          ...onPage,
+          base_revision_id: base,
+          content: doc(para("a", text("x"))),
+        }),
+      ).rejects.toSatisfy(refusedWith("page-no-writer"));
+    });
+  });
+
+  describe("references, Cited by, and Freeze", () => {
+    it("writes a page's references with its revision, and lists the citing sentence under Cited by", async () => {
+      const reference = quoteOf();
+      const { onPage } = await newPage(
+        "requester",
+        doc(
+          para(
+            "a",
+            text("The vendor gave one quote, short of "),
+            { type: "reference", attrs: reference },
+            text(". Ask again."),
+          ),
+        ),
+      );
+      const cited = await h.run<{ items: CitedByRow[]; total: number | null }>(
+        "list-cited-by",
+        "reviewer",
+        {
+          target_kind: "policy_version",
+          target_id: policyVersionId,
+        },
+      );
+      const mine = cited.items.find((c) => c.page_id === onPage.page_id);
+      expect(mine).toMatchObject({
+        source_kind: "page_revision",
+        page_title: "Risk determination",
+        target_version: 1,
+        target_start: 0,
+        target_end: 18,
+        sentence: "The vendor gave one quote, short of Procurement policy, version 1.",
+      });
+      // A later revision replaces the page's citation; Cited by counts the page once.
+      const page = await h.run<PageDetail>("get-page", "requester", onPage);
+      await save(
+        "requester",
+        onPage,
+        page.head?.id ?? "",
+        doc(para("a", { type: "reference", attrs: reference }, text(" applies."))),
+      );
+      const again = await h.run<{ items: CitedByRow[]; total: number | null }>(
+        "list-cited-by",
+        "reviewer",
+        {
+          target_kind: "policy_version",
+          target_id: policyVersionId,
+        },
+      );
+      expect(
+        again.items.filter((c) => c.page_id === onPage.page_id).map((c) => c.sentence),
+      ).toEqual(["Procurement policy, version 1 applies."]);
+      expect(again.total).toBe(cited.total);
+    });
+
+    it("refuses to cite what the writer cannot read, and shows a reader who cannot read it only that the source is unavailable", async () => {
+      // A document the admin uploaded and added to no case: only they read it.
+      const hidden = await h.seedDocument({
+        name: "Board memo",
+        typeSlug: "quote",
+        projectId: h.organization.projectId,
+        by: "admin",
+      });
+      const versionId = hidden.versionIds[0] as string;
+      const secret = quoteOf({
+        target_kind: "document_version",
+        target_id: versionId,
+        target_start: null,
+        target_end: null,
+        quote: null,
+        label: "Board memo, version 1",
+      });
+      const { page, onPage } = await newPage("requester");
+      await expect(
+        save(
+          "requester",
+          onPage,
+          page.head?.id ?? "",
+          doc(para("a", { type: "reference", attrs: secret })),
+        ),
+      ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
+      await h.clock.advance(11 * 60_000);
+      const written = await save(
+        "admin",
+        onPage,
+        page.head?.id ?? "",
+        doc(para("a", text("See "), { type: "reference", attrs: secret })),
+      );
+      const read = await h.run<PageDetail>("get-page", "requester", onPage);
+      const node = read.head?.content.content[0]?.content?.[1];
+      expect(node).toEqual({
+        type: "reference",
+        attrs: { ...secret, label: "Source unavailable", quote: null, unavailable: true },
+      });
+      // Their save keeps the citation they could not read, as it was.
+      await h.clock.advance(11 * 60_000);
+      const kept = await save("requester", onPage, written.head?.id ?? "", {
+        type: "doc",
+        content: [...(read.head?.content.content ?? []), para("b", text("More."))],
+      });
+      const asAdmin = await h.run<PageDetail>("get-page", "admin", onPage);
+      expect(asAdmin.head?.content.content[0]?.content?.[1]).toEqual({
+        type: "reference",
+        attrs: secret,
+      });
+      expect(kept.head_number).toBe(3);
+      // Cited by the hidden version reads nothing to someone who cannot read it.
+      const cited = await h.run<{ items: CitedByRow[]; total: number | null }>(
+        "list-cited-by",
+        "requester",
+        {
+          target_kind: "document_version",
+          target_id: versionId,
+        },
+      );
+      expect(cited).toEqual({ items: [], next_cursor: null, total: 0 });
+    });
+
+    it("freezes a page only when every quote equals what it cites, into a Version that becomes Evidence", async () => {
+      const wrong = quoteOf({ quote: "Three written quotes" });
+      const { page, onPage, at } = await newPage(
+        "requester",
+        doc(para("a", text("Short of "), { type: "reference", attrs: wrong })),
+      );
+      const head = page.head as PageRevision;
+      const hashOf = (content: PageDoc) => sha256Hex(renderPageText(content));
+      const refused = await failure(
+        h.run("freeze-page", "requester", {
+          ...onPage,
+          revision_id: head.id,
+          text_hash: hashOf(head.content),
+        }),
+      );
+      expect(refused).toSatisfy(refusedWith("references-unresolved"));
+      expect(refused.details.report).toEqual({
+        blocking: true,
+        findings: [
+          {
+            code: "quote-changed",
+            level: "blocking",
+            message:
+              "The quote from Procurement policy, version 1 no longer matches what it cites.",
+            referenceIds: [wrong.id],
+            blockIds: ["a"],
+          },
+        ],
+      });
+      const fixed = doc(
+        para("a", text("Short of "), {
+          type: "reference",
+          attrs: { ...wrong, quote: "Two written quotes" },
+        }),
+      );
+      const saved = await save("requester", onPage, head.id, fixed);
+      const revision = saved.head?.id ?? "";
+      // A hash of other text than the head's is refused: the client froze what it did not show.
+      await expect(
+        h.run("freeze-page", "requester", {
+          ...onPage,
+          revision_id: revision,
+          text_hash: hashOf(head.content),
+        }),
+      ).rejects.toSatisfy((e: unknown) => isServiceError(e, "conflict"));
+      const frozen = await h.run<{
+        document_id: string;
+        document_version_id: string;
+        version_number: number;
+        page: PageDetail;
+      }>("freeze-page", "requester", {
+        ...onPage,
+        revision_id: revision,
+        text_hash: hashOf(fixed),
+      });
+      expect(frozen.version_number).toBe(1);
+      expect(frozen.page).toMatchObject({
+        frozen_version_number: 1,
+        frozen_revision_id: revision,
+        document_id: frozen.document_id,
+      });
+      const version = await h.sql(
+        "admin",
+        async (tx) =>
+          (
+            await tx.execute(
+              sql`SELECT v.source, v.source_item_id, v.source_version, v.status, r.content AS text, d.document_type_slug
+                  FROM document_versions v JOIN documents d ON d.id = v.document_id
+                  JOIN renditions r ON r.document_version_id = v.id AND r.kind = 'text' WHERE v.id = ${frozen.document_version_id}`,
+            )
+          ).rows[0],
+      );
+      expect(version).toEqual({
+        source: "authored",
+        source_item_id: onPage.page_id,
+        source_version: revision,
+        status: "ready",
+        text: renderPageText(fixed),
+        document_type_slug: "determination",
+      });
+      // Freezing it again answers the same Version.
+      const again = await h.run<{ document_version_id: string }>("freeze-page", "requester", {
+        ...onPage,
+        revision_id: revision,
+        text_hash: hashOf(fixed),
+      });
+      expect(again.document_version_id).toBe(frozen.document_version_id);
+      // Another reader of the case reads the frozen Version, and it is added as Evidence.
+      await h.run("add-evidence", "requester", {
+        ...at,
+        kind: "document",
+        document_version_id: frozen.document_version_id,
+      });
+      const detail = await h.run<{ evidence: { document_version_id: string | null }[] }>(
+        "get-case",
+        "reviewer",
+        at,
+      );
+      expect(detail.evidence.map((e) => e.document_version_id)).toContain(
+        frozen.document_version_id,
+      );
+    });
+
+    it("restores an earlier revision as a new one, naming it", async () => {
+      const { page, onPage } = await newPage("requester", doc(para("a", text("First"))));
+      const first = page.head?.id ?? "";
+      const second = await save("requester", onPage, first, doc(para("a", text("Second"))));
+      const restored = await h.run<PageDetail>("restore-page-revision", "requester", {
+        ...onPage,
+        revision_id: first,
+        base_revision_id: second.head?.id ?? "",
+      });
+      expect(restored.head).toMatchObject({
+        number: 3,
+        restored_from_revision_id: first,
+        restored_from_number: 1,
+      });
+      expect(restored.head?.content).toEqual(doc(para("a", text("First"))));
+    });
+
+    it("writes a comment's and a reason's citations with them, and refuses one the writer cannot read", async () => {
+      const at = await newCase();
+      const target = {
+        target_kind: "policy_version" as const,
+        target_id: policyVersionId,
+        target_version: 1,
+        target_block_id: null,
+        target_start: 0,
+        target_end: 18,
+      };
+      const comment = await h.run<{ id: string }>("create-comment", "reviewer", {
+        id: uuidv7(),
+        case_id: at.case_id,
+        body: `Two quotes are needed. ${writeCitation("Procurement policy, version 1", target)} says so.`,
+      });
+      await h.decide("reviewer", at.case_id, "budget", "Approve", {
+        rationale: `Within budget, as ${writeCitation("Procurement policy, version 1", target)} asks.`,
+      });
+      const cited = await h.run<{ items: CitedByRow[] }>("list-cited-by", "reviewer", {
+        target_kind: "policy_version",
+        target_id: policyVersionId,
+      });
+      expect(cited.items.find((c) => c.comment_id === comment.id)?.sentence).toBe(
+        "Procurement policy, version 1 says so.",
+      );
+      expect(
+        cited.items.find((c) => c.source_kind === "case_history" && c.case_id === at.case_id)
+          ?.sentence,
+      ).toBe("Within budget, as Procurement policy, version 1 asks.");
+      const hidden = await h.seedDocument({
+        name: "Private",
+        typeSlug: "quote",
+        projectId: h.organization.projectId,
+        by: "admin",
+      });
+      await expect(
+        h.run("create-comment", "requester", {
+          id: uuidv7(),
+          case_id: at.case_id,
+          body: writeCitation("Private", {
+            ...target,
+            target_kind: "document_version",
+            target_id: hidden.versionIds[0] as string,
+            target_start: null,
+            target_end: null,
+          }),
+        }),
+      ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
+    });
+
+    it("offers the writer what they may cite on the case, with the text to quote from", async () => {
+      const at = await newCase();
+      const found = await h.run<{
+        items: { target_kind: string; target_id: string; label: string; quotable: boolean }[];
+      }>("list-reference-targets", "requester", { ...at, q: "procurement" });
+      expect(found.items).toContainEqual(
+        expect.objectContaining({
+          target_kind: "policy_version",
+          target_id: policyVersionId,
+          quotable: true,
+        }),
+      );
+      const one = await h.run<{ text: string | null }>("get-reference-target", "requester", {
+        ...at,
+        target_kind: "policy_version",
+        target_id: policyVersionId,
+      });
+      expect(one.text).toBe(POLICY_TEXT);
+      const evidence = await h.run<{ items: { target_kind: string }[] }>(
+        "list-reference-targets",
+        "requester",
+        {
+          ...at,
+          kind: "document_version",
+        },
+      );
+      expect(evidence.items.length).toBeGreaterThan(0);
+    });
+  });
+});

@@ -11,6 +11,7 @@ import type { OutboundEvent } from "../events.ts";
 import { actorNames } from "../members.ts";
 import { followedCases, noticeCommented } from "../notifications/follow.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
+import { referencesOfText } from "../pages/references.ts";
 import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
 import { refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -60,7 +61,9 @@ async function subjectProject(
 /** Whether a comment renders any text: past markdown's nesting limit a body renders none. */
 const holdsText = (nodes: CommentNode[]): boolean =>
   nodes.some((n) =>
-    typeof n === "string" ? n.trim() !== "" : "mention" in n || holdsText(n.children),
+    typeof n === "string"
+      ? n.trim() !== ""
+      : "mention" in n || "citation" in n || holdsText(n.children),
   );
 
 /**
@@ -115,11 +118,22 @@ const commented = (
   recordId: row.record_id,
 });
 
-const insertVersion = (ctx: OperationContext, c: Commented, id: string, body: string) =>
-  ctx.tx.execute(
+/**
+ * A body of a Comment, and the references its cite links write with it (ADR 0016, section 2): each
+ * one the writer reads, refused at `body` otherwise.
+ */
+async function insertVersion(ctx: OperationContext, c: Commented, id: string, body: string) {
+  await ctx.tx.execute(
     sql`INSERT INTO comment_versions (id, organization_id, project_id, case_id, record_id, comment_id, body, created_at, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${c.projectId}, ${c.caseId}, ${c.recordId}, ${c.id}, ${body}, ${after(ctx, c.id)}, ${ctx.actor.id})`,
   );
+  await referencesOfText(
+    { tx: ctx.tx, organizationId: ctx.session.organizationId, now: ctx.now },
+    { kind: "comment_version", id, projectId: c.projectId, caseId: c.caseId, recordId: c.recordId },
+    body,
+    "body",
+  );
+}
 
 const commentEvent = (
   type: "comment.created" | "comment.updated" | "comment.deleted",

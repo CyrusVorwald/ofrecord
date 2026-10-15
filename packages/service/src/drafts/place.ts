@@ -60,6 +60,10 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "parent_comment_id",
   // A Requirement's id within its Case's definition, placed by the `case_id` beside it.
   "requirement_id",
+  // A page and its revisions, each placed by the `case_id` every page write names (ADR 0016).
+  "page_id",
+  "revision_id",
+  "base_revision_id",
 ]);
 
 export interface Place {

@@ -15,6 +15,7 @@ import { continueReminders, scheduleReminders } from "../jobs/kinds/reminder.ts"
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
+import { referencesOfText } from "../pages/references.ts";
 import type { CallerContext, OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
@@ -451,6 +452,20 @@ async function insertDecision(
           ${signIn ? signInFactorsOf({ methods: signIn.methods, contextClass: signIn.contextClass }) : null},
           ${w.scope.now}, ${w.scope.actorId})`,
   );
+  // A reason's cite links are its references, written with it (ADR 0016, section 2).
+  if (d.rationale)
+    await referencesOfText(
+      { tx: w.tx, organizationId: w.scope.organizationId, now: w.scope.now },
+      {
+        kind: "case_history",
+        id: w.historyId,
+        projectId: w.projectId,
+        caseId: w.caseId,
+        recordId: null,
+      },
+      d.rationale,
+      "rationale",
+    );
 }
 
 async function insertEvidence(

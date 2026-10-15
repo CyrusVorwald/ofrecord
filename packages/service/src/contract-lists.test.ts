@@ -107,6 +107,9 @@ const bindings: Record<string, () => void> = {
   channelKinds: same(schemas.channelKinds, stored.channelKinds),
   // Phase 1 saves no View of Records: the column allows them, no operation saves one.
   viewTargets: within(schemas.viewTargets, stored.viewTargets),
+  pageKinds: same(schemas.pageKinds, stored.pageKinds),
+  referenceSourceKinds: same(schemas.referenceSourceKinds, stored.referenceSourceKinds),
+  referenceTargetKinds: same(schemas.referenceTargetKinds, stored.referenceTargetKinds),
 };
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
@@ -114,7 +117,9 @@ const schemasOwned: Record<string, string> = {
   recordedLayers:
     "The layers a decision names its rule by: the built-in rule set, then ruleLayers, which is bound; stored inside a Draft's decision and the audit log as JSON the service alone writes.",
   draftReasons:
-    "Why a write was held, stored in drafts.why and the audit log as text the gateway alone writes from this list (drafts/rules.ts).",
+    "Why a write was held, stored in drafts.why and the audit log as text the gateway alone writes from this list (drafts/rules.ts), and a suggestion to a page (pages/suggest.ts).",
+  spanAuthors:
+    "Who wrote a span of a page, stored inside a revision's spans as JSON the service alone writes from this list (pages/store.ts).",
   addressParts:
     "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",

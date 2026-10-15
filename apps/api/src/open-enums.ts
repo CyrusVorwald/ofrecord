@@ -13,7 +13,7 @@
 type Json = unknown;
 interface Document {
   paths?: Record<string, Record<string, Operation>>;
-  components?: { schemas?: Record<string, Json> };
+  components?: { schemas?: Record<string, Json>; responses?: Record<string, Json> };
 }
 interface Operation {
   parameters?: Json;
@@ -129,5 +129,9 @@ export function openResponseEnums<D extends object>(given: D): D {
       (op.responses as Record<string, Json>)[status] = open(response);
     }
   }
+  // A response every write shares, such as Drafted, is a component an operation names by `$ref`:
+  // its enums are a response's too (wave 6, the Draft reason `suggestion`).
+  const shared = doc.components?.responses ?? {};
+  for (const [name, response] of Object.entries(shared)) shared[name] = open(response);
   return doc as D;
 }

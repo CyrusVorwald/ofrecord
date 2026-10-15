@@ -166,6 +166,7 @@ export const PageRow = z
     case_id: z.string(),
     kind: z.enum(pageKinds),
     title: z.string(),
+    archived_at: z.string().nullable(),
     outline_id: z.string().nullable(),
     head_revision_id: z.string().nullable(),
     head_number: z.int().nullable(),
@@ -174,10 +175,10 @@ export const PageRow = z
     writer_until: z.string().nullable(),
     ready_to_freeze_at: z.string().nullable(),
     document_id: z.string().nullable(),
-    /** The newest frozen Version's number and the revision it froze; null before any Freeze. */
+    /** The newest frozen Version, its number, and the revision it froze; null before any Freeze. */
+    frozen_version_id: z.string().nullable(),
     frozen_version_number: z.int().nullable(),
     frozen_revision_id: z.string().nullable(),
-    archived_at: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
     created_by_actor_id: z.string(),
@@ -197,9 +198,8 @@ export const PageRevisionRow = z
     text_hash: z.string(),
     previous_hash: z.string(),
     hash: z.string(),
+    /** The suggestion it was sent from; its spans credit the suggester. */
     draft_id: z.string().nullable(),
-    /** The suggester whose Draft it was sent from, when one was. */
-    suggested_by_actor_id: z.string().nullable(),
     /** The Version this revision was frozen into, by its number; null when it was not. */
     frozen_version_number: z.int().nullable(),
     channel: z.string(),
@@ -210,18 +210,20 @@ export const PageRevisionRow = z
 export type PageRevisionRow = z.infer<typeof PageRevisionRow>;
 
 const DiffSegment = z.object({ op: z.enum(["equal", "insert", "delete"]), text: z.string() });
+/** What one revision changed from another, block by block, each with its word diff. */
+const BlockChanges = z.array(
+  z.object({
+    block_id: z.string(),
+    change: z.enum(["added", "removed", "changed"]),
+    segments: z.array(DiffSegment),
+  }),
+);
 
 /** One revision in full: its content as the reader may read it, its spans, and what it changed. */
 export const PageRevision = PageRevisionRow.extend({
   content: PageDocument,
   spans: z.array(AuthorSpan),
-  changes: z.array(
-    z.object({
-      block_id: z.string(),
-      change: z.enum(["added", "removed", "changed"]),
-      segments: z.array(DiffSegment),
-    }),
-  ),
+  changes: BlockChanges,
 }).meta({ id: "PageRevision" });
 export type PageRevision = z.infer<typeof PageRevision>;
 
@@ -236,13 +238,7 @@ export const PageDetail = PageRow.extend({
       base_revision_id: z.string(),
       created_at: z.string(),
       content: PageDocument,
-      changes: z.array(
-        z.object({
-          block_id: z.string(),
-          change: z.enum(["added", "removed", "changed"]),
-          segments: z.array(DiffSegment),
-        }),
-      ),
+      changes: BlockChanges,
     }),
   ),
 }).meta({ id: "PageDetail" });

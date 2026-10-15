@@ -55,15 +55,15 @@ export interface ReferenceAttrs {
 export type Mark =
   | { type: "bold" | "italic" | "strike" | "code" }
   | { type: "link"; attrs: { href: string } };
-export interface TextNode {
+interface TextNode {
   type: "text";
   text: string;
   marks?: Mark[];
 }
-export interface HardBreakNode {
+interface HardBreakNode {
   type: "hardBreak";
 }
-export interface ReferenceNode {
+interface ReferenceNode {
   type: "reference";
   attrs: ReferenceAttrs;
 }
@@ -74,7 +74,7 @@ export interface ParagraphNode {
   attrs: { id?: string };
   content?: InlineNode[];
 }
-export interface HeadingNode {
+interface HeadingNode {
   type: "heading";
   attrs: { id?: string; level: 1 | 2 | 3 };
   content?: InlineNode[];
@@ -84,12 +84,12 @@ export interface ListItemNode {
   attrs: { id?: string };
   content: (ParagraphNode | ListNode)[];
 }
-export interface BulletListNode {
+interface BulletListNode {
   type: "bulletList";
   attrs: { id?: string };
   content: ListItemNode[];
 }
-export interface OrderedListNode {
+interface OrderedListNode {
   type: "orderedList";
   attrs: { id?: string; start?: number };
   content: ListItemNode[];
@@ -105,26 +105,24 @@ export interface TableRowNode {
   attrs: { id?: string };
   content: CellNode[];
 }
-export interface TableNode {
+interface TableNode {
   type: "table";
   attrs: { id?: string };
   content: TableRowNode[];
 }
 export type BlockNode = ParagraphNode | HeadingNode | ListNode | TableNode;
-export type TextblockNode = ParagraphNode | HeadingNode;
+type TextblockNode = ParagraphNode | HeadingNode;
 type AnyBlock = BlockNode | ListItemNode | TableRowNode | CellNode;
 export interface PageDoc {
   type: "doc";
   content: BlockNode[];
 }
 
-export const emptyPage = (): PageDoc => ({ type: "doc", content: [] });
-
 const childrenOf = (node: AnyBlock): AnyBlock[] =>
   node.type === "paragraph" || node.type === "heading" ? [] : (node.content as AnyBlock[]);
 
 /** Every block of the page in document order, containers before what they hold. */
-export function blocksOf(doc: PageDoc): AnyBlock[] {
+function blocksOf(doc: PageDoc): AnyBlock[] {
   const out: AnyBlock[] = [];
   const walk = (node: AnyBlock) => {
     out.push(node);
@@ -135,7 +133,7 @@ export function blocksOf(doc: PageDoc): AnyBlock[] {
 }
 
 /** The paragraphs and headings, the blocks that hold text, in document order. */
-export const textblocksOf = (doc: PageDoc): TextblockNode[] =>
+const textblocksOf = (doc: PageDoc): TextblockNode[] =>
   blocksOf(doc).filter((b): b is TextblockNode => b.type === "paragraph" || b.type === "heading");
 
 /** One inline node's text: a reference reads as its label, or that its source is unavailable. */
@@ -146,8 +144,7 @@ const inlineText = (node: InlineNode): string => {
 };
 
 /** A block's text, the string its author spans and citing spans count in. */
-export const blockText = (block: TextblockNode): string =>
-  (block.content ?? []).map(inlineText).join("");
+const blockText = (block: TextblockNode): string => (block.content ?? []).map(inlineText).join("");
 
 /** Each block's id and text, in document order. */
 export const blockTexts = (doc: PageDoc): Map<string, string> =>
@@ -212,7 +209,7 @@ export interface CiteTarget {
   target_end: number | null;
 }
 
-export const CITE_SCHEME = "cite";
+const CITE_SCHEME = "cite";
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CITE = new RegExp(
   `^${CITE_SCHEME}:(${referenceTargetKinds.join("|")})/(${UUID})(?:/([A-Za-z0-9_-]{1,64}))?(?:@(\\d{1,9}))?(?:#(\\d{1,9})-(\\d{1,9}))?$`,

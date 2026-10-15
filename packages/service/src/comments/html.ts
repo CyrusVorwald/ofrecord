@@ -29,6 +29,7 @@ export function commentHtml(
     if (typeof node === "string") return e(node);
     if ("mention" in node)
       return `<span${classOf("mention")}>@${e(options.names(node.mention))}</span>`;
+    if ("citation" in node) return `<span${classOf("mention")}>${e(node.label)}</span>`;
     if (node.tag === "br") return "<br>";
     const inner = node.children.map((c) => html(c, node.tag === "pre")).join("");
     if (node.tag === "a" && options.printed)
