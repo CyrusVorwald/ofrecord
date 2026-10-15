@@ -17,6 +17,25 @@ export function focusShown(intended: HTMLElement | null | undefined) {
   shown.find(onScreen)?.focus();
 }
 
+/** What had focus as the last navigation began: the control that asked for it. */
+let navigatedFrom: Element | null = null;
+
+/** Notes what has focus as a navigation begins, before the new page can move or hide it. */
+export const noteNavigationStart = () => {
+  navigatedFrom = typeof document === "undefined" ? null : document.activeElement;
+};
+
+/**
+ * The control that asked for the navigation now shown: what had focus as it began, while it is still
+ * in the page, else what has focus now. A link the navigation hides (My work's pane hides its file
+ * links while a document is open) loses focus before a lazily loaded view mounts, and what focus
+ * falls to then is not what opened it.
+ */
+export const navigationOpener = (): Element | null =>
+  navigatedFrom?.isConnected && navigatedFrom !== document.body
+    ? navigatedFrom
+    : document.activeElement;
+
 /** The names a page opens on when a link leaves focus on the body: a requirement's, an editor's, a record's. */
 const LANDINGS = ["requirement-heading", "editor-heading", "record-heading"];
 

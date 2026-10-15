@@ -18,6 +18,14 @@ import {
 } from "./command";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
+
+/** A decision another press beat: what the reader pressed, and the server's conflict and its changes. */
+export interface LostRace {
+  outcome: string;
+  message: string;
+  changes: string[];
+}
+
 import { useUnsentText } from "./unsent";
 
 // A decision drafted for the reader, sent from the case's own decision panel (P-A4; ADR 0013,
@@ -92,14 +100,27 @@ async function sendDrafted(
 export function useDecideOrDraft(
   scope: { projectId: string; caseId: string },
   draft: DraftDetail | undefined,
+  onLost?: (lost: LostRace) => void,
 ) {
   const queryClient = useQueryClient();
-  const plain = useCommand("decide", scope);
+  // A press another decision beat is told even after the case it brings back unmounts the panel.
+  const onRefused = (error: ApiError, input: { outcome?: unknown }) => {
+    if (error.code === "conflict")
+      onLost?.({
+        outcome: String(input.outcome ?? ""),
+        message: error.message,
+        changes: error.changes ?? [],
+      });
+  };
+  const plain = useCommand("decide", { ...scope, onRefused });
   const [via, setVia] = useState<"plain" | "draft">("plain");
   const drafted = useMutation({
     networkMode: "always",
     mutationFn: ({ input, key }: { input: Input<"decide">; key: string }) =>
       sendDrafted(queryClient, draft as DraftDetail, input, key),
+    onError: (error, { input }) => {
+      if (error instanceof ApiError) onRefused(error, input);
+    },
     onSuccess: async (result) => {
       void readAfter(queryClient, [{ result, echoed: Promise.resolve(false) }]);
       await new Promise<void>((resolve) => notifyManager.schedule(resolve));

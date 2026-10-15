@@ -1,7 +1,14 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/testing/render-hook";
-import { DOCUMENT_HEADING, focusArrival, focusShown, useFocusKept } from "./focus";
+import {
+  DOCUMENT_HEADING,
+  focusArrival,
+  focusShown,
+  navigationOpener,
+  noteNavigationStart,
+  useFocusKept,
+} from "./focus";
 
 const shown = (element: HTMLElement) => {
   element.checkVisibility = () => true;
@@ -109,5 +116,32 @@ describe("useFocusKept", () => {
     expect(document.activeElement).not.toBe(again);
     hook.unmount();
     vi.useRealTimers();
+  });
+});
+
+/**
+ * A document's way back is the control that asked for it, even when the navigation hid that control
+ * and focus fell elsewhere before the document's view mounted (work.spec.ts, Escape from a file).
+ */
+describe("navigationOpener", () => {
+  it("names what had focus as the navigation began while it is in the page", () => {
+    const link = shown(document.createElement("a"));
+    const row = shown(document.createElement("a"));
+    document.body.append(link, row);
+    link.focus();
+    noteNavigationStart();
+    row.focus();
+    expect(navigationOpener()).toBe(link);
+  });
+
+  it("falls back to what has focus now once that control has gone", () => {
+    const link = shown(document.createElement("a"));
+    const heading = shown(document.createElement("h2"));
+    document.body.append(link, heading);
+    link.focus();
+    noteNavigationStart();
+    link.remove();
+    heading.focus();
+    expect(navigationOpener()).toBe(heading);
   });
 });

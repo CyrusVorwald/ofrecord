@@ -12,7 +12,7 @@ import { type Action, bind, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { awaitsConfirmation, casePreviewOptions, previewFor } from "@/lib/case";
 import type { Body } from "@/lib/command";
-import { useDecideOrDraft, useDecisionReason } from "@/lib/draft-decision";
+import { type LostRace, useDecideOrDraft, useDecisionReason } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
@@ -29,6 +29,23 @@ export const DECISION = "decision";
 const PRIMARY = "decision-primary";
 /** Outcomes in the destructive colour, as status.tsx gives vetoed and rejected. */
 const negative = new Set<string>(["rejects", "vetoes"]);
+
+/**
+ * A press before its Outcome's confirmation arrived, which asks for it and sends nothing (tier 4 is
+ * never sent unseen): once the confirmation shows, it says to press again, so a quick press is never
+ * taken for nothing (exploratory X-N1).
+ */
+function useEarlyPress() {
+  const [pressed, setPressed] = useState<string | null>(null);
+  return {
+    mark: (outcome: string) => setPressed(outcome),
+    clear: () => setPressed(null),
+    line: (outcome: string, confirmed: unknown) =>
+      pressed === outcome && confirmed ? (
+        <span className="text-foreground">Press {outcome} again to send it.</span>
+      ) : null,
+  };
+}
 
 /** D puts focus on the decision's primary Outcome, as Linear's keys go to a control. */
 export const DECIDE_KEY = bind("d");
@@ -98,6 +115,7 @@ export function DecisionPanel({
   fileLeads = false,
   onBehalfOf,
   onDecided,
+  onLost,
   draft,
 }: {
   detail: CaseDetail;
@@ -107,13 +125,19 @@ export function DecisionPanel({
   /** The delegator the reader decides for, under a delegation in force (2). */
   onBehalfOf?: string | undefined;
   onDecided: (result: CaseDetail) => void;
+  /** Hears a press another decision beat, to say so once the panel has gone. */
+  onLost?: ((lost: LostRace) => void) | undefined;
   /** The reader's Draft of this decision, which the panel opens prefilled and sends (P-A4). */
   draft?: DraftDetail | undefined;
 }) {
   const id = useId();
   const online = useOnline();
   const { case: theCase, evaluation } = detail;
-  const command = useDecideOrDraft({ projectId: theCase.project_id, caseId: theCase.id }, draft);
+  const command = useDecideOrDraft(
+    { projectId: theCase.project_id, caseId: theCase.id },
+    draft,
+    onLost,
+  );
   // The reason is kept unsent on the server for the reader alone, so a reload or another device has
   // it; opened with a Draft, it is the Draft's.
   const unsentReason = useDecisionReason(theCase.id, requirement.id, draft);
@@ -209,10 +233,12 @@ export function DecisionPanel({
       ? previewFor(primaryPreview, primaryAsked, asked(outcome))
       : previewFor(otherPreview, intent, asked(outcome));
   const primaryLine = primary ? confirmation(primary.name) : "";
+  const early = useEarlyPress();
   const choose = async (outcome: string) => {
     // Tier 4 is sent only while its confirmation shows; a press before asks.
     const ask = () => setIntent(asked(outcome));
-    if (confirms(outcome) && awaitsConfirmation(askedFor(outcome), ask)) return;
+    if (confirms(outcome) && awaitsConfirmation(askedFor(outcome), ask)) return early.mark(outcome);
+    early.clear();
     setChosen(outcome);
     const result = await command.send(body(outcome, reason), { expectedVersion: theCase.version });
     setChosen(null);
@@ -363,6 +389,7 @@ export function DecisionPanel({
         {primary && (
           <div id={ids.confirm} className={cn("flex flex-col gap-2", other && "sr-only")}>
             {primaryLine}
+            {early.line(primary.name, askedFor(primary.name)?.data)}
             <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
           </div>
         )}
@@ -371,6 +398,7 @@ export function DecisionPanel({
             {other && (
               <>
                 {confirmation(other)}
+                {early.line(other, askedFor(other)?.data)}
                 <Unattended sentences={askedFor(other)?.data?.difference.unattended} />
               </>
             )}

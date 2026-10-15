@@ -1,4 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
+import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
@@ -17,6 +18,7 @@ import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import { remindedText } from "@/lib/calendar";
 import { type Act, type CaseSearch, openAct, submitting } from "@/lib/case";
+import type { LostRace } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
@@ -441,8 +443,10 @@ function Decision({
 }) {
   const { waiting, shown } = useDraftHere(panel.detail.case.id, panel.requirement.id);
   const navigate = useNavigate();
+  // A press another decision beat, kept here, since the case it brings back unmounts the panel.
+  const [lost, setLost] = useState<LostRace | null>(null);
   if (barred) return <p className="text-pretty">{barred}</p>;
-  if (!deciding) return null;
+  if (!deciding) return lost && <NotSent lost={lost} />;
   // Sent from the panel, the Draft leaves the address with the decision it made.
   const onDecided = (result: CaseDetail) => {
     if (shown)
@@ -461,8 +465,35 @@ function Decision({
         />
       </div>
       {shown ? <DraftedHeader draft={shown} /> : waiting && <DraftWaits draft={waiting} />}
-      <DecisionPanel key={shown?.id ?? "own"} {...panel} draft={shown} onDecided={onDecided} />
+      <DecisionPanel
+        key={shown?.id ?? "own"}
+        {...panel}
+        draft={shown}
+        onDecided={onDecided}
+        onLost={setLost}
+      />
     </div>
+  );
+}
+
+/**
+ * A decision the reader pressed that another reached first, said where the panel was: what was not
+ * sent, then the server's sentence and what changed, so the reader who lost a race is told
+ * (exploratory X-S2).
+ */
+function NotSent({ lost }: { lost: LostRace }) {
+  return (
+    <Alert role="status">
+      <AlertTitle>
+        {lost.outcome ? `Your ${lost.outcome} was not sent.` : "Your decision was not sent."}{" "}
+        {lost.message}
+      </AlertTitle>
+      <AlertDescription>
+        {lost.changes.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+      </AlertDescription>
+    </Alert>
   );
 }
 

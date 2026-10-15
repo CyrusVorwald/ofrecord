@@ -735,3 +735,51 @@ export const DraftedInThePanel: Story = {
   },
 };
 const draftSent: Record<string, unknown>[] = [];
+
+/**
+ * Two people decide at once and the other's decision lands first: the 409 brings the case back as
+ * it now stands, which no longer asks the reader, so the panel goes, and the requirement says the
+ * reader's press was not sent, with the server's sentence and what changed (exploratory X-S2).
+ */
+function BudgetFromCache() {
+  const live = useSuspenseQuery(caseOptions(PROJECT_ID, CASE_ID)).data;
+  const budget = live.evaluation.requirements.find((r) => r.id === "budget");
+  return budget ? <RequirementDetail detail={live} requirement={budget} /> : null;
+}
+
+export const LostARace: Story = {
+  name: "Lost a race",
+  render: () => <BudgetFromCache />,
+  parameters: { queries: [...caseQueries(), [keys.caseDetail(CASE_ID), detail]] },
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [
+        /POST .*\/decide$/,
+        () => {
+          const now = storyCase();
+          now.evaluation.actions = [];
+          now.evaluation.requirements = now.evaluation.requirements.map((r) =>
+            r.id === "budget" ? { ...r, status: "satisfied" } : r,
+          );
+          return json(
+            409,
+            failure("conflict", "The case changed since you last saw it.", {
+              current: now,
+              changes: ["Sentinel Avery Admin chose Approve."],
+            }),
+          );
+        },
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    const told = (await canvas.findByText(/Your Approve was not sent\./)).closest(
+      "[role=status]",
+    ) as HTMLElement;
+    await expect(told).toHaveTextContent("The case changed since you last saw it.");
+    await expect(told).toHaveTextContent("Sentinel Avery Admin chose Approve.");
+    await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
+  },
+};

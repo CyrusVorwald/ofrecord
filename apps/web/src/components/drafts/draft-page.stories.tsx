@@ -333,10 +333,18 @@ export const Stale: Story = {
       "true",
     );
     await userEvent.click(canvas.getByRole("button", { name: "Review again" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ base_version: 6 }));
+    await sendsAtNow(canvas, userEvent);
   },
 };
+
+/** Send, once reviewed again, names the case's version now as the base. */
+async function sendsAtNow(
+  canvas: { getByRole: (role: "button", options: { name: string }) => HTMLElement },
+  userEvent: { click: (element: HTMLElement) => Promise<void> },
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ base_version: 6 }));
+}
 
 const closing = draft({
   operation: "close-case",
@@ -382,8 +390,7 @@ export const StaleReviewed: Story = {
     ).toBeVisible();
     await expect(canvas.getByText("Sentinel closing it today.")).toBeVisible();
     await expect(canvas.queryByText("Sentinel closing it as drafted.")).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ base_version: 6 }));
+    await sendsAtNow(canvas, userEvent);
   },
 };
 

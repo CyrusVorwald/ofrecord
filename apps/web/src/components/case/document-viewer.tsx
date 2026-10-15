@@ -35,7 +35,7 @@ import {
   useDownload,
   versionLink,
 } from "@/lib/files";
-import { DOCUMENT_HEADING, focusShown } from "@/lib/focus";
+import { DOCUMENT_HEADING, focusShown, navigationOpener } from "@/lib/focus";
 import { useAfter } from "@/lib/pending";
 import { focusDecision } from "./decision-panel";
 import { DownloadButton } from "./download-button";
@@ -153,7 +153,7 @@ function useReturnFocus(itemId: string, region: RefObject<HTMLElement | null>) {
   const opened = useRef<{ itemId: string; by: Element | null }>({ itemId, by: null });
   // Before the heading takes focus, so what has it now is what opened the document.
   useLayoutEffect(() => {
-    const by = document.activeElement;
+    const by = navigationOpener();
     const outside = by && by !== document.body && !region.current?.contains(by);
     opened.current = { itemId, by: outside ? by : null };
   }, [itemId, region]);
