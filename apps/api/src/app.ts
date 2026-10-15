@@ -20,9 +20,10 @@ import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { nullableReferences } from "./openapi-nulls.ts";
-import { pageHeaders } from "./pages.ts";
+import { PERMISSIONS_POLICY, pageHeaders } from "./pages.ts";
 import { type Profile, SLACK_ACTIONS_PATH, serviceFor } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
+import { signOutTarget } from "./sign-out.ts";
 import { bindVerify, VERIFY_PATH } from "./verify.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
@@ -78,11 +79,16 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // Every response carries these, the surfaces' own headers on top (pages.ts, web-app.ts).
   // `same-origin` keeps a secret path out of other sites' logs and still lets a browser without
   // Fetch Metadata send the Origin a same-origin form post needs to pass the origin check.
+  // No page uses a device or payment feature, so none is granted to it or to anything it frames,
+  // and no other site may load a response as its own image, script, or frame source (OWASP's
+  // secure headers; docs/security.md).
   app.use(async (c, next) => {
     await next();
     c.header("X-Request-Id", c.get("requestId"));
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "same-origin");
+    c.header("Permissions-Policy", PERMISSIONS_POLICY);
+    c.header("Cross-Origin-Resource-Policy", "same-origin");
   });
   app.use(
     "/api/*",
@@ -97,6 +103,12 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     app.use(path, compress());
   for (const path of ["/auth/*", "/email/*", "/chat/connect/*", "/oauth/authorize", VERIFY_PATH])
     app.use(path, pageHeaders);
+  // The emailed pages may carry the sign-out form, whose post ends at the identity provider.
+  const signingOutTo = signOutTarget(profile.ports.identity, profile.publicUrl);
+  app.use("/email/*", async (c, next) => {
+    c.set("signOutTarget", signingOutTo.current());
+    await next();
+  });
   // Form posts from another site are refused, and bodies limited, on every path but these: an
   // adapter's surface, where a signed URL is its own authorization, and the emailed pages, which
   // apply the same origin check and their own limits in their sub-app so a refusal is a page. JSON

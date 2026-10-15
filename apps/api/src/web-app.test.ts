@@ -103,6 +103,15 @@ describe("the web app's responses", () => {
     expect(sent).not.toBe("chosen-by-the-client");
   });
 
+  // A sign-out form's post ends at the identity provider; every other form posts to the app.
+  it("lets forms post to the app and to where sign-out ends, once that is known", () => {
+    expect(webAppPolicy("abc", undefined, "https://idp.example")).toContain(
+      "form-action 'self' https://idp.example",
+    );
+    expect(webAppPolicy("abc", undefined, null).split("; ")).toContain("form-action 'self'");
+    expect(webAppPolicy("abc", undefined, undefined)).not.toContain("form-action");
+  });
+
   it("names no origin but its own, blob:, and data:", () => {
     const policy = webAppPolicy("abc");
     const sources = policy

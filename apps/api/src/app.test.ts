@@ -5,7 +5,7 @@ import { createDb } from "@ofrecord/db";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { pagePolicy } from "./pages.ts";
+import { PERMISSIONS_POLICY, pagePolicy } from "./pages.ts";
 import { loadProfile } from "./profile.ts";
 import { mountWebApp } from "./web-app.ts";
 
@@ -87,6 +87,11 @@ describe("api", async () => {
       expect(response.headers.get("x-content-type-options"), path).toBe("nosniff");
       expect(response.headers.get("referrer-policy"), path).toBe("same-origin");
       expect(response.headers.get("x-request-id"), path).toMatch(/^[0-9a-f-]{36}$/);
+      // OWASP's secure headers (the ZAP baseline): no device or payment feature, and no other
+      // site may load a response as its own resource.
+      expect(response.headers.get("permissions-policy"), path).toBe(PERMISSIONS_POLICY);
+      expect(response.headers.get("permissions-policy"), path).toContain("camera=()");
+      expect(response.headers.get("cross-origin-resource-policy"), path).toBe("same-origin");
     }
     // Sign-out with no session is a redirect home, sent as the pages are.
     const origin = new URL(profile.publicUrl).origin;
