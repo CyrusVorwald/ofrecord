@@ -78,7 +78,7 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   await expect.poll(listed, pollOptions).toBe(false);
 });
 
-test("whoever may reassign sends the bounced notice again from the case, confirmed with its address", async ({
+test("whoever may reassign is told a member's still-bouncing address waits for their invitation, and offered Reassign, not Send again", async ({
   page,
   person,
   signedIn,
@@ -98,14 +98,16 @@ test("whoever may reassign sends the bounced notice again from the case, confirm
     r.id.startsWith("delivery-failed-"),
   );
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?requirement=${raised?.id}`);
-  await page.getByRole("button", { name: "Send again" }).click();
+  // A member's address comes from their invitation; one that still bounces is not sent to again
+  // unchanged (AWS's guidance on hard bounces), so the way on is Reassign (wave 5 fix phase, P-D2).
   await expect(
-    page.getByText(/^Send the notice again, with a new link, to \S+@\S+\.$/),
+    page
+      .getByText(
+        /Check the address with them and invite them at the right one, or reassign Approval\./,
+      )
+      .first(),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reassign" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send again" })).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
-  await page
-    .getByRole("group", { name: "Send again" })
-    .getByRole("button", { name: "Send again" })
-    .click();
-  await expect(page.getByText(/^Sent again to \S+@\S+, with a new link\.$/)).toBeVisible();
 });
