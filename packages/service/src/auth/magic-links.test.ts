@@ -181,7 +181,11 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     expect((await linkRow(first.link.id))?.used_at).toBeTruthy();
     expect((await linkRow(second.link.id))?.revoked_at).toBeTruthy();
     expect(await h.service.resolveMagicLink(first.secret)).toMatchObject({ reason: "used" });
-    expect(await h.service.resolveMagicLink(secondSecret)).toMatchObject({ reason: "revoked" });
+    // The other link says what happened, a decision through the first, not that it "no longer works".
+    expect(await h.service.resolveMagicLink(secondSecret)).toMatchObject({
+      reason: "used",
+      linkId: first.link.id,
+    });
     const used = (await audits("magic_link.used")).filter((a) => a.subject_id === first.link.id);
     expect(used).toHaveLength(1);
     expect(used[0]?.channel).toBe("email");

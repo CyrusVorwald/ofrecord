@@ -225,6 +225,25 @@ const recipientOf = (tx: Tx, actorId: string, links: boolean) =>
            AND (m.id IS NOT NULL OR (ep.id IS NOT NULL AND ${links}::boolean))`,
   );
 
+/** The id of the same person's link for the same Assignment that a decision used, if there is one. */
+async function usedSibling(
+  db: Db,
+  row: { organization_id: string; actor_id: string; assignment_id: string; id: string },
+): Promise<string | undefined> {
+  const session = (await linkSession(db, row))?.session;
+  if (!session) return undefined;
+  const found = await withSession(db, session, (tx) =>
+    one<{ id: string }>(
+      tx,
+      sql`SELECT id FROM magic_links
+           WHERE actor_id = ${row.actor_id} AND assignment_id = ${row.assignment_id}
+             AND id <> ${row.id} AND used_at IS NOT NULL
+           ORDER BY used_at DESC LIMIT 1`,
+    ),
+  );
+  return found?.id;
+}
+
 /**
  * The link a secret names, or why it does not open. The row is found by its hash alone before any
  * Actor is bound; the page then binds the link's session and checks the Member is active or the
@@ -241,7 +260,13 @@ export async function resolveMagicLink(
   if (!row) return { ok: false, reason: "unknown" };
   const known = { organizationId: row.organization_id, linkId: row.id, actorId: row.actor_id };
   if (row.used_at) return { ok: false, reason: "used", ...known };
-  if (row.revoked_at) return { ok: false, reason: "revoked", ...known };
+  if (row.revoked_at) {
+    // A link a decision revoked says so: the person decided through another link of their own.
+    const decidedBy = await usedSibling(db, row);
+    return decidedBy
+      ? { ok: false, reason: "used", ...known, linkId: decidedBy }
+      : { ok: false, reason: "revoked", ...known };
+  }
   if (row.expires_at.getTime() <= now.getTime()) return { ok: false, reason: "expired", ...known };
   const session = (await linkSession(db, row))?.session;
   const found =
