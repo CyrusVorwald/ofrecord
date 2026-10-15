@@ -5,47 +5,47 @@
   "packages": {
     "@ofrecord/adapter-chromium": {
       "lines": 176,
-      "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-local": {
       "lines": 1197,
-      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
-      "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/api": {
-      "lines": 7003,
-      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
+      "lines": 7135,
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/db": {
       "lines": 4124,
-      "reason": "wave 6 slice B: the organization's assistant setting under the deployment's ceiling"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/engine": {
       "lines": 8115,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/ports": {
       "lines": 1854,
-      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/schemas": {
       "lines": 9309,
-      "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/service": {
       "lines": 36486,
-      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/ui": {
       "lines": 3951,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/web": {
-      "lines": 35086,
-      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
+      "lines": 35217,
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "tools": {
       "lines": 2287,
@@ -53,31 +53,31 @@
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
-      "reason": "Lowered by ADR 0009 M2: the bounded fetch moved to ports as boundedFetch, shared with jev and claude, 98 lines (-28)"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-jev": {
       "lines": 149,
-      "reason": "ADR 0009 M2: the jev adapter over /v1/systemone, nouls, choices divided by their sum, scores from the most likely level, questions by their place in the call, and no call for the steering probe alone, 149 lines (new)"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-claude": {
       "lines": 560,
-      "reason": "wave 6 slice B: the claude adapter reads Anthropic's streamed messages for text completion"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-teams": {
       "lines": 976,
-      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-ses": {
       "lines": 578,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-tsa": {
       "lines": 139,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     },
     "@ofrecord/adapter-slack": {
       "lines": 858,
-      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
+      "reason": "wave 6 slice B: recovery of a followed turn after a dropped connection"
     }
   }
 }

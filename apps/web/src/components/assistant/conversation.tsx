@@ -19,13 +19,13 @@ import { AssistantAnswer } from "./assistant-answer";
  * architecture.md, The assistant). A question is followed as the server works it: the reads as
  * they happen and the text as it is written, labelled the assistant's and carrying no citation,
  * until the server has kept the turn, whose stored answer then takes its place with its citations,
- * coverage note, and Drafts. Stop ends it, as does closing the pane, and nothing of it is kept.
+ * coverage note, and Drafts. A dropped connection or a closed pane leaves the turn running, and the
+ * page comes back to it; Stop ends it, and then nothing of it is kept.
  */
 export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug: string }) {
   const available = useAssistantAvailable();
   const latest = useQuery({ ...latestConversation(scope), enabled: available === true });
   const [fresh, setFresh] = useState(false);
-  const [asked, setAsked] = useState<string | null>(null);
   const stream = useAskStream(scope);
   if (available === false)
     return (
@@ -35,9 +35,7 @@ export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug
     );
   const conversation = fresh ? null : latest.data;
   const ask = async (text: string) => {
-    setAsked(text);
     const answer = await stream.ask(text, conversation?.id);
-    setAsked(null);
     if (answer) setFresh(false);
     return answer !== null;
   };
@@ -49,9 +47,9 @@ export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug
             <TurnView turn={t} scope={scope} projectSlug={projectSlug} />
           </li>
         ))}
-        {stream.following && asked !== null && (
+        {stream.following && (
           <li>
-            <Followed asked={asked} following={stream.following} />
+            <Followed following={stream.following} />
           </li>
         )}
         {!conversation?.turns.length && !stream.following && (
@@ -92,10 +90,10 @@ function TurnView({ turn, scope, projectSlug }: { turn: Turn; scope: Scope; proj
 }
 
 /** The turn being worked: the question, the reads so far, and the text so far, uncited. */
-function Followed({ asked, following }: { asked: string; following: Following }) {
+function Followed({ following }: { following: Following }) {
   return (
     <div className="flex flex-col gap-6">
-      <YouAsked text={asked} />
+      <YouAsked text={following.asked} />
       <article className="flex flex-col gap-2" aria-label="The assistant is answering" aria-busy>
         <p className="text-xs font-medium text-muted-foreground">Assistant</p>
         {following.work.length > 0 && (
@@ -106,6 +104,11 @@ function Followed({ asked, following }: { asked: string; following: Following })
           </ul>
         )}
         <p className="text-sm text-pretty whitespace-pre-line">{following.text}</p>
+        {following.reconnecting && (
+          <p className="text-xs text-muted-foreground">
+            Reconnecting. The answer is still being worked.
+          </p>
+        )}
       </article>
     </div>
   );

@@ -142,15 +142,16 @@ export function sourceSearch(source: CitedSource): { tab?: "evidence" | "history
   return {};
 }
 
-/** One server-sent event of a followed turn: its name and parsed data. */
+/** One server-sent event of a followed turn: its name, parsed data, and sequence when it has one. */
 interface StreamEvent {
   name: string;
   data: unknown;
+  id?: number;
 }
 
 /**
  * Splits what a stream has sent so far into whole events and what is left of the next one, as the
- * server writes them (`event:` and `data:` lines, a blank line after each).
+ * server writes them (`event:`, `id:`, and `data:` lines, a blank line after each).
  */
 export function splitEvents(buffer: string): { events: StreamEvent[]; rest: string } {
   const chunks = buffer.split("\n\n");
@@ -158,106 +159,263 @@ export function splitEvents(buffer: string): { events: StreamEvent[]; rest: stri
   const events = chunks.flatMap((chunk) => {
     const name = /^event: ?(.*)$/m.exec(chunk)?.[1];
     const data = /^data: ?(.*)$/m.exec(chunk)?.[1];
-    return name && data !== undefined ? [{ name, data: JSON.parse(data) as unknown }] : [];
+    const id = /^id: ?(\d+)$/m.exec(chunk)?.[1];
+    if (!name || data === undefined) return [];
+    return [{ name, data: JSON.parse(data) as unknown, ...(id ? { id: Number(id) } : {}) }];
   });
   return { events, rest };
 }
 
-/** What a followed turn shows while it is worked: the text so far and the work log so far. */
+/** What a followed turn shows while it is worked: the question, the text so far, the reads so far. */
 export interface Following {
+  asked: string;
   text: string;
   work: string[];
+  /** The connection dropped and the page is coming back to the turn. */
+  reconnecting: boolean;
 }
+
+/** How a read of a turn's stream ended. */
+type Ended =
+  | { kind: "done"; asked: Asked }
+  | { kind: "error"; error: ApiError }
+  | { kind: "stopped" }
+  | { kind: "dropped" }
+  | { kind: "forgotten" };
+
+/** The turn this browser is following for a scope, kept so a reopened pane or tab comes back to it. */
+interface Kept {
+  turnId: string;
+  asked: string;
+}
+const keptKey = (scope: Scope) =>
+  `ofrecord.assistant.turn:${scope.kind === "case" ? scope.case_id : scope.record_id}`;
+function readKept(scope: Scope): Kept | null {
+  try {
+    const raw = window.localStorage.getItem(keptKey(scope));
+    return raw ? (JSON.parse(raw) as Kept) : null;
+  } catch {
+    return null;
+  }
+}
+function writeKept(scope: Scope, kept: Kept | null) {
+  try {
+    if (kept) window.localStorage.setItem(keptKey(scope), JSON.stringify(kept));
+    else window.localStorage.removeItem(keptKey(scope));
+  } catch {}
+}
+
+/** How an event ends a turn, or null for one that does not. */
+function endOf(event: StreamEvent): Ended | null {
+  if (event.name === "done") return { kind: "done", asked: event.data as Asked };
+  if (event.name === "error")
+    return { kind: "error", error: new ApiError(400, event.data as never) };
+  if (event.name === "stopped") return { kind: "stopped" };
+  return null;
+}
+
+/** Why a response is no stream of the turn: forgotten, or refused in the API's shape. */
+async function refusalOf(response: Response): Promise<Ended | null> {
+  if (response.status === 404) return { kind: "forgotten" };
+  if (response.ok && response.body) return null;
+  const failure = await response.json().catch(() => null);
+  return { kind: "error", error: new ApiError(response.status, failure ?? unreadable) };
+}
+
+/** Reads one response of a turn's stream to its end, or to its drop. */
+async function readTurn(
+  response: Response,
+  on: { turn: (id: string) => void; heard: (event: StreamEvent) => void },
+): Promise<Ended> {
+  const refused = await refusalOf(response);
+  if (refused) return refused;
+  const reader = (response.body as ReadableStream<Uint8Array<ArrayBuffer>>)
+    .pipeThrough(new TextDecoderStream())
+    .getReader();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return { kind: "dropped" };
+      const split = splitEvents(buffer + value);
+      buffer = split.rest;
+      for (const event of split.events) {
+        const ended = endOf(event);
+        if (ended) return ended;
+        if (event.name === "turn") on.turn((event.data as { turn_id: string }).turn_id);
+        else on.heard(event);
+      }
+    }
+  } catch {
+    return { kind: "dropped" };
+  }
+}
+
+/** One attempt to come back to a turn from the last event heard; a failed request is a drop. */
+async function reattach(
+  at: { id: string; lastId: number } | null,
+  signal: AbortSignal,
+  read: (response: Response) => Promise<Ended>,
+): Promise<Ended> {
+  if (!at || signal.aborted) return { kind: "stopped" };
+  const response = await fetch(`/api/v1/conversations/turns/${at.id}/stream`, {
+    headers: { ...headers, "last-event-id": String(at.lastId) },
+    signal,
+  }).catch(() => null);
+  return response ? read(response) : { kind: "dropped" };
+}
+
+/** How long to wait before each attempt to come back to a dropped turn. */
+const BACK_OFF_MS = [500, 1000, 2000, 4000, 8000, 15000];
+const headers = { [API_VERSION_HEADER]: newestApiVersion };
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 
 /**
  * Asks the assistant and follows the turn as the server works it (docs/api-surface.md, The
- * assistant), as Claude streams a completion: the text so far and each read, then the stored
- * answer, which replaces them; nothing in the record shows before the server kept it. `stop`
- * ends the turn, and so does leaving: the server keeps nothing of a turn not followed to its end.
+ * assistant): the reads and the text as they come, then the stored answer, which replaces them;
+ * nothing of the record shows before the server kept it. A dropped connection (a network blip, a
+ * closed pane or tab, a closed lid) leaves the turn running on the server: the page comes back to
+ * it by its id from the last event heard, now with back-off and whenever the pane opens again, as
+ * Claude comes back to a completion that outlived its connection. Only Stop ends a turn early, and
+ * then the server keeps nothing of it.
  */
 export function useAskStream(scope: Scope) {
   const queryClient = useQueryClient();
   const [following, setFollowing] = useState<Following | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  const reading = useRef<AbortController | null>(null);
+  const turn = useRef<{ id: string; lastId: number } | null>(null);
+  const stopped = useRef(false);
+
+  const heard = (event: StreamEvent) => {
+    if (event.id !== undefined && turn.current) turn.current.lastId = event.id;
+    setFollowing((now) => (now ? { ...step(now, event), reconnecting: false } : now));
+  };
+
+  const read = (response: Response, asked: string) =>
+    readTurn(response, {
+      turn: (id) => {
+        turn.current = { id, lastId: 0 };
+        writeKept(scope, { turnId: id, asked });
+      },
+      heard,
+    });
+
+  /** Comes back to the turn after a drop, with back-off, until it ends or is forgotten. */
+  const comeBack = async (asked: string, signal: AbortSignal): Promise<Ended> => {
+    for (const wait of BACK_OFF_MS) {
+      if (signal.aborted || stopped.current || !turn.current) return { kind: "stopped" };
+      setFollowing((now) => (now ? { ...now, reconnecting: true } : now));
+      await pause(wait, signal);
+      const ended = await reattach(turn.current, signal, (response) => read(response, asked));
+      if (ended.kind !== "dropped") return ended;
+    }
+    return { kind: "dropped" };
+  };
+
+  /** Follows a turn to its end, coming back after drops; the stored answer, or null. */
+  const settle = async (first: Ended, asked: string, signal: AbortSignal) => {
+    const ended =
+      first.kind === "dropped" && !signal.aborted ? await comeBack(asked, signal) : first;
+    if (signal.aborted && !stopped.current) return null;
+    turn.current = null;
+    writeKept(scope, null);
+    setFollowing(null);
+    if (ended.kind === "error") setError(ended.error);
+    if (ended.kind === "dropped") setError(new ApiError(0, dropped));
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.conversations(scopeParams(scope)) }),
+      queryClient.invalidateQueries({ queryKey: keys.everyDraft() }),
+    ]);
+    return ended.kind === "done" ? ended.asked : null;
+  };
 
   const ask = async (text: string, conversationId: string | undefined): Promise<Asked | null> => {
-    const stop = new AbortController();
-    controller.current = stop;
-    setError(null);
-    setFollowing({ text: "", work: [] });
+    const signal = begin(text);
     const where =
       conversationId !== undefined
         ? { conversation_id: conversationId }
         : scope.kind === "case"
           ? { scope_kind: "case", project_id: scope.project_id, case_id: scope.case_id }
           : { scope_kind: "party", record_id: scope.record_id };
-    try {
-      const asked = await follow({ ...where, text }, stop.signal, (event) =>
-        setFollowing((now) => step(now ?? { text: "", work: [] }, event)),
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: keys.conversations(scopeParams(scope)) }),
-        queryClient.invalidateQueries({ queryKey: keys.everyDraft() }),
-      ]);
-      return asked;
-    } catch (failure) {
-      if (!stop.signal.aborted) setError(failure as Error);
-      return null;
-    } finally {
-      setFollowing(null);
-      controller.current = null;
-    }
+    const response = await fetch("/api/v1/conversations/ask/stream", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ ...where, text }),
+      signal,
+    }).catch(() => null);
+    return settle(response ? await read(response, text) : { kind: "dropped" }, text, signal);
   };
-  return { ask, following, error, stop: () => controller.current?.abort() };
+
+  /** Starts following, a new read's own signal, which leaving the page aborts. */
+  const begin = (asked: string) => {
+    reading.current?.abort();
+    const controller = new AbortController();
+    reading.current = controller;
+    stopped.current = false;
+    setError(null);
+    setFollowing({ asked, text: "", work: [], reconnecting: false });
+    return controller.signal;
+  };
+
+  // A turn this browser was following when the pane or tab closed is come back to on reopening.
+  useEffect(() => {
+    const kept = readKept(scope);
+    if (kept) {
+      const signal = begin(kept.asked);
+      turn.current = { id: kept.turnId, lastId: 0 };
+      void settle({ kind: "dropped" }, kept.asked, signal);
+    }
+    // Leaving drops the connection; the turn runs on, and a return comes back to it.
+    return () => reading.current?.abort();
+  }, [keptKey(scope)]);
+
+  /** Stops the turn on purpose: the server keeps nothing of it. */
+  const stop = () => {
+    const at = turn.current;
+    stopped.current = true;
+    if (at)
+      void fetch(`/api/v1/conversations/turns/${at.id}/stop`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: "{}",
+      }).catch(() => undefined);
+    turn.current = null;
+    writeKept(scope, null);
+    reading.current?.abort();
+    setFollowing(null);
+  };
+  return { ask, following, error, stop };
 }
 
-/** The followed turn after one event: a new round starts its text again. */
+/** The followed turn after one event: a new round starts its text again; a snapshot is the turn as it stands. */
 function step(now: Following, event: StreamEvent): Following {
-  const data = event.data as { delta?: string; sentence?: string };
+  const data = event.data as { delta?: string; sentence?: string; text?: string; work?: string[] };
+  if (event.name === "snapshot") return { ...now, text: data.text ?? "", work: data.work ?? [] };
   if (event.name === "round") return { ...now, text: "" };
   if (event.name === "text") return { ...now, text: now.text + (data.delta ?? "") };
   if (event.name === "work") return { ...now, work: [...now.work, data.sentence ?? ""] };
   return now;
 }
 
-/** Posts the question and reads the stream to its end: the stored answer, or the server's error. */
-async function follow(
-  body: Record<string, unknown>,
-  signal: AbortSignal,
-  heard: (event: StreamEvent) => void,
-): Promise<Asked> {
-  const response = await fetch("/api/v1/conversations/ask/stream", {
-    method: "POST",
-    headers: { "content-type": "application/json", [API_VERSION_HEADER]: newestApiVersion },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!response.ok || !response.body) {
-    const failure = await response.json().catch(() => null);
-    throw new ApiError(response.status, failure ?? unreadable);
-  }
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    const split = splitEvents(buffer + value);
-    buffer = split.rest;
-    for (const event of split.events) {
-      if (event.name === "done") return event.data as Asked;
-      if (event.name === "error") throw new ApiError(400, event.data as never);
-      heard(event);
-    }
-  }
-  throw new ApiError(0, unreadable);
-}
-
 const unreadable = {
   error: {
     code: "unreadable" as const,
     message: "The answer stopped before it finished. Try again.",
+    request_id: null,
+  },
+};
+const dropped = {
+  error: {
+    code: "network" as const,
+    message: "The connection dropped. The answer shows here once it is ready.",
     request_id: null,
   },
 };

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { Turn } from "@/lib/assistant";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
@@ -99,6 +99,11 @@ export default {
   title: "Assistant/Conversation",
   component: Conversation,
   args: { scope, ...shell },
+  // A turn an earlier story left followed would be come back to; each story starts with none.
+  beforeEach: () => {
+    for (const key of Object.keys(window.localStorage))
+      if (key.startsWith("ofrecord.assistant.turn:")) window.localStorage.removeItem(key);
+  },
   decorators: [
     (Story) => (
       <div className="flex h-dvh max-w-sm flex-col border-l">
@@ -150,19 +155,28 @@ async function askIn(canvasElement: HTMLElement) {
   return canvas;
 }
 
-/** A stream that sends `events` and then stays open, as a turn still being worked does. */
-const streaming = (events: [string, unknown][]) => () =>
-  new Response(
-    new ReadableStream({
-      start(controller) {
-        for (const [name, data] of events)
-          controller.enqueue(
-            new TextEncoder().encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`),
-          );
-      },
-    }),
-    { headers: { "content-type": "text/event-stream" } },
-  );
+/**
+ * A stream that sends `events`, each with its sequence as its id, and then stays open, as a turn
+ * still being worked does, or closes, as a dropped connection does.
+ */
+const streaming =
+  (events: [string, unknown][], close = false, from = 0) =>
+  () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const [i, [name, data]] of events.entries())
+            controller.enqueue(
+              new TextEncoder().encode(
+                `event: ${name}\nid: ${from + i}\ndata: ${JSON.stringify(data)}\n\n`,
+              ),
+            );
+          if (close) controller.close();
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+const TURN = "0190a000-0000-7000-8000-00000000f001";
 
 /**
  * Followed as it is worked: the question, each read, and the text so far, uncited and labelled the
@@ -175,6 +189,7 @@ export const Streaming: Story = {
       [
         /POST \/api\/v1\/conversations\/ask\/stream/,
         streaming([
+          ["turn", { turn_id: TURN }],
           ["work", { type: "work", sentence: "Read Case 35" }],
           ["round", { type: "round" }],
           ["text", { type: "text", delta: "The quote is from " }],
@@ -188,6 +203,76 @@ export const Streaming: Story = {
     await canvas.findByText("Read Case 35");
     await canvas.findByRole("button", { name: "Stop" });
     expect(canvas.queryByRole("link")).toBeNull();
+  },
+};
+
+/** What the page asked again after a drop: from the last event it heard, by `Last-Event-ID`. */
+let cameBackFrom: string | null = null;
+let stoppedTurn: string | null = null;
+
+/**
+ * The connection drops mid-answer: the page comes back to the turn from the last event it heard
+ * and goes on with the same answer, never starting it again.
+ */
+export const Reattached: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => {
+    cameBackFrom = null;
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming(
+          [
+            ["turn", { turn_id: TURN }],
+            ["round", { type: "round" }],
+            ["text", { type: "text", delta: "The quote is from " }],
+          ],
+          true,
+        ),
+      ],
+      [
+        /GET \/api\/v1\/conversations\/turns\/.*\/stream/,
+        (request) => {
+          cameBackFrom = request.headers.get("last-event-id");
+          return streaming([["text", { type: "text", delta: "Acme Ltd." }]], false, 3)();
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await canvas.findByText("The quote is from Acme Ltd.", {}, { timeout: 4000 });
+    expect(cameBackFrom).toBe("2");
+  },
+};
+
+/** Stop ends the turn on purpose, which the server then keeps nothing of. */
+export const Stopped: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => {
+    stoppedTurn = null;
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming([
+          ["turn", { turn_id: TURN }],
+          ["text", { type: "text", delta: "Working" }],
+        ]),
+      ],
+      [
+        /POST \/api\/v1\/conversations\/turns\/.*\/stop/,
+        (request) => {
+          stoppedTurn = new URL(request.url).pathname.split("/")[5] ?? null;
+          return json(202, { turn_id: TURN, stopped: true });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Stop" }));
+    await canvas.findByRole("button", { name: "Ask" });
+    await waitFor(() => expect(stoppedTurn).toBe(TURN));
   },
 };
 

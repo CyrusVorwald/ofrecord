@@ -1,50 +1,226 @@
-import type { Service, TurnEvent } from "@ofrecord/service";
+import { uuidv7 } from "@ofrecord/db/ids";
+import type { CallerContext, Service, TurnEvent } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
-import { streamSSE } from "hono/streaming";
+import { type SSEStreamingApi, streamSSE } from "hono/streaming";
 import { apiCallerFrom } from "./app-caller.ts";
 import { apiErrorOf, errorResponse, notSignedIn } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
 /**
- * The assistant's turn, followed as it is worked (docs/api-surface.md, The assistant), as Claude
- * streams a completion: `POST /api/v1/conversations/ask/stream` takes `ask-assistant`'s body and
- * answers server-sent events: `round` as each round of the model begins, `text` with each piece of
- * the answer as it is written, and `work` with each entry of the work log as it happens; then
- * `done` with what `ask-assistant` answers, its citations, coverage note, and Drafts, once the
- * turn is stored, or `error` in the API's error shape. Nothing in the record is shown before the
- * server confirms it: the text is the model's, labelled as such, and Drafts arrive with `done`.
- * Closing the request stops the turn, and nothing of it is kept.
+ * The assistant's turn, followed as it is worked and recoverable after a dropped connection
+ * (docs/api-surface.md, The assistant). Claude finishes a completion on its server whatever the
+ * client does and lets a client that comes back poll `completion_status` until it settles, then
+ * read the conversation; an SSE stream resumes by `Last-Event-ID`. Both are taken: the turn runs
+ * apart from the request that started it, its events kept in a short buffer with sequence numbers,
+ * so a closed tab, a network blip, or a closed lid leaves it running to its normal limits and
+ * storing its checked answer once; a client reattaches by the turn's id with `Last-Event-ID` and
+ * hears what it missed (or, past the buffer, the turn as it stands), and one that comes back after
+ * the turn ended hears its end, or, once the turn is forgotten, reads the conversation. Only an
+ * explicit Stop ends a turn early, and then nothing of it is kept.
  */
-export function bindAssistantStream(app: Hono<Env>, service: Service): void {
-  app.post(`${API_BASE}/conversations/ask/stream`, async (c: Context) => {
-    const caller = await apiCallerFrom(c, service);
-    if (caller === null || caller === "bad_token") return errorResponse(c, notSignedIn());
-    const input = await c.req.json().catch(() => null);
-    const stop = new AbortController();
-    c.req.raw.signal.addEventListener("abort", () => stop.abort());
-    return streamSSE(c, async (stream) => {
-      stream.onAbort(() => stop.abort());
-      const emit = (event: TurnEvent) =>
-        void stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
-      try {
-        const { body } = await service.execute(
-          "ask-assistant",
-          { ...caller, stream: { emit, signal: stop.signal } },
-          input ?? {},
-        );
-        await stream.writeSSE({ event: "done", data: JSON.stringify(body) });
-      } catch (error) {
-        if (stop.signal.aborted) return;
-        const failure = apiErrorOf(error);
-        if (failure.status >= 500) console.error(c.get("requestId"), error);
-        const request_id = c.get("requestId") ?? null;
-        await stream.writeSSE({
-          event: "error",
-          data: JSON.stringify({
-            error: { code: failure.code, message: failure.message, request_id },
-          }),
-        });
-      }
+
+/** Each followed turn's events kept for a reattaching client, at most. */
+const BUFFERED_EVENTS = 500;
+/** How long an ended turn is kept for a client coming back to hear its end. */
+const KEPT_AFTER_END_MS = 10 * 60_000;
+/** How many turns one person may have running at once. */
+const RUNNING_PER_PERSON = 3;
+
+type Sent = { seq: number; name: string; data: unknown };
+type Final = { name: "done" | "error" | "stopped"; data: unknown };
+
+/** One turn being worked, or lately ended, and who may follow it. */
+interface Turn {
+  id: string;
+  organizationId: string;
+  actorId: string;
+  seq: number;
+  buffer: Sent[];
+  /** The turn as it stands, for a client that missed more than the buffer holds. */
+  now: { text: string; work: string[] };
+  final: Final | null;
+  endedAt: number | null;
+  stop: AbortController;
+  listeners: Set<(event: Sent | Final) => void>;
+}
+
+/** The turns this process is working; one process serves the API (ADR 0004). */
+class TurnHub {
+  private readonly turns = new Map<string, Turn>();
+
+  /** Forgets turns ended more than `KEPT_AFTER_END_MS` ago. */
+  private sweep(now = Date.now()) {
+    for (const [id, t] of this.turns)
+      if (t.endedAt !== null && now - t.endedAt > KEPT_AFTER_END_MS) this.turns.delete(id);
+  }
+
+  running(actorId: string): number {
+    return [...this.turns.values()].filter((t) => t.actorId === actorId && t.final === null).length;
+  }
+
+  /** Starts a turn apart from any request: it runs to its end, or to an explicit Stop. */
+  start(service: Pick<Service, "execute">, caller: CallerContext, input: unknown): Turn {
+    this.sweep();
+    const turn: Turn = {
+      id: uuidv7(),
+      organizationId: caller.session.organizationId,
+      actorId: caller.actor.id,
+      seq: 0,
+      buffer: [],
+      now: { text: "", work: [] },
+      final: null,
+      endedAt: null,
+      stop: new AbortController(),
+      listeners: new Set(),
+    };
+    this.turns.set(turn.id, turn);
+    const emit = (event: TurnEvent) => this.record(turn, event);
+    // The request's key belongs to the request; the turn is its own.
+    const { idempotencyKey: _key, ...person } = caller;
+    void service
+      .execute("ask-assistant", { ...person, stream: { emit, signal: turn.stop.signal } }, input)
+      .then(
+        ({ body }) => this.end(turn, { name: "done", data: body }),
+        (error) => {
+          if (turn.stop.signal.aborted) return this.end(turn, { name: "stopped", data: {} });
+          const failure = apiErrorOf(error);
+          if (failure.status >= 500) console.error("assistant turn", turn.id, error);
+          this.end(turn, {
+            name: "error",
+            data: { error: { code: failure.code, message: failure.message, request_id: null } },
+          });
+        },
+      );
+    return turn;
+  }
+
+  private record(turn: Turn, event: TurnEvent) {
+    if (event.type === "round") turn.now.text = "";
+    if (event.type === "text") turn.now.text += event.delta;
+    if (event.type === "work") turn.now.work.push(event.sentence);
+    const sent: Sent = { seq: ++turn.seq, name: event.type, data: event };
+    turn.buffer.push(sent);
+    if (turn.buffer.length > BUFFERED_EVENTS) turn.buffer.shift();
+    for (const hear of turn.listeners) hear(sent);
+  }
+
+  private end(turn: Turn, final: Final) {
+    turn.final = final;
+    turn.endedAt = Date.now();
+    for (const hear of turn.listeners) hear(final);
+    turn.listeners.clear();
+  }
+
+  /** The turn, to the person who started it alone, in their Organization; else none. */
+  find(id: string, caller: CallerContext): Turn | null {
+    this.sweep();
+    const turn = this.turns.get(id);
+    return turn &&
+      turn.actorId === caller.actor.id &&
+      turn.organizationId === caller.session.organizationId
+      ? turn
+      : null;
+  }
+
+  /** Stops a running turn: the service then keeps nothing of it. */
+  stop(turn: Turn): void {
+    if (turn.final === null) turn.stop.abort();
+  }
+}
+
+type Named = { name: string; data: unknown };
+const write = (stream: SSEStreamingApi, event: Named, id?: number) =>
+  stream.writeSSE({
+    event: event.name,
+    data: JSON.stringify(event.data),
+    ...(id !== undefined ? { id: String(id) } : {}),
+  });
+
+/**
+ * Relays a turn from after `after`: what the buffer still holds of what came since, or past it the
+ * turn as it stands (`snapshot`), then each event as it comes, then its end. A closed response
+ * leaves the turn running.
+ */
+async function relay(stream: SSEStreamingApi, turn: Turn, after: number): Promise<void> {
+  const oldest = turn.buffer[0]?.seq ?? turn.seq + 1;
+  if (after < oldest - 1 && turn.seq > after)
+    await write(stream, { name: "snapshot", data: { ...turn.now } }, turn.seq);
+  else for (const e of turn.buffer) if (e.seq > after) await write(stream, e, e.seq);
+  if (turn.final) return void (await write(stream, turn.final));
+  await new Promise<void>((resolve) => {
+    // Written one after another, the end last, before the response closes.
+    let written = Promise.resolve();
+    const hear = (event: Sent | Final) => {
+      written = written.then(() => write(stream, event, "seq" in event ? event.seq : undefined));
+      if (!("seq" in event)) void written.then(resolve);
+    };
+    turn.listeners.add(hear);
+    stream.onAbort(() => {
+      turn.listeners.delete(hear);
+      resolve();
     });
+  });
+}
+
+/** The point a reattaching client heard up to: `Last-Event-ID`, or `?after=`. */
+const heardUpTo = (c: Context) => {
+  const n = Number(c.req.header("last-event-id") ?? c.req.query("after") ?? 0);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+};
+
+const unknownTurn = {
+  status: 404,
+  code: "not_found",
+  message: "That answer is no longer being followed. Read the conversation for it.",
+} as const;
+
+export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new TurnHub()): void {
+  const signedIn = async (c: Context) => {
+    const caller = await apiCallerFrom(c, service);
+    return caller === null || caller === "bad_token" ? null : caller;
+  };
+
+  // Starts a turn and follows it; its first event names it, so a client can come back to it.
+  app.post(`${API_BASE}/conversations/ask/stream`, async (c) => {
+    const caller = await signedIn(c);
+    if (!caller) return errorResponse(c, notSignedIn());
+    if (hub.running(caller.actor.id) >= RUNNING_PER_PERSON)
+      return errorResponse(c, {
+        status: 409,
+        code: "conflict",
+        message: "Three answers are already being worked for you. Wait for one to finish.",
+      });
+    const input = await c.req.json().catch(() => ({}));
+    const turn = hub.start(service, caller, input);
+    return streamSSE(c, async (stream) => {
+      await write(stream, { name: "turn", data: { turn_id: turn.id } }, 0);
+      await relay(stream, turn, 0);
+    });
+  });
+
+  /** The turn the path names, for the person signed in who started it; else the refusal. */
+  const named = async (c: Context): Promise<Turn | Response> => {
+    const caller = await signedIn(c);
+    if (!caller) return errorResponse(c, notSignedIn());
+    return hub.find(c.req.param("turnId") ?? "", caller) ?? errorResponse(c, unknownTurn);
+  };
+
+  // Comes back to a turn: what was missed since `Last-Event-ID`, then the rest, then its end.
+  app.get(`${API_BASE}/conversations/turns/:turnId/stream`, async (c) => {
+    const turn = await named(c);
+    if (turn instanceof Response) return turn;
+    const after = heardUpTo(c);
+    return streamSSE(c, (stream) => relay(stream, turn, after));
+  });
+
+  // Stops a turn on purpose: the only way one ends early, and then nothing of it is kept.
+  app.post(`${API_BASE}/conversations/turns/:turnId/stop`, async (c) => {
+    const turn = await named(c);
+    if (turn instanceof Response) return turn;
+    hub.stop(turn);
+    return c.json(
+      { turn_id: turn.id, stopped: turn.final === null || turn.final.name === "stopped" },
+      202,
+    );
   });
 }
