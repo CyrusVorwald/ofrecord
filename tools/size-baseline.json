@@ -32,8 +32,8 @@
       "reason": "wave 5 fixes: the seal is PAdES B-LT, with checked OCSP responses or CRLs for both chains in a Document Security Store"
     },
     "@ofrecord/schemas": {
-      "lines": 8924,
-      "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
+      "lines": 8925,
+      "reason": "wave 5 fixes: one time-zone check, length capped, shared by every zone the API takes (N5)"
     },
     "@ofrecord/service": {
       "lines": 32599,

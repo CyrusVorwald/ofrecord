@@ -5,11 +5,11 @@ import {
   emailAddress,
   idOf,
   isoDate,
+  isTimeZone,
   named,
   queryBoolean,
   rowId,
   slug,
-  timeZone,
 } from "../inputs.ts";
 import { checksCeilings, emailAddressStates, holidaySets } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
@@ -421,7 +421,7 @@ const MAX_CLOSED_DAYS = 100;
 const WorkingCalendar = z
   .strictObject({
     // One validator for every time zone the API takes (inputs.ts), its length capped (N5).
-    time_zone: timeZone,
+    time_zone: z.string().refine(isTimeZone, "Choose a time zone such as Europe/London."),
     working_days: z
       .array(z.int().min(0).max(6))
       .min(1, "Choose at least one working day.")

@@ -8,7 +8,7 @@
 -- grant in force with no Project, as the service reads it (packages/service, permissions.ts); the
 -- System Actor holds every permission, as in `permitted_project_ids` (migration 0012).
 -- PL/pgSQL, planned once per connection, as `permitted_project_ids` is (migration 0073).
-CREATE FUNCTION holds_organization_permission(permission text) RETURNS boolean
+CREATE OR REPLACE FUNCTION holds_organization_permission(permission text) RETURNS boolean
   LANGUAGE plpgsql STABLE PARALLEL SAFE SECURITY INVOKER SET search_path = pg_catalog, public
   AS $fn$ BEGIN RETURN session_organization_id() IS NOT NULL AND (
       EXISTS (

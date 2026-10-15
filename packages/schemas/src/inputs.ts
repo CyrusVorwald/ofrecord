@@ -104,8 +104,12 @@ export const clientId = z
 /** An Actor id, or `me` for the caller. */
 export const actorOrMe = z.union([z.literal("me"), rowId]);
 
-/** Whether `zone` names an IANA time zone this runtime knows, such as "Europe/London" or "UTC". */
-function isTimeZone(zone: string): boolean {
+/**
+ * Whether `zone` names an IANA time zone this runtime knows, such as "Europe/London" or "UTC", at
+ * most 64 characters: the one check every time zone the API takes goes through (wave 5 fix phase).
+ */
+export function isTimeZone(zone: string): boolean {
+  if (zone.length === 0 || zone.length > 64) return false;
   try {
     new Intl.DateTimeFormat("en", { timeZone: zone });
     return true;

@@ -5,7 +5,7 @@ import { fileName, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, invalidFields, refused, ServiceError } from "../errors.ts";
-import { hashingStream, sha256Hex } from "../hash.ts";
+import { hashingStream } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
