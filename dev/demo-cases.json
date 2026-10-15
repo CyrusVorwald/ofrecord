@@ -35,6 +35,7 @@
   },
   {
     "vendor": "Kestrel Networks",
+    "drafted": "discarded",
     "amount": 34200,
     "category": "equipment",
     "reason": "Replacement switches for the second floor",
@@ -165,6 +166,7 @@
   },
   {
     "vendor": "Fernhill Paper Co.",
+    "drafted": "as_is",
     "amount": 1240,
     "category": "equipment",
     "reason": "Copy paper for the second quarter",
@@ -189,6 +191,7 @@
   },
   {
     "vendor": "Copperleaf Catering",
+    "drafted": "edited",
     "amount": 2650,
     "category": "services",
     "reason": "Lunch for the volunteer training day",

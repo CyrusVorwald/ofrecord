@@ -43554,7 +43554,7 @@
     },
     "/api/v1/projects/{project_id}/processes/{process_id}/health": {
       "get": {
-        "description": "How long each requirement of a process takes, how many are open or overdue, how often each is returned and for what, and where cases wait, from the cases the caller can see, as of a time.",
+        "description": "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions citing evidence, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
         "operationId": "get-process-health",
         "parameters": [
           {
@@ -43585,6 +43585,16 @@
             }
           },
           {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-11"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -43612,12 +43622,118 @@
                               "cases": {
                                 "type": "integer"
                               },
+                              "measures": {
+                                "properties": {
+                                  "cases_judged": {
+                                    "type": "integer"
+                                  },
+                                  "cases_returned": {
+                                    "type": "integer"
+                                  },
+                                  "citing": {
+                                    "type": "integer"
+                                  },
+                                  "citing_page": {
+                                    "type": "integer"
+                                  },
+                                  "citing_share": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "drafts": {
+                                    "properties": {
+                                      "discarded": {
+                                        "type": "integer"
+                                      },
+                                      "edited": {
+                                        "type": "integer"
+                                      },
+                                      "sent_as_is": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "sent_as_is",
+                                      "edited",
+                                      "discarded"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "hours_to_decide": {
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "p90": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "p90"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "judgements": {
+                                    "type": "integer"
+                                  },
+                                  "returned_share": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "judgements",
+                                  "hours_to_decide",
+                                  "cases_judged",
+                                  "cases_returned",
+                                  "returned_share",
+                                  "citing",
+                                  "citing_share",
+                                  "citing_page",
+                                  "drafts"
+                                ],
+                                "type": "object",
+                                "x-ofrecord-since": "2026-10-11"
+                              },
                               "process_version_id": {
                                 "type": "string"
                               },
                               "requirements": {
                                 "items": {
                                   "properties": {
+                                    "hours_to_decide": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object",
+                                      "x-ofrecord-since": "2026-10-11"
+                                    },
                                     "hours_to_satisfy": {
                                       "properties": {
                                         "median": {
@@ -43734,6 +43850,7 @@
                                     "requirement_name",
                                     "satisfied",
                                     "hours_to_satisfy",
+                                    "hours_to_decide",
                                     "open",
                                     "open_hours",
                                     "overdue",
@@ -43777,12 +43894,209 @@
                               "cases",
                               "requirements",
                               "stages",
+                              "measures",
                               "process_version_id",
                               "version_number"
                             ],
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "changed": {
+                          "properties": {
+                            "after": {
+                              "properties": {
+                                "cases_judged": {
+                                  "type": "integer"
+                                },
+                                "cases_returned": {
+                                  "type": "integer"
+                                },
+                                "citing": {
+                                  "type": "integer"
+                                },
+                                "citing_page": {
+                                  "type": "integer"
+                                },
+                                "citing_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "drafts": {
+                                  "properties": {
+                                    "discarded": {
+                                      "type": "integer"
+                                    },
+                                    "edited": {
+                                      "type": "integer"
+                                    },
+                                    "sent_as_is": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "sent_as_is",
+                                    "edited",
+                                    "discarded"
+                                  ],
+                                  "type": "object"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "hours_to_decide": {
+                                  "properties": {
+                                    "median": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "p90": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "median",
+                                    "p90"
+                                  ],
+                                  "type": "object"
+                                },
+                                "judgements": {
+                                  "type": "integer"
+                                },
+                                "returned_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "judgements",
+                                "hours_to_decide",
+                                "cases_judged",
+                                "cases_returned",
+                                "returned_share",
+                                "citing",
+                                "citing_share",
+                                "citing_page",
+                                "drafts",
+                                "from",
+                                "to"
+                              ],
+                              "type": "object"
+                            },
+                            "before": {
+                              "properties": {
+                                "cases_judged": {
+                                  "type": "integer"
+                                },
+                                "cases_returned": {
+                                  "type": "integer"
+                                },
+                                "citing": {
+                                  "type": "integer"
+                                },
+                                "citing_page": {
+                                  "type": "integer"
+                                },
+                                "citing_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "drafts": {
+                                  "properties": {
+                                    "discarded": {
+                                      "type": "integer"
+                                    },
+                                    "edited": {
+                                      "type": "integer"
+                                    },
+                                    "sent_as_is": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "sent_as_is",
+                                    "edited",
+                                    "discarded"
+                                  ],
+                                  "type": "object"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "hours_to_decide": {
+                                  "properties": {
+                                    "median": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "p90": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "median",
+                                    "p90"
+                                  ],
+                                  "type": "object"
+                                },
+                                "judgements": {
+                                  "type": "integer"
+                                },
+                                "returned_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "judgements",
+                                "hours_to_decide",
+                                "cases_judged",
+                                "cases_returned",
+                                "returned_share",
+                                "citing",
+                                "citing_share",
+                                "citing_page",
+                                "drafts",
+                                "from",
+                                "to"
+                              ],
+                              "type": "object"
+                            },
+                            "since": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "since",
+                            "before",
+                            "after"
+                          ],
+                          "type": "object",
+                          "x-ofrecord-since": "2026-10-11"
                         },
                         "process_id": {
                           "type": "string"
@@ -43795,9 +44109,115 @@
                             "cases": {
                               "type": "integer"
                             },
+                            "measures": {
+                              "properties": {
+                                "cases_judged": {
+                                  "type": "integer"
+                                },
+                                "cases_returned": {
+                                  "type": "integer"
+                                },
+                                "citing": {
+                                  "type": "integer"
+                                },
+                                "citing_page": {
+                                  "type": "integer"
+                                },
+                                "citing_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "drafts": {
+                                  "properties": {
+                                    "discarded": {
+                                      "type": "integer"
+                                    },
+                                    "edited": {
+                                      "type": "integer"
+                                    },
+                                    "sent_as_is": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "sent_as_is",
+                                    "edited",
+                                    "discarded"
+                                  ],
+                                  "type": "object"
+                                },
+                                "hours_to_decide": {
+                                  "properties": {
+                                    "median": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "p90": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "median",
+                                    "p90"
+                                  ],
+                                  "type": "object"
+                                },
+                                "judgements": {
+                                  "type": "integer"
+                                },
+                                "returned_share": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "judgements",
+                                "hours_to_decide",
+                                "cases_judged",
+                                "cases_returned",
+                                "returned_share",
+                                "citing",
+                                "citing_share",
+                                "citing_page",
+                                "drafts"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-11"
+                            },
                             "requirements": {
                               "items": {
                                 "properties": {
+                                  "hours_to_decide": {
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "p90": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "p90"
+                                    ],
+                                    "type": "object",
+                                    "x-ofrecord-since": "2026-10-11"
+                                  },
                                   "hours_to_satisfy": {
                                     "properties": {
                                       "median": {
@@ -43914,6 +44334,7 @@
                                   "requirement_name",
                                   "satisfied",
                                   "hours_to_satisfy",
+                                  "hours_to_decide",
                                   "open",
                                   "open_hours",
                                   "overdue",
@@ -43953,7 +44374,8 @@
                           "required": [
                             "cases",
                             "requirements",
-                            "stages"
+                            "stages",
+                            "measures"
                           ],
                           "type": "object"
                         }
@@ -43963,7 +44385,8 @@
                         "process_name",
                         "as_of",
                         "totals",
-                        "by_version"
+                        "by_version",
+                        "changed"
                       ],
                       "type": "object"
                     },

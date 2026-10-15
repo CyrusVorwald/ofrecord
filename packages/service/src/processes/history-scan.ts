@@ -41,6 +41,9 @@ export interface ScanEntry {
   /** The entry's Decision, when it records one. */
   effect: OutcomeEffect | null;
   asks: StoredReturnAsk[] | null;
+  /** Whether the entry's Decision names Evidence, and a frozen page among it; false with none. */
+  cites_evidence: boolean;
+  cites_page: boolean;
 }
 
 export interface ScanVersion {
@@ -81,7 +84,10 @@ export async function scanProcess(
     tx,
     sql`SELECT h.case_id, h.sequence::int AS sequence, h.occurred_at, h.command, h.process_version_id, cr.requirement_id,
                a.kind AS actor_kind, h.authority, h.check_run_ids, h.check_overrides, h.milestones_before, h.milestones_after,
-               h.requirement_statuses_before, h.requirement_statuses_after, h.detail, d.effect, d.asks
+               h.requirement_statuses_before, h.requirement_statuses_after, h.detail, d.effect, d.asks,
+               coalesce(cardinality(d.evidence_ids) > 0, false) AS cites_evidence,
+               EXISTS (SELECT 1 FROM evidence e JOIN document_versions v ON v.id = e.document_version_id
+                        WHERE e.id = ANY(d.evidence_ids) AND v.source = 'authored') AS cites_page
           FROM case_history h JOIN cases c ON c.id = h.case_id LEFT JOIN actors a ON a.id = h.actor_id
           LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
           LEFT JOIN decisions d ON d.history_id = h.id

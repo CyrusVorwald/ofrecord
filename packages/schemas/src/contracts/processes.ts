@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { FormSchema } from "../form.ts";
 import { named, optionalInstant, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
@@ -282,6 +283,8 @@ const RequirementHealth = z.object({
   /** Spans from opened to satisfied. */
   satisfied: z.int(),
   hours_to_satisfy: z.object({ median: hours, p90: hours }),
+  /** Spans from opened to the next Decision a person records on it, whatever its effect (wave 6). */
+  hours_to_decide: since(z.object({ median: hours, p90: hours }), "2026-10-11"),
   open: z.int(),
   open_hours: z.object({ median: hours, p90: hours, longest: hours }),
   overdue: z.int(),
@@ -297,6 +300,29 @@ const RequirementHealth = z.object({
     .nullable(),
 });
 
+/**
+ * The Process's baseline measures over a window (wave 6; docs/assisted-submission.md, Process
+ * health, Measures): its judgements, a person's Decisions on review and approval Requirements, how
+ * long each took from opened, how many Cases were returned, how many cite Evidence, and what became
+ * of the Drafts made on its Cases. Shares are null with nothing to measure.
+ */
+const Measures = z.object({
+  judgements: z.int(),
+  hours_to_decide: z.object({ median: hours, p90: hours }),
+  /** Cases with a judgement in the window, and those of them a person's Return reopened. */
+  cases_judged: z.int(),
+  cases_returned: z.int(),
+  returned_share: z.number().nullable(),
+  /** Judgements whose Decision names Evidence, and those naming a frozen page among it. */
+  citing: z.int(),
+  citing_share: z.number().nullable(),
+  citing_page: z.int(),
+  /** Drafts resolved in the window: sent as drafted, sent after the person edited them, discarded. */
+  drafts: z.object({ sent_as_is: z.int(), edited: z.int(), discarded: z.int() }),
+});
+
+const Window = Measures.extend({ from: z.string(), to: z.string() });
+
 const Health = z.object({
   /** Cases counted. */
   cases: z.int(),
@@ -304,6 +330,8 @@ const Health = z.object({
   stages: z.array(
     z.object({ stage_id: z.string(), stage_name: z.string(), cases_waiting: z.int() }),
   ),
+  /** Over everything by `as_of`. */
+  measures: since(Measures, "2026-10-11"),
 });
 
 export const getProcessHealth = contract({
@@ -313,7 +341,13 @@ export const getProcessHealth = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/processes/{process_id}/health",
-  input: z.strictObject({ project_id: rowId, process_id: rowId, as_of: optionalInstant }),
+  input: z.strictObject({
+    project_id: rowId,
+    process_id: rowId,
+    as_of: optionalInstant,
+    /** Where "What changed" starts: four weeks before `as_of` unless named, and before it. */
+    since: since(optionalInstant, "2026-10-11"),
+  }),
   output: z.object({
     process_id: z.string(),
     process_name: z.string(),
@@ -321,10 +355,12 @@ export const getProcessHealth = contract({
     totals: Health,
     /** In version order, each version with a case under it. */
     by_version: z.array(Health.extend({ process_version_id: z.string(), version_number: z.int() })),
+    /** The measures from `since` to `as_of`, beside those of as long a window just before. */
+    changed: since(z.object({ since: z.string(), before: Window, after: Window }), "2026-10-11"),
   }),
   permissions: ["project.read"],
   description:
-    "How long each requirement of a process takes, how many are open or overdue, how often each is returned and for what, and where cases wait, from the cases the caller can see, as of a time.",
+    "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions citing evidence, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
 });
 
 export const processContracts = [

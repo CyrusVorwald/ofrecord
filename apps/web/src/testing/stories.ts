@@ -1642,15 +1642,40 @@ export const accuracy = (checks: Accuracy["checks"] = []): Accuracy => ({
   totals: checks[0]?.figures ?? tally(),
   checks,
 });
-/** A process's health, with no case by default. */
-export const health = (totals: Partial<Health["totals"]> = {}): Health => {
-  const t = { cases: 0, requirements: [], stages: [], ...totals };
+type Measures = Health["totals"]["measures"];
+/** A process's measures with nothing judged, or with `fields`. */
+const measures = (fields: Partial<Measures> = {}): Measures => ({
+  judgements: 0,
+  hours_to_decide: { median: null, p90: null },
+  cases_judged: 0,
+  cases_returned: 0,
+  returned_share: null,
+  citing: 0,
+  citing_share: null,
+  citing_page: 0,
+  drafts: { sent_as_is: 0, edited: 0, discarded: 0 },
+  ...fields,
+});
+/** A process's health, with no case by default, and what changed in the four weeks before its `as_of`. */
+export const health = (
+  totals: Partial<Health["totals"]> = {},
+  changed: { before?: Partial<Measures>; after?: Partial<Measures> } = {},
+): Health => {
+  const t = { cases: 0, requirements: [], stages: [], measures: measures(), ...totals };
+  const from = "2026-08-06T09:00:00.000Z";
+  const since = "2026-09-03T09:00:00.000Z";
+  const to = "2026-10-01T09:00:00.000Z";
   return {
     process_id: PROCESS_ID,
     process_name: "Purchase request",
-    as_of: "2026-10-01T09:00:00.000Z",
+    as_of: to,
     totals: t,
     by_version: [],
+    changed: {
+      since,
+      before: { from, to: since, ...measures(changed.before) },
+      after: { from: since, to, ...measures(changed.after) },
+    },
   };
 };
 

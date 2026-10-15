@@ -68,6 +68,11 @@ interface DemoCase {
   filer?: Person;
   /** On a Return, what the decider says; the sites when absent. */
   returnReason?: string;
+  /**
+   * The approver's client drafts the Approval (Wave 5 Drafts), and the approver sends it as
+   * drafted, edited, or discards it, so process health has Drafts to count (wave 6).
+   */
+  drafted?: "as_is" | "edited" | "discarded";
 }
 
 const filerOf = (c: DemoCase): Person => c.filer ?? "requester";
@@ -119,6 +124,37 @@ async function decide(
     outcome,
     ...extra,
   });
+  await drain(d);
+}
+
+/** The approver's MCP client drafts the Approval, and the approver sends or discards it from OfRecord. */
+async function viaDraft(d: Purchases, c: DemoCase, caseId: string) {
+  d.clock.advance(3 * HOUR);
+  const input = {
+    project_id: d.projectId,
+    case_id: caseId,
+    requirement_id: "approval",
+    outcome: "Approve",
+    rationale: "Within budget, and the quote matches the request.",
+  };
+  // An MCP client's channel is `mcp:<its slug>`, as the MCP server binds it.
+  const slug = "claude-code";
+  const client = { ...d.people.approver, channel: `mcp:${slug}` as const };
+  const made = (await d.service.execute("decide", client, input)).body as { draft: { id: string } };
+  // Only the person sends or discards a Draft, from their own session in OfRecord.
+  const web = (operation: string, body: object) =>
+    d.service.execute(operation, { ...d.people.approver, channel: "web" }, body);
+  const draft = { draft_id: made.draft.id };
+  d.clock.advance(HOUR);
+  if (c.drafted === "discarded")
+    return web("discard-draft", { ...draft, reason: "Waiting on the second quote." });
+  const read = (await web("get-draft", draft)).body as { base_version: number | null };
+  const sent =
+    c.drafted === "edited"
+      ? { ...input, rationale: "Within budget; the second quote was higher." }
+      : input;
+  if (c.drafted === "edited") await web("update-draft", { ...draft, input: sent });
+  await web("send-draft", { ...draft, input: sent, base_version: read.base_version });
   await drain(d);
 }
 
@@ -234,6 +270,7 @@ async function advance(
   if (c.path === "cancelled") return close(d, caseId, "The annex lease was not renewed.");
   await reviews(d, c, caseId, "both");
   if (c.signOff) await expedite(d, caseId);
+  if (c.drafted) return viaDraft(d, c, caseId);
   // The administrator, an approver too, decides every third approval, so not every decision is one person's.
   if (c.path === "approved")
     return decide(d, n % 3 === 0 ? "admin" : "approver", caseId, "approval", "Approve");

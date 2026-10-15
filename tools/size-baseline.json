@@ -16,12 +16,12 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6752,
-      "reason": "the revocation endpoint's metadata names the client proofs it takes, from one list it shares with the token endpoint"
+      "lines": 6781,
+      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
     },
     "@ofrecord/db": {
-      "lines": 4041,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 4043,
+      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
     },
     "@ofrecord/engine": {
       "lines": 8115,
@@ -32,12 +32,12 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/schemas": {
-      "lines": 9133,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 9153,
+      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
     },
     "@ofrecord/service": {
-      "lines": 34981,
-      "reason": "wave 5 fix merges' follow-ups after F6: the audit_package.renewed event emitted and mapped, and disabled_reason's own values in place of disabled_detail"
+      "lines": 35156,
+      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
     },
     "@ofrecord/ui": {
       "lines": 3951,

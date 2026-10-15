@@ -1,0 +1,4 @@
+-- Process health counts what became of the resolved Drafts on the Cases its caller reads (wave 6,
+-- ADR 0013, section 4). Rendered by `pnpm --filter @ofrecord/db render drafts`.
+DROP POLICY "drafts_select" ON "drafts";--> statement-breakpoint
+CREATE POLICY "drafts_select" ON "drafts" FOR SELECT USING ((owner_actor_id = (SELECT app_actor_id()) OR (id::text = NULLIF(current_setting('app.draft_audit_id', true), '') AND EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = (SELECT app_actor_id()) AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = (SELECT app_organization_id()) AND 'org.audit.read' = ANY(r.permissions))) OR (NULLIF(current_setting('app.draft_tally', true), '') = 'on' AND status <> 'open' AND case_id IN (SELECT id FROM cases))) AND (organization_id = (SELECT session_organization_id())));

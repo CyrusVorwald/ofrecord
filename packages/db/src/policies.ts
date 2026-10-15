@@ -475,11 +475,12 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A Draft is its owner's alone (ADR 0013, section 4); an administrator reads the one Draft the
-   * audit read names, after the service recorded the opening (ADR 0013, section 6).
+   * audit read names, after the service recorded the opening (ADR 0013, section 6); and process
+   * health counts the resolved ones on the Cases its caller reads, while it sets the tally (wave 6).
    */
   drafts: {
     select: read(
-      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")})) AND (${HOME})`,
+      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")}) OR (${setting("draftTally")} = 'on' AND status <> 'open' AND case_id IN (SELECT id FROM cases))) AND (${HOME})`,
     ),
     insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),

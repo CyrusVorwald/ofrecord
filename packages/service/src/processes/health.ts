@@ -10,7 +10,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { documentLabel, keyOf } from "../checks/asks.ts";
 import { definitionChecks } from "../checks/sources.ts";
-import { notFound } from "../errors.ts";
+import { invalid, notFound } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import {
@@ -21,35 +21,34 @@ import {
   scanProcess,
   time,
 } from "./history-scan.ts";
+import {
+  type CaseRun,
+  type DraftFate,
+  decideSpans,
+  draftFates,
+  hours,
+  type KindOf,
+  kindsOf,
+  measuresOf,
+  spread,
+  type Window,
+} from "./measures.ts";
 import { resolveReferences } from "./references.ts";
 
 /**
- * Process health (docs/assisted-submission.md, Process health): how long each Requirement takes,
- * what is open and overdue, how often each is returned and for what, and where Cases wait, read
- * from the history by `as_of` under the caller's row security, and pure after that read.
+ * Process health (docs/assisted-submission.md, Process health): how long each Requirement takes to
+ * satisfy and to decide, what is open and overdue, how often each is returned and for what, where
+ * Cases wait, and the Process's measures now and over the weeks since `since` against as many
+ * before, read from the history by `as_of` under the caller's row security, and pure after that.
  */
 type Output = z.output<typeof contracts.getProcessHealth.output>;
 type Health = Output["totals"];
 
-/** One Case: its entries by `as_of`, and the version in force at the last of them. */
-interface CaseRun {
-  entries: ScanEntry[];
-  version: ScanVersion;
-}
-
 /** What labels an ask, by what it is about. */
 type LabelOf = (about: ReturnAskAbout) => string;
 
-const hours = (ms: number) => Math.round(ms / 360_000) / 10;
-
-/** The nearest rank on the ascending list: the value at ⌈p × n⌉, null for none. */
-const percentile = (sorted: number[], p: number) =>
-  sorted.length ? (sorted[Math.ceil(p * sorted.length) - 1] as number) : null;
-
-const spread = (list: number[]) => {
-  const sorted = [...list].sort((a, b) => a - b);
-  return { median: percentile(sorted, 0.5), p90: percentile(sorted, 0.9) };
-};
+/** Four weeks: "What changed" by default compares them with the four before. */
+const SINCE_MS = 28 * 24 * 3_600_000;
 
 /** Statuses that drop an open span: it will never be satisfied as asked. */
 const dropped = (s: RequirementStatus | undefined) =>
@@ -154,6 +153,9 @@ function requirementHealth(
 ) {
   const spans = cases.map((c) => ({ c, ...spansOf(c.entries, id) }));
   const satisfied = spans.flatMap((s) => s.closed.map(hours));
+  const decided = cases.flatMap((c) =>
+    c.spans.filter((s) => s.requirementId === id).map((s) => hours(s.ms)),
+  );
   const open = spans.filter((s) => s.open !== null);
   const ages = open.map((o) => hours(at.asOf.getTime() - (o.open as number)));
   const overdue = open.filter(({ c }) => {
@@ -166,6 +168,7 @@ function requirementHealth(
     requirement_name: at.name,
     satisfied: satisfied.length,
     hours_to_satisfy: spread(satisfied),
+    hours_to_decide: spread(decided),
     open: open.length,
     open_hours: { ...spread(ages), longest: ages.length ? Math.max(...ages) : null },
     overdue: overdue.length,
@@ -188,7 +191,13 @@ function waitsIn(c: CaseRun, stage: Stage) {
 function healthOf(
   cases: CaseRun[],
   definitions: ProcessDefinition[],
-  at: { asOf: Date; versions: Map<string, ScanVersion>; labelOf: LabelOf },
+  at: {
+    asOf: Date;
+    versions: Map<string, ScanVersion>;
+    labelOf: LabelOf;
+    kindOf: KindOf;
+    fates: DraftFate[];
+  },
 ): Health {
   const returns = new Set(definitions.flatMap(returnable));
   const requirements = definitions.flatMap((d) => d.requirements.map((r) => [r.id, r] as const));
@@ -203,6 +212,35 @@ function healthOf(
       stage_name: s.name,
       cases_waiting: cases.filter((c) => waitsIn(c, s)).length,
     })),
+    measures: measuresOf(cases, fatesOn(cases, at.fates), {
+      kindOf: at.kindOf,
+      window: { from: -Infinity, to: at.asOf.getTime() },
+    }),
+  };
+}
+
+/** The Drafts on `cases`. */
+const fatesOn = (cases: CaseRun[], fates: DraftFate[]) => {
+  const ids = new Set(cases.map((c) => c.entries[0]?.case_id));
+  return fates.filter((f) => ids.has(f.case_id));
+};
+
+/** The window from `since` to `asOf`, and as long a one just before, each with its measures. */
+function changedOf(
+  cases: CaseRun[],
+  fates: DraftFate[],
+  at: { kindOf: KindOf; since: Date; asOf: Date },
+) {
+  const since = at.since.getTime();
+  const over = (window: Window) => ({
+    from: new Date(window.from).toISOString(),
+    to: new Date(window.to).toISOString(),
+    ...measuresOf(cases, fates, { kindOf: at.kindOf, window }),
+  });
+  return {
+    since: at.since.toISOString(),
+    before: over({ from: 2 * since - at.asOf.getTime(), to: since }),
+    after: over({ from: since, to: at.asOf.getTime() }),
   };
 }
 
@@ -215,6 +253,8 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
     );
     if (!process) throw notFound("That process was not found.");
     const asOf = input.as_of ?? ctx.now;
+    const since = input.since ?? new Date(asOf.getTime() - SINCE_MS);
+    if (since >= asOf) throw invalid("Choose a since before as of.");
     const scan = await scanProcess(ctx.tx, {
       projectId: input.project_id,
       processId: input.process_id,
@@ -224,8 +264,15 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
       (entries) => ({
         entries,
         version: scan.versions.get(entries.at(-1)?.process_version_id ?? "") as ScanVersion,
+        spans: decideSpans(entries),
       }),
     );
+    const fates = await draftFates(
+      ctx.tx,
+      cases.map((c) => c.entries[0]?.case_id as string),
+      asOf,
+    );
+    const kindOf = kindsOf(scan.versions);
     const oldestFirst = [...scan.versions.values()];
     const references = await resolveReferences(ctx.tx, {
       projectId: input.project_id,
@@ -246,7 +293,7 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
           : "field" in about
             ? (fields.find((f) => f.slug === about.field)?.label ?? about.field)
             : "Something else";
-    const at = { asOf, versions: scan.versions, labelOf };
+    const at = { asOf, versions: scan.versions, labelOf, kindOf, fates };
     const inUse = oldestFirst.filter((v) => cases.some((c) => c.version.id === v.id));
     return {
       process_id: input.process_id,
@@ -266,6 +313,7 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
           at,
         ),
       })),
+      changed: changedOf(cases, fates, { kindOf, since, asOf }),
     };
   },
 });

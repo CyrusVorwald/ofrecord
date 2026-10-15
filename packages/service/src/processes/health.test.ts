@@ -3,6 +3,7 @@ import type { CaseDetail, ProcessDefinition } from "@ofrecord/schemas";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
+import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 
 type Health = z.output<typeof getProcessHealth.output>;
@@ -20,11 +21,14 @@ describe.skipIf(!hasDatabase())("process health", () => {
   let processId: string;
   let end: Date;
 
-  const health = (person: Person, asOf = end) =>
+  let start: Date;
+
+  const health = (person: Person, asOf = end, since?: Date) =>
     h.run<Health>("get-process-health", person, {
       project_id: projectId,
       process_id: processId,
       as_of: asOf.toISOString(),
+      ...(since ? { since: since.toISOString() } : {}),
     });
   const wait = (hours: number) => h.clock.advance(hours * HOUR);
   const started = async () => {
@@ -37,6 +41,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
   beforeAll(async () => {
     h = await createHarness();
     ({ projectId, processId } = await h.installPurchaseRequest());
+    start = h.clock.now();
     // Submitted in 2 hours, returned with asks, submitted again in 1, and reviewed 8 hours after it opened.
     const returned = await started();
     wait(2);
@@ -76,6 +81,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
       requirement_name: "Quote and justification",
       satisfied: 3,
       hours_to_satisfy: { median: 2, p90: 10 },
+      hours_to_decide: { median: 2, p90: 10 },
       open: 1,
       open_hours: { median: 80, p90: 80, longest: 80 },
       overdue: 0,
@@ -91,6 +97,8 @@ describe.skipIf(!hasDatabase())("process health", () => {
     expect(of("budget")).toMatchObject({
       satisfied: 1,
       hours_to_satisfy: { median: 8, p90: 8 },
+      // 3 hours to the Return, then 4 from the second submission to the approval.
+      hours_to_decide: { median: 3, p90: 4 },
       open: 1,
       open_hours: { longest: 80 },
       overdue: 1,
@@ -101,6 +109,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
     expect(of("legal")).toMatchObject({
       satisfied: 0,
       hours_to_satisfy: { median: null, p90: null },
+      hours_to_decide: { median: null, p90: null },
       open: 0,
     });
     expect(first.totals.stages).toEqual([
@@ -108,6 +117,65 @@ describe.skipIf(!hasDatabase())("process health", () => {
       { stage_id: "decision", stage_name: "Decision", cases_waiting: 1 },
     ]);
     expect(first.by_version.map((v) => [v.version_number, v.cases])).toEqual([[1, 3]]);
+  });
+
+  it("measures the judgements: hours to decide, cases returned, and decisions citing evidence", async () => {
+    const { totals, by_version } = await health("admin");
+    const measures = {
+      judgements: 2,
+      hours_to_decide: { median: 3, p90: 4 },
+      cases_judged: 1,
+      cases_returned: 1,
+      returned_share: 1,
+      citing: 2,
+      citing_share: 1,
+      citing_page: 0,
+      drafts: { sent_as_is: 0, edited: 0, discarded: 0 },
+    };
+    expect(totals.measures).toEqual(measures);
+    expect(by_version[0]?.measures).toEqual(measures);
+  });
+
+  it("says what changed: the weeks since against as many before, each judgement in the window it was made", async () => {
+    const since = new Date(start.getTime() + 6 * HOUR);
+    const { changed } = await health("admin", end, since);
+    const length = end.getTime() - since.getTime();
+    expect(changed.since).toBe(since.toISOString());
+    expect(changed.before).toMatchObject({
+      from: new Date(since.getTime() - length).toISOString(),
+      to: since.toISOString(),
+      judgements: 1,
+      hours_to_decide: { median: 3, p90: 3 },
+      cases_judged: 1,
+      cases_returned: 1,
+      returned_share: 1,
+    });
+    expect(changed.after).toMatchObject({
+      from: since.toISOString(),
+      to: end.toISOString(),
+      judgements: 1,
+      hours_to_decide: { median: 4, p90: 4 },
+      cases_judged: 1,
+      cases_returned: 0,
+      returned_share: 0,
+      citing: 1,
+    });
+    // By default the last four weeks, against the four before: nothing was judged before them.
+    const plain = await health("admin");
+    expect(plain.changed.since).toBe(new Date(end.getTime() - 28 * 24 * HOUR).toISOString());
+    expect(plain.changed.before).toMatchObject({
+      judgements: 0,
+      hours_to_decide: { median: null, p90: null },
+      cases_judged: 0,
+      returned_share: null,
+      citing_share: null,
+    });
+    expect(plain.changed.after).toMatchObject({ judgements: 2, cases_returned: 1 });
+  });
+
+  it("refuses a since that is not before as of", async () => {
+    const refused = await health("admin", end, end).catch((e: unknown) => e);
+    expect(isServiceError(refused, "invalid")).toBe(true);
   });
 
   it("counts only the cases the caller can see", async () => {
@@ -165,5 +233,49 @@ describe.skipIf(!hasDatabase())("process health", () => {
     await h.run("reopen-case", "admin", { ...at, reason: "Resumed." });
     wait(1);
     expect(await waiting()).toBe((closed ?? 0) + 1);
+  });
+  it("counts the fates of Wave 5 Drafts on its cases for every reader, never an open one", async () => {
+    const since = h.clock.now();
+    wait(1);
+    const mcp = { channel: "mcp:claude-code" as const };
+    const web = { channel: "web" as const };
+    const drafted = async () => {
+      const c = await h.purchaseToApproval();
+      const at = { project_id: projectId, case_id: c.case.id };
+      const made = await h.runFull<{ draft: { id: string } }>(
+        "decide",
+        "approver",
+        { ...at, requirement_id: "approval", outcome: "Approve", rationale: "In budget." },
+        mcp,
+      );
+      return { at, id: made.body.draft.id };
+    };
+    type Read = { input: Record<string, unknown>; base_version: number | null };
+    const send = async (id: string, input?: Record<string, unknown>) => {
+      const read = await h.run<Read>("get-draft", "approver", { draft_id: id }, web);
+      await h.run(
+        "send-draft",
+        "approver",
+        { draft_id: id, input: input ?? read.input, base_version: read.base_version },
+        web,
+      );
+    };
+    const asIs = await drafted();
+    await send(asIs.id);
+    const edited = await drafted();
+    const read = await h.run<Read>("get-draft", "approver", { draft_id: edited.id }, web);
+    const amended = { ...read.input, rationale: "The quote is current." };
+    await h.run("update-draft", "approver", { draft_id: edited.id, input: amended }, web);
+    await send(edited.id, amended);
+    const discarded = await drafted();
+    await h.run("discard-draft", "approver", { draft_id: discarded.id }, web);
+    await h.runFull("create-comment", "approver", { case_id: asIs.at.case_id, body: "Open." }, mcp);
+    wait(1);
+    const now = h.clock.now();
+    for (const person of ["approver", "admin", "requester"] as const) {
+      const { changed } = await health(person, now, since);
+      expect(changed.after.drafts, person).toEqual({ sent_as_is: 1, edited: 1, discarded: 1 });
+      expect(changed.before.drafts, person).toEqual({ sent_as_is: 0, edited: 0, discarded: 0 });
+    }
   });
 });

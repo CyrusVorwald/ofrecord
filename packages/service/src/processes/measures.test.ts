@@ -1,0 +1,233 @@
+import type { ProcessDefinition, RequirementStatus } from "@ofrecord/schemas";
+import { describe, expect, it } from "vitest";
+import type { ScanEntry, ScanVersion } from "./history-scan.ts";
+import { type CaseRun, type DraftFate, decideSpans, kindsOf, measuresOf } from "./measures.ts";
+
+/**
+ * The baseline measures on fixed histories (docs/assisted-submission.md, Process health,
+ * Measures): spans to decide, judgements, returns, citing, and Drafts, each in its window.
+ */
+const HOUR = 3_600_000;
+const at = (hours: number) => new Date(hours * HOUR);
+type Statuses = Record<string, RequirementStatus>;
+
+/** One entry `hours` in, moving statuses from `before` to `after`. */
+function entry(hours: number, before: Statuses, after: Statuses, patch: Partial<ScanEntry> = {}) {
+  return {
+    case_id: "c1",
+    sequence: 0,
+    occurred_at: at(hours),
+    command: "decide",
+    process_version_id: "v1",
+    requirement_id: null,
+    actor_kind: "member",
+    authority: "assignee",
+    check_run_ids: [],
+    check_overrides: [],
+    milestones_before: [],
+    milestones_after: [],
+    requirement_statuses_before: before,
+    requirement_statuses_after: after,
+    detail: { changes: [] },
+    effect: null,
+    asks: null,
+    cites_evidence: true,
+    cites_page: false,
+    ...patch,
+  } satisfies ScanEntry;
+}
+const decision = (
+  requirementId: string,
+  effect: NonNullable<ScanEntry["effect"]>,
+  patch: Partial<ScanEntry> = {},
+): Partial<ScanEntry> => ({ requirement_id: requirementId, effect, ...patch });
+const returned = (requirementId: string): Partial<ScanEntry> => ({
+  detail: {
+    changes: [
+      {
+        kind: "returned",
+        requirementId,
+        byRequirementId: "review",
+        decisionId: "d",
+        sequence: 0,
+        at: "1970-01-01T00:00:00.000Z",
+        by: "a",
+      },
+    ],
+  },
+});
+
+const definition = {
+  requirements: [
+    { id: "documents", kind: "submission" },
+    { id: "review", kind: "review" },
+    { id: "approval", kind: "approval" },
+  ],
+} as unknown as ProcessDefinition;
+const version: ScanVersion = { id: "v1", version_number: 1, definition };
+const kindOf = kindsOf(new Map([["v1", version]]));
+const run = (entries: ScanEntry[]): CaseRun => ({
+  entries,
+  version,
+  spans: decideSpans(entries),
+});
+const all = { from: -Infinity, to: Infinity };
+const spansOf = (entries: ScanEntry[], id: string) =>
+  decideSpans(entries)
+    .filter((s) => s.requirementId === id)
+    .map((s) => s.ms / HOUR);
+
+describe("spans to decide", () => {
+  it("runs from opened to a person's decision, and opens again at a decision that leaves it pending", () => {
+    const entries = [
+      entry(0, {}, { review: "open" }),
+      entry(3, { review: "open" }, { review: "open" }, decision("review", "returns")),
+      entry(7, { review: "open" }, { review: "satisfied" }, decision("review", "satisfies")),
+    ];
+    expect(spansOf(entries, "review")).toEqual([3, 4]);
+  });
+
+  it("counts a time blocked in between, and starts again only when it opens after a decision", () => {
+    const entries = [
+      entry(0, {}, { review: "open" }),
+      entry(1, { review: "open" }, { review: "blocked" }),
+      entry(4, { review: "blocked" }, { review: "open" }),
+      entry(6, { review: "open" }, { review: "blocked" }, decision("review", "returns")),
+      entry(9, { review: "blocked" }, { review: "open" }),
+      entry(10, { review: "open" }, { review: "satisfied" }, decision("review", "satisfies")),
+    ];
+    expect(spansOf(entries, "review")).toEqual([6, 1]);
+  });
+
+  it("drops a span a check decided, or that was waived, and counts from the instant it opened", () => {
+    const entries = [
+      entry(0, {}, { review: "open", approval: "open" }),
+      entry(
+        2,
+        { review: "open" },
+        { review: "satisfied" },
+        decision("review", "satisfies", { actor_kind: "check" }),
+      ),
+      entry(3, { approval: "open" }, { approval: "waived" }),
+      entry(
+        5,
+        { approval: "waived" },
+        { approval: "open" },
+        {
+          detail: {
+            changes: [],
+            opened: [{ requirement_id: "approval", at: at(4).toISOString() }],
+          },
+        },
+      ),
+      entry(8, { approval: "open" }, { approval: "satisfied" }, decision("approval", "satisfies")),
+    ];
+    expect(spansOf(entries, "review")).toEqual([]);
+    expect(spansOf(entries, "approval")).toEqual([4]);
+  });
+});
+
+describe("measures", () => {
+  const first = run([
+    entry(0, {}, { documents: "open" }),
+    entry(
+      1,
+      { documents: "open" },
+      { documents: "satisfied", review: "open" },
+      {
+        ...decision("documents", "satisfies"),
+      },
+    ),
+    entry(
+      4,
+      { review: "open" },
+      { documents: "open", review: "blocked" },
+      {
+        ...decision("review", "returns"),
+        ...returned("documents"),
+      },
+    ),
+    entry(
+      5,
+      { documents: "open" },
+      { documents: "satisfied", review: "open" },
+      {
+        ...decision("documents", "satisfies"),
+      },
+    ),
+    entry(
+      11,
+      { review: "open" },
+      { review: "satisfied", approval: "open" },
+      {
+        ...decision("review", "satisfies", { cites_page: true }),
+      },
+    ),
+    entry(
+      31,
+      { approval: "open" },
+      { approval: "satisfied" },
+      {
+        ...decision("approval", "satisfies", { cites_evidence: false }),
+      },
+    ),
+  ]);
+  const second = run([
+    entry(40, {}, { review: "open" }, { case_id: "c2" }),
+    entry(
+      42,
+      { review: "open" },
+      { review: "satisfied" },
+      {
+        case_id: "c2",
+        ...decision("review", "satisfies"),
+      },
+    ),
+  ]);
+  const fates: DraftFate[] = [
+    { case_id: "c1", status: "sent", edited: false, resolved_at: at(31) },
+    { case_id: "c1", status: "sent", edited: true, resolved_at: at(10) },
+    { case_id: "c2", status: "discarded", edited: false, resolved_at: at(41) },
+  ];
+
+  it("count a person's decisions on reviews and approvals, never a submission", () => {
+    expect(measuresOf([first, second], fates, { kindOf, window: all })).toEqual({
+      judgements: 4,
+      // Review 3 to the Return, 6 from the second submission, 20 for the approval, 2 on the second case.
+      hours_to_decide: { median: 3, p90: 20 },
+      cases_judged: 2,
+      cases_returned: 1,
+      returned_share: 0.5,
+      citing: 3,
+      citing_share: 0.75,
+      citing_page: 1,
+      drafts: { sent_as_is: 1, edited: 1, discarded: 1 },
+    });
+  });
+
+  it("count each in the window that holds it, a span by the decision that closed it", () => {
+    const window = { from: at(10).getTime(), to: at(41).getTime() };
+    expect(measuresOf([first, second], fates, { kindOf, window })).toMatchObject({
+      judgements: 2,
+      hours_to_decide: { median: 6, p90: 20 },
+      cases_judged: 1,
+      cases_returned: 0,
+      returned_share: 0,
+      drafts: { sent_as_is: 1, edited: 0, discarded: 1 },
+    });
+  });
+
+  it("say none where nothing was judged", () => {
+    expect(measuresOf([], [], { kindOf, window: all })).toEqual({
+      judgements: 0,
+      hours_to_decide: { median: null, p90: null },
+      cases_judged: 0,
+      cases_returned: 0,
+      returned_share: null,
+      citing: 0,
+      citing_share: null,
+      citing_page: 0,
+      drafts: { sent_as_is: 0, edited: 0, discarded: 0 },
+    });
+  });
+});

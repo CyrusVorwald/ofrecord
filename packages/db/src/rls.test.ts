@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
+import { sessionSettings } from "./session.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { expectedVisible, type OracleSession } from "./testing/oracle.ts";
@@ -577,6 +578,36 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(
       await visibleIds("drafts", { ...fx.B.admin, draftAuditId: draft?.id as string }),
     ).toEqual(expect.not.arrayContaining([draft?.id]));
+  });
+
+  it("shows process health a resolved Draft only while it counts, on a Case its reader reads (wave 6)", async () => {
+    const draft = fx.rows.find((r) => r.table === "drafts" && r.organizationId === fx.A.id);
+    const noCases = await memberWith(["project.read"], fx.A);
+    // The owner resolves it, then each session looks, all in one transaction rolled back.
+    const seen = (session: Session, resolve = true) =>
+      as(fx.A.admin).tx(
+        async (c) => {
+          if (resolve)
+            await c.query(
+              "UPDATE drafts SET status = 'discarded', resolved_at = now(), resolved_by_actor_id = owner_actor_id WHERE id = $1",
+              [draft?.id],
+            );
+          for (const [name, value] of sessionSettings(session))
+            await c.query("SELECT set_config($1, $2, true)", [name, value]);
+          const found = await c.query<{ id: string }>("SELECT id FROM drafts WHERE id = $1", [
+            draft?.id,
+          ]);
+          return found.rows.length;
+        },
+        { commit: false },
+      );
+    const other = fx.A.system;
+    expect(await seen(other)).toBe(0);
+    expect(await seen({ ...other, draftTally: true })).toBe(1);
+    // Never an open one, never on a Case the reader cannot read, never another Organization's.
+    expect(await seen({ ...other, draftTally: true }, false)).toBe(0);
+    expect(await seen({ ...noCases, draftTally: true })).toBe(0);
+    expect(await seen({ ...fx.B.admin, draftTally: true })).toBe(0);
   });
 
   it("lets a rule or a mode be written only at a layer its writer manages: the Organization's with org.manage, a Project's with project.manage, a person's by them (DB1)", async () => {
