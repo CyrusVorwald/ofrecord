@@ -23,7 +23,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Version** | An immutable snapshot of a Document's content: one File, numbered per Document, with the source it came from. |
 | **Rendition** | A derived representation of one Version, such as extracted text. Never authoritative. |
 | **Document type** | An Organization-level catalogue entry that Requirements name: slug, name, accepted content types. |
-| **Source** | Where a Version's bytes came from: an upload, or an item and version in SharePoint, OneDrive, Google Drive, or Box. |
+| **Source** | Where a Version's bytes came from: an upload, an item and version in SharePoint, OneDrive, Google Drive, or Box, or OfRecord itself, for a frozen Page or a Meeting's transcript or notes a person added (wave 6). |
 | **File** | One set of bytes in object storage, referenced by hash. |
 | **Comment** | A threaded remark on a Case or Record. |
 | **View** | A saved filter, sort, grouping, and column set over Cases or Records. |
@@ -159,6 +159,31 @@ Terms of [ADR 0014](adr/0014-integrations-and-the-extension-platform.md); Phase 
 | **Connected clients** | The settings page that lists a person's own Connections, each with Disconnect, as GitHub lists a person's authorized OAuth apps. Only the page's name; the rows are Connections. Named clients, not apps, since an App is an integration (owner, 2026-10-14). Wave 5. |
 | **Toolset** | The MCP tools of one registry group, served at an address of its own (`/mcp/x/<toolset>`), as GitHub's MCP server serves its toolsets. `/mcp/readonly` serves the reads alone. Wave 5. |
 | **External reference** | The system and id an outside system gave a request it started as a Case (`external_ref`). A second start with the same reference answers the same Case. |
+
+## Workspace and meetings
+
+Terms of [ADR 0016](adr/0016-the-workspace.md) and [ADR 0018](adr/0018-meetings.md). Wave 6.
+
+| Term | Definition |
+|---|---|
+| **Page** | Working text on a Case: a memorandum, a determination, an analysis, or minutes. Rich text with headings, tables, and blocks, kept as append-only revisions, each with who wrote which part (a person, the assistant, or an Agent). One writer at a time; anyone else who may write on the Case suggests, as a Draft. Soft until frozen. Not a screen: the emailed page, the Draft's page, and the case page are places in the product, named by what they show. |
+| **Revision** | One saved state of a Page, numbered, naming the revision it was based on and the hash of the one before it, so the chain cannot be rewritten unseen. Restoring an earlier one makes a new revision. |
+| **Freeze** | Turning a Page into a Version, which the server does only when every Reference in it resolves and every quotation equals what it cites. The Version's source is OfRecord itself, and it is then Evidence like any other once it is added to a Requirement. "Freeze" is the button; "frozen" the state. |
+| **Outline** | A Page's skeleton for one kind (minutes, a determination, a memorandum), saved with the Process version: each section a heading and an instruction. A section with nothing to draw on reads "Nothing recorded". Named so because a Template is a starter Process. |
+| **Reference** | A link from a reason, a Comment, or a Page to what it cites, by id and version: a Policy version span, an Evidence Version span, a Decision, a Requirement, a transcript Segment, or a block of a frozen Page. Never matched text. Not an External reference, which is another system's id for a request. |
+| **Cited by** | The list, on a Policy version, an Evidence Version, a Decision, or a Segment, of everything that cites it, each with its citing sentence, counted over what the reader may read. |
+| **Meeting** | A meeting about a Case (later, several), with its time, attendees, transcript source, capture state, and consent events. Read by the members who can read every Case it is about. Soft data: it changes no Case until a person adds something from it. |
+| **Capture** | OfRecord transcribing a Meeting itself, from the person's own computer, with no bot in the call. Starts only once the server recorded the consent gate's answer; pauses and stops at one press; shows an indicator that cannot be hidden. |
+| **Transcript** | A Meeting's machine text, as Segments, from one source: OfRecord's capture, a meeting platform such as Microsoft Teams, or a file a person uploaded. Labelled as machine text, and read by the attendees who are members who can read the Case. Added to a Case as Evidence only by a person; otherwise deleted on schedule after the minutes are sent, unless a Legal hold covers it. |
+| **Segment** | One stretch of a Transcript: its text, start, end, speaker, and Speaker source. Cited by id. |
+| **Speaker source** | How a Segment's speaker is known: by the channel (the capturing person's microphone is "you", the rest "others"), by the meeting platform's identity, or as confirmed by a named person. A name the assistant proposes is "not confirmed" until confirmed. Never by voiceprint. |
+| **Your notes** | One person's notepad for one Meeting, typed during it. Private to the writer, not to an administrator; the assistant reads them only in the writer's own turn. They reach the record only when the writer adds them. |
+| **Enhanced notes** | The assistant's version of a person's notes, the Transcript, and the Case's context, beside Your notes and never in their place: a Draft for that person, made after the Meeting, every line citing the Segments it rests on ("Why is this here"), the person's own lines kept as theirs. Labelled "Drafted by the assistant" until sent. |
+| **Follow-up** | An action a Meeting or a chat proposes, as a Draft of a real operation: ask for a document, add a Discretionary Requirement, set a fact, return with asks, or mention someone in a Comment. Sent, it is that operation. Never a task of its own. |
+| **Retention class** | What kind of material something is, for how long it is kept: minutes and added transcripts follow their Case; an unadded transcript is intermediary and goes once the minutes are sent; Your notes are the writer's until added. Each class cites a records schedule on the Process version. |
+| **Legal hold** | An order, placed by a Records officer, that stops every way material it covers could be deleted, on the server and on the desktop app, until it is released. Scoped by Case, Meeting, Custodian, and date range. A pending records request holds material the same way. |
+| **Custodian** | A person whose material a Legal hold covers. Their unadded notes stop being deletable, and no one reads them until a Records officer exports them under the hold, which the audit log records. |
+| **Records officer** | A member who may place and release Legal holds and export what a hold covers. Every such act is audited. |
 
 ## Checks
 
