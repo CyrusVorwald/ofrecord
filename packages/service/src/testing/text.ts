@@ -1,9 +1,10 @@
-import type {
-  CompletionInput,
-  CompletionOutput,
-  CompletionSource,
-  TextCompletionPort,
-  ToolCall,
+import {
+  type CompletionInput,
+  type CompletionOutput,
+  type CompletionSource,
+  PortError,
+  type TextCompletionPort,
+  type ToolCall,
 } from "@ofrecord/ports";
 
 /**
@@ -50,8 +51,9 @@ export function scriptedText(
       model: { name: "scripted", version: "1" },
       maxInputCharacters: 1_000_000,
     }),
-    async complete(input): Promise<CompletionOutput> {
+    async complete(input, follow = {}): Promise<CompletionOutput> {
       inputs.push(input);
+      if (follow.signal?.aborted) throw new PortError("timeout", "The caller stopped following.");
       const reply = respond(input);
       const base = {
         model: { name: "scripted", version: "1" },
@@ -66,6 +68,8 @@ export function scriptedText(
           toolCalls: reply.calls.map((c, i) => ({ ...c, id: `call-${inputs.length}-${i}` })),
           stop: "tool_use",
         };
+      // The text is told a word at a time, as a provider streams it.
+      for (const word of reply.text.match(/\S+\s*|\s+/g) ?? []) follow.onText?.(word);
       return { ...base, text: reply.text, citations: reply.cite ?? [], toolCalls: [], stop: "end" };
     },
   };

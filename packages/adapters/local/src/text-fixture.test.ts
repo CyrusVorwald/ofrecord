@@ -15,8 +15,8 @@ textCompletionContract("fixture", async () => {
   const fixture = await fixtureText({ source: devFile });
   const model: TextCompletionPort = {
     describe: fixture.describe,
-    async complete(input) {
-      const output = await fixture.complete(input);
+    async complete(input, options) {
+      const output = await fixture.complete(input, options);
       sent.push(input);
       return output;
     },

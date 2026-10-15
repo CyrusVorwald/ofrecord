@@ -1,7 +1,7 @@
 import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
-import { AskButton, AssistantPanel } from "@/components/assistant/assistant-panel";
+import { type ReactNode, useMemo } from "react";
+import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { CaseActions } from "@/components/case/case-actions";
 import { CaseNotFound } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
@@ -60,27 +60,29 @@ function CasePage() {
   const requirement = detail.evaluation.requirements.find((r) => r.id === search.requirement);
   useBackKey(project.slug);
   useRecordOpen(project.id, caseId, search.file, search.via);
-  const [asking, setAsking] = useState(false);
+  // Held by the page, so the assistant stays open as the reader moves within the case.
+  const assistant = useAssistantOpen();
   return (
     <Page
       number={detail.case.number}
       requirement={search.tab ? undefined : requirement}
       actions={
         <>
-          <AskButton onClick={() => setAsking(true)} />
+          <AskButton open={assistant.open} onClick={() => assistant.setOpen(!assistant.open)} />
           <DecideControl detail={detail} />
           <CaseActions detail={detail} />
         </>
       }
     >
-      <CaseView detail={detail} />
-      <AssistantPanel
+      <WithAssistant
         scope={{ kind: "case", project_id: project.id, case_id: caseId }}
         title={`Case ${detail.case.number}`}
         projectSlug={project.slug}
-        open={asking}
-        onOpenChange={setAsking}
-      />
+        open={assistant.open && assistant.available}
+        onOpenChange={assistant.setOpen}
+      >
+        <CaseView detail={detail} />
+      </WithAssistant>
     </Page>
   );
 }

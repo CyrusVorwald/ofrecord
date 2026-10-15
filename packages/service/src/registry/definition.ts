@@ -136,6 +136,22 @@ export interface CallerContext {
    * outsiders can see is drafted.
    */
   turn?: AssistantTurn;
+  /**
+   * Set when the person follows the assistant's turn as it is worked (wave 6): each round, each
+   * piece of its text, and each entry of its work log as it happens; `signal` ends the turn when
+   * they stop following, and nothing of it is stored.
+   */
+  stream?: TurnStream;
+}
+
+/** What the assistant's turn tells a person who follows it. */
+export type TurnEvent =
+  | { type: "round" }
+  | { type: "text"; delta: string }
+  | { type: "work"; sentence: string };
+interface TurnStream {
+  emit(event: TurnEvent): void;
+  signal: AbortSignal;
 }
 
 /** The person's turn with the assistant, as the gateway reads it. */

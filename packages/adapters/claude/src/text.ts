@@ -12,7 +12,8 @@ import {
   type ToolCall,
   visibleText,
 } from "@ofrecord/ports";
-import { type Credentials, limit, postMessage, startAuthenticated } from "./credentials.ts";
+import { type Credentials, limit, postStream, startAuthenticated } from "./credentials.ts";
+import { MessageBuilder, readEvents } from "./stream.ts";
 
 /**
  * Text completion from Claude over the Messages API (ADR 0009, section 2), for the assistant. Tool
@@ -91,6 +92,7 @@ function messageOf(m: CompletionMessage): Json {
 const requestBody = (input: CompletionInput): string =>
   JSON.stringify({
     model: CLAUDE_TEXT.model,
+    stream: true,
     max_tokens: input.maxTokens,
     output_config: { effort: "low" },
     inference_geo: CLAUDE_TEXT.region,
@@ -158,15 +160,24 @@ export async function claudeText(options: ClaudeTextOptions): Promise<TextComple
   if (!api) return null;
   return {
     describe: () => description,
-    async complete(input) {
+    async complete(input, options = {}) {
       const problems = completionInputProblems(input, MAX_INPUT_CHARACTERS);
       if (problems.length) throw new PortError("invalid_input", problems.join(" "));
       const started = performance.now();
-      const deadline = limit(input.timeoutMs);
-      const text = await postMessage(api, requestBody(input), deadline);
+      const own = limit(input.timeoutMs);
+      // The round ends at its time limit or when the caller stops following it.
+      const signal = options.signal ? AbortSignal.any([own.signal, options.signal]) : own.signal;
+      const builder = new MessageBuilder(options.onText);
+      await postStream(api, requestBody(input), { ...own, signal }, (body) =>
+        readEvents(body, (type, data) => builder.event(type, data)).catch((error) => {
+          throw error instanceof PortError
+            ? error
+            : failed("streamed a body that is not a message");
+        }),
+      );
       let output: CompletionOutput & { opaque: unknown };
       try {
-        output = read(JSON.parse(text), Math.round(performance.now() - started));
+        output = read(builder.done(), Math.round(performance.now() - started));
       } catch (error) {
         throw error instanceof PortError ? error : failed("answered a body that is not a message");
       }

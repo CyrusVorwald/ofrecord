@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CallerContext, TurnEvent } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -93,7 +94,8 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
   });
   afterAll(() => h.close());
 
-  const web = (person: Person) => h.caller(person, { channel: "web" });
+  const web = (person: Person, extra: Partial<CallerContext> = {}) =>
+    h.caller(person, { channel: "web", ...extra });
   const ask = (person: Person, input: Record<string, unknown>) =>
     h.run<Asked>("ask-assistant", web(person), {
       scope_kind: "case",
@@ -190,6 +192,51 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(answer.work_log[0]?.sentence).toMatch(/^Read Case \d+$/);
     expect(answer.share).toEqual({ allowed: true, blocker: null });
     expect(answer.read_outside_text).toBe(false);
+  });
+
+  it("tells a person following the turn each round, each read, and the answer's text as it is written", async () => {
+    script(citeEachSource);
+    const events: TurnEvent[] = [];
+    const following = {
+      emit: (e: TurnEvent) => events.push(e),
+      signal: new AbortController().signal,
+    };
+    const { turns } = await h.run<Asked>("ask-assistant", web("approver", { stream: following }), {
+      scope_kind: "case",
+      ...at,
+      text: "What does this case still need?",
+    });
+    expect(events[0]).toEqual({ type: "work", sentence: expect.stringMatching(/^Read Case \d+$/) });
+    expect(events.filter((e) => e.type === "round")).toHaveLength(1);
+    const text = events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
+    expect(text).toBe(turns[1].text);
+  });
+
+  it("stops and keeps nothing once the person stops following", async () => {
+    script(citeEachSource);
+    const stop = new AbortController();
+    const following = {
+      emit: (e: TurnEvent) => {
+        if (e.type === "work") stop.abort();
+      },
+      signal: stop.signal,
+    };
+    const count = async () =>
+      (
+        await h.run<{ items: unknown[] }>("list-conversations", web("approver"), {
+          case_id: at.case_id,
+        })
+      ).items.length;
+    const before = await count();
+    const refused = await failure(
+      h.run("ask-assistant", web("approver", { stream: following }), {
+        scope_kind: "case",
+        ...at,
+        text: "Stop me.",
+      }),
+    );
+    expect(refused.message).toBe("You stopped the assistant. Nothing was kept.");
+    expect(await count()).toBe(before);
   });
 
   it("keeps the conversation its owner's alone, and continues it with the earlier turns as text, never as sources", async () => {

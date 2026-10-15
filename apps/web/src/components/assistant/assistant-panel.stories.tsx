@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import type { Turn } from "@/lib/assistant";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
 import { CASE_ID, comment, mockApi, PROJECT_ID, phone } from "@/testing/stories";
 import { AssistantAnswer } from "./assistant-answer";
-import { Conversation } from "./assistant-panel";
+import { Conversation } from "./conversation";
 
 const scope = { kind: "case" as const, project_id: PROJECT_ID, case_id: CASE_ID };
 const evidenceSource = {
@@ -150,16 +150,44 @@ async function askIn(canvasElement: HTMLElement) {
   return canvas;
 }
 
-/** Asked, and waiting on the server: "Asking", the question not shown as answered before then. */
-export const Asking: Story = {
+/** A stream that sends `events` and then stays open, as a turn still being worked does. */
+const streaming = (events: [string, unknown][]) => () =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const [name, data] of events)
+          controller.enqueue(
+            new TextEncoder().encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`),
+          );
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+
+/**
+ * Followed as it is worked: the question, each read, and the text so far, uncited and labelled the
+ * assistant's, with Stop in place of Ask; nothing of the record shows before the server keeps it.
+ */
+export const Streaming: Story = {
   parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () =>
-    mockApi([[/POST \/api\/v1\/conversations\/ask/, () => new Promise<Response>(() => {})]]),
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming([
+          ["work", { type: "work", sentence: "Read Case 35" }],
+          ["round", { type: "round" }],
+          ["text", { type: "text", delta: "The quote is from " }],
+          ["text", { type: "text", delta: "Acme Ltd." }],
+        ]),
+      ],
+    ]),
   play: async ({ canvasElement }) => {
     const canvas = await askIn(canvasElement);
-    await waitFor(() =>
-      expect(canvas.getByRole("button", { name: "Asking" })).toHaveAttribute("aria-busy", "true"),
-    );
+    await canvas.findByText("The quote is from Acme Ltd.");
+    await canvas.findByText("Read Case 35");
+    await canvas.findByRole("button", { name: "Stop" });
+    expect(canvas.queryByRole("link")).toBeNull();
   },
 };
 
@@ -169,15 +197,19 @@ export const Refused: Story = {
   beforeEach: () =>
     mockApi([
       [
-        /POST \/api\/v1\/conversations\/ask/,
-        () =>
-          json(503, {
-            error: {
-              code: "unavailable",
-              message: "The assistant could not answer just now. Try again.",
-              request_id: "req-1",
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming([
+          [
+            "error",
+            {
+              error: {
+                code: "unavailable",
+                message: "The assistant could not answer just now. Try again.",
+                request_id: "req-1",
+              },
             },
-          }),
+          ],
+        ]),
       ],
     ]),
   play: async ({ canvasElement }) => {

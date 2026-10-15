@@ -10,6 +10,7 @@ import { requestId } from "hono/request-id";
 import { accessLog } from "./access-log.ts";
 import { apiVersion } from "./api-version.ts";
 import { appTokenOf } from "./app-caller.ts";
+import { bindAssistantStream } from "./assistant-stream.ts";
 import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
 import { bindChat } from "./chat.ts";
@@ -212,6 +213,7 @@ export function createApp(options: AppOptions): App {
   bindDeliveryReports(app, { service, email: profile.ports.email });
   bindVerify(app, { service });
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
+  bindAssistantStream(app, service);
   bindOAuth(app, {
     service,
     publicUrl: profile.publicUrl,

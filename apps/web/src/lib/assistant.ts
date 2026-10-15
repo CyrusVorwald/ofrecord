@@ -1,5 +1,7 @@
+import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, type Input, type Output } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
 
@@ -139,3 +141,123 @@ export function sourceSearch(source: CitedSource): { tab?: "evidence" | "history
   if (source.kind === "evidence" || source.kind === "document_version") return { tab: "evidence" };
   return {};
 }
+
+/** One server-sent event of a followed turn: its name and parsed data. */
+interface StreamEvent {
+  name: string;
+  data: unknown;
+}
+
+/**
+ * Splits what a stream has sent so far into whole events and what is left of the next one, as the
+ * server writes them (`event:` and `data:` lines, a blank line after each).
+ */
+export function splitEvents(buffer: string): { events: StreamEvent[]; rest: string } {
+  const chunks = buffer.split("\n\n");
+  const rest = chunks.pop() ?? "";
+  const events = chunks.flatMap((chunk) => {
+    const name = /^event: ?(.*)$/m.exec(chunk)?.[1];
+    const data = /^data: ?(.*)$/m.exec(chunk)?.[1];
+    return name && data !== undefined ? [{ name, data: JSON.parse(data) as unknown }] : [];
+  });
+  return { events, rest };
+}
+
+/** What a followed turn shows while it is worked: the text so far and the work log so far. */
+export interface Following {
+  text: string;
+  work: string[];
+}
+
+/**
+ * Asks the assistant and follows the turn as the server works it (docs/api-surface.md, The
+ * assistant), as Claude streams a completion: the text so far and each read, then the stored
+ * answer, which replaces them; nothing in the record shows before the server kept it. `stop`
+ * ends the turn, and so does leaving: the server keeps nothing of a turn not followed to its end.
+ */
+export function useAskStream(scope: Scope) {
+  const queryClient = useQueryClient();
+  const [following, setFollowing] = useState<Following | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const ask = async (text: string, conversationId: string | undefined): Promise<Asked | null> => {
+    const stop = new AbortController();
+    controller.current = stop;
+    setError(null);
+    setFollowing({ text: "", work: [] });
+    const where =
+      conversationId !== undefined
+        ? { conversation_id: conversationId }
+        : scope.kind === "case"
+          ? { scope_kind: "case", project_id: scope.project_id, case_id: scope.case_id }
+          : { scope_kind: "party", record_id: scope.record_id };
+    try {
+      const asked = await follow({ ...where, text }, stop.signal, (event) =>
+        setFollowing((now) => step(now ?? { text: "", work: [] }, event)),
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.conversations(scopeParams(scope)) }),
+        queryClient.invalidateQueries({ queryKey: keys.everyDraft() }),
+      ]);
+      return asked;
+    } catch (failure) {
+      if (!stop.signal.aborted) setError(failure as Error);
+      return null;
+    } finally {
+      setFollowing(null);
+      controller.current = null;
+    }
+  };
+  return { ask, following, error, stop: () => controller.current?.abort() };
+}
+
+/** The followed turn after one event: a new round starts its text again. */
+function step(now: Following, event: StreamEvent): Following {
+  const data = event.data as { delta?: string; sentence?: string };
+  if (event.name === "round") return { ...now, text: "" };
+  if (event.name === "text") return { ...now, text: now.text + (data.delta ?? "") };
+  if (event.name === "work") return { ...now, work: [...now.work, data.sentence ?? ""] };
+  return now;
+}
+
+/** Posts the question and reads the stream to its end: the stored answer, or the server's error. */
+async function follow(
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+  heard: (event: StreamEvent) => void,
+): Promise<Asked> {
+  const response = await fetch("/api/v1/conversations/ask/stream", {
+    method: "POST",
+    headers: { "content-type": "application/json", [API_VERSION_HEADER]: newestApiVersion },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    const failure = await response.json().catch(() => null);
+    throw new ApiError(response.status, failure ?? unreadable);
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const split = splitEvents(buffer + value);
+    buffer = split.rest;
+    for (const event of split.events) {
+      if (event.name === "done") return event.data as Asked;
+      if (event.name === "error") throw new ApiError(400, event.data as never);
+      heard(event);
+    }
+  }
+  throw new ApiError(0, unreadable);
+}
+
+const unreadable = {
+  error: {
+    code: "unreadable" as const,
+    message: "The answer stopped before it finished. Try again.",
+    request_id: null,
+  },
+};

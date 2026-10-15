@@ -369,6 +369,8 @@ Operations of [ADR 0016](adr/0016-the-workspace.md) and [ADR 0018](adr/0018-meet
 | `get-personal-notes`, `save-personal-notes` | 1 / 1, the writer's own session only | wave 6 |
 | `add-meeting-material` (a transcript, notes, or minutes as a Version; `sensitive` `irreversible`, since it enters the record) | 2 | wave 6 |
 | `list-conversations`, `get-conversation`, `ask-assistant` | 1, OfRecord's own pages only | wave 6 |
+
+`ask-assistant` is also followed as it is worked (wave 6, slice B): `POST /api/v1/conversations/ask/stream` takes its body and answers server-sent events, `work` with each entry of the work log as it happens, `round` as each round of the model begins (its text starting again), `text` with each piece of the answer as it is written, then `done` with what `ask-assistant` answers once the turn is stored, or `error` in the API's error shape. It is not a registry operation (no MCP tool, no OpenAPI entry), since only OfRecord's own pages ask the assistant. Closing the request stops the turn, and nothing of it is kept.
 | `connect-calendar`, `disconnect-calendar`, `list-calendar-events` | 1, the person's own session only | wave 6 |
 | `list-devices`, `remove-device` | 1 / 2 (`sensitive` `removes`) | wave 6 |
 | `list-legal-holds`, `place-legal-hold`, `release-legal-hold`, `export-held-material` | 1 / 2 / 2 / 2, records officers, OfRecord's own pages only for the export | wave 6 |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CitedSource, segmentsOf, sourceSearch, workedFor } from "./assistant";
+import { type CitedSource, segmentsOf, sourceSearch, splitEvents, workedFor } from "./assistant";
 
 describe("an answer's citations", () => {
   it("cuts the text at each span, numbering each cited run by its citation", () => {
@@ -58,5 +58,19 @@ describe("where a source opens", () => {
     expect(sourceSearch(source("evidence", "c"))).toEqual({ tab: "evidence" });
     expect(sourceSearch(source("decision", "c"))).toEqual({});
     expect(sourceSearch(source("policy_version", null))).toBeNull();
+  });
+});
+
+describe("a followed turn's events", () => {
+  it("reads whole events and keeps what is left of the next for the next read", () => {
+    const sent =
+      'event: text\ndata: {"delta":"The "}\n\nevent: text\ndata: {"delta":"quote"}\n\nevent: wo';
+    expect(splitEvents(sent)).toEqual({
+      events: [
+        { name: "text", data: { delta: "The " } },
+        { name: "text", data: { delta: "quote" } },
+      ],
+      rest: "event: wo",
+    });
   });
 });

@@ -128,7 +128,12 @@ export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.t
 export type { Worker } from "./jobs/worker.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
-export type { CallerContext, ServiceDefaults, SignIn } from "./registry/definition.ts";
+export type {
+  CallerContext,
+  ServiceDefaults,
+  SignIn,
+  TurnEvent,
+} from "./registry/definition.ts";
 
 /** Every operation, by group: Phase 1's, then the assisted submission slice's (A). */
 export const operations = [

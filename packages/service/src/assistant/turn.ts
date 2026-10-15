@@ -232,6 +232,12 @@ export interface Task {
   finish(run: TurnRun, answer: string): Promise<void>;
 }
 
+/** Ends the turn, storing nothing, once the person stopped following it. */
+function stopped(follow: TurnInput["caller"]["stream"]): void {
+  if (follow?.signal.aborted)
+    throw new ServiceError("unavailable", "You stopped the assistant. Nothing was kept.");
+}
+
 /** A provider failure in the product's words; a refusal is never tried again. */
 function unavailable(error: unknown): never {
   if (isPortError(error, "refused"))
@@ -253,10 +259,21 @@ async function converse(
     throw new ServiceError("unavailable", "The assistant is unavailable in this deployment.");
   const tools = toolsFor(input.task !== undefined);
   const offered = new Set(tools.map((t) => t.name));
+  const follow = run.caller.stream;
   for (let round = 1; ; round++) {
+    stopped(follow);
+    follow?.emit({ type: "round" });
     const out = await port
-      .complete({ system: SYSTEM, messages, tools, maxTokens: 4096, timeoutMs: ROUND_TIMEOUT_MS })
-      .catch(unavailable);
+      .complete(
+        { system: SYSTEM, messages, tools, maxTokens: 4096, timeoutMs: ROUND_TIMEOUT_MS },
+        follow
+          ? { onText: (delta) => follow.emit({ type: "text", delta }), signal: follow.signal }
+          : {},
+      )
+      .catch((error) => {
+        stopped(follow);
+        return unavailable(error);
+      });
     usage.inputUnits += out.usage.inputUnits;
     usage.outputUnits += out.usage.outputUnits;
     if (out.stop !== "tool_use" || round === MAX_ROUNDS) return out;
@@ -267,7 +284,10 @@ async function converse(
       opaque: out.opaque,
     });
     const results: ToolResult[] = [];
-    for (const tc of out.toolCalls) results.push(await runTool(run, tc, offered));
+    for (const tc of out.toolCalls) {
+      stopped(follow);
+      results.push(await runTool(run, tc, offered));
+    }
     messages.push({ role: "tool", results });
   }
 }

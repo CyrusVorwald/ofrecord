@@ -90,8 +90,53 @@ const server = createServer(async (req, res) => {
   // With nothing read yet, the model asks for a tool first, as it would.
   const fresh = JSON.parse(requests.at(-1)?.body || "{}").messages?.length === 1;
   const reply = scenario === "answer" && fresh ? replies.tool : replies[scenario];
-  res.writeHead(200).end(JSON.stringify(reply ?? replies.answer));
+  res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(reply ?? replies.answer));
 });
+
+/** A message as the Messages API streams it: its start, each block's start, deltas, and stop, then its stop. */
+function sse(message: unknown): string {
+  const m = message as Record<string, unknown> & { content: Record<string, unknown>[] };
+  const event = (type: string, data: unknown) =>
+    `event: ${type}\ndata: ${JSON.stringify({ type, ...(data as object) })}\n\n`;
+  const { content, stop_reason, ...head } = m;
+  const out = [event("message_start", { message: { ...head, content: [], stop_reason: null } })];
+  content.forEach((block, index) => {
+    if (block.type === "text") {
+      out.push(event("content_block_start", { index, content_block: { type: "text", text: "" } }));
+      for (const citation of (block.citations ?? []) as unknown[])
+        out.push(
+          event("content_block_delta", { index, delta: { type: "citations_delta", citation } }),
+        );
+      const text = String(block.text);
+      const half = Math.ceil(text.length / 2);
+      for (const piece of [text.slice(0, half), text.slice(half)])
+        out.push(
+          event("content_block_delta", { index, delta: { type: "text_delta", text: piece } }),
+        );
+    } else if (block.type === "tool_use") {
+      out.push(event("content_block_start", { index, content_block: { ...block, input: {} } }));
+      const json = JSON.stringify(block.input);
+      out.push(
+        event("content_block_delta", {
+          index,
+          delta: { type: "input_json_delta", partial_json: json },
+        }),
+      );
+    } else {
+      out.push(event("content_block_start", { index, content_block: { ...block, signature: "" } }));
+      out.push(
+        event("content_block_delta", {
+          index,
+          delta: { type: "signature_delta", signature: block.signature },
+        }),
+      );
+    }
+    out.push(event("content_block_stop", { index }));
+  });
+  out.push(event("message_delta", { delta: { stop_reason }, usage: { output_tokens: 88 } }));
+  out.push(event("message_stop", {}));
+  return out.join("");
+}
 
 let base = "";
 beforeAll(async () => {
@@ -123,6 +168,7 @@ describe("the claude text adapter", () => {
     const body = lastBody();
     expect(body).toMatchObject({
       model: "claude-opus-5-5",
+      stream: true,
       inference_geo: "us",
       output_config: { effort: "low" },
       tools: [{ name: "get-case", input_schema: { type: "object" } }],

@@ -6,175 +6,188 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@ofrecord/ui/components/sheet";
-import { useQuery } from "@tanstack/react-query";
-import { SparklesIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
-import { ErrorMessage } from "@/components/error-message";
-import { TextareaField } from "@/components/fields";
-import {
-  latestConversation,
-  type Scope,
-  type Turn,
-  useAsk,
-  useAssistantAvailable,
-} from "@/lib/assistant";
-import { useOnline } from "@/lib/online";
-import { AssistantAnswer } from "./assistant-answer";
+import { SparklesIcon, XIcon } from "lucide-react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useMemo, useState } from "react";
+import { useMedium } from "@/hooks/use-medium";
+import { bind, useActions } from "@/lib/actions";
+import { type Scope, useAssistantAvailable } from "@/lib/assistant";
+import { Conversation } from "./conversation";
+
+/** ⌘J (Ctrl J) opens and closes the assistant, bound to nothing else in the app. */
+const TOGGLE = bind("j", { mod: true });
+const WIDTH_KEY = "ofrecord.assistant.width";
+const WIDTH = { min: 320, max: 640, initial: 384, step: 16 };
+const DESCRIPTION = "It reads only what you can read here, and only you see this conversation.";
+
+/** The pane's width the reader last left it at, kept in this browser alone; the default without. */
+function storedWidth(): number {
+  try {
+    const n = Number(window.localStorage.getItem(WIDTH_KEY));
+    return n >= WIDTH.min && n <= WIDTH.max ? n : WIDTH.initial;
+  } catch {
+    return WIDTH.initial;
+  }
+}
+const clamp = (n: number) => Math.min(WIDTH.max, Math.max(WIDTH.min, Math.round(n)));
 
 /**
- * The assistant's panel (docs/client-architecture.md, The assistant), a side sheet over the case or
- * the party: the scope named at its head, the reader's newest conversation about it, and a field to
- * ask. It is the reader's alone. Unavailable in a deployment with no text completion, and says so.
+ * Whether the assistant is open on this page, and the key that toggles it. Held by the page, so it
+ * stays open while the reader moves within the case (its tabs, a requirement, a document).
  */
-export function AssistantPanel({
+export function useAssistantOpen(offered = true) {
+  const available = useAssistantAvailable() === true && offered;
+  const [open, setOpen] = useState(false);
+  useActions(
+    useMemo(
+      () =>
+        available
+          ? [
+              {
+                id: "assistant",
+                label: open ? "Close the assistant" : "Ask the assistant",
+                key: TOGGLE,
+                scope: "page" as const,
+                kind: "focus" as const,
+                run: () => setOpen((now) => !now),
+              },
+            ]
+          : [],
+      [available, open],
+    ),
+  );
+  return { open, setOpen, available };
+}
+
+/**
+ * The page beside the assistant (docs/client-architecture.md, The assistant): from 768 px a pane
+ * at the side, resizable by its edge with the pointer or the arrow keys, the page staying live
+ * beside it, as Linear's and Claude's side panels sit; on a phone a sheet over the page.
+ */
+export function WithAssistant({
   scope,
   title,
   projectSlug,
   open,
   onOpenChange,
+  children,
 }: {
   scope: Scope;
-  /** What the head names: "Case 35", or the party's name. */
+  /** What the head names: "Case 35", or the party's cases. */
   title: string;
   projectSlug: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  children: ReactNode;
 }) {
+  const medium = useMedium();
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="gap-0 max-sm:w-full">
-        <SheetHeader className="border-b">
-          <SheetTitle>Ask about {title}</SheetTitle>
-          <SheetDescription>
-            It reads only what you can read here, and only you see this conversation.
-          </SheetDescription>
-        </SheetHeader>
-        {open && <Conversation scope={scope} projectSlug={projectSlug} />}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-/** The conversation and the field to ask in, once the deployment says it serves the assistant. */
-export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug: string }) {
-  const available = useAssistantAvailable();
-  const latest = useQuery({ ...latestConversation(scope), enabled: available === true });
-  const [fresh, setFresh] = useState(false);
-  if (available === false)
-    return (
-      <p className="p-4 text-sm text-muted-foreground">
-        The assistant is unavailable in this deployment.
-      </p>
-    );
-  const conversation = fresh ? null : latest.data;
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <ol className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
-        {conversation?.turns.map((t) => (
-          <li key={t.id}>
-            <TurnView turn={t} scope={scope} projectSlug={projectSlug} />
-          </li>
-        ))}
-        {!conversation?.turns.length && (
-          <li className="text-sm text-pretty text-muted-foreground">
-            Ask what this case still needs, what a document says, or what was decided before.
-            Answers cite what they rest on.
-          </li>
-        )}
-      </ol>
-      <Ask
-        scope={scope}
-        conversationId={conversation?.id}
-        onAsked={() => setFresh(false)}
-        onNew={conversation ? () => setFresh(true) : undefined}
-      />
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      {medium ? (
+        open && (
+          <Pane title={title} onClose={() => onOpenChange(false)}>
+            <Conversation scope={scope} projectSlug={projectSlug} />
+          </Pane>
+        )
+      ) : (
+        <Sheet open={open} onOpenChange={onOpenChange}>
+          <SheetContent side="right" className="w-full gap-0">
+            <SheetHeader className="border-b">
+              <SheetTitle>Ask about {title}</SheetTitle>
+              <SheetDescription>{DESCRIPTION}</SheetDescription>
+            </SheetHeader>
+            {open && <Conversation scope={scope} projectSlug={projectSlug} />}
+          </SheetContent>
+        </Sheet>
+      )}
     </div>
   );
 }
 
-function TurnView({ turn, scope, projectSlug }: { turn: Turn; scope: Scope; projectSlug: string }) {
-  if (turn.role === "assistant")
-    return <AssistantAnswer turn={turn} scope={scope} projectSlug={projectSlug} />;
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="text-xs font-medium text-muted-foreground">You</p>
-      <p className="text-sm text-pretty whitespace-pre-line">{turn.text}</p>
-    </div>
-  );
-}
-
-/** The field to ask in: "Asking" until the server answers, never an answer shown before it. */
-function Ask({
-  scope,
-  conversationId,
-  onAsked,
-  onNew,
+/** The pane: its edge to resize it, its head, and the conversation. */
+function Pane({
+  title,
+  onClose,
+  children,
 }: {
-  scope: Scope;
-  conversationId: string | undefined;
-  onAsked: () => void;
-  onNew: (() => void) | undefined;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
 }) {
-  const id = useId();
-  const [text, setText] = useState("");
-  const ask = useAsk(scope);
-  const online = useOnline();
-  const submit = (event: FormEvent) => {
+  const [width, setWidth] = useState(storedWidth);
+  const keep = (n: number) => {
+    const next = clamp(n);
+    setWidth(next);
+    try {
+      window.localStorage.setItem(WIDTH_KEY, String(next));
+    } catch {}
+  };
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    const startX = event.clientX;
+    const from = width;
+    const edge = event.currentTarget;
+    edge.setPointerCapture(event.pointerId);
+    const move = (e: globalThis.PointerEvent) => keep(from + startX - e.clientX);
+    const end = () => {
+      edge.removeEventListener("pointermove", move);
+      edge.removeEventListener("pointerup", end);
+    };
+    edge.addEventListener("pointermove", move);
+    edge.addEventListener("pointerup", end);
+  };
+  const nudge = (event: KeyboardEvent<HTMLDivElement>) => {
+    const by = { ArrowLeft: WIDTH.step, ArrowRight: -WIDTH.step }[event.key];
+    if (by === undefined) return;
     event.preventDefault();
-    if (!text.trim() || ask.isPending) return;
-    ask.mutate(
-      { text, conversationId },
-      {
-        onSuccess: () => {
-          setText("");
-          onAsked();
-        },
-      },
-    );
+    keep(width + by);
   };
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2 border-t p-4">
-      {ask.error && <ErrorMessage error={ask.error} />}
-      <TextareaField
-        id={`${id}-ask`}
-        label="Ask the assistant"
-        problem={undefined}
-        value={text}
-        rows={2}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event);
-        }}
+    <aside
+      aria-label={`Ask about ${title}`}
+      className="relative flex min-h-0 shrink-0 flex-col border-l bg-background"
+      style={{ width }}
+    >
+      {/* biome-ignore lint/a11y/useSemanticElements: a resizable splitter is a focusable separator (WAI-ARIA window splitter). */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the assistant"
+        aria-valuenow={width}
+        aria-valuemin={WIDTH.min}
+        aria-valuemax={WIDTH.max}
+        tabIndex={0}
+        onPointerDown={drag}
+        onKeyDown={nudge}
+        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize outline-none hover:bg-border focus-visible:bg-ring"
       />
-      <div className="flex items-center justify-between gap-2">
-        {onNew ? (
-          <Button type="button" variant="ghost" size="sm" touch onClick={onNew}>
-            New conversation
-          </Button>
-        ) : (
-          <span />
-        )}
-        <Button
-          type="submit"
-          variant="brand"
-          disabled={ask.isPending || !online}
-          focusableWhenDisabled
-          aria-busy={ask.isPending || undefined}
-          touch
-        >
-          {ask.isPending ? "Asking" : "Ask"}
+      <div className="flex items-start justify-between gap-2 border-b p-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-medium">Ask about {title}</h2>
+          <p className="text-sm text-muted-foreground">{DESCRIPTION}</p>
+        </div>
+        <Button variant="ghost" size="icon-sm" aria-label="Close the assistant" onClick={onClose}>
+          <XIcon />
         </Button>
       </div>
-    </form>
+      {children}
+    </aside>
   );
 }
 
-/** The header's control that opens the panel, where the deployment serves the assistant. */
-export function AskButton({ onClick }: { onClick: () => void }) {
+/** The header's control that opens and closes the pane, where the assistant serves the reader. */
+export function AskButton({ open, onClick }: { open: boolean; onClick: () => void }) {
   const available = useAssistantAvailable();
   if (!available) return null;
   return (
-    <Button variant="ghost" size="sm" touch onClick={onClick}>
+    <Button
+      variant="ghost"
+      size="sm"
+      touch
+      aria-pressed={open}
+      aria-keyshortcuts={TOGGLE.aria}
+      title={`Ask (${TOGGLE.display})`}
+      onClick={onClick}
+    >
       <SparklesIcon aria-hidden />
       Ask
     </Button>

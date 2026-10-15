@@ -13,9 +13,19 @@ export interface TextCompletionPort {
    * again, `refused` for the provider's refusal, which would repeat, and `invalid_input` for input
    * outside the port's limits, before anything is sent. Keeps nothing.
    */
-  complete(input: CompletionInput): Promise<CompletionOutput>;
+  complete(input: CompletionInput, options?: CompletionOptions): Promise<CompletionOutput>;
   /** Which adapter, model, and version answer; read once at startup. */
   describe(): CompletionDescription;
+}
+
+/**
+ * How a caller follows a round as it is written: `onText` hears each piece of the answer's text in
+ * order, which joined are the output's `text`; `signal` ends the round early, refused as `timeout`.
+ * The output, with its citations and tool calls, is still the one answer the caller checks.
+ */
+export interface CompletionOptions {
+  onText?: (delta: string) => void;
+  signal?: AbortSignal;
 }
 
 /**

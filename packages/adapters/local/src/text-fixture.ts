@@ -104,6 +104,8 @@ export interface TextFixtureOptions {
   source: string | TextFixtureFile;
   /** How long each answer takes; the time limit still applies. */
   latencyMs?: number;
+  /** How long each word of an answer takes to arrive, so the demo streams as a model does. */
+  wordMs?: number;
 }
 
 /**
@@ -111,7 +113,7 @@ export interface TextFixtureOptions {
  * the person's last message, it asks for the first tool offered; otherwise it answers.
  */
 export async function fixtureText(options: TextFixtureOptions): Promise<TextCompletionPort> {
-  const { source, latencyMs = 0 } = options;
+  const { source, latencyMs = 0, wordMs = 0 } = options;
   const file: TextFixtureFile =
     typeof source === "string" ? JSON.parse(await readFile(source, "utf8")) : source;
   const description: CompletionDescription = {
@@ -121,10 +123,10 @@ export async function fixtureText(options: TextFixtureOptions): Promise<TextComp
   };
   return {
     describe: () => description,
-    async complete(input): Promise<CompletionOutput> {
+    async complete(input, follow = {}): Promise<CompletionOutput> {
       const refused = completionInputProblems(input, MAX_INPUT_CHARACTERS);
       if (refused.length) throw new PortError("invalid_input", refused.join(" "));
-      await answerAfter(latencyMs, input.timeoutMs);
+      await answerAfter(latencyMs, input.timeoutMs, follow.signal);
       const read = input.messages.at(-1)?.role === "tool";
       const first = input.tools[0];
       const usage = { inputUnits: inputCharacters(input), outputUnits: 0 };
@@ -154,6 +156,11 @@ export async function fixtureText(options: TextFixtureOptions): Promise<TextComp
           "provider_error",
           `The assistant replies file breaks the contract. ${broken.join(" ")}`,
         );
+      // The text arrives a word at a time, as a provider streams it.
+      for (const word of output.text.match(/\S+\s*|\s+/g) ?? []) {
+        if (wordMs) await answerAfter(wordMs, input.timeoutMs, follow.signal);
+        follow.onText?.(word);
+      }
       return output;
     },
   };

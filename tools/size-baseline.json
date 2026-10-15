@@ -8,16 +8,16 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-local": {
-      "lines": 1181,
-      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
+      "lines": 1197,
+      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6961,
-      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
+      "lines": 7003,
+      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
     },
     "@ofrecord/db": {
       "lines": 4124,
@@ -28,24 +28,24 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/ports": {
-      "lines": 1850,
-      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
+      "lines": 1854,
+      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
     },
     "@ofrecord/schemas": {
       "lines": 9309,
       "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown"
     },
     "@ofrecord/service": {
-      "lines": 36450,
-      "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown"
+      "lines": 36486,
+      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34808,
-      "reason": "wave 6 slice B: each cited source's standing, read when an answer is shown"
+      "lines": 35086,
+      "reason": "wave 6 slice B: streamed answers, the assistant's pane, and the claude adapter's stream reader"
     },
     "tools": {
       "lines": 2287,
@@ -60,8 +60,8 @@
       "reason": "ADR 0009 M2: the jev adapter over /v1/systemone, nouls, choices divided by their sum, scores from the most likely level, questions by their place in the call, and no call for the steering probe alone, 149 lines (new)"
     },
     "@ofrecord/adapter-claude": {
-      "lines": 421,
-      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
+      "lines": 560,
+      "reason": "wave 6 slice B: the claude adapter reads Anthropic's streamed messages for text completion"
     },
     "@ofrecord/adapter-teams": {
       "lines": 976,

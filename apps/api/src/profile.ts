@@ -303,7 +303,9 @@ async function claudeCredentials(l: Loading, kms: KmsPort, entry: object) {
   };
 }
 
-const textFixture = () => fixtureText({ source: resolve(repoRoot, "dev/assistant-replies.json") });
+// A word every 20 ms, so the assistant streams in dev as a model does.
+const textFixture = () =>
+  fixtureText({ source: resolve(repoRoot, "dev/assistant-replies.json"), wordMs: 20 });
 
 /**
  * Text completion (ADR 0009, section 2): none, the committed replies, or Claude at the host the

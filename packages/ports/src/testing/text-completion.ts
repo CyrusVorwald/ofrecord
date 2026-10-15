@@ -98,6 +98,24 @@ export function textCompletionContract(
       expect(output.model).toEqual(model.describe().model);
     });
 
+    it("tells the caller its text as it is written, the pieces joined being the answer's text", async () => {
+      const { model } = await make();
+      const pieces: string[] = [];
+      const output = await model.complete(contractConversation(), {
+        onText: (d) => pieces.push(d),
+      });
+      expect(pieces.join("")).toBe(output.text);
+    });
+
+    it("stops when the caller's signal ends the round", async () => {
+      const { stalled } = await make();
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(), 50);
+      await expect(
+        stalled.complete(contractConversation({ timeoutMs: 5000 }), { signal: stop.signal }),
+      ).rejects.toSatisfy((e) => isPortError(e, "timeout"));
+    });
+
     it("asks for an offered tool when the conversation has read nothing yet", async () => {
       const { model } = await make();
       const sent = contractConversation({

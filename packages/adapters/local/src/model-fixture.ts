@@ -104,12 +104,23 @@ export interface FixtureModelOptions {
 }
 
 /**
- * Waits `latencyMs`, or refuses with `timeout` once the time limit passes first, as a provider that
- * answers late would.
+ * Waits `latencyMs`, or refuses with `timeout` once the time limit passes first or the caller stops
+ * following, as a provider that answers late would.
  */
-export async function answerAfter(latencyMs: number, timeoutMs: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, Math.min(latencyMs, timeoutMs)));
-  if (latencyMs >= timeoutMs) throw new PortError("timeout", "The model did not answer in time.");
+export async function answerAfter(
+  latencyMs: number,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const late = () => new PortError("timeout", "The model did not answer in time.");
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, Math.min(latencyMs, timeoutMs));
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(late());
+    });
+  });
+  if (latencyMs >= timeoutMs) throw late();
 }
 
 /**

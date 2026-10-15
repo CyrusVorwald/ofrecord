@@ -45,6 +45,12 @@ export interface TurnRun {
 type Json = Record<string, unknown>;
 const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : []);
 
+/** Adds an entry to the work log and tells a person following the turn. */
+function logged(run: TurnRun, entry: WorkEntry): void {
+  run.work.push(entry);
+  run.caller.stream?.emit({ type: "work", sentence: entry.sentence });
+}
+
 /** Keeps the sources, and marks the turn as having read outside text when any of them is. */
 export function keep(run: TurnRun, found: Source[]): Source[] {
   for (const s of found) {
@@ -78,7 +84,7 @@ export async function call(
         confirmation: String(drafted.confirmation),
       };
       run.drafts.push(draft);
-      run.work.push({
+      logged(run, {
         operation,
         sentence: `Drafted for you: ${draft.confirmation}`,
         outcome: "drafted",
@@ -87,7 +93,7 @@ export async function call(
       });
     } else {
       const outcome = operationReads(operation) ? "read" : "acted";
-      run.work.push({ operation, sentence: sentence(answer), outcome, ids: ids(answer), ms: ms() });
+      logged(run, { operation, sentence: sentence(answer), outcome, ids: ids(answer), ms: ms() });
     }
     return answer;
   } catch (error) {
@@ -95,7 +101,7 @@ export async function call(
     const issues = ((error.details.issues ?? []) as { path?: unknown[]; message?: string }[])
       .map((i) => `${(i.path ?? []).join(".")}: ${i.message ?? ""}`)
       .join("; ");
-    run.work.push({
+    logged(run, {
       operation,
       sentence: `Could not: ${error.message}${issues ? ` (${issues})` : ""}`,
       outcome: "refused",

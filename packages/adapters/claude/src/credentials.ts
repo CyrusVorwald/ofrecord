@@ -144,3 +144,44 @@ export async function postMessage(
   const init = { method: "POST", headers, body };
   return boundedFetch(`${base}/v1/messages`, init, { who: "Claude API", ...deadline });
 }
+
+/**
+ * One streaming `POST` to the Messages API within `deadline`, its events handed to `each` as they
+ * arrive; a refusal of the request, the deadline, and a dropped stream are port errors.
+ */
+export async function postStream(
+  { base, authenticate }: { base: string; authenticate: Authenticate },
+  body: string,
+  deadline: Deadline,
+  read: (body: ReadableStream<Uint8Array>) => Promise<void>,
+): Promise<void> {
+  const headers = {
+    ...(await authenticate(deadline)),
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json",
+    accept: "text/event-stream",
+  };
+  try {
+    const response = await fetch(`${base}/v1/messages`, {
+      method: "POST",
+      headers,
+      body,
+      redirect: "error",
+      signal: deadline.signal,
+    });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      throw new PortError("provider_error", `The Claude API answered ${response.status}.`);
+    }
+    await read(response.body);
+  } catch (error) {
+    if (error instanceof PortError) throw error;
+    const name = (error as Error).name;
+    if (name === "TimeoutError" || name === "AbortError")
+      throw new PortError(
+        "timeout",
+        `The Claude API did not finish within ${deadline.timeoutMs} ms.`,
+      );
+    throw new PortError("provider_error", "The Claude API stream broke off.");
+  }
+}
