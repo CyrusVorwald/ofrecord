@@ -3,6 +3,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { AskButton, AssistantPanel } from "@/components/assistant/assistant-panel";
 import { Comments } from "@/components/case/comments";
 import { Facts } from "@/components/facts";
 import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page";
@@ -41,6 +42,7 @@ export function RecordPage({
   const fields = useRecordFields(object.id);
   const editable = useMayChange(project, object, "update-record") && !asOf;
   const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const { name } = recordName(record, object.name);
   const edit = () => setEditing(true);
   useActions(
@@ -60,7 +62,22 @@ export function RecordPage({
   const byField = new Map(record.facts.map((f) => [f.slug, f.text]));
   return (
     <>
-      <PageHeader crumbs={[...useObjectCrumbs(project, object), { label: name }]} />
+      <PageHeader
+        crumbs={[...useObjectCrumbs(project, object), { label: name }]}
+        actions={
+          // A Party's cases, across the Projects the reader sees, are the assistant's scope here.
+          record.people && !asOf && <AskButton onClick={() => setAsking(true)} />
+        }
+      />
+      {record.people && (
+        <AssistantPanel
+          scope={{ kind: "party", record_id: record.id }}
+          title={`${name}'s cases`}
+          projectSlug={project.slug}
+          open={asking}
+          onOpenChange={setAsking}
+        />
+      )}
       <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto xl:flex-row xl:overflow-hidden">
         <div className="flex max-w-3xl min-w-0 flex-col gap-6 px-4 py-6 md:px-8 xl:flex-1 xl:overflow-y-auto">
           <h1

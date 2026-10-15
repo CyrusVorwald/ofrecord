@@ -1,6 +1,7 @@
 import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { AskButton, AssistantPanel } from "@/components/assistant/assistant-panel";
 import { CaseActions } from "@/components/case/case-actions";
 import { CaseNotFound } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
@@ -59,18 +60,27 @@ function CasePage() {
   const requirement = detail.evaluation.requirements.find((r) => r.id === search.requirement);
   useBackKey(project.slug);
   useRecordOpen(project.id, caseId, search.file, search.via);
+  const [asking, setAsking] = useState(false);
   return (
     <Page
       number={detail.case.number}
       requirement={search.tab ? undefined : requirement}
       actions={
         <>
+          <AskButton onClick={() => setAsking(true)} />
           <DecideControl detail={detail} />
           <CaseActions detail={detail} />
         </>
       }
     >
       <CaseView detail={detail} />
+      <AssistantPanel
+        scope={{ kind: "case", project_id: project.id, case_id: caseId }}
+        title={`Case ${detail.case.number}`}
+        projectSlug={project.slug}
+        open={asking}
+        onOpenChange={setAsking}
+      />
     </Page>
   );
 }
