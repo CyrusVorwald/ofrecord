@@ -89,7 +89,10 @@ export function expectedVisible(
    * Organization or a Project is every Member's, a person's theirs (ADR 0013).
    */
   function draftsAndRules(r: SeededRow): boolean {
-    if (r.table === "drafts") return value(r, "owner_actor_id") === me;
+    if (r.table === "drafts" || r.table === "conversations")
+      return value(r, "owner_actor_id") === me;
+    if (r.table === "conversation_turns")
+      return named("conversations", "id", value(r, "conversation_id"));
     if (r.table === "draft_events") return named("drafts", "id", value(r, "draft_id"));
     return value(r, "layer") !== "person" || value(r, "owner_actor_id") === me;
   }
@@ -143,6 +146,9 @@ export function expectedVisible(
       // A person's unsent words: theirs alone, the System Actor's jobs included (wave 4).
       case "unsent_texts":
         return home(r) && value(r, "actor_id") === me;
+      // The assistant's conversations are their owner's alone (ADR 0013, section 2), as Drafts are.
+      case "conversations":
+      case "conversation_turns":
       case "drafts":
       case "draft_events":
       case "permission_rules":

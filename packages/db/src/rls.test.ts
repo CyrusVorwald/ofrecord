@@ -584,6 +584,17 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("transcript_segments", fx.B.system)).not.toContain(segment);
   });
 
+  it("shows a conversation with the assistant and its turns to their owner alone, never an administrator or the System", async () => {
+    const conversation = fx.rows.find(
+      (r) => r.table === "conversations" && r.organizationId === fx.A.id,
+    );
+    expect(await visibleIds("conversations", fx.A.admin)).toContain(conversation?.id);
+    expect(await visibleIds("conversation_turns", fx.A.admin)).not.toEqual([]);
+    expect(await visibleIds("conversations", fx.A.system)).toEqual([]);
+    expect(await visibleIds("conversation_turns", fx.A.system)).toEqual([]);
+    expect(await visibleIds("conversations", fx.B.admin)).not.toContain(conversation?.id);
+  });
+
   it("shows a Draft to its owner alone, and to an administrator only for the one the audit read names", async () => {
     const draft = fx.rows.find((r) => r.table === "drafts" && r.organizationId === fx.A.id);
     // The System Actor stands for any other Actor of the Organization: it sees none of it.

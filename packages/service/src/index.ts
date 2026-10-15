@@ -5,6 +5,7 @@ import {
   resolveInstallationToken,
   revokeInstallationToken,
 } from "./apps/tokens.ts";
+import { assistantOperations } from "./assistant/operations.ts";
 import { auditOperations } from "./audit/index.ts";
 import { audit } from "./audit/log.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
@@ -92,7 +93,7 @@ import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
 import { dataOperations } from "./records/index.ts";
 import type { CallerContext, ServiceDeps, SignIn } from "./registry/definition.ts";
-import { execute } from "./registry/execute.ts";
+import { type Executor, execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
 import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
@@ -135,7 +136,12 @@ export {
 } from "./meetings/relay.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
-export type { CallerContext, ServiceDefaults, SignIn } from "./registry/definition.ts";
+export type {
+  CallerContext,
+  ServiceDefaults,
+  SignIn,
+  TurnEvent,
+} from "./registry/definition.ts";
 
 /** Every operation, by group: Phase 1's, then the assisted submission slice's (A). */
 export const operations = [
@@ -171,6 +177,7 @@ export const operations = [
   ...permissionOperations,
   ...pageOperations,
   ...meetingOperations,
+  ...assistantOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -181,7 +188,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
   // The capture relay writes as the person capturing, through the same context every operation runs in.
   const capture = createCaptureRelay(base);
   const options: ServiceDeps = { ...base, capture };
-  const executor = { ...options, registry: defaultRegistry, boundary };
+  const executor: Executor = { ...options, registry: defaultRegistry, boundary };
+  // The assistant calls the registry itself, as the person, from its turn (ADR 0013, section 2).
+  executor.registryCall = (name, caller, input) => execute(executor, name, caller, input);
   const chatDeps = {
     ...options,
     execute: (name: string, caller: CallerContext, input: unknown) =>
@@ -196,6 +205,28 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
     execute: (name: string, caller: CallerContext, input: unknown) =>
       execute(executor, name, caller, input),
+    /**
+     * Records that an outside client read an MCP resource as its person (ADR 0016, section 6): the
+     * address, the operation that served it, and the ids it read, in the audit log.
+     */
+    recordClientRead: (
+      caller: CallerContext,
+      detail: { uri: string; operation: string; ids: string[] },
+    ) =>
+      withSession(db, caller.session, (tx) =>
+        audit(
+          tx,
+          { ...caller.session, now: clock.now() },
+          {
+            kind: "client.read",
+            actorId: caller.actor.id,
+            channel: caller.channel,
+            subjectKind: "resource",
+            ...(detail.ids[0] ? { subjectId: detail.ids[0] } : {}),
+            detail,
+          },
+        ),
+      ),
     /** What an outside client may never call for this person, whatever the input (ADR 0013, section 9). */
     permissions: {
       denied: (caller: CallerContext) =>

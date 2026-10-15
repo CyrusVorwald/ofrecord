@@ -58,6 +58,11 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         notice_text: expect.stringContaining("speech to text by a test script"),
         acknowledgement: "members_click",
       },
+      // The test deployment selects no text adapter, so the assistant is off whatever is chosen.
+      assistant_enabled: null,
+      assistant_enabled_default: true,
+      assistant_available: false,
+      assistant_in_force: false,
     });
   });
 

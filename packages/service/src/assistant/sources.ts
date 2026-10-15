@@ -1,0 +1,237 @@
+import type { CompletionSource } from "@ofrecord/ports";
+import type { citedKinds } from "@ofrecord/schemas";
+import { sha256Hex } from "../hash.ts";
+
+/**
+ * What the assistant may cite (ADR 0013, section 8): each row a turn read through the registry, as
+ * the model sees it (an id, a title, and its text) and as the record names it (its kind, id,
+ * version, and the hash of the text read). A citation is checked against this, never against the
+ * answer's text, and nothing the assistant wrote is ever one.
+ */
+export type CitedKind = (typeof citedKinds)[number];
+
+export interface Source {
+  /** The id the model cites: `<kind>:<id>`, with `@<version>` where the row has versions. */
+  key: string;
+  kind: CitedKind;
+  id: string;
+  version: number | null;
+  label: string;
+  text: string;
+  caseId: string | null;
+  projectId: string | null;
+  /** Who wrote it, when it was written outside the Organization. */
+  outsideAuthor: string | null;
+}
+
+/** Channels whose text was written outside the Organization (ADR 0013, section 8). */
+const outsideChannels = new Set(["email", "fac"]);
+const isOutsideChannel = (channel: string | null | undefined) =>
+  channel !== null && channel !== undefined && outsideChannels.has(channel);
+
+/** The most characters of one source's text a turn hands the model. */
+const SOURCE_TEXT_LIMIT = 12_000;
+
+const cut = (text: string) =>
+  text.length > SOURCE_TEXT_LIMIT
+    ? `${text.slice(0, SOURCE_TEXT_LIMIT - 30)}\n[The rest was not read.]`
+    : text;
+
+export function source(
+  kind: CitedKind,
+  row: Omit<Source, "key" | "kind" | "text"> & { text: string },
+): Source {
+  const key = `${kind}:${row.id}${row.version === null ? "" : `@${row.version}`}`;
+  return { ...row, key, kind, text: cut(row.text) };
+}
+
+/** As the model reads it: outside text titled as such, with its author. */
+export const forModel = (s: Source): CompletionSource => ({
+  id: s.key,
+  title: s.label,
+  text: s.text,
+  ...(s.outsideAuthor ? { outside: { author: s.outsideAuthor } } : {}),
+});
+
+/** As the record names it on the answer: by id and version, and the hash of the text read. */
+export const asCited = (s: Source) => ({
+  kind: s.kind,
+  id: s.id,
+  version: s.version,
+  hash: sha256Hex(s.text),
+  label: s.label,
+  case_id: s.caseId,
+  project_id: s.projectId,
+  outside_author: s.outsideAuthor,
+});
+
+type Json = Record<string, unknown>;
+const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : []);
+const str = (value: unknown): string => (typeof value === "string" ? value : "");
+
+interface CaseRef {
+  caseId: string;
+  projectId: string;
+  number: number;
+  title: string;
+}
+
+/** One line per requirement: its name, status, what remains, when it is due, and its outcomes. */
+function requirementText(r: Json): string {
+  const evidence = (r.evidence ?? {}) as Json;
+  const missing = list(evidence.accepts)
+    .filter((a) => a.missing === true)
+    .map((a) => str(a.name));
+  const remaining = str((r.remaining as Json | undefined)?.sentence);
+  return [
+    `${str(r.name)}: ${str(r.status).replaceAll("_", " ")}.`,
+    str(r.whyRequired),
+    remaining,
+    str(r.dueSentence),
+    missing.length ? `Missing: ${missing.join(", ")}.` : "",
+    `Outcomes: ${list(r.outcomes)
+      .map((o) => str(o.name))
+      .join(", ")}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** The Case as `get-case` answered it: the Case itself, its Requirements, Decisions, and Evidence. */
+export function caseSources(detail: Json): { ref: CaseRef; version: number; sources: Source[] } {
+  const row = (detail.case ?? {}) as Json;
+  const evaluation = (detail.evaluation ?? {}) as Json;
+  const ref: CaseRef = {
+    caseId: str(row.id),
+    projectId: str(row.project_id),
+    number: Number(row.number),
+    title: str(detail.title),
+  };
+  const at = { caseId: ref.caseId, projectId: ref.projectId, outsideAuthor: null };
+  const version = Number(row.version);
+  const facts = list(detail.facts).map((f) => `${str(f.label)}: ${str(f.text)}`);
+  const stages = list(evaluation.stages).map((s) => str(s.explanation));
+  const caseText = [
+    `Under ${str(detail.process_name)} version ${String(detail.process_version_number)}.`,
+    row.final_state ? `It ended: ${str(row.final_state)}.` : "It is active.",
+    str(evaluation.headline),
+    ...list(evaluation.blockers).map(String),
+    ...stages,
+    ...facts,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const sources = [
+    source("case", {
+      ...at,
+      id: ref.caseId,
+      version,
+      label: `Case ${ref.number}, ${ref.title}`,
+      text: caseText,
+    }),
+    ...list(evaluation.requirements).map((r) =>
+      source("requirement", {
+        ...at,
+        id: `${ref.caseId}/${str(r.id)}`,
+        version,
+        label: `${str(r.name)} on case ${ref.number}`,
+        text: requirementText(r),
+      }),
+    ),
+    ...list(detail.decisions).map((d) =>
+      source("decision", {
+        ...at,
+        id: str(d.id),
+        version: null,
+        label: `Decision on ${str(d.requirement_name_snapshot)}`,
+        text: [str(d.sentence), d.rationale ? `Reason: ${str(d.rationale)}` : ""]
+          .filter(Boolean)
+          .join(" "),
+        outsideAuthor: isOutsideChannel(str(d.channel)) ? str(d.actor_display_name_snapshot) : null,
+      }),
+    ),
+  ];
+  return { ref, version, sources };
+}
+
+/** An Evidence item's name as the case page shows it: its Document or Form, and its version. */
+const evidenceLabel = (e: Json): string =>
+  e.document_name
+    ? `${str(e.document_name)}, version ${String(e.version_number)}`
+    : `${str(e.form_name) || "Form response"}`;
+
+/**
+ * One Evidence item and the text of its Version, when it has some; written outside when it came
+ * on an outside channel or from someone outside (`outsideAuthor`).
+ */
+export function evidenceSource(
+  e: Json,
+  ref: CaseRef,
+  text: string | null,
+  outsideAuthor: string | null,
+): Source {
+  const author = outsideAuthor ?? (isOutsideChannel(str(e.channel)) ? "someone outside" : null);
+  return source("evidence", {
+    id: str(e.id),
+    version: e.version_number === null ? null : Number(e.version_number),
+    label: evidenceLabel(e),
+    text:
+      text ??
+      (e.kind === "form_response"
+        ? "Its answers are the case's facts."
+        : `${str(e.file_text) || "No text was read from it"}.`),
+    caseId: ref.caseId,
+    projectId: ref.projectId,
+    outsideAuthor: author,
+  });
+}
+
+/** A history entry: the engine's sentence, and the reason its person gave. */
+export const historySource = (h: Json, ref: CaseRef, outsideAuthor: string | null): Source =>
+  source("history", {
+    id: str(h.id),
+    version: null,
+    label: `History entry ${String(h.sequence)} of case ${ref.number}`,
+    text: [str(h.sentence), h.reason ? `Reason: ${str(h.reason)}` : ""].filter(Boolean).join(" "),
+    caseId: ref.caseId,
+    projectId: ref.projectId,
+    outsideAuthor: outsideAuthor ?? (isOutsideChannel(str(h.channel)) ? "someone outside" : null),
+  });
+
+/** A Comment, by its author's name; its version is the count of edits, so an edit is a new one. */
+export const commentSource = (
+  c: Json,
+  ref: CaseRef,
+  author: { name: string; outside: boolean },
+): Source =>
+  source("comment", {
+    id: str(c.id),
+    version: null,
+    label: `Comment by ${author.name}`,
+    text: str(c.body),
+    caseId: ref.caseId,
+    projectId: ref.projectId,
+    outsideAuthor: author.outside || isOutsideChannel(str(c.channel)) ? author.name : null,
+  });
+
+/** A Case as a Party's list names it: its number, title, Process, state, and what waits. */
+export function caseRowSource(row: Json): Source {
+  const summary = (row.summary ?? {}) as Json;
+  const waiting = list(summary.open_requirements).map(
+    (r) => `${str(r.name)} is ${str(r.waiting_on) || "waiting on no one"}.`,
+  );
+  return source("case", {
+    id: str(row.id),
+    version: Number(row.version),
+    label: `Case ${String(row.number)}`,
+    text: [
+      `Case ${String(row.number)}, ${str(row.title)}, under ${str(row.process_name)}.`,
+      row.final_state ? `It ended: ${str(row.final_state)}.` : "It is active.",
+      `Started ${str(row.started_at).slice(0, 10)}.`,
+      ...waiting,
+    ].join(" "),
+    caseId: str(row.id),
+    projectId: str(row.project_id),
+    outsideAuthor: null,
+  });
+}

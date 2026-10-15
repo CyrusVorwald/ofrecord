@@ -10,6 +10,7 @@ import { XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
+import { DraftMyReason } from "@/components/assistant/draft-my-reason";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { CitedByCount } from "@/components/pages/cited-by";
 import { ReasonText } from "@/components/pages/reason-text";
@@ -477,7 +478,13 @@ function Decision({
           summary={panel.requirement.checklistSummary}
         />
       </div>
-      {shown ? <DraftedHeader draft={shown} /> : waiting && <DraftWaits draft={waiting} />}
+      {shown ? (
+        <DraftedHeader draft={shown} />
+      ) : waiting ? (
+        <DraftWaits draft={waiting} />
+      ) : (
+        <DraftMyReason detail={panel.detail} requirement={panel.requirement} />
+      )}
       <DecisionPanel
         key={shown?.id ?? "own"}
         {...panel}

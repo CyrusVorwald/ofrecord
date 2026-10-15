@@ -157,6 +157,8 @@ const schemasOwned: Record<string, string> = {
     "The types the service holds to one value or makes several (`holdsOne` and Choices in records), which the web reads to offer Multiple values; nothing stores them.",
   delegationStandings:
     "Where a delegation stands now, which the engine derives on read from its dates; nothing stores it.",
+  citedKinds:
+    "What an assistant's citation names; stored as JSON in conversation_turns.citations, which the service alone writes.",
   errorCodes:
     "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
   eventTypes:

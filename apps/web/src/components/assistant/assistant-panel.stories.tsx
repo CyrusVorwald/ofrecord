@@ -1,0 +1,435 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import type { Turn } from "@/lib/assistant";
+import { keys } from "@/lib/keys";
+import { json } from "@/testing/fixtures";
+import { CASE_ID, comment, mockApi, PROJECT_ID, phone } from "@/testing/stories";
+import { AssistantAnswer } from "./assistant-answer";
+import { Conversation } from "./conversation";
+
+const scope = { kind: "case" as const, project_id: PROJECT_ID, case_id: CASE_ID };
+const evidenceSource = {
+  kind: "evidence" as const,
+  id: "0190a000-0000-7000-8000-00000000e001",
+  version: 2,
+  hash: "a".repeat(64),
+  label: "Desk quote, version 2",
+  case_id: CASE_ID,
+  project_id: PROJECT_ID,
+  outside_author: null,
+  standing: "current" as const,
+  newer_label: null,
+};
+
+/** An answer as the server stores it: two cited sentences, the coverage note, and the work log. */
+const answer = (fields: Partial<Turn> = {}): Turn => ({
+  id: "0190a000-0000-7000-8000-00000000a002",
+  role: "assistant",
+  text: "The quote is from Acme Ltd. Its total is 1,200.00 USD. Approval still waits on you.",
+  citations: [
+    { start: 0, end: 54, sources: [evidenceSource] },
+    {
+      start: 55,
+      end: 83,
+      sources: [
+        {
+          ...evidenceSource,
+          kind: "requirement",
+          id: `${CASE_ID}/approval`,
+          version: 12,
+          label: "Approval on case 35",
+        },
+      ],
+    },
+  ],
+  coverage: {
+    sentence:
+      "Based on Case 35 at version 12: 14 history entries, 6 evidence items, 2 decisions, and 3 comments.",
+    read: [],
+    case_versions: [],
+  },
+  work_log: [
+    { operation: "get-case", sentence: "Read Case 35", outcome: "read", ids: [], ms: 40 },
+    {
+      operation: "get-rendition",
+      sentence: "Read the text of Desk quote, version 2",
+      outcome: "read",
+      ids: [],
+      ms: 12,
+    },
+  ],
+  drafts: [],
+  read_outside_text: false,
+  share: { allowed: true, blocker: null },
+  model: { adapter: "fixture", name: "fixture", version: "1" },
+  worked_ms: 8000,
+  created_at: "2026-10-15T12:00:00.000Z",
+  ...fields,
+});
+const asked = (text: string): Turn => ({
+  ...answer(),
+  id: "0190a000-0000-7000-8000-00000000a001",
+  role: "person",
+  text,
+  citations: [],
+  coverage: null,
+  work_log: [],
+  share: null,
+  model: null,
+  worked_ms: 0,
+});
+const meta = (assistant: boolean) => [
+  keys.meta(),
+  { features: { assistant }, api_versions: {}, operations: [], toolsets: [], release: "dev" },
+];
+const conversation = (turns: Turn[]) => [
+  keys.conversations({ case_id: CASE_ID }),
+  {
+    id: "0190a000-0000-7000-8000-00000000c001",
+    scope,
+    title: "What is missing?",
+    updated_at: "2026-10-15T12:00:00.000Z",
+    turns,
+  },
+];
+
+const shell = { projectSlug: "operations" };
+
+export default {
+  title: "Assistant/Conversation",
+  component: Conversation,
+  args: { scope, ...shell },
+  // A turn an earlier story left followed would be come back to; each story starts with none.
+  beforeEach: () => {
+    for (const key of Object.keys(window.localStorage))
+      if (key.startsWith("ofrecord.assistant.turn:")) window.localStorage.removeItem(key);
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex h-dvh max-w-sm flex-col border-l">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof Conversation>;
+type Story = StoryObj<typeof Conversation>;
+
+/** No text completion in this deployment: it says so, and offers no field. */
+export const Unavailable: Story = {
+  parameters: { queries: [meta(false)] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("The assistant is unavailable in this deployment.");
+    expect(canvas.queryByRole("textbox")).toBeNull();
+  },
+};
+
+/** Nothing asked yet: what it can do, and the field. */
+export const Empty: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("textbox", { name: "Ask the assistant" });
+  },
+};
+
+/** A cited answer: each run numbered, its sources listed and linked, the note, and the folded log. */
+export const Answered: Story = {
+  parameters: {
+    queries: [meta(true), conversation([asked("What is missing?"), answer()])],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const link = await canvas.findByRole("link", { name: "Evidence: Desk quote, version 2" });
+    expect(link.getAttribute("href")).toContain("tab=evidence");
+    await canvas.findByText(/Based on Case 35 at version 12/);
+    await userEvent.click(canvas.getByRole("button", { name: "Worked for 8 seconds" }));
+    await canvas.findByText("Read the text of Desk quote, version 2");
+  },
+};
+
+/** Types a question and presses Ask, as a reader does. */
+async function askIn(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await userEvent.type(await canvas.findByRole("textbox"), "What is missing?");
+  await userEvent.click(canvas.getByRole("button", { name: "Ask" }));
+  return canvas;
+}
+
+/**
+ * A stream that sends `events`, each with its sequence as its id, and then stays open, as a turn
+ * still being worked does, or closes, as a dropped connection does.
+ */
+const streaming =
+  (events: [string, unknown][], close = false, from = 0) =>
+  () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const [i, [name, data]] of events.entries())
+            controller.enqueue(
+              new TextEncoder().encode(
+                `event: ${name}\nid: ${from + i}\ndata: ${JSON.stringify(data)}\n\n`,
+              ),
+            );
+          if (close) controller.close();
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+const TURN = "0190a000-0000-7000-8000-00000000f001";
+
+/**
+ * Followed as it is worked: the question, each read, and the text so far, uncited and labelled the
+ * assistant's, with Stop in place of Ask; nothing of the record shows before the server keeps it.
+ */
+export const Streaming: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming([
+          ["turn", { turn_id: TURN }],
+          ["work", { type: "work", sentence: "Read Case 35" }],
+          ["round", { type: "round" }],
+          ["text", { type: "text", delta: "The quote is from " }],
+          ["text", { type: "text", delta: "Acme Ltd." }],
+        ]),
+      ],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await canvas.findByText("The quote is from Acme Ltd.");
+    await canvas.findByText("Read Case 35");
+    await canvas.findByRole("button", { name: "Stop" });
+    expect(canvas.queryByRole("link")).toBeNull();
+  },
+};
+
+/** What the page asked again after a drop: from the last event it heard, by `Last-Event-ID`. */
+let cameBackFrom: string | null = null;
+let stoppedTurn: string | null = null;
+
+/**
+ * The connection drops mid-answer: the page comes back to the turn from the last event it heard
+ * and goes on with the same answer, never starting it again.
+ */
+export const Reattached: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => {
+    cameBackFrom = null;
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming(
+          [
+            ["turn", { turn_id: TURN }],
+            ["round", { type: "round" }],
+            ["text", { type: "text", delta: "The quote is from " }],
+          ],
+          true,
+        ),
+      ],
+      [
+        /GET \/api\/v1\/conversations\/turns\/.*\/stream/,
+        (request) => {
+          cameBackFrom = request.headers.get("last-event-id");
+          return streaming([["text", { type: "text", delta: "Acme Ltd." }]], false, 3)();
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await canvas.findByText("The quote is from Acme Ltd.", {}, { timeout: 4000 });
+    expect(cameBackFrom).toBe("2");
+  },
+};
+
+/** Stop ends the turn on purpose, which the server then keeps nothing of. */
+export const Stopped: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => {
+    stoppedTurn = null;
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming([
+          ["turn", { turn_id: TURN }],
+          ["text", { type: "text", delta: "Working" }],
+        ]),
+      ],
+      [
+        /POST \/api\/v1\/conversations\/turns\/.*\/stop/,
+        (request) => {
+          stoppedTurn = new URL(request.url).pathname.split("/")[5] ?? null;
+          return json(202, { turn_id: TURN, stopped: true });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Stop" }));
+    await canvas.findByRole("button", { name: "Ask" });
+    await waitFor(() => expect(stoppedTurn).toBe(TURN));
+  },
+};
+
+/** A refusal from the server shows where the field is, in its words. */
+export const Refused: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming([
+          [
+            "error",
+            {
+              error: {
+                code: "unavailable",
+                message: "The assistant could not answer just now. Try again.",
+                request_id: "req-1",
+              },
+            },
+          ],
+        ]),
+      ],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await canvas.findByText("The assistant could not answer just now. Try again.");
+  },
+};
+
+/** The same answer on a phone. */
+export const AnsweredOnAPhone: Story = { ...Answered, globals: phone };
+
+/** After reading outside text: it says so, and what it was asked to do waits as Drafts. */
+export const OutsideText: StoryObj<typeof AssistantAnswer> = {
+  render: () => (
+    <AssistantAnswer
+      scope={scope}
+      projectSlug="operations"
+      turn={answer({
+        read_outside_text: true,
+        citations: [
+          {
+            start: 0,
+            end: 26,
+            sources: [
+              { ...evidenceSource, outside_author: "Dana Reyes of Ferncliff Housing Alliance" },
+            ],
+          },
+        ],
+        drafts: [
+          {
+            id: "0190a000-0000-7000-8000-00000000d001",
+            operation: "create-comment",
+            confirmation: "Add a comment to Case 35.",
+          },
+        ],
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/It read text from outside your organization/);
+    await canvas.findByText(/written outside your organization by Dana Reyes/);
+    await canvas.findByRole("link", { name: "Add a comment to Case 35." });
+  },
+};
+
+/** An answer that cites another case cannot be shared on this one, and says why. */
+export const ShareStopped: StoryObj<typeof AssistantAnswer> = {
+  render: () => (
+    <AssistantAnswer
+      scope={scope}
+      projectSlug="operations"
+      turn={answer({
+        share: {
+          allowed: false,
+          blocker: "It cites Case 12, which not every reader of this case may read.",
+        },
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("It cites Case 12, which not every reader of this case may read.");
+    expect(canvas.queryByRole("button", { name: "Share this answer" })).toBeNull();
+  },
+};
+
+/** Sharing asks first, saying who will read it, and posts it as the reader's comment. */
+export const Sharing: StoryObj<typeof AssistantAnswer> = {
+  render: () => <AssistantAnswer scope={scope} projectSlug="operations" turn={answer()} />,
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/comments/,
+        (_r, body) => json(201, comment(1, { body: String(body.body) })),
+      ],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Share this answer" }));
+    await canvas.findByText(/Everyone who can read the case will see it, as yours/);
+    await userEvent.click(canvas.getByRole("button", { name: "Share" }));
+    await canvas.findByText("Shared as your comment.");
+  },
+};
+
+/** A source of no case reads "Source unavailable", never a quote. */
+export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
+  render: () => (
+    <AssistantAnswer
+      scope={scope}
+      projectSlug="operations"
+      turn={answer({
+        citations: [
+          {
+            start: 0,
+            end: 26,
+            sources: [{ ...evidenceSource, kind: "policy_version", case_id: null }],
+          },
+        ],
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByText("Source unavailable");
+  },
+};
+
+/** A source replaced since names what replaced it; one deleted since reads "Source unavailable". */
+export const StaleSources: StoryObj<typeof AssistantAnswer> = {
+  render: () => (
+    <AssistantAnswer
+      scope={scope}
+      projectSlug="operations"
+      turn={answer({
+        citations: [
+          {
+            start: 0,
+            end: 26,
+            sources: [
+              { ...evidenceSource, standing: "superseded", newer_label: "Desk quote, version 3" },
+            ],
+          },
+          {
+            start: 27,
+            end: 54,
+            sources: [{ ...evidenceSource, kind: "comment", standing: "unavailable" }],
+          },
+        ],
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/Desk quote, version 3/);
+    await canvas.findByText("Source unavailable");
+  },
+};

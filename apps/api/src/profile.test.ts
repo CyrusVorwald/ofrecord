@@ -29,10 +29,24 @@ async function tempDir(prefix: string) {
   return dir;
 }
 
+/**
+ * The dev profile file as the shape tests derive others from: its text completion turned to `none`
+ * and its listing dropped, since only dev and SaaS may select `claude` (ADR 0009, section 2).
+ */
+async function readDev() {
+  const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
+  const { model_text: _listed, ...services } = dev.allowed_services ?? {};
+  return {
+    ...dev,
+    adapters: { ...dev.adapters, model_text: "none" },
+    allowed_services: services,
+  };
+}
+
 describe("profile loader", () => {
   it("builds Teams as a tab when the profile says so: nothing inbound, single sign-on, and a package with no bot (ADR 0014)", async () => {
     const dir = await tempDir("ofrecord-profiles-");
-    const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
+    const dev = await readDev();
     dev.chat.teams = { cloud: "local", surface: "tab" };
     await writeFile(join(dir, "dev.json"), JSON.stringify(dev));
     const dataDir = await tempDir("ofrecord-profile-");
@@ -52,7 +66,7 @@ describe("profile loader", () => {
 
   it("builds SES in its region from its secret, reading only signed reports, and refuses without them", async () => {
     const dir = await tempDir("ofrecord-profiles-");
-    const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
+    const dev = await readDev();
     dev.adapters.email_out = "ses";
     await writeFile(join(dir, "dev.json"), JSON.stringify(dev));
     const dataDir = await tempDir("ofrecord-profile-");
@@ -175,9 +189,12 @@ describe("profile loader", () => {
       "model",
       "pdfRenderer",
       "storage",
+      "text",
       "transcription",
       "transcripts",
     ]);
+    // No key in dev: the committed replies serve text completion (ADR 0009, section 2).
+    expect(profile.ports.text?.describe().adapter).toBe("fixture");
     expect(profile.ports.transcription?.describe().adapter).toBe("fixture");
     expect(profile.ports.transcripts?.("teams").describe().model.name).toBe("teams");
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
@@ -226,9 +243,7 @@ describe("profile loader", () => {
   });
 
   it("lets External Participants act by link in each shape as its default says, or as the file sets (2)", async () => {
-    const dev = JSON.parse(
-      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
-    );
+    const dev = await readDev();
     const { identity_external: _, ...unset } = dev.adapters;
     const { chat: _chat, ...devFile } = dev;
     const links = (shape: string, identity_external?: string) =>
@@ -262,9 +277,7 @@ describe("profile loader", () => {
   });
 
   it("draws Teams and Slack cards where the profile names, the local fakes in dev alone, and in a boundary only where the agency authorized the inbound path (ADR 0014)", async () => {
-    const dev = JSON.parse(
-      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
-    );
+    const dev = await readDev();
     const chat =
       (shape: string, places: object, adapters: string[] = Object.keys(places)) =>
       () =>
@@ -427,9 +440,7 @@ describe("profile loader", () => {
 
   it("refuses Extend for document processing until a build includes it", async () => {
     const dir = await tempDir("ofrecord-profiles-");
-    const dev = JSON.parse(
-      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
-    );
+    const dev = await readDev();
     const dataDir = await tempDir("ofrecord-profile-");
     await writeFile(
       join(dir, "dev.json"),
@@ -449,9 +460,7 @@ describe("profile loader", () => {
 
   it("withholds the dev secrets from every other profile", async () => {
     const dir = await tempDir("ofrecord-profiles-");
-    const dev = JSON.parse(
-      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
-    );
+    const dev = await readDev();
     await writeFile(
       join(dir, "staging.json"),
       JSON.stringify({
@@ -480,9 +489,7 @@ describe("profile loader", () => {
 
   it("builds the Chromium PDF renderer without starting it, at the path the environment names", async () => {
     const dir = await tempDir("ofrecord-profiles-");
-    const dev = JSON.parse(
-      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
-    );
+    const dev = await readDev();
     expect(dev.adapters.pdf_renderer).toBe("chromium");
     const dataDir = await tempDir("ofrecord-profile-");
     // Loading starts no browser; the first render does, and a path with none answers unavailable.
@@ -530,7 +537,7 @@ describe("profile loader", () => {
 
   it("refuses a profile whose name and file name differ", async () => {
     const dir = await tempDir("ofrecord-profiles-");
-    const text = await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8");
+    const text = JSON.stringify(await readDev());
     await writeFile(join(dir, "other.json"), text);
     await expect(loadProfile({ name: "other", env, profilesDir: dir })).rejects.toThrow(
       /names itself dev/,
@@ -549,9 +556,76 @@ describe("profile loader", () => {
   });
 });
 
+describe("text completion per shape (ADR 0009, section 2)", () => {
+  const textEntry = {
+    adapter: "claude",
+    host: "api.anthropic.com",
+    model: "claude-opus-5-5",
+    region: "us",
+    credentials: "key",
+  };
+  const withText = async (shape: string, adapter: string, listed: unknown[] = []) => {
+    const { chat: _, ...dev } = await readDev();
+    return JSON.stringify({
+      ...dev,
+      profile: shape,
+      shape,
+      adapters: { ...dev.adapters, model_decisions: "none", model_text: adapter, chat: [] },
+      allowed_services: { ...dev.allowed_services, model_text: listed },
+    });
+  };
+
+  it("lets dev take the fixture or claude, SaaS claude alone, and a boundary only its own endpoint", async () => {
+    const parsed = async (shape: string, adapter: string, listed: unknown[] = []) =>
+      parseProfileFile(await withText(shape, adapter, listed), `${shape}.json`);
+    await expect(parsed("saas", "fixture")).rejects.toThrow(/model_text/);
+    await expect(parsed("saas", "claude")).rejects.toThrow(
+      /selects claude but does not list where it may call/,
+    );
+    expect((await parsed("saas", "claude", [textEntry])).adapters.model_text).toBe("claude");
+    for (const shape of ["state-local", "federal-civilian", "il5"])
+      await expect(parsed(shape, "claude", [textEntry])).rejects.toThrow(/model_text/);
+  });
+
+  it("serves the committed replies in dev when no Anthropic key is configured, and builds claude when one is", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    await writeFile(join(dir, "dev.json"), await withText("dev", "claude", [textEntry]));
+    const dataDir = await tempDir("ofrecord-profile-");
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    onTestFinished(() => log.mockRestore());
+    const without = await loadProfile({
+      name: "dev",
+      env: { ...env, OFRECORD_DATA_DIR: dataDir },
+      profilesDir: dir,
+    });
+    expect(without.ports.text?.describe().adapter).toBe("fixture");
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/No Anthropic key is configured/));
+    const keyed = await loadProfile({
+      name: "dev",
+      env: { ...env, OFRECORD_DATA_DIR: dataDir, OFRECORD_SECRET_ANTHROPIC_KEY: "fake-key-1" },
+      profilesDir: dir,
+    });
+    expect(keyed.ports.text?.describe()).toEqual({
+      adapter: "claude",
+      model: { name: "claude-opus-5-5", version: "t1" },
+      maxInputCharacters: 600_000,
+    });
+  });
+
+  it("refuses claude for text at a model the profile does not list", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const other = { ...textEntry, model: "claude-sonnet-5-5" };
+    await writeFile(join(dir, "dev.json"), await withText("dev", "claude", [other]));
+    await expect(
+      loadProfile({ name: "dev", env: { ...env, OFRECORD_DATA_DIR: "" }, profilesDir: dir }),
+    ).rejects.toThrow(
+      /does not list claude at api.anthropic.com with model claude-opus-5-5 in region us for text completion/,
+    );
+  });
+});
+
 describe("typed decisions per shape (A)", () => {
-  const devFile = () =>
-    readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8").then(JSON.parse);
+  const devFile = () => readDev();
   const entries = {
     jev: { adapter: "jev", host: "api.typesafe.ai", model: "jev-1.13.0", region: "us" },
     claude: {
@@ -767,6 +841,7 @@ describe("typed decisions per shape (A)", () => {
     const federation = { ...claude, credentials: "federation" };
     expect(parseProfileFile(listing(spec, federation), "saas.json").allowed_services).toEqual({
       model_decisions: [federation],
+      model_text: [],
       audit_filings: [],
       webhooks: [],
       timestamps: [],
@@ -1011,7 +1086,10 @@ describe("typed decisions per shape (A)", () => {
         organization_default: ticked(organization)[0] ?? "profile",
       },
     ]);
-    const checks = Object.entries(shapes).map(([shape, { mcp: _, ...rest }]) => [shape, rest]);
+    const checks = Object.entries(shapes).map(([shape, { mcp: _, model_text: _text, ...rest }]) => [
+      shape,
+      rest,
+    ]);
     expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(checks));
   });
 

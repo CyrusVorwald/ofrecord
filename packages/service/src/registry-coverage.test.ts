@@ -13,6 +13,8 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0011).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:ask-assistant":
+    "A conversation is its owner's alone and the answer carries both turns; no one else reads it, and every write the turn made emitted its own.",
   "operation:allow-oauth-client":
     "The organization's list of MCP clients is read through list-oauth-clients alone; no client store holds it, and the audit log records the change.",
   "operation:revoke-oauth-client":

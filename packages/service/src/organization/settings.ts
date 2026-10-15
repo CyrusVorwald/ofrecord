@@ -3,6 +3,7 @@ import { DEFAULT_REMINDERS } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
+import { type AssistantSetting, assistantSetting } from "../assistant/enabled.ts";
 import { recountOnCalendar } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { refused } from "../errors.ts";
@@ -36,7 +37,31 @@ async function shown(ctx: OperationContext) {
     reminders_default: remindersShown(DEFAULT_REMINDERS),
     meetings: await meetingSettingsOf(ctx.tx, organizationId),
     meetings_default: meetingDefaults(ctx.defaults, ctx.ports),
+    ...assistantShown(await assistantSetting(ctx.tx, ctx, organizationId)),
   };
+}
+
+const assistantShown = (a: AssistantSetting) => ({
+  assistant_enabled: a.setting,
+  assistant_enabled_default: a.default,
+  assistant_available: a.available,
+  assistant_in_force: a.in_force,
+});
+
+/** Turns the assistant on or off, or with null unsets the choice, audited when it changes. */
+async function setAssistant(ctx: OperationContext, to: boolean | null): Promise<void> {
+  const organizationId = ctx.session.organizationId;
+  const from = (await assistantSetting(ctx.tx, ctx, organizationId)).setting;
+  if (from === to) return;
+  await ensureRow(ctx);
+  await ctx.tx.execute(
+    sql`UPDATE organization_settings SET assistant_enabled = ${to} WHERE organization_id = ${organizationId}`,
+  );
+  await record(ctx, "settings.changed", "organization", organizationId, {
+    setting: "assistant_enabled",
+    from,
+    to,
+  });
 }
 
 const storedReminders = (r: Awaited<ReturnType<typeof reminderDefaultOf>>) =>
@@ -174,6 +199,7 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
     if (input.calendar) await setCalendar(ctx, input.calendar);
     if (input.reminders !== undefined) await setReminders(ctx, input.reminders);
     if (input.meetings) await setMeetings(ctx, input.meetings);
+    if (input.assistant_enabled !== undefined) await setAssistant(ctx, input.assistant_enabled);
     return shown(ctx);
   },
 });

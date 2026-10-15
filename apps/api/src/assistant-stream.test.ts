@@ -1,0 +1,185 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+
+/**
+ * The assistant's turn followed as server-sent events (docs/api-surface.md, The assistant): the
+ * rounds, the reads, and the text as it is written, then the stored turn with its citations once
+ * the server has kept it, served here by the committed replies.
+ */
+describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
+  let t: TestApp;
+  let at: { project_id: string; case_id: string };
+  beforeAll(async () => {
+    t = await testApp();
+    await t.harness.installPurchaseRequest();
+    const started = await t.harness.purchaseToApproval({ vendor: "Streamed vendor" });
+    const c = started.case as { id: string; project_id: string };
+    at = { project_id: c.project_id, case_id: c.id };
+  });
+  afterAll(() => t.close());
+
+  /** The events of one stream, each its name and data. */
+  const events = (text: string) =>
+    text
+      .split("\n\n")
+      .filter((chunk) => chunk.trim())
+      .map((chunk) => {
+        const name = /^event: (.*)$/m.exec(chunk)?.[1] ?? "";
+        const data = /^data: (.*)$/m.exec(chunk)?.[1] ?? "null";
+        return { name, data: JSON.parse(data) };
+      });
+  const ask = async (person: "approver", body: Record<string, unknown>) =>
+    t.app.request("/api/v1/conversations/ask/stream", {
+      method: "POST",
+      headers: await t.headersFor(person),
+      body: JSON.stringify(body),
+    });
+
+  it("streams each read, the rounds, and the text, then the stored turn with its citations", async () => {
+    const response = await ask("approver", { scope_kind: "case", ...at, text: "What is missing?" });
+    expect(response.headers.get("content-type")).toMatch(/^text\/event-stream/);
+    const got = events(await response.text());
+    const names = got.map((e) => e.name);
+    expect(names[0]).toBe("turn");
+    expect(names[1]).toBe("work");
+    expect(names).toContain("round");
+    expect(names.at(-1)).toBe("done");
+    const text = got
+      .filter((e) => e.name === "text")
+      .map((e) => e.data.delta)
+      .join("");
+    const done = got.at(-1)?.data as {
+      turns: { role: string; text: string; citations: unknown[] }[];
+    };
+    expect(done.turns[1]?.text).toBe(text);
+    expect(done.turns[1]?.citations.length).toBeGreaterThan(0);
+  });
+
+  it("answers an error event in the API's shape where the assistant is off, and 401 signed out", async () => {
+    await t.harness.run("update-organization-settings", "admin", { assistant_enabled: false });
+    const got = events(
+      await (await ask("approver", { scope_kind: "case", ...at, text: "Hi" })).text(),
+    ).slice(1);
+    expect(got).toEqual([
+      {
+        name: "error",
+        data: {
+          error: {
+            code: "not_permitted",
+            message:
+              "The assistant is off for your organization. An administrator can turn it on in Settings.",
+            request_id: null,
+          },
+        },
+      },
+    ]);
+    await t.harness.run("update-organization-settings", "admin", { assistant_enabled: null });
+    const anonymous = await t.app.request("/api/v1/conversations/ask/stream", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(anonymous.status).toBe(401);
+  });
+
+  /** The turn's id its first event names. */
+  const turnIdOf = (first: { data: unknown } | undefined) =>
+    String((first?.data as { turn_id?: string } | undefined)?.turn_id);
+
+  /** Reads a response's events until `enough` holds of them, then drops the connection. */
+  async function readThenDrop(
+    response: Response,
+    enough: (got: { name: string; data: unknown }[]) => boolean,
+  ) {
+    const reader = (response.body as ReadableStream<Uint8Array>)
+      .pipeThrough(new TextDecoderStream())
+      .getReader();
+    let text = "";
+    let got: { name: string; data: unknown }[] = [];
+    while (!enough(got)) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += value;
+      got = events(text.slice(0, text.lastIndexOf("\n\n") + 2));
+    }
+    await reader.cancel();
+    return { got, lastId: Number(/id: (\d+)\n(?![\s\S]*id: )/.exec(text)?.[1] ?? 0) };
+  }
+  const reattach = async (turnId: string, lastId: number) =>
+    t.app.request(`/api/v1/conversations/turns/${turnId}/stream`, {
+      headers: { ...(await t.headersFor("approver")), "last-event-id": String(lastId) },
+    });
+  /** Read through the app, whose deployment serves the assistant, as the person's page reads it. */
+  const read = async (path: string) =>
+    (await t.app.request(`/api/v1${path}`, { headers: await t.headersFor("approver") })).json();
+  const turnsOf = async (conversationId: string) =>
+    ((await read(`/conversations/${conversationId}`)) as { turns: unknown[] }).turns.length;
+
+  it("finishes a turn whose connection dropped, and a client coming back hears what it missed, then the answer, kept once", async () => {
+    const first = await ask("approver", { scope_kind: "case", ...at, text: "Dropped question?" });
+    const { got, lastId } = await readThenDrop(first, (e) => e.some((x) => x.name === "work"));
+    const turnId = turnIdOf(got[0]);
+    const back = events(await (await reattach(turnId, lastId)).text());
+    expect(back.at(-1)?.name).toBe("done");
+    const done = back.at(-1)?.data as { conversation: { id: string }; turns: { text: string }[] };
+    // What came after the last event heard, then the end: never a reread of what was heard.
+    expect(back.filter((e) => e.name === "turn")).toEqual([]);
+    expect(await turnsOf(done.conversation.id)).toBe(2);
+    // Coming back again after the end hears the end alone, and nothing is stored twice.
+    const again = events(await (await reattach(turnId, 0)).text());
+    expect(again.at(-1)?.name).toBe("done");
+    expect(await turnsOf(done.conversation.id)).toBe(2);
+  });
+
+  it("keeps nothing of a turn stopped on purpose after its connection dropped", async () => {
+    const listed = async () =>
+      ((await read(`/conversations?case_id=${at.case_id}`)) as { items: unknown[] }).items.length;
+    const before = await listed();
+    const first = await ask("approver", { scope_kind: "case", ...at, text: "Stop me." });
+    const { got } = await readThenDrop(first, (e) => e.length >= 1);
+    const turnId = turnIdOf(got[0]);
+    const stopped = await t.app.request(`/api/v1/conversations/turns/${turnId}/stop`, {
+      method: "POST",
+      headers: await t.headersFor("approver"),
+      body: "{}",
+    });
+    expect(stopped.status).toBe(202);
+    const back = events(await (await reattach(turnId, 0)).text());
+    expect(back.at(-1)?.name).toBe("stopped");
+    expect(await listed()).toBe(before);
+  });
+
+  it("serves one turn to two tabs at once, each hearing it whole and the answer stored once", async () => {
+    const first = await ask("approver", { scope_kind: "case", ...at, text: "Two tabs?" });
+    const reader = (first.body as ReadableStream<Uint8Array>)
+      .pipeThrough(new TextDecoderStream())
+      .getReader();
+    let rest = "";
+    while (!events(rest.slice(0, rest.lastIndexOf("\n\n") + 2)).length)
+      rest += (await reader.read()).value ?? "";
+    const turnId = turnIdOf(events(rest.slice(0, rest.indexOf("\n\n") + 2))[0]);
+    const second = reattach(turnId, 0);
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      rest += value;
+    }
+    const one = events(rest);
+    const two = events(await (await second).text());
+    const text = (got: typeof one) =>
+      got
+        .filter((e) => e.name === "text")
+        .map((e) => (e.data as { delta: string }).delta)
+        .join("");
+    const doneOne = one.at(-1)?.data as { conversation: { id: string }; turns: { text: string }[] };
+    const doneTwo = two.at(-1)?.data as typeof doneOne;
+    expect(doneTwo.turns[1]?.text).toBe(doneOne.turns[1]?.text);
+    expect(text(one)).toBe(doneOne.turns[1]?.text);
+    expect(await turnsOf(doneOne.conversation.id)).toBe(2);
+  });
+
+  it("answers a turn it does not know, or another person's, as not found", async () => {
+    const response = await reattach("01a13f9e-0000-7000-8000-000000000000", 0);
+    expect(response.status).toBe(404);
+  });
+});

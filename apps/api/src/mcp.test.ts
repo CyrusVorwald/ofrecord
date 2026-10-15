@@ -249,6 +249,54 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(Drafted.parse(again.structuredContent).draft.id).toBe(draft.id);
   });
 
+  it("serves a case's material as resources, read as the person and each read recorded, and offers page and meeting templates only once the registry reads them", async () => {
+    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const submitted = await t.harness.submittedPurchase();
+    const projectId = t.harness.organization.projectId;
+    const templates = await c.client.listResourceTemplates();
+    const names = templates.resourceTemplates.map((r) => r.name);
+    expect(names).toEqual(expect.arrayContaining(["case", "case-history", "document-text"]));
+    // Pages and Meetings join as slices A and C land their reads; until then they are not offered.
+    for (const later of ["page", "meeting", "transcript"])
+      expect(names.includes(later)).toBe(
+        ops.some(
+          (op) =>
+            op.name ===
+            { page: "get-page", meeting: "get-meeting", transcript: "list-transcript-segments" }[
+              later
+            ],
+        ),
+      );
+    const listed = await c.client.listResources();
+    const uri = `ofrecord://projects/${projectId}/cases/${submitted.id}`;
+    expect(listed.resources.map((r) => r.uri)).toContain(uri);
+    const read = await c.client.readResource({ uri });
+    const body = JSON.parse((read.contents[0] as { text: string }).text);
+    expect(body.case.id).toBe(submitted.id);
+    const history = await c.client.readResource({ uri: `${uri}/history` });
+    expect(JSON.parse((history.contents[0] as { text: string }).text).items.length).toBeGreaterThan(
+      0,
+    );
+    const recorded = await t.harness.auditDetails<{
+      uri: string;
+      operation: string;
+      ids: string[];
+    }>("client.read", submitted.id);
+    expect(recorded.map((r) => [r.operation, r.uri])).toEqual([
+      ["get-case", uri],
+      ["get-case-history", `${uri}/history`],
+    ]);
+    // A case the person cannot read is not found, never its contents.
+    await expect(
+      c.client.readResource({
+        uri: `ofrecord://projects/${projectId}/cases/01a13f9e-0000-7000-8000-000000000000`,
+      }),
+    ).rejects.toThrow(/Resource not found/);
+    await expect(c.client.readResource({ uri: "ofrecord://nothing/here" })).rejects.toThrow(
+      /Resource not found/,
+    );
+  });
+
   it("opens a new Draft for the person where the client opens addresses, and answers what they did", async () => {
     const opened: string[] = [];
     const c = await connect({
@@ -428,7 +476,10 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     const names = (await c.client.listTools()).tools.map((tool) => tool.name);
     const ownPages = ops.filter((op) => op.ownPagesOnly).map((op) => op.name);
     expect(ownPages.sort()).toEqual([
+      "ask-assistant",
       "audit-draft",
+      "get-conversation",
+      "list-conversations",
       "pause-capture",
       "record-case-open",
       "record-consent",

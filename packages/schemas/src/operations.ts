@@ -1354,6 +1354,24 @@ export const operations = {
     permissions: ["project.write"],
     confirmation: "Record this in the meeting's consent.",
   },
+  "list-conversations": {
+    method: "GET",
+    path: "/conversations",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-conversation": {
+    method: "GET",
+    path: "/conversations/{conversation_id}",
+    pathFields: ["conversation_id"],
+    permissions: [],
+  },
+  "ask-assistant": {
+    method: "POST",
+    path: "/conversations/ask",
+    pathFields: [],
+    permissions: [],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

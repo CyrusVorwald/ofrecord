@@ -72,6 +72,8 @@ export const auditKinds = [
   "oauth.disconnected",
   "client.acted",
   "client.refused",
+  /** An outside client read an MCP resource (wave 6; ADR 0016, section 6). */
+  "client.read",
   "draft.made",
   "draft.sent",
   "draft.discarded",

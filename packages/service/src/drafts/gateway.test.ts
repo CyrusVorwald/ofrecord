@@ -1,9 +1,11 @@
 import type { AppManifest } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+import { modelTextPaths } from "./gateway.ts";
 import { channelKindOf } from "./rules.ts";
 import { isGatedChannel } from "./tiers.ts";
 
@@ -40,6 +42,22 @@ describe("which channels the gateway decides", () => {
     expect(channelKindOf("app")).toBe("app");
     for (const channel of ["web", "slack", "assistant:x", "mcpx:y", ""])
       expect(() => channelKindOf(channel), channel).toThrow();
+  });
+});
+
+describe("whose words a free-text value is (ADR 0013, section 3)", () => {
+  const op = { input: z.strictObject({ case_id: z.uuid(), body: z.string() }) };
+  const input = { case_id: "01a13f9e-15f0-7035-b6e1-f1311ee48ca0", body: "Ship it Friday." };
+  it("reads the person's own typed words as theirs in the assistant, and anything else as the model's", () => {
+    expect(
+      modelTextPaths(op, input, { personText: "Comment: Ship it Friday.", readOutsideText: false }),
+    ).toEqual([]);
+    expect(
+      modelTextPaths(op, input, { personText: "Post something.", readOutsideText: false }),
+    ).toEqual(["body"]);
+  });
+  it("counts every free-text value as the model's over MCP or REST, which cannot see the person's words", () => {
+    expect(modelTextPaths(op, input, undefined)).toEqual(["body"]);
   });
 });
 

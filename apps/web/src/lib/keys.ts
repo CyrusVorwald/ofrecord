@@ -12,6 +12,8 @@ export const keys = {
   session: () => ["session"] as const,
   /** One of the reader's Drafts, under the drafts so a list's invalidation reaches it (wave 5). */
   draft: (id: string) => ["drafts", id] as const,
+  /** Every list and read of the reader's Drafts, which a turn of the assistant may add to (wave 6). */
+  everyDraft: () => ["drafts"] as const,
   /** What one operation would get, as `explain-permission` is asked, under the rules so a change reaches it. */
   explain: (input: Params) => ["permission-rules", "explain", input] as const,
   everyCase: () => ["case"] as const,
@@ -72,6 +74,11 @@ export const keys = {
     keys.session(),
     keys.lists("projects"),
   ],
+  /** What the deployment serves (`get-meta`), which does not change while the page is open. */
+  meta: () => ["meta"] as const,
+  /** The reader's conversations with the assistant about one scope, and one with its turns (wave 6). */
+  conversations: (scope: Params) => ["conversations", scope] as const,
+  conversation: (id: string) => ["conversations", "one", id] as const,
   /** The Organization's settings, which no list holds. */
   organizationSettings: () => ["organization-settings"] as const,
   /** The reader's own notification settings, which no list holds. */

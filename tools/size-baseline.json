@@ -8,48 +8,48 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-local": {
-      "lines": 1049,
-      "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
+      "lines": 1197,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7131,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 7509,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/db": {
-      "lines": 4526,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 4609,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/engine": {
       "lines": 8431,
       "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/ports": {
-      "lines": 1922,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 2079,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/schemas": {
-      "lines": 10780,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 10957,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/service": {
-      "lines": 38087,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 39591,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 36561,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 37634,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "tools": {
-      "lines": 2287,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 2288,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,
@@ -60,8 +60,8 @@
       "reason": "ADR 0009 M2: the jev adapter over /v1/systemone, nouls, choices divided by their sum, scores from the most likely level, questions by their place in the call, and no call for the steering probe alone, 149 lines (new)"
     },
     "@ofrecord/adapter-claude": {
-      "lines": 256,
-      "reason": "The a2 and a3 system text, 256 lines (+2)"
+      "lines": 560,
+      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-teams": {
       "lines": 976,

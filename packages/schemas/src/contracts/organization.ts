@@ -521,6 +521,14 @@ const OrganizationSettings = z
     /** The meeting settings as set, each null when unset (wave 6). */
     meetings: MeetingSettings,
     meetings_default: MeetingSettingsDefault,
+    /**
+     * The assistant (wave 6): the Organization's own choice, null when it made none; what no
+     * choice means here; whether the deployment serves it at all; and whether it is on.
+     */
+    assistant_enabled: z.boolean().nullable(),
+    assistant_enabled_default: z.boolean(),
+    assistant_available: z.boolean(),
+    assistant_in_force: z.boolean(),
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -553,6 +561,8 @@ export const updateOrganizationSettings = contract({
     reminders: RemindersSetting.nullable().optional(),
     /** The meeting settings given; each null unsets it, each left out keeps it (wave 6). */
     meetings: MeetingSettings.partial().optional(),
+    /** Turns the assistant on or off for the organization; null unsets it, so the default applies. */
+    assistant_enabled: z.boolean().nullable().optional(),
   }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
@@ -561,7 +571,7 @@ export const updateOrganizationSettings = contract({
   confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile"],
   description:
-    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; and the meeting settings, each change audited.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; and whether the assistant serves the organization, under the deployment's.",
 });
 
 export const recomputeDeadlines = contract({

@@ -62,7 +62,7 @@ const defaultNotice = (adapter: string | undefined) =>
 export function meetingDefaults(defaults: ServiceDefaults, ports: Ports): MeetingSettingsDefault {
   return {
     capture: defaults.meeting_capture,
-    ai: ports.model.complete ? "on" : "off",
+    ai: ports.text ? "on" : "off",
     capture_rules: [OUTSIDE_CONFIRM],
     notice_text: defaultNotice(ports.transcription?.describe().adapter),
     acknowledgement: "members_click",

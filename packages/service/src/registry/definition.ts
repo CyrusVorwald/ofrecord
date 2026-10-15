@@ -93,6 +93,8 @@ export interface ServiceDeps {
   /** Reads a client's metadata document in place of the network; tests pass one. */
   fetchClientMetadata?: (url: string) => Promise<string>;
   observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
+  /** The registry itself, as `createService` binds it: the assistant's turn calls it as the person. */
+  registryCall?: (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;
   /** The capture relay (wave 6): issues a capture's socket token and settles a paused or stopped one. */
   capture?: CaptureControl;
 }
@@ -148,6 +150,35 @@ export interface CallerContext {
   permission?: NonNullable<HistoryDetail["permission"]>;
   /** Set when the act is a sent Draft (ADR 0013, section 6): the Draft it names in the record. */
   draft?: NonNullable<HistoryDetail["draft"]>;
+  /**
+   * Set on the assistant's channel, for the turn the person is in (ADR 0013, sections 3 and 8):
+   * the words the person typed in it, a free-text value equal to which is theirs, not the model's,
+   * and whether the turn has read text written outside the Organization, after which every write
+   * outsiders can see is drafted.
+   */
+  turn?: AssistantTurn;
+  /**
+   * Set when the person follows the assistant's turn as it is worked (wave 6): each round, each
+   * piece of its text, and each entry of its work log as it happens; `signal` ends the turn when
+   * they stop following, and nothing of it is stored.
+   */
+  stream?: TurnStream;
+}
+
+/** What the assistant's turn tells a person who follows it. */
+export type TurnEvent =
+  | { type: "round" }
+  | { type: "text"; delta: string }
+  | { type: "work"; sentence: string };
+interface TurnStream {
+  emit(event: TurnEvent): void;
+  signal: AbortSignal;
+}
+
+/** The person's turn with the assistant, as the gateway reads it. */
+interface AssistantTurn {
+  personText: string;
+  readOutsideText: boolean;
 }
 
 /** What an App's call carries into the registry's gate. */

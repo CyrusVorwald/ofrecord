@@ -34,6 +34,11 @@ const MetaOutput = z
     features: z.object({
       /** A model adapter answers typed decisions, so Checks can run. */
       model_decisions: z.boolean(),
+      /**
+       * A text completion adapter serves the assistant (ADR 0009, section 2); off, every AI feature
+       * says it is unavailable in this deployment.
+       */
+      assistant: z.boolean(),
       /** Replies by email reach the organization. */
       inbound_mail: z.boolean(),
       webhooks: z.boolean(),

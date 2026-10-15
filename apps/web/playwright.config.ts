@@ -23,7 +23,14 @@ export default defineConfig({
   webServer: {
     command: "node src/main.ts",
     cwd: "../api",
-    env: { NODE_ENV: "production", PORT: port, OFRECORD_PUBLIC_URL: baseURL },
+    // No Anthropic key, whatever .env holds: the committed replies serve the assistant, so the
+    // tests are deterministic and call out to no one (ADR 0009, section 2).
+    env: {
+      NODE_ENV: "production",
+      PORT: port,
+      OFRECORD_PUBLIC_URL: baseURL,
+      OFRECORD_SECRET_ANTHROPIC_KEY: "",
+    },
     url: `${baseURL}/healthz`,
     reuseExistingServer: false,
     stdout: "pipe",

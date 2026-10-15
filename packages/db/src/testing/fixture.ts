@@ -1862,6 +1862,22 @@ async function seedProject(
     channel: `mcp:example-${projectId}`,
     ...orgBase,
   });
+  // The Admin's conversation with the assistant about the Case, and one turn (wave 6).
+  const conversationId = await s.insert("conversations", {
+    id: uuidv7(),
+    owner_actor_id: adminActorId,
+    scope: { kind: "case", project_id: projectId, case_id: caseId },
+    title: "What is missing?",
+    ...orgBase,
+  });
+  await s.insert("conversation_turns", {
+    id: uuidv7(),
+    conversation_id: conversationId,
+    role: "person",
+    text: "What is missing?",
+    started_at: new Date(),
+    ...orgBase,
+  });
   await s.insert("permission_rules", {
     id: uuidv7(),
     rule_id: uuidv7(),

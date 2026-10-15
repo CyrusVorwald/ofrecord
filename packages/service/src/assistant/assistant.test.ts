@@ -1,0 +1,435 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CallerContext, TurnEvent } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
+import {
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  type Person,
+  type StartedCase,
+} from "../testing/harness.ts";
+import { citeEachSource, type Reply, scriptedText, sourcesIn } from "../testing/text.ts";
+import { coverageSentence, emptyLedger } from "./coverage.ts";
+
+/**
+ * The assistant (ADR 0013, section 2; docs/api-surface.md, wave 6): it reads and acts as the person
+ * who asked, through the registry's own operations; what the rules hold becomes a Draft for that
+ * person; its answer cites rows it read by id and version; its coverage note is the service's.
+ */
+
+type Turn = {
+  role: string;
+  text: string;
+  citations: {
+    start: number;
+    end: number;
+    sources: {
+      kind: string;
+      id: string;
+      version: number | null;
+      hash: string;
+      case_id: string | null;
+    }[];
+  }[];
+  coverage: { sentence: string; read: { kind: string; count: number }[] } | null;
+  work_log: { operation: string; sentence: string; outcome: string; ids: string[] }[];
+  drafts: { id: string; operation: string; confirmation: string }[];
+  read_outside_text: boolean;
+  share: { allowed: boolean; blocker: string | null } | null;
+  model: { adapter: string } | null;
+};
+/** The version of the case the model was shown, read from its source id as a model would. */
+const versionShown = (input: Parameters<typeof citeEachSource>[0]) =>
+  Number(
+    sourcesIn(input)
+      .find((s) => s.id.startsWith("case:"))
+      ?.id.split("@")[1],
+  );
+
+type Asked = { conversation: { id: string; title: string }; turns: [Turn, Turn] };
+
+describe("the coverage note", () => {
+  it("says what a turn on a case read, at which version, and what it did not", () => {
+    const ledger = emptyLedger();
+    ledger.cases.push({ caseId: "c", number: 35, version: 12 });
+    ledger.counts.set("history entry", 14);
+    ledger.counts.set("evidence item", 6);
+    ledger.notRead.push("comments");
+    expect(coverageSentence(ledger)).toBe(
+      "Based on Case 35 at version 12: 14 history entries and 6 evidence items. Comments not read.",
+    );
+  });
+
+  it("says how many of a party's cases it read, over which years, and that unreadable ones are not counted", () => {
+    const ledger = emptyLedger();
+    ledger.party = { name: "Ferncliff Housing Alliance", cases: 4, from: 2023, to: 2026 };
+    expect(coverageSentence(ledger)).toBe(
+      "Read 4 cases for Ferncliff Housing Alliance, 2023 to 2026. Cases you cannot read are not counted.",
+    );
+    ledger.party = { name: "Marrow Hill", cases: 1, from: 2026, to: 2026 };
+    ledger.counts.set("decision", 1);
+    expect(coverageSentence(ledger)).toBe(
+      "Read 1 case for Marrow Hill, 2026. Within them: 1 decision. Cases you cannot read are not counted.",
+    );
+  });
+
+  it("reads nothing as nothing, never a made-up sentence", () => {
+    expect(coverageSentence(emptyLedger())).toBe("Read nothing.");
+  });
+});
+
+describe.skipIf(!hasDatabase())("asking the assistant", () => {
+  let h: Harness;
+  let started: StartedCase;
+  let at: { project_id: string; case_id: string };
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+    started = await h.purchaseToApproval({ vendor: "Assisted vendor" });
+    const c = started.case as { id: string; project_id: string };
+    at = { project_id: c.project_id, case_id: c.id };
+  });
+  afterAll(() => h.close());
+
+  const web = (person: Person, extra: Partial<CallerContext> = {}) =>
+    h.caller(person, { channel: "web", ...extra });
+  const ask = (person: Person, input: Record<string, unknown>) =>
+    h.run<Asked>("ask-assistant", web(person), {
+      scope_kind: "case",
+      ...at,
+      text: "What does this case still need?",
+      ...input,
+    });
+  const script = (
+    respond: (input: Parameters<typeof citeEachSource>[0], round: number) => Reply,
+  ) => {
+    let round = 0;
+    const port = scriptedText((input) => respond(input, ++round));
+    h.useText(port);
+    return port;
+  };
+
+  it("says it is unavailable in a deployment with no text completion, and refuses any channel but the person's own page", async () => {
+    h.useText(undefined);
+    expect((await failure(ask("approver", {}))).message).toBe(
+      "The assistant is unavailable in this deployment.",
+    );
+    script(citeEachSource);
+    const fromClient = await failure(
+      h.run("ask-assistant", h.caller("approver", { channel: "mcp:claude" }), {
+        scope_kind: "case",
+        ...at,
+        text: "Hello",
+      }),
+    );
+    expect(fromClient.code).toBe("not_permitted");
+  });
+
+  it("turns off for an organization that turns it off, says so to its people, and audits the change", async () => {
+    script(citeEachSource);
+    const settings = (input: Record<string, unknown>) =>
+      h.run<{
+        assistant_enabled: boolean | null;
+        assistant_in_force: boolean;
+        assistant_enabled_default: boolean;
+      }>("update-organization-settings", "admin", input);
+    expect(await settings({ assistant_enabled: false })).toMatchObject({
+      assistant_enabled: false,
+      assistant_enabled_default: true,
+      assistant_in_force: false,
+    });
+    const meta = await h.run<{ features: { assistant: boolean } }>("get-meta", "approver", {});
+    expect(meta.features.assistant).toBe(false);
+    expect((await failure(ask("approver", {}))).message).toBe(
+      "The assistant is off for your organization. An administrator can turn it on in Settings.",
+    );
+    expect((await failure(h.run("list-conversations", web("approver"), {}))).code).toBe(
+      "not_permitted",
+    );
+    expect(await settings({ assistant_enabled: null })).toMatchObject({ assistant_in_force: true });
+    const audited = await h.auditDetails<{ setting: string; from: unknown; to: unknown }>(
+      "settings.changed",
+      h.organization.organizationId,
+    );
+    expect(
+      audited.filter((a) => a.setting === "assistant_enabled").map((a) => [a.from, a.to]),
+    ).toEqual([
+      [null, false],
+      [false, null],
+    ]);
+  });
+
+  it("reads the case whole as the person, cites rows by id, version, and hash, and ends with the service's coverage note", async () => {
+    const port = script(citeEachSource);
+    const { conversation, turns } = await ask("approver", {});
+    const [person, answer] = turns;
+    expect(person).toMatchObject({ role: "person", text: "What does this case still need?" });
+    expect(conversation.title).toBe("What does this case still need?");
+    expect(answer.model?.adapter).toBe("scripted");
+    // The model was shown the case's rows as sources, each by its id.
+    const shown = sourcesIn(port.inputs[0] as never).map((s) => s.id);
+    expect(shown).toContain(`case:${at.case_id}@${(started.case as { version: number }).version}`);
+    expect(shown.some((id) => id.startsWith("evidence:"))).toBe(true);
+    expect(shown.some((id) => id.startsWith("history:"))).toBe(true);
+    // Every span names what it cites by id, with a version where the row has one, and a hash.
+    expect(answer.citations.length).toBeGreaterThan(0);
+    for (const c of answer.citations) {
+      expect(answer.text.slice(c.start, c.end).length).toBeGreaterThan(0);
+      for (const s of c.sources) {
+        expect(s.hash).toMatch(/^[0-9a-f]{64}$/);
+        expect(s.case_id).toBe(at.case_id);
+      }
+    }
+    expect(answer.coverage?.sentence).toMatch(
+      /^Based on Case \d+ at version \d+: \d+ history entries, \d+ evidence items, 2 decisions, and 0 comments\.$|^Based on Case \d+ at version \d+: /,
+    );
+    expect(answer.work_log.map((s) => s.operation)).toEqual(
+      expect.arrayContaining(["get-case", "get-case-history", "list-comments", "get-rendition"]),
+    );
+    expect(answer.work_log[0]?.sentence).toMatch(/^Read Case \d+$/);
+    expect(answer.share).toEqual({ allowed: true, blocker: null });
+    expect(answer.read_outside_text).toBe(false);
+  });
+
+  it("tells a person following the turn each round, each read, and the answer's text as it is written", async () => {
+    script(citeEachSource);
+    const events: TurnEvent[] = [];
+    const following = {
+      emit: (e: TurnEvent) => events.push(e),
+      signal: new AbortController().signal,
+    };
+    const { turns } = await h.run<Asked>("ask-assistant", web("approver", { stream: following }), {
+      scope_kind: "case",
+      ...at,
+      text: "What does this case still need?",
+    });
+    expect(events[0]).toEqual({ type: "work", sentence: expect.stringMatching(/^Read Case \d+$/) });
+    expect(events.filter((e) => e.type === "round")).toHaveLength(1);
+    const text = events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
+    expect(text).toBe(turns[1].text);
+  });
+
+  it("stops and keeps nothing once the person stops following", async () => {
+    script(citeEachSource);
+    const stop = new AbortController();
+    const following = {
+      emit: (e: TurnEvent) => {
+        if (e.type === "work") stop.abort();
+      },
+      signal: stop.signal,
+    };
+    const count = async () =>
+      (
+        await h.run<{ items: unknown[] }>("list-conversations", web("approver"), {
+          case_id: at.case_id,
+        })
+      ).items.length;
+    const before = await count();
+    const refused = await failure(
+      h.run("ask-assistant", web("approver", { stream: following }), {
+        scope_kind: "case",
+        ...at,
+        text: "Stop me.",
+      }),
+    );
+    expect(refused.message).toBe("You stopped the assistant. Nothing was kept.");
+    expect(await count()).toBe(before);
+  });
+
+  it("keeps the conversation its owner's alone, and continues it with the earlier turns as text, never as sources", async () => {
+    script(citeEachSource);
+    const first = await ask("approver", { text: "Who asked for this?" });
+    const port = script(citeEachSource);
+    const next = await h.run<Asked>("ask-assistant", web("approver"), {
+      conversation_id: first.conversation.id,
+      text: "And when?",
+    });
+    expect(next.conversation.id).toBe(first.conversation.id);
+    const messages = port.inputs[0]?.messages ?? [];
+    expect(messages.slice(0, 3).map((m) => m.role)).toEqual(["person", "assistant", "person"]);
+    const got = await h.run<{ turns: Turn[] }>("get-conversation", web("approver"), {
+      conversation_id: first.conversation.id,
+    });
+    expect(got.turns.map((t) => t.role)).toEqual(["person", "assistant", "person", "assistant"]);
+    const listed = await h.run<{ items: { id: string }[] }>("list-conversations", web("approver"), {
+      case_id: at.case_id,
+    });
+    expect(listed.items.map((c) => c.id)).toContain(first.conversation.id);
+    // No one else reads it: not a colleague, not an administrator.
+    for (const other of ["reviewer", "admin"] as const)
+      expect(
+        (
+          await failure(
+            h.run("get-conversation", web(other), { conversation_id: first.conversation.id }),
+          )
+        ).code,
+      ).toBe("not_found");
+  });
+
+  it("reads each cited source's standing when the answer is shown: edited since, then gone", async () => {
+    const commentId = uuidv7();
+    await h.run("create-comment", web("approver"), {
+      id: commentId,
+      case_id: at.case_id,
+      body: "The vendor confirmed delivery by Friday.",
+    });
+    script((input) => {
+      const s = sourcesIn(input).find((x) => x.id === `comment:${commentId}`);
+      return {
+        text: "Delivery is by Friday.",
+        cite: s ? [{ start: 0, end: 22, sourceIds: [s.id] }] : [],
+      };
+    });
+    const { conversation, turns } = await ask("approver", { text: "When is delivery?" });
+    expect(turns[1].citations[0]?.sources[0]).toMatchObject({
+      kind: "comment",
+      standing: "current",
+    });
+    const shown = async () =>
+      (
+        await h.run<{ turns: Turn[] }>("get-conversation", web("approver"), {
+          conversation_id: conversation.id,
+        })
+      ).turns[1]?.citations[0]?.sources[0];
+    await h.run("update-comment", web("approver"), {
+      comment_id: commentId,
+      body: "The vendor now says Monday.",
+    });
+    expect(await shown()).toMatchObject({ standing: "superseded", newer_label: "Edited since" });
+    await h.run("delete-comment", web("approver"), { comment_id: commentId });
+    expect(await shown()).toMatchObject({ standing: "unavailable" });
+  });
+
+  it("drops a citation naming a row the turn did not read, so no answer cites model text or a guess", async () => {
+    script(() => ({
+      text: "It was approved already.",
+      cite: [{ start: 0, end: 24, sourceIds: ["decision:not-read"] }],
+    }));
+    const { turns } = await ask("approver", {});
+    expect(turns[1].citations).toEqual([]);
+  });
+
+  it("reads only what the person may read: a case they cannot see is not found, in their words", async () => {
+    script(citeEachSource);
+    const other = await h.startPurchase({ amount: "50", vendor: "Hidden vendor", by: "admin" });
+    const c = other.case as { id: string; project_id: string };
+    const { turns } = await ask("requester", { project_id: c.project_id, case_id: c.id });
+    expect(turns[1].work_log[0]).toMatchObject({ operation: "get-case", outcome: "refused" });
+    expect(turns[1].coverage?.sentence).toBe("Read nothing.");
+  });
+
+  it("acts on a value the tiers let act, as the person on the assistant's channel, and drafts a judgement", async () => {
+    script((input, round) => {
+      if (round === 1)
+        return {
+          calls: [
+            {
+              name: "decide",
+              input: {
+                ...at,
+                expected_version: versionShown(input),
+                requirement_id: "approval",
+                outcome: "Approve",
+                rationale: "Looks fine.",
+              },
+            },
+          ],
+        };
+      return citeEachSource(input);
+    });
+    const { turns } = await ask("approver", { text: "Approve it for me." });
+    const answer = turns[1];
+    expect(answer.drafts).toHaveLength(1);
+    expect(answer.drafts[0]?.operation).toBe("decide");
+    const [draft] = await h.sql("approver", (tx) =>
+      rows<{ drafted_via: string; why: string[]; owner_actor_id: string }>(
+        tx,
+        sql`SELECT drafted_via, why, owner_actor_id FROM drafts WHERE id = ${answer.drafts[0]?.id}`,
+      ),
+    );
+    expect(draft).toEqual({
+      drafted_via: "assistant",
+      why: ["judgement"],
+      owner_actor_id: h.people.approver.id,
+    });
+    // Nothing was decided: the approval still waits on the person.
+    const detail = await h.run<{ evaluation: { requirements: { id: string; status: string }[] } }>(
+      "get-case",
+      "approver",
+      at,
+    );
+    expect(detail.evaluation.requirements.find((r) => r.id === "approval")?.status).toBe("open");
+  });
+
+  it("drafts a comment the model wrote, and records the person's own words as theirs", async () => {
+    const commenting = (body: string) =>
+      script((input, round) =>
+        round === 1
+          ? {
+              calls: [
+                { name: "create-comment", input: { id: uuidv7(), case_id: at.case_id, body } },
+              ],
+            }
+          : citeEachSource(input),
+      );
+    commenting("The quote is from Northwind.");
+    const { turns } = await ask("approver", { text: "Post a comment." });
+    expect(turns[1].drafts.map((d) => d.operation)).toEqual(["create-comment"]);
+    const [draft] = await h.sql("approver", (tx) =>
+      rows<{ provenance: { field: string; spans: { by: string }[] }[] }>(
+        tx,
+        sql`SELECT provenance FROM drafts WHERE id = ${turns[1].drafts[0]?.id}`,
+      ),
+    );
+    expect(draft?.provenance[0]?.spans[0]?.by).toBe("model");
+    commenting("Ship it Friday.");
+    const typed = await ask("approver", { text: "Comment: Ship it Friday." });
+    const [own] = await h.sql("approver", (tx) =>
+      rows<{ provenance: { field: string; spans: { by: string }[] }[] }>(
+        tx,
+        sql`SELECT provenance FROM drafts WHERE id = ${typed.turns[1].drafts[0]?.id}`,
+      ),
+    );
+    expect(own?.provenance[0]?.spans[0]?.by).toBe("person");
+  });
+
+  it("drafts my reason for the outcome I chose, as a decide Draft for me with the cited answer as its reason", async () => {
+    script((input) => {
+      const evidence = sourcesIn(input).find((s) => s.id.startsWith("evidence:"));
+      const text = "The quote and the justification support approving it.";
+      return {
+        text,
+        cite: evidence ? [{ start: 0, end: text.length, sourceIds: [evidence.id] }] : [],
+      };
+    });
+    const { turns } = await ask("approver", {
+      task: "draft_reason",
+      requirement_id: "approval",
+      outcome: "Approve",
+      text: "Keep it short.",
+    });
+    const answer = turns[1];
+    expect(answer.citations[0]?.sources[0]?.kind).toBe("evidence");
+    expect(answer.drafts.map((d) => d.operation)).toEqual(["decide"]);
+    const [draft] = await h.sql("approver", (tx) =>
+      rows<{ input: { outcome: string; rationale: string } }>(
+        tx,
+        sql`SELECT input FROM drafts WHERE id = ${answer.drafts[0]?.id}`,
+      ),
+    );
+    expect(draft?.input).toMatchObject({
+      outcome: "Approve",
+      rationale: "The quote and the justification support approving it.",
+    });
+  });
+
+  it("refuses a reason without an outcome on a requirement", async () => {
+    script(citeEachSource);
+    expect((await failure(ask("approver", { task: "draft_reason" }))).message).toBe(
+      "Choose an outcome on a requirement of this case first.",
+    );
+  });
+});

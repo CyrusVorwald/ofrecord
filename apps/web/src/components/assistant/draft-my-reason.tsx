@@ -1,0 +1,94 @@
+import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
+import { useNavigate } from "@tanstack/react-router";
+import { SparklesIcon } from "lucide-react";
+import { useState } from "react";
+import { ErrorMessage } from "@/components/error-message";
+import { useAsk, useAssistantAvailable } from "@/lib/assistant";
+import type { CaseSearch } from "@/lib/case";
+
+/**
+ * "Draft my reason" (docs/client-architecture.md, The assistant), in the decision panel below the
+ * conditions and the evidence: the reader chooses the Outcome, the assistant drafts only the reason,
+ * citing the case, and it comes back as the reader's own Draft of the decision, which the panel
+ * opens prefilled and labelled. "Drafting" until the server answers; the decision is still the
+ * reader's to send, never sent for them (ADR 0013, section 4).
+ */
+export function DraftMyReason({
+  detail,
+  requirement,
+}: {
+  detail: CaseDetail;
+  requirement: RequirementEvaluation;
+}) {
+  const available = useAssistantAvailable();
+  const navigate = useNavigate();
+  const ask = useAsk({ kind: "case", project_id: detail.case.project_id, case_id: detail.case.id });
+  const [nothing, setNothing] = useState<string | null>(null);
+  const allowed = detail.evaluation.actions.find(
+    (a) => a.command === "decide" && a.requirementId === requirement.id && !a.onBehalfOf,
+  )?.outcomes;
+  const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
+  if (!available || outcomes.length === 0) return null;
+  const draft = (outcome: string) => {
+    setNothing(null);
+    ask.mutate(
+      {
+        text: `Draft my reason for ${outcome}.`,
+        task: "draft_reason",
+        requirement_id: requirement.id,
+        outcome,
+      },
+      {
+        onSuccess: (asked) => {
+          const answer = asked.turns.at(-1);
+          const made = answer?.drafts.find((d) => d.operation === "decide");
+          if (!made) {
+            const refused = answer?.work_log.find((e) => e.outcome === "refused");
+            return setNothing(refused?.sentence ?? "The assistant drafted no reason.");
+          }
+          void navigate({
+            to: ".",
+            search: (prev: CaseSearch): CaseSearch => ({ ...prev, draft: made.id }),
+          });
+        },
+      },
+    );
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          disabled={ask.isPending}
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ms-2 w-fit"
+              aria-busy={ask.isPending || undefined}
+              touch
+            />
+          }
+        >
+          <SparklesIcon aria-hidden />
+          {ask.isPending ? "Drafting" : "Draft my reason"}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {outcomes.map((o) => (
+            <DropdownMenuItem key={o.name} onClick={() => draft(o.name)}>
+              For {o.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {ask.error && <ErrorMessage error={ask.error} />}
+      {nothing && <p className="text-sm text-pretty text-muted-foreground">{nothing}</p>}
+    </div>
+  );
+}

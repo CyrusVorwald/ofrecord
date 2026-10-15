@@ -44,6 +44,7 @@ export const tableGrants = {
       "meeting_capture_rules",
       "meeting_notice_text",
       "meeting_acknowledgement",
+      "assistant_enabled",
     ],
     delete: false,
   },
@@ -418,6 +419,10 @@ export const tableGrants = {
   draft_events: { policy: "home", update: [], delete: false },
   /** What became of a Draft on a Case, without its text, read as the Case; append-only (wave 6). */
   draft_outcomes: { policy: "case", update: [], delete: false },
+  /** The assistant's conversation (wave 6): its title and when it last moved change. */
+  conversations: { policy: "home", update: ["title", "updated_at"], delete: false },
+  /** A conversation's turns; append-only. */
+  conversation_turns: { policy: "home", update: [], delete: false },
   /** A rule's versions; saving or removing one adds a version, so the table is append-only. */
   permission_rules: { policy: "home", update: [], delete: false },
   /** A layer's mode for a channel kind: changed in place, cleared by deleting it. */

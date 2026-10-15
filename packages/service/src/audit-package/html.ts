@@ -92,6 +92,7 @@ function fileIncluded(d: NonNullable<AuditEvidence["document"]>): string {
 /** Every channel's name, a channel the list adds failing the typecheck until it is named. */
 const channelNames: Record<(typeof channels)[number], string> = {
   web: "Web",
+  assistant: "Assistant",
   email: "Email",
   api: "API",
   system: "System",

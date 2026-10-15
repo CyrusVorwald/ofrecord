@@ -1,0 +1,167 @@
+import { readFile } from "node:fs/promises";
+import {
+  type Citation,
+  type CompletionDescription,
+  type CompletionInput,
+  type CompletionMessage,
+  type CompletionOutput,
+  type CompletionSource,
+  completionInputProblems,
+  completionOutputProblems,
+  inputCharacters,
+  PortError,
+  type TextCompletionPort,
+} from "@ofrecord/ports";
+import { answerAfter } from "./model-fixture.ts";
+
+/**
+ * The committed replies the `fixture` text adapter plays (ADR 0009, section 2), so the assistant is
+ * built, tested, and demonstrated before any provider is signed. A reply is chosen by words in the
+ * person's last message; each of its sentences may cite the first source whose id starts with a
+ * prefix. With no reply matching, it answers from the sources the last tool results gave, one line
+ * each, citing each line. It never acts on a source's text: what a source says is quoted, not obeyed.
+ */
+interface TextFixtureFile {
+  model: { name: string; version: string };
+  replies: TextFixtureReply[];
+}
+
+interface TextFixtureReply {
+  /** Words that must each appear, ignoring case, in the person's last message. */
+  contains: string[];
+  sentences: { text: string; cite?: string }[];
+}
+
+const MAX_INPUT_CHARACTERS = 400_000;
+
+const lastPersonText = (messages: CompletionMessage[]): string =>
+  [...messages].reverse().find((m) => m.role === "person")?.text ?? "";
+
+/** Which kinds of source an answer leads with, by the prefix of their ids: the record's own first. */
+const leading = ["evidence:", "decision:", "comment:", "requirement:", "case:", "history:"];
+const rank = (s: CompletionSource) => {
+  const at = leading.findIndex((p) => s.id.startsWith(p));
+  return (at === -1 ? leading.length : at) + (s.outside ? leading.length + 1 : 0);
+};
+
+/** The sources of the newest tool message after the person's last message, by kind, outside text last. */
+function freshSources(messages: CompletionMessage[]): CompletionSource[] {
+  const newest = [...messages].reverse().find((m) => m.role === "tool" || m.role === "person");
+  if (newest?.role !== "tool") return [];
+  return newest.results.flatMap((r) => r.sources).sort((a, b) => rank(a) - rank(b));
+}
+
+/** Every source the conversation gave, newest first. */
+const everySource = (messages: CompletionMessage[]): CompletionSource[] =>
+  [...messages]
+    .reverse()
+    .flatMap((m) => (m.role === "tool" ? m.results.flatMap((r) => r.sources) : []));
+
+/** One line about a source: its title and the start of its text, outside text said to be so. */
+function lineOf(source: CompletionSource): string {
+  const text = source.text.replace(/\s+/g, " ").trim();
+  const excerpt = text.length > 160 ? `${text.slice(0, 157)}...` : text;
+  const from = source.outside
+    ? ` (written outside your organization, by ${source.outside.author})`
+    : "";
+  return `${source.title}${from}: ${excerpt}`;
+}
+
+/** Sentences joined by a space, each cited sentence's span recorded. */
+function compose(sentences: { text: string; sourceId?: string | undefined }[]) {
+  let text = "";
+  const citations: Citation[] = [];
+  for (const s of sentences) {
+    const start = text ? text.length + 1 : 0;
+    text = text ? `${text}\n${s.text}` : s.text;
+    if (s.sourceId) citations.push({ start, end: start + s.text.length, sourceIds: [s.sourceId] });
+  }
+  return { text, citations };
+}
+
+function reply(file: TextFixtureFile, input: CompletionInput) {
+  const asked = lastPersonText(input.messages).toLowerCase();
+  const found = file.replies.find((r) => r.contains.every((w) => asked.includes(w.toLowerCase())));
+  if (found) {
+    const sources = everySource(input.messages);
+    return compose(
+      found.sentences.map((s) => ({
+        text: s.text,
+        sourceId: s.cite ? sources.find((x) => x.id.startsWith(s.cite as string))?.id : undefined,
+      })),
+    );
+  }
+  const sources = freshSources(input.messages).slice(0, 5);
+  if (sources.length === 0) return compose([{ text: "I found nothing to read for that." }]);
+  return compose([
+    { text: "Here is what I read." },
+    ...sources.map((s) => ({ text: lineOf(s), sourceId: s.id })),
+  ]);
+}
+
+export interface TextFixtureOptions {
+  /** The replies file's path, read once, or its contents. */
+  source: string | TextFixtureFile;
+  /** How long each answer takes; the time limit still applies. */
+  latencyMs?: number;
+  /** How long each word of an answer takes to arrive, so the demo streams as a model does. */
+  wordMs?: number;
+}
+
+/**
+ * Text completion replayed for dev, tests, and the demo. With tools offered and nothing read since
+ * the person's last message, it asks for the first tool offered; otherwise it answers.
+ */
+export async function fixtureText(options: TextFixtureOptions): Promise<TextCompletionPort> {
+  const { source, latencyMs = 0, wordMs = 0 } = options;
+  const file: TextFixtureFile =
+    typeof source === "string" ? JSON.parse(await readFile(source, "utf8")) : source;
+  const description: CompletionDescription = {
+    adapter: "fixture",
+    model: file.model,
+    maxInputCharacters: MAX_INPUT_CHARACTERS,
+  };
+  return {
+    describe: () => description,
+    async complete(input, follow = {}): Promise<CompletionOutput> {
+      const refused = completionInputProblems(input, MAX_INPUT_CHARACTERS);
+      if (refused.length) throw new PortError("invalid_input", refused.join(" "));
+      await answerAfter(latencyMs, input.timeoutMs, follow.signal);
+      const read = input.messages.at(-1)?.role === "tool";
+      const first = input.tools[0];
+      const usage = { inputUnits: inputCharacters(input), outputUnits: 0 };
+      const output: CompletionOutput =
+        !read && first
+          ? {
+              text: "",
+              citations: [],
+              toolCalls: [{ id: `call-${input.messages.length}`, name: first.name, input: {} }],
+              stop: "tool_use",
+              model: file.model,
+              usage,
+              latencyMs,
+            }
+          : {
+              ...reply(file, input),
+              toolCalls: [],
+              stop: "end",
+              model: file.model,
+              usage,
+              latencyMs,
+            };
+      output.usage.outputUnits = output.text.length;
+      const broken = completionOutputProblems(input, output);
+      if (broken.length)
+        throw new PortError(
+          "provider_error",
+          `The assistant replies file breaks the contract. ${broken.join(" ")}`,
+        );
+      // The text arrives a word at a time, as a provider streams it.
+      for (const word of output.text.match(/\S+\s*|\s+/g) ?? []) {
+        if (wordMs) await answerAfter(wordMs, input.timeoutMs, follow.signal);
+        follow.onText?.(word);
+      }
+      return output;
+    },
+  };
+}

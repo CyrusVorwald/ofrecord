@@ -104,6 +104,26 @@ export interface FixtureModelOptions {
 }
 
 /**
+ * Waits `latencyMs`, or refuses with `timeout` once the time limit passes first or the caller stops
+ * following, as a provider that answers late would.
+ */
+export async function answerAfter(
+  latencyMs: number,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const late = () => new PortError("timeout", "The model did not answer in time.");
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, Math.min(latencyMs, timeoutMs));
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(late());
+    });
+  });
+  if (latencyMs >= timeoutMs) throw late();
+}
+
+/**
  * Typed decisions replayed from a committed file, for dev and the browser tests. An answer that
  * breaks the contract is a model error naming the question, so a bad file fails loudly.
  */
@@ -120,9 +140,7 @@ export async function fixtureModel(options: FixtureModelOptions): Promise<ModelP
     async answer(input) {
       const refused = answerInputProblems(input);
       if (refused.length) throw new PortError("invalid_input", refused.join(" "));
-      await new Promise((resolve) => setTimeout(resolve, Math.min(latencyMs, input.timeoutMs)));
-      if (latencyMs >= input.timeoutMs)
-        throw new PortError("timeout", "The model did not answer in time.");
+      await answerAfter(latencyMs, input.timeoutMs);
       const answers = input.questions.map((q): Answer => {
         if (!description.answerTypes.includes(q.type)) return { id: q.id, type: "unsupported" };
         const body = lookup(file, q, input.state);
