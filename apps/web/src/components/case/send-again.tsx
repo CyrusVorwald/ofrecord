@@ -50,7 +50,7 @@ export function SendAgain({
   if (!open) {
     return (
       <div className="flex flex-wrap items-start gap-2">
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Button variant="outline" size="sm" touch onClick={() => setOpen(true)}>
           Send again
         </Button>
         {beside}
