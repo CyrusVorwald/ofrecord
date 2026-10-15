@@ -192,6 +192,14 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     });
 
     it("leaves open deadlines as they were set until an owner recomputes them, audited", async () => {
+      // Opened on a Wednesday at 12:30 UTC, a week or more on: whether the recount moves a due date
+      // from one calendar day to another depends on the hour the case opens (opened at 04:30 UTC,
+      // New York and Auckland count Legal review to the same day, and the entry names no due date),
+      // so the clock is pinned and the test reads the same at any hour it runs.
+      const opening = new Date(h.clock.now());
+      opening.setUTCDate(opening.getUTCDate() + 7 + ((3 - opening.getUTCDay() + 7) % 7));
+      opening.setUTCHours(12, 30, 0, 0);
+      h.clock.set(opening);
       const c = await h.submittedPurchase();
       const legal = async () =>
         (
