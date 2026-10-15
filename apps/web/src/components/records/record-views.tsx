@@ -6,12 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { ConditionChips } from "@/components/query/condition-chips";
-import { FieldMenu, joined } from "@/components/query/field-menu";
+import { countedFieldsOf, FieldMenu, joined } from "@/components/query/field-menu";
 import { tabLink } from "@/components/tab-link";
 import { listDefaults } from "@/lib/case-list";
 import { useRecordQueryFields } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { views } from "@/lib/tables";
+import { useRecordValueCounts } from "@/lib/value-counts";
 import { namedView, useViewWrites } from "@/lib/views";
 
 /** A Records View's list: the Object's Records its filter keeps. */
@@ -48,6 +49,8 @@ export function RecordViewsBar({
   const { fields, fieldOf } = useRecordQueryFields(objectId);
   const writes = useViewWrites(projectId, session);
   const [naming, setNaming] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const countOf = useRecordValueCounts(objectId, state.filter, countedFieldsOf(fields), choosing);
   const current = saved.find((v) => v.id === state.viewId) ?? null;
   const changed = !same(state.filter, current?.definition.filter);
   const open = (view: ViewRow | null) =>
@@ -143,6 +146,8 @@ export function RecordViewsBar({
         <FieldMenu
           fields={fields}
           onAdd={(condition) => onChange({ ...state, filter: joined(state.filter, condition) })}
+          countOf={countOf}
+          onOpenChange={setChoosing}
         />
         <ConditionChips
           tree={state.filter}

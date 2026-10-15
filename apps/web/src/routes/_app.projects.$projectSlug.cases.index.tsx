@@ -34,10 +34,12 @@ import {
   withoutFilters,
 } from "@/lib/case-list";
 import { shownDisplay, useListDisplay, viewPreferences } from "@/lib/display";
+import { useFilterMemory } from "@/lib/filter-memory";
 import { formatInstant } from "@/lib/format";
 import { useHiddenByFilters } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
 import { useCaseFields } from "@/lib/query-fields";
+import { QueryWhenContext, queryWhen } from "@/lib/query-when";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { cases, processList, useProject } from "@/lib/tables";
@@ -95,6 +97,7 @@ function CasesPage() {
     useViewRows(useSuspenseQuery(viewList(project.id)).data.items, project.id),
   );
   const { display, displayProps, fields } = useDisplay(project.id, view, search, go);
+  useFilterMemory(project.id, view, search, go);
   const input = listInput(project.id, search, display);
   const query = useInfiniteQuery({
     ...cases.infiniteListOptions(input),
@@ -119,6 +122,7 @@ function CasesPage() {
   }
   const { rows, hidden } = stored;
   const first = data.pages[0];
+  const when = queryWhen(search.as_of, first?.coverage?.time_zone);
   const filter = packageFilter(search);
   // Back to the View's own list, or to every case for All.
   const unfiltered = view.id === "all" ? withoutFilters(search) : openView(view.id, view.search);
@@ -172,13 +176,16 @@ function CasesPage() {
     >
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
         <ViewsBar projectId={project.id} search={search} go={go} display={display} />
-        <FilterBar
-          projectId={project.id}
-          search={search}
-          go={go}
-          display={displayProps}
-          fields={fields}
-        />
+        <QueryWhenContext value={when}>
+          <FilterBar
+            projectId={project.id}
+            search={search}
+            cleared={unfiltered}
+            go={go}
+            display={displayProps}
+            fields={fields}
+          />
+        </QueryWhenContext>
         {search.as_of && (
           <AsOf
             at={search.as_of}
@@ -302,6 +309,7 @@ function useDisplay(
   go: (next: CasesSearch, options?: { replace?: boolean }) => void,
 ) {
   const session = useSession();
+  const project = useProject();
   const own = useListDisplay(projectId, view);
   const writes = useViewWrites(projectId, session);
   const fields = useCaseFields(projectId, true).fields;
@@ -334,6 +342,12 @@ function useDisplay(
     onReset: () => {
       own.reset();
       if (linked) go(unlinked(), { replace: true });
+    },
+    defaultFor: row && {
+      whom: row.is_shared
+        ? `everyone who opens ${row.name} in ${project.name}`
+        : `you alone, since ${row.name} is a private view`,
+      shared: row.is_shared,
     },
     onSetDefault: row?.may_change
       ? () => {

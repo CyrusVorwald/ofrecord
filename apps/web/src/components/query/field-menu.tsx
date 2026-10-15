@@ -15,9 +15,9 @@ import {
 import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import { ListFilterIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import type { ListField } from "@/lib/query-fields";
-import { partsOf, treeOfParts } from "./condition-chips";
-import { ConditionEditor } from "./condition-editor";
+import { ConditionEditor, Counted, countWords } from "./condition-editor";
 
 /** A field's choice in the Filter menu: one of its values, or the field, which opens its editor. */
 export type FieldOption = {
@@ -59,16 +59,45 @@ export const fieldGroups = (fields: ListField[]): FieldGroup[] =>
       : [{ key: field.key, label: `${field.name}…`, field }],
   }));
 
+/** One choice of the menu, with how many rows hold its value where the list counted it. */
+function FieldItem({
+  option,
+  countOf,
+}: {
+  option: FieldOption;
+  countOf: ((field: string, value: string) => number | undefined) | undefined;
+}) {
+  const value = option.condition?.value;
+  const n = Array.isArray(value) ? countOf?.(option.key, String(value[0])) : undefined;
+  return (
+    <ComboboxItem value={option} aria-description={countWords(n, ["record", "records"])}>
+      <span className="truncate">{option.label}</span>
+      <Counted n={n} noun={["record", "records"]} />
+    </ComboboxItem>
+  );
+}
+
+/** The fields of a menu whose values it lists, for their counts. */
+export const countedFieldsOf = (fields: ListField[]) =>
+  fields.flatMap((f) =>
+    f.options?.length ? [{ field: f.key, values: f.options.map((o) => o.id) }] : [],
+  );
+
 /**
  * A Filter control over a list's fields alone (docs/client-architecture.md, Filters): each field by
- * name, a closed set's values found by typing them, and the editor of a field's condition.
+ * name, a closed set's values found by typing them, each with how many rows hold it where the list
+ * counted them, and the editor of a field's condition.
  */
 export function FieldMenu({
   fields,
   onAdd,
+  countOf,
+  onOpenChange,
 }: {
   fields: ListField[];
   onAdd: (condition: QueryCondition) => void;
+  countOf?: ((field: string, value: string) => number | undefined) | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const [editing, setEditing] = useState<ListField | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -82,6 +111,7 @@ export function FieldMenu({
           else if (o) setEditing(o.field);
         }}
         itemToStringLabel={(o: FieldOption) => o.label}
+        onOpenChange={onOpenChange}
         autoHighlight
       >
         <ComboboxTrigger
@@ -108,9 +138,11 @@ export function FieldMenu({
                 <ComboboxLabel>{group.name}</ComboboxLabel>
                 <ComboboxCollection>
                   {(o: FieldOption) => (
-                    <ComboboxItem key={o.label + JSON.stringify(o.condition ?? o.key)} value={o}>
-                      {o.label}
-                    </ComboboxItem>
+                    <FieldItem
+                      key={o.label + JSON.stringify(o.condition ?? o.key)}
+                      option={o}
+                      countOf={countOf}
+                    />
                   )}
                 </ComboboxCollection>
               </ComboboxGroup>
@@ -128,6 +160,7 @@ export function FieldMenu({
                 onAdd(condition);
               }}
               onCancel={() => setEditing(null)}
+              counts={countOf && ((value: string) => countOf(editing.key, value))}
             />
           )}
         </PopoverContent>

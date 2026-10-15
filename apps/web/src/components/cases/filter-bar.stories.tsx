@@ -4,9 +4,11 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { type CasesSearch, listDefaults } from "@/lib/case-list";
 import type { ListField } from "@/lib/query-fields";
 import { objectList, recordOptions, records } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
 import {
   inPalette,
   listQueries,
+  mockApi,
   objectRow,
   openFieldEditor,
   openPalette,
@@ -27,6 +29,7 @@ const meta = {
   args: {
     projectId: PROJECT_ID,
     search: {},
+    cleared: {},
     go: fn(),
     display: {
       display: listDefaults,
@@ -220,7 +223,8 @@ export const SearchOverSearch: Story = {
 
 /**
  * The display is one popover, whose button says the order: each change is the reader's own, a dot
- * on the button says theirs differs, and Reset and Set default for everyone close it.
+ * on the button says theirs differs, and Reset and Set default for everyone close it; the
+ * default for everyone asks first, naming whom it changes.
  */
 export const Display: Story = {
   globals: wide,
@@ -231,6 +235,7 @@ export const Display: Story = {
       differs: true,
       onReset: fn(),
       onSetDefault: fn(),
+      defaultFor: { whom: "everyone who opens Sentinel open in Purchasing", shared: true },
       fields: [],
       asOf: undefined,
       onAsOf: fn(),
@@ -260,6 +265,13 @@ export const Display: Story = {
       columns: [...listDefaults.columns, "started"],
     });
     await userEvent.click(panel.getByRole("button", { name: "Set default for everyone" }));
+    const asked = await screen.findByRole("dialog", { name: "Set this display as the default?" });
+    await waitFor(() => expect(asked).toBeVisible());
+    const confirm = within(asked);
+    await expect(confirm.getByText(/everyone who opens Sentinel open in Purchasing/)).toBeVisible();
+    await expect(confirm.getByText(/recorded in the audit log/)).toBeVisible();
+    await expect(args.display.onSetDefault).not.toHaveBeenCalled();
+    await userEvent.click(confirm.getByRole("button", { name: "Set as default" }));
     await expect(args.display.onSetDefault).toHaveBeenCalled();
     await userEvent.click(panel.getByRole("button", { name: "Reset" }));
     await expect(args.display.onReset).toHaveBeenCalled();
@@ -420,5 +432,49 @@ export const FilterSheet: Story = {
     await waitFor(() => expect(document.querySelector("[role=dialog]")).toBeNull());
     await expect(canvas.getByRole("button", { name: "Search" })).toBeVisible();
     await expect(canvas.queryByRole("searchbox")).toBeNull();
+  },
+};
+
+/** Values asked about by each count, by field, as the stories' API answered them. */
+const countedValues: Record<string, string[]> = {};
+
+/**
+ * Each value in the Filter menu with how many cases hold it, counted over the list's other
+ * filters, as Linear's filter search says "Status › Backlog · 1 issue"; the field's own condition
+ * is left out of its count.
+ */
+export const CountedValues: Story = {
+  name: "Counted values",
+  globals: wide,
+  args: { search: { final_state: "active", overdue: true } },
+  beforeEach: () => {
+    mockApi([
+      [
+        /GET \/api\/v1\/projects\/[^/]+\/case-values\?/,
+        (request) => {
+          const query = new URL(request.url).searchParams;
+          const field = query.get("field") as string;
+          const values = query.getAll("values");
+          countedValues[field] = [...query.keys()].filter((k) => k !== "values");
+          return json(200, {
+            field,
+            items: values.map((value, i) => ({ value, count: i + 2 })),
+            empty: 0,
+            coverage: { counted: 9, as_of: null, time_zone: "UTC", note: "Counted." },
+          });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("combobox", { name: "Filter" }));
+    await userEvent.keyboard("Active");
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Active" })).toHaveAccessibleDescription("2 cases"),
+    );
+    // The State count leaves out the list's own State, and keeps its other filters.
+    await expect(countedValues.state).not.toContain("final_state");
+    await expect(countedValues.state).toContain("overdue");
+    await expect(countedValues.overdue).toContain("final_state");
   },
 };

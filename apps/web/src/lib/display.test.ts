@@ -16,6 +16,7 @@ const saved: View = {
 const preference = (display: Record<string, unknown>) => ({
   view_key: `view:${saved.id}`,
   display,
+  filter: null,
   insight: null,
   updated_at: "2026-10-15T00:00:00.000Z",
 });

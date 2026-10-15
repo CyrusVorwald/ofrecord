@@ -65,6 +65,16 @@ export async function onlyInboxOn(page: Page, caseIds: string | string[] | { tit
   });
 }
 
+/** Sends a reader's preferences without the filter they chose, so nothing is remembered. */
+async function forgetFilters(page: Page) {
+  await page.route(/\/api\/v1\/projects\/[^/]+\/view-preferences$/, async (route) => {
+    const request = route.request();
+    if (request.method() !== "PATCH") return route.continue();
+    const { filter: _left, ...body } = request.postDataJSON() as Record<string, unknown>;
+    return route.continue({ postData: JSON.stringify(body) });
+  });
+}
+
 /**
  * The cases the case page's tests start from, each driven through the API by the people the dev
  * seed grants Roles to, with the page signed in as the one who decides next: a case at its
@@ -75,14 +85,22 @@ export async function onlyInboxOn(page: Page, caseIds: string | string[] | { tit
 const SETUP_MS = 90_000;
 
 export const test = base.extend<{
+  /**
+   * Whether the page keeps the filters a test chooses as the reader's remembered filter (wave 6,
+   * filter memory). Off by default: the people every worker signs in as are shared, so a filter
+   * one test left would come back on another's plain list; the test of the memory turns it on.
+   */
+  rememberFilters: boolean;
   origin: string;
   person: (username: string, organization?: string) => Promise<SignedIn>;
   signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
   atApproval: DrivenCase & { approver: SignedIn; run: string };
   atReviews: DrivenCase & { reviewer: SignedIn; run: string };
 }>({
+  rememberFilters: [false, { option: true }],
   // A list read that other workers' events start can still be in flight as a test ends.
-  page: async ({ page }, use) => {
+  page: async ({ page, rememberFilters }, use) => {
+    if (!rememberFilters) await forgetFilters(page);
     await use(page);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   },

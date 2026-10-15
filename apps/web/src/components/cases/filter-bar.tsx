@@ -1,5 +1,11 @@
 import { caseStates } from "@ofrecord/schemas/lists";
-import type { QueryCondition } from "@ofrecord/schemas/query";
+import {
+  builtInField,
+  builtInFields,
+  conditionsOf,
+  type QueryCondition,
+  type QueryField,
+} from "@ofrecord/schemas/query";
 import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
@@ -33,19 +39,19 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SearchIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { selectOptions } from "@/components/fields";
+import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
-import { ConditionEditor } from "@/components/query/condition-editor";
+import { ConditionEditor, Counted, countWords } from "@/components/query/condition-editor";
 import { fieldGroups, joined } from "@/components/query/field-menu";
 import { bind, inGroup, useActions } from "@/lib/actions";
 import {
   type CasesSearch,
   filterKeys,
-  hasFilters,
   orders,
   SEARCH_MS,
+  sameList,
   savedOnlyKeys,
   treeOf,
-  withoutFilters,
   withTree,
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
@@ -53,6 +59,7 @@ import { caseStateLabels } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
+import { type CountedField, useValueCounts } from "@/lib/value-counts";
 import { DisplayMenu, DisplayPanel, type DisplayProps } from "./display-menu";
 
 type FilterKey = (typeof filterKeys)[number];
@@ -63,7 +70,8 @@ type FilterKey = (typeof filterKeys)[number];
  */
 type Option =
   | { key: FilterKey; label: string; patch: Partial<CasesSearch> }
-  | { key: string; label: string; field: ListField; condition?: QueryCondition | undefined };
+  | { key: string; label: string; field: ListField; condition?: QueryCondition | undefined }
+  | { key: "advanced"; label: string };
 type Group = { key: string; name: string; items: Option[] };
 /** A flat filter's group, whose choices the phone's sheet offers as a select. */
 type FlatGroup = { key: FilterKey; name: string; items: Extract<Option, { patch: unknown }>[] };
@@ -80,6 +88,38 @@ const filterNames: Record<FilterKey, string> = {
 /** A flat filter's option, as opposed to one of the case query's fields. */
 const isFlat = (o: Option): o is Extract<Option, { patch: unknown }> => "patch" in o;
 
+/** The case query's field each flat filter names. */
+const flatField: Record<FilterKey, string> = {
+  process_id: "process",
+  final_state: "state",
+  assignee_actor_id: "waiting_on",
+  overdue: "overdue",
+  delivery_failed: "delivery_failed",
+  party_record_id: "party",
+};
+
+/** The field and value an option's count is read by, where it names one value. */
+function countedOf(o: Option): [string, string] | null {
+  if (isFlat(o)) return [flatField[o.key], String(o.patch[o.key])];
+  if ("condition" in o && o.condition && Array.isArray(o.condition.value))
+    return [o.condition.field, String(o.condition.value[0])];
+  return null;
+}
+
+/** The fields each group of the menu counts the values of. */
+const countedFields = (groups: Group[]): CountedField[] =>
+  groups.flatMap((g) => {
+    const values = g.items.flatMap((o) => {
+      const at = countedOf(o);
+      return at ? [at] : [];
+    });
+    const field = values[0]?.[0];
+    return field ? [{ field, values: values.map(([, v]) => v) }] : [];
+  });
+
+/** The key that opens Filter, as Linear's F does. */
+const FILTER_KEY = bind("f");
+
 /**
  * The list's search and filters on Linear's pattern: a search field, one Filter control, and each
  * set filter as a chip with its own clear control; at the right, how the list is ordered and
@@ -89,12 +129,15 @@ const isFlat = (o: Option): o is Extract<Option, { patch: unknown }> => "patch" 
 export function FilterBar({
   projectId,
   search,
+  cleared,
   go,
   display,
   fields,
 }: {
   projectId: string;
   search: CasesSearch;
+  /** The list Clear filters goes back to: the View's own filter, or none for All. */
+  cleared: CasesSearch;
   go: (next: CasesSearch, options?: { replace?: boolean }) => void;
   display: DisplayProps;
   fields: ListField[];
@@ -104,8 +147,9 @@ export function FilterBar({
   const { items: actors } = useSuspenseQuery(actorDirectory).data;
   const [choosing, setChoosing] = useState(false);
   const [editing, setEditing] = useState<ListField | null>(null);
+  const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
-  const parties = useParties(projectId, choosing, search.party_record_id);
+  const parties = useParties(projectId, choosing || advanced, search.party_record_id);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -171,15 +215,37 @@ export function FilterBar({
           ]
         : []),
       ...fieldGroups(fields),
+      {
+        key: "advanced",
+        name: "Group conditions",
+        items: [{ key: "advanced", label: "Advanced filter…" }],
+      },
     ],
     [processRows, actors, reader, search.assignee_actor_id, parties, fields],
   );
   const flatOptions = options.flatMap((g) => g.items.filter(isFlat));
+  const countOf = useValueCounts(
+    projectId,
+    search,
+    display.display,
+    useMemo(() => countedFields(options), [options]),
+    choosing,
+  );
+  const countOfOption = (o: Option) => {
+    const at = countedOf(o);
+    return at ? countOf(at[0], at[1]) : undefined;
+  };
+  const tree = treeOf(search);
+  const advancedFields = useAdvancedFields(fields, tree, {
+    processes: processRows,
+    parties: parties ?? [],
+  });
   /** Joins a condition to the list's filter. */
   const add = (condition: QueryCondition) =>
     go(withTree(search, joined(treeOf(search), condition)));
   const pick = (o: Option) => {
     if (isFlat(o)) set(o.patch);
+    else if (!("field" in o)) setAdvanced(true);
     else if (o.condition) add(o.condition);
     else setEditing(o.field);
   };
@@ -190,8 +256,11 @@ export function FilterBar({
   };
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
+  // Back to the View's own filter, which forgets the reader's (src/lib/filter-memory.ts).
+  const changed = !sameList(search, cleared);
+  const clear = () => go(withTree(search, treeOf(cleared)));
   const clearAll = () => {
-    go(withoutFilters(search));
+    clear();
     focusFilter();
   };
   useActions(
@@ -218,17 +287,25 @@ export function FilterBar({
               "filter",
             ]),
           ),
-        ...(hasFilters(search)
+        ...(changed
           ? [
               {
                 id: "clear",
                 label: "Clear filters",
                 keywords: ["filter"],
                 kind: "soft" as const,
-                run: () => go(withoutFilters(search)),
+                run: clear,
               },
             ]
           : []),
+        {
+          id: "advanced-filter",
+          label: "Advanced filter",
+          keywords: ["filter", "group", "or"],
+          kind: "soft" as const,
+          opens: true,
+          run: () => setAdvanced(true),
+        },
         ...orders.map((o) => ({
           id: `order:${o.words}`,
           label: `Order: ${o.words}`,
@@ -238,8 +315,23 @@ export function FilterBar({
           run: () => display.onChange({ sort: o.sort, direction: o.direction }),
         })),
       ]);
-    }, [options, search, go, display]),
+    }, [options, search, go, display, changed, clear]),
   );
+  useActions([
+    {
+      id: "filter",
+      label: "Filter",
+      key: FILTER_KEY,
+      scope: "page",
+      kind: "focus",
+      opens: true,
+      run: () =>
+        ["filter", "filter-sheet"]
+          .map((id) => document.getElementById(id))
+          .find((e) => e?.checkVisibility())
+          ?.click(),
+    },
+  ]);
 
   return (
     <div className="contents md:flex md:flex-wrap md:items-center md:gap-1 md:px-4 md:py-2">
@@ -285,10 +377,17 @@ export function FilterBar({
                   <ComboboxCollection>
                     {(o: Option) => (
                       <ComboboxItem
-                        key={o.label + JSON.stringify(isFlat(o) ? o.patch : (o.condition ?? o.key))}
+                        key={
+                          o.label +
+                          JSON.stringify(
+                            isFlat(o) ? o.patch : "condition" in o ? o.condition : o.key,
+                          )
+                        }
                         value={o}
+                        aria-description={countWords(countOfOption(o))}
                       >
-                        {o.label}
+                        <span className="truncate">{o.label}</span>
+                        <Counted n={countOfOption(o)} />
                       </ComboboxItem>
                     )}
                   </ComboboxCollection>
@@ -313,6 +412,7 @@ export function FilterBar({
                   add(condition);
                 }}
                 onCancel={() => setEditing(null)}
+                counts={(value: string) => countOf(editing.key, value)}
               />
             )}
           </PopoverContent>
@@ -339,8 +439,16 @@ export function FilterBar({
           go(rest ? { ...others, filter: rest } : others);
           focusFilter();
         }}
+        onAdvanced={() => setAdvanced(true)}
       />
-      {hasFilters(search) && (
+      <AdvancedFilter
+        open={advanced}
+        tree={tree}
+        fields={advancedFields}
+        onOpenChange={setAdvanced}
+        onApply={(next) => go(withTree(search, next))}
+      />
+      {changed && (
         <Button
           variant="ghost"
           size="sm"
@@ -356,13 +464,51 @@ export function FilterBar({
         display={display}
         options={options.filter((g) => g.items.every(isFlat)) as FlatGroup[]}
         count={setKeys.length + (savedOnly ? 1 : 0)}
+        changed={changed}
         set={set}
         unset={unset}
         clearAll={clearAll}
+        onAdvanced={() => setAdvanced(true)}
         onOpenChange={setChoosing}
       />
     </div>
   );
+}
+
+/**
+ * The fields the Advanced filter offers: the flat filters' as the case query names them, with the
+ * values the menu knows, then the list's own, and any other built-in field the filter already names.
+ */
+function useAdvancedFields(
+  fields: ListField[],
+  tree: ReturnType<typeof treeOf>,
+  known: {
+    processes: { id: string; name: string }[];
+    parties: { id: string; title: string | null }[];
+  },
+): ListField[] {
+  const used = tree ? conditionsOf(tree).map((c) => c.field) : [];
+  return useMemo(() => {
+    const named = (key: string, extra: Partial<ListField> = {}): ListField => ({
+      ...(builtInField("cases", key) as QueryField),
+      ...extra,
+    });
+    const base = [
+      named("process", { options: known.processes.map((p) => ({ id: p.id, label: p.name })) }),
+      named("state", { options: caseStates.map((s) => ({ id: s, label: caseStateLabels[s] })) }),
+      named("waiting_on"),
+      named("overdue"),
+      named("delivery_failed"),
+      named("party", {
+        options: known.parties.map((r) => ({ id: r.id, label: r.title ?? "Party" })),
+      }),
+      ...fields,
+    ];
+    const extra = builtInFields.cases.filter(
+      (f) => used.includes(f.key) && !base.some((b) => b.key === f.key),
+    );
+    return [...base, ...extra];
+  }, [fields, known.processes, known.parties, used.join()]);
 }
 
 const partyOption = (r: { id: string; title: string | null }): Option => ({
@@ -515,18 +661,22 @@ function FilterSheet({
   display,
   options,
   count,
+  changed,
   set,
   unset,
   clearAll,
+  onAdvanced,
   onOpenChange,
 }: {
   search: CasesSearch;
   display: DisplayProps;
   options: FlatGroup[];
   count: number;
+  changed: boolean;
   set: (patch: Partial<CasesSearch>) => void;
   unset: (key: keyof CasesSearch) => void;
   clearAll: () => void;
+  onAdvanced: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const select = (
@@ -579,10 +729,16 @@ function FilterSheet({
               },
             );
           })}
+          <SheetClose
+            render={<Button variant="outline" size="touch" className="self-start" />}
+            onClick={onAdvanced}
+          >
+            Advanced filter
+          </SheetClose>
           <DisplayPanel {...display} />
         </div>
         <SheetFooter className="flex-row">
-          {count > 0 && (
+          {changed && (
             <Button variant="ghost" size="touch" onClick={clearAll}>
               Clear filters
             </Button>

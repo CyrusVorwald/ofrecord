@@ -1,12 +1,21 @@
 import { caseColumns, finishedWindows } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@ofrecord/ui/components/dialog";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { SlidersHorizontalIcon } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { type ListDisplay, orders, orderWords } from "@/lib/case-list";
 import type { ListField } from "@/lib/query-fields";
 
@@ -15,7 +24,8 @@ import type { ListField } from "@/lib/query-fields";
  * are: grouping and sub-grouping, ordering, which finished cases it keeps, the instant it is read
  * at, and the columns beside the title. Each change is the reader's own, over the View's default;
  * a dot on the button says theirs differs, and the panel offers Reset and, to whoever may change
- * the View, Set default for everyone.
+ * the View, Set default for everyone, which asks first, naming whom it changes, as Linear's "Save
+ * current view display options as default" does.
  */
 export interface DisplayProps {
   display: ListDisplay;
@@ -25,6 +35,11 @@ export interface DisplayProps {
   onReset: () => void;
   /** Makes the reader's display the View's for everyone; absent where they may not. */
   onSetDefault?: (() => void) | undefined;
+  /**
+   * Whom a new default changes, as the confirmation says ("everyone who opens Open purchases in
+   * Purchasing"), and whether the View is shared, which the audit log records a change of.
+   */
+  defaultFor?: { whom: string; shared: boolean } | undefined;
   fields: ListField[];
   asOf: string | undefined;
   onAsOf: (asOf: string | undefined) => void;
@@ -273,13 +288,53 @@ export function DisplayPanel(props: DisplayProps) {
             </Button>
           )}
           {props.differs && props.onSetDefault && (
-            <Button variant="outline" size="sm" onClick={props.onSetDefault} touch>
-              Set default for everyone
-            </Button>
+            <SetDefault onConfirm={props.onSetDefault} whom={props.defaultFor} />
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** Set default for everyone, which asks first, naming whom it changes. */
+function SetDefault({
+  onConfirm,
+  whom,
+}: {
+  onConfirm: () => void;
+  whom: DisplayProps["defaultFor"];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)} touch>
+        Set default for everyone
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Set this display as the default?</DialogTitle>
+            <DialogDescription>
+              The order, grouping, columns, and finished cases you chose become the view's own for{" "}
+              {whom?.whom ?? "everyone who opens it"}. Anyone who changed theirs keeps their own.
+              {whom?.shared && " The change is recorded in the audit log."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose render={<Button variant="ghost" touch />}>Cancel</DialogClose>
+            <Button
+              touch
+              onClick={() => {
+                setOpen(false);
+                onConfirm();
+              }}
+            >
+              Set as default
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import { QueryWhenContext } from "@/lib/query-when";
 import { caseQueries } from "@/testing/stories";
 import { ConditionEditor } from "./condition-editor";
 
@@ -118,5 +119,94 @@ export const EditingText: Story = {
     });
     await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
     await expect(args.onCancel).toHaveBeenCalled();
+  },
+};
+
+/**
+ * A time relative to today: "the last 4 weeks", with the days it names in the Organization's
+ * zone said under it, as of the list's instant.
+ */
+export const RelativeDates: Story = {
+  name: "Relative dates",
+  args: {
+    field: { key: "started", name: "Started", kind: "instant", many: false },
+  },
+  decorators: [
+    (Story) => (
+      <QueryWhenContext
+        value={{ at: new Date("2026-10-15T12:00:00Z"), timeZone: "America/New_York" }}
+      >
+        <Story />
+      </QueryWhenContext>
+    ),
+  ],
+  play: async ({ canvas, args, userEvent }) => {
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Operator" }), "between");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Date" }), "relative");
+    const many = canvas.getByRole("spinbutton", { name: "How many" });
+    await userEvent.clear(many);
+    await userEvent.type(many, "4");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Unit" }), "W");
+    await expect(canvas.getByText("last 4 weeks · 17 Sept to 15 Oct")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
+    await expect(args.onApply).toHaveBeenLastCalledWith({
+      field: "started",
+      op: "between",
+      value: ["-P4W", "P0D"],
+    });
+  },
+};
+
+/** One time relative to today, either way: "30 days ago", with the day it names. */
+export const RelativeOneDay: Story = {
+  name: "Relative, one day",
+  args: {
+    field: { key: "started", name: "Started", kind: "instant", many: false },
+    initial: { field: "started", op: "after", value: "-P30D" },
+  },
+  decorators: [
+    (Story) => (
+      <QueryWhenContext value={{ at: new Date("2026-10-15T12:00:00Z"), timeZone: "UTC" }}>
+        <Story />
+      </QueryWhenContext>
+    ),
+  ],
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByRole("combobox", { name: "Date" })).toHaveValue("relative");
+    await expect(canvas.getByText("30 days ago · 15 Sept")).toBeVisible();
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Which way" }), "ahead");
+    await expect(canvas.getByText("in 30 days · 14 Nov")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
+    await expect(args.onApply).toHaveBeenLastCalledWith({
+      field: "started",
+      op: "after",
+      value: "P30D",
+    });
+  },
+};
+
+/** Each value with how many cases hold it, where the list counted them. */
+export const Counted: Story = {
+  args: {
+    field: {
+      key: "attribute:category",
+      name: "Sentinel category",
+      kind: "choice",
+      many: false,
+      options: [
+        { id: "a", label: "Sentinel equipment" },
+        { id: "b", label: "Sentinel services" },
+      ],
+    },
+    counts: (value: string) => ({ a: 3, b: 1 })[value],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("checkbox", { name: "Sentinel equipment" }),
+    ).toHaveAccessibleDescription("3 cases");
+    await expect(
+      canvas.getByRole("checkbox", { name: "Sentinel services" }),
+    ).toHaveAccessibleDescription("1 case");
+    await expect(canvas.getByText("3 cases")).toBeVisible();
   },
 };

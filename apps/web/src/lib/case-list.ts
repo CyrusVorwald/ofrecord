@@ -220,13 +220,22 @@ export function withTree(search: CasesSearch, tree: QueryFilter | undefined): Ca
   return validateCasesSearch({ ...kept, ...flat, ...(rest ? { filter: rest } : {}) });
 }
 
+/** A value's JSON with every object's keys in order, as the database's jsonb reorders them. */
+const canonical = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+};
+
 /** A tree's identity, its top-level conditions in any order. */
 const treeKey = (tree: QueryFilter | undefined) =>
-  tree === undefined
-    ? ""
-    : JSON.stringify((isAnd(tree) ? tree.and : [tree]).map((part) => JSON.stringify(part)).sort());
+  tree === undefined ? "" : JSON.stringify((isAnd(tree) ? tree.and : [tree]).map(canonical).sort());
 
-export const hasFilters = (search: CasesSearch) => treeOf(search) !== undefined;
+/** Whether two trees hold the same conditions, their top-level ones in any order. */
+export const sameTree = (a: QueryFilter | undefined, b: QueryFilter | undefined) =>
+  treeKey(a) === treeKey(b);
 
 /** The list without its filters, keeping the View it came from, the search, the instant, and the display. */
 export const withoutFilters = (search: CasesSearch): CasesSearch => withTree(search, undefined);

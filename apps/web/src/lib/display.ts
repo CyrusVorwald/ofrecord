@@ -1,3 +1,4 @@
+import type { QueryFilter } from "@ofrecord/schemas/query";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import {
@@ -13,11 +14,13 @@ import { useWrite } from "./writes";
 
 // A reader's own display of a list (docs/client-architecture.md, Display): their order, groupings,
 // columns, and finished Cases, kept on the server for them alone, over the View's default for
-// everyone, as Linear keeps a ViewPreferences row per reader. Changing it never changes the View.
+// everyone, as Linear keeps a ViewPreferences row per reader; and the filter they last used on it,
+// which the list's plain address brings back. Changing either never changes the View, and the
+// reader's other open pages follow (`view_preference.changed`, src/lib/events.ts).
 
 type Preferences = Output<"list-view-preferences">;
 type Preference = Preferences["items"][number];
-type Display = Input<"set-view-preference">["display"];
+type Display = NonNullable<Input<"set-view-preference">["display"]>;
 
 export const viewPreferences = (projectId: string) =>
   queryOptions({
@@ -37,7 +40,7 @@ function changedFrom(display: ListDisplay, base: ListDisplay): Display {
 }
 
 /** A display as everyone sees a View, then as this reader does. */
-export function displays(view: View, preference: Preference | undefined) {
+export function displays(view: View, preference: Pick<Preference, "display"> | undefined) {
   const base = viewDisplay(view);
   const own = { ...base, ...(preference?.display ?? {}) } as ListDisplay;
   return { base, own, differs: Object.keys(changedFrom(own, base)).length > 0 };
@@ -47,7 +50,7 @@ export function displays(view: View, preference: Preference | undefined) {
 export const shownDisplay = (
   search: CasesSearch,
   view: View,
-  preferences: Preferences | undefined,
+  preferences: Pick<Preferences, "items"> | undefined,
 ) =>
   displayOf(
     search,
@@ -57,32 +60,47 @@ export const shownDisplay = (
     ).own,
   );
 
+/** The reader's row of a list, as the cache holds it. */
+function usePreference(projectId: string, view: View) {
+  return useQuery(viewPreferences(projectId)).data?.items.find(
+    (p) => p.view_key === viewKeyOf(view),
+  );
+}
+
+/**
+ * Puts the reader's row of a list in the cache as it is sent, so the list answers at once; the
+ * parts not named stay as they are, and a row that keeps nothing leaves.
+ */
+function useStore(projectId: string, view: View) {
+  const queryClient = useQueryClient();
+  return (change: { display?: Display; filter?: QueryFilter | null }) =>
+    queryClient.setQueryData<Preferences>(keys.viewPreferences(projectId), (held) => {
+      const key = viewKeyOf(view);
+      const was = held?.items.find((p) => p.view_key === key);
+      const others = (held?.items ?? []).filter((p) => p.view_key !== key);
+      const row: Preference = {
+        view_key: key,
+        display: change.display ?? was?.display ?? {},
+        filter: change.filter === undefined ? (was?.filter ?? null) : change.filter,
+        insight: was?.insight ?? null,
+        updated_at: new Date().toISOString(),
+      };
+      const empty = Object.keys(row.display).length === 0 && row.filter === null;
+      return { items: empty && !row.insight ? others : [...others, row] };
+    });
+}
+
 /**
  * The reader's display of a View: everyone's default, their own over it, whether the two differ,
  * and the writes that change theirs, reset it, or make theirs the default for everyone.
  */
 export function useListDisplay(projectId: string, view: View) {
-  const queryClient = useQueryClient();
   const key = keys.viewPreferences(projectId);
-  const preference = useQuery(viewPreferences(projectId)).data?.items.find(
-    (p) => p.view_key === viewKeyOf(view),
-  );
+  const preference = usePreference(projectId, view);
   const { base, own, differs } = displays(view, preference);
+  const store = useStore(projectId, view);
   const save = useWrite("set-view-preference", { invalidates: [key] });
   const reset = useWrite("reset-view-preference", { invalidates: [key] });
-  /** Puts the reader's row in the cache as it is sent, so the list answers at once. */
-  const store = (display: Display | null) =>
-    queryClient.setQueryData<Preferences>(key, (held) => {
-      const others = (held?.items ?? []).filter((p) => p.view_key !== viewKeyOf(view));
-      if (display === null) return { items: others };
-      const row: Preference = {
-        view_key: viewKeyOf(view),
-        display,
-        insight: preference?.insight ?? null,
-        updated_at: new Date().toISOString(),
-      };
-      return { items: [...others, row] };
-    });
   return {
     base,
     display: own,
@@ -90,14 +108,35 @@ export function useListDisplay(projectId: string, view: View) {
     /** Changes the reader's own display: what `change` names over theirs now. */
     change(change: Partial<ListDisplay>) {
       const display = changedFrom({ ...own, ...change }, base);
-      store(display);
+      store({ display });
       save.mutate({ project_id: projectId, view_key: viewKeyOf(view), display });
     },
-    /** Puts the reader's display back to the View's. */
+    /** Puts the reader's display back to the View's; a remembered filter stays. */
     reset() {
-      store(null);
+      store({ display: {} });
       reset.mutate({ project_id: projectId, view_key: viewKeyOf(view) });
     },
     error: save.error ?? reset.error,
+  };
+}
+
+/**
+ * The filter the reader last used on a list, which its plain address brings back, as Linear
+ * remembers a view's last filter; `remember` keeps another, and null forgets it, back to the
+ * View's own.
+ */
+export function useRememberedFilter(projectId: string, view: View) {
+  const remembered = usePreference(projectId, view)?.filter ?? null;
+  const store = useStore(projectId, view);
+  const save = useWrite("set-view-preference", {
+    invalidates: [keys.viewPreferences(projectId)],
+  });
+  return {
+    remembered,
+    remember(filter: QueryFilter | null) {
+      store({ filter });
+      save.mutate({ project_id: projectId, view_key: viewKeyOf(view), filter });
+    },
+    error: save.error,
   };
 }

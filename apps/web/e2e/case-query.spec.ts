@@ -109,6 +109,10 @@ test("keeps a reader's display of a View their own, and the owner's default for 
       (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
     );
     await panel.getByRole("button", { name: "Set default for everyone" }).click();
+    await page
+      .getByRole("dialog", { name: "Set this display as the default?" })
+      .getByRole("button", { name: "Set as default" })
+      .click();
     expect((await saved).status()).toBe(200);
     await other.reload();
     await expect(other.getByRole("heading", { name: /^Active \d+/ })).toBeVisible();
@@ -155,5 +159,134 @@ test("pins a shared View as a tab on its Process's page", async ({ page, signedI
     await admin.ctx.delete(`/api/v1/projects/${project}/views/${view.id}`, {
       headers: { "content-type": "application/json" },
     });
+  }
+});
+
+test("counts each value in the Filter menu, and groups conditions in the advanced filter", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  test.skip(phone(page), "The Filter menu is the desktop's; a phone opens the sheet.");
+  const run = marker();
+  const requester = await person("requester");
+  await startPurchase({ requester: requester.ctx, marker: `${run}a`, amount: "500.00" });
+  await startPurchase({ requester: requester.ctx, marker: `${run}b`, amount: "90000.00" });
+  await signedIn("approver");
+  await page.goto(`${list}?q=${run}`);
+  const rows = page.getByRole("list", { name: "Cases" }).getByRole("link");
+  await expect(rows).toHaveCount(2);
+  await page.keyboard.press("f");
+  const filterBy = page.getByRole("combobox", { name: "Filter by" });
+  await filterBy.fill("Active");
+  // Over the search the list holds: both cases are active.
+  await expect(
+    page.getByRole("option", { name: "Active", exact: true }),
+  ).toHaveAccessibleDescription("2 cases");
+  await filterBy.fill("Advanced");
+  await page.getByRole("option", { name: "Advanced filter…" }).click();
+  const advanced = page.getByRole("dialog", { name: "Advanced filter" });
+  await advanced.getByRole("button", { name: "Add condition" }).click();
+  await advanced.getByRole("combobox", { name: "Field" }).selectOption({ label: "Amount" });
+  await advanced.getByRole("combobox", { name: "Operator" }).selectOption({ label: "more than" });
+  await advanced.getByRole("spinbutton", { name: "Value" }).fill("10000");
+  await advanced.getByRole("button", { name: "Add condition" }).click();
+  await advanced.getByRole("combobox", { name: "Field" }).nth(1).selectOption({ label: "Amount" });
+  await advanced
+    .getByRole("combobox", { name: "Operator" })
+    .nth(1)
+    .selectOption({ label: "less than" });
+  await advanced.getByRole("spinbutton", { name: "Value" }).nth(1).fill("100");
+  // The second row's joiner switches the group from all to any.
+  await advanced.getByRole("button", { name: "Match any of these instead" }).click();
+  await advanced.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("button", { name: /^Any of 2 conditions/ })).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear any of 2 conditions" }).click();
+  await expect(rows).toHaveCount(2);
+});
+
+test.describe("filter memory", () => {
+  test.use({ rememberFilters: true });
+
+  test("brings a reader's last filter back to a View's plain address, and Clear goes back to the View's", async ({
+    page,
+    signedIn,
+  }) => {
+    test.skip(phone(page), "The chips are the desktop's; a phone reads the address.");
+    await signedIn("reviewer");
+    await page.goto(`${list}?view=overdue&final_state=active&overdue=true`);
+    await page.getByRole("combobox", { name: "Filter", exact: true }).click();
+    await page.getByRole("combobox", { name: "Filter by" }).fill("Started");
+    await page.getByRole("option", { name: "Started…" }).click();
+    const editor = page.getByRole("form", { name: "Filter by Started" });
+    await editor.getByRole("combobox", { name: "Operator" }).selectOption({ label: "between" });
+    await editor
+      .getByRole("combobox", { name: "Date" })
+      .selectOption({ label: "Relative to today" });
+    await editor.getByRole("spinbutton", { name: "How many" }).fill("4");
+    await editor.getByRole("combobox", { name: "Unit" }).selectOption({ label: "weeks" });
+    await expect(editor.getByText(/^last 4 weeks · \d+ \w+ to \d+ \w+$/)).toBeVisible();
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && r.url().includes("/view-preferences"),
+    );
+    await editor.getByRole("button", { name: "Apply" }).click();
+    const chip = page.getByRole("button", { name: /^Started in the last 4 weeks · / });
+    await expect(chip).toBeVisible();
+    expect((await saved).status()).toBe(200);
+    // The View's plain address brings the reader's filter back.
+    await page.goto(`${list}?view=overdue&final_state=active&overdue=true`);
+    await expect(chip).toBeVisible();
+    await expect(page).toHaveURL(/filter=/);
+    // Clear filters goes back to the View's own, and the plain address then stays so.
+    const forgot = page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && r.url().includes("/view-preferences"),
+    );
+    // The bar's, beside the chips; the list's own end says the same.
+    await page.getByRole("button", { name: "Clear filters" }).first().click();
+    expect((await forgot).status()).toBe(200);
+    await expect(chip).toHaveCount(0);
+    await expect(page).not.toHaveURL(/filter=/);
+    await page.goto(`${list}?view=overdue&final_state=active&overdue=true`);
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+    await expect(chip).toHaveCount(0);
+  });
+});
+
+test("follows a reader's display from another of their open pages at once", async ({
+  page,
+  browser,
+  signedIn,
+}) => {
+  test.skip(
+    phone(page),
+    "The display is the sheet's on a phone; its parts are the popover's here.",
+  );
+  const run = marker();
+  const reviewer = await signedIn("reviewer");
+  const other = await browser.newPage();
+  await other.context().addCookies((await reviewer.ctx.storageState()).cookies);
+  try {
+    await page.goto(`${list}?view=mine&assignee_actor_id=me&final_state=active&q=${run}`);
+    await other.goto(`${list}?view=mine&assignee_actor_id=me&final_state=active&q=${run}`);
+    await expect(
+      other.getByRole("button", { name: /^Display · Last changed first/ }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /^Display ·/ }).click();
+    await page
+      .getByRole("dialog", { name: "Display" })
+      .getByRole("combobox", { name: "Ordering" })
+      .selectOption({ label: "Due soonest first" });
+    // The other page follows without a reload.
+    await expect(other.getByRole("button", { name: /^Display · Due soonest first/ })).toBeVisible();
+    await page
+      .getByRole("dialog", { name: "Display" })
+      .getByRole("button", { name: "Reset" })
+      .click();
+    await expect(
+      other.getByRole("button", { name: /^Display · Last changed first/ }),
+    ).toBeVisible();
+  } finally {
+    await other.close();
   }
 });
