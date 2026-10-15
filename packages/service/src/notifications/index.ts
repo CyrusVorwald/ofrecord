@@ -978,7 +978,6 @@ export const sendNotification = defineJobKind({
   key: (p) => `notification:${p.notification_id}`,
   maxAttempts: 5,
   leaseSeconds: 60,
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async handler(ctx, job) {
     const notice = await one<NoticeRow>(
       ctx.tx,
@@ -986,77 +985,140 @@ export const sendNotification = defineJobKind({
     );
     if (!notice || notice.sent_at || notice.dropped_at) return;
     if (notice.kind === "digest") return sendDigest(ctx, notice, job.attempts);
-    const drop = (reason: DropReason) => dropNotices(ctx, [notice.id], reason);
-    const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
-    if (checked && "drop" in checked) return drop(checked.drop);
-    const commented = (await caseNoticeContent(ctx, notice)) ?? (await managerDrop(ctx, notice));
-    if (commented && "drop" in commented) return drop(commented.drop);
-    const failedOn =
-      notice.kind === "job_failed" && notice.case_id
-        ? await noticeCase(ctx.tx, await loadCase(ctx, { caseId: notice.case_id }), notice.actor_id)
-        : undefined;
-    // An invited Member who signed in before the job ran is active and is still invited.
-    const [recipient] = await recipientsIn(
-      ctx.tx,
-      [notice.actor_id],
-      notice.kind === "invited" ? ["invited", "active"] : ["active"],
-      true,
-    );
-    if (!recipient) return drop("no_email");
-    if (await addressSuppresses(ctx.tx, recipient.email, notice.kind)) {
-      return drop("address_suppressed");
-    }
-    if (recipient.kind === "external_participant") {
-      const dropped = await sendToParticipant(ctx, notice, recipient, checked, job.attempts);
-      return dropped ? drop(dropped) : undefined;
-    }
-    const addressed = addressedTo(recipient);
-    let content: NoticeContent;
-    let link: { id: string; expiresAt: Date } | undefined;
-    const toOrganization = await organizationContent(ctx, notice, recipient, addressed);
-    if (toOrganization) {
-      content = toOrganization;
-    } else if (commented) {
-      // Through sign-in, since a comment or a decision is not an Assignment and carries no emailed link.
-      content = {
+    await sendNotice(ctx, notice, job.attempts);
+  },
+});
+
+type Checked = Exclude<Awaited<ReturnType<typeof assignmentDrop>>, { drop: DropReason }>;
+type Commented = Exclude<
+  Awaited<ReturnType<typeof caseNoticeContent>> | Awaited<ReturnType<typeof managerDrop>>,
+  { drop: DropReason } | null | undefined
+>;
+
+/**
+ * Sends one notice that is not a summary, or drops it with why: its Assignment's or its case's
+ * re-check first, then its recipient, then the content its kind writes.
+ */
+async function sendNotice(ctx: OperationContext, notice: NoticeRow, attempt: number) {
+  const drop = (reason: DropReason) => dropNotices(ctx, [notice.id], reason);
+  const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
+  if (checked && "drop" in checked) return drop(checked.drop);
+  const commented = (await caseNoticeContent(ctx, notice)) ?? (await managerDrop(ctx, notice));
+  if (commented && "drop" in commented) return drop(commented.drop);
+  const recipient = await noticeRecipient(ctx, notice);
+  if (typeof recipient === "string") return drop(recipient);
+  if (recipient.kind === "external_participant") {
+    const dropped = await sendToParticipant(ctx, notice, recipient, checked, attempt);
+    return dropped ? drop(dropped) : undefined;
+  }
+  const built = await memberContent(ctx, notice, recipient, checked, commented ?? undefined);
+  await deliver(
+    ctx,
+    notice,
+    recipient,
+    built.content,
+    attempt,
+    built.link ? { link: built.link } : {},
+  );
+}
+
+/**
+ * The notice's recipient, or why there is none to send to: an invited Member who signed in before
+ * the job ran is active and is still invited, and an address that refuses this kind is suppressed.
+ */
+async function noticeRecipient(
+  ctx: OperationContext,
+  notice: NoticeRow,
+): Promise<Recipient | "no_email" | "address_suppressed"> {
+  const [recipient] = await recipientsIn(
+    ctx.tx,
+    [notice.actor_id],
+    notice.kind === "invited" ? ["invited", "active"] : ["active"],
+    true,
+  );
+  if (!recipient) return "no_email";
+  if (await addressSuppresses(ctx.tx, recipient.email, notice.kind)) return "address_suppressed";
+  return recipient;
+}
+
+/** What a Member's notice says, and the emailed link an Assignment's carries. */
+async function memberContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  recipient: Recipient,
+  checked: Checked | undefined,
+  commented: Commented | undefined,
+): Promise<{ content: NoticeContent; link?: { id: string; expiresAt: Date } }> {
+  const addressed = addressedTo(recipient);
+  const toOrganization = await organizationContent(ctx, notice, recipient, addressed);
+  if (toOrganization) return { content: toOrganization };
+  if (commented)
+    // Through sign-in, since a comment or a decision is not an Assignment and carries no emailed link.
+    return {
+      content: {
         ...addressed,
         ...commented.content,
         link: { url: signInLink(ctx.publicUrl, recipient, commented.page) },
-      };
-    } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {
-      // The approval card goes to Teams or Slack beside the email, where the person connected an
-      // account; in a boundary's Teams, a notification that opens OfRecord's tab there.
-      const platforms = Object.keys(ctx.ports.chat ?? {});
-      if (platforms.length && cardKinds.includes(notice.kind))
-        await queueCardPost(ctx.tx, scopeOf(ctx), {
-          assignmentId: notice.assignment_id,
-          actorId: notice.actor_id,
-          platforms,
-        });
-      const issued = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
-      link = issued;
-      const returned = await returnedContent(ctx, notice, checked.requirements);
-      content = {
-        // An Assignment's notice, as the database's check holds: no comment kind names one.
-        kind: notice.kind as AssignmentNotice["kind"],
-        ...addressed,
-        case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
-        requirement: checked.requirement,
-        link: { url: issued.url, expiresAt: issued.expiresAt },
-        ...(returned ? { returned } : {}),
-        ...(notice.detail.escalated === true ? { escalated: true } : {}),
-        ...(notice.detail.fallback === true ? { fallback: true } : {}),
-      };
-    } else {
-      content = {
-        kind: "job_failed",
-        ...addressed,
-        ...(failedOn ? { case: failedOn } : {}),
-        failure: notice.detail.said
-          ? { said: notice.detail.said as string }
-          : { what: notice.detail.what as string, attempts: notice.detail.attempts as number },
-      };
-    }
-    await deliver(ctx, notice, recipient, content, job.attempts, link ? { link } : {});
-  },
-});
+      },
+    };
+  if (checked && notice.assignment_id && notice.kind !== "job_failed")
+    return assignmentContent(ctx, notice, checked, notice.assignment_id, addressed);
+  return { content: await failedContent(ctx, notice, addressed) };
+}
+
+/**
+ * An Assignment's notice with its fresh emailed link, and its approval card queued to Teams or
+ * Slack beside the email, where the person connected an account; in a boundary's Teams, a
+ * notification that opens OfRecord's tab there.
+ */
+async function assignmentContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  checked: Checked,
+  assignmentId: string,
+  addressed: ReturnType<typeof addressedTo>,
+): Promise<{ content: NoticeContent; link: { id: string; expiresAt: Date } }> {
+  const platforms = Object.keys(ctx.ports.chat ?? {});
+  if (platforms.length && cardKinds.includes(notice.kind))
+    await queueCardPost(ctx.tx, scopeOf(ctx), {
+      assignmentId,
+      actorId: notice.actor_id,
+      platforms,
+    });
+  const issued = await freshLink(ctx, notice, assignmentId, checked.projectId);
+  const returned = await returnedContent(ctx, notice, checked.requirements);
+  return {
+    link: issued,
+    content: {
+      // An Assignment's notice, as the database's check holds: no comment kind names one.
+      kind: notice.kind as AssignmentNotice["kind"],
+      ...addressed,
+      case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
+      requirement: checked.requirement,
+      link: { url: issued.url, expiresAt: issued.expiresAt },
+      ...(returned ? { returned } : {}),
+      ...(notice.detail.escalated === true ? { escalated: true } : {}),
+      ...(notice.detail.fallback === true ? { fallback: true } : {}),
+    },
+  };
+}
+
+/** A job that ran out of attempts, told to whom it was raised, with its Case when it names one. */
+async function failedContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  addressed: ReturnType<typeof addressedTo>,
+): Promise<NoticeContent> {
+  const failedOn =
+    notice.kind === "job_failed" && notice.case_id
+      ? await noticeCase(ctx.tx, await loadCase(ctx, { caseId: notice.case_id }), notice.actor_id)
+      : undefined;
+  return {
+    kind: "job_failed",
+    ...addressed,
+    ...(failedOn ? { case: failedOn } : {}),
+    failure: notice.detail.said
+      ? { said: notice.detail.said as string }
+      : { what: notice.detail.what as string, attempts: notice.detail.attempts as number },
+  };
+}

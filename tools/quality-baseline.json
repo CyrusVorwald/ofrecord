@@ -1,6 +1,6 @@
 {
   "date": "2026-10-15",
-  "reason": "wave 5 fixes: quality now lists the modules in import cycles, type-only edges included, so none joins one (static review S1); the registry and drafts no longer import each other, nor jobs/define the worker",
+  "reason": "wave 5 fixes: the notice job's handler and the emailed page's read are split into small functions and their suppressions are gone (static review S3)",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -31,8 +31,6 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"criterion 2: every entry, Evidence item, and Policy version is in the PDF\", () => {",
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {",
     "packages/service/src/cases/start-case.ts: async function resolveRecord(",
-    "packages/service/src/email/landing.ts: const read = async (ctx: OperationContext) => {",
-    "packages/service/src/notifications/index.ts: async handler(ctx, job) {",
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {",
     "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {",
     "tools/banned-words.ts: const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {"
@@ -67,8 +65,6 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"criterion 2: every entry, Evidence item, and Policy version is in the PDF\", () => {": 17,
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {": 20,
     "packages/service/src/cases/start-case.ts: async function resolveRecord(": 31,
-    "packages/service/src/email/landing.ts: const read = async (ctx: OperationContext) => {": 24,
-    "packages/service/src/notifications/index.ts: async handler(ctx, job) {": 37,
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {": 19,
     "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27,
     "tools/banned-words.ts: const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {": 16
