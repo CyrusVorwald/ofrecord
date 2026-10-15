@@ -21,6 +21,7 @@ import { projectList } from "@/lib/tables";
 import {
   byRequirement,
   filtered,
+  heldInPlace,
   isSelected,
   nextAfter,
   selectionOf,
@@ -28,6 +29,24 @@ import {
   type WorkSearch,
 } from "@/lib/work";
 import { WorkPane } from "./work-pane";
+
+/**
+ * The row being read that another's hand took from the list, which stays where it was, the cursor on
+ * it, until the reader moves on (exploratory X-S2), and the rows listed with it.
+ */
+function useHeld<T extends { id: string }>(
+  shown: T[],
+  chosen: T | undefined,
+  selected: T | undefined,
+  before: T[],
+) {
+  const held = chosen && !selected ? chosen : undefined;
+  const listed = useMemo(
+    () => (held ? heldInPlace(shown, held, before) : shown),
+    [shown, held, before],
+  );
+  return { held, listed };
+}
 
 /**
  * My work: the list, and from 1280 px the row chosen beside it (Linear's Inbox). The address holds
@@ -69,6 +88,7 @@ export function WorkView({
     isSelected(row, search),
   );
   const following = nextAfter(before, chosen?.id ?? "", shown);
+  const { held, listed } = useHeld(shown, chosen, selected, before);
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const [turn, setTurn] = useState<string | null>(null);
   const turned = useCallback(() => setTurn(null), []);
@@ -90,9 +110,9 @@ export function WorkView({
     focusShown(row ? document.getElementById(workRowId(row.id)) : null);
   };
   const selection: Selection = {
-    selected: selected?.id,
+    selected: selected?.id ?? held?.id,
     onMove: (id) => {
-      const row = shown.find((r) => r.id === id);
+      const row = listed.find((r) => r.id === id);
       if (row || search.case) void choose(row);
     },
     onOpen: (id) => {
@@ -152,7 +172,8 @@ export function WorkView({
             </div>
           )}
           <AssignmentList
-            rows={shown}
+            rows={listed}
+            held={held?.id}
             more={more}
             grouped={!order}
             selection={wide ? selection : undefined}
