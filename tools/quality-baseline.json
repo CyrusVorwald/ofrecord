@@ -1,6 +1,6 @@
 {
   "date": "2026-10-15",
-  "reason": "merge of wave 5 fixes F1 and F4: the notice job's handler and the emailed page's read are split into small functions and their suppressions are gone (static review S3); the apps and webhooks settings pages import the same list, fact, and form components, and an import list is not logic to share",
+  "reason": "after the wave 5 fix merges: the audit package story reads its packages back through one helper, so its repeated mock is gone",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",

@@ -96,6 +96,7 @@ describe("channels", () => {
       "The assistant",
       "Any MCP client",
       "Any API client",
+      "Any App",
       "Claude Code",
     ]);
     expect(channelWordsOf("mcp:old-client", clients)).toBe("Old client");

@@ -119,6 +119,10 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     });
     expect(read.isError).toBeFalsy();
 
+    // With My work open, a Draft the client makes arrives without a reload (parity P-A1), as
+    // Claude's pending approval appears at once.
+    await page.goto("/work");
+    await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
     const drafted = await client.callTool({
       name: "decide",
       arguments: {
@@ -136,15 +140,15 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     const after = await api(atApproval.approver.ctx).get<CaseDetail>(atApproval.casePath);
     expect(after.evaluation.requirements.find((r) => r.id === "approval")?.status).toBe("open");
 
-    // The Draft waits in My work and the palette's Needs attention, labelled in words, naming the
-    // case it acts on.
-    await page.goto("/work");
-    // Runs beside this one draft for the same approver, so this run's row is found by its address.
+    // The Draft arrives in My work and the palette's Needs attention, labelled in words, naming
+    // the case it acts on. Runs beside this one draft for the same approver, so this run's row is
+    // found by its address.
     const row = page.getByRole("list", { name: "Drafts" }).locator(`a[href$="draft=${draft.id}"]`);
+    await expect(row).toBeVisible({ timeout: 5_000 });
     await expect(row).toContainText(`Drafted in ${NAME}`);
     await expect(row).toContainText(`Case ${atApproval.caseNumber}`);
     await openPalette(page);
-    await expect(page.getByRole("group", { name: "Needs attention" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Needs attention" })).toContainText("Approve");
     await page.keyboard.press("Escape");
     await page.screenshot({ path: test.info().outputPath("work-drafts.png") });
 

@@ -75,8 +75,8 @@ describe("what needs a permission across the organization", () => {
 describe("what an App Actor is granted", () => {
   const base = ["project.cases.read_all", "project.read"];
 
-  it("reads every Case of its Projects and nothing more when granted only reads", () => {
-    expect(impliedPermissions([])).toEqual(base);
+  it("reads every Case of its Projects only when a Scope reads Cases (B4), and nothing more", () => {
+    expect(impliedPermissions([])).toEqual(["project.read"]);
     expect(impliedPermissions(["list-cases", "get-case"])).toEqual(
       [
         ...new Set([...base, ...op("list-cases").permissions, ...op("get-case").permissions]),

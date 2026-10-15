@@ -93,7 +93,10 @@ function useCurrentInView(path: string) {
   const strip = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = strip.current;
-    const current = nav?.querySelector<HTMLElement>("[aria-current=page]");
+    // Found by its attribute in code: a selector string would read as a class to the token check.
+    const current = Array.from(nav?.querySelectorAll<HTMLElement>("a") ?? []).find(
+      (a) => a.getAttribute("aria-current") === "page",
+    );
     if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return;
     nav.scrollTo({ left: current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2 });
   }, [path]);

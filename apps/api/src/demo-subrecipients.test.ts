@@ -519,7 +519,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     const decision = requirement(year, "management-decision");
     expect(decision).toMatchObject({ status: "open", overdue: false });
     expect(decision?.dueSentence).toMatch(
-      /^It is due on \d{1,2} \w+ \d{4}, 6 months after Audit accepted\.$/,
+      /^It is due on \d{1,2} \w+ \d{4}, 6 months after Audit accepted \(\d{1,2} \w+ \d{4}\)\.$/,
     );
     const inAMonth = (Date.parse(decision?.dueOn ?? "") - now.getTime()) / 86_400_000;
     expect(inAMonth).toBeGreaterThan(26);

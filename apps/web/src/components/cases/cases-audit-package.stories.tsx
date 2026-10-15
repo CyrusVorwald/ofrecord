@@ -9,6 +9,15 @@ const several = (fields: Parameters<typeof pack>[1] = {}) => pack(7, { case_id: 
 const queued = several({ status: "queued", file_id: null, package_hash: null, generated_at: null });
 const asked = /POST .*\/projects\/[^/]+\/audit-packages$/;
 const read = /GET .*\/audit-packages\/[^/?]+$/;
+/** `get-audit-package` for `row`, with no download yet and no archive timestamp. */
+const readBack = (row: ReturnType<typeof several>) => () =>
+  json(200, {
+    ...row,
+    file: null,
+    download_url: null,
+    download_url_expires_at: null,
+    archive: null,
+  });
 
 const meta = {
   title: "Cases/Audit package for these cases",
@@ -46,11 +55,7 @@ export const Generating: Story = {
             ? json(202, queued)
             : json(400, failure("invalid", "Sentinel no filter.")),
       ],
-      [
-        read,
-        () =>
-          json(200, { ...queued, file: null, download_url: null, download_url_expires_at: null }),
-      ],
+      [read, readBack(queued)],
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Audit package for these cases" }));
@@ -67,16 +72,7 @@ export const Ready: Story = {
   beforeEach: () =>
     mockApi([
       [asked, () => json(202, queued)],
-      [
-        read,
-        () =>
-          json(200, {
-            ...several(),
-            file: null,
-            download_url: null,
-            download_url_expires_at: null,
-          }),
-      ],
+      [read, readBack(several())],
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Audit package for these cases" }));
@@ -106,15 +102,11 @@ export const Failed: Story = {
       [asked, () => json(202, queued)],
       [
         read,
-        () =>
-          json(200, {
-            ...queued,
-            status: "failed",
-            failure_reason: "Sentinel the package could not be generated.",
-            file: null,
-            download_url: null,
-            download_url_expires_at: null,
-          }),
+        readBack({
+          ...queued,
+          status: "failed",
+          failure_reason: "Sentinel the package could not be generated.",
+        }),
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
