@@ -112,7 +112,9 @@ describe("deadlines from a fact", () => {
       expect(parseDay(value)).toBeUndefined();
     const r = of(submitted(), at(2));
     expect(r?.dueOn).toBe("2026-09-30");
-    expect(r?.dueSentence).toBe("It is due on 30 September 2026, 6 months after Audit accepted (31 March 2026).");
+    expect(r?.dueSentence).toBe(
+      "It is due on 30 September 2026, 6 months after Audit accepted (31 March 2026).",
+    );
   });
 
   it("a 30 June year end is due 31 March, and 31 May is due 28 February", () => {

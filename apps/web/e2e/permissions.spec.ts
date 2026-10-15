@@ -25,7 +25,7 @@ test("an administrator adds a permission rule, checks an operation against it, a
     await form.getByRole("combobox", { name: "Where" }).selectOption("organization");
     await form.getByRole("combobox", { name: "Operations" }).fill("delete vi");
     await page.getByRole("option", { name: "Delete view" }).click();
-    await form.getByRole("combobox", { name: /^Through/ }).fill("any api");
+    await form.getByRole("combobox", { name: /^Through, or any client/ }).fill("any api");
     await page.getByRole("option", { name: "Any API client" }).click();
     await expect(form.getByRole("combobox", { name: "Example 1" })).toHaveValue("delete-view");
     await expect(form.getByRole("combobox", { name: "Should" })).toHaveValue("deny");

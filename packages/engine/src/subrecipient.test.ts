@@ -123,7 +123,8 @@ describe("subaward monitoring", () => {
     expect(requirementOf(start, "q1-reports", "2026-10-01")).toMatchObject({
       status: "open",
       waitingOn: ["dana"],
-      dueSentence: "It is due on 30 October 2026, 3 months and 29 days after Budget period start (1 July 2026).",
+      dueSentence:
+        "It is due on 30 October 2026, 3 months and 29 days after Budget period start (1 July 2026).",
     });
     expect(requirementOf(start, "q1-review", "2026-10-01")?.status).toBe("blocked");
     // Each later quarter's reports are asked when the quarter ends, since they cover an ended quarter.

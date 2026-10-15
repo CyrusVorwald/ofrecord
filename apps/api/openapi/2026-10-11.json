@@ -4443,6 +4443,12 @@
               "null"
             ]
           },
+          "audience": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "base_version": {
             "type": [
               "integer",
@@ -4547,33 +4553,7 @@
             "type": "string"
           },
           "subject": {
-            "properties": {
-              "case_number": {
-                "type": "integer"
-              },
-              "case_title": {
-                "type": "string"
-              },
-              "project_slug": {
-                "type": "string"
-              },
-              "requirement_name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "project_slug",
-              "case_number",
-              "case_title",
-              "requirement_name"
-            ],
-            "type": [
-              "object",
-              "null"
-            ]
+            "$ref": "#/components/schemas/DraftSubject"
           },
           "url": {
             "type": "string"
@@ -4614,10 +4594,11 @@
           "edited",
           "project_id",
           "case_id",
+          "subject",
           "url",
           "created_at",
-          "subject",
           "changes",
+          "audience",
           "decision",
           "base_version",
           "case_version",
@@ -4763,6 +4744,75 @@
         ],
         "type": "object"
       },
+      "DraftSubject": {
+        "properties": {
+          "case_number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "case_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "case",
+              "record",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "object_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "project_slug",
+          "case_number",
+          "case_title",
+          "requirement_id",
+          "requirement_name",
+          "object_slug"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "DraftSummary": {
         "properties": {
           "case_id": {
@@ -4809,6 +4859,9 @@
             ],
             "type": "string"
           },
+          "subject": {
+            "$ref": "#/components/schemas/DraftSubject"
+          },
           "url": {
             "type": "string"
           },
@@ -4848,6 +4901,7 @@
           "edited",
           "project_id",
           "case_id",
+          "subject",
           "url",
           "created_at"
         ],
@@ -11855,6 +11909,7 @@
               "webhook.changed",
               "notification.created",
               "inbox_state.changed",
+              "draft.changed",
               "unknown"
             ],
             "type": "string"
@@ -13521,8 +13576,26 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "list-assignments answers due_on, the day a deadline that is a day names, additively",
-      "date": "2026-10-14"
+      "reason": "wave 5 fixes: a draft names its subject (a case or a record) and audience, the stream announces draft.changed, recompute-deadlines takes dry_run",
+      "date": "2026-10-15",
+      "allowed_breaking": {
+        "reason": "Drafts and the 2026-10-11 version are unreleased (pre-production, no client depends on them): a record draft's subject has no case, so the case fields become nullable, and draft.changed joins the stream's closed list",
+        "changes": [
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-became-nullable",
+          "response-property-enum-value-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -20819,6 +20892,12 @@
                             "null"
                           ]
                         },
+                        "audience": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
                         "base_version": {
                           "type": [
                             "integer",
@@ -20959,33 +21038,7 @@
                           "type": "string"
                         },
                         "subject": {
-                          "properties": {
-                            "case_number": {
-                              "type": "integer"
-                            },
-                            "case_title": {
-                              "type": "string"
-                            },
-                            "project_slug": {
-                              "type": "string"
-                            },
-                            "requirement_name": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "project_slug",
-                            "case_number",
-                            "case_title",
-                            "requirement_name"
-                          ],
-                          "type": [
-                            "object",
-                            "null"
-                          ]
+                          "$ref": "#/components/schemas/DraftSubject"
                         },
                         "url": {
                           "type": "string"
@@ -21026,10 +21079,11 @@
                         "edited",
                         "project_id",
                         "case_id",
+                        "subject",
                         "url",
                         "created_at",
-                        "subject",
                         "changes",
+                        "audience",
                         "decision",
                         "base_version",
                         "case_version",
@@ -27901,7 +27955,7 @@
     },
     "/api/v1/organization/recompute-deadlines": {
       "post": {
-        "description": "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. A change of the calendar otherwise reaches only cases started after it.",
+        "description": "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. With dry_run it only counts what would move and changes nothing. A change of the calendar otherwise reaches only cases started after it.",
         "operationId": "recompute-deadlines",
         "parameters": [
           {
@@ -27923,6 +27977,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {

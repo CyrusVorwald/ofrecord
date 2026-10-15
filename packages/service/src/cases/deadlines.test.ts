@@ -140,10 +140,12 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     expect((await budgetOf(c.id))?.dueSentence).toBe(
       "It has no deadline until Audit accepted is set.",
     );
-    await accept(c.record_id, acceptedFor(10));
+    const accepted = acceptedFor(10);
+    await accept(c.record_id, accepted);
     const set = await budgetOf(c.id);
+    // The fact's own day is named beside the date it gives (wave 5 fixes, X-N14).
     expect(set?.dueSentence).toBe(
-      `It is due on ${day(set?.dueOn)}, 6 months after Audit accepted.`,
+      `It is due on ${day(set?.dueOn)}, 6 months after Audit accepted (${day(accepted)}).`,
     );
     await accept(c.record_id, acceptedFor(20));
     const moved = await budgetOf(c.id);

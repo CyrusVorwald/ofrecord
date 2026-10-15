@@ -4443,6 +4443,12 @@
               "null"
             ]
           },
+          "audience": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "base_version": {
             "type": [
               "integer",
@@ -4547,33 +4553,7 @@
             "type": "string"
           },
           "subject": {
-            "properties": {
-              "case_number": {
-                "type": "integer"
-              },
-              "case_title": {
-                "type": "string"
-              },
-              "project_slug": {
-                "type": "string"
-              },
-              "requirement_name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "project_slug",
-              "case_number",
-              "case_title",
-              "requirement_name"
-            ],
-            "type": [
-              "object",
-              "null"
-            ]
+            "$ref": "#/components/schemas/DraftSubject"
           },
           "url": {
             "type": "string"
@@ -4614,10 +4594,11 @@
           "edited",
           "project_id",
           "case_id",
+          "subject",
           "url",
           "created_at",
-          "subject",
           "changes",
+          "audience",
           "decision",
           "base_version",
           "case_version",
@@ -4763,6 +4744,75 @@
         ],
         "type": "object"
       },
+      "DraftSubject": {
+        "properties": {
+          "case_number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "case_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "case",
+              "record",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "object_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "project_slug",
+          "case_number",
+          "case_title",
+          "requirement_id",
+          "requirement_name",
+          "object_slug"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "DraftSummary": {
         "properties": {
           "case_id": {
@@ -4809,6 +4859,9 @@
             ],
             "type": "string"
           },
+          "subject": {
+            "$ref": "#/components/schemas/DraftSubject"
+          },
           "url": {
             "type": "string"
           },
@@ -4848,6 +4901,7 @@
           "edited",
           "project_id",
           "case_id",
+          "subject",
           "url",
           "created_at"
         ],
@@ -11855,6 +11909,7 @@
               "webhook.changed",
               "notification.created",
               "inbox_state.changed",
+              "draft.changed",
               "unknown"
             ],
             "type": "string"
@@ -20815,6 +20870,12 @@
                             "null"
                           ]
                         },
+                        "audience": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
                         "base_version": {
                           "type": [
                             "integer",
@@ -20955,33 +21016,7 @@
                           "type": "string"
                         },
                         "subject": {
-                          "properties": {
-                            "case_number": {
-                              "type": "integer"
-                            },
-                            "case_title": {
-                              "type": "string"
-                            },
-                            "project_slug": {
-                              "type": "string"
-                            },
-                            "requirement_name": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "project_slug",
-                            "case_number",
-                            "case_title",
-                            "requirement_name"
-                          ],
-                          "type": [
-                            "object",
-                            "null"
-                          ]
+                          "$ref": "#/components/schemas/DraftSubject"
                         },
                         "url": {
                           "type": "string"
@@ -21022,10 +21057,11 @@
                         "edited",
                         "project_id",
                         "case_id",
+                        "subject",
                         "url",
                         "created_at",
-                        "subject",
                         "changes",
+                        "audience",
                         "decision",
                         "base_version",
                         "case_version",

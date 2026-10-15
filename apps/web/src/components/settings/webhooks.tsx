@@ -24,7 +24,6 @@ import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
 import { formatAge, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { useSession } from "@/lib/session";
 import {
   type Delivery,
@@ -33,6 +32,7 @@ import {
   type Webhook,
   webhookList,
 } from "@/lib/tables";
+import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { useWrite } from "@/lib/writes";
 import { SecretOnce } from "./secret-once";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
