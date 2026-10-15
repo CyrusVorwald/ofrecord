@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6108,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 6130,
+      "reason": "wave 5 fixes: the profile pins the timestamp authority's certificate"
     },
     "@ofrecord/db": {
       "lines": 3813,
@@ -28,8 +28,8 @@
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/ports": {
-      "lines": 961,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 1412,
+      "reason": "wave 5 fixes: the timestamp token is verified at issue (CMS signer, signed attributes, timeStamping usage, a path to the pinned authority certificate), and DER and certificate reading it needs"
     },
     "@ofrecord/schemas": {
       "lines": 8922,
@@ -72,8 +72,8 @@
       "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
     },
     "@ofrecord/adapter-tsa": {
-      "lines": 58,
-      "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
+      "lines": 63,
+      "reason": "wave 5 fixes: the adapter verifies each token against the pinned authority certificate"
     },
     "@ofrecord/adapter-slack": {
       "lines": 856,

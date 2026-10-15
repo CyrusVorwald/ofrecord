@@ -10,6 +10,7 @@ export * from "./model.ts";
 export * from "./pdf.ts";
 export * from "./pdf-renderer.ts";
 export * from "./pdf-text.ts";
+export * from "./pki.ts";
 export * from "./services.ts";
 export * from "./storage.ts";
 export * from "./timestamps.ts";

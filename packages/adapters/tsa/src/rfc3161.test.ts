@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { rfc3161Timestamps } from "./rfc3161.ts";
 
 /** The fake authority behind a fetch, as an authority answers over HTTP. */
-async function served(answer?: (request: Uint8Array) => Response) {
+async function served(
+  answer?: (request: Uint8Array) => Response,
+  anchors?: (tsa: Awaited<ReturnType<typeof fakeTimestampAuthority>>) => Uint8Array[],
+) {
   const tsa = await fakeTimestampAuthority();
   const seen: Request[] = [];
   const fetcher = (async (url: URL, init: RequestInit) => {
@@ -18,7 +21,14 @@ async function served(answer?: (request: Uint8Array) => Response) {
       })
     );
   }) as unknown as typeof fetch;
-  return { seen, port: rfc3161Timestamps({ url: "http://timestamp.example/tsa", fetch: fetcher }) };
+  return {
+    seen,
+    port: rfc3161Timestamps({
+      url: "http://timestamp.example/tsa",
+      anchors: anchors?.(tsa) ?? [tsa.root],
+      fetch: fetcher,
+    }),
+  };
 }
 
 timestampsContract("rfc3161", async () => (await served()).port);
@@ -31,6 +41,14 @@ describe("rfc3161 timestamps", () => {
     expect(seen[0]?.url).toBe("http://timestamp.example/tsa");
     expect(seen[0]?.method).toBe("POST");
     expect(seen[0]?.headers.get("content-type")).toBe("application/timestamp-query");
+  });
+
+  it("refuses a token from anyone but the authority the profile pins, as on a plain HTTP path", async () => {
+    const elsewhere = (await fakeTimestampAuthority()).root;
+    const spoofed = (await served(undefined, () => [elsewhere])).port;
+    await expect(spoofed.timestamp(new Uint8Array(32).fill(1))).rejects.toSatisfy(
+      (e) => isPortError(e, "provider_error") && /does not chain/.test((e as Error).message),
+    );
   });
 
   it("refuses a status other than 2xx and an answer that is not a timestamp", async () => {

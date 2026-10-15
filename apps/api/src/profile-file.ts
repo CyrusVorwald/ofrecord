@@ -1,3 +1,5 @@
+import { X509Certificate } from "node:crypto";
+import { fromPem } from "@ofrecord/ports";
 import { type ChecksCeiling, checksCeilings } from "@ofrecord/schemas";
 import { z } from "zod";
 
@@ -157,15 +159,36 @@ const provider = {
   region: z.enum(["us"]),
 };
 const registryService = z.strictObject({ adapter: z.literal("fac"), host: provider.host });
+/** Whether every PEM block is a certificate Node reads, and there is at least one. */
+function certificatesIn(text: string): boolean {
+  const certificates = fromPem("CERTIFICATE", text);
+  return (
+    certificates.length > 0 &&
+    certificates.every((c) => {
+      try {
+        return Boolean(new X509Certificate(c));
+      } catch {
+        return false;
+      }
+    })
+  );
+}
+
 /**
- * A timestamp authority (RFC 3161; wave 5): the one address the `rfc3161` adapter posts to. Most
- * authorities serve plain HTTP, which a signed token makes safe; the address carries its path.
+ * A timestamp authority (RFC 3161; wave 5): the one address the `rfc3161` adapter posts to, and
+ * the authority certificate a token must chain to, pinned as PEM (its root, as DigiCert's Trusted
+ * Root G4, or a CA under it). Most authorities serve plain HTTP, which is safe because each token is
+ * verified against that pin; the address carries its path.
  */
 const timestampService = z.strictObject({
   adapter: z.literal("rfc3161"),
   url: z
     .url({ protocol: /^https?$/, error: "Name the authority's http or https address." })
     .max(2048),
+  trust_anchors: z
+    .string()
+    .max(65_536)
+    .refine(certificatesIn, "Give the authority's root certificate, or a CA under it, as PEM."),
 });
 const allowedService = z.discriminatedUnion("adapter", [
   z.strictObject({ adapter: z.literal("jev"), ...provider }),
@@ -394,6 +417,10 @@ export function allowedModelService(spec: ProfileFile, used: Omit<AllowedService
 /** The timestamp authority the profile lists, which the `rfc3161` adapter alone may call. */
 export const timestampAuthority = (spec: ProfileFile): string | undefined =>
   spec.allowed_services.timestamps[0]?.url;
+
+/** The authority certificates the profile pins, DER, which every token must chain to. */
+export const timestampAnchors = (spec: ProfileFile): Uint8Array[] =>
+  fromPem("CERTIFICATE", spec.allowed_services.timestamps[0]?.trust_anchors ?? "");
 
 /** Refuses a registry call the profile does not list, matched on host. */
 export function allowedRegistryService(spec: ProfileFile, used: z.infer<typeof registryService>) {

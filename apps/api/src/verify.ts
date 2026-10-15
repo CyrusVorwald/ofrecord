@@ -69,11 +69,15 @@ const sealed = (ids: (string | null)[]) => {
       ];
 };
 
-/** When a trusted authority says the package existed, or that none was asked. */
+/**
+ * When a trusted authority says the package existed, or that none was asked. A time is stored only
+ * from a token OfRecord verified when it sealed the package (its signature, and a certificate for
+ * timestamps chaining to the authority the profile pins), so the page says what was checked.
+ */
 const timestamped = (stamps: ({ at: string; authority: string } | null)[]) => {
   const [first] = stamps.filter((t) => t !== null);
   return first
-    ? html`<p class="text-pretty">${first.authority} timestamped it: it existed by ${formatInstant(new Date(first.at))}. Your copy's package.tsr states the same.</p>`
+    ? html`<p class="text-pretty">${first.authority} timestamped it: it existed by ${formatInstant(new Date(first.at))}. OfRecord checked the authority's signature and certificate before it recorded that time. Your copy's package.tsr states the same, and openssl ts -verify checks it against the authority's root.</p>`
     : html`<p class="text-pretty">It carries no trusted timestamp: this deployment names no timestamp authority, so the times above are OfRecord's own record.</p>`;
 };
 

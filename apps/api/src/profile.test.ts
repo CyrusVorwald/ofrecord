@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isPortError } from "@ofrecord/ports";
+import { isPortError, pem } from "@ofrecord/ports";
+import { fakeTimestampAuthority } from "@ofrecord/ports/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
 import { loadProfile } from "./profile.ts";
@@ -13,6 +14,7 @@ import {
   participantLinks,
   shapes,
   teamsSurface,
+  timestampAnchors,
   timestampAuthority,
   webhookDestinations,
 } from "./profile-file.ts";
@@ -771,18 +773,41 @@ describe("typed decisions per shape (A)", () => {
   });
 
   it("names a timestamp authority only at the address it lists, in any shape, or none (wave 5)", async () => {
+    const root = (await fakeTimestampAuthority()).root;
     for (const shape of ["saas", "federal-civilian"]) {
       const spec = await file(shape, shape, "none");
+      const authority = {
+        adapter: "rfc3161",
+        url: "http://timestamp.agency.example/tsa",
+        trust_anchors: pem("CERTIFICATE", root),
+      };
       const named = {
         ...spec,
         adapters: { ...spec.adapters, timestamps: "rfc3161" },
-        allowed_services: {
-          model_decisions: [],
-          timestamps: [{ adapter: "rfc3161", url: "http://timestamp.agency.example/tsa" }],
-        },
+        allowed_services: { model_decisions: [], timestamps: [authority] },
       };
       const parsed = parseProfileFile(JSON.stringify(named), `${shape}.json`);
       expect(timestampAuthority(parsed)).toBe("http://timestamp.agency.example/tsa");
+      expect(timestampAnchors(parsed)).toEqual([root]);
+      // A token is verified against the pinned certificate, so the profile must give one.
+      for (const trust_anchors of [
+        undefined,
+        "",
+        "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+      ]) {
+        expect(() =>
+          parseProfileFile(
+            JSON.stringify({
+              ...named,
+              allowed_services: {
+                model_decisions: [],
+                timestamps: [{ ...authority, trust_anchors }],
+              },
+            }),
+            `${shape}.json`,
+          ),
+        ).toThrow();
+      }
       expect(() =>
         parseProfileFile(
           JSON.stringify({ ...named, allowed_services: { model_decisions: [] } }),

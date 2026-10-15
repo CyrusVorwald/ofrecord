@@ -40,6 +40,7 @@ import {
   participantLinks,
   shapes,
   teamsSurface,
+  timestampAnchors,
   timestampAuthority,
   webhookDestinations,
 } from "./profile-file.ts";
@@ -144,7 +145,7 @@ const buildTimestamps = (l: Loading) => {
   if (l.spec.adapters.timestamps === "none") return undefined;
   const url = timestampAuthority(l.spec);
   if (!url) throw new Error(`Profile ${l.spec.profile} names no timestamp authority.`);
-  return rfc3161Timestamps({ url });
+  return rfc3161Timestamps({ url, anchors: timestampAnchors(l.spec) });
 };
 
 const buildIdentity = (l: Loading, kms: KmsPort) =>
