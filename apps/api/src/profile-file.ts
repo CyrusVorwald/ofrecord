@@ -189,6 +189,12 @@ const timestampService = z.strictObject({
     .string()
     .max(65_536)
     .refine(certificatesIn, "Give the authority's root certificate, or a CA under it, as PEM."),
+  /**
+   * The hosts the authority's certificates name for OCSP and CRLs (`ocsp.digicert.com`,
+   * `crl3.digicert.com`), which the adapter alone may call to gather the seal's long-term
+   * validation data (PAdES B-LT); a certificate naming another refuses the seal.
+   */
+  revocation_hosts: z.array(provider.host).max(8).default([]),
 });
 const allowedService = z.discriminatedUnion("adapter", [
   z.strictObject({ adapter: z.literal("jev"), ...provider }),
@@ -417,6 +423,10 @@ export function allowedModelService(spec: ProfileFile, used: Omit<AllowedService
 /** The timestamp authority the profile lists, which the `rfc3161` adapter alone may call. */
 export const timestampAuthority = (spec: ProfileFile): string | undefined =>
   spec.allowed_services.timestamps[0]?.url;
+
+/** The hosts the profile lets the timestamp adapter ask for revocation data. */
+export const timestampRevocationHosts = (spec: ProfileFile): string[] =>
+  spec.allowed_services.timestamps[0]?.revocation_hosts ?? [];
 
 /** The authority certificates the profile pins, DER, which every token must chain to. */
 export const timestampAnchors = (spec: ProfileFile): Uint8Array[] =>

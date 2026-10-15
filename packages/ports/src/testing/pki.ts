@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, type KeyObject, sign } from "node:crypto";
-import { der } from "../der.ts";
-import { OID } from "../x509.ts";
+import { der, tlv } from "../der.ts";
+import { OID, readCertificate } from "../x509.ts";
 
 /**
  * A small public key infrastructure for tests: a root authority and the certificates it issues,
@@ -56,8 +56,8 @@ export interface IssueOptions {
   /** Extended key usages, critical unless `ekuCritical` is false. */
   eku?: string[] | undefined;
   ekuCritical?: boolean;
-  ocsp?: string;
-  crl?: string;
+  ocsp?: string | undefined;
+  crl?: string | undefined;
   notBefore?: Date;
   notAfter?: Date;
   serial?: number;
@@ -161,4 +161,93 @@ export function timestampPki(
     ...options.signer,
   });
   return { root, ca, signer };
+}
+
+const generalizedTime = (at: Date) => {
+  const text = `${at.toISOString().slice(0, 19).replace(/[-:T]/g, "")}Z`;
+  return Uint8Array.of(0x18, text.length, ...Buffer.from(text));
+};
+
+const sha1 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha1").update(b).digest());
+
+export interface OcspOptions {
+  status?: "good" | "revoked" | "unknown";
+  /** A delegated responder the issuer gave OCSP signing; the issuer signs when none. */
+  responder?: TestCertificate;
+  thisUpdate?: Date;
+  nextUpdate?: Date;
+}
+
+/**
+ * An OCSP response (RFC 6960) for `certificate`, as its issuer's responder answers: successful,
+ * signed by the issuer or a delegated responder whose certificate it carries.
+ */
+export function ocspResponse(
+  certificate: TestCertificate,
+  issuer: TestCertificate,
+  options: OcspOptions = {},
+): Uint8Array {
+  const read = readCertificate(certificate.der);
+  const id = der.sequence(
+    der.sequence(der.oid("1.3.14.3.2.26"), der.null()),
+    der.octets(sha1(read.issuer)),
+    der.octets(sha1(readCertificate(issuer.der).publicKeyBits)),
+    certificate.serial,
+  );
+  const thisUpdate = options.thisUpdate ?? new Date(Date.now() - 60_000);
+  const status = options.status ?? "good";
+  const certStatus =
+    status === "good"
+      ? Uint8Array.of(0x80, 0x00)
+      : status === "unknown"
+        ? Uint8Array.of(0x82, 0x00)
+        : tlv(0xa1, generalizedTime(new Date("2026-02-01T00:00:00Z")));
+  const responder = options.responder ?? issuer;
+  const data = der.sequence(
+    tlv(0xa1, responder.name),
+    generalizedTime(thisUpdate),
+    der.sequence(
+      der.sequence(
+        id,
+        certStatus,
+        generalizedTime(thisUpdate),
+        der.explicit(0, generalizedTime(options.nextUpdate ?? new Date(Date.now() + 86_400_000))),
+      ),
+    ),
+  );
+  const basic = der.sequence(
+    data,
+    algorithmOf(responder.key),
+    der.bits(signWith(responder.key, data)),
+    ...(options.responder ? [der.explicit(0, der.sequence(options.responder.der))] : []),
+  );
+  return der.sequence(
+    tlv(0x0a, Uint8Array.of(0)),
+    der.explicit(0, der.sequence(der.oid("1.3.6.1.5.5.7.48.1.1"), der.octets(basic))),
+  );
+}
+
+/** A CRL (RFC 5280, 5) from `issuer`, listing `revoked` by serial. */
+export function crl(
+  issuer: TestCertificate,
+  revoked: TestCertificate[] = [],
+  at: { thisUpdate?: Date; nextUpdate?: Date } = {},
+): Uint8Array {
+  const tbs = der.sequence(
+    der.integer(1),
+    algorithmOf(issuer.key),
+    issuer.name,
+    der.time(at.thisUpdate ?? new Date(Date.now() - 60_000)),
+    der.time(at.nextUpdate ?? new Date(Date.now() + 86_400_000)),
+    ...(revoked.length > 0
+      ? [
+          der.sequence(
+            ...revoked.map((c) =>
+              der.sequence(c.serial, der.time(new Date("2026-02-01T00:00:00Z"))),
+            ),
+          ),
+        ]
+      : []),
+  );
+  return der.sequence(tbs, algorithmOf(issuer.key), der.bits(signWith(issuer.key, tbs)));
 }

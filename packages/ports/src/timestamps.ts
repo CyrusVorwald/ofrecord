@@ -9,6 +9,7 @@ import {
   readOid,
 } from "./der.ts";
 import { PortError } from "./errors.ts";
+import type { ValidationData } from "./revocation.ts";
 import { digestOf, hashWith, signatureValid } from "./signatures.ts";
 import {
   type CertificateInfo,
@@ -37,6 +38,14 @@ export interface TimestampPort {
    * not trust.
    */
   timestamp(digest: Uint8Array): Promise<Timestamp>;
+  /**
+   * Long-term validation data for a certificate chain, its own certificate first (PAdES B-LT): the
+   * chain, and for each certificate below the last a current OCSP response, or CRL, from its issuer
+   * that says it is not revoked, each checked (`revocation.ts`). A self-signed certificate alone
+   * needs none. Refuses with `provider_error` when a certificate is revoked, names no address, or
+   * names one at a host the profile does not list.
+   */
+  validationData(chain: readonly Uint8Array[]): Promise<ValidationData>;
 }
 
 export interface Timestamp {

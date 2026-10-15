@@ -16,6 +16,7 @@ import {
   teamsSurface,
   timestampAnchors,
   timestampAuthority,
+  timestampRevocationHosts,
   webhookDestinations,
 } from "./profile-file.ts";
 
@@ -780,6 +781,7 @@ describe("typed decisions per shape (A)", () => {
         adapter: "rfc3161",
         url: "http://timestamp.agency.example/tsa",
         trust_anchors: pem("CERTIFICATE", root),
+        revocation_hosts: ["ocsp.agency.example"],
       };
       const named = {
         ...spec,
@@ -789,6 +791,7 @@ describe("typed decisions per shape (A)", () => {
       const parsed = parseProfileFile(JSON.stringify(named), `${shape}.json`);
       expect(timestampAuthority(parsed)).toBe("http://timestamp.agency.example/tsa");
       expect(timestampAnchors(parsed)).toEqual([root]);
+      expect(timestampRevocationHosts(parsed)).toEqual(["ocsp.agency.example"]);
       // A token is verified against the pinned certificate, so the profile must give one.
       for (const trust_anchors of [
         undefined,

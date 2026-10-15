@@ -191,6 +191,10 @@ export function lazyTimestamps(clock: Clock): TimestampPort {
       port ??= memoryTimestamps(() => clock.now());
       return (await port).timestamp(digest);
     },
+    async validationData(chain) {
+      port ??= memoryTimestamps(() => clock.now());
+      return (await port).validationData(chain);
+    },
   };
 }
 

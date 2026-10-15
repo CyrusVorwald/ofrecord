@@ -10,7 +10,14 @@ import {
   tokenInfo,
 } from "../timestamps.ts";
 import { OID } from "../x509.ts";
-import { algorithmOf, type IssueOptions, signWith, testKey, timestampPki } from "./pki.ts";
+import {
+  algorithmOf,
+  type IssueOptions,
+  ocspResponse,
+  signWith,
+  testKey,
+  timestampPki,
+} from "./pki.ts";
 
 const sha256 = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest());
 const sha1 = (b: Uint8Array) => new Uint8Array(createHash("sha1").update(b).digest());
@@ -144,6 +151,19 @@ export async function memoryTimestamps(now?: () => Date): Promise<TimestampPort>
         anchors: [authority.root],
       });
     },
+    async validationData(chain) {
+      const known = [authority.pki.root, authority.pki.ca, authority.pki.signer];
+      const named = (bytes: Uint8Array | undefined) =>
+        known.find((c) => bytes !== undefined && Buffer.from(c.der).equals(bytes));
+      const ocsps: Uint8Array[] = [];
+      for (let i = 0; i + 1 < chain.length; i++) {
+        const [cert, issuer] = [named(chain[i]), named(chain[i + 1])];
+        if (!cert || !issuer)
+          throw new PortError("provider_error", "The test authority knows only its own chain.");
+        ocsps.push(ocspResponse(cert, issuer));
+      }
+      return { certificates: [...chain], ocsps, crls: [] };
+    },
   };
 }
 
@@ -160,6 +180,16 @@ export function timestampsContract(name: string, make: () => Promise<TimestampPo
       expect(Buffer.from(tokenInfo(stamped.token).digest).equals(Buffer.from(digest))).toBe(true);
       expect(stamped.response.byteLength).toBeGreaterThan(stamped.token.byteLength);
       expect(stamped.chain.length).toBeGreaterThan(0);
+    });
+
+    it("answers the chain's validation data: an OCSP response for each certificate below the anchor", async () => {
+      const port = await make();
+      const stamped = await port.timestamp(sha256(randomBytes(32)));
+      const data = await port.validationData(stamped.chain);
+      expect(data.certificates).toEqual(stamped.chain);
+      expect(data.ocsps.length + data.crls.length).toBe(stamped.chain.length - 1);
+      const alone = await port.validationData(stamped.chain.slice(-1));
+      expect(alone).toEqual({ certificates: stamped.chain.slice(-1), ocsps: [], crls: [] });
     });
 
     it("refuses a digest that is not SHA-256's length", async () => {

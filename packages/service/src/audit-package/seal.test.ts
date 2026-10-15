@@ -167,4 +167,26 @@ describe("the package seal", () => {
     const bare = await packageSealer(memoryKms(), null);
     expect(await bare.stampPackage(sha256Bytes("x"))).toBeNull();
   });
+
+  it("adds the long-term validation data after the seal, which still covers its own revision (B-LT)", async () => {
+    const sealer = await packageSealer(memoryKms(), null, await memoryTimestamps());
+    const sealed = await sealer.sealPdf(minimalPdf([["One page"]]), "T", at);
+    const text = latin1(sealed);
+    const { ranges } = sealOf(sealed);
+    const [, , c, d] = ranges as [number, number, number, number];
+    // The seal covers the first update to its %%EOF; the store is a second update after it.
+    expect(text.slice(c + d - 6, c + d)).toBe("%%EOF\n");
+    expect(c + d).toBeLessThan(sealed.byteLength);
+    const after = text.slice(c + d);
+    const dss = /\/Type \/DSS \/Certs \[([^\]]*)\] \/OCSPs \[([^\]]*)\]/.exec(after);
+    // The timestamp authority's signer, CA, and root, and the self-signed key's own certificate;
+    // an OCSP response for the signer and the CA, none for a root or a self-signed certificate.
+    expect(dss?.[1]?.match(/ R/g)).toHaveLength(4);
+    expect(dss?.[2]?.match(/ R/g)).toHaveLength(2);
+    expect(after).toMatch(/\/DSS \d+ 0 R >>/);
+    expect(after).toMatch(/\/Prev \d+ >>\nstartxref\n\d+\n%%EOF\n$/);
+    // B-B, with no authority, has no store.
+    const bare = await packageSealer(memoryKms(), null);
+    expect(latin1(await bare.sealPdf(minimalPdf([["One page"]]), "T", at))).not.toMatch(/\/DSS/);
+  });
 });
