@@ -351,9 +351,7 @@ export const ProjectAdministrator: Story = {
     await expect(canvas.queryByRole("combobox", { name: "Modes for" })).toBeNull();
     await expect(canvas.getByRole("combobox", { name: "Mode for MCP clients" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /Edit Sentinel rule 1/ })).toBeNull();
-    await expect(
-      canvas.queryByRole("button", { name: "Actions for Sentinel rule 1" }),
-    ).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Actions for Sentinel rule 1" })).toBeNull();
     await expect(
       canvas.getByRole("button", { name: "Actions for Sentinel comments are drafted" }),
     ).toBeInTheDocument();

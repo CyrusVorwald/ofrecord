@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 33617,
-      "reason": "wave 5 fixes (F2): drafts in the case's decision panel, the draft page's review and audience, the permissions page's rule editor and project and personal modes, allowed clients, webhook event groups, and the lost-race and press-again lines"
+      "lines": 33691,
+      "reason": "wave 5 fixes (F2, round 2): the held row in my work, the delivery failure's quiet note, and the permission rule row's menu"
     },
     "tools": {
       "lines": 2119,
