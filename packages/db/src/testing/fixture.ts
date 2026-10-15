@@ -1752,6 +1752,35 @@ async function seedProject(
     status: "open",
     ...base,
   });
+  // A second Draft its owner sent as drafted, and its outcome, read as the Case is (wave 6).
+  const sentDraftId = await s.insert("drafts", {
+    id: uuidv7(),
+    case_id: caseId,
+    owner_actor_id: adminActorId,
+    operation: "create-comment",
+    input: { case_id: caseId, body: "Sent words." },
+    input_hash: "4".repeat(64),
+    base_version: 2,
+    drafted_via: `mcp:example-${projectId}`,
+    why: ["text"],
+    decision: { effect: "draft", rule: { layer: "builtin", id: "text", version: 1 }, matched: [] },
+    confirmation: "Add a comment.",
+    status: "sent",
+    sent_channel: "web",
+    resolved_at: new Date(),
+    resolved_by_actor_id: adminActorId,
+    ...base,
+  });
+  await s.insert("draft_outcomes", {
+    id: uuidv7(),
+    case_id: caseId,
+    draft_id: sentDraftId,
+    outcome: "sent_as_is",
+    drafted_via: `mcp:example-${projectId}`,
+    drafted_at: new Date(),
+    resolved_at: new Date(),
+    ...base,
+  });
   await s.insert("draft_events", {
     id: uuidv7(),
     draft_id: draftId,

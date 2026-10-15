@@ -29,22 +29,18 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     // Created here, not by the migration, because a role is created once per cluster. Setups run
     // in parallel, and concurrent GRANTs of one role collide, so each takes the lock in turn; it is
     // released when the client ends. The superuser grants the owner the two roles, which the
-    // migration cannot without the admin option, and tests need SET ROLE; and makes the counting
-    // role a member of `ofrecord_app`, which the owner cannot either.
+    // migration cannot without the admin option, and tests need SET ROLE.
     await admin.query("SELECT pg_advisory_lock(hashtext('ofrecord_test_roles'))");
     for (const spec of [
       `${OWNER_ROLE} LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`,
       "ofrecord_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
       "ofrecord_sql NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
-      // Owns draft_counts (migration 0095), reading Cases as `ofrecord_app` does.
-      "ofrecord_counter NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE INHERIT",
     ]) {
       await admin.query(
         `DO $do$ BEGIN CREATE ROLE ${spec}; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $do$`,
       );
     }
-    await admin.query(`GRANT ofrecord_app, ofrecord_sql, ofrecord_counter TO ${OWNER_ROLE}`);
-    await admin.query("GRANT ofrecord_app TO ofrecord_counter");
+    await admin.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
     await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
     const { rows } = await admin.query<{ now: Date }>("SELECT now()");
     databaseNow = (rows[0] as { now: Date }).now.toISOString();

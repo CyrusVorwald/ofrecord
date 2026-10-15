@@ -164,13 +164,6 @@ const VISIBLE_DELIVERY = `webhook_id IN (SELECT id FROM webhooks) OR case_callba
 const VISIBLE_ATTEMPT = "delivery_id IN (SELECT id FROM webhook_deliveries)";
 
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
-/**
- * The role that owns `draft_counts` (migration 0095): no login, a member of `ofrecord_app` so it
- * reads Cases as the caller's session does, and the only role whose session sees another person's
- * resolved Drafts, inside that function, which answers counts and never rows.
- */
-const COUNTER = "ofrecord_counter";
-
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
 
 /**
@@ -383,6 +376,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(`(${RECIPIENT}) AND (${PROJECTS})`),
   },
   /**
+   * What became of a Draft on a Case, with no text: read as its Case is, and written once by the
+   * Draft's owner as they send or discard it (wave 6; ADR 0013, section 4).
+   */
+  draft_outcomes: {
+    insert: write(
+      `created_by_actor_id = ${ACTOR} AND draft_id IN (SELECT id FROM drafts WHERE owner_actor_id = ${ACTOR} AND status IN ('sent', 'discarded')) AND (${PROJECTS})`,
+    ),
+  },
+  /**
    * The sending of an Assignment's notice is read as its Case (the Audit package's certificate) and
    * written only as the copy of a notice the session sees sent, or a card it sees posted, by the
    * triggers on `notifications` and `chat_cards`: same id, Assignment, channel, and instant.
@@ -482,13 +484,11 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A Draft is its owner's alone (ADR 0013, section 4); an administrator reads the one Draft the
-   * audit read names, after the service recorded the opening (ADR 0013, section 6); and the
-   * counting function `draft_counts`, which runs as `ofrecord_counter` and answers only counts,
-   * sees the resolved ones on the Cases its caller reads (wave 6).
+   * audit read names, after the service recorded the opening (ADR 0013, section 6).
    */
   drafts: {
     select: read(
-      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")}) OR (current_user = '${COUNTER}' AND status <> 'open' AND case_id IN (SELECT id FROM cases))) AND (${HOME})`,
+      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")})) AND (${HOME})`,
     ),
     insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),
@@ -799,6 +799,7 @@ export const ownerScopes: Partial<
   chat_interactions: [["case_id", "cases", "case"]],
   case_callbacks: [["case_id", "cases", "case"]],
   case_opens: [["case_id", "cases", "case"]],
+  draft_outcomes: [["case_id", "cases", "case"]],
   assignment_notices: [["case_id", "cases", "case"]],
 };
 

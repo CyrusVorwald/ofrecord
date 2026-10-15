@@ -14090,21 +14090,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6, slice M: process health measures evidence opened before deciding in place of citing evidence",
-      "date": "2026-10-15",
-      "allowed_breaking": {
-        "reason": "citing and citing_share were added on this branch and never released; they always read 100% and are replaced before landing",
-        "changes": [
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed"
-        ]
-      }
+      "reason": "wave 6, slice M: drafts measures gain hours from drafted to resolved, read from draft_outcomes",
+      "date": "2026-10-15"
     }
   },
   "openapi": "3.1.0",
@@ -43658,6 +43645,27 @@
                                       "edited": {
                                         "type": "integer"
                                       },
+                                      "hours_to_resolve": {
+                                        "properties": {
+                                          "median": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          },
+                                          "p90": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "median",
+                                          "p90"
+                                        ],
+                                        "type": "object"
+                                      },
                                       "sent_as_is": {
                                         "type": "integer"
                                       }
@@ -43665,7 +43673,8 @@
                                     "required": [
                                       "sent_as_is",
                                       "edited",
-                                      "discarded"
+                                      "discarded",
+                                      "hours_to_resolve"
                                     ],
                                     "type": "object"
                                   },
@@ -43944,6 +43953,27 @@
                                     "edited": {
                                       "type": "integer"
                                     },
+                                    "hours_to_resolve": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "sent_as_is": {
                                       "type": "integer"
                                     }
@@ -43951,7 +43981,8 @@
                                   "required": [
                                     "sent_as_is",
                                     "edited",
-                                    "discarded"
+                                    "discarded",
+                                    "hours_to_resolve"
                                   ],
                                   "type": "object"
                                 },
@@ -44039,6 +44070,27 @@
                                     "edited": {
                                       "type": "integer"
                                     },
+                                    "hours_to_resolve": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "sent_as_is": {
                                       "type": "integer"
                                     }
@@ -44046,7 +44098,8 @@
                                   "required": [
                                     "sent_as_is",
                                     "edited",
-                                    "discarded"
+                                    "discarded",
+                                    "hours_to_resolve"
                                   ],
                                   "type": "object"
                                 },
@@ -44157,6 +44210,27 @@
                                     "edited": {
                                       "type": "integer"
                                     },
+                                    "hours_to_resolve": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "sent_as_is": {
                                       "type": "integer"
                                     }
@@ -44164,7 +44238,8 @@
                                   "required": [
                                     "sent_as_is",
                                     "edited",
-                                    "discarded"
+                                    "discarded",
+                                    "hours_to_resolve"
                                   ],
                                   "type": "object"
                                 },

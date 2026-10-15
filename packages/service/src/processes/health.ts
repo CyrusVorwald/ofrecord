@@ -12,7 +12,7 @@ import { documentLabel, keyOf } from "../checks/asks.ts";
 import { definitionChecks } from "../checks/sources.ts";
 import { invalid, notFound } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
-import { one, type Tx } from "../session/index.ts";
+import { one } from "../session/index.ts";
 import {
   asksFor,
   returnedBy,
@@ -23,9 +23,9 @@ import {
 } from "./history-scan.ts";
 import {
   type CaseRun,
-  type DraftCounts,
+  type DraftFate,
   decideSpans,
-  draftCounts,
+  draftFates,
   hours,
   type KindOf,
   kindsOf,
@@ -197,7 +197,7 @@ function healthOf(
     labelOf: LabelOf;
     kindOf: KindOf;
   },
-  drafts: DraftCounts,
+  fates: DraftFate[],
 ): Health {
   const returns = new Set(definitions.flatMap(returnable));
   const requirements = definitions.flatMap((d) => d.requirements.map((r) => [r.id, r] as const));
@@ -212,7 +212,7 @@ function healthOf(
       stage_name: s.name,
       cases_waiting: cases.filter((c) => waitsIn(c, s)).length,
     })),
-    measures: measuresOf(cases, drafts, {
+    measures: measuresOf(cases, fatesOn(cases, fates), {
       kindOf: at.kindOf,
       window: { from: -Infinity, to: at.asOf.getTime() },
     }),
@@ -221,25 +221,28 @@ function healthOf(
 
 const caseIds = (cases: CaseRun[]) => cases.map((c) => c.entries[0]?.case_id as string);
 
+/** The Drafts on `cases`. */
+const fatesOn = (cases: CaseRun[], fates: DraftFate[]) => {
+  const ids = new Set(caseIds(cases));
+  return fates.filter((f) => ids.has(f.case_id));
+};
+
 /** The window from `since` to `asOf`, and as long a one just before, each with its measures. */
-async function changedOf(
-  tx: Tx,
+function changedOf(
   cases: CaseRun[],
+  fates: DraftFate[],
   at: { kindOf: KindOf; since: Date; asOf: Date },
 ) {
   const since = at.since.getTime();
-  const over = async (window: Window) => ({
+  const over = (window: Window) => ({
     from: new Date(window.from).toISOString(),
     to: new Date(window.to).toISOString(),
-    ...measuresOf(cases, await draftCounts(tx, caseIds(cases), window), {
-      kindOf: at.kindOf,
-      window,
-    }),
+    ...measuresOf(cases, fates, { kindOf: at.kindOf, window }),
   });
   return {
     since: at.since.toISOString(),
-    before: await over({ from: 2 * since - at.asOf.getTime(), to: since }),
-    after: await over({ from: since, to: at.asOf.getTime() }),
+    before: over({ from: 2 * since - at.asOf.getTime(), to: since }),
+    after: over({ from: since, to: at.asOf.getTime() }),
   };
 }
 
@@ -288,17 +291,8 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
             ? (fields.find((f) => f.slug === about.field)?.label ?? about.field)
             : "Something else";
     const at = { asOf, versions: scan.versions, labelOf, kindOf };
-    const whole: Window = { from: -Infinity, to: asOf.getTime() };
+    const fates = await draftFates(ctx.tx, caseIds(cases), asOf);
     const inUse = oldestFirst.filter((v) => cases.some((c) => c.version.id === v.id));
-    const byVersion = [];
-    for (const v of inUse) {
-      const under = cases.filter((c) => c.version.id === v.id);
-      byVersion.push({
-        process_version_id: v.id,
-        version_number: v.version_number,
-        ...healthOf(under, [v.definition], at, await draftCounts(ctx.tx, caseIds(under), whole)),
-      });
-    }
     return {
       process_id: input.process_id,
       process_name: process.name,
@@ -307,10 +301,19 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
         cases,
         inUse.map((v) => v.definition),
         at,
-        await draftCounts(ctx.tx, caseIds(cases), whole),
+        fates,
       ),
-      by_version: byVersion,
-      changed: await changedOf(ctx.tx, cases, { kindOf, since, asOf }),
+      by_version: inUse.map((v) => ({
+        process_version_id: v.id,
+        version_number: v.version_number,
+        ...healthOf(
+          cases.filter((c) => c.version.id === v.id),
+          [v.definition],
+          at,
+          fates,
+        ),
+      })),
+      changed: changedOf(cases, fates, { kindOf, since, asOf }),
     };
   },
 });

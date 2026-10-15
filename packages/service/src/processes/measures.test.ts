@@ -1,12 +1,12 @@
 import type { ProcessDefinition, RequirementStatus } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import type { ScanEntry, ScanVersion } from "./history-scan.ts";
-import { type CaseRun, decideSpans, kindsOf, measuresOf } from "./measures.ts";
+import { type CaseRun, type DraftFate, decideSpans, kindsOf, measuresOf } from "./measures.ts";
 
 /**
  * The baseline measures on fixed histories (docs/assisted-submission.md, Process health,
  * Measures): spans to decide, judgements, returns, evidence opened first, and pages cited, each
- * in its window; the Drafts' counts come from `draft_counts` and pass through.
+ * in its window, and the Drafts resolved in it with their hours from drafted to resolved.
  */
 const HOUR = 3_600_000;
 const at = (hours: number) => new Date(hours * HOUR);
@@ -186,7 +186,11 @@ describe("measures", () => {
       },
     ),
   ]);
-  const drafts = { sent_as_is: 1, edited: 1, discarded: 1 };
+  const drafts: DraftFate[] = [
+    { case_id: "c1", outcome: "sent_as_is", drafted_at: at(29), resolved_at: at(31) },
+    { case_id: "c1", outcome: "sent_edited", drafted_at: at(4), resolved_at: at(10) },
+    { case_id: "c2", outcome: "discarded", drafted_at: at(40), resolved_at: at(41) },
+  ];
 
   it("count a person's decisions on reviews and approvals, never a submission", () => {
     expect(measuresOf([first, second], drafts, { kindOf, window: all })).toEqual({
@@ -200,7 +204,12 @@ describe("measures", () => {
       opened_evidence: 1,
       opened_evidence_share: 1 / 3,
       citing_page: 1,
-      drafts: { sent_as_is: 1, edited: 1, discarded: 1 },
+      drafts: {
+        sent_as_is: 1,
+        edited: 1,
+        discarded: 1,
+        hours_to_resolve: { median: 2, p90: 6 },
+      },
     });
   });
 
@@ -215,12 +224,18 @@ describe("measures", () => {
       naming_evidence: 1,
       opened_evidence: 1,
       opened_evidence_share: 1,
+      // The edited one was resolved at the window's start, which it does not hold.
+      drafts: {
+        sent_as_is: 1,
+        edited: 0,
+        discarded: 1,
+        hours_to_resolve: { median: 1, p90: 2 },
+      },
     });
   });
 
   it("say none where nothing was judged", () => {
-    const none = { sent_as_is: 0, edited: 0, discarded: 0 };
-    expect(measuresOf([], none, { kindOf, window: all })).toEqual({
+    expect(measuresOf([], [], { kindOf, window: all })).toEqual({
       judgements: 0,
       hours_to_decide: { median: null, p90: null },
       cases_judged: 0,
@@ -230,7 +245,12 @@ describe("measures", () => {
       opened_evidence: 0,
       opened_evidence_share: null,
       citing_page: 0,
-      drafts: none,
+      drafts: {
+        sent_as_is: 0,
+        edited: 0,
+        discarded: 0,
+        hours_to_resolve: { median: null, p90: null },
+      },
     });
   });
 });

@@ -23,6 +23,7 @@ import {
   type Provenance,
   readDraft,
   recordEvent,
+  recordOutcome,
   type Standing,
   standingOf,
   standingsOf,
@@ -160,6 +161,7 @@ const discardDraft = implement(contracts.discardDraft, {
               resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id}
             WHERE id = ${row.id}`,
       );
+      await recordOutcome(ctx.tx, row.id, ctx.actor.id);
       await recordEvent(ctx, row, "discarded", { reason: input.reason ?? null });
       await audit(ctx.tx, scopeOf(ctx), {
         kind: "draft.discarded",

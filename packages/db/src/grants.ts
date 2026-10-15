@@ -411,6 +411,8 @@ export const tableGrants = {
   },
   /** What happened to a Draft; append-only. */
   draft_events: { policy: "home", update: [], delete: false },
+  /** What became of a Draft on a Case, without its text, read as the Case; append-only (wave 6). */
+  draft_outcomes: { policy: "case", update: [], delete: false },
   /** A rule's versions; saving or removing one adds a version, so the table is append-only. */
   permission_rules: { policy: "home", update: [], delete: false },
   /** A layer's mode for a channel kind: changed in place, cleared by deleting it. */

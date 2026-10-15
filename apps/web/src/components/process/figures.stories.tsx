@@ -222,7 +222,12 @@ export const WhatChanged: Story = {
             opened_evidence: 11,
             opened_evidence_share: 11 / 12,
             citing_page: 3,
-            drafts: { sent_as_is: 3, edited: 1, discarded: 0 },
+            drafts: {
+              sent_as_is: 3,
+              edited: 1,
+              discarded: 0,
+              hours_to_resolve: { median: 0.5, p90: 4 },
+            },
           },
         },
       ),

@@ -32,6 +32,7 @@ export const draftEventKinds = [
   "discarded",
   "superseded",
 ] as const;
+export const draftOutcomeKinds = ["sent_as_is", "sent_edited", "discarded"] as const;
 export const permissionEffects = ["act", "draft", "deny"] as const;
 export const ruleLayers = ["organization", "project", "person"] as const;
 export const channelModes = ["read_only", "draft_all", "default"] as const;
@@ -135,6 +136,42 @@ export const draftEvents = pgTable(
       c.actor(t.actorId),
       c.oneOf(t.kind, draftEventKinds),
       c.index(t.draftId),
+    ];
+  },
+);
+
+/**
+ * What became of a Draft about a Case (wave 6; ADR 0013, section 4; docs/assisted-submission.md,
+ * Measures): sent as drafted, sent after the person edited it, or discarded, with when it was
+ * drafted and resolved by the database's clock and the channel that drafted it. No text and no
+ * input, so it is read as its Case is, unlike the Draft, which is its owner's alone. Written by the
+ * owner in the transaction that sends or discards the Draft; append-only.
+ */
+export const draftOutcomes = pgTable(
+  "draft_outcomes",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    draftId: uuid("draft_id").notNull(),
+    outcome: text("outcome", { enum: draftOutcomeKinds }).notNull(),
+    draftedVia: text("drafted_via").notNull(),
+    draftedAt: timestamptz("drafted_at").notNull(),
+    resolvedAt: timestamptz("resolved_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("draft_outcomes", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.draftId, () => drafts, { name: "draft_id" }),
+      c.oneOf(t.outcome, draftOutcomeKinds),
+      c.check("resolved", sql`${t.resolvedAt} >= ${t.draftedAt}`),
+      c.unique(t.draftId),
+      c.index(t.caseId, t.resolvedAt),
     ];
   },
 );

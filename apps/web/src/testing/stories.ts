@@ -1654,7 +1654,12 @@ const measures = (fields: Partial<Measures> = {}): Measures => ({
   opened_evidence: 0,
   opened_evidence_share: null,
   citing_page: 0,
-  drafts: { sent_as_is: 0, edited: 0, discarded: 0 },
+  drafts: {
+    sent_as_is: 0,
+    edited: 0,
+    discarded: 0,
+    hours_to_resolve: { median: null, p90: null },
+  },
   ...fields,
 });
 /** A process's health, with no case by default, and what changed in the four weeks before its `as_of`. */

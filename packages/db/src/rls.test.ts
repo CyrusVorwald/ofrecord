@@ -3,12 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
-import { sessionSettings } from "./session.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { expectedVisible, type OracleSession } from "./testing/oracle.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
-import { actingAs, type Session } from "./testing/session.ts";
+import { actingAs, applySession, type Session } from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("row-level security", () => {
   let client: Client;
@@ -580,43 +579,45 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toEqual(expect.not.arrayContaining([draft?.id]));
   });
 
-  it("counts another person's resolved Drafts only through draft_counts, on Cases the reader reads, never as rows (wave 6)", async () => {
+  it("shows a Draft's outcome, never the Draft, to every reader of its Case, written by its owner alone (wave 6)", async () => {
     const draft = fx.rows.find((r) => r.table === "drafts" && r.organizationId === fx.A.id);
-    const caseId = draft?.values.case_id as string;
+    const values = draft?.values as Record<string, string>;
     const noCases = await memberWith(["project.read"], fx.A);
-    // The owner resolves it, then each session looks, all in one transaction rolled back.
-    const seen = (session: Session, resolve = true) =>
+    const outcome = (id: string) => [
+      id,
+      fx.A.id,
+      values.project_id,
+      values.case_id,
+      draft?.id,
+      values.owner_actor_id,
+    ];
+    const insert =
+      "INSERT INTO draft_outcomes (id, organization_id, project_id, case_id, draft_id, outcome, drafted_via, drafted_at, resolved_at, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, 'discarded', 'mcp:example', now(), now(), $6)";
+    // The owner discards it and records its outcome; each session then looks, all rolled back.
+    const seen = (session: Session) =>
       as(fx.A.admin).tx(
         async (c) => {
-          if (resolve)
-            await c.query(
-              "UPDATE drafts SET status = 'discarded', resolved_at = now(), resolved_by_actor_id = owner_actor_id WHERE id = $1",
-              [draft?.id],
-            );
-          for (const [name, value] of sessionSettings(session))
-            await c.query("SELECT set_config($1, $2, true)", [name, value]);
-          const rows = await c.query("SELECT id FROM drafts WHERE id = $1", [draft?.id]);
-          const counted = await c.query<{ discarded: number }>(
-            "SELECT * FROM draft_counts($1, '-infinity', 'infinity')",
-            [[caseId]],
+          await c.query(
+            "UPDATE drafts SET status = 'discarded', resolved_at = now(), resolved_by_actor_id = owner_actor_id WHERE id = $1",
+            [draft?.id],
           );
-          return { rows: rows.rows.length, counts: counted.rows };
+          await c.query(insert, outcome(uuidv7()));
+          await applySession(c, session);
+          const outcomes = await c.query("SELECT id FROM draft_outcomes WHERE draft_id = $1", [
+            draft?.id,
+          ]);
+          const drafts = await c.query("SELECT id FROM drafts WHERE id = $1", [draft?.id]);
+          return { outcomes: outcomes.rows.length, drafts: drafts.rows.length };
         },
         { commit: false },
       );
-    const one = [{ sent_as_is: 0, edited: 0, discarded: 1 }];
-    const none = [{ sent_as_is: 0, edited: 0, discarded: 0 }];
-    // The System Actor stands for any other reader of the Case: a count, and no row.
-    expect(await seen(fx.A.system)).toEqual({ rows: 0, counts: one });
-    // Never an open one, never on a Case the reader cannot read, never another Organization's.
-    expect(await seen(fx.A.system, false)).toEqual({ rows: 0, counts: none });
-    expect(await seen(noCases)).toEqual({ rows: 0, counts: none });
-    expect(await seen(fx.B.admin)).toEqual({ rows: 0, counts: none });
-    // The application is no member of the counting role, so it never reads as it outside the count.
-    const { rows } = await client.query<{ member: boolean }>(
-      "SELECT pg_has_role('ofrecord_app', 'ofrecord_counter', 'MEMBER') AS member",
-    );
-    expect(rows).toEqual([{ member: false }]);
+    // The System Actor stands for any other reader of the Case: the outcome, and not the Draft.
+    expect(await seen(fx.A.system)).toEqual({ outcomes: 1, drafts: 0 });
+    expect(await seen(noCases)).toEqual({ outcomes: 0, drafts: 0 });
+    expect(await seen(fx.B.admin)).toEqual({ outcomes: 0, drafts: 0 });
+    // No one but its owner records it, and not before the Draft is resolved.
+    expect(await as(fx.A.system).state(insert, outcome(uuidv7()))).toBe("42501");
+    expect(await as(fx.A.admin).state(insert, outcome(uuidv7()))).toBe("42501");
   });
 
   it("lets a rule or a mode be written only at a layer its writer manages: the Organization's with org.manage, a Project's with project.manage, a person's by them (DB1)", async () => {

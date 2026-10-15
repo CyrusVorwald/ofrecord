@@ -331,6 +331,21 @@ export async function recordEvent(
 }
 
 /**
+ * What became of a resolved Draft about a Case, without its text (wave 6; ADR 0013, section 4),
+ * written by its owner in the transaction that sends or discards it, both instants by the
+ * database's clock, so process health reads its fate and timing as the Case is read.
+ */
+export async function recordOutcome(tx: Tx, draftId: string, actorId: string): Promise<void> {
+  await tx.execute(
+    sql`INSERT INTO draft_outcomes (id, organization_id, project_id, case_id, draft_id, outcome, drafted_via, drafted_at, resolved_at, created_by_actor_id)
+        SELECT ${uuidv7()}, organization_id, project_id, case_id, id,
+               CASE WHEN status = 'discarded' THEN 'discarded' WHEN amended_input IS NULL THEN 'sent_as_is' ELSE 'sent_edited' END,
+               drafted_via, created_at, transaction_timestamp(), ${actorId}
+          FROM drafts WHERE id = ${draftId} AND case_id IS NOT NULL AND status IN ('sent', 'discarded')`,
+  );
+}
+
+/**
  * Marks the Draft sent in the transaction of the act it ran, so the act and the Draft's fate commit
  * together or not at all; a Draft sent meanwhile refuses the second send.
  */
@@ -348,6 +363,7 @@ export async function markSent(
   );
   const [row] = updated;
   if (!row) throw new ServiceError("conflict", "This draft was already sent or discarded.");
+  await recordOutcome(ctx.tx, row.id, ctx.actor.id);
   await recordEvent(ctx, row, "sent", { detail: { edited: sent.edited } });
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "draft.sent",

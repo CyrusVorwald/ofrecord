@@ -148,7 +148,12 @@ describe.skipIf(!hasDatabase())("process health", () => {
       opened_evidence: 1,
       opened_evidence_share: 0.5,
       citing_page: 0,
-      drafts: { sent_as_is: 0, edited: 0, discarded: 0 },
+      drafts: {
+        sent_as_is: 0,
+        edited: 0,
+        discarded: 0,
+        hours_to_resolve: { median: null, p90: null },
+      },
     };
     expect(totals.measures).toEqual(measures);
     expect(by_version[0]?.measures).toEqual(measures);
@@ -255,7 +260,6 @@ describe.skipIf(!hasDatabase())("process health", () => {
     expect(await waiting()).toBe((closed ?? 0) + 1);
   });
   it("counts the fates of Wave 5 Drafts on its cases for every reader, never an open one", async () => {
-    const since = h.clock.now();
     wait(1);
     const mcp = { channel: "mcp:claude-code" as const };
     const web = { channel: "web" as const };
@@ -292,10 +296,18 @@ describe.skipIf(!hasDatabase())("process health", () => {
     await h.runFull("create-comment", "approver", { case_id: asIs.at.case_id, body: "Open." }, mcp);
     wait(1);
     const now = h.clock.now();
+    // Their instants are the database's, so they are read whole rather than in the test clock's windows.
     for (const person of ["approver", "admin", "requester"] as const) {
-      const { changed } = await health(person, now, since);
-      expect(changed.after.drafts, person).toEqual({ sent_as_is: 1, edited: 1, discarded: 1 });
-      expect(changed.before.drafts, person).toEqual({ sent_as_is: 0, edited: 0, discarded: 0 });
+      const { drafts } = (await health(person, now)).totals.measures;
+      expect(drafts, person).toMatchObject({ sent_as_is: 1, edited: 1, discarded: 1 });
+      expect(drafts.hours_to_resolve.median, person).toBeGreaterThanOrEqual(0);
     }
+    const kept = await h.sql("admin", (tx) =>
+      rows<{ outcome: string; drafted_via: string }>(
+        tx,
+        sql`SELECT outcome, drafted_via FROM draft_outcomes WHERE draft_id = ${discarded.id}`,
+      ),
+    );
+    expect(kept).toEqual([{ outcome: "discarded", drafted_via: "mcp:claude-code" }]);
   });
 });

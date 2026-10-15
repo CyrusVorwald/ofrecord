@@ -3,7 +3,7 @@ import type { ProcessDefinition } from "@ofrecord/schemas";
 import type * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { exactlyOne, type Tx } from "../session/index.ts";
+import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { returnedBy, type ScanEntry, type ScanVersion, time } from "./history-scan.ts";
 
@@ -45,8 +45,13 @@ export interface CaseRun {
   spans: DecideSpan[];
 }
 
-/** What became of the Drafts on some Cases in a window, as `draft_counts` answers. */
-export type DraftCounts = Measures["drafts"];
+/** What became of a Draft on a Case, and when it was drafted and resolved, by the database's clock. */
+export interface DraftFate {
+  case_id: string;
+  outcome: "sent_as_is" | "sent_edited" | "discarded";
+  drafted_at: Date;
+  resolved_at: Date;
+}
 
 /** An instant window, `from` excluded and `to` included; the whole history has `from` -Infinity. */
 export interface Window {
@@ -109,13 +114,13 @@ const isJudgement = (e: ScanEntry, kindOf: KindOf) => {
 };
 
 /**
- * The measures of `cases` over `w`, with `drafts`, what became of their Drafts in it. Hook for slice
+ * The measures of `cases` over `w`, with what became of their Drafts in it. Hook for slice
  * A: once a reason cites by reference (`text_references` with `source_kind` `case_history`), the
  * scan adds whether each Decision's reason cites, and a count of those judgements joins these.
  */
 export function measuresOf(
   cases: CaseRun[],
-  drafts: DraftCounts,
+  fates: DraftFate[],
   at: { kindOf: KindOf; window: Window },
 ): Measures {
   const { kindOf, window: w } = at;
@@ -138,21 +143,32 @@ export function measuresOf(
     opened_evidence: opened,
     opened_evidence_share: share(opened, naming),
     citing_page: judgements.filter((e) => e.cites_page).length,
-    drafts,
+    drafts: draftsIn(fates, w),
+  };
+}
+
+/** What became of the Drafts resolved in `w`, and the hours from drafted to resolved. */
+function draftsIn(fates: DraftFate[], w: Window) {
+  const resolved = fates.filter((f) => within(w, f.resolved_at));
+  const count = (outcome: DraftFate["outcome"]) =>
+    resolved.filter((f) => f.outcome === outcome).length;
+  return {
+    sent_as_is: count("sent_as_is"),
+    edited: count("sent_edited"),
+    discarded: count("discarded"),
+    hours_to_resolve: spread(resolved.map((f) => hours(time(f.resolved_at) - time(f.drafted_at)))),
   };
 }
 
 /**
- * What became of the Drafts on `caseIds` resolved in `w`. A Draft is its owner's alone, so the
- * count is the definer-rights function `draft_counts`, which reads only the resolved Drafts on the
- * Cases the caller reads and answers counts, never rows (ADR 0013, section 4).
+ * What became of the Drafts on `caseIds` resolved by `asOf`, from `draft_outcomes`, which holds no
+ * text and is read as its Case is (ADR 0013, section 4), so every reader of the Case counts them.
  */
-export function draftCounts(tx: Tx, caseIds: string[], w: Window): Promise<DraftCounts> {
-  const instant = (ms: number) =>
-    Number.isFinite(ms) ? new Date(ms).toISOString() : ms > 0 ? "infinity" : "-infinity";
-  return exactlyOne<DraftCounts>(
+export function draftFates(tx: Tx, caseIds: string[], asOf: Date): Promise<DraftFate[]> {
+  if (!caseIds.length) return Promise.resolve([]);
+  return rows<DraftFate>(
     tx,
-    sql`SELECT * FROM draft_counts(${uuidArray(caseIds)}, ${instant(w.from)}::timestamptz, ${instant(w.to)}::timestamptz)`,
-    "draft counts",
+    sql`SELECT case_id, outcome, drafted_at, resolved_at FROM draft_outcomes
+         WHERE case_id = ANY(${uuidArray(caseIds)}) AND resolved_at <= ${asOf}`,
   );
 }

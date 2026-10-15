@@ -20,8 +20,8 @@
       "reason": "wave 6, slice M fixes: draft_counts in place of the tally setting, and evidence opened before deciding in place of citing evidence"
     },
     "@ofrecord/db": {
-      "lines": 4043,
-      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
+      "lines": 4077,
+      "reason": "wave 6, slice M: draft_outcomes, a content-free record of each Draft's fate, in place of the counting function"
     },
     "@ofrecord/engine": {
       "lines": 8115,
@@ -32,12 +32,12 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/schemas": {
-      "lines": 9154,
-      "reason": "wave 6, slice M fixes: draft_counts in place of the tally setting, and evidence opened before deciding in place of citing evidence"
+      "lines": 9159,
+      "reason": "wave 6, slice M: draft_outcomes, a content-free record of each Draft's fate, in place of the counting function"
     },
     "@ofrecord/service": {
-      "lines": 35156,
-      "reason": "wave 6, slice M: the baseline measures in process health (time to decide, returns, citing, drafts) and the demo's drafted approvals"
+      "lines": 35166,
+      "reason": "wave 6, slice M: draft_outcomes, a content-free record of each Draft's fate, in place of the counting function"
     },
     "@ofrecord/ui": {
       "lines": 3951,

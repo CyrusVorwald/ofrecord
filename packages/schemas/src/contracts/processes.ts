@@ -323,8 +323,16 @@ const Measures = z.object({
   opened_evidence_share: z.number().nullable(),
   /** Judgements naming a frozen page among their Evidence. */
   citing_page: z.int(),
-  /** Drafts resolved in the window: sent as drafted, sent after the person edited them, discarded. */
-  drafts: z.object({ sent_as_is: z.int(), edited: z.int(), discarded: z.int() }),
+  /**
+   * Drafts resolved in the window: sent as drafted, sent after the person edited them, discarded,
+   * and the hours from drafted to resolved.
+   */
+  drafts: z.object({
+    sent_as_is: z.int(),
+    edited: z.int(),
+    discarded: z.int(),
+    hours_to_resolve: z.object({ median: hours, p90: hours }),
+  }),
 });
 
 const Window = Measures.extend({ from: z.string(), to: z.string() });

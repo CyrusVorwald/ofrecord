@@ -35,6 +35,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "chat_interactions",
     "oauth_retired_tokens",
     "draft_events",
+    "draft_outcomes",
     "permission_rules",
     "case_opens",
     "assignment_notices",

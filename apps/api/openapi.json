@@ -43641,6 +43641,27 @@
                                       "edited": {
                                         "type": "integer"
                                       },
+                                      "hours_to_resolve": {
+                                        "properties": {
+                                          "median": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          },
+                                          "p90": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "median",
+                                          "p90"
+                                        ],
+                                        "type": "object"
+                                      },
                                       "sent_as_is": {
                                         "type": "integer"
                                       }
@@ -43648,7 +43669,8 @@
                                     "required": [
                                       "sent_as_is",
                                       "edited",
-                                      "discarded"
+                                      "discarded",
+                                      "hours_to_resolve"
                                     ],
                                     "type": "object"
                                   },
@@ -43927,6 +43949,27 @@
                                     "edited": {
                                       "type": "integer"
                                     },
+                                    "hours_to_resolve": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "sent_as_is": {
                                       "type": "integer"
                                     }
@@ -43934,7 +43977,8 @@
                                   "required": [
                                     "sent_as_is",
                                     "edited",
-                                    "discarded"
+                                    "discarded",
+                                    "hours_to_resolve"
                                   ],
                                   "type": "object"
                                 },
@@ -44022,6 +44066,27 @@
                                     "edited": {
                                       "type": "integer"
                                     },
+                                    "hours_to_resolve": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "sent_as_is": {
                                       "type": "integer"
                                     }
@@ -44029,7 +44094,8 @@
                                   "required": [
                                     "sent_as_is",
                                     "edited",
-                                    "discarded"
+                                    "discarded",
+                                    "hours_to_resolve"
                                   ],
                                   "type": "object"
                                 },
@@ -44140,6 +44206,27 @@
                                     "edited": {
                                       "type": "integer"
                                     },
+                                    "hours_to_resolve": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "sent_as_is": {
                                       "type": "integer"
                                     }
@@ -44147,7 +44234,8 @@
                                   "required": [
                                     "sent_as_is",
                                     "edited",
-                                    "discarded"
+                                    "discarded",
+                                    "hours_to_resolve"
                                   ],
                                   "type": "object"
                                 },
