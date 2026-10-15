@@ -1,4 +1,4 @@
-import { Drafted, type OperationDefinition } from "@ofrecord/schemas";
+import { Drafted, type OperationDefinition, reachesOutsideAlways } from "@ofrecord/schemas";
 import { z } from "zod";
 
 /**
@@ -20,7 +20,7 @@ export interface Tool {
     readOnlyHint: boolean;
     destructiveHint: boolean;
     idempotentHint: boolean;
-    openWorldHint: false;
+    openWorldHint: boolean;
   };
 }
 
@@ -85,8 +85,9 @@ export function toolOf(op: OperationDefinition): Tool {
       // Only the operations that end or remove something (docs/api-surface.md, Safety tiers), not every write.
       destructiveHint: !read && op.destructive === true,
       idempotentHint: read || op.idempotent === true,
-      // Every tool works inside the caller's own organization; none reaches the open web.
-      openWorldHint: false,
+      // A tool whose act reaches someone or something outside the Organization says so, as its
+      // contract's sensitivity names it (parity P-0b); every other one works inside the Organization.
+      openWorldHint: reachesOutsideAlways(op),
     },
   };
 }

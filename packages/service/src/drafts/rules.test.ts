@@ -68,6 +68,19 @@ describe("permission rules", () => {
       expect([name, act(name).tierReasons]).toEqual([name, ["access"]]);
   });
 
+  it("never lets an organization rule loosen a write that ends someone's access (static review A2)", () => {
+    for (const name of [
+      "remove-member",
+      "revoke-role",
+      "revoke-delegation",
+      "disable-external-participant",
+    ]) {
+      const loosen = rule({ effect: "act", operations: [name], channels: ["mcp"] });
+      expect([name, decide(act(name), [loosen], []).effect]).toEqual([name, "draft"]);
+      expect(looseningRefusal(loosen, [act(name)]), name).toMatch(/^Nothing loosens/);
+    }
+  });
+
   it("lets a structured internal write act, and names the built-in rule that decided it", () => {
     const d = decide(act("claim-assignment"), [], []);
     expect(d).toMatchObject({

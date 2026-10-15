@@ -152,7 +152,7 @@ export const delegate = contract({
   group: "assignments",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   method: "POST",
   path: "/projects/{project_id}/delegations",
   input: z.strictObject({
@@ -186,7 +186,7 @@ export const revokeDelegation = contract({
   group: "assignments",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   method: "POST",
   path: "/projects/{project_id}/delegations/{delegation_id}/revoke",
   input: z.strictObject({ project_id: rowId, delegation_id: rowId }),
@@ -210,7 +210,7 @@ export const sendNoticeAgain = contract({
   group: "assignments",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["outside"],
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/delivery-failures/{delivery_failure_id}/send-again",
   input: z.strictObject({

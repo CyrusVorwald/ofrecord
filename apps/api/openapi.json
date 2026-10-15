@@ -15218,7 +15218,7 @@
         "tags": [
           "apps"
         ],
-        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Stop telling the waiting system about this case.",
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",

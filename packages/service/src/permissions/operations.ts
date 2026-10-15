@@ -48,7 +48,7 @@ const groups = new Set<string>(all.map((c) => c.group));
 export function actFromRegistry(
   op: Pick<
     OperationDefinition,
-    "name" | "group" | "tier" | "assistant" | "tierByRequirementKind" | "destructive"
+    "name" | "group" | "tier" | "sensitive" | "tierByRequirementKind" | "destructive"
   >,
   at: {
     channel: string;

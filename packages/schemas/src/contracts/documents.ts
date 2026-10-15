@@ -211,7 +211,7 @@ export const archiveDocument = contract({
   group: "documents",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["removes"],
   method: "POST",
   path: "/documents/{document_id}/archive",
   input: z.strictObject({ document_id: rowId }),

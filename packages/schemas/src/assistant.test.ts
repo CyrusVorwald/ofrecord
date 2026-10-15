@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contracts } from "./contracts/index.ts";
-import { assistantOf, type OperationDefinition } from "./registry.ts";
+import { assistantOf, type OperationDefinition, reachesOutsideAlways } from "./registry.ts";
 
 /**
  * What the assistant and an outside client may do with each operation (ADR 0013, section 3;
@@ -25,13 +25,14 @@ describe("the assistant field", () => {
   it("drafts exactly the sensitive tier 2 operations the specification lists (2b)", () => {
     expect(
       ops
-        .filter((op) => op.tier === 2 && op.assistant === "draft")
+        .filter((op) => op.tier === 2 && op.sensitive !== undefined)
         .map((op) => op.name)
         .sort(),
     ).toEqual(
       [
         "add-chat-workspace",
         "allow-oauth-client",
+        "cancel-case-callback",
         "archive-attribute",
         "archive-document",
         "archive-project",
@@ -74,6 +75,45 @@ describe("the assistant field", () => {
       ].sort(),
     );
     expect(named("person")).toEqual(["decide", "override-veto", "reconfirm", "waive-requirement"]);
+  });
+
+  it("names why each sensitive write waits, and holds every access change to a reason nothing loosens", () => {
+    for (const op of ops) {
+      if (op.sensitive) {
+        expect(op.tier, op.name).toBe(2);
+        expect(op.sensitive.length, op.name).toBeGreaterThan(0);
+      }
+    }
+    const reasonsOf = (name: string) => ops.find((op) => op.name === name)?.sensitive ?? [];
+    // Static review A2: ending access is changing access, which no rule loosens, not a removal.
+    for (const name of [
+      "remove-member",
+      "revoke-role",
+      "revoke-delegation",
+      "disable-external-participant",
+      "grant-role",
+      "invite-member",
+      "delegate",
+      "revoke-oauth-client",
+      "uninstall-app",
+      "set-permission-mode",
+      "save-permission-rule",
+      "remove-permission-rule",
+    ])
+      expect(reasonsOf(name), name).toContain("access");
+    // Each operation that reaches outside says so, so its MCP tool is open-world (parity P-0b).
+    for (const name of [
+      "send-notice-again",
+      "invite-external-participant",
+      "create-webhook",
+      "update-webhook",
+      "redeliver-webhook",
+      "cancel-case-callback",
+    ])
+      expect(
+        reachesOutsideAlways(ops.find((op) => op.name === name) as OperationDefinition),
+        name,
+      ).toBe(true);
   });
 
   it("marks destructive and idempotent writes only, and every removal the specification names", () => {

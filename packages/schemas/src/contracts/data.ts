@@ -254,7 +254,7 @@ export const archiveAttribute = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["removes"],
   method: "POST",
   path: "/attributes/{attribute_id}/archive",
   input: z.strictObject({ attribute_id: rowId }),

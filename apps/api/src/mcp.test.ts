@@ -73,8 +73,12 @@ describe("the tool list, generated from the registry", () => {
       expect(annotations.idempotentHint, op.name).toBe(
         op.kind === "read" || op.idempotent === true,
       );
-      expect(annotations.openWorldHint).toBe(false);
+      // Open-world exactly where the act reaches outside the Organization (parity P-0b).
+      expect(annotations.openWorldHint, op.name).toBe(op.sensitive?.includes("outside") === true);
     }
+    const open = ops.filter((op) => toolOf(op).annotations.openWorldHint).map((op) => op.name);
+    expect(open).toEqual(expect.arrayContaining(["send-notice-again", "create-webhook"]));
+    expect(open).not.toContain("create-record");
     const destructive = ops.filter((op) => op.destructive).map((op) => op.name);
     // Not Attio's every write: a handful, each one ending or removing something.
     expect(destructive.length).toBeLessThan(ops.filter((op) => op.kind !== "read").length / 3);

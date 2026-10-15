@@ -36,7 +36,7 @@ Values and sentences are in [DECISIONS.md](../../DECISIONS.md), the entry on Val
 
 ### 3. API versions change shape, never meaning or rules
 
-Engine rules ([ADR 0002](0002-pure-engine-verification-on-save.md)), authorization and row-level security ([ADR 0008](0008-authorization-in-row-level-security.md)), safety tiers, every rule of [ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md) and [ADR 0017](0017-agents-decide-under-two-keys-and-a-judge.md) (the `assistant` and `agent` fields, permission rules, modes, the judge, and Drafts), and audit fields never vary by API version. Every caller gets the deployment's current rules, whatever API version it names. A change module that would need a side effect, or a different answer from the engine, is refused in review: that change needs a new name instead (section 2).
+Engine rules ([ADR 0002](0002-pure-engine-verification-on-save.md)), authorization and row-level security ([ADR 0008](0008-authorization-in-row-level-security.md)), safety tiers, every rule of [ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md) and [ADR 0017](0017-agents-decide-under-two-keys-and-a-judge.md) (the `sensitive` and `agent` fields, permission rules, modes, the judge, and Drafts), and audit fields never vary by API version. Every caller gets the deployment's current rules, whatever API version it names. A change module that would need a side effect, or a different answer from the engine, is refused in review: that change needs a new name instead (section 2).
 
 ### 4. Each credential holds a pin, and a request is served exactly or fails
 

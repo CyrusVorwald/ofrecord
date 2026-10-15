@@ -14,35 +14,13 @@ import { one, type Tx } from "../session/index.ts";
 export const isOutsideClient = (channel: string): boolean =>
   channel.startsWith("mcp:") || channel.startsWith("api:");
 
-/** Why a sensitive tier 2 operation (2b) is drafted, from the closed list (DECISIONS.md). */
-const sensitiveReasons: Partial<Record<string, DraftReason>> = {
-  "invite-external-participant": "outside",
-  "send-notice-again": "outside",
-  "create-webhook": "outside",
-  "update-webhook": "outside",
-  "redeliver-webhook": "outside",
-  "create-comment": "text",
-  "update-comment": "text",
-  "save-policy-version": "text",
-  "save-process-version": "irreversible",
-  "save-form-version": "irreversible",
-  "enable-template": "irreversible",
-  "recompute-deadlines": "irreversible",
-  // Access changes that also end something: access, which nothing loosens, not a removal.
-  "revoke-oauth-client": "access",
-  "disconnect-connection": "access",
-  "remove-permission-rule": "access",
-  "remove-chat-workspace": "access",
-  "uninstall-app": "access",
-};
-
 /** Why the tiers alone hold an operation for a person, or nothing when they let it act. */
 export function tierReasons(op: Operation): DraftReason[] {
   const mode = assistantOf(op);
   if (mode === "person") return ["judgement"];
   if (op.tier === 3) return ["command"];
-  if (mode === "draft")
-    return [sensitiveReasons[op.name] ?? (op.destructive ? "removes" : "access")];
+  // A 2b operation's reasons are its contract's, each named there (static review A2).
+  if (mode === "draft") return [...(op.sensitive ?? ["access"])];
   return [];
 }
 

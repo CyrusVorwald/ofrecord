@@ -312,6 +312,19 @@ export const draftReasons = [
 export type DraftReason = (typeof draftReasons)[number];
 
 /**
+ * Why a tier 2 operation is sensitive (2b), as its contract says (ADR 0013, section 3): the reasons
+ * a contract may name, a subset of the Draft reasons.
+ */
+export const sensitiveReasons = [
+  "outside",
+  "access",
+  "removes",
+  "text",
+  "irreversible",
+] as const satisfies readonly DraftReason[];
+export type SensitiveReason = (typeof sensitiveReasons)[number];
+
+/**
  * Each reason as the one sentence the Draft page shows. Exhaustive with no default, so a reason
  * added to the list cannot fall to another's words; a test holds each sentence to one reason.
  */
