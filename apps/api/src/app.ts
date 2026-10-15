@@ -241,8 +241,8 @@ function methodsByPath(routes: readonly { method: string; path: string }[]) {
   };
 }
 
-/** "GET, HEAD, or POST". */
+/** "GET or HEAD", "GET, HEAD, or POST". */
 const listed = (methods: readonly string[]) =>
-  methods.length > 1
+  methods.length > 2
     ? `${methods.slice(0, -1).join(", ")}, or ${methods.at(-1)}`
-    : (methods[0] ?? "");
+    : methods.join(" or ");

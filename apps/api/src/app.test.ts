@@ -130,7 +130,7 @@ describe("api", async () => {
       const body = (await response.json()) as { error: Record<string, unknown> };
       expect(body.error).toMatchObject({
         code: "method_not_allowed",
-        message: `This address takes ${allow.replace(/, ([^,]+)$/, ", or $1")}.`,
+        message: `This address takes ${allow === "GET, HEAD" ? "GET or HEAD" : "GET, HEAD, or POST"}.`,
       });
     }
   });
