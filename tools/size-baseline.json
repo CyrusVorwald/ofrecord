@@ -20,12 +20,12 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/db": {
-      "lines": 4609,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 4611,
+      "reason": "wave 6 merge follow-ups: pages.meeting_id's key, transcript segments as reference targets (formatOffset), the assistant's selection actions in the page editor"
     },
     "@ofrecord/engine": {
-      "lines": 8431,
-      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+      "lines": 8437,
+      "reason": "wave 6 merge follow-ups: pages.meeting_id's key, transcript segments as reference targets (formatOffset), the assistant's selection actions in the page editor"
     },
     "@ofrecord/ports": {
       "lines": 2079,
@@ -36,16 +36,16 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/service": {
-      "lines": 39591,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 39619,
+      "reason": "wave 6 merge follow-ups: pages.meeting_id's key, transcript segments as reference targets (formatOffset), the assistant's selection actions in the page editor"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 37634,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 37790,
+      "reason": "wave 6 merge follow-ups: pages.meeting_id's key, transcript segments as reference targets (formatOffset), the assistant's selection actions in the page editor"
     },
     "tools": {
       "lines": 2288,
