@@ -105,6 +105,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // palette's, and a case's "Your draft", and the Draft's page, as Claude's realtime dismissal
   // resolves a pending card by its id in every open client.
   "draft.changed": (event) => [keys.lists("drafts"), keys.draft(event.subject_id)],
+  // A meeting's capture, attendees, or consent, and a batch of its transcript (wave 6; ADR 0018).
+  "meeting.changed": (event) => [keys.lists("meetings"), ["meetings", event.subject_id]],
+  "transcript.changed": (event) => [
+    keys.lists("transcript-segments", { meeting_id: event.subject_id }),
+  ],
 };
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {

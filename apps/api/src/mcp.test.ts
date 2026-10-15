@@ -429,8 +429,13 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     const ownPages = ops.filter((op) => op.ownPagesOnly).map((op) => op.name);
     expect(ownPages.sort()).toEqual([
       "audit-draft",
+      "pause-capture",
       "record-case-open",
+      "record-consent",
+      "resume-capture",
       "send-draft",
+      "start-capture",
+      "stop-capture",
       "update-draft",
     ]);
     for (const name of ownPages) expect(names).not.toContain(name);

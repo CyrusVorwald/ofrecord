@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6871,
-      "reason": "wave 6: the profile selects a transcription adapter and lists where it calls"
+      "lines": 6978,
+      "reason": "wave 6: the capture socket"
     },
     "@ofrecord/db": {
       "lines": 4304,
@@ -32,20 +32,20 @@
       "reason": "wave 6: the transcription port, its contract suite, and the WebVTT reader adapters share"
     },
     "@ofrecord/schemas": {
-      "lines": 9133,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 9596,
+      "reason": "wave 6: meetings' contracts, capture rules, and meeting settings"
     },
     "@ofrecord/service": {
-      "lines": 34981,
-      "reason": "wave 5 fix merges' follow-ups after F6: the audit_package.renewed event emitted and mapped, and disabled_reason's own values in place of disabled_detail"
+      "lines": 36383,
+      "reason": "wave 6: meetings, the consent gate, the capture relay, and the Audit package's meetings block"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34144,
-      "reason": "a change to who may read what is checked again only in the Project it reaches, so a grant elsewhere leaves this Project's lists alone"
+      "lines": 34156,
+      "reason": "wave 6: the meeting and transcript events"
     },
     "tools": {
       "lines": 2287,

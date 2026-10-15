@@ -27,6 +27,10 @@ const interim = new Set([
   "assignment.overdue",
 ]);
 
+/** Events no webhook hears: a person's own Drafts' and a meeting's. */
+const privateEvent = (type: string) =>
+  type.startsWith("draft.") || type.startsWith("meeting.") || type.startsWith("transcript.");
+
 /** A callback message's thin body: its Case, what happened, and whether the wait goes on. */
 export const callbackBody = (
   callback: { id: string; case_id: string; api_version: string },
@@ -121,10 +125,11 @@ async function dispatchWebhook(ctx: OperationContext, webhookId: string): Promis
     ),
   );
   const scope = scopeOf(ctx);
-  // A person's own Drafts' events reach only their pages, never a Webhook (ADR 0013, section 4).
+  // A person's own Drafts' events reach only their pages, never a Webhook (ADR 0013, section 4),
+  // and nor do a meeting's, whose words are its attendees' (ADR 0018, section 7).
   for (const e of read)
     if (
-      !e.type.startsWith("draft.") &&
+      !privateEvent(e.type) &&
       (hook.events.length === 0 || hook.events.includes(e.type)) &&
       hears(hook, e)
     )

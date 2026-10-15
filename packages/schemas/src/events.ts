@@ -53,6 +53,11 @@ export const eventTypes = [
   // A Draft was made, edited, reviewed again, sent, discarded, or superseded: read only by its
   // owner, as the Draft is, so their open pages and palette read it again (wave 5, parity P-A1).
   "draft.changed",
+  // A Meeting's capture, attendees, or consent changed, read by those who read it; a batch of its
+  // final segments was written, read by its Member attendees alone (wave 6; ADR 0018). Neither
+  // reaches a webhook: a meeting's words are its attendees'.
+  "meeting.changed",
+  "transcript.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 

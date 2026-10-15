@@ -125,6 +125,8 @@ const expected: Record<
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
   // A Draft a client made reaches My work and the palette at once (parity P-A1).
   "draft.changed": [keys.lists("drafts"), keys.draft(subject)],
+  "meeting.changed": [keys.lists("meetings"), ["meetings", subject]],
+  "transcript.changed": [keys.lists("transcript-segments", { meeting_id: subject })],
 };
 
 describe("invalidationsFor", () => {

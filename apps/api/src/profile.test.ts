@@ -160,6 +160,7 @@ describe("profile loader", () => {
       mcp_enabled: true,
       oauth_metadata_documents: true,
       webhook_destinations: { hosts: null, private_addresses: true, http: true },
+      meeting_capture: "transcript",
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([

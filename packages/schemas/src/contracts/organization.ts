@@ -12,6 +12,12 @@ import {
   slug,
 } from "../inputs.ts";
 import { checksCeilings, emailAddressStates, holidaySets } from "../lists.ts";
+import {
+  CaptureRule,
+  meetingAcknowledgements,
+  meetingAiSettings,
+  meetingCaptureSettings,
+} from "../meetings.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ParticipantRow } from "./data.ts";
@@ -464,6 +470,38 @@ const RemindersSetting = z
   .meta({ id: "RemindersSetting" });
 
 /**
+ * The Organization's meeting settings (wave 6; ADR 0018, section 6): capture, the assistant in
+ * meetings, the capture rules, the notice, and how members acknowledge. Each is null until set, and
+ * then the deployment's default applies.
+ */
+const MeetingSettings = z
+  .strictObject({
+    capture: z.enum(meetingCaptureSettings).nullable(),
+    ai: z.enum(meetingAiSettings).nullable(),
+    capture_rules: z
+      .array(CaptureRule)
+      .max(50)
+      .refine((rules) => new Set(rules.map((r) => r.id)).size === rules.length, {
+        error: "Give each capture rule its own id.",
+      })
+      .nullable(),
+    notice_text: z.string().trim().min(1).max(2000).nullable(),
+    acknowledgement: z.enum(meetingAcknowledgements).nullable(),
+  })
+  .meta({ id: "MeetingSettings" });
+
+/** What each meeting setting is in this deployment while the Organization leaves it unset. */
+const MeetingSettingsDefault = z
+  .object({
+    capture: z.enum(meetingCaptureSettings),
+    ai: z.enum(meetingAiSettings),
+    capture_rules: z.array(CaptureRule),
+    notice_text: z.string(),
+    acknowledgement: z.enum(meetingAcknowledgements),
+  })
+  .meta({ id: "MeetingSettingsDefault" });
+
+/**
  * The Organization's settings (docs/api-surface.md, Organization). `checks_ceiling` is as stored,
  * null when unset; the rest are display fields: what unset means in this deployment, the profile's
  * value, and the lowest of the three with the adapter's ceiling, which is in force.
@@ -480,6 +518,9 @@ const OrganizationSettings = z
     reminders: RemindersSetting.nullable(),
     /** What a Process that sets no reminders gets while the Organization sets none. */
     reminders_default: RemindersSetting,
+    /** The meeting settings as set, each null when unset (wave 6). */
+    meetings: MeetingSettings,
+    meetings_default: MeetingSettingsDefault,
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -494,7 +535,7 @@ export const getOrganizationSettings = contract({
   output: OrganizationSettings,
   permissions: [],
   description:
-    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar, null until one is confirmed; and the default reminders as set, with the deployment's.",
+    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar, null until one is confirmed; the default reminders as set, with the deployment's; and the meeting settings as set, with the deployment's.",
 });
 
 export const updateOrganizationSettings = contract({
@@ -510,6 +551,8 @@ export const updateOrganizationSettings = contract({
     checks_ceiling: ceiling.nullable().optional(),
     calendar: WorkingCalendar.optional(),
     reminders: RemindersSetting.nullable().optional(),
+    /** The meeting settings given; each null unsets it, each left out keeps it (wave 6). */
+    meetings: MeetingSettings.partial().optional(),
   }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
@@ -518,7 +561,7 @@ export const updateOrganizationSettings = contract({
   confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile"],
   description:
-    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; and the meeting settings, each change audited.",
 });
 
 export const recomputeDeadlines = contract({

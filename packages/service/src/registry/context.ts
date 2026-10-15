@@ -72,6 +72,7 @@ export async function runInContext<T>(
         defaults: deps.defaults,
         publicUrl: deps.publicUrl,
         release: deps.release ?? "development",
+        ...(deps.capture && { capture: deps.capture }),
         permissions,
         require: permissions.require,
         afterCommit: (work) => afterCommit.push(work),

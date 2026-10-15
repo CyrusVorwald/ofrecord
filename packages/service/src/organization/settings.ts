@@ -6,10 +6,15 @@ import { sql } from "drizzle-orm";
 import { recountOnCalendar } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { refused } from "../errors.ts";
+import {
+  type MeetingSettingsSet,
+  meetingDefaults,
+  meetingSettingsOf,
+} from "../meetings/settings.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
-import { lockTx } from "../sql.ts";
+import { jsonb, lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
 import { type CalendarShown, calendarJson, calendarOf, calendarShown } from "./calendar.ts";
 import { type RemindersShown, reminderDefaultOf, remindersShown } from "./reminders.ts";
@@ -29,6 +34,8 @@ async function shown(ctx: OperationContext) {
     calendar: calendarShown(await calendarOf(ctx.tx, { organizationId })),
     reminders: storedReminders(await reminderDefaultOf(ctx.tx, { organizationId })),
     reminders_default: remindersShown(DEFAULT_REMINDERS),
+    meetings: await meetingSettingsOf(ctx.tx, organizationId),
+    meetings_default: meetingDefaults(ctx.defaults, ctx.ports),
   };
 }
 
@@ -122,6 +129,42 @@ async function setReminders(ctx: OperationContext, to: RemindersShown | null): P
   });
 }
 
+/** Each meeting setting's column (wave 6; ADR 0018, section 6). */
+const meetingColumns = {
+  capture: "meeting_capture",
+  ai: "meeting_ai",
+  capture_rules: "meeting_capture_rules",
+  notice_text: "meeting_notice_text",
+  acknowledgement: "meeting_acknowledgement",
+} as const;
+
+/**
+ * Sets each meeting setting given, null unsetting it, each change audited with what it replaced,
+ * so the record shows uniform good-faith operation of capture (ADR 0018, section 6).
+ */
+async function setMeetings(
+  ctx: OperationContext,
+  to: { [K in keyof MeetingSettingsSet]?: MeetingSettingsSet[K] | undefined },
+): Promise<void> {
+  const organizationId = ctx.session.organizationId;
+  const from = await meetingSettingsOf(ctx.tx, organizationId);
+  for (const key of Object.keys(meetingColumns) as (keyof MeetingSettingsSet)[]) {
+    const value = to[key];
+    if (value === undefined || JSON.stringify(value) === JSON.stringify(from[key])) continue;
+    await ensureRow(ctx);
+    const column = sql.raw(meetingColumns[key]);
+    const stored = key === "capture_rules" && value !== null ? jsonb(value) : value;
+    await ctx.tx.execute(
+      sql`UPDATE organization_settings SET ${column} = ${stored} WHERE organization_id = ${organizationId}`,
+    );
+    await record(ctx, "settings.changed", "organization", organizationId, {
+      setting: meetingColumns[key],
+      from: from[key],
+      to: value,
+    });
+  }
+}
+
 const updateOrganizationSettings = implement(contracts.updateOrganizationSettings, {
   scope: "organization",
   async handler(ctx, input) {
@@ -130,6 +173,7 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
     if (input.checks_ceiling !== undefined) await setCeiling(ctx, input.checks_ceiling);
     if (input.calendar) await setCalendar(ctx, input.calendar);
     if (input.reminders !== undefined) await setReminders(ctx, input.reminders);
+    if (input.meetings) await setMeetings(ctx, input.meetings);
     return shown(ctx);
   },
 });

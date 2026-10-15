@@ -79,6 +79,23 @@ export const auditKinds = [
   "permission_rule.saved",
   "permission_rule.removed",
   "permission_mode.changed",
+  /** A Meeting added to a Case (wave 6; ADR 0018). */
+  "meeting.created",
+  /** Asking to capture refused by a capture rule, with the rules that blocked it. */
+  "meeting.capture_refused",
+  /** Each layer of notice and consent, beside its `meeting_consent_events` row (ADR 0018, section 6). */
+  "meeting.notice_sent",
+  "meeting.gate_answered",
+  "meeting.notice_spoken",
+  "meeting.notice_repeated",
+  "meeting.acknowledged",
+  "meeting.notified_by_announcement",
+  "meeting.paused",
+  "meeting.resumed",
+  "meeting.stopped",
+  "meeting.objected",
+  "meeting.speaker_excluded",
+  "meeting.redacted",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

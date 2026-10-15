@@ -109,6 +109,13 @@ const webhookShapes: Record<Shape, "local" | "public" | "listed"> = {
   il5: "listed",
 };
 
+/**
+ * Meeting capture where an Organization sets none (wave 6; DECISIONS.md, ADR 0018 group): a
+ * transcript in dev and SaaS, off in every boundary shape until an administrator turns it on.
+ */
+export const meetingCaptureDefault = (spec: ProfileFile): "off" | "transcript" =>
+  spec.shape === "dev" || spec.shape === "saas" ? "transcript" : "off";
+
 /** The destinations a profile's webhooks and callbacks may reach. */
 export function webhookDestinations(spec: ProfileFile) {
   const kind = webhookShapes[spec.shape];

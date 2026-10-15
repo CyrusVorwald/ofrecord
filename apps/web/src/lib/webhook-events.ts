@@ -1,11 +1,23 @@
 import { type EventType, eventTypes } from "@ofrecord/schemas/events";
 
-/** An event a webhook may ask for: every event but a Draft's, which is its owner's alone. */
-export type WebhookEvent = Exclude<EventType, "draft.changed">;
+/**
+ * An event a webhook may ask for: every event but a Draft's, which is its owner's alone, and a
+ * meeting's, whose words are its attendees' (wave 6).
+ */
+export type WebhookEvent = Exclude<
+  EventType,
+  "draft.changed" | "meeting.changed" | "transcript.changed"
+>;
+
+const privateEvents: readonly EventType[] = [
+  "draft.changed",
+  "meeting.changed",
+  "transcript.changed",
+];
 
 /** Every event a webhook may ask for, in the order the stream lists them. */
 export const webhookEventTypes = eventTypes.filter(
-  (type): type is WebhookEvent => type !== "draft.changed",
+  (type): type is WebhookEvent => !privateEvents.includes(type),
 );
 
 /** One group of events under a plain name, as GitHub groups a webhook's events. */

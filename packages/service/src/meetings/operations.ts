@@ -1,0 +1,594 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import {
+  type ConsentEventKind,
+  ProcessDefinition,
+  type ProcessMeetingSettings,
+} from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/meetings";
+import { sql } from "drizzle-orm";
+import { type AuditKind, audit } from "../audit/log.ts";
+import { invalid, notFound, refused, ServiceError } from "../errors.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
+import { rows } from "../session/index.ts";
+import { jsonb, lockTx } from "../sql.ts";
+import { evaluateGate, type Matched } from "./gate.ts";
+import {
+  captureUnavailable,
+  type MeetingSettingsInForce,
+  meetingDefaults,
+  meetingSettingsOf,
+  settingsInForce,
+} from "./settings.ts";
+
+/**
+ * Meetings, their capture, and its consent (ADR 0018; docs/api-surface.md, Workspace and
+ * meetings). Every write is soft: a Meeting decides nothing and takes no Case lock. Each layer of
+ * notice and consent is a `meeting_consent_events` row and an audit entry, written together.
+ */
+interface MeetingRow {
+  id: string;
+  project_id: string;
+  title: string;
+  starts_at: Date;
+  ends_at: Date | null;
+  source: "ofrecord" | "teams" | "upload";
+  capture_state: "scheduled" | "starting" | "capturing" | "paused" | "ended";
+  capture_actor_id: string | null;
+}
+
+interface AttendeeRow {
+  id: string;
+  actor_id: string | null;
+  name: string;
+  email: string | null;
+  kind: "member" | "external_participant" | "outside";
+  attended: boolean;
+}
+
+type Ctx = OperationContext;
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+/** The Meeting as the caller reads it, every Case it is about readable; locked when `lock`. */
+async function meetingOf(ctx: Ctx, projectId: string, meetingId: string, lock = false) {
+  const [row] = await rows<MeetingRow>(
+    ctx.tx,
+    sql`SELECT id, project_id, title, starts_at, ends_at, source, capture_state, capture_actor_id
+          FROM meetings WHERE id = ${meetingId} AND project_id = ${projectId} AND archived_at IS NULL
+          ${lock ? sql`FOR UPDATE` : sql``}`,
+  );
+  if (!row) throw notFound("That meeting was not found.");
+  return row;
+}
+
+const attendeesOf = (ctx: Ctx, meetingId: string) =>
+  rows<AttendeeRow>(
+    ctx.tx,
+    sql`SELECT id, actor_id, name, email, kind, attended FROM meeting_attendees
+         WHERE meeting_id = ${meetingId} ORDER BY created_at, id`,
+  );
+
+/** The Cases a Meeting is about, with each one's Process slug and meeting settings. */
+async function casesOf(ctx: Ctx, meetingId: string) {
+  const found = await rows<{ case_id: string; slug: string; definition: unknown }>(
+    ctx.tx,
+    sql`SELECT mc.case_id, p.slug, pv.definition FROM meeting_cases mc
+          JOIN cases c ON c.id = mc.case_id
+          JOIN process_versions pv ON pv.id = c.process_version_id
+          JOIN processes p ON p.id = pv.process_id
+         WHERE mc.meeting_id = ${meetingId} ORDER BY mc.position, mc.case_id`,
+  );
+  return found.map((c) => ({
+    caseId: c.case_id,
+    process: c.slug,
+    meetings: ProcessDefinition.safeParse(c.definition).data?.meetings as
+      | ProcessMeetingSettings
+      | undefined,
+  }));
+}
+
+async function inForceFor(ctx: Ctx, process: ProcessMeetingSettings | undefined) {
+  const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
+  return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), process);
+}
+
+/** The Meeting as `get-meeting` answers it. */
+async function shown(ctx: Ctx, row: MeetingRow) {
+  const cases = await casesOf(ctx, row.id);
+  const inForce = await inForceFor(ctx, cases[0]?.meetings);
+  const attendees = await attendeesOf(ctx, row.id);
+  const events = await rows<{
+    id: string;
+    kind: ConsentEventKind;
+    attendee_id: string | null;
+    actor_id: string;
+    rule_ids: { id: string; version: number }[];
+    segment_id: string | null;
+    detail: Record<string, unknown>;
+    occurred_at: Date;
+  }>(
+    ctx.tx,
+    sql`SELECT id, kind, attendee_id, actor_id, rule_ids, segment_id, detail, occurred_at
+          FROM meeting_consent_events WHERE meeting_id = ${row.id} ORDER BY occurred_at, id`,
+  );
+  return {
+    id: row.id,
+    project_id: row.project_id,
+    title: row.title,
+    starts_at: row.starts_at.toISOString(),
+    ends_at: iso(row.ends_at),
+    source: row.source,
+    capture_state: row.capture_state,
+    capture_actor_id: row.capture_actor_id,
+    case_ids: cases.map((c) => c.caseId),
+    attendees,
+    consent_events: events.map((e) => ({ ...e, occurred_at: e.occurred_at.toISOString() })),
+    settings: {
+      capture: inForce.capture,
+      ai: inForce.ai,
+      acknowledgement: inForce.acknowledgement,
+      notice_text: inForce.notice_text,
+    },
+    capture_unavailable: captureUnavailable(inForce, ctx.ports)?.message ?? null,
+  };
+}
+
+/** Records one layer of notice or consent: its row, its audit entry, and the Meeting's event. */
+async function consent(
+  ctx: Ctx,
+  row: MeetingRow,
+  kind: ConsentEventKind,
+  extra: {
+    attendeeId?: string | undefined;
+    rules?: Matched[];
+    segmentId?: string | undefined;
+    detail?: Record<string, unknown>;
+  } = {},
+) {
+  const ruleIds = (extra.rules ?? []).map((m) => m.rule);
+  const detail = extra.detail ?? {};
+  const id = uuidv7();
+  await ctx.tx.execute(
+    sql`INSERT INTO meeting_consent_events
+          (id, organization_id, project_id, meeting_id, kind, attendee_id, actor_id, rule_ids,
+           segment_id, detail, occurred_at, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${row.project_id}, ${row.id}, ${kind},
+          ${extra.attendeeId ?? null}, ${ctx.actor.id}, ${jsonb(ruleIds)}, ${extra.segmentId ?? null},
+          ${jsonb(detail)}, ${ctx.now}, ${ctx.actor.id})`,
+  );
+  await audit(ctx.tx, scopeOf(ctx), {
+    kind: `meeting.${kind}` as AuditKind,
+    actorId: ctx.actor.id,
+    channel: ctx.channel,
+    subjectKind: "meeting",
+    subjectId: row.id,
+    detail: { consent_event_id: id, rule_ids: ruleIds, ...detail },
+  });
+  changed(ctx, row, { consent: kind });
+}
+
+const changed = (ctx: Ctx, row: MeetingRow, payload: Record<string, unknown>) =>
+  ctx.emit([{ type: "meeting.changed", subjectId: row.id, projectId: row.project_id, payload }]);
+
+async function setState(ctx: Ctx, row: MeetingRow, state: MeetingRow["capture_state"]) {
+  await ctx.tx.execute(
+    sql`UPDATE meetings SET capture_state = ${state},
+          ends_at = ${state === "ended" ? sql`coalesce(ends_at, greatest(starts_at, ${ctx.now}))` : sql`ends_at`}
+        WHERE id = ${row.id}`,
+  );
+  row.capture_state = state;
+}
+
+/** The caller's own attendee row as a Member, or a refusal. */
+async function ownAttendance(ctx: Ctx, meetingId: string) {
+  const [mine] = await rows<AttendeeRow>(
+    ctx.tx,
+    sql`SELECT id, actor_id, name, email, kind, attended FROM meeting_attendees
+         WHERE meeting_id = ${meetingId} AND actor_id = ${ctx.actor.id} AND kind = 'member'`,
+  );
+  if (!mine)
+    throw refused({
+      code: "not-attendee",
+      message: "Only a member who attends this meeting can do this.",
+    });
+  return mine;
+}
+
+const notRunning = (message: string) => refused({ code: "capture-not-running", message });
+
+// ---------------------------------------------------------------------------------------------
+// create-meeting
+
+type AttendeeInput = { actor_id: string } | { name: string; email?: string | undefined };
+
+/** Who an invited attendee is: a Member or External Participant by id or address, or someone outside. */
+async function attendeeOf(ctx: Ctx, given: AttendeeInput) {
+  const [known] = await rows<{ id: string; kind: string; name: string; email: string | null }>(
+    ctx.tx,
+    "actor_id" in given
+      ? sql`SELECT a.id, a.kind, a.display_name AS name, coalesce(m.email, e.email) AS email
+              FROM actors a LEFT JOIN members m ON m.actor_id = a.id
+              LEFT JOIN external_participants e ON e.actor_id = a.id
+             WHERE a.id = ${given.actor_id} AND a.disabled_at IS NULL`
+      : sql`SELECT a.id, a.kind, a.display_name AS name, m.email FROM members m
+              JOIN actors a ON a.id = m.actor_id
+             WHERE lower(m.email) = lower(${given.email ?? ""}) AND m.status = 'active'`,
+  );
+  if (known && (known.kind === "member" || known.kind === "external_participant"))
+    return { actorId: known.id, name: known.name, email: known.email, kind: known.kind };
+  if ("actor_id" in given) throw invalid("That person cannot attend a meeting.");
+  return { actorId: null, name: given.name, email: given.email ?? null, kind: "outside" as const };
+}
+
+const createMeeting = implement(contracts.createMeeting, {
+  scope: "project",
+  async handler(ctx, input) {
+    const [found] = await rows<{ id: string }>(
+      ctx.tx,
+      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
+    );
+    if (!found) throw notFound("That case was not found.");
+    const startsAt = new Date(input.starts_at);
+    const endsAt = input.ends_at ? new Date(input.ends_at) : null;
+    if (endsAt && endsAt < startsAt) throw invalid("A meeting ends after it starts.");
+    const id = uuidv7();
+    const base = sql`${ctx.session.organizationId}, ${input.project_id}`;
+    await ctx.tx.execute(
+      sql`INSERT INTO meetings (id, organization_id, project_id, title, starts_at, ends_at, source, created_at, created_by_actor_id)
+          VALUES (${id}, ${base}, ${input.title}, ${startsAt}, ${endsAt}, 'ofrecord', ${ctx.now}, ${ctx.actor.id})`,
+    );
+    await ctx.tx.execute(
+      sql`INSERT INTO meeting_cases (id, organization_id, project_id, meeting_id, case_id, created_by_actor_id)
+          VALUES (${uuidv7()}, ${base}, ${id}, ${input.case_id}, ${ctx.actor.id})`,
+    );
+    const invited = [{ actor_id: ctx.actor.id }, ...(input.attendees ?? [])];
+    const seen = new Set<string>();
+    for (const given of invited) {
+      const a = await attendeeOf(ctx, given);
+      const key = a.actorId ?? `${a.email ?? ""}:${a.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await ctx.tx.execute(
+        sql`INSERT INTO meeting_attendees (id, organization_id, project_id, meeting_id, actor_id, name, email, kind, created_at, created_by_actor_id)
+            VALUES (${uuidv7()}, ${base}, ${id}, ${a.actorId}, ${a.name}, ${a.email}, ${a.kind}, ${ctx.now}, ${ctx.actor.id})`,
+      );
+    }
+    const row = await meetingOf(ctx, input.project_id, id);
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "meeting.created",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "meeting",
+      subjectId: id,
+      detail: { case_id: input.case_id, attendees: seen.size },
+    });
+    changed(ctx, row, { created: true });
+    return shown(ctx, row);
+  },
+});
+
+const getMeeting = implement(contracts.getMeeting, {
+  scope: "project",
+  handler: async (ctx, input) =>
+    shown(ctx, await meetingOf(ctx, input.project_id, input.meeting_id)),
+});
+
+const listTranscriptSegments = implement(contracts.listTranscriptSegments, {
+  scope: "project",
+  async handler(ctx, input) {
+    await meetingOf(ctx, input.project_id, input.meeting_id);
+    const items = await rows<{
+      id: string;
+      sequence: number;
+      starts_ms: number;
+      ends_ms: number;
+      text: string;
+      channel: number | null;
+      speaker_label: string | null;
+      speaker_source: "channel" | "platform" | "confirmed";
+      speaker_actor_id: string | null;
+      adapter: string;
+      model_name: string;
+      model_version: string;
+      redacted_at: Date | null;
+    }>(
+      ctx.tx,
+      sql`SELECT id, sequence, starts_ms, ends_ms, text, channel, speaker_label, speaker_source,
+                 speaker_actor_id, adapter, model_name, model_version, redacted_at
+            FROM transcript_segments
+           WHERE meeting_id = ${input.meeting_id} AND sequence > ${input.after ?? 0}
+           ORDER BY sequence LIMIT 1000`,
+    );
+    return {
+      items: items.map(({ redacted_at, ...s }) => ({ ...s, redacted: redacted_at !== null })),
+    };
+  },
+});
+
+// ---------------------------------------------------------------------------------------------
+// start-capture and resume-capture: the gate, then the token
+
+/** Where the capture stands for the caller: a reconnect, a fresh start or resume, or a refusal. */
+function captureStep(row: MeetingRow, actorId: string, mode: "start" | "resume") {
+  const mine = row.capture_actor_id === actorId;
+  const live = row.capture_state === "starting" || row.capture_state === "capturing";
+  if (mode === "start" && live && mine) return "reconnect";
+  if (mode === "start" && row.capture_state === "scheduled") return "gate";
+  if (mode === "resume" && row.capture_state === "paused" && mine) return "gate";
+  if (row.capture_state === "ended") throw notRunning("This meeting's capture has ended.");
+  if (!mine && row.capture_state !== "scheduled")
+    throw refused({
+      code: "capture-running",
+      message: "Someone else is capturing this meeting; only they can start or resume it.",
+    });
+  throw notRunning(
+    mode === "resume"
+      ? "This meeting's capture is not paused."
+      : "Resume this meeting's capture instead.",
+  );
+}
+
+/** The gate's question, when a rule asks one the caller has not answered. */
+function gateAnswer(
+  ctx: Ctx,
+  row: MeetingRow,
+  matched: ReturnType<typeof evaluateGate>,
+  confirmed: boolean,
+) {
+  if (matched.verdict === "block") {
+    const findings = matched.matched.filter((m) => m.action === "block");
+    const error = refused({
+      code: "capture-blocked",
+      message: `Capture is blocked. ${findings.map((m) => m.finding).join(" ")}`,
+    });
+    // The refusal rolls the transaction back; its audit entry is written after, on its own.
+    error.afterRollback = (run) =>
+      run({ organizationId: ctx.session.organizationId, actorId: ctx.actor.id }, (tx) =>
+        audit(tx, scopeOf(ctx), {
+          kind: "meeting.capture_refused",
+          actorId: ctx.actor.id,
+          channel: ctx.channel,
+          subjectKind: "meeting",
+          subjectId: row.id,
+          detail: { rule_ids: findings.map((m) => m.rule) },
+        }).then(() => undefined),
+      );
+    throw error;
+  }
+  if (matched.verdict === "allow" || confirmed) return null;
+  return {
+    status: "ask" as const,
+    action: matched.verdict,
+    rules: matched.matched.map((m) => m.rule),
+    findings: matched.matched.map((m) => m.finding),
+  };
+}
+
+function tokenFor(ctx: Ctx, row: MeetingRow, notice: string) {
+  if (!ctx.capture)
+    throw new ServiceError("unavailable", "Capture is unavailable in this deployment.");
+  const { token, expiresAt } = ctx.capture.issue({
+    meetingId: row.id,
+    projectId: row.project_id,
+    caller: { session: ctx.session, actor: ctx.actor, channel: ctx.channel },
+  });
+  const takes =
+    ctx.ports.transcription?.describe().takes === "text" ? ("text" as const) : ("audio" as const);
+  return {
+    status: "starting" as const,
+    token,
+    expires_at: expiresAt.toISOString(),
+    socket: `/api/v1/meetings/${row.id}/capture`,
+    notice_text: notice,
+    takes,
+  };
+}
+
+async function askToCapture(
+  ctx: Ctx,
+  input: { project_id: string; meeting_id: string; confirmed?: boolean | undefined },
+  mode: "start" | "resume",
+) {
+  const row = await meetingOf(ctx, input.project_id, input.meeting_id, true);
+  await ownAttendance(ctx, row.id);
+  const step = captureStep(row, ctx.actor.id, mode);
+  const cases = await casesOf(ctx, row.id);
+  const inForce: MeetingSettingsInForce = await inForceFor(ctx, cases[0]?.meetings);
+  const unavailable = captureUnavailable(inForce, ctx.ports);
+  if (unavailable) throw refused(unavailable);
+  if (step === "reconnect") return tokenFor(ctx, row, inForce.notice_text);
+  const attendees = await attendeesOf(ctx, row.id);
+  const verdict = evaluateGate({
+    rules: inForce.capture_rules,
+    attendees,
+    process: cases[0]?.process ?? "",
+    title: row.title,
+  });
+  const asked = gateAnswer(ctx, row, verdict, input.confirmed === true);
+  if (asked) return asked;
+  const detail = { verdict: verdict.verdict, findings: verdict.matched.map((m) => m.finding) };
+  if (mode === "start") {
+    await ctx.tx.execute(
+      sql`UPDATE meetings SET capture_state = 'starting', capture_actor_id = ${ctx.actor.id},
+            capture_settings = ${jsonb(inForce)} WHERE id = ${row.id}`,
+    );
+    row.capture_state = "starting";
+    await consent(ctx, row, "gate_answered", { rules: verdict.matched, detail });
+  } else {
+    await setState(ctx, row, "capturing");
+    await consent(ctx, row, "resumed", { rules: verdict.matched, detail });
+    ctx.afterCommit(() => ctx.capture?.settle(row.id, "capturing") ?? Promise.resolve());
+  }
+  return tokenFor(ctx, row, inForce.notice_text);
+}
+
+const startCapture = implement(contracts.startCapture, {
+  scope: "project",
+  handler: (ctx, input) => askToCapture(ctx, input, "start"),
+});
+
+const resumeCapture = implement(contracts.resumeCapture, {
+  scope: "project",
+  handler: (ctx, input) => askToCapture(ctx, input, "resume"),
+});
+
+// ---------------------------------------------------------------------------------------------
+// pause, stop, and the other layers of consent
+
+/** Pauses a running capture, as Slack lets any attendee stop a huddle's notes. */
+async function pause(ctx: Ctx, row: MeetingRow, kind: "paused" | "objected", attendeeId?: string) {
+  if (row.capture_state === "starting" || row.capture_state === "capturing")
+    await setState(ctx, row, "paused");
+  else if (kind === "paused") throw notRunning("This meeting is not being captured.");
+  await consent(ctx, row, kind, { attendeeId });
+  ctx.afterCommit(() => ctx.capture?.settle(row.id, "paused") ?? Promise.resolve());
+}
+
+const pauseCapture = implement(contracts.pauseCapture, {
+  scope: "project",
+  async handler(ctx, input) {
+    const row = await meetingOf(ctx, input.project_id, input.meeting_id, true);
+    await ownAttendance(ctx, row.id);
+    await pause(ctx, row, "paused");
+    return shown(ctx, row);
+  },
+});
+
+const stopCapture = implement(contracts.stopCapture, {
+  scope: "project",
+  async handler(ctx, input) {
+    const row = await meetingOf(ctx, input.project_id, input.meeting_id, true);
+    await ownAttendance(ctx, row.id);
+    if (row.capture_state === "scheduled" || row.capture_state === "ended")
+      throw notRunning("This meeting is not being captured.");
+    await setState(ctx, row, "ended");
+    await consent(ctx, row, "stopped");
+    ctx.afterCommit(() => ctx.capture?.settle(row.id, "ended") ?? Promise.resolve());
+    return shown(ctx, row);
+  },
+});
+
+/** An attendee of this Meeting by id, or a refusal. */
+async function attendeeIn(ctx: Ctx, meetingId: string, attendeeId: string | undefined) {
+  const [found] = attendeeId
+    ? await rows<AttendeeRow>(
+        ctx.tx,
+        sql`SELECT id, actor_id, name, email, kind, attended FROM meeting_attendees
+             WHERE id = ${attendeeId} AND meeting_id = ${meetingId}`,
+      )
+    : [];
+  if (!found) throw invalid("Name an attendee of this meeting.");
+  return found;
+}
+
+const capturerOnly = (ctx: Ctx, row: MeetingRow) => {
+  if (row.capture_actor_id !== ctx.actor.id)
+    throw refused({ code: "not-attendee", message: "Only the person capturing can record this." });
+};
+
+const live = (row: MeetingRow) =>
+  row.capture_state === "starting" || row.capture_state === "capturing";
+
+type ConsentInput = Parameters<(typeof recordConsent)["handler"]>[1];
+
+/**
+ * A starting capture turns to capturing once the notice is spoken and, where the settings in force
+ * ask every attendee to acknowledge (`all_explicit`, as Teams' explicit consent does), every Member
+ * attendee has: until then the capture bar says it is starting (ADR 0018, section 6).
+ */
+async function turnOnIfReady(ctx: Ctx, row: MeetingRow) {
+  if (row.capture_state !== "starting") return;
+  const [ready] = await rows<{ ready: boolean }>(
+    ctx.tx,
+    sql`SELECT EXISTS (SELECT 1 FROM meeting_consent_events WHERE meeting_id = ${row.id} AND kind = 'notice_spoken')
+           AND (coalesce(m.capture_settings->>'acknowledgement', '') <> 'all_explicit'
+                OR NOT EXISTS (
+                  SELECT 1 FROM meeting_attendees a WHERE a.meeting_id = ${row.id} AND a.kind = 'member'
+                     AND a.actor_id <> ${row.capture_actor_id}
+                     AND NOT EXISTS (SELECT 1 FROM meeting_consent_events e
+                                      WHERE e.meeting_id = ${row.id} AND e.kind = 'acknowledged' AND e.attendee_id = a.id)))
+           AS ready
+          FROM meetings m WHERE m.id = ${row.id}`,
+  );
+  if (ready?.ready) await setState(ctx, row, "capturing");
+}
+
+/** Each kind of consent a person records, and who may record it (ADR 0018, section 6). */
+const layers: Record<
+  ConsentInput["kind"],
+  (ctx: Ctx, row: MeetingRow, input: ConsentInput) => Promise<void>
+> = {
+  async notice_spoken(ctx, row, input) {
+    capturerOnly(ctx, row);
+    if (!live(row)) throw notRunning("This meeting is not being captured.");
+    await consent(ctx, row, "notice_spoken", {
+      segmentId: await segmentIn(ctx, row, input.segment_id),
+    });
+    // The capture shows running only once the server has the notice (ADR 0018, section 6).
+    await turnOnIfReady(ctx, row);
+  },
+  async notice_repeated(ctx, row, input) {
+    capturerOnly(ctx, row);
+    if (!live(row)) throw notRunning("This meeting is not being captured.");
+    await consent(ctx, row, "notice_repeated", {
+      segmentId: await segmentIn(ctx, row, input.segment_id),
+    });
+  },
+  async acknowledged(ctx, row) {
+    const mine = await ownAttendance(ctx, row.id);
+    await consent(ctx, row, "acknowledged", { attendeeId: mine.id });
+    await turnOnIfReady(ctx, row);
+  },
+  async notified_by_announcement(ctx, row, input) {
+    capturerOnly(ctx, row);
+    const attendee = await attendeeIn(ctx, row.id, input.attendee_id);
+    await consent(ctx, row, "notified_by_announcement", { attendeeId: attendee.id });
+  },
+  async objected(ctx, row, input) {
+    const attendee = input.attendee_id
+      ? await attendeeIn(ctx, row.id, input.attendee_id)
+      : await ownAttendance(ctx, row.id);
+    // An objection stops capture; never records over it (ADR 0018, section 6, layer 6).
+    await pause(ctx, row, "objected", attendee.id);
+  },
+  async speaker_excluded(ctx, row, input) {
+    capturerOnly(ctx, row);
+    const attendee = await attendeeIn(ctx, row.id, input.attendee_id);
+    await consent(ctx, row, "speaker_excluded", { attendeeId: attendee.id });
+  },
+};
+
+/** The segment where a spoken notice landed, which must be this Meeting's. */
+async function segmentIn(ctx: Ctx, row: MeetingRow, segmentId: string | undefined) {
+  if (!segmentId) return undefined;
+  const [found] = await rows<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM transcript_segments WHERE id = ${segmentId} AND meeting_id = ${row.id}`,
+  );
+  if (!found) throw invalid("That segment is not in this meeting's transcript.");
+  return found.id;
+}
+
+const recordConsent = implement(contracts.recordConsent, {
+  scope: "project",
+  async handler(ctx, input) {
+    const row = await meetingOf(ctx, input.project_id, input.meeting_id, true);
+    await ownAttendance(ctx, row.id);
+    // Serializes consent on one Meeting, so the order of its events is the order they happened.
+    await lockTx(ctx.tx, "meeting", row.id);
+    await layers[input.kind](ctx, row, input);
+    return shown(ctx, row);
+  },
+});
+
+export const meetingOperations = [
+  createMeeting,
+  getMeeting,
+  listTranscriptSegments,
+  startCapture,
+  resumeCapture,
+  pauseCapture,
+  stopCapture,
+  recordConsent,
+];

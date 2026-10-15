@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as stored from "@ofrecord/db/schema";
+import * as ports from "@ofrecord/ports";
 import * as schemas from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { builtinRoles } from "./permissions.ts";
@@ -51,6 +52,18 @@ const bindings: Record<string, () => void> = {
   checkUnavailableReasons: same(schemas.checkUnavailableReasons, stored.checkUnavailableReasons),
   checksCeilings: same(schemas.checksCeilings, stored.checksCeilings),
   holidaySets: same(schemas.holidaySets, stored.holidaySets),
+  meetingSources: same(schemas.meetingSources, stored.meetingSources),
+  captureStates: same(schemas.captureStates, stored.captureStates),
+  attendeeKinds: same(schemas.attendeeKinds, stored.attendeeKinds),
+  consentEventKinds: same(schemas.consentEventKinds, stored.consentEventKinds),
+  // The transcription port's own copy, which adapters write segments with, is the same list.
+  speakerSources: () => {
+    same(schemas.speakerSources, stored.speakerSources)();
+    same(ports.speakerSources, stored.speakerSources)();
+  },
+  meetingCaptureSettings: same(schemas.meetingCaptureSettings, stored.meetingCaptureSettings),
+  meetingAiSettings: same(schemas.meetingAiSettings, stored.meetingAiSettings),
+  meetingAcknowledgements: same(schemas.meetingAcknowledgements, stored.meetingAcknowledgements),
   // The columns are free text; every channel the service and the API write is one of the list.
   channels: () => {
     const written = [
@@ -111,6 +124,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  captureRuleActions:
+    "A capture rule's action, held in the Organization's settings and a Process definition as JSON; no column lists it (ADR 0018).",
   recordedLayers:
     "The layers a decision names its rule by: the built-in rule set, then ruleLayers, which is bound; stored inside a Draft's decision and the audit log as JSON the service alone writes.",
   draftReasons:
