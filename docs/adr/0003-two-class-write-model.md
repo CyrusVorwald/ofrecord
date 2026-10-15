@@ -46,8 +46,8 @@ A Decision has no undo ([product principle 4](../product-principles.md)). Revers
 
 ## Alternatives considered
 
-- **Full local-first, all writes optimistic**, rejected: merge and rollback semantics are incompatible with rule-checked immutable records.
-- **A CRDT store**, rejected: convergence by merge function contradicts server-side rules as the single arbiter of commands.
+- **Full local-first, all writes optimistic**, rejected: merge and rollback semantics are incompatible with rule-checked immutable records. Local-first for soft data alone, in the desktop app, with the server the arbiter, is [ADR 0016](0016-the-workspace.md)'s, section 8.
+- **A CRDT store**, rejected: convergence by merge function contradicts server-side rules as the single arbiter of commands. A CRDT as the desktop app's editing buffer for working text and notes, which are soft data and whose every update the server authorizes and keeps, is not such a store ([ADR 0016](0016-the-workspace.md), sections 4 and 8).
 - **An undo history the reader walks back through**, as an editor keeps, rejected: writes are shared with others at once, so undoing one long after it was made would overwrite their work.
 - **A held send for every soft write**, rejected: an update or a share that waits for its toast to close shows another tab stale data.
 

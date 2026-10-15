@@ -53,9 +53,21 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Authoring: `import-tracker` first, since historic Cases give ADR 0017's baselines: from XLSX or CSV with historic rows as closed Cases and `as_of` history, and open applications gathered offline as new Cases with `channel = import`; then `draft-process`, `draft-form`, `draft-report`; a conversational first run. All proposals until saved; saving verifies and records the source.
 - Compliance reporting: Report templates mapping Case data to fields with the Policy satisfied; a Filing is a Case in a Process so its approval is in history; Schedules; failed scheduled reports raise an Assignment. Filings are the only artifact that crosses a deployment.
 - Point-in-time reporting: every Report, Filing, and SQL query accepts `as_of` and is deterministic; every Export is stamped with `as_of`, Actor, filters, and version and is logged.
-- Documents: Packages as versioned manifests for Filings; electronic signature and external issuance as Version events; retention, holds, and disposition as a policy layer; PDF conversion, embeddings, summaries as Renditions.
+- Documents: Packages as versioned manifests for Filings; electronic signature and external issuance as Version events; retention, holds, and disposition beyond meetings as a policy layer (meeting material's came in wave 6); PDF conversion, embeddings, summaries as Renditions.
 - Relationships between Parties: a typed relationship, such as descendant of or subsidiary of, with its own Evidence.
 - Templates: board resolution, scholarship or benefit application, shareholder enrollment and stock transfers, IRB review, contract clearance.
+
+## Wave 6: the Case as a workspace
+
+The owner's direction of 2026-10-15: the Case is where its decision is made, not a filing cabinet. Plan: `~/.claude/plans/wave-6.md`; decisions in [DECISIONS.md](../DECISIONS.md), the entry on the Case as a workspace.
+
+- Pages (ADR 0016): working text for memoranda, determinations, and minutes, append-only revisions with author spans and a hash chain, one writer at a time with suggestions as Drafts, Freeze into a Version only when every reference resolves, revision history with restore; Outlines per Process version; typed references from a reason, Comment, or page, and Cited by on each cited item; filters by Attribute value on `list-cases`. It needs no model of OfRecord's.
+- The assistant (ADR 0013) and text completion (ADR 0009): chat over a Case, a Party's Cases, or a Meeting, citations by id and version, a coverage note, "Draft my reason", and section edits to a page, each a Draft. Off in SaaS until a provider's zero-retention terms are signed.
+- Meetings (ADR 0018): a Meeting on a Case with its transcript from OfRecord's capture, Microsoft Teams, or an uploaded file; Your notes; Enhanced notes and follow-ups as Drafts; the transcription port; consent in layers; read-only calendars by choice.
+- Retention classes and legal holds, brought forward from Phase 3, before capture for any government customer.
+- The desktop app for macOS and Windows (ADR 0018, section 10), local-first for soft data (ADR 0016, section 8), last in the wave and behind an attorney's review of the consent design.
+- A baseline of per-Process measures first, so the wave's before and after is a number.
+- Next wave: the first hosted Agent on this workspace, committee mode with a vote rule, Google Meet and Zoom as transcript sources, stored questions that replay (ADR 0016, section 3), and a ServiceNow recipe.
 
 ## Phase 4: deployment shapes and integrations
 
@@ -65,7 +77,6 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 
 ## Later
 
-- The workspace (ADR 0016), a decided direction built after the integrations and the app platform (ADR 0014): typed references from a reason, Comment, or page to a Policy version span, an Evidence Version span, or a Decision, and on each cited item the list of what cites it (Cited by); filters by Attribute value on `list-cases` and every question asked toward a Decision stored so it replays as of then; working text for memoranda, determinations, and minutes, kept as Documents with every revision and its authors, suggestions arriving as Drafts, frozen into a Version only when its references resolve, one writer at a time and then several. It needs no model of OfRecord's.
 - A vendor-hosted government SaaS shape at FedRAMP High on Assured Workloads, through a sponsoring agency and, where it shortens the path, an already-authorized hosting platform.
 - Zapier and Make apps from the same generated definition as the Power Platform connector, SaaS only, when a SaaS customer asks (ADR 0014).
 - The private app platform (ADR 0014): signed declarative bundles whose UI is drawn only through `@ofrecord/ui`, logic on the developer's backend (SaaS) or as WebAssembly functions OfRecord runs, approved per version by the Organization's own administrator, reviewed by OfRecord only when listed publicly, every bundle signed, a kill list over every app, boundary installs importing bundles as files; first for connectors and state-specific templates. Then WebAssembly functions in every shape and a public directory. Never plugins with access to the page.

@@ -4,21 +4,23 @@
 
 The question is what writing, linking, finding, and structuring become inside a Case that people and Agents share under the rules of [ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md) and [ADR 0017](0017-agents-decide-under-two-keys-and-a-judge.md).
 
-ADR 0013 names three layers that make the product: the record, the rules, and the workspace, where people and Agents think, write, find, and link. The workspace has little today: a Comment, a Policy version pasted whole ([client architecture](../client-architecture.md), Policies), and files edited in other tools ([Documents](../documents.md), the opening paragraph). Yet writing is where decisions get made, and references are what make writing provable.
+ADR 0013 names three layers that make the product: the record, the rules, and the workspace, where people and Agents think, write, find, and link. The workspace had little: a Comment, a Policy version pasted whole ([client architecture](../client-architecture.md), Policies), and files edited in other tools ([Documents](../documents.md), the opening paragraph). People thought, met, wrote, and decided elsewhere and came back to press Approve. Yet writing is where decisions get made, and references are what make writing provable.
 
-This record is a decided direction, not a schedule. Nothing of it is built, and it is built later, after the integrations and the app platform of [ADR 0014](0014-integrations-and-the-extension-platform.md); the [roadmap](../roadmap.md) lists it under Later. Its tables, its pages, and a frozen page's source join the [data model](../data-model.md), [client architecture](../client-architecture.md), and [Documents](../documents.md) with the plan of its first slice.
+The owner's direction of 2026-10-15 moved this record from Later to now: the Case is the workspace where its decision is made, not a filing cabinet. Wave 6 builds sections 2, 4, 5, 7, and 8 with meetings ([ADR 0018](0018-meetings.md)); section 3's filters too, while its stored questions come with the first hosted Agent, whose reads they prove. Its tables are the [data model](../data-model.md)'s, The workspace and meetings, and its screens [client architecture](../client-architecture.md)'s, Pages.
 
 ## Decision
 
 ### 1. The workspace stays inside a Case
 
-The workspace brings writing, linking, finding, and structuring into the Case, bound to its Requirements. It reaches nothing outside a Case, Record, or Policy.
+The workspace brings writing, linking, finding, meeting, and structuring into the Case, bound to its Requirements. It reaches nothing outside a Case, Record, or Policy: no folders, no free-floating notes, no public links.
 
 ### 2. References pinned to versions, and Cited by
 
-A reason, a Comment, or a page cites a Policy version span, an Evidence Version span, or a Decision by its id and version. The citation is an id, never matched text, as every citation is ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 8, which names the other things a citation may point to). The link stays pinned to the version cited. A quoted passage must equal the cited span, and code checks it.
+A reason, a Comment, or a page cites a Policy version span, an Evidence Version span, a Decision, a Requirement, a transcript segment, or a block of a frozen page by its id and version. The citation is an id, never matched text, as every citation is ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 8, which names the other things a citation may point to). The link stays pinned to the version cited. A quoted passage must equal the cited span, and code checks it. A reference is written in the same transaction as the text that holds it, and a picker offers only what the writer may read.
 
-The cited item lists everything that cites it ("Cited by"), counted over what the reader may read.
+The cited item lists everything that cites it ("Cited by"), with the citing sentence, counted over what the reader may read. A reader who cannot read a citation's target sees that the source is unavailable, never its text.
+
+Frozen text never changes, so a rename does not rewrite citations: a citation shows the target's current name beside the one it pinned.
 
 ### 3. Questions that replay
 
@@ -28,23 +30,46 @@ Cases can be filtered by Attribute value. Every question asked toward a Decision
 
 Memoranda, determinations, analyses, and minutes are authored pages, kept as Documents with every revision, not as Forms with rich-text fields; Forms keep intake answers.
 
-A page is written on the server, revision by revision. Each revision is kept with its author spans, a person's or an Agent's, stored and never worked out from the text, as a Draft's provenance is ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 6).
-
-Working text is soft data until frozen ([ADR 0003](0003-two-class-write-model.md), section 2), so it needs no Case lock, and it never becomes a Decision by itself.
+- **Written on the server, revision by revision.** Each save is an append-only revision that names the revision it was based on, carries the hash of its text and of the revision before it, so the chain cannot be rewritten unseen, and keeps its author spans: who wrote which part, a person, the assistant, or an Agent, stored and never worked out from the text, as a Draft's provenance is ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 6). Restoring an earlier revision makes a new one.
+- **One writer at a time, with suggestions.** A page has one writer at a time, shown to everyone else ("Rowan Reviewer is editing"); anyone else who may write on the Case suggests, and a suggestion is a Draft the writer sends or discards. Several writers at once come next, on the same editing buffer.
+- **Soft data until frozen** ([ADR 0003](0003-two-class-write-model.md), section 2), so it needs no Case lock, and it never becomes a Decision by itself.
+- **An editing buffer, not a second truth.** In the desktop app a page and a person's notes are edited in a CRDT (a data type that merges concurrent edits by itself; Yjs, which Linear and Granola use), and its updates go to the server into an append-only store under row-level security, authorized as they arrive. The server's revision is what the record knows; the buffer never arbitrates.
+- **The assistant writes by section.** It changes a page only by operations on a named section (insert after, replace), each a suggestion Draft, as Slack's canvases take section edits.
 
 ### 5. A frozen page becomes Evidence
 
-Freezing a page makes a Version only when every reference in it resolves and every quotation equals what it cites (section 2). The Version's source is OfRecord itself, and the Version is then Evidence like any other.
+Freezing a page makes a Version only when every reference in it resolves and every quotation equals what it cites (section 2). Freeze is decided by the server and is never optimistic: the client sends the revision it shows and its hash, and the server rebuilds the text from its own revisions, checks the hash and every reference, and writes the Version, whose source is OfRecord itself and which names the revision chain by its hash. The Version is then Evidence like any other, added to a Requirement by `add-evidence`, a command. Offline, a page can be marked ready to freeze, never frozen. The revisions before Freeze stay readable by those who may write on the Case and never print in an Audit package; the chain's hash proves how the text was reached.
 
-### 6. Files for outside agents, later
+### 6. Files and resources for outside agents
 
-Later, a Case's material may be exposed to an outside agent as resources, and later still as a folder it pulls. Every change the agent makes comes back as Drafts ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 4). Files never become the record's source of truth, nothing merges silently, and an embed never shows a later version than the one cited.
+A Case's material, its pages, Meetings, and transcripts among it, is exposed to outside agents as MCP resources and read tools, under the same row rules, each read recorded. An outside client may only suggest to a page. Later, the material may be a folder an agent pulls. Every change an agent makes comes back as Drafts ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 4). Files never become the record's source of truth, nothing merges silently, and an embed never shows a later version than the one cited.
+
+### 7. Outlines
+
+A page of a known kind (minutes, a determination, a memorandum) starts from an Outline: a skeleton of sections, each a heading and an instruction to the writer and the assistant, saved with the Process version and verified on save ([ADR 0002](0002-pure-engine-verification-on-save.md), section 8). An Outline may fill a facts block from the Case at an instant. A section with nothing to draw on reads "Nothing recorded", never a filler sentence. "Template" already names a starter Process, hence the word Outline.
+
+### 8. Local-first on the desktop, for soft data only
+
+The desktop app ([ADR 0018](0018-meetings.md), section 10) keeps a local copy so that notes typed in a meeting save at once, a meeting is never lost to a bad connection, and a person can read their Cases on a plane.
+
+- **Only soft data is local-first**: a person's notes, a meeting's capture and its transcript buffer, page edits, and the text of a Comment not yet sent. A command is never queued offline ([ADR 0003](0003-two-class-write-model.md), section 4), and a Comment is sent only online, as in the browser.
+- **The server is the arbiter.** Edits made offline go to the server when the connection returns, authorized then. A page edit made while another person took the writer's place arrives as a suggestion, never over their text.
+- **Encrypted at rest on the device**, its key in the system's key store and leased from the server, so the copy locks itself when the lease runs out; removing the device or signing out wipes it.
+- **Read-only offline Cases.** A person may make a Case available offline, a read-only copy.
+- **Holds and retention reach the device**, on the existing change feed ([ADR 0011](0011-events-are-the-replication-log.md)), not a second protocol: a hold stops local purging of anything not yet sent, a retention purge is carried out on the device and acknowledged, and the device shows what it has not yet sent.
+- **No end-to-end encryption.** The engine, the assistant, Agents, search, legal holds, and records requests must read the content, and a lost password would destroy a record. The server's encryption in transit and at rest holds, with the agency's own keys in a boundary, and the product says plainly what the server can read.
+- **The browser keeps today's model**: it reads from memory offline and refuses writes with a reason at the field.
 
 ## Alternatives considered
 
 - **Memoranda as Forms with rich-text fields, rejected** in favour of Documents with kept revisions, which reuse Versions, hashing, staleness, and the Audit package.
+- **Obsidian's model, files on the device as the truth, rejected for the record.** A file edited outside the app has no author and no history, and names that resolve by text break a citation pinned to a version. Its instant local editing, merges that never lose text, selective sync, and candour about what the server sees are taken.
+- **Several writers at once from the start, deferred.** One writer plus suggestions settles who wrote what without a merge in the record, and the buffer that several writers need is in place for the next wave.
+- **Rewriting citations on rename, rejected.** Frozen text never changes.
 
 ## Consequences
 
-- The workspace needs no model of OfRecord's, so a boundary install, which may have none, keeps it ([ADR 0005](0005-agency-boundary-delivery.md), section 7).
+- The workspace needs no model of OfRecord's, so a boundary install, which may have none, keeps pages, references, Cited by, Freeze, and Outlines ([ADR 0005](0005-agency-boundary-delivery.md), section 7).
 - The product does not try to out-build editors; it competes where a page is bound to a Requirement ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), Consequences).
+- One writer at a time will disappoint people used to shared editors on long memoranda; suggestions carry them until several writers come.
+- The desktop app's local copies are a breach and spoliation surface, held by encryption, a short lease, wipe, and holds enforced on sync.

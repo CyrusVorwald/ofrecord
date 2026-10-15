@@ -22,6 +22,24 @@ type ProcessDefinition = {
   returnAsks?: { setting: "advise" | "require" };               // A: absent = a Return names no asks
   reminders?: { firstAfterDays: number; everyDays: number;       // working days; absent = the Organization's default
                 warnBeforeDays: number; max?: number };          // 0 = no warning; max 0 to 20, default 5, 0 = none
+  outlines?: Outline[];                                          // wave 6: page skeletons (ADR 0016, section 7)
+  meetings?: MeetingSettings;                                    // wave 6: capture, AI, and retention (ADR 0018)
+};
+
+type Outline = {                           // wave 6
+  id: string;                              // unique among the outlines; stable across versions
+  kind: "minutes" | "determination" | "memo";
+  name: string;                            // "Risk determination"
+  requirement?: string;                    // the Requirement whose Evidence the frozen page is meant to be
+  facts?: string[];                        // Attribute slugs filled as a facts block, at the instant the page starts
+  sections: { heading: string; instruction: string }[];   // at least one; headings unique
+};
+
+type MeetingSettings = {                   // wave 6; absent = the Organization's settings
+  capture?: "off" | "notes" | "transcript";          // only lowers the Organization's
+  ai?: "off" | "on";                                 // only lowers the Organization's
+  retention?: { class: string; citation: string; keep: { afterCaseEnds?: { years: number };
+                untilMinutesSent?: true; permanent?: true } }[];   // one per meeting artifact class
 };
 
 type Requirement = {
@@ -321,6 +339,8 @@ The rule checks (Phase 2) try one value from each stretch between the bounds a t
 Verification looks up an Attribute wherever a definition names one: a Requirement's applicability, its deadline's and its opening day's fact, a `partyAttribute` it, its escalation, or a Condition's owner, verifier, or escalation asks (2), a Condition named even on an outcome that never sets it, which then blocks as well as warns, a rule table's inputs (2), and a Check's reads and the fact it compares with (A). One engine function, `attributeReferences`, lists these places for verification and for `archive-attribute`, which refuses to archive an Attribute a current version names in any of them ([API surface](api-surface.md), Data); a Check's reads are said as `check-unknown-input`, the rest as `unknown-reference`.
 
 Each message has a fixture asserting its sentence, and `writing.test.ts` checks every message against the glossary's writing rules. The Check findings (A) are listed in [Assisted submission, Verification](assisted-submission.md#verification); they need the ceiling in force, the adapter's description, each Check's setting in the current version, and its scored figures; the service passes them in with the other references, so verification stays pure.
+
+**Outlines and meeting settings** (wave 6). Verification refuses an Outline with no section, two sections with one heading, a `requirement` the definition lacks, or a `facts` slug that is not an Attribute of the Process's Object, each at its path in the engine's sentence; a `meetings.capture` or `meetings.ai` above the Organization's setting is said as a warning, since the Organization's own setting binds when a Case runs. A retention entry names a records-schedule citation for each artifact class it sets ([ADR 0018](adr/0018-meetings.md), section 8); the classes and their defaults are [DECISIONS.md](../DECISIONS.md)'s.
 
 ## Versioning
 
