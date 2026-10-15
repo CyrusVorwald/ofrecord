@@ -16,28 +16,28 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6108,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 6198,
+      "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, one shared reserved-address classification with a pinned metadata read, the two-phase authorization endpoint, own-pages-only operations, and the app assertion's clock leeway"
     },
     "@ofrecord/db": {
-      "lines": 3813,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 3834,
+      "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, one shared reserved-address classification with a pinned metadata read, the two-phase authorization endpoint, own-pages-only operations, and the app assertion's clock leeway"
     },
     "@ofrecord/engine": {
       "lines": 8046,
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/ports": {
-      "lines": 961,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 1031,
+      "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, one shared reserved-address classification with a pinned metadata read, the two-phase authorization endpoint, own-pages-only operations, and the app assertion's clock leeway"
     },
     "@ofrecord/schemas": {
-      "lines": 8922,
-      "reason": "wave 5 merge follow-up: the operation table marks send-notice-again, the chat workspace operations and disconnect-connection sensitive"
+      "lines": 8927,
+      "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, one shared reserved-address classification with a pinned metadata read, the two-phase authorization endpoint, own-pages-only operations, and the app assertion's clock leeway"
     },
     "@ofrecord/service": {
-      "lines": 32399,
-      "reason": "wave 5 merge follow-up: apps are refused the later slices' access operations and every draft operation, and the gateway's reasons name webhooks and sending again as reaching outside"
+      "lines": 32414,
+      "reason": "wave 5 fix F3, oauth and mcp sign-in: the token family table and atomic rotation, one shared reserved-address classification with a pinned metadata read, the two-phase authorization endpoint, own-pages-only operations, and the app assertion's clock leeway"
     },
     "@ofrecord/ui": {
       "lines": 3951,
