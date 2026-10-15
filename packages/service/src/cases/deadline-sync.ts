@@ -17,8 +17,9 @@ export async function recountOnCalendar(
   ctx: OperationContext,
   caseId: string,
   calendar: WorkingCalendar | null,
+  options: { dryRun?: boolean } = {},
 ): Promise<number> {
-  const loaded = await loadCase(ctx, { caseId, forUpdate: true });
+  const loaded = await loadCase(ctx, { caseId, forUpdate: !options.dryRun });
   if (loaded.row.final_state) return 0;
   const now = await entryInstant(ctx.tx, caseId, ctx.clock.now());
   const result = run(
@@ -29,15 +30,17 @@ export async function recountOnCalendar(
   );
   if (!result.ok) throw new Error(`The recount was refused: ${result.refusal.message}`);
   if (!result.changed) return 0;
-  await persistResult({
-    ctx,
-    loaded,
-    result,
-    historyId: uuidv7(),
-    processVersionId: loaded.row.process_version_id,
-    command: historyCommand("reevaluate"),
-    now,
-  });
+  // A dry run counts what a recount would move and writes nothing.
+  if (!options.dryRun)
+    await persistResult({
+      ctx,
+      loaded,
+      result,
+      historyId: uuidv7(),
+      processVersionId: loaded.row.process_version_id,
+      command: historyCommand("reevaluate"),
+      now,
+    });
   // Each open deadline that moved; an Assignment keeps the deadline as asked then (rows.ts).
   return (result.entry.detail.deadlines ?? []).filter((d) => d.was).length;
 }

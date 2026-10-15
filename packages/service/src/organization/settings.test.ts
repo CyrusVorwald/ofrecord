@@ -235,11 +235,22 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       // A calendar change reaches only cases started after it: this deadline stays as it was set.
       expect(await legal()).toBe(was);
       await fails(h.run("recompute-deadlines", "reviewer", {}), "not_permitted");
+      // A dry run counts what a recompute would move, changing and recording nothing.
+      const preview = await h.run<{ cases: number; moved: number }>(
+        "recompute-deadlines",
+        "admin",
+        {
+          dry_run: true,
+        },
+      );
+      expect(preview.moved).toBeGreaterThanOrEqual(1);
+      expect(await legal()).toBe(was);
       const done = await h.run<{ cases: number; moved: number }>(
         "recompute-deadlines",
         "admin",
         {},
       );
+      expect(done).toEqual(preview);
       expect(done.cases).toBeGreaterThanOrEqual(1);
       expect(done.moved).toBeGreaterThanOrEqual(1);
       const now = await legal();
