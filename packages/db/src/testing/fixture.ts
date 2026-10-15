@@ -43,6 +43,9 @@ export interface ProjectFixture {
   decisionId: string;
   commentId: string;
   commentVersionId: string;
+  /** A page on the Case and its first revision (ADR 0016). */
+  pageId: string;
+  pageRevisionId: string;
   sharedViewId: string;
   ownViewId: string;
   magicLinkId: string;
@@ -695,6 +698,27 @@ async function seedCase(
     role: "quote",
     channel: "web",
     history_id: historyId,
+    ...by.base,
+  });
+  // A page on the Case, read as the Case is.
+  const pageId = await s.insert("pages", {
+    id: uuidv7(),
+    case_id: caseId,
+    kind: "memo",
+    title: "Memo",
+    ...by.base,
+  });
+  await s.insert("page_revisions", {
+    id: uuidv7(),
+    case_id: caseId,
+    page_id: pageId,
+    number: 1,
+    content: { type: "doc", content: [] },
+    text_hash: "5".repeat(64),
+    previous_hash: "",
+    hash: "6".repeat(64),
+    spans: [],
+    channel: "web",
     ...by.base,
   });
   let decisionId: string | undefined;
@@ -1376,6 +1400,55 @@ async function seedProject(
     comment_id: recordCommentId,
     ...recordComment,
   });
+  // A page on the Case, its first revision, a reference from it to the Policy version's span, and a
+  // reference from the Record's Comment, so the reference rules have a row of each subject.
+  const pageId = await s.insert("pages", {
+    id: uuidv7(),
+    case_id: caseId,
+    kind: "determination",
+    title: "Risk determination",
+    ...base,
+  });
+  const pageRevisionId = await s.insert("page_revisions", {
+    id: uuidv7(),
+    case_id: caseId,
+    page_id: pageId,
+    number: 1,
+    content: { type: "doc", content: [] },
+    text_hash: "2".repeat(64),
+    previous_hash: "",
+    hash: "3".repeat(64),
+    spans: [],
+    channel: "web",
+    ...base,
+  });
+  await s.insert("text_references", {
+    id: uuidv7(),
+    case_id: caseId,
+    source_kind: "page_revision",
+    source_id: pageRevisionId,
+    block_id: "b1",
+    source_start: 0,
+    source_end: 4,
+    target_kind: "policy_version",
+    target_id: ctx.policyVersionId,
+    target_version: 1,
+    target_start: 0,
+    target_end: 4,
+    quote_hash: "4".repeat(64),
+    ...base,
+  });
+  await s.insert("text_references", {
+    id: uuidv7(),
+    record_id: recordId,
+    source_kind: "comment_version",
+    source_id: recordCommentId,
+    source_start: 0,
+    source_end: 2,
+    target_kind: "decision",
+    target_id: decisionId,
+    ...base,
+  });
   const sharedViewId = await s.insert(
     "views",
     {
@@ -1820,6 +1893,8 @@ async function seedProject(
     documentVersionId,
     decisionId,
     commentId,
+    pageId,
+    pageRevisionId,
     commentVersionId,
     sharedViewId,
     ownViewId,

@@ -38,6 +38,8 @@ it("holds the append-only tables to the reviewed list", () => {
     "permission_rules",
     "case_opens",
     "assignment_notices",
+    "page_revisions",
+    "text_references",
   ]);
 });
 

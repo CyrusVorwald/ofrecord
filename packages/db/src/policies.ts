@@ -563,13 +563,28 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       ].join(" OR "),
     ),
   },
-  /** A Document is read by its creator and with the Evidence that cites it. */
+  /**
+   * A Document is read by its creator, with the Evidence that cites it, and, for a frozen page's,
+   * with its page (ADR 0016, section 5).
+   */
   documents: {
     select: read(
       ownedNullable(
-        `${CREATED} OR id IN (SELECT document_id FROM evidence WHERE document_id IS NOT NULL)`,
+        `${CREATED} OR id IN (SELECT document_id FROM evidence WHERE document_id IS NOT NULL) OR id IN (SELECT document_id FROM pages WHERE document_id IS NOT NULL)`,
       ),
     ),
+  },
+  /** A page's revision is written by its writer as themselves, on a page they read. */
+  page_revisions: {
+    insert: write(`${CREATED} AND page_id IN (SELECT id FROM pages) AND (${PROJECTS})`),
+  },
+  /**
+   * A reference is read as its text: a page's and a reason's as their Case, a Comment's as the
+   * Comment's Case or Record; written by the writer of that text (ADR 0016, section 2).
+   */
+  text_references: {
+    select: read(ownedNullable(CASE_OR_RECORD)),
+    insert: write(`${CREATED} AND (${NULLABLE_WRITE})`),
   },
   /** Every Version of a readable Document. */
   document_versions: {
@@ -770,6 +785,12 @@ export const ownerScopes: Partial<
   ],
   magic_links: [["assignment_id", "assignments", "assignment"]],
   drafts: [["case_id", "cases", "case"]],
+  pages: [["case_id", "cases", "case"]],
+  page_revisions: [["page_id", "pages", "page"]],
+  text_references: [
+    ["case_id", "cases", "case"],
+    ["record_id", "records", "record"],
+  ],
   unsent_texts: [
     ["case_id", "cases", "case"],
     ["record_id", "records", "record"],

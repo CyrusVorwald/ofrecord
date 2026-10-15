@@ -13,6 +13,7 @@ export * from "./drafts.ts";
 export * from "./forms.ts";
 export * from "./oauth.ts";
 export * from "./objects.ts";
+export * from "./pages.ts";
 export * from "./policies.ts";
 export * from "./processes.ts";
 export * from "./tenancy.ts";

@@ -419,6 +419,28 @@ export const tableGrants = {
   case_opens: { policy: "case", update: [], delete: false },
   /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */
   assignment_notices: { policy: "case", update: [], delete: false },
+  /**
+   * A page (ADR 0016, section 4): its head, the one writer's place, its Document, its title, and
+   * its archiving change; its kind, Case, and Outline never do.
+   */
+  pages: {
+    policy: "case",
+    update: [
+      "title",
+      "head_revision_id",
+      "writer_actor_id",
+      "writer_until",
+      "ready_to_freeze_at",
+      "document_id",
+      "archived_at",
+    ],
+    delete: false,
+    freeze: [],
+  },
+  /** Every revision of a page; append-only, so the hash chain cannot be rewritten. */
+  page_revisions: { policy: "case", update: [], delete: false },
+  /** A reference is written with its text and never changed (ADR 0016, section 2). */
+  text_references: { policy: "nullable_project", update: [], delete: false },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],
