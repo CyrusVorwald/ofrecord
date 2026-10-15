@@ -89,7 +89,14 @@ describe.skipIf(!hasDatabase())("the capture socket", () => {
       starts_at: "2026-10-15T14:00:00Z",
     });
     const started = await call(`/projects/${projectId}/meetings/${meeting.id}/start-capture`, {});
-    return { projectId, meetingId: meeting.id as string, ...started };
+    return {
+      projectId,
+      meetingId: meeting.id as string,
+      status: started.status,
+      socket: started.socket as string,
+      token: started.token as string,
+      takes: started.takes,
+    };
   };
 
   it("streams the fixture's audio to the relay and stores only finals, written when capture stops", async () => {
