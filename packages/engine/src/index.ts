@@ -74,6 +74,7 @@ export {
   formatDate,
   formatDateTime,
   formatInstant,
+  formatOffset,
   groupDigits,
   joinNames,
   stop,

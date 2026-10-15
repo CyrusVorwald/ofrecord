@@ -81,6 +81,13 @@ export function formatInstant(date: Date): string {
   return `${formatDate(date)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}:${two(date.getUTCSeconds())} UTC`;
 }
 
+/** "4:05" or "1:02:09": how far into a meeting, from milliseconds, as a transcript shows it. */
+export function formatOffset(ms: number): string {
+  const total = Math.floor(Math.max(0, ms) / 1000);
+  const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+  return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
 /**
  * "30,000.00", "-1,234,567.5": a decimal numeral with its whole part grouped in threes by commas.
  * Formatted by hand, not by a locale, so every host prints the same bytes; the fraction stays as

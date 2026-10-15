@@ -1,3 +1,4 @@
+import { formatOffset } from "@ofrecord/engine";
 import {
   blockTexts,
   type CiteTarget,
@@ -14,7 +15,8 @@ import { uuidArray } from "../sql.ts";
  * What a Reference cites, read under the caller's own session, so a target they cannot read is not
  * found (ADR 0016, section 2): its name and version as a citation shows it, the text a quote is
  * chosen from, and the Case it belongs to. A target pinned to a version resolves only at that
- * version; a transcript segment resolves once Meetings land segments.
+ * version. A transcript segment is unversioned, its words never changing once written; one left out
+ * of the transcript (a gap marker) or redacted has no words to cite, so it never resolves.
  */
 export interface ResolvedTarget {
   kind: ReferenceTargetKind;
@@ -212,6 +214,38 @@ async function cases(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
   }));
 }
 
+/**
+ * Transcript segments by their Meeting's title and the moment in it, said by whom: read under the
+ * caller's session, so only a Member attendee who reads every Case the Meeting is about finds one
+ * (ADR 0018, section 7). A segment left out of the transcript or redacted is not found.
+ */
+async function transcriptSegments(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+  const found = await rows<{
+    id: string;
+    text: string;
+    starts_ms: number;
+    speaker_label: string | null;
+    title: string;
+    case_id: string | null;
+  }>(
+    tx,
+    sql`SELECT s.id, s.text, s.starts_ms, s.speaker_label, m.title,
+               (SELECT mc.case_id FROM meeting_cases mc WHERE mc.meeting_id = m.id ORDER BY mc.position, mc.id LIMIT 1) AS case_id
+          FROM transcript_segments s JOIN meetings m ON m.id = s.meeting_id
+         WHERE s.id = ANY(${uuidArray(ids)}) AND s.excluded_attendee_id IS NULL AND s.redacted_at IS NULL`,
+  );
+  return found.map((r) => ({
+    kind: "transcript_segment",
+    id: r.id,
+    version: null,
+    blockId: null,
+    label: `${r.title} at ${formatOffset(r.starts_ms)}`,
+    detail: r.speaker_label ? `${r.speaker_label}: ${r.text.slice(0, 120)}` : r.text.slice(0, 120),
+    text: r.text,
+    caseId: r.case_id,
+  }));
+}
+
 /** Each target the caller can read, by `targetKey`; one they cannot, or that is gone, is absent. */
 export async function resolveTargets(
   tx: Tx,
@@ -228,6 +262,7 @@ export async function resolveTargets(
     ["case_requirement", requirements],
     ["record", records],
     ["case", cases],
+    ["transcript_segment", transcriptSegments],
   ];
   for (const [kind, reader] of read) {
     const wanted = ids(kind);
@@ -262,8 +297,9 @@ const PICKER_LIMIT = 50;
 /**
  * What a writer on a Case may cite (docs/client-architecture.md, Pages and references), among what
  * they can read: the current Policy versions of its Project and the Organization and those its
- * Decisions cite, its Evidence versions, its Decisions and Requirements, and the blocks of its
- * frozen pages, each matching every word given.
+ * Decisions cite, its Evidence versions, its Decisions and Requirements, the blocks of its frozen
+ * pages, and the segments of its Meetings' transcripts with words in them (never a gap where an
+ * attendee was left out), each matching every word given.
  */
 export async function caseTargets(
   tx: Tx,
@@ -284,7 +320,10 @@ export async function caseTargets(
           JOIN page_revisions r ON r.id = v.source_version::uuid
           CROSS JOIN LATERAL jsonb_path_query(r.content, 'strict $.content[*] ? (@.type == "heading").attrs.id') AS j(raw)
           CROSS JOIN LATERAL (SELECT j.raw #>> '{}' AS id) b
-         WHERE p.case_id = ${caseId}`,
+         WHERE p.case_id = ${caseId}
+        UNION SELECT 'transcript_segment', s.id, NULL
+          FROM meeting_cases mc JOIN transcript_segments s ON s.meeting_id = mc.meeting_id
+         WHERE mc.case_id = ${caseId} AND s.excluded_attendee_id IS NULL AND s.redacted_at IS NULL AND s.text <> ''`,
   );
   const wanted = ids.filter((t) => !filter.kind || t.kind === filter.kind);
   const resolved = await resolveTargets(

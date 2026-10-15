@@ -7,12 +7,22 @@ import {
   formatDate,
   formatDateTime,
   formatInstant,
+  formatOffset,
   groupDigits,
   literalType,
   lower,
   renderLiteral,
   stop,
 } from "./text.ts";
+
+describe("a moment in a meeting", () => {
+  it("prints minutes and seconds, and hours only past the first", () => {
+    expect(formatOffset(0)).toBe("0:00");
+    expect(formatOffset(245_999)).toBe("4:05");
+    expect(formatOffset(3_729_000)).toBe("1:02:09");
+    expect(formatOffset(-5)).toBe("0:00");
+  });
+});
 
 describe("dates and instants", () => {
   const at = new Date("2026-05-03T14:05:07.900Z");

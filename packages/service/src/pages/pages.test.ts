@@ -14,6 +14,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { appendSegments } from "../meetings/segments.ts";
 import {
   createHarness,
   failure,
@@ -723,6 +724,94 @@ describe.skipIf(!hasDatabase())("pages", () => {
         },
       );
       expect(evidence.items.length).toBeGreaterThan(0);
+    });
+
+    it("offers a meeting's transcript to cite on its case, never a gap where an attendee was left out", async () => {
+      const at = await newCase();
+      const meeting = await h.run<{
+        id: string;
+        attendees: { id: string; actor_id: string | null; name: string }[];
+      }>("create-meeting", "requester", {
+        ...at,
+        title: "Risk review",
+        starts_at: "2026-10-15T14:00:00Z",
+        attendees: [{ actor_id: h.people.reviewer.id }],
+      });
+      const on = { project_id: at.project_id, meeting_id: meeting.id };
+      await h.run("start-capture", "requester", on);
+      const reviewer = meeting.attendees.find((a) => a.actor_id === h.people.reviewer.id);
+      await h.run("record-consent", "requester", {
+        ...on,
+        kind: "speaker_excluded",
+        attendee_id: reviewer?.id,
+      });
+      const cue = (startsMs: number, who: string, words: string) => ({
+        startsMs,
+        endsMs: startsMs + 1000,
+        text: words,
+        channel: null,
+        speakerLabel: who,
+        speakerSource: "platform" as const,
+        model: { name: "teams", version: "webvtt" },
+      });
+      await h.inContext("requester", (ctx) =>
+        appendSegments(
+          ctx,
+          { meetingId: meeting.id, projectId: at.project_id, adapter: "platform" },
+          [
+            cue(65_000, h.people.requester.displayName, "We take the lower quote."),
+            cue(70_000, reviewer?.name ?? "", "Please leave me out."),
+          ],
+        ),
+      );
+      const segments = await h.run<{ items: { id: string; excluded: boolean }[] }>(
+        "list-transcript-segments",
+        "requester",
+        on,
+      );
+      const said = segments.items.find((s) => !s.excluded)?.id as string;
+      const gap = segments.items.find((s) => s.excluded)?.id as string;
+      const offered = await h.run<{
+        items: { target_kind: string; target_id: string; label: string; quotable: boolean }[];
+      }>("list-reference-targets", "requester", { ...at, kind: "transcript_segment" });
+      expect(offered.items).toEqual([
+        expect.objectContaining({
+          target_kind: "transcript_segment",
+          target_id: said,
+          label: "Risk review at 1:05",
+          quotable: true,
+        }),
+      ]);
+      const one = await h.run<{ text: string | null }>("get-reference-target", "requester", {
+        ...at,
+        target_kind: "transcript_segment",
+        target_id: said,
+      });
+      expect(one.text).toBe("We take the lower quote.");
+      await expect(
+        h.run("get-reference-target", "requester", {
+          ...at,
+          target_kind: "transcript_segment",
+          target_id: gap,
+        }),
+      ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
+      // A page quotes the segment's words; a citation of the gap is refused as unreadable.
+      const segment = (id: string) =>
+        quoteOf({
+          target_kind: "transcript_segment",
+          target_id: id,
+          target_version: null,
+          target_start: 0,
+          target_end: 7,
+          quote: "We take",
+          label: "Risk review at 1:05",
+        });
+      const { page, onPage } = await newPage("requester");
+      const head = page.head?.id ?? "";
+      const cite = (id: string) =>
+        save("requester", onPage, head, doc(para("a", { type: "reference", attrs: segment(id) })));
+      await expect(cite(gap)).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
+      expect((await cite(said)).head_number).toBe(2);
     });
   });
 });
