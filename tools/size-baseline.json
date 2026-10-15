@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 40650,
-      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
+      "lines": 40651,
+      "reason": "wave 6 merge: Ask as its icon alone on a phone"
     },
     "tools": {
       "lines": 2288,
