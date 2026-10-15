@@ -38,6 +38,7 @@
     "@ofrecord/schemas": "workspace:*",
     "@ofrecord/service": "workspace:*",
     "hono": "catalog:",
+    "ws": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -47,6 +48,7 @@
     "@tailwindcss/node": "catalog:",
     "@tailwindcss/oxide": "catalog:",
     "@types/node": "catalog:",
+    "@types/ws": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

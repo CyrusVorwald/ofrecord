@@ -23,7 +23,8 @@ export default defineConfig({
     port: Number(process.env.WEB_PORT ?? 3000),
     strictPort: true,
     proxy: {
-      "/api": api,
+      // The capture socket (apps/api/src/capture.ts) upgrades under /api.
+      "/api": { ...api, ws: true },
       "/auth": api,
       "/email": api,
       "/storage": api,

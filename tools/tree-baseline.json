@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-14",
-  "reason": "wave 5 slice C: @microsoft/teams-js 2.57.0 (MIT) for the Teams tab's single sign-on, loaded only in the tab's own chunk (ADR 0007 reason 3, an official SDK of a moving platform protocol)",
+  "date": "2026-10-15",
+  "reason": "wave 6: ws, the capture socket's WebSocket server (ADR 0007 reasons 1 and 4)",
   "apps": {
     "@ofrecord/api": [
       "@asteasolutions/zod-to-openapi@9.1.0",
@@ -40,6 +40,7 @@
       "split2@4.2.0",
       "uc.micro@2.1.0",
       "undici-types@7.18.2",
+      "ws@8.22.0",
       "xtend@4.0.2",
       "yaml@2.9.1",
       "zod@4.6.2"
