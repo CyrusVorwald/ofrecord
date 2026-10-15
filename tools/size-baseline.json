@@ -16,28 +16,28 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6163,
-      "reason": "wave 5 fixes F1: list-drafts pages, MCP results filter invisible characters and take an idempotency key, and survivor-killing tests"
+      "lines": 6259,
+      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
     },
     "@ofrecord/db": {
-      "lines": 3848,
-      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
+      "lines": 3869,
+      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
     },
     "@ofrecord/engine": {
       "lines": 8046,
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/ports": {
-      "lines": 961,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 1031,
+      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
     },
     "@ofrecord/schemas": {
-      "lines": 8987,
-      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
+      "lines": 8992,
+      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
     },
     "@ofrecord/service": {
-      "lines": 33194,
-      "reason": "wave 5 fixes F1: the notice job's handler and the emailed page's read are split into named functions, under the complexity limit"
+      "lines": 33216,
+      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
     },
     "@ofrecord/ui": {
       "lines": 3951,

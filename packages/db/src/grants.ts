@@ -299,11 +299,12 @@ export const tableGrants = {
       "access_expires_at",
       "refresh_hash",
       "refresh_expires_at",
-      "previous_refresh_hash",
       "revoked_at",
     ],
     delete: false,
   },
+  /** The refresh tokens a connection replaced, kept so any one coming back ends it; append-only. */
+  oauth_retired_tokens: { policy: "home", update: [], delete: false },
   /**
    * An installed App (ADR 0014): a version applied or approved, its Projects and ticked Scopes
    * changed, and uninstalled once; the row is kept.

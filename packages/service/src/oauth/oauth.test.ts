@@ -7,7 +7,7 @@ import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
   describeClient,
-  isPrivateAddress,
+  identifyClient,
   redirectAllowed,
   register,
   registered,
@@ -70,19 +70,40 @@ describe("a client naming itself", () => {
     );
   });
 
-  it("never reads a document on a private network", () => {
-    for (const a of [
-      "127.0.0.1",
-      "10.1.2.3",
-      "172.16.0.1",
-      "192.168.1.1",
-      "169.254.169.254",
-      "::1",
-      "fd00::1",
-      "::ffff:10.0.0.1",
+  it("never reads a document on a private network, whether its address names the network or resolves to it", async () => {
+    for (const id of [
+      "https://127.0.0.1/client.json",
+      "https://10.1.2.3/client.json",
+      "https://169.254.169.254/latest",
+      "https://[::ffff:7f00:1]/client.json",
+      "https://[fd00::1]/client.json",
+      // A name that resolves to the loopback address, refused at the address the socket would use.
+      "https://localhost/client.json",
     ])
-      expect(isPrivateAddress(a), a).toBe(true);
-    for (const a of ["8.8.8.8", "2606:4700::1111"]) expect(isPrivateAddress(a), a).toBe(false);
+      await expect(describeClient(id, { metadataDocuments: true }), id).rejects.toThrow(
+        "That client's metadata document is on a private network, which OfRecord does not read.",
+      );
+  });
+
+  it("refuses a redirect URI that carries a user name or password", () => {
+    expect(
+      register({ client_name: "X", redirect_uris: ["https://user:pw@app.example/cb"] }),
+    ).toMatchObject({ ok: false, error: "invalid_redirect_uri" });
+  });
+
+  it("identifies a client from its id alone, reading nothing, as the sign-in does", () => {
+    const r = register({ client_name: "Claude Code", redirect_uris: [redirect] });
+    if (!r.ok) throw new Error("registration refused");
+    expect(identifyClient(r.client.clientId, { metadataDocuments: true })).toEqual(r.client);
+    const id = "https://client.example/oauth/metadata.json";
+    expect(identifyClient(id, { metadataDocuments: true })).toEqual({
+      clientId: id,
+      kind: "metadata_document",
+      name: "client.example",
+      redirectUris: null,
+    });
+    expect(identifyClient(id, { metadataDocuments: false })).toBeNull();
+    expect(identifyClient("some-client", { metadataDocuments: true })).toBeNull();
   });
 
   it("names a client's channel once in the organization, numbering a repeat", () => {
@@ -217,6 +238,94 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
       rows<{ kind: string }>(tx, sql`SELECT kind FROM audit_events WHERE kind LIKE 'oauth%'`),
     );
     expect(kinds.map((r) => r.kind)).toContain("oauth.replayed");
+  });
+
+  const refresh = (token: string) =>
+    h.service.oauth.refresh({ refreshToken: token, clientId, resource: undefined });
+  const replays = async () =>
+    (
+      await h.sql("admin", (tx) =>
+        rows<{ kind: string }>(
+          tx,
+          sql`SELECT kind FROM audit_events WHERE kind = 'oauth.replayed'`,
+        ),
+      )
+    ).length;
+
+  it("exchanges a code once even when two exchanges race, and ends the connection (RFC 9700, section 4.14)", async () => {
+    const before = await replays();
+    const c = await code();
+    const [a, b] = await Promise.all([exchange(c), exchange(c)]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    const won = a.ok ? a : b.ok ? b : null;
+    if (!won) throw new Error("neither exchange succeeded");
+    // The loser could be the thief: the tokens the winner got stop too.
+    expect(await h.service.oauth.resolve(won.tokens.access_token)).toBeNull();
+    expect(await replays()).toBe(before + 1);
+  });
+
+  it("refreshes once when one refresh token is raced twice, and ends the connection", async () => {
+    const first = await exchange(await code());
+    if (!first.ok) throw new Error(first.description);
+    const [a, b] = await Promise.all([
+      refresh(first.tokens.refresh_token),
+      refresh(first.tokens.refresh_token),
+    ]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    const won = a.ok ? a : b.ok ? b : null;
+    if (!won) throw new Error("neither refresh succeeded");
+    expect(await h.service.oauth.resolve(won.tokens.access_token)).toBeNull();
+    expect(await refresh(won.tokens.refresh_token)).toMatchObject({ ok: false });
+  });
+
+  it("ends the connection when any earlier refresh token of it comes back, not only the last one replaced", async () => {
+    const first = await exchange(await code());
+    if (!first.ok) throw new Error(first.description);
+    const second = await refresh(first.tokens.refresh_token);
+    if (!second.ok) throw new Error(second.description);
+    const third = await refresh(second.tokens.refresh_token);
+    if (!third.ok) throw new Error(third.description);
+    // The first one is two generations back.
+    expect(await refresh(first.tokens.refresh_token)).toMatchObject({
+      ok: false,
+      error: "invalid_grant",
+      description: "That refresh token was already used. Sign in again.",
+    });
+    expect(await h.service.oauth.resolve(third.tokens.access_token)).toBeNull();
+    expect(await refresh(third.tokens.refresh_token)).toMatchObject({ ok: false });
+  });
+
+  it("refreshes for at most 90 days from the sign-in, however often it renews", async () => {
+    const started = h.clock.now();
+    try {
+      let current = await exchange(await code());
+      for (let day = 25; day < 90; day += 25) {
+        if (!current.ok) throw new Error(current.description);
+        h.clock.set(new Date(started.getTime() + day * 86_400_000));
+        current = await refresh(current.tokens.refresh_token);
+      }
+      if (!current.ok) throw new Error(current.description);
+      h.clock.set(new Date(started.getTime() + 90 * 86_400_000 + 1000));
+      expect(await refresh(current.tokens.refresh_token)).toMatchObject({
+        ok: false,
+        error: "invalid_grant",
+      });
+    } finally {
+      h.clock.set(started);
+    }
+  });
+
+  it("revokes a token only for the client it was issued to (RFC 7009, section 2.1)", async () => {
+    const answered = await exchange(await code());
+    if (!answered.ok) throw new Error(answered.description);
+    const { access_token, refresh_token } = answered.tokens;
+    // Another client, an unknown token, or a code: nothing ends.
+    await h.service.oauth.revoke({ token: refresh_token, clientId: "ofr_client_other" });
+    await h.service.oauth.revoke({ token: "not-a-token", clientId });
+    expect(await h.service.oauth.resolve(access_token)).not.toBeNull();
+    // The client it was issued to ends the connection, by either token.
+    await h.service.oauth.revoke({ token: refresh_token, clientId });
+    expect(await h.service.oauth.resolve(access_token)).toBeNull();
   });
 
   it("lists a person's own connections, one per client, and disconnects one at once", async () => {

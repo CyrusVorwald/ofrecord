@@ -65,7 +65,7 @@ import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
 import { sendAgainOperations } from "./notifications/send-again.ts";
-import { describeClient, register } from "./oauth/clients.ts";
+import { identifyClient, register } from "./oauth/clients.ts";
 import {
   allowedClient,
   exchangeCode,
@@ -304,11 +304,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
      */
     oauth: {
       register,
-      describe: (clientId: string) =>
-        describeClient(clientId, {
-          metadataDocuments: options.defaults.oauth_metadata_documents,
-          ...(options.fetchClientMetadata ? { fetch: options.fetchClientMetadata } : {}),
-        }),
+      /** What a client id says of itself, read with no request anywhere, as the sign-in reads it. */
+      identify: (clientId: string) =>
+        identifyClient(clientId, { metadataDocuments: options.defaults.oauth_metadata_documents }),
       /** The live entry for a client id in the session's Organization, or null. */
       allowed: async (session: BoundSession, clientId: string) =>
         (await withSession(db, session, (tx) => allowedClient(tx, clientId))) ?? null,
@@ -319,7 +317,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       refresh: (input: Omit<Parameters<typeof refreshTokens>[1], "now">) =>
         refreshTokens(db, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveAccessToken(db, token, clock.now()),
-      revoke: (token: string) => revokeToken(db, token, clock.now()),
+      revoke: (input: { token: string; clientId: string }) =>
+        revokeToken(db, { ...input, now: clock.now() }),
       /** The Organizations the signed-in person is an active Member of, for the consent page's chooser. */
       organizations: (session: BoundSession) => organizationsOf(db, session),
       /** Audits a sign-in a client could not complete in the Member's Organization: not allowed, or asked too much. */

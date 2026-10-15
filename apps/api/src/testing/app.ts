@@ -42,12 +42,15 @@ export interface TestAppOptions extends Pick<AppOptions, "streamTiming"> {
   realPdf?: true;
   /** The `file` adapter's audit filings, in place of dev/audit-filings.json. */
   auditFilings?: string;
+  /** Reads a client's metadata document in place of the network when an administrator allows one. */
+  fetchClientMetadata?: (url: string) => Promise<string>;
 }
 
 export async function testApp({
   harnessClock,
   realPdf,
   auditFilings,
+  fetchClientMetadata,
   ...options
 }: TestAppOptions = {}): Promise<TestApp> {
   const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-api-"));
@@ -64,6 +67,7 @@ export async function testApp({
   const harness = await createHarness({
     publicUrl: loaded.publicUrl,
     ...(realPdf ? { pdfRenderer: loaded.ports.pdfRenderer } : {}),
+    ...(fetchClientMetadata ? { fetchClientMetadata } : {}),
   });
   // Packages are sealed by the harness's worker, so the app publishes the harness's signing keys;
   // the profile's secrets, such as the chat platforms' signing secrets, stay the profile's.

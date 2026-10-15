@@ -8,8 +8,11 @@ import {
   ProtocolErrorCode,
   Server,
 } from "@modelcontextprotocol/server";
-import type { Drafted, OperationDefinition } from "@ofrecord/schemas";
+import { Drafted, type OperationDefinition } from "@ofrecord/schemas";
+import { getDraft } from "@ofrecord/schemas/contracts/drafts";
+import { whoami } from "@ofrecord/schemas/contracts/organization";
 import type { CallerContext, ResolvedToken, Service } from "@ofrecord/service";
+import { z } from "zod";
 import { apiErrorOf } from "../caller.ts";
 import { visibleDeep } from "./invisible.ts";
 import { type Tool, toolsOf } from "./tools.ts";
@@ -56,14 +59,16 @@ const callerOf = (token: ResolvedToken): CallerContext => ({
 });
 
 /**
- * Whether a caller holding `held` anywhere could ever use an operation: every permission its
- * contract names, and for a judgement fixed at tier 4, a profile that lets a client draft one.
+ * Whether a caller holding `held` anywhere could ever use an operation through a client: not one
+ * only OfRecord's own pages call, every permission its contract names, and for a judgement fixed at
+ * tier 4, a profile that lets a client draft one.
  */
 export const usable = (
-  op: Pick<OperationDefinition, "permissions" | "tier" | "tierByRequirementKind">,
+  op: Pick<OperationDefinition, "permissions" | "tier" | "tierByRequirementKind" | "ownPagesOnly">,
   held: ReadonlySet<string>,
   judgements: boolean,
 ): boolean =>
+  op.ownPagesOnly !== true &&
   (judgements || op.tier !== 4 || op.tierByRequirementKind === true) &&
   op.permissions.every((p) => held.has(p));
 
@@ -109,11 +114,14 @@ function answered(
   meta: Record<string, unknown>,
 ): CallToolResult {
   // What the model reads carries no character hidden from the person (parity P-0c).
-  const body = visibleDeep(result.body) as Record<string, unknown>;
-  const text =
-    result.status === 202 && "draft" in body ? draftedText(body as Drafted) : JSON.stringify(body);
+  const body = visibleDeep(Structured.parse(result.body));
+  const drafted = result.status === 202 ? Drafted.safeParse(body) : null;
+  const text = drafted?.success ? draftedText(drafted.data) : JSON.stringify(body);
   return { content: [{ type: "text", text }, ...warning], structuredContent: body, _meta: meta };
 }
+
+/** A tool's structured content: the operation's answer, which is always a JSON object. */
+const Structured = z.record(z.string(), z.unknown());
 
 /**
  * A new Draft, to a client that declared URL-mode elicitation on a 2026-07-28 request: the client
@@ -133,6 +141,12 @@ function elicited({ draft }: Drafted): InputRequiredResult {
     requestState: draft.id,
   });
 }
+
+/** A held write's Draft while it is still open, else nothing. */
+const openDraft = (result: { status: number; body: unknown }): Drafted | undefined => {
+  const drafted = result.status === 202 ? Drafted.safeParse(result.body).data : undefined;
+  return drafted?.draft.status === "open" ? drafted : undefined;
+};
 
 /** Whether the client said it opens a URL for the person (`elicitation.url`). */
 const opensUrls = (server: Server) =>
@@ -175,9 +189,7 @@ export function createMcpEndpoint(deps: {
    */
   async function usableFor(scope: McpRequestScope) {
     const caller = callerOf(scope.token);
-    const who = (await service.execute("whoami", caller, {})).body as {
-      permissions: { organization: string[]; projects: Record<string, string[]> };
-    };
+    const who = whoami.output.parse((await service.execute("whoami", caller, {})).body);
     const held = new Set([
       ...who.permissions.organization,
       ...Object.values(who.permissions.projects).flat(),
@@ -202,7 +214,7 @@ export function createMcpEndpoint(deps: {
     const caller = callerOf(scope.token);
     try {
       const { body } = await service.execute("get-draft", caller, { draft_id: draftId });
-      const d = body as Drafted["draft"] & { discard_reason: string | null; result: unknown };
+      const d = getDraft.output.parse(body);
       const drafted: Drafted = {
         draft: {
           id: d.id,
@@ -218,7 +230,7 @@ export function createMcpEndpoint(deps: {
       };
       return {
         content: [{ type: "text", text: draftedText(drafted) }],
-        structuredContent: drafted as unknown as Record<string, unknown>,
+        structuredContent: Structured.parse(drafted),
         _meta: { "ofrecord/request_id": scope.requestId, "ofrecord/channel": caller.channel },
       };
     } catch (error) {
@@ -246,8 +258,8 @@ export function createMcpEndpoint(deps: {
     const warning = renamedWarning(found);
     try {
       const result = await service.execute(found.op.name, caller, args ?? {});
-      if (elicit && result.status === 202 && (result.body as Drafted).draft?.status === "open")
-        return elicited(result.body as Drafted);
+      const drafted = elicit ? openDraft(result) : undefined;
+      if (drafted) return elicited(drafted);
       return answered(result, warning, {
         "ofrecord/request_id": scope.requestId,
         "ofrecord/channel": caller.channel,

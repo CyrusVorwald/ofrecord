@@ -406,20 +406,6 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(answered.structuredContent).not.toHaveProperty("draft");
   });
 
-  it("never lists what only the person's own session calls, and refuses it as an unknown tool (OA-8, X-N6)", async () => {
-    const c = await connect({ person: "reviewer", beforeConsent: allow() });
-    const listed = (await c.client.listTools()).tools.map((tool) => tool.name);
-    for (const name of ["record-case-open", "send-draft", "update-draft", "audit-draft"])
-      expect(listed, name).not.toContain(name);
-    const submitted = await t.harness.submittedPurchase();
-    await expect(
-      c.client.callTool({
-        name: "record-case-open",
-        arguments: { project_id: t.harness.organization.projectId, case_id: submitted.id },
-      }),
-    ).rejects.toThrow(/Unknown tool: record-case-open/);
-  });
-
   it("honours an idempotency key a client carries in the call's _meta (DT-16)", async () => {
     const c = await connect({ person: "reviewer", beforeConsent: allow() });
     const first = await t.harness.submittedPurchase();
@@ -436,6 +422,26 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(reused.content).toEqual([
       { type: "text", text: "This idempotency key was already used with a different request." },
     ]);
+  });
+
+  it("never lists what only OfRecord's own pages call, and answers it as an unknown tool", async () => {
+    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const names = (await c.client.listTools()).tools.map((tool) => tool.name);
+    const ownPages = ops.filter((op) => op.ownPagesOnly).map((op) => op.name);
+    expect(ownPages.sort()).toEqual([
+      "audit-draft",
+      "record-case-open",
+      "send-draft",
+      "update-draft",
+    ]);
+    for (const name of ownPages) expect(names).not.toContain(name);
+    const submitted = await t.harness.submittedPurchase();
+    await expect(
+      c.client.callTool({
+        name: "record-case-open",
+        arguments: { project_id: t.harness.organization.projectId, case_id: submitted.id },
+      }),
+    ).rejects.toThrow(/Unknown tool: record-case-open/);
   });
 
   it("hands the model no character hidden from the person (P-0c)", () => {
@@ -491,7 +497,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     }
   });
 
-  it("offers a person in two organizations a chooser on the consent page, starting at the last one used", async () => {
+  it("offers a person in two organizations a link to each other one on the consent page, the last one used marked", async () => {
     const { createHarness } = await import("@ofrecord/service/testing");
     const other = await createHarness({ publicUrl: t.profile.publicUrl });
     try {
@@ -517,21 +523,20 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       const page = (headers: Record<string, string>) =>
         t.app.request(`/oauth/authorize?${new URLSearchParams(fields)}`, { headers });
       const first = await (await page({ cookie })).text();
-      expect(first).toContain('<select id="organization" name="organization"');
-      expect(first).toContain(`<option value="${ours.organization.slug}" selected>`);
-      expect(first).toContain(`<option value="${other.slug}">`);
-      // Choosing the other organization signs the person in to it first, then comes back here.
-      const switched = await t.postForm(
-        "/oauth/authorize",
-        [...fields, ["organization", other.slug], ["decision", "allow"]],
-        { cookie },
-      );
+      expect(first).toContain(`will act as you in ${ours.organization.name}.`);
+      // Each other organization is a link to this request there, outside the form.
+      const theirs = (await other.run("whoami", "admin", {})) as { organization: { name: string } };
+      const link = new RegExp(`<a href="([^"]+)"[^>]*>${theirs.organization.name}</a>`);
+      const href = (link.exec(first)?.[1] ?? "").replaceAll("&amp;", "&");
+      expect(new URL(href, "http://x").searchParams.get("organization")).toBe(other.slug);
+      // Following it signs the person in to the other organization first, then comes back here.
+      const switched = await t.app.request(href, { headers: { cookie } });
       expect(switched.status).toBe(302);
       const to = new URL(switched.headers.get("location") as string, "http://x");
       expect(to.pathname).toBe("/auth/sign-in");
       expect(to.searchParams.get("organization")).toBe(other.slug);
       expect(to.searchParams.get("return_to")).toContain(`organization=${other.slug}`);
-      // Connecting here remembers the organization, which the chooser starts at next time.
+      // Connecting here remembers the organization, which the chooser marks next time.
       const connected = await t.postForm(
         "/oauth/authorize",
         [...fields, ["organization", ours.organization.slug], ["decision", "allow"]],
@@ -541,10 +546,11 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       expect(connected.headers.get("set-cookie")).toContain(
         `ofrecord_oauth_organization=${ours.organization.slug}`,
       );
+      expect(first).not.toContain("Last used");
       const again = await (
         await page({ cookie: `${cookie}; ofrecord_oauth_organization=${other.slug}` })
       ).text();
-      expect(again).toContain(`<option value="${other.slug}" selected>`);
+      expect(again).toContain("Last used");
     } finally {
       await other.close();
     }
@@ -553,8 +559,9 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   it("negotiates the 2026-07-28 protocol with a client that asks, and the 2025 handshake with one that does not", async () => {
     const modern = await connect({ person: "admin", modern: true, beforeConsent: allow() });
     expect(modern.client.getNegotiatedProtocolVersion()).toBe("2026-07-28");
-    // The admin may use every operation but those only their own session calls (OA-8, X-N6).
-    expect((await modern.client.listTools()).tools.length).toBe(ops.length - 4);
+    expect((await modern.client.listTools()).tools.length).toBe(
+      ops.filter((op) => !op.ownPagesOnly).length,
+    );
     const legacy = await connect({ person: "admin", beforeConsent: allow() });
     expect(legacy.client.getNegotiatedProtocolVersion()).toBe("2025-11-25");
   });

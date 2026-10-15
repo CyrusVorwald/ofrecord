@@ -500,6 +500,21 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await visibleIds("oauth_grants", { oauthSecretHash: hash })).toEqual([ofProject]);
     }
     expect(await visibleIds("oauth_grants", { oauthSecretHash: "no-such-hash" })).toEqual([]);
+    // A replaced refresh token shows its own row alone, never the connection it belonged to.
+    const retired = fx.rows.find(
+      (r) => r.table === "oauth_retired_tokens" && r.values.token_hash === `retired-${projectId}`,
+    )?.id;
+    expect(
+      await visibleIds("oauth_retired_tokens", {
+        oauthSecretHash: `retired-${projectId}`,
+      }),
+    ).toEqual([retired]);
+    expect(await visibleIds("oauth_grants", { oauthSecretHash: `retired-${projectId}` })).toEqual(
+      [],
+    );
+    expect(
+      await visibleIds("oauth_retired_tokens", { oauthSecretHash: `refresh-${projectId}` }),
+    ).toEqual([]);
     // The hash shows the connection alone: never the allowed client, nor anything in another table.
     expect(await visibleIds("oauth_clients", { oauthSecretHash: `access-${projectId}` })).toEqual(
       [],

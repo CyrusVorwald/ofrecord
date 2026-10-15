@@ -299,13 +299,17 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     delete: read(WORKER_EXPIRED),
   },
   /**
-   * A connection is found by the hash of its code, its access token, or its refresh token, current
-   * or replaced, before any Actor is bound, as a session is by its token (ADR 0013, section 9).
+   * A connection is found by the hash of its code, its access token, or its current refresh token,
+   * before any Actor is bound, as a session is by its token (ADR 0013, section 9).
    */
   oauth_grants: {
     select: read(
-      `${HOME} OR ${["code_hash", "access_hash", "refresh_hash", "previous_refresh_hash"].map((c) => byHash(c, "oauthSecretHash")).join(" OR ")}`,
+      `${HOME} OR ${["code_hash", "access_hash", "refresh_hash"].map((c) => byHash(c, "oauthSecretHash")).join(" OR ")}`,
     ),
+  },
+  /** A replaced refresh token is found by its hash alone, so its return ends its connection. */
+  oauth_retired_tokens: {
+    select: read(`${HOME} OR ${byHash("token_hash", "oauthSecretHash")}`),
   },
   /** A stored answer carries what the request read, so only its caller reads it again. */
   idempotency_keys: {

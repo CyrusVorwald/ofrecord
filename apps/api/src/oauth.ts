@@ -1,8 +1,16 @@
-import { grantedScope, isServiceError, redirectAllowed, type Service } from "@ofrecord/service";
+import { whoami } from "@ofrecord/schemas/contracts/organization";
+import { grantedScope, redirectAllowed, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
 import { callerFrom } from "./caller.ts";
-import { badRequestPage, consentPage, notAllowedPage } from "./oauth-pages.ts";
+import {
+  badRequestPage,
+  consentPage,
+  notAllowedPage,
+  type OrganizationChoice,
+  sessionEndedPage,
+} from "./oauth-pages.ts";
 
 /**
  * OfRecord as the OAuth 2.1 authorization server for its MCP endpoint (docs/security.md, OAuth;
@@ -80,8 +88,8 @@ function backTo(redirectUri: string, params: Record<string, string | undefined>)
 }
 
 /**
- * The Organization a person last connected a client in, which the consent page's chooser starts
- * at, as Slack's and Attio's workspace pickers start at the last one used.
+ * The Organization a person last connected a client in, which the consent page's chooser lists
+ * first and marks, as Slack's and Attio's workspace pickers start at the last one used.
  */
 const LAST_ORGANIZATION_COOKIE = "ofrecord_oauth_organization";
 
@@ -97,7 +105,49 @@ const AUTHORIZE_FIELDS = [
   "resource",
 ] as const;
 
-type AuthorizeRequest = Partial<Record<(typeof AUTHORIZE_FIELDS)[number] | "organization", string>>;
+/**
+ * What an authorization request is checked by before anything in it is trusted, as the MCP SDK's
+ * reference server's first phase: a fault here is said on a page, never sent to the redirect URI.
+ */
+const ClientParams = z.object({
+  client_id: z.string().min(1).max(4096),
+  redirect_uri: z
+    .string()
+    .min(1)
+    .max(2000)
+    .refine((uri) => URL.canParse(uri)),
+});
+
+/**
+ * The rest of it, checked once the Organization's list vouches for the client and its redirect URI
+ * (the SDK's second phase), a fault going back there as OAuth names it. The challenge is the
+ * base64url SHA-256 of a verifier, 43 characters (RFC 7636, section 4.2).
+ */
+const RequestParams = z.object({
+  response_type: z.literal("code"),
+  code_challenge_method: z.literal("S256"),
+  code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  scope: z.string().max(200).optional(),
+  state: z.string().max(1000).optional(),
+  resource: z.string().max(2000).optional(),
+});
+type AuthorizeRequest = z.infer<typeof RequestParams>;
+
+/** The OAuth error each field of the second phase answers with when it is wrong, and why. */
+const requestFaults: Record<string, [string, string]> = {
+  response_type: ["unsupported_response_type", "Only the code flow is supported."],
+  code_challenge_method: ["invalid_request", "PKCE with S256 is required."],
+  code_challenge: ["invalid_request", "The code challenge must be an S256 PKCE challenge."],
+};
+
+/** The raw fields of a request as strings. */
+type Fields = Record<string, string>;
+type Caller = NonNullable<Awaited<ReturnType<typeof callerFrom>>>;
+type Who = z.infer<typeof whoami.output>;
+type AllowedClient = NonNullable<Awaited<ReturnType<Service["oauth"]["allowed"]>>>;
+type OAuthScope = NonNullable<ReturnType<typeof grantedScope>>;
+/** An answer at the client's redirect URI: an error, why, the state, and the issuer. */
+type Back = (error: string, description: string) => string;
 
 export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
   const { service, publicUrl } = deps;
@@ -169,125 +219,129 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     );
   });
 
-  /**
-   * Checks an authorization request in the order OAuth asks: a client and redirect URI that cannot
-   * be trusted are said on a page, never sent on; anything after is answered at the redirect URI.
-   */
-  async function checked(
-    c: Context,
-    asked: AuthorizeRequest,
-  ): Promise<
-    | { page: Response | Promise<Response> }
-    | { redirect: string }
-    | { client: Awaited<ReturnType<Service["oauth"]["describe"]>> }
-  > {
-    if (!asked.client_id || !asked.redirect_uri)
-      return { page: badRequestPage(c, "The link does not name its client.") };
-    let client: Awaited<ReturnType<Service["oauth"]["describe"]>>;
-    try {
-      client = await service.oauth.describe(asked.client_id);
-    } catch (error) {
-      if (isServiceError(error)) return { page: badRequestPage(c, error.message) };
-      throw error;
-    }
-    if (!redirectAllowed(client.redirectUris, asked.redirect_uri))
-      return { page: badRequestPage(c, "The link names an address its client did not register.") };
-    const problem = requestProblem(asked, resource);
-    if (problem)
-      return {
-        redirect: backTo(asked.redirect_uri, {
-          error: problem[0],
-          error_description: problem[1],
-          state: asked.state,
-          iss: issuer,
-        }),
-      };
-    return { client };
-  }
-
-  /** The person's session, or the way to sign in and come back here. */
-  async function signedIn(
-    c: Context,
-  ): Promise<
-    { caller: NonNullable<Awaited<ReturnType<typeof callerFrom>>> } | { redirect: string }
-  > {
+  /** The person's session and Organization, or the answer that gets them there. */
+  async function person(c: Context, fields: Fields, post: boolean) {
     const caller = await callerFrom(c, { service });
-    if (caller) return { caller };
-    const here = new URL(c.req.url);
+    if (!caller) {
+      const here = post
+        ? `/oauth/authorize?${new URLSearchParams(carried(fields))}`
+        : `${new URL(c.req.url).pathname}${new URL(c.req.url).search}`;
+      const signIn = `/auth/sign-in?return_to=${encodeURIComponent(here)}`;
+      // A form post never answers with a redirect that leaves for the identity provider: the
+      // browser holds every hop after a post to the page's form-action.
+      return { answer: post ? sessionEndedPage(c, signIn) : c.redirect(signIn, 302) };
+    }
+    const who = whoami.output.parse((await service.execute("whoami", caller, {})).body);
+    const organizations = await service.oauth.organizations(caller.session);
+    const elsewhere = post ? null : switchTo(fields, who.organization.slug, organizations);
+    if (elsewhere) return { answer: c.redirect(elsewhere, 302) };
     return {
-      redirect: `/auth/sign-in?return_to=${encodeURIComponent(`${here.pathname}${here.search}`)}`,
+      caller,
+      who,
+      chooser: choices(fields, who.organization.slug, organizations, lastOf(c)),
     };
   }
 
   /**
-   * The person consenting, signed in, in the Organization they chose: a person in more than one
-   * chooses which the client connects to, and choosing another signs them in to it first, the
-   * consent page coming back there.
+   * The first phase, before anything is trusted: the client id and redirect URI parse, the id is
+   * one OfRecord knows, read from the id alone, and a registration's redirect URI is its own. A
+   * fault is said on a page, and nothing is read from the network on the request's say-so.
    */
-  async function person(c: Context, asked: AuthorizeRequest) {
-    const session = await signedIn(c);
-    if ("redirect" in session) return session;
-    const { caller } = session;
-    const who = (await service.execute("whoami", caller, {})).body as {
-      organization: { name: string; slug: string };
-    };
-    const organizations = await service.oauth.organizations(caller.session);
-    const place = placeOf(c, asked, who.organization.slug, organizations);
-    if ("redirect" in place) return place;
-    return { caller, who, chooser: place.chooser };
+  function named(c: Context, fields: Fields | null) {
+    const asked = fields ? ClientParams.safeParse(fields) : null;
+    if (!fields || !asked?.success)
+      return {
+        page: badRequestPage(
+          c,
+          "The link does not name its client and where to go back to, or names one twice.",
+        ),
+      };
+    const client = service.oauth.identify(asked.data.client_id);
+    if (!client)
+      return {
+        page: badRequestPage(
+          c,
+          "That is not a client id OfRecord knows. Start connecting again from the client.",
+        ),
+      };
+    if (client.redirectUris && !redirectAllowed(client.redirectUris, asked.data.redirect_uri))
+      return { page: unregistered(c) };
+    return { client, redirectUri: asked.data.redirect_uri, fields };
   }
 
-  async function authorize(c: Context, asked: AuthorizeRequest, decision: string | undefined) {
-    const check = await checked(c, asked);
-    if ("page" in check) return check.page;
-    if ("redirect" in check) return c.redirect(check.redirect, 302);
-    const { client } = check;
-    const session = await person(c, asked);
-    if ("redirect" in session) return c.redirect(session.redirect, 302);
-    const { caller, who, chooser } = session;
+  /**
+   * The allowlist entry that vouches for the client in the person's Organization, at this redirect
+   * URI, or the page that says why not: a client not allowed is refused and audited, with a way
+   * back only to the person's own computer, since a client no one vouched for may name any other
+   * site.
+   */
+  async function vouched(
+    c: Context,
+    signedIn: { caller: Caller; who: Who },
+    client: { clientId: string; name: string },
+    redirectUri: string,
+    back: Back,
+  ) {
+    const { caller, who } = signedIn;
     const allowed = await service.oauth.allowed(caller.session, client.clientId);
-    const back = (error: string, description: string) =>
-      backTo(asked.redirect_uri as string, {
-        error,
-        error_description: description,
-        state: asked.state,
-        iss: issuer,
-      });
-    if (!allowed) {
-      await service.oauth.recordRefusal(caller.session, {
-        client_id: client.clientId,
-        reason: "not_allowed",
-      });
-      return notAllowedPage(c, {
+    if (allowed && redirectAllowed(allowed.redirect_uris, redirectUri)) return { allowed };
+    if (allowed) return { page: unregistered(c) };
+    await service.oauth.recordRefusal(caller.session, {
+      client_id: client.clientId,
+      reason: "not_allowed",
+    });
+    return {
+      page: notAllowedPage(c, {
         name: client.name,
         clientId: client.clientId,
         organization: who.organization.name,
-        back: back("access_denied", "The organization has not allowed this client."),
-      });
-    }
-    const scope = grantedScope(asked.scope, allowed.access);
-    if (!scope) return c.redirect(back("invalid_scope", "OfRecord issues read and write."), 302);
-    if (decision === "deny")
-      return c.redirect(back("access_denied", "The person did not connect the client."), 302);
-    if (decision === "allow") {
-      remember(c, who.organization.slug, publicUrl);
-      const code = await service.oauth.issueCode(caller.session, {
-        client: allowed,
+        back: isLoopback(redirectUri)
+          ? back("access_denied", "The organization has not allowed this client.")
+          : null,
+      }),
+    };
+  }
+
+  /**
+   * An authorization request, in the order RFC 9700, section 4.11.2, asks: nothing is sent to a
+   * redirect URI until the Organization's list vouches for the client and that URI; until then a
+   * fault is said on a page.
+   */
+  async function authorize(c: Context, asked: Fields | null, post: boolean) {
+    const first = named(c, asked);
+    if ("page" in first) return first.page;
+    const { client, redirectUri, fields } = first;
+    const session = await person(c, fields, post);
+    if ("answer" in session) return session.answer;
+    const back = backWith(redirectUri, RequestParams.shape.state.safeParse(fields.state).data);
+    const entry = await vouched(c, session, client, redirectUri, back);
+    if ("page" in entry) return entry.page;
+    // From here the redirect URI is one the Organization allowed, so a fault is answered there.
+    const request = requestOf(fields, resource, entry.allowed.access);
+    if ("fault" in request) return c.redirect(back(...request.fault), 302);
+    const { scope } = request;
+    const { caller, who, chooser } = session;
+    // A post connects to the Organization the page named: if the person's session moved to
+    // another since, the page is shown again for the one they are in now.
+    if (post && fields.organization === who.organization.slug && fields.decision)
+      return decided(c, fields.decision, {
+        caller,
+        organization: who.organization.slug,
+        allowed: entry.allowed,
         scope,
-        resource,
-        redirectUri: asked.redirect_uri as string,
-        codeChallenge: asked.code_challenge as string,
+        request,
+        redirectUri,
+        back,
       });
-      return c.redirect(
-        backTo(asked.redirect_uri as string, { code, state: asked.state, iss: issuer }),
-        302,
-      );
-    }
     return consentPage(c, {
       path: "/oauth/authorize",
-      fields: carried(asked),
-      client: { name: client.name, kind: client.kind, clientId: client.clientId },
-      redirectHost: new URL(asked.redirect_uri as string).host,
+      fields: { ...carried(fields), organization: who.organization.slug },
+      client: {
+        name: entry.allowed.name,
+        kind: entry.allowed.kind,
+        clientId: entry.allowed.client_id,
+      },
+      redirectUri,
       organization: who.organization.name,
       member: caller.actor.displayName,
       scope,
@@ -295,19 +349,48 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     });
   }
 
-  app.get("/oauth/authorize", (c) => authorize(c, c.req.query() as AuthorizeRequest, undefined));
+  /** The person's choice on the consent page: a code at the redirect URI, or `access_denied`. */
+  async function decided(
+    c: Context,
+    decision: string,
+    to: {
+      caller: Caller;
+      organization: string;
+      allowed: AllowedClient;
+      scope: OAuthScope;
+      request: AuthorizeRequest;
+      redirectUri: string;
+      back: Back;
+    },
+  ) {
+    if (decision !== "allow")
+      return c.redirect(to.back("access_denied", "The person did not connect the client."), 302);
+    remember(c, to.organization, publicUrl);
+    const code = await service.oauth.issueCode(to.caller.session, {
+      client: to.allowed,
+      scope: to.scope,
+      resource,
+      redirectUri: to.redirectUri,
+      codeChallenge: to.request.code_challenge,
+    });
+    return c.redirect(backTo(to.redirectUri, { code, state: to.request.state, iss: issuer }), 302);
+  }
+
+  /** The answer to the client at its redirect URI with an error, the state, and the issuer. */
+  const backWith =
+    (redirectUri: string, state: string | undefined) => (error: string, description: string) =>
+      backTo(redirectUri, { error, error_description: description, state, iss: issuer });
+
+  app.get("/oauth/authorize", (c) => authorize(c, queryFields(c), false));
   // The consent form's post: same-origin, so the app's origin check guards it as any form.
-  app.post("/oauth/authorize", async (c) => {
-    const fields = await fieldsOf(c);
-    return authorize(c, fields as AuthorizeRequest, fields.decision);
-  });
+  app.post("/oauth/authorize", async (c) => authorize(c, await fieldsOf(c), true));
 
   app.post("/oauth/token", async (c) => {
     const f = await fieldsOf(c);
     c.header("Cache-Control", "no-store");
     if (f.grant_type === "client_credentials") return clientCredentials(c, f);
     if (!f.client_id) return oauthError(c, 401, "invalid_client", "Name the client.");
-    const answer = await tokenAnswer(service, f, resource);
+    const answer = await tokenAnswer(service, f, f.client_id, resource);
     if (!answer)
       return oauthError(
         c,
@@ -340,11 +423,17 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     return oauthError(c, status, issued.error, issued.description);
   }
 
-  // RFC 7009: the same answer for any token, known or not, so it tells a caller nothing.
+  // RFC 7009: the client names itself, a public client by its `client_id` (section 2.1; OAuth
+  // 2.1, section 2.4), and only a token issued to it ends; any other token, known or not, gets the
+  // same answer, so it tells a caller nothing (section 2.2).
   app.post("/oauth/revoke", async (c) => {
     const f = await fieldsOf(c);
-    if (f.token) await service.oauth.revoke(f.token);
     c.header("Cache-Control", "no-store");
+    if (!f.client_id) return oauthError(c, 400, "invalid_request", "Name the client.");
+    if (!service.oauth.identify(f.client_id))
+      return oauthError(c, 401, "invalid_client", "That is not a client id OfRecord knows.");
+    if (!f.token) return oauthError(c, 400, "invalid_request", "Send the token to revoke.");
+    await service.oauth.revoke({ token: f.token, clientId: f.client_id });
     return c.body(null, 200);
   });
 }
@@ -362,13 +451,10 @@ function clientAuthentication(c: Context, f: Record<string, string>) {
   if (basic) {
     const decoded = Buffer.from(basic, "base64").toString("utf8");
     const at = decoded.indexOf(":");
-    if (at < 1) return null;
-    return {
-      clientId: decodeURIComponent(decoded.slice(0, at)),
-      secret: decodeURIComponent(decoded.slice(at + 1)),
-      assertion: undefined,
-      assertionType: undefined,
-    };
+    const clientId = at < 1 ? null : formDecoded(decoded.slice(0, at));
+    const secret = at < 1 ? null : formDecoded(decoded.slice(at + 1));
+    if (clientId === null || secret === null) return null;
+    return { clientId, secret, assertion: undefined, assertionType: undefined };
   }
   const assertion = f.client_assertion;
   const issuer = assertion ? assertionIssuer(assertion) : undefined;
@@ -382,6 +468,18 @@ function clientAuthentication(c: Context, f: Record<string, string>) {
   };
 }
 
+/**
+ * A client id or secret as HTTP Basic carries it, form-encoded (RFC 6749, section 2.3.1); null for
+ * an encoding that does not decode, which then proves nothing.
+ */
+function formDecoded(part: string): string | null {
+  try {
+    return decodeURIComponent(part.replaceAll("+", " "));
+  } catch {
+    return null;
+  }
+}
+
 /** An assertion's `iss`, read without trusting it; the service checks the signature. */
 function assertionIssuer(assertion: string): string | undefined {
   try {
@@ -393,19 +491,18 @@ function assertionIssuer(assertion: string): string | undefined {
 }
 
 /**
- * The sign-in into another of the person's Organizations that the chooser named, which comes back
- * to this request there; null when the request stays in the one they are signed in to.
+ * The sign-in into another of the person's Organizations that a chooser link named, which comes
+ * back to this request there; null when the request stays in the one they are signed in to. Only a
+ * link reaches it (a GET), never the consent form's post.
  */
 function switchTo(
-  asked: AuthorizeRequest,
+  fields: Fields,
   current: string,
   organizations: readonly { slug: string }[],
 ): string | null {
-  const chosen = asked.organization;
+  const chosen = fields.organization;
   if (!chosen || chosen === current || !organizations.some((o) => o.slug === chosen)) return null;
-  const back = new URLSearchParams();
-  for (const k of AUTHORIZE_FIELDS) if (asked[k] !== undefined) back.set(k, asked[k]);
-  back.set("organization", chosen);
+  const back = new URLSearchParams({ ...carried(fields), organization: chosen });
   return `/auth/sign-in?organization=${encodeURIComponent(chosen)}&return_to=${encodeURIComponent(`/oauth/authorize?${back}`)}`;
 }
 
@@ -420,58 +517,71 @@ const remember = (c: Context, slug: string, publicUrl: string) =>
   });
 const lastOf = (c: Context) => getCookie(c, LAST_ORGANIZATION_COOKIE);
 
-/** The fields of the request the consent form carries back, as they were asked. */
-const carried = (asked: AuthorizeRequest): Record<string, string> =>
+/** The fields of the request the consent form and a chooser link carry, as they were asked. */
+const carried = (fields: Fields): Record<string, string> =>
   Object.fromEntries(
-    AUTHORIZE_FIELDS.flatMap((k) => (asked[k] === undefined ? [] : [[k, asked[k] as string]])),
+    AUTHORIZE_FIELDS.flatMap((k) => (fields[k] === undefined ? [] : [[k, fields[k]]])),
   );
 
 /**
- * Where a consent goes: a sign-in into the Organization the chooser named, or the consent page
- * here with the chooser, for a person in more than one, starting at the one named or last used.
+ * The person's other Organizations, for one in more than one: each a link to this request there,
+ * the one they last connected a client in first and marked, as Slack's and Attio's workspace
+ * pickers start at the last one used. Links, not a field of the consent form, so switching is a
+ * plain navigation the page's form-action never judges.
  */
-function placeOf(
-  c: Context,
-  asked: AuthorizeRequest,
+function choices(
+  fields: Fields,
   current: string,
   organizations: { slug: string; name: string }[],
-):
-  | { redirect: string }
-  | { chooser: { items: { slug: string; name: string }[]; chosen: string } | null } {
-  const elsewhere = switchTo(asked, current, organizations);
-  if (elsewhere) return { redirect: elsewhere };
-  const last = asked.organization ?? lastOf(c);
-  return {
-    chooser:
-      organizations.length > 1
-        ? { items: organizations, chosen: startingOrganization(organizations, current, last) }
-        : null,
-  };
+  last: string | undefined,
+): OrganizationChoice[] | null {
+  if (organizations.length < 2) return null;
+  return organizations
+    .filter((o) => o.slug !== current)
+    .map((o) => ({
+      name: o.name,
+      href: `/oauth/authorize?${new URLSearchParams({ ...carried(fields), organization: o.slug })}`,
+      last: o.slug === last,
+    }))
+    .sort((a, b) => Number(b.last) - Number(a.last));
 }
+
+/** A redirect URI the client never registered, said on a page and never followed. */
+const unregistered = (c: Context) =>
+  badRequestPage(c, "The link names an address its client did not register.");
+
+/** Whether a redirect URI is on the person's own computer (RFC 8252, section 7.3). */
+const isLoopback = (uri: string) =>
+  ["localhost", "127.0.0.1", "[::1]"].includes(new URL(uri).hostname);
 
 /**
- * Where the chooser starts: the Organization the request or the last connection named, when the
- * person is a Member of it, else the one they are signed in to.
+ * The second phase of a request from a client the Organization allowed: its fields as OAuth asks,
+ * or the error and why, which go back to the client (RFC 6749, section 4.1.2.1).
  */
-function startingOrganization(
-  organizations: readonly { slug: string }[],
-  current: string,
-  last: string | undefined,
-): string {
-  return last && organizations.some((o) => o.slug === last) ? last : current;
+function requestOf(
+  fields: Fields,
+  resource: string,
+  access: "read" | "write",
+): (AuthorizeRequest & { scope: OAuthScope }) | { fault: [string, string] } {
+  const parsed = RequestParams.safeParse(fields);
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    return { fault: requestFaults[field] ?? ["invalid_request", `The ${field} is not valid.`] };
+  }
+  // RFC 8707: the resource, when named, is this MCP endpoint or an address under it.
+  const named = parsed.data.resource;
+  if (named && named !== resource && !named.startsWith(`${resource}/`))
+    return { fault: ["invalid_target", "OfRecord issues tokens for its MCP endpoint only."] };
+  const scope = grantedScope(parsed.data.scope, access);
+  if (!scope) return { fault: ["invalid_scope", "OfRecord issues read and write."] };
+  return { ...parsed.data, scope };
 }
 
-/** What is wrong with an authorization request from a trusted client, as OAuth names it, or null. */
-function requestProblem(asked: AuthorizeRequest, resource: string): [string, string] | null {
-  if (asked.response_type !== "code")
-    return ["unsupported_response_type", "Only the code flow is supported."];
-  if (!asked.code_challenge || asked.code_challenge_method !== "S256")
-    return ["invalid_request", "PKCE with S256 is required."];
-  // RFC 8707: the resource, when named, is this MCP endpoint or an address under it.
-  const named = asked.resource;
-  if (named && named !== resource && !named.startsWith(`${resource}/`))
-    return ["invalid_target", "OfRecord issues tokens for its MCP endpoint only."];
-  return null;
+/** A GET's query as fields, or null when a parameter is named more than once (RFC 6749, section 3.1). */
+function queryFields(c: Context): Fields | null {
+  const all = c.req.queries();
+  if (Object.values(all).some((values) => values.length > 1)) return null;
+  return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v[0] as string]));
 }
 
 /** A resource under the MCP endpoint, such as `/mcp/readonly`, is the endpoint's (RFC 8707). */
@@ -487,8 +597,12 @@ const missing = (description: string) => ({
 });
 
 /** The token endpoint's two grants (RFC 6749 sections 4.1.3 and 6); null for any other. */
-function tokenAnswer(service: Service, f: Record<string, string>, resource: string) {
-  const clientId = f.client_id as string;
+function tokenAnswer(
+  service: Service,
+  f: Record<string, string>,
+  clientId: string,
+  resource: string,
+) {
   const asked = normalResource(f.resource, resource);
   if (f.grant_type === "authorization_code") {
     if (!f.code || !f.code_verifier || !f.redirect_uri)

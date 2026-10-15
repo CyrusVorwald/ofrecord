@@ -57,9 +57,11 @@ export const oauthClients = pgTable(
 /**
  * One Member's connection of one allowed client: the authorization code it began with, then its
  * access and refresh tokens, each a random secret stored only as its SHA-256 and found by that
- * hash before any Actor is bound (`app.oauth_secret_hash`), as a session is. Refreshing rotates
- * both tokens and keeps the refresh token it replaced, so a second use of that one, which only a
- * thief or a lost answer could send, ends the connection. The resource is the MCP endpoint the
+ * hash before any Actor is bound (`app.oauth_secret_hash`), as a session is. The code is spent
+ * and each refresh rotates both tokens by a conditional update, so of two racing uses one wins and
+ * the other ends the connection; every refresh token it replaced is kept in
+ * `oauth_retired_tokens`, so any one of them coming back, which only a thief or a lost
+ * answer could send, ends it too (RFC 9700, section 4.14.2). The resource is the MCP endpoint the
  * tokens are for (RFC 8707); a token never works anywhere else.
  */
 export const oauthGrants = pgTable(
@@ -80,7 +82,6 @@ export const oauthGrants = pgTable(
     accessExpiresAt: timestamptz("access_expires_at"),
     refreshHash: text("refresh_hash"),
     refreshExpiresAt: timestamptz("refresh_expires_at"),
-    previousRefreshHash: text("previous_refresh_hash"),
     revokedAt: timestamptz("revoked_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -100,9 +101,35 @@ export const oauthGrants = pgTable(
       c.unique(t.codeHash),
       c.unique(t.accessHash),
       c.unique(t.refreshHash),
-      c.index(t.previousRefreshHash),
       c.index(t.oauthClientId),
       c.index(t.actorId),
+    ];
+  },
+);
+
+/**
+ * The refresh tokens a connection replaced, its token family (RFC 9700, section 4.14.2): each kept
+ * as its hash, found by that hash before any Actor is bound, as the connection is, so presenting
+ * any of them again ends the connection. Append-only; written by the rotation that retired it.
+ * `created_by_actor_id` is the connection's Member, the session the ending is written under.
+ */
+export const oauthRetiredTokens = pgTable(
+  "oauth_retired_tokens",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    oauthGrantId: uuid("oauth_grant_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("oauth_retired_tokens", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.oauthGrantId, () => oauthGrants, { name: "oauth_grant_id" }),
+      c.unique(t.tokenHash),
+      c.index(t.oauthGrantId),
     ];
   },
 );

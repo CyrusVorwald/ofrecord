@@ -16,8 +16,8 @@ import {
   rejectionPage,
   signInPage,
 } from "./email-pages.ts";
-import { pageCss } from "./page-style.ts";
 import { notice, pageHeaders } from "./pages.ts";
+import { classesOf, undefinedClasses } from "./testing/page-classes.ts";
 import { keysPage, notVerifiedPage, verifiedPage, verifyFormPage } from "./verify.ts";
 
 /**
@@ -604,33 +604,11 @@ const paths = [
 ];
 const text = async (path: string) => (await app.request(path)).text();
 
-/** Every class selector in the stylesheet, unescaped: `.hover\:bg-muted` is `hover:bg-muted`. */
-const selectors = new Set(
-  [...pageCss.matchAll(/\.((?:\\[0-9a-fA-F]{1,6} ?|\\.|[\w-])+)/g)].map((m) =>
-    (m[1] as string).replace(/\\([0-9a-fA-F]{1,6}) ?|\\(.)/g, (_, hex, ch) =>
-      hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : ch,
-    ),
-  ),
-);
-/** Classes that mark an element for another's selector and style nothing themselves. */
-const marker = /^(?:group|peer)\//;
-const decode = (value: string) =>
-  value
-    .replaceAll("&#39;", "'")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&gt;", ">")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&amp;", "&");
-
 describe.each(paths)("the page at %s", (path) => {
   it("uses only classes the stylesheet defines, no style attribute, and no script", async () => {
     const page = await text(path);
-    const classes = [...page.matchAll(/ class="([^"]*)"/g)].flatMap((m) =>
-      decode(m[1] as string).split(/\s+/),
-    );
-    expect(classes.length).toBeGreaterThan(3);
-    const missing = classes.filter((c) => c && !marker.test(c) && !selectors.has(c));
-    expect(missing).toEqual([]);
+    expect(classesOf(page).length).toBeGreaterThan(3);
+    expect(undefinedClasses(page)).toEqual([]);
     expect(page).not.toMatch(/\sstyle=/);
     expect(page).not.toContain("<script");
   });

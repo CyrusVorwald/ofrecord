@@ -24,6 +24,7 @@ import {
   type PageStatus,
   page,
   signOutPolicy,
+  textLink,
 } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -41,10 +42,6 @@ const caseHeading = (c: CaseHeading) => headed(c.title, startedSentence(c));
 /** A section's heading under the page's. */
 const subheading = (title: string) =>
   html`<h2 class="text-lg font-semibold tracking-tight">${title}</h2>`;
-
-/** A link drawn as the design system's, 44 px tall to a thumb. */
-const linkClasses =
-  "flex min-h-11 w-fit items-center rounded-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** A bordered group of choices with its legend. */
 const fieldsetClasses = "flex flex-col gap-3 rounded-md border p-4";
@@ -633,7 +630,7 @@ type Item = { id: string; label: string; downloadable: boolean; file?: string | 
 const fileItem = (secret: string, e: Item & Partial<ParticipantView["evidence"][number]>) =>
   html`<li class="flex flex-col gap-0.5 wrap-anywhere">${
     e.downloadable
-      ? html`<a href="${base(secret)}/evidence/${e.id}" class="${linkClasses}">${e.label}</a>`
+      ? html`<a href="${base(secret)}/evidence/${e.id}" class="${textLink}">${e.label}</a>`
       : html`<span>${e.label}</span>`
   }<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground empty:hidden">${[e.file, e.version, e.when, e.added].flatMap((x) => (x ? [html`<span>${x}</span>`] : []))}</p></li>`;
 
@@ -677,7 +674,7 @@ function participantUpload(secret: string, view: ParticipantView, typed: Typed) 
 ${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem)}`,
   );
   if (missing.length) return form;
-  return html`<details${problem ? html` open` : ""}><summary class="${linkClasses} cursor-pointer">Add or replace a file</summary>
+  return html`<details${problem ? html` open` : ""}><summary class="${textLink} cursor-pointer">Add or replace a file</summary>
 <div class="mt-3">${form}</div></details>`;
 }
 

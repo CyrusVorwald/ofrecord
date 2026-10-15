@@ -71,6 +71,13 @@ export interface OperationDefinition<
   since?: ApiVersion;
   /** Set once the operation is deprecated: from when, its sunset, and what replaces it. */
   deprecation?: { since: ApiVersion; sunset: string | null; replacement: string | null };
+  /**
+   * Only the person's own session on OfRecord's pages calls it (ADR 0013, sections 4 to 6): sending
+   * or editing their Draft, opening one for audit, and recording that they opened a case. An
+   * outside client is refused it, so an MCP client is never listed it (docs/api-surface.md, MCP:
+   * never listed and then refused).
+   */
+  ownPagesOnly?: true;
   /** Ends or removes something: MCP `destructiveHint`. */
   destructive?: true;
   /**

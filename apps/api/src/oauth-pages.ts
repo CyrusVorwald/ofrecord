@@ -1,6 +1,6 @@
 import type { Context } from "hono";
-import { html, raw } from "hono/html";
-import { header, lead, notice, page, pagePolicy } from "./pages.ts";
+import { html } from "hono/html";
+import { header, lead, notice, page, pagePolicy, textLink } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
 /**
@@ -17,30 +17,38 @@ const scopeLines = {
     "Make changes as you. Anything sensitive, such as a decision on a review or an approval, waits as a draft for you to send in OfRecord.",
 } as const;
 
+/** Another of the person's Organizations: the link to this request there, and whether it was the last used. */
+export interface OrganizationChoice {
+  name: string;
+  href: string;
+  last: boolean;
+}
+
 export interface ConsentView {
   path: string;
   fields: Record<string, string>;
   client: { name: string; kind: "metadata_document" | "registered"; clientId: string };
-  redirectHost: string;
+  redirectUri: string;
   organization: string;
   member: string;
   scope: "read" | "read write";
-  /** The person's Organizations when they are in more than one, and the one the chooser starts at. */
-  organizations: { items: { slug: string; name: string }[]; chosen: string } | null;
+  /** The person's other Organizations when they are in more than one. */
+  organizations: OrganizationChoice[] | null;
 }
 
 /**
- * The Organization chooser, for a person in more than one: the client connects to the one chosen,
- * and choosing another signs them in to it first.
+ * The Organization chooser, for a person in more than one: the client connects to the one the page
+ * names, and each other is a link that signs them in to it first and comes back here. Links, never
+ * a field of the form, so the switch is a navigation and no form post is redirected to the
+ * identity provider, which the page's form-action would stop.
  */
 const chooser = (view: ConsentView) =>
   view.organizations
-    ? html`<div class="flex flex-col gap-1 text-sm"><label for="organization" class="${ui.label}">Organization</label>
-<div class="${ui.selectWrapper}" data-size="touch"><select id="organization" name="organization" data-size="touch" class="${ui.select}">${view.organizations.items.map(
+    ? html`<div class="flex flex-col gap-1 text-sm"><p class="text-pretty text-muted-foreground">Or connect it to another organization. You sign in to it first.</p>
+<ul class="flex flex-wrap gap-x-4">${view.organizations.map(
         (o) =>
-          html`<option value="${o.slug}"${o.slug === view.organizations?.chosen ? html` selected` : ""}>${o.name}</option>`,
-      )}</select>${raw(ui.selectIcon)}</div>
-<p class="text-muted-foreground text-pretty">Choosing another organization signs you in to it first.</p></div>`
+          html`<li class="flex items-center gap-2"><a href="${o.href}" class="${textLink}">${o.name}</a>${o.last ? html`<span class="text-muted-foreground">Last used</span>` : ""}</li>`,
+      )}</ul></div>`
     : "";
 
 /**
@@ -70,29 +78,31 @@ export function consentPage(c: Context, view: ConsentView) {
 ${lead(
   title,
   html`<p class="text-pretty">${view.client.name} will act as you in ${view.organization}.</p>
+${chooser(view)}
 ${whoItIs(view.client)}
 <p class="text-pretty">It can:</p>
 <ul class="list-disc space-y-1 pl-5">${scopes.map((line) => html`<li class="text-pretty">${line}</li>`)}</ul>
-<p class="text-pretty">After you choose, you go back to ${view.redirectHost}.</p>
+<p class="text-pretty">After you choose, you go back to ${new URL(view.redirectUri).host}.</p>
 <p class="text-sm text-pretty text-muted-foreground">Only connect a client you started connecting yourself. An administrator can revoke it for everyone at any time.</p>
 <form method="post" action="${view.path}" class="flex flex-col gap-4">
 ${hidden}
-${chooser(view)}
 <button type="submit" name="decision" value="allow" class="${ui.button}">Connect</button>
 <button type="submit" name="decision" value="deny" class="${ui.buttonOutline}">Cancel</button>
 </form>`,
 )}`,
-    { csp: consentPolicy(view.fields.redirect_uri ?? "https://invalid.example") },
+    { csp: consentPolicy(view.redirectUri) },
   );
 }
 
 /**
  * The client is not on the organization's list: what the person can do, with the client id an
- * administrator allows it by, and the way back to the client.
+ * administrator allows it by, and the way back to the client when that is the person's own
+ * computer; a client no one vouched for may name any other site, which the page does not link to
+ * (RFC 9700, section 4.11.2).
  */
 export function notAllowedPage(
   c: Context,
-  view: { name: string; clientId: string; organization: string; back: string },
+  view: { name: string; clientId: string; organization: string; back: string | null },
 ) {
   return page(
     c,
@@ -102,12 +112,27 @@ export function notAllowedPage(
 ${lead(
   `${view.name} is not allowed`,
   html`<p class="text-pretty">${view.organization} has not allowed ${view.name} to connect to OfRecord. Ask an administrator to allow it. They need this client id:</p>
-<p class="text-sm">${view.clientId}</p>
-<a href="${view.back}" class="${ui.buttonOutline}">Go back to ${view.name}</a>`,
+<p class="text-sm wrap-anywhere">${view.clientId}</p>
+${view.back ? html`<a href="${view.back}" class="${ui.buttonOutline}">Go back to ${view.name}</a>` : html`<p class="text-pretty">Close this page to go back.</p>`}`,
 )}`,
-    { csp: consentPolicy(view.back) },
   );
 }
+
+/**
+ * The consent form was posted after the person's session ended: the way to sign in and come back,
+ * as a link, since a form post may not be redirected on to the identity provider.
+ */
+export const sessionEndedPage = (c: Context, signIn: string) =>
+  page(
+    c,
+    401,
+    "Sign in to connect",
+    lead(
+      "Sign in to connect",
+      html`<p class="text-pretty">You were signed out before you chose. Sign in, then choose again.</p>
+<a href="${signIn}" class="${ui.button}">Sign in</a>`,
+    ),
+  );
 
 /** A sign-in request that cannot go back to the client safely: said here, never sent on. */
 export const badRequestPage = (c: Context, why: string) =>
