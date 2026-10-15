@@ -423,11 +423,17 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     return oauthError(c, status, issued.error, issued.description);
   }
 
-  // RFC 7009: the same answer for any token, known or not, so it tells a caller nothing.
+  // RFC 7009: the client names itself, a public client by its `client_id` (section 2.1; OAuth
+  // 2.1, section 2.4), and only a token issued to it ends; any other token, known or not, gets the
+  // same answer, so it tells a caller nothing (section 2.2).
   app.post("/oauth/revoke", async (c) => {
     const f = await fieldsOf(c);
-    if (f.token) await service.oauth.revoke(f.token);
     c.header("Cache-Control", "no-store");
+    if (!f.client_id) return oauthError(c, 400, "invalid_request", "Name the client.");
+    if (!service.oauth.identify(f.client_id))
+      return oauthError(c, 401, "invalid_client", "That is not a client id OfRecord knows.");
+    if (!f.token) return oauthError(c, 400, "invalid_request", "Send the token to revoke.");
+    await service.oauth.revoke({ token: f.token, clientId: f.client_id });
     return c.body(null, 200);
   });
 }

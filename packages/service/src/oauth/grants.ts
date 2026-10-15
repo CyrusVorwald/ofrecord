@@ -388,14 +388,26 @@ export async function resolveAccessToken(
   };
 }
 
-/** Token revocation (RFC 7009): ends the connection either token belongs to; answers the same for any token. */
-export async function revokeToken(db: Db, token: string, now: Date): Promise<void> {
-  const hash = hashSecret(token);
+/**
+ * Token revocation (RFC 7009): ends the connection either token belongs to, only when the client
+ * revoking is the one it was issued to (section 2.1), as the MCP SDK's reference server
+ * authenticates the client before its provider revokes. A token of another client, an unknown
+ * one, or a code ends nothing and is answered the same, so the answer says nothing of whose a
+ * token is (section 2.2).
+ */
+export async function revokeToken(
+  db: Db,
+  input: { token: string; clientId: string; now: Date },
+): Promise<void> {
+  const hash = hashSecret(input.token);
   const grant = await grantByHash(db, hash);
   if (!grant || (grant.access_hash !== hash && grant.refresh_hash !== hash)) return;
   await withSession(db, sessionOf(grant), (tx) =>
     tx.execute(
-      sql`UPDATE oauth_grants SET revoked_at = ${now} WHERE id = ${grant.id} AND revoked_at IS NULL`,
+      sql`UPDATE oauth_grants g SET revoked_at = ${input.now}
+           FROM oauth_clients c
+          WHERE g.id = ${grant.id} AND g.revoked_at IS NULL
+            AND c.id = g.oauth_client_id AND c.client_id = ${input.clientId}`,
     ),
   );
 }

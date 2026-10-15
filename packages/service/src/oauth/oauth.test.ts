@@ -317,6 +317,19 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     }
   });
 
+  it("revokes a token only for the client it was issued to (RFC 7009, section 2.1)", async () => {
+    const answered = await exchange(await code());
+    if (!answered.ok) throw new Error(answered.description);
+    const { access_token, refresh_token } = answered.tokens;
+    // Another client, an unknown token, or a code: nothing ends.
+    await h.service.oauth.revoke({ token: refresh_token, clientId: "ofr_client_other" });
+    await h.service.oauth.revoke({ token: "not-a-token", clientId });
+    expect(await h.service.oauth.resolve(access_token)).not.toBeNull();
+    // The client it was issued to ends the connection, by either token.
+    await h.service.oauth.revoke({ token: refresh_token, clientId });
+    expect(await h.service.oauth.resolve(access_token)).toBeNull();
+  });
+
   it("lists a person's own connections, one per client, and disconnects one at once", async () => {
     const answered = await exchange(await code());
     if (!answered.ok) throw new Error(answered.description);

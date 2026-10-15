@@ -316,7 +316,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       refresh: (input: Omit<Parameters<typeof refreshTokens>[1], "now">) =>
         refreshTokens(db, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveAccessToken(db, token, clock.now()),
-      revoke: (token: string) => revokeToken(db, token, clock.now()),
+      revoke: (input: { token: string; clientId: string }) =>
+        revokeToken(db, { ...input, now: clock.now() }),
       /** The Organizations the signed-in person is an active Member of, for the consent page's chooser. */
       organizations: (session: BoundSession) => organizationsOf(db, session),
       /** Audits a sign-in a client could not complete in the Member's Organization: not allowed, or asked too much. */

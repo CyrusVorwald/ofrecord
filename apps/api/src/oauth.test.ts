@@ -179,6 +179,23 @@ describe.skipIf(!hasDatabase())("the authorization endpoint", () => {
     }
   });
 
+  it("revokes a token only for the client that names itself and was issued it (RFC 7009, section 2.1)", async () => {
+    const revoke = (fields: Record<string, string>) =>
+      t.app.request("/oauth/revoke", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(fields).toString(),
+      });
+    const clientId = await register("Revoker", LOOPBACK_REDIRECT);
+    // A client that does not name itself, or names one OfRecord does not know, is refused.
+    expect((await revoke({ token: "x" })).status).toBe(400);
+    expect(await (await revoke({ token: "x", client_id: "nobody" })).json()).toMatchObject({
+      error: "invalid_client",
+    });
+    // Any token, known or not, is answered the same.
+    expect((await revoke({ token: "not-a-token", client_id: clientId })).status).toBe(200);
+  });
+
   it("answers a Basic credential that does not decode as an unknown client, not a failure", async () => {
     const answered = await t.app.request("/oauth/token", {
       method: "POST",
