@@ -376,7 +376,9 @@ export async function supersedeOwnDrafts(
   operation: string,
   input: Record<string, unknown>,
 ): Promise<void> {
-  if ((operation !== "decide" && operation !== "reconfirm") || ctx.draft) return;
+  // A preview decides nothing, so it sets no Draft aside: the case panel previews the very
+  // decision a Draft prefills before its person sends it.
+  if ((operation !== "decide" && operation !== "reconfirm") || ctx.draft || ctx.dryRun) return;
   const caseId = typeof input.case_id === "string" ? input.case_id : null;
   if (!caseId) return;
   const requirementId = typeof input.requirement_id === "string" ? input.requirement_id : null;

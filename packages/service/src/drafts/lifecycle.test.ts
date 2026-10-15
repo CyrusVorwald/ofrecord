@@ -175,6 +175,24 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
     ).rejects.toThrow();
   });
 
+  it("stays open while its person previews the decision it prefills", async () => {
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    await h.run(
+      "decide",
+      "approver",
+      {
+        project_id: h.organization.projectId,
+        case_id: c.case.id,
+        requirement_id: "approval",
+        outcome: "Approve",
+      },
+      { ...web, dryRun: true },
+    );
+    const read = await h.run<Detail>("get-draft", "approver", { draft_id: draft.id }, web);
+    expect(read.status).toBe("open");
+  });
+
   it("can no longer be sent once its case ended, and says so, offering only to discard it (X-S7)", async () => {
     const c = await h.purchaseToApproval();
     const draft = await decideDraft(c.case.id, "Approve");
