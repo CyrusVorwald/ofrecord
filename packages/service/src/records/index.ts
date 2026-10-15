@@ -528,6 +528,18 @@ const rankKey = (column: SQL): SortKey => ({
 });
 
 /**
+ * The Records of an object a list reads, before its filter: in the Project asked for, or any the
+ * caller reads, and made by the instant asked for.
+ */
+export const recordListScope = (
+  ctx: OperationContext,
+  input: { object_id: string; project_id?: string | null | undefined; as_of?: Date | undefined },
+) =>
+  sql`object_id = ${input.object_id}
+        AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
+        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`;
+
+/**
  * An object's Records in the order they were made; with `q`, those whose display name contains it,
  * whatever its case, ranked by `matchRank` and then made order. The display name is read per
  * Record, so the search is a filter over the object's Records, and Postgres's just-in-time
@@ -547,10 +559,7 @@ const listRecords = implement(contracts.listRecords, {
           })
         ).where
       : sql`true`;
-    const where = sql`object_id = ${input.object_id}
-        AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}
-        AND ${query}`;
+    const where = sql`${recordListScope(ctx, input)} AND ${query}`;
     const { q } = input;
     if (q !== undefined) await ctx.tx.execute(sql`SET LOCAL jit = off`);
     const found =

@@ -13,6 +13,7 @@ import {
   type QueryOperator,
   type QuerySubject,
   type QueryValue,
+  resolveRelative,
   valuelessOperators,
 } from "./query.ts";
 
@@ -209,23 +210,63 @@ class Walk {
 export const filterRefusal = (filter: QueryFilter, scope: QueryScope): QueryRefusal | null =>
   new Walk().refusal(filter, [], 1, scope);
 
-/** A relative value in words: "30 days ago", "in 1 week". */
+const RELATIVE_PARTS = /^([-+]?)P(\d+)([DWM])$/;
+const units = { D: "day", W: "week", M: "month" } as const;
+
+/** A relative value in words: "30 days ago", "in 1 week", "today". */
 function relativeWords(value: string) {
-  const match = /^([-+]?)P(\d+)([DWM])$/.exec(value);
+  const match = RELATIVE_PARTS.exec(value);
   if (!match) return value;
   const [, sign, count, unit] = match;
-  const noun = { D: "day", W: "week", M: "month" }[unit as "D" | "W" | "M"];
-  const amount = `${count} ${noun}${count === "1" ? "" : "s"}`;
+  if (Number(count) === 0) return "today";
+  const amount = `${count} ${units[unit as keyof typeof units]}${count === "1" ? "" : "s"}`;
   return sign === "-" ? `${amount} ago` : `in ${amount}`;
+}
+
+/** A day as a chip names it: "17 Sept". */
+const dayWords = (day: string) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
+
+/** The instant and zone a relative value is counted from, where the caller knows them. */
+export interface QueryWhen {
+  at: Date;
+  timeZone: string;
+}
+
+/** A relative value with the day it names: "30 days ago · 15 Sept". */
+function relativeWithDay(value: string, when: QueryWhen | undefined) {
+  const day = when && resolveRelative(value, when.at, when.timeZone);
+  return day ? `${relativeWords(value)} · ${dayWords(day)}` : relativeWords(value);
+}
+
+/** "The last 4 weeks" for a span from some time ago to today, with the days it covers. */
+function lastWords(pair: readonly unknown[], when: QueryWhen | undefined): string | null {
+  const [from, to] = pair;
+  const match = typeof from === "string" ? RELATIVE_PARTS.exec(from) : null;
+  if (match?.[1] !== "-" || to !== "P0D") return null;
+  const [, , count, unit] = match;
+  const span = `last ${count === "1" ? "" : `${count} `}${units[unit as keyof typeof units]}${count === "1" ? "" : "s"}`;
+  if (!when) return span;
+  const days = [from as string, "P0D"].map(
+    (v) => resolveRelative(v, when.at, when.timeZone) as string,
+  );
+  return `${span} · ${dayWords(days[0] as string)} to ${dayWords(days[1] as string)}`;
 }
 
 const grouped = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 20 });
 
 /** One value as a chip shows it, a name given by `label` where the caller knows one. */
-function valueWords(field: QueryField, v: string | number | boolean, label: (v: string) => string) {
+function valueWords(
+  field: QueryField,
+  v: string | number | boolean,
+  label: (v: string) => string,
+  when?: QueryWhen,
+) {
   if (typeof v === "boolean") return v ? "yes" : "no";
   if (typeof v === "number") return grouped(v);
-  if (isRelative(v)) return relativeWords(v);
+  if (isRelative(v)) return relativeWithDay(v, when);
   if (field.kind === "person" && v === "me") return "me";
   return field.kind === "choice" || field.kind === "person" || field.kind === "reference"
     ? label(v)
@@ -234,24 +275,31 @@ function valueWords(field: QueryField, v: string | number | boolean, label: (v: 
 
 /**
  * A condition in three parts, as a chip shows them ("Amount", "more than", "10,000"), and as one
- * phrase; `label` names an option, a person, a Record, or a Process by its id.
+ * phrase; `label` names an option, a person, a Record, or a Process by its id. Given `when`, a
+ * relative date carries the days it names in the Organization's zone ("last 4 weeks · 17 Sept to
+ * 15 Oct").
  */
 export function conditionWords(
   c: QueryCondition,
   field: QueryField,
   label: (value: string) => string = (v) => v,
+  when?: QueryWhen,
 ): { field: string; op: string; value: string } {
-  const op = operatorWords(c.op, field.many);
   const v = c.value;
+  if (c.op === "between" && Array.isArray(v)) {
+    const last = lastWords(v, when);
+    if (last) return { field: field.name, op: "in the", value: last };
+  }
+  const op = operatorWords(c.op, field.many);
   let value = "";
   if (c.op === "between" && Array.isArray(v))
-    value = `${valueWords(field, v[0] as string, label)} and ${valueWords(field, v[1] as string, label)}`;
+    value = `${valueWords(field, v[0] as string, label, when)} and ${valueWords(field, v[1] as string, label, when)}`;
   else if (Array.isArray(v))
     value = listWords(
       v.map((x) => valueWords(field, x as string, label)),
       c.op === "includes_all" ? "and" : "or",
     );
   else if (typeof v === "object" && v !== null) value = "a case filter";
-  else if (v !== undefined) value = valueWords(field, v, label);
+  else if (v !== undefined) value = valueWords(field, v, label, when);
   return { field: field.name, op, value };
 }

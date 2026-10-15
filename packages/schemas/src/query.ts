@@ -301,23 +301,81 @@ export function allOf(...filters: (QueryFilter | undefined)[]): QueryFilter {
 }
 
 /**
- * A relative date or instant, as Linear's filters take an ISO 8601 duration: `-P30D` is 30 days
- * before the query's instant, `P7D` a week after; days, weeks, or months.
+ * A relative date, as Linear's filters take an ISO 8601 duration: `-P30D` is the day 30 days
+ * before the query's day, `P1W` a week after, `P0D` the query's day itself; days, weeks, or
+ * months. The query's day is the day its instant falls on in the Organization calendar's time
+ * zone, the zone deadlines count in (DECISIONS.md, Relative dates count in the Organization's
+ * calendar), so "the last 4 weeks" means the same days to everyone in the Organization.
  */
 const RELATIVE = /^([-+]?)P(\d{1,4})([DWM])$/;
 export const isRelative = (value: unknown): value is string =>
   typeof value === "string" && RELATIVE.test(value);
 
-/** A relative value as the instant it names from `at`; any other value as it is. */
-export function resolveRelative(value: string, at: Date): Date | null {
+const zoneParts = new Map<string, Intl.DateTimeFormat>();
+/** The wall clock of a zone, or of UTC where this runtime does not know the zone. */
+function clockOf(timeZone: string): Intl.DateTimeFormat {
+  const known = zoneParts.get(timeZone);
+  if (known) return known;
+  const options = {
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  } as const;
+  let clock: Intl.DateTimeFormat;
+  try {
+    clock = new Intl.DateTimeFormat("en-US", { ...options, timeZone });
+  } catch {
+    clock = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" });
+  }
+  zoneParts.set(timeZone, clock);
+  return clock;
+}
+
+/** How far a zone's wall clock is ahead of UTC at an instant, in milliseconds. */
+function offsetAt(ms: number, timeZone: string): number {
+  const part: Record<string, number> = {};
+  for (const p of clockOf(timeZone).formatToParts(new Date(ms))) part[p.type] = Number(p.value);
+  const wall = Date.UTC(
+    part.year as number,
+    (part.month as number) - 1,
+    part.day as number,
+    part.hour as number,
+    part.minute as number,
+    part.second as number,
+  );
+  return wall - (ms - (ms % 1000));
+}
+
+/** The day an instant falls on in a zone, `YYYY-MM-DD`. */
+export const dayIn = (at: Date, timeZone: string): string =>
+  new Date(at.getTime() + offsetAt(at.getTime(), timeZone)).toISOString().slice(0, 10);
+
+/** The instant a day begins in a zone, its local midnight, read under the offset then in force. */
+export function dayStart(day: string, timeZone: string): Date {
+  const midnight = Date.parse(`${day}T00:00:00Z`);
+  const first = midnight - offsetAt(midnight, timeZone);
+  return new Date(midnight - offsetAt(first, timeZone));
+}
+
+/** A day `n` days after another, both `YYYY-MM-DD`. */
+export const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** A relative value as the day it names from `at` in `timeZone`; null for any other value. */
+export function resolveRelative(value: string, at: Date, timeZone = "UTC"): string | null {
   const match = RELATIVE.exec(value);
   if (!match) return null;
   const [, sign, count, unit] = match;
   const n = Number(count) * (sign === "-" ? -1 : 1);
-  const out = new Date(at.getTime());
-  if (unit === "M") out.setUTCMonth(out.getUTCMonth() + n);
-  else out.setUTCDate(out.getUTCDate() + n * (unit === "W" ? 7 : 1));
-  return out;
+  const today = dayIn(at, timeZone);
+  if (unit !== "M") return addDays(today, n * (unit === "W" ? 7 : 1));
+  const out = new Date(`${today}T00:00:00Z`);
+  out.setUTCMonth(out.getUTCMonth() + n);
+  return out.toISOString().slice(0, 10);
 }
 
 /** `list-cases`'s flat filters, which stay in the API as names for conditions of the tree. */

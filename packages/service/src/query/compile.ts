@@ -10,7 +10,7 @@ import {
   type QueryOperator,
   type QuerySubject,
 } from "@ofrecord/schemas/query";
-import { type QueryScalar, resolvedValue } from "@ofrecord/schemas/query-match";
+import { boundsOf, type QueryScalar, type ValueBounds } from "@ofrecord/schemas/query-match";
 import { type SQL, sql } from "drizzle-orm";
 import { containing, textArray } from "../sql.ts";
 
@@ -34,6 +34,8 @@ export interface QueryTime {
 /** What compiling a query knows: its instant, and who "me" is. */
 export interface QueryEnv extends QueryTime {
   me: string;
+  /** The Organization calendar's zone, where a relative date's day is counted. */
+  timeZone: string;
   /** The field of a key, for a nested Case filter's subject as well as the query's own. */
   fieldOf(subject: QuerySubject, key: string): SqlField | undefined;
 }
@@ -66,21 +68,27 @@ function param(kind: FieldKind, value: QueryScalar): SQL {
 
 /** A positive operator over one value expression `v`, as `matches` reads it. */
 function test(field: SqlField, op: QueryOperator, value: unknown, v: SQL, env: QueryEnv): SQL {
-  const at = (x: unknown) => param(field.kind, resolvedValue(field.kind, x as QueryScalar, env.at));
+  const ends = (x: unknown) => boundsOf(field.kind, x as QueryScalar, env.at, env.timeZone);
+  const from = (end: ValueBounds) => param(field.kind, end.from);
+  // At or before an upper end: before the next day's start for a relative day of an instant.
+  const upTo = (end: ValueBounds) =>
+    end.day
+      ? sql`${v} < ${param(field.kind, end.until)}`
+      : sql`${v} <= ${param(field.kind, end.until)}`;
   switch (op) {
     case "contains":
       return sql`${v} ILIKE ${containing(String(value))}`;
     case "is":
-      return sql`${v} = ${at(value)}`;
+      return sql`${v} = ${from(ends(value))}`;
     case "less_than":
     case "before":
-      return sql`${v} < ${at(value)}`;
+      return sql`${v} < ${from(ends(value))}`;
     case "more_than":
     case "after":
-      return sql`${v} > ${at(value)}`;
+      return sql`NOT (${upTo(ends(value))})`;
     case "between": {
-      const [lo, hi] = value as [unknown, unknown];
-      return sql`(${v} >= ${at(lo)} AND ${v} <= ${at(hi)})`;
+      const [lo, hi] = (value as [unknown, unknown]).map(ends) as [ValueBounds, ValueBounds];
+      return sql`(${v} >= ${from(lo)} AND ${upTo(hi)})`;
     }
     case "any_of":
       return sql`${v}::text = ANY(${textArray(listOf(field, value, env))})`;

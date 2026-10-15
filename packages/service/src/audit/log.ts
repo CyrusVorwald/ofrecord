@@ -79,6 +79,8 @@ export const auditKinds = [
   "permission_rule.saved",
   "permission_rule.removed",
   "permission_mode.changed",
+  /** A shared View's default filter or display for everyone changed (wave 6). */
+  "view.default_changed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

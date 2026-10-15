@@ -7,7 +7,12 @@ import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing
  * A reader's own display over a View's default, Views pinned as tabs on a Process's or a Record's
  * page, and Views over Records (docs/api-surface.md, Collaboration; wave 6).
  */
-type Preference = { view_key: string; display: Record<string, unknown>; insight: unknown };
+type Preference = {
+  view_key: string;
+  display: Record<string, unknown>;
+  filter: unknown;
+  insight: unknown;
+};
 type Tab = {
   id: string;
   view_id: string;
@@ -103,6 +108,62 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
         display: {},
       }),
     ).rejects.toSatisfy(isNotFound);
+  });
+
+  it("remembers a reader's last filter of a list apart from the display, by Attribute id, until they clear it", async () => {
+    const key = "builtin:all";
+    const set = (input: Record<string, unknown>) =>
+      h.run<Preference>("set-view-preference", "requester", {
+        project_id: projectId,
+        view_key: key,
+        ...input,
+      });
+    const remembered = await set({
+      filter: { field: "attribute:amount", op: "more_than", value: 1000 },
+    });
+    // Named by slug, kept by id, as a View keeps it; the display is left as it was.
+    expect(remembered.filter).toMatchObject({
+      field: expect.stringMatching(/^attribute:[0-9a-f-]{36}$/),
+    });
+    expect(remembered.display).toEqual({});
+    expect((await set({ display: { group: "stage" } })).filter).toEqual(remembered.filter);
+    // Resetting the display keeps the filter; clearing the filter keeps the display.
+    await h.run("reset-view-preference", "requester", { project_id: projectId, view_key: key });
+    const mine = async () => (await preferences("requester")).items.find((p) => p.view_key === key);
+    expect(await mine()).toMatchObject({ display: {}, filter: remembered.filter });
+    expect(await set({ filter: null })).toMatchObject({ filter: null });
+    await h.run("reset-view-preference", "requester", { project_id: projectId, view_key: key });
+    expect(await mine()).toBeUndefined();
+    await expect(
+      set({ filter: { field: "attribute:amount", op: "contains", value: "1" } }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        e.message.startsWith("Amount cannot use contains") &&
+        JSON.stringify((e.details.issues as { path: unknown }[])[0]?.path) ===
+          JSON.stringify(["filter"]),
+    );
+  });
+
+  it("logs a change to a shared View's default for everyone, with the parts that changed", async () => {
+    const view = await h.run<ViewRow>("get-view", "admin", {
+      project_id: projectId,
+      view_id: shared.id,
+    });
+    await h.run("update-view", "admin", {
+      project_id: projectId,
+      view_id: shared.id,
+      expected_updated_at: view.updated_at,
+      definition: { ...view.definition, group: "stage" },
+    });
+    const logged = await h.run<{ items: { kind: string; subject_id: string; detail: unknown }[] }>(
+      "list-audit-events",
+      "admin",
+      { kind: "view.default_changed" },
+    );
+    expect(logged.items.map((e) => [e.subject_id, e.detail])).toEqual([
+      [shared.id, { name: "Open purchases", parts: ["group"] }],
+    ]);
   });
 
   it("pins a shared View as a tab on a Process's and a Record's page, in order, once each", async () => {
@@ -268,5 +329,42 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
     expect(listed.items.map((r) => r.facts.find((f) => f.slug === "amount")?.text)).toEqual([
       "4,000.00 USD",
     ]);
+  });
+
+  it("counts each value of a records list's Attribute over its other filters, as the filter would choose", async () => {
+    type Counted = {
+      field: string;
+      items: { value: string; count: number }[];
+      empty: number | null;
+    };
+    const count = (input: Record<string, unknown>) =>
+      h.run<Counted>("count-record-values", "requester", { object_id: objectId, ...input });
+    const big = { field: "attribute:amount", op: "more_than", value: 1000 };
+    const urgent = await count({
+      field: "attribute:urgent",
+      values: ["true", "false"],
+      filter: big,
+    });
+    const listedWith = async (value: boolean) =>
+      (
+        await h.run<{ items: unknown[] }>("list-records", "requester", {
+          object_id: objectId,
+          filter: { and: [big, { field: "attribute:urgent", op: "is", value }] },
+        })
+      ).items.length;
+    expect(urgent.items).toEqual([
+      { value: "true", count: await listedWith(true) },
+      { value: "false", count: await listedWith(false) },
+    ]);
+    const all = await h.run<{ items: unknown[] }>("list-records", "requester", {
+      object_id: objectId,
+      filter: big,
+    });
+    expect(urgent.items.reduce((sum, i) => sum + i.count, urgent.empty ?? 0)).toBe(
+      all.items.length,
+    );
+    await expect(count({ field: "attribute:vendor", values: ["Acme"] })).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && e.message === "Vendor has no list of values to count.",
+    );
   });
 });

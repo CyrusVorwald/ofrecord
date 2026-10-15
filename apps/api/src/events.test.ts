@@ -158,6 +158,38 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     await theirs.close();
   });
 
+  it("tells a Member's own streams alone that their display of a list changed, so another page follows", async () => {
+    const projectId = t.harness.organization.projectId;
+    const open = async (person: "reviewer" | "requester") =>
+      frames(
+        await t.app.request("/api/v1/events/stream", {
+          headers: { cookie: await t.cookieFor(person) },
+        }),
+      );
+    const mine = await open("reviewer");
+    const theirs = await open("requester");
+    await mine.until((e) => e.type === "heartbeat");
+    await theirs.until((e) => e.type === "heartbeat");
+    await t.harness.run("set-view-preference", "reviewer", {
+      project_id: projectId,
+      view_key: "builtin:all",
+      display: { group: "stage" },
+    });
+    const told = (await mine.until((e) => e.type === "view_preference.changed")).at(-1);
+    expect(told).toMatchObject({ project_id: projectId, view_key: "builtin:all" });
+    expect(told?.sse_id).toBeUndefined();
+    await t.harness.run("reset-view-preference", "requester", {
+      project_id: projectId,
+      view_key: "builtin:active",
+    });
+    const heard = await theirs.until((e) => e.type === "view_preference.changed");
+    expect(heard.filter((e) => e.type === "view_preference.changed")).toEqual([
+      expect.objectContaining({ view_key: "builtin:active" }),
+    ]);
+    await mine.close();
+    await theirs.close();
+  });
+
   /**
    * A second Project, Facilities, where the reviewer holds no Role and the requester may start
    * Cases, and a way to start a purchase in either Project. Made once for the tests that need it.

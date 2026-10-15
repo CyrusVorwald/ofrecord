@@ -12,6 +12,7 @@ import {
 import { filterRefusal } from "@ofrecord/schemas/query-check";
 import { type SQL, sql } from "drizzle-orm";
 import { invalid } from "../errors.ts";
+import { calendarOf } from "../organization/calendar.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { attributeField, type QueryAttribute } from "./attributes.ts";
@@ -119,6 +120,14 @@ function existedAt(subject: QuerySubject, env: QueryEnv): SQL {
   }
 }
 
+/**
+ * The zone a relative date's day is counted in: the Organization calendar's, the one its deadlines
+ * count in, else UTC until one is set (DECISIONS.md, Relative dates count in the Organization's
+ * calendar).
+ */
+export const queryZone = async (ctx: OperationContext) =>
+  (await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }))?.timeZone ?? "UTC";
+
 /** A filter as the caller sent it, and where, for the issue a refusal names. */
 export interface SentFilter {
   filter: QueryFilter;
@@ -148,6 +157,7 @@ export async function queryWhere(
   const env: QueryEnv = {
     at: query.asOf ?? ctx.now,
     asOf: query.asOf !== null,
+    timeZone: await queryZone(ctx),
     me: ctx.actor.id,
     fieldOf: (subject, key) => {
       const field = catalog.fieldOf(subject, key);
@@ -197,15 +207,26 @@ export function builtInWhere(
   const env: QueryEnv = {
     at: ctx.now,
     asOf: false,
+    // Its callers' filters name no relative date, which alone reads the zone.
+    timeZone: "UTC",
     me: ctx.actor.id,
     fieldOf: (s, key) => subjectFields[s].find((f) => f.key === key),
   };
   return compileFilter(filter, subject, env);
 }
 
-/** The coverage an answer carries: how many rows, as of when, and the sentence saying so. */
-export const coverageOf = (subject: QuerySubject, counted: number, asOf: Date | null) => ({
+/**
+ * The coverage an answer carries: how many rows, as of when, the zone its relative dates were
+ * counted in, and the sentence saying so.
+ */
+export const coverageOf = (
+  subject: QuerySubject,
+  counted: number,
+  asOf: Date | null,
+  timeZone: string,
+) => ({
   counted,
   as_of: asOf ? asOf.toISOString() : null,
+  time_zone: timeZone,
   note: coverageNote({ subject, counted, asOf }),
 });

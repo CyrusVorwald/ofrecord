@@ -213,11 +213,36 @@ describe("Attribute types as query fields", () => {
     );
   });
 
+  it("names a relative date with the days it covers in the Organization's zone", () => {
+    const when = { at: new Date("2026-10-15T12:00:00Z"), timeZone: "America/New_York" };
+    expect(
+      conditionWords(
+        { field: "attribute:due", op: "between", value: ["-P4W", "P0D"] },
+        due,
+        undefined,
+        when,
+      ),
+    ).toEqual({ field: "Due", op: "in the", value: "last 4 weeks · 17 Sept to 15 Oct" });
+    expect(
+      conditionWords({ field: "attribute:due", op: "between", value: ["-P1D", "P0D"] }, due).value,
+    ).toBe("last day");
+    expect(
+      conditionWords({ field: "attribute:due", op: "after", value: "-P30D" }, due, undefined, when)
+        .value,
+    ).toBe("30 days ago · 15 Sept");
+    // Late on 15 October in New York is already the 16th in UTC.
+    const late = { at: new Date("2026-10-16T02:00:00Z"), timeZone: "America/New_York" };
+    expect(
+      conditionWords({ field: "attribute:due", op: "before", value: "P0D" }, due, undefined, late)
+        .value,
+    ).toBe("today · 15 Oct");
+  });
+
   it("counts a relative value from the query's instant", () => {
     const at = new Date("2026-10-15T12:00:00Z");
-    expect(resolveRelative("-P30D", at)?.toISOString()).toBe("2026-09-15T12:00:00.000Z");
-    expect(resolveRelative("P1W", at)?.toISOString()).toBe("2026-10-22T12:00:00.000Z");
-    expect(resolveRelative("-P1M", at)?.toISOString()).toBe("2026-09-15T12:00:00.000Z");
+    expect(resolveRelative("-P30D", at)).toBe("2026-09-15");
+    expect(resolveRelative("P1W", at)).toBe("2026-10-22");
+    expect(resolveRelative("-P1M", at)).toBe("2026-09-15");
   });
 });
 

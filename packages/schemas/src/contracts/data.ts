@@ -13,7 +13,7 @@ import {
 import { attributeOwnerKinds, attributeTypeNames, emailAddressStates } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { CaseListItem, Fact } from "./cases.ts";
+import { CaseListItem, Fact, ValueCounts, valueCountInput } from "./cases.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
 
@@ -393,6 +393,30 @@ export const updateRecord = contract({
     "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409.",
 });
 
+/**
+ * Per-value counts for a records list's filter menu, as `count-case-values` counts a case list's:
+ * over the Records the list's other filters keep, at its instant, among those the caller reads.
+ */
+export const countRecordValues = contract({
+  name: "count-record-values",
+  group: "data",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/record-values",
+  input: z.strictObject({
+    object_id: rowId,
+    project_id: nullableProject,
+    filter: filterFor("records").optional(),
+    as_of: optionalInstant,
+    ...valueCountInput,
+  }),
+  output: ValueCounts,
+  permissions: ["project.read"],
+  description:
+    "How many of the records a list's filters keep hold each of some values of one attribute, and how many hold none, at an instant if one is given, counted over the records the caller can read. A filter menu shows them beside each value.",
+});
+
 export const dataContracts = [
   listObjects,
   listAttributeDefinitions,
@@ -407,4 +431,5 @@ export const dataContracts = [
   listRecordCases,
   createRecord,
   updateRecord,
+  countRecordValues,
 ];

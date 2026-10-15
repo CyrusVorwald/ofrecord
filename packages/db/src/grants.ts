@@ -217,7 +217,7 @@ export const tableGrants = {
   /** `mode`: a Member changes how they hear of one kind of notice (docs/data-model.md, Collaboration). */
   notification_preferences: { policy: "home", update: ["mode"], delete: false },
   /** `display`, `insight`: a reader changes their own display of a list; Reset deletes it (wave 6). */
-  view_preferences: { policy: "home", update: ["display", "insight"], delete: true },
+  view_preferences: { policy: "home", update: ["display", "filter", "insight"], delete: true },
   /** `position`: a pinned View's tab moves; unpinning deletes it (wave 6). */
   view_tabs: { policy: "project", update: ["position"], delete: true },
   views: {

@@ -9395,6 +9395,12 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "filter": {
+          "name": "filter",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "insight": {
           "name": "insight",
           "type": "jsonb",

@@ -7,6 +7,8 @@ import {
   builtInField,
   builtInFields,
   conditionsOf,
+  dayIn,
+  dayStart,
   fieldKinds,
   isRelative,
   operatorsOf,
@@ -19,7 +21,7 @@ import {
   splitFlat,
 } from "./query.ts";
 import { conditionWords, filterRefusal, type QueryScope } from "./query-check.ts";
-import { type MatchContext, matches, resolvedValue } from "./query-match.ts";
+import { boundsOf, type MatchContext, matches } from "./query-match.ts";
 
 /** The case query's closed tables, pinned whole, and the evaluation's every kind and operator. */
 
@@ -167,13 +169,64 @@ describe("the tables", () => {
       false,
       false,
     ]);
-    expect(resolveRelative("+P1W", at)?.toISOString()).toBe("2026-02-07T10:00:00.000Z");
-    expect(resolveRelative("-P12M", at)?.toISOString()).toBe("2025-01-31T10:00:00.000Z");
-    expect(resolveRelative("P3D", at)?.toISOString()).toBe("2026-02-03T10:00:00.000Z");
+    expect(resolveRelative("+P1W", at)).toBe("2026-02-07");
+    expect(resolveRelative("-P12M", at)).toBe("2025-01-31");
+    expect(resolveRelative("P3D", at)).toBe("2026-02-03");
+    expect(resolveRelative("P0D", at)).toBe("2026-01-31");
     expect(resolveRelative("today", at)).toBeNull();
-    expect(resolvedValue("date", "-P1D", at)).toBe("2026-01-30");
-    expect(resolvedValue("instant", "-P1D", at)).toBe("2026-01-30T10:00:00.000Z");
-    expect(resolvedValue("number", 5, at)).toBe(5);
+    expect(boundsOf("date", "-P1D", at)).toEqual({
+      from: "2026-01-30",
+      until: "2026-01-30",
+      day: false,
+    });
+    expect(boundsOf("instant", "-P1D", at)).toEqual({
+      from: "2026-01-30T00:00:00.000Z",
+      until: "2026-01-31T00:00:00.000Z",
+      day: true,
+    });
+    expect(boundsOf("number", 5, at)).toEqual({ from: 5, until: 5, day: false });
+  });
+
+  it("counts a relative day in the Organization calendar's zone, its midnight there, across a clock change", () => {
+    // 01:30 UTC on 1 November is still 31 October in New York.
+    const at = new Date("2026-11-01T01:30:00Z");
+    expect(resolveRelative("P0D", at, "America/New_York")).toBe("2026-10-31");
+    expect(resolveRelative("P0D", at, "UTC")).toBe("2026-11-01");
+    expect(dayIn(at, "Asia/Kolkata")).toBe("2026-11-01");
+    // New York leaves daylight time on 1 November: that day begins at 04:00 UTC, the next at 05:00.
+    expect(boundsOf("instant", "P1D", at, "America/New_York")).toEqual({
+      from: "2026-11-01T04:00:00.000Z",
+      until: "2026-11-02T05:00:00.000Z",
+      day: true,
+    });
+    expect(dayStart("2026-03-08", "America/New_York").toISOString()).toBe(
+      "2026-03-08T05:00:00.000Z",
+    );
+    expect(dayStart("2026-03-09", "America/New_York").toISOString()).toBe(
+      "2026-03-09T04:00:00.000Z",
+    );
+    expect(dayStart("2026-10-15", "Not/A_Zone").toISOString()).toBe("2026-10-15T00:00:00.000Z");
+    expect(dayStart("2026-10-15", "Asia/Kolkata").toISOString()).toBe("2026-10-14T18:30:00.000Z");
+  });
+
+  it("matches an instant against a relative day whole: after it begins the next day, between ends with the last", () => {
+    const zoned: MatchContext = {
+      ...ctx,
+      at: new Date("2026-10-15T12:00:00Z"),
+      timeZone: "America/New_York",
+    };
+    const row = (iso: string) => ({ at: [iso] });
+    const started = (op: "before" | "after", value: string) => ({ field: "at", op, value });
+    // 14 October in New York runs from 04:00 UTC on the 14th to 04:00 UTC on the 15th.
+    expect(matches(started("after", "-P1D"), row("2026-10-15T03:59:59Z"), zoned)).toBe(false);
+    expect(matches(started("after", "-P1D"), row("2026-10-15T04:00:00Z"), zoned)).toBe(true);
+    expect(matches(started("before", "-P1D"), row("2026-10-14T03:59:59Z"), zoned)).toBe(true);
+    expect(matches(started("before", "-P1D"), row("2026-10-14T04:00:00Z"), zoned)).toBe(false);
+    const lastWeek = { field: "at", op: "between" as const, value: ["-P1W", "P0D"] };
+    expect(matches(lastWeek, row("2026-10-16T03:59:00Z"), zoned)).toBe(true);
+    expect(matches(lastWeek, row("2026-10-16T04:00:00Z"), zoned)).toBe(false);
+    expect(matches(lastWeek, row("2026-10-08T04:00:00Z"), zoned)).toBe(true);
+    expect(matches(lastWeek, row("2026-10-08T03:59:00Z"), zoned)).toBe(false);
   });
 
   it("flattens AND, keeps one filter whole, and lists every condition, nested NOT and OR too", () => {

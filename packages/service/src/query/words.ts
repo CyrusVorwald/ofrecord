@@ -11,7 +11,7 @@ import {
   type QuerySubject,
   timelinessWords,
 } from "@ofrecord/schemas/query";
-import { conditionWords } from "@ofrecord/schemas/query-check";
+import { conditionWords, type QueryWhen } from "@ofrecord/schemas/query-check";
 import { sql } from "drizzle-orm";
 import { actorNames } from "../members.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
@@ -19,7 +19,7 @@ import { optionsOf } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
-import type { QueryCatalog } from "./index.ts";
+import { type QueryCatalog, queryZone } from "./index.ts";
 
 /**
  * A filter in words, every id named as the reader would see it: a Process, a person, a Record, an
@@ -109,10 +109,12 @@ async function namesFor(
 class Sayer {
   readonly catalog: QueryCatalog;
   readonly label: (value: string) => string;
+  readonly when: QueryWhen;
 
-  constructor(catalog: QueryCatalog, label: (value: string) => string) {
+  constructor(catalog: QueryCatalog, label: (value: string) => string, when: QueryWhen) {
     this.catalog = catalog;
     this.label = label;
+    this.when = when;
   }
 
   say(f: QueryFilter, at: QuerySubject, nested: boolean): string {
@@ -139,12 +141,15 @@ class Sayer {
     if (!field || field === "ambiguous") return c.field;
     if (c.op === "matches")
       return `${field.name} matches ${this.say(c.value as QueryFilter, "cases", true)}`;
-    const words = conditionWords(c, field, this.label);
+    const words = conditionWords(c, field, this.label, this.when);
     return [words.field, words.op, words.value].filter(Boolean).join(" ");
   }
 }
 
-/** "Amount more than 10,000 and State is any of Active", nested groups in brackets. */
+/**
+ * "Amount more than 10,000 and State is any of Active", nested groups in brackets, a relative date
+ * with the days it named now ("Started in the last 4 weeks · 17 Sept to 15 Oct").
+ */
 export async function filterSentence(
   ctx: OperationContext,
   filter: QueryFilter,
@@ -154,5 +159,6 @@ export async function filterSentence(
   const names = await namesFor(ctx, filter, catalog, subject);
   const label = (v: string) =>
     names.get(v) ?? stateWords[v] ?? timelinessWords[v as keyof typeof timelinessWords] ?? v;
-  return new Sayer(catalog, label).say(filter, subject, false);
+  const when = { at: ctx.now, timeZone: await queryZone(ctx) };
+  return new Sayer(catalog, label, when).say(filter, subject, false);
 }

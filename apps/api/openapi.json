@@ -4154,6 +4154,32 @@
         ],
         "type": "object"
       },
+      "CountCoverage": {
+        "properties": {
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counted": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "counted",
+          "as_of",
+          "time_zone",
+          "note"
+        ],
+        "type": "object"
+      },
       "DecisionRef": {
         "properties": {
           "actorId": {
@@ -10448,11 +10474,15 @@
           },
           "note": {
             "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
           }
         },
         "required": [
           "counted",
           "as_of",
+          "time_zone",
           "note"
         ],
         "type": [
@@ -13951,6 +13981,9 @@
           "display": {
             "$ref": "#/components/schemas/CaseDisplayRead"
           },
+          "filter": {
+            "$ref": "#/components/schemas/QueryFilterRead"
+          },
           "insight": {
             "additionalProperties": {},
             "type": [
@@ -13968,6 +14001,7 @@
         "required": [
           "view_key",
           "display",
+          "filter",
           "insight",
           "updated_at"
         ],
@@ -33956,6 +33990,394 @@
         "x-ofrecord-tier": 2
       }
     },
+    "/api/v1/projects/{project_id}/case-values": {
+      "get": {
+        "description": "How many of the cases a list's filters keep hold each of some values of one field, and how many hold none, at an instant if one is given, counted over the cases the caller can read. A filter menu shows them beside each value.",
+        "operationId": "count-case-values",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "final_state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "approved",
+                "closed",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee_actor_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "me"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "overdue",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delivery_failed",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requirement_id",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "milestone_id",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "party_record_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "and": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "and"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "or": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "or"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "not": {
+                      "$ref": "#/components/schemas/QueryFilter"
+                    }
+                  },
+                  "required": [
+                    "not"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/components/schemas/QueryCondition"
+                },
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "maxLength": 110,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "values",
+            "required": true,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "coverage": {
+                          "$ref": "#/components/schemas/CountCoverage"
+                        },
+                        "empty": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "count": {
+                                "type": "integer"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "count"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "items",
+                        "empty",
+                        "coverage"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "cases"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
     "/api/v1/projects/{project_id}/cases": {
       "get": {
         "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
@@ -46370,7 +46792,7 @@
     },
     "/api/v1/projects/{project_id}/view-preferences": {
       "delete": {
-        "description": "Puts the caller's display of one list back to the view's default.",
+        "description": "Puts the caller's display of one list back to the view's default; a filter they last used stays until they clear it.",
         "operationId": "reset-view-preference",
         "parameters": [
           {
@@ -46716,7 +47138,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets how the caller shows one list, for them alone: what they name replaces their display, over the view's default for everyone, which it never changes.",
+        "description": "Sets how the caller shows one list, for them alone: the display named replaces theirs, and the filter named is the one the list's plain address brings back, over the view's default for everyone, which it never changes. Their other open pages follow.",
         "operationId": "set-view-preference",
         "parameters": [
           {
@@ -46756,14 +47178,16 @@
                   "display": {
                     "$ref": "#/components/schemas/CaseDisplay"
                   },
+                  "filter": {
+                    "$ref": "#/components/schemas/QueryFilter"
+                  },
                   "view_key": {
                     "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
                     "type": "string"
                   }
                 },
                 "required": [
-                  "view_key",
-                  "display"
+                  "view_key"
                 ],
                 "type": "object"
               }
@@ -48715,6 +49139,272 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/record-values": {
+      "get": {
+        "description": "How many of the records a list's filters keep hold each of some values of one attribute, and how many hold none, at an instant if one is given, counted over the records the caller can read. A filter menu shows them beside each value.",
+        "operationId": "count-record-values",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "and": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "and"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "or": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "or"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "not": {
+                      "$ref": "#/components/schemas/QueryFilter"
+                    }
+                  },
+                  "required": [
+                    "not"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/components/schemas/QueryCondition"
+                },
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "maxLength": 110,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "values",
+            "required": true,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "coverage": {
+                          "$ref": "#/components/schemas/CountCoverage"
+                        },
+                        "empty": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "count": {
+                                "type": "integer"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "count"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "items",
+                        "empty",
+                        "coverage"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "data"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/records": {

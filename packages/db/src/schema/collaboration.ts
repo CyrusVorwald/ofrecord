@@ -234,6 +234,8 @@ export const viewPreferences = pgTable(
     actorId: uuid("actor_id").notNull(),
     viewKey: text("view_key").notNull(),
     display: jsonb("display").$type<Record<string, unknown>>().notNull().default(emptyObject),
+    /** The reader's last filter of the list, which its plain address brings back; null for the View's own. */
+    filter: jsonb("filter").$type<Record<string, unknown>>(),
     insight: jsonb("insight").$type<Record<string, unknown>>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

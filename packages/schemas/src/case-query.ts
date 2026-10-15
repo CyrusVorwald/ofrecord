@@ -142,11 +142,19 @@ export const QueryCoverage = z
     counted: z.int(),
     /** The instant the answer is about; null for now. */
     as_of: z.string().nullable(),
+    /**
+     * The zone a relative date's day was counted in: the Organization calendar's, else UTC
+     * (`-P30D` is 30 days before the day the query's instant falls on there).
+     */
+    time_zone: z.string(),
     /** The coverage as one sentence: "Counted over 47 cases you can read now." */
     note: z.string(),
   })
   .meta({ id: "QueryCoverage" });
 export type QueryCoverage = z.infer<typeof QueryCoverage>;
+
+/** A count's coverage, always present: the same shape, named apart from a list's, which may be null. */
+export const CountCoverage = QueryCoverage.meta({ id: "CountCoverage" });
 
 /**
  * A whole query: what it chooses, the filter, and the instant; the shape an Insight, a Portfolio

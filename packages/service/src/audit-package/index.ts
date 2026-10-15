@@ -59,9 +59,10 @@ async function requestPackage(
   await generateAuditPackage.enqueue(ctx.tx, scopeOf(ctx), { audit_package_id: id });
   const row = await exactlyOne<z.input<typeof AuditPackageRow>>(
     ctx.tx,
-    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, include_file_content, created_by_actor_id)
+    // Made now: the instant a filter chose its Cases at, which the package prints.
+    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, include_file_content, created_at, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${several ? null : (cases[0]?.id ?? null)},
-                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${input.include_file_content ?? true}, ${ctx.actor.id})
+                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${input.include_file_content ?? true}, ${ctx.now}, ${ctx.actor.id})
         RETURNING ${columns}`,
     "audit package",
   );

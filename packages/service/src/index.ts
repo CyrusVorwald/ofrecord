@@ -35,8 +35,9 @@ import {
 } from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
 import { openOperations } from "./cases/opens.ts";
-import { caseReadOperations } from "./cases/reads.ts";
+import { caseReadOperations, caseRowReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
+import { caseValueCountOperations } from "./cases/value-counts.ts";
 import { confirmConnect, connecting } from "./chat/connect.ts";
 import { chatIdentityOperations } from "./chat/identities.ts";
 import { afterReply, receiveChat, receiveThenDraw } from "./chat/receive.ts";
@@ -88,6 +89,7 @@ import { deniedOperations, permissionOperations } from "./permissions/operations
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
 import { dataOperations } from "./records/index.ts";
+import { recordValueCountOperations } from "./records/value-counts.ts";
 import type { CallerContext, ServiceDeps, SignIn } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
@@ -125,7 +127,7 @@ export {
   UNKNOWN_FIELD,
   unknownSummary,
 } from "./errors.ts";
-export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
+export { EVENTS_CHANNEL, EventNotification, type OwnNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
@@ -135,10 +137,13 @@ export type { CallerContext, ServiceDefaults, SignIn } from "./registry/definiti
 export const operations = [
   ...organizationOperations,
   ...dataOperations,
+  ...recordValueCountOperations,
   ...processOperations,
   startCase,
   ...commandOperations,
   ...caseReadOperations,
+  ...caseValueCountOperations,
+  ...caseRowReadOperations,
   ...delegationOperations,
   ...sendAgainOperations,
   ...formOperations,

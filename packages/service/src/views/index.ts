@@ -10,12 +10,14 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
+import { audit } from "../audit/log.ts";
 import { caseListDisplay } from "../cases/list-display.ts";
 import { nowEnv } from "../cases/reads.ts";
 import { idTaken, invalid, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { idKey, pagedRowsBy, textKey } from "../pagination.ts";
 import { checkedFilter, queryCatalog } from "../query/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
 import { unpinAll } from "./tabs.ts";
@@ -326,14 +328,58 @@ const updateView = implement(contracts.updateView, {
       throw new ServiceError("conflict", "This view changed since you opened it.");
     }
     if (updated) {
-      viewEvent(ctx, "view.updated", {
-        ...view,
-        shared: view.is_shared || (input.is_shared ?? view.is_shared),
-      });
+      await changedView(
+        ctx,
+        view,
+        view.is_shared || (input.is_shared ?? view.is_shared),
+        definition,
+      );
     }
     return loadView(ctx, input.project_id, view.id);
   },
 });
+
+/** A View changed: its event, and the audit log's entry while it is or was shared. */
+async function changedView(
+  ctx: OperationContext,
+  view: {
+    id: string;
+    name: string;
+    definition: unknown;
+    project_id: string;
+    owner_actor_id: string;
+  },
+  shared: boolean,
+  definition: unknown,
+) {
+  if (shared) await auditDefault(ctx, view, definition as Record<string, unknown>);
+  viewEvent(ctx, "view.updated", { ...view, shared });
+}
+
+/**
+ * A shared View's definition changed: its default filter and display for everyone who opens it,
+ * recorded in the audit log with the parts that changed (DECISIONS.md, A reader's display of a
+ * list is theirs).
+ */
+async function auditDefault(
+  ctx: OperationContext,
+  view: { id: string; name: string; definition: unknown },
+  definition: Record<string, unknown>,
+) {
+  const before = (view.definition ?? {}) as Record<string, unknown>;
+  const parts = [...new Set([...Object.keys(before), ...Object.keys(definition)])]
+    .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(definition[k]))
+    .sort();
+  if (parts.length === 0) return;
+  await audit(ctx.tx, scopeOf(ctx), {
+    kind: "view.default_changed",
+    actorId: ctx.actor.id,
+    channel: ctx.channel,
+    subjectKind: "view",
+    subjectId: view.id,
+    detail: { name: view.name, parts },
+  });
+}
 
 const deleteView = implement(contracts.deleteView, {
   scope: "project",

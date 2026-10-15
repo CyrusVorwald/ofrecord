@@ -909,6 +909,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
 export function packageBundle(
   bundles: AuditBundle[],
   terms: AuditFilterTerm[] | null,
+  chosenAt?: Date,
 ): AuditBundle {
   const [first] = bundles;
   if (!first) throw new Error("A package names at least one case.");
@@ -924,6 +925,7 @@ export function packageBundle(
     filter: {
       case_ids: bundles.flatMap((b) => b.filter.case_ids),
       ...(terms ? { list_cases: terms } : {}),
+      ...(terms && chosenAt ? { chosen_at: chosenAt.toISOString() } : {}),
     },
     cases: bundles.flatMap((b) => b.cases),
     actors: once((b) => b.actors)

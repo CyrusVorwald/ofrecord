@@ -1,4 +1,6 @@
 import {
+  addDays,
+  dayStart,
   type FieldKind,
   isAnd,
   isNot,
@@ -34,13 +36,37 @@ export interface MatchContext {
   me: string;
   /** The query's instant: its `as_of`, else now; relative values count from it. */
   at: Date;
+  /** The Organization calendar's zone, where a relative value's day is counted; UTC when absent. */
+  timeZone?: string | undefined;
 }
 
-/** A relative value as its date (`YYYY-MM-DD`, in UTC) or instant (ISO) from `at`. */
-export function resolvedValue(kind: FieldKind, value: QueryScalar, at: Date): QueryScalar {
-  if (!isRelative(value)) return value;
-  const when = resolveRelative(value, at) as Date;
-  return kind === "date" ? when.toISOString().slice(0, 10) : when.toISOString();
+/**
+ * What a value compares as: an exact value is itself at both ends. A relative value names a day in
+ * the zone (`resolveRelative`): a date field compares with that date, and an instant field with
+ * the whole day, from its local midnight (`from`) to the next one (`until`), so "after 30 days
+ * ago" begins the next day and "between 4 weeks ago and today" ends with today.
+ */
+export interface ValueBounds {
+  from: QueryScalar;
+  until: QueryScalar;
+  /** Whether `until` is the start of the next day, which an instant must come before. */
+  day: boolean;
+}
+
+export function boundsOf(
+  kind: FieldKind,
+  value: QueryScalar,
+  at: Date,
+  timeZone = "UTC",
+): ValueBounds {
+  if (!isRelative(value)) return { from: value, until: value, day: false };
+  const day = resolveRelative(value, at, timeZone) as string;
+  if (kind !== "instant") return { from: day, until: day, day: false };
+  return {
+    from: dayStart(day, timeZone).toISOString(),
+    until: dayStart(addDays(day, 1), timeZone).toISOString(),
+    day: true,
+  };
 }
 
 /** Two values of a kind compared: negative, zero, or positive. */
@@ -51,6 +77,12 @@ function compare(kind: FieldKind, a: QueryScalar, b: QueryScalar): number {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
+/** Whether a value lies at or after a lower end, and before or at an upper one. */
+const atOrAfter = (kind: FieldKind, v: QueryScalar, end: ValueBounds) =>
+  compare(kind, v, end.from) >= 0;
+const atOrBefore = (kind: FieldKind, v: QueryScalar, end: ValueBounds) =>
+  end.day ? compare(kind, v, end.until) < 0 : compare(kind, v, end.until) <= 0;
+
 /** Whether a positive condition holds for a field's values. */
 function holds(
   c: QueryCondition,
@@ -58,12 +90,11 @@ function holds(
   values: readonly QueryScalar[],
   ctx: MatchContext,
 ): boolean {
-  const at = (v: QueryScalar) => resolvedValue(field.kind, v, ctx.at);
+  const kind = field.kind;
+  const ends = (v: unknown) => boundsOf(kind, v as QueryScalar, ctx.at, ctx.timeZone);
   const value = c.value;
   const list = () =>
-    (value as readonly QueryScalar[]).map((v) =>
-      v === "me" && field.kind === "person" ? ctx.me : v,
-    );
+    (value as readonly QueryScalar[]).map((v) => (v === "me" && kind === "person" ? ctx.me : v));
   switch (c.op) {
     case "is_empty":
       return values.length === 0;
@@ -72,16 +103,18 @@ function holds(
       return values.some((v) => String(v).toLowerCase().includes(needle));
     }
     case "is":
-      return values.some((v) => compare(field.kind, v, at(value as QueryScalar)) === 0);
+      return values.some((v) => compare(kind, v, ends(value).from) === 0);
     case "less_than":
     case "before":
-      return values.some((v) => compare(field.kind, v, at(value as QueryScalar)) < 0);
+      return values.some((v) => compare(kind, v, ends(value).from) < 0);
     case "more_than":
-    case "after":
-      return values.some((v) => compare(field.kind, v, at(value as QueryScalar)) > 0);
+    case "after": {
+      const end = ends(value);
+      return values.some((v) => !atOrBefore(kind, v, end));
+    }
     case "between": {
-      const [lo, hi] = (value as readonly QueryScalar[]).map(at) as [QueryScalar, QueryScalar];
-      return values.some((v) => compare(field.kind, v, lo) >= 0 && compare(field.kind, v, hi) <= 0);
+      const [lo, hi] = (value as readonly QueryScalar[]).map(ends) as [ValueBounds, ValueBounds];
+      return values.some((v) => atOrAfter(kind, v, lo) && atOrBefore(kind, v, hi));
     }
     case "any_of": {
       const wanted = new Set(list());

@@ -437,7 +437,7 @@ const listCases = implement(contracts.listCases, {
     return {
       ...found,
       total,
-      coverage: total === null ? null : coverageOf("cases", total, asOf),
+      coverage: total === null ? null : coverageOf("cases", total, asOf, env.timeZone),
       ...(counts ? totalsOf(input, counts) : { group_totals: null, sub_group_totals: null }),
       group_keys: display.group ? keysBy("group_key") : null,
       sub_group_keys: display.subGroup ? keysBy("sub_group_key") : null,
@@ -878,8 +878,10 @@ const getAssignment = implement(contracts.getAssignment, {
   },
 });
 
-export const caseReadOperations = [
-  listCases,
+export const caseReadOperations = [listCases];
+
+/** The reads of one Case and of its rows, after `count-case-values` (value-counts.ts). */
+export const caseRowReadOperations = [
   getCase,
   explainCase,
   getCaseHistory,

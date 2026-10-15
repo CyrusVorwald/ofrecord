@@ -16,12 +16,12 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6752,
-      "reason": "the revocation endpoint's metadata names the client proofs it takes, from one list it shares with the token endpoint"
+      "lines": 6753,
+      "reason": "wave 6 V1 round 2: per-value counts, filter memory, preference sync, relative dates in the Organization's zone, the package's chosen_at, and the audited default"
     },
     "@ofrecord/db": {
-      "lines": 4127,
-      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
+      "lines": 4128,
+      "reason": "wave 6 V1 round 2: per-value counts, filter memory, preference sync, relative dates in the Organization's zone, the package's chosen_at, and the audited default"
     },
     "@ofrecord/engine": {
       "lines": 8133,
@@ -32,12 +32,12 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/schemas": {
-      "lines": 10164,
-      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
+      "lines": 10365,
+      "reason": "wave 6 V1 round 2: per-value counts, filter memory, preference sync, relative dates in the Organization's zone, the package's chosen_at, and the audited default"
     },
     "@ofrecord/service": {
-      "lines": 36255,
-      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
+      "lines": 36478,
+      "reason": "wave 6 V1 round 2: per-value counts, filter memory, preference sync, relative dates in the Organization's zone, the package's chosen_at, and the audited default"
     },
     "@ofrecord/ui": {
       "lines": 3951,

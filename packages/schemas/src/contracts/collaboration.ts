@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { QueryFilter } from "../case-query.ts";
 import {
   clientId,
   instant,
@@ -432,6 +433,11 @@ export const ViewPreferenceRow = z
     /** `view:<id>` for a saved View, or a built-in list's key, such as `builtin:active`. */
     view_key: z.string(),
     display: CaseDisplay,
+    /**
+     * The reader's last filter of the list, which its plain address brings back, as Linear
+     * remembers a view's last filter; null while they use the View's own.
+     */
+    filter: QueryFilter.nullable(),
     /** The reader's own Insights reading of the list; slice V2's, null until set. */
     insight: z.record(z.string(), z.unknown()).nullable(),
     updated_at: z.string(),
@@ -468,13 +474,23 @@ export const setViewPreference = contract({
   idempotent: true,
   method: "PATCH",
   path: "/projects/{project_id}/view-preferences",
-  input: z.strictObject({ project_id: rowId, view_key: viewKey, display: CaseDisplay }),
+  input: z.strictObject({
+    project_id: rowId,
+    view_key: viewKey,
+    /** Replaces the caller's display of the list; left as it is when absent. */
+    display: CaseDisplay.optional(),
+    /**
+     * The caller's last filter of the list, checked as the list's own filter would be; null goes
+     * back to the View's filter. Left as it is when absent.
+     */
+    filter: QueryFilter.nullable().optional(),
+  }),
   output: ViewPreferenceRow,
   permissions: ["project.read"],
   // A reader's display is their own and changes no record.
   archived: "allowed",
   description:
-    "Sets how the caller shows one list, for them alone: what they name replaces their display, over the view's default for everyone, which it never changes.",
+    "Sets how the caller shows one list, for them alone: the display named replaces theirs, and the filter named is the one the list's plain address brings back, over the view's default for everyone, which it never changes. Their other open pages follow.",
 });
 
 export const resetViewPreference = contract({
@@ -489,7 +505,8 @@ export const resetViewPreference = contract({
   output: z.object({ view_key: z.string(), reset: z.literal(true) }),
   permissions: ["project.read"],
   archived: "allowed",
-  description: "Puts the caller's display of one list back to the view's default.",
+  description:
+    "Puts the caller's display of one list back to the view's default; a filter they last used stays until they clear it.",
 });
 
 /** A shared View pinned as a tab on a Process's or a Record's page (docs/api-surface.md, Collaboration). */

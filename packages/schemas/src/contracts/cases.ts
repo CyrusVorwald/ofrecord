@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { authorities } from "../actors.ts";
-import { attributeKey, caseOrderAndGroups, filterFor, QueryCoverage } from "../case-query.ts";
+import {
+  attributeKey,
+  CountCoverage,
+  caseOrderAndGroups,
+  filterFor,
+  QueryCoverage,
+} from "../case-query.ts";
 import { evidenceKinds } from "../commands.ts";
 import { Evaluation, requirementStatuses } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
@@ -508,4 +514,62 @@ export const listCaseReaders = contract({
     "The active members who can read the case, by name: those a comment on it can mention.",
 });
 
-export const caseContracts = [listCases, getCase, explainCase, getCaseHistory, listCaseReaders];
+/** How many values a count asks about at once: a closed list's, or the first page of a search's. */
+const MAX_COUNTED_VALUES = 100;
+
+/** What a filter menu's count asks: one field, and some of its values. */
+export const valueCountInput = {
+  /** The field counted: a built-in one of a closed set, or an Attribute (`attribute:<id or slug>`). */
+  field: z
+    .string()
+    .min(1)
+    .max(MAX_SLUG_LENGTH + 10),
+  /** The values counted, each as a condition names it: an option's, a Process's, a person's, or a Record's id, `me`, or `true` and `false`. */
+  values: z.array(z.string().min(1).max(MAX_SLUG_LENGTH)).min(1).max(MAX_COUNTED_VALUES),
+};
+
+/** How many rows hold each value asked about, and none. */
+export const ValueCounts = z.object({
+  /** The field as stored: an Attribute named by slug comes back as `attribute:<id>`. */
+  field: z.string(),
+  /** Each value asked about and how many rows hold it, in the order asked. */
+  items: z.array(z.object({ value: z.string(), count: z.int() })),
+  /** How many hold no value, where the field can be empty; null where it cannot. */
+  empty: z.int().nullable(),
+  coverage: CountCoverage,
+});
+
+/**
+ * Per-value counts for a filter menu, as Linear's filter search says "Status › Backlog · 1 issue":
+ * over the Cases the list's other filters keep (the caller leaves out the field's own condition),
+ * at its instant, among those the caller can read.
+ */
+export const countCaseValues = contract({
+  name: "count-case-values",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/case-values",
+  input: z.strictObject({
+    project_id: rowId,
+    ...caseFilters,
+    filter: caseQueryFilter,
+    as_of: optionalInstant,
+    q: searchQuery.optional(),
+    ...valueCountInput,
+  }),
+  output: ValueCounts,
+  permissions: ["project.read"],
+  description:
+    "How many of the cases a list's filters keep hold each of some values of one field, and how many hold none, at an instant if one is given, counted over the cases the caller can read. A filter menu shows them beside each value.",
+});
+
+export const caseContracts = [
+  listCases,
+  countCaseValues,
+  getCase,
+  explainCase,
+  getCaseHistory,
+  listCaseReaders,
+];

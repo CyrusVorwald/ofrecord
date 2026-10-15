@@ -1,4 +1,4 @@
-import type { QueryFilter } from "@ofrecord/schemas/query";
+import { allOf, type QueryFilter } from "@ofrecord/schemas/query";
 import { type MatchContext, matches, type QueryRow } from "@ofrecord/schemas/query-match";
 import { sql } from "drizzle-orm";
 import fc from "fast-check";
@@ -24,7 +24,7 @@ type Listed = {
   }[];
   column_values?: Record<string, Record<string, string>> | null;
   total: number | null;
-  coverage: { counted: number; as_of: string | null; note: string } | null;
+  coverage: { counted: number; as_of: string | null; time_zone: string; note: string } | null;
 };
 
 describe.skipIf(!hasDatabase())("the case query", () => {
@@ -33,6 +33,8 @@ describe.skipIf(!hasDatabase())("the case query", () => {
   const ids = new Map<string, { id: string; record_id: string }>();
   let attribute: Record<"amount" | "vendor" | "urgent" | "category", string>;
   let options: Record<string, string>;
+  /** Before the first case started. */
+  let began: Date;
 
   const list = (input: Record<string, unknown>, by: "admin" | "requester" = "admin") =>
     h.run<Listed>("list-cases", by, { project_id: projectId, limit: 200, ...input });
@@ -42,6 +44,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
   beforeAll(async () => {
     h = await createHarness();
     projectId = (await h.installPurchaseRequest()).projectId;
+    began = h.clock.now();
     const found = await h.sql("admin", (tx) =>
       rows<{ id: string; slug: string; config: { options?: { id: string; label: string }[] } }>(
         tx,
@@ -180,12 +183,91 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     expect(all.coverage).toEqual({
       counted: all.total,
       as_of: before.toISOString(),
+      time_zone: "UTC",
       note: `Counted over ${all.total} cases you can read now, as of ${formatted(before)}.`,
     });
     expect((await list({})).coverage?.note).toMatch(/^Counted over \d+ cases you can read now\.$/);
   });
 
+  it("counts each value of a field over the list's other filters, as the filter would choose, among the cases the reader can read", async () => {
+    type Counted = {
+      field: string;
+      items: { value: string; count: number }[];
+      empty: number | null;
+      coverage: { counted: number };
+    };
+    const count = (input: Record<string, unknown>, by: "admin" | "requester" = "admin") =>
+      h.run<Counted>("count-case-values", by, { project_id: projectId, ...input });
+    const ofCategory = Object.values(options);
+    const counted = await count({ field: "attribute:category", values: ofCategory });
+    expect(counted.field).toBe(`attribute:${attribute.category}`);
+    for (const { value, count: n } of counted.items) {
+      const listed = await numbers({
+        filter: { field: "attribute:category", op: "any_of", value: [value] },
+      });
+      expect(n).toBe(listed.length);
+    }
+    expect(counted.empty).toBe(
+      (await numbers({ filter: { field: "attribute:category", op: "is_empty" } })).length,
+    );
+    expect(counted.coverage.counted).toBe((await list({})).total);
+    // Over the list's other filters.
+    const big: QueryFilter = { field: "attribute:amount", op: "more_than", value: 10000 };
+    const narrowed = await count({
+      field: "attribute:urgent",
+      values: ["true", "false"],
+      filter: big,
+    });
+    expect(narrowed.items).toEqual([
+      {
+        value: "true",
+        count: (
+          await numbers({
+            filter: allOf(big, { field: "attribute:urgent", op: "is", value: true }),
+          })
+        ).length,
+      },
+      {
+        value: "false",
+        count: (
+          await numbers({
+            filter: allOf(big, { field: "attribute:urgent", op: "is", value: false }),
+          })
+        ).length,
+      },
+    ]);
+    expect(narrowed.coverage.counted).toBe(3);
+    // A reader counts only what they can read.
+    const theirs = await count({ field: "state", values: ["active"] }, "requester");
+    expect(theirs.coverage.counted).toBe((await list({}, "requester")).total);
+    // A Case always has a state.
+    expect(theirs.empty).toBe(0);
+    // As of an instant before any case started, nothing is counted.
+    const before = await count({
+      field: "state",
+      values: ["active"],
+      as_of: new Date(began.getTime() - 60_000).toISOString(),
+    });
+    expect(before.items).toEqual([{ value: "active", count: 0 }]);
+    await expect(count({ field: "attribute:amount", values: ["1"] })).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && e.message === "Amount has no list of values to count.",
+    );
+    await expect(count({ field: "overdue", values: ["maybe"] })).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && e.message === "Overdue is counted as true or false.",
+    );
+  });
+
   it("chooses the rows the pure evaluation chooses, on random trees", async () => {
+    // Relative dates count in the Organization calendar's zone, far from UTC here.
+    const timeZone = "Pacific/Kiritimati";
+    await h.run("update-organization-settings", "admin", {
+      calendar: {
+        time_zone: timeZone,
+        working_days: [1, 2, 3, 4, 5],
+        holidays: "none",
+        closed_days: [],
+      },
+    });
     const catalog = await h.sql("admin", (tx) =>
       queryCatalog({ tx } as unknown as OperationContext, { projectId }),
     );
@@ -202,6 +284,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
         values.filter((v) => v.case_id === c.id && v.slug === slug).map((v) => v.value);
       return {
         number: [c.number],
+        started: [(c as unknown as { started_at: string }).started_at],
         state: [c.final_state ?? "active"],
         [`attribute:${attribute.amount}`]: held("amount").map((v) =>
           Number((v as { amount: string }).amount),
@@ -221,6 +304,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
       },
       me: h.people.admin.id,
       at: h.clock.now(),
+      timeZone,
     };
     const a = attribute;
     const condition: fc.Arbitrary<QueryFilter> = fc.oneof(
@@ -262,6 +346,16 @@ describe.skipIf(!hasDatabase())("the case query", () => {
         field: fc.constant("state"),
         op: fc.constantFrom("any_of", "none_of"),
         value: fc.constant(["active"]),
+      }),
+      fc.record({
+        field: fc.constant("started"),
+        op: fc.constantFrom("before", "after"),
+        value: fc.constantFrom("-P1D", "P0D", "P1D", h.clock.now().toISOString()),
+      }),
+      fc.record({
+        field: fc.constant("started"),
+        op: fc.constant("between"),
+        value: fc.constantFrom(["-P1W", "P0D"], ["P0D", "P0D"], ["-P1M", "-P1D"]),
       }),
     ) as fc.Arbitrary<QueryFilter>;
     const tree = fc.letrec<{ t: QueryFilter }>((tie) => ({
@@ -394,6 +488,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
       const ctx = {
         tx,
         actor: { id: h.people.admin.id },
+        session: { organizationId: h.organization.organizationId },
         now: h.clock.now(),
       } as unknown as OperationContext;
       const catalog = await queryCatalog(ctx, { projectId });
@@ -431,6 +526,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
         const ctx = {
           tx,
           actor: { id: h.people.admin.id },
+          session: { organizationId: h.organization.organizationId },
           now: h.clock.now(),
         } as unknown as OperationContext;
         const { where } = await queryWhere(ctx, {

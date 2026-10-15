@@ -8,6 +8,7 @@ CREATE TABLE "view_preferences" (
 	"actor_id" uuid NOT NULL,
 	"view_key" text NOT NULL,
 	"display" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"filter" jsonb,
 	"insight" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -58,7 +59,7 @@ CREATE POLICY "view_preferences_update" ON "view_preferences" FOR UPDATE USING (
 CREATE POLICY "view_preferences_delete" ON "view_preferences" FOR DELETE USING (actor_id = (SELECT app_actor_id()) AND (project_id = ANY((SELECT visible_project_ids())::uuid[])) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 REVOKE UPDATE ON "view_preferences" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON "view_preferences" TO ofrecord_app;--> statement-breakpoint
-GRANT UPDATE (display, insight) ON "view_preferences" TO ofrecord_app;--> statement-breakpoint
+GRANT UPDATE (display, filter, insight) ON "view_preferences" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER view_preferences_set_updated_at BEFORE UPDATE ON "view_preferences" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "view_tabs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "view_tabs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
