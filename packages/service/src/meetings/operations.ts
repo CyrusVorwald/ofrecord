@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { evaluateGate, type GateMatch as Matched } from "@ofrecord/engine";
 import {
   type ConsentEventKind,
   ProcessDefinition,
@@ -12,7 +13,6 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
-import { evaluateGate, type Matched } from "./gate.ts";
 import {
   captureUnavailable,
   type MeetingSettingsInForce,

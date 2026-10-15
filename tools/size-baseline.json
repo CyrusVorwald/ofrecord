@@ -24,8 +24,8 @@
       "reason": "wave 6: meetings, their Cases, attendees, consent events, and transcript segments, with the Organization's meeting settings"
     },
     "@ofrecord/engine": {
-      "lines": 8115,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 8184,
+      "reason": "wave 6: the consent gate before capture, moved from the service as a pure primitive"
     },
     "@ofrecord/ports": {
       "lines": 1922,
@@ -36,8 +36,8 @@
       "reason": "wave 6: meetings' contracts, capture rules, and meeting settings"
     },
     "@ofrecord/service": {
-      "lines": 36383,
-      "reason": "wave 6: meetings, the consent gate, the capture relay, and the Audit package's meetings block"
+      "lines": 36315,
+      "reason": "wave 6: the consent gate moved to the engine"
     },
     "@ofrecord/ui": {
       "lines": 3951,

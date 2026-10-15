@@ -1,6 +1,6 @@
 import type { CaptureRule, CaptureRuleAction } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { evaluateGate, type GateInput, OUTSIDE_CAPTURE_REVIEW_PENDING } from "./gate.ts";
+import { evaluateGate, type GateInput, OUTSIDE_CAPTURE_REVIEW_PENDING } from "./capture-gate.ts";
 
 const member = { kind: "member" as const, email: "rowan@example.gov" };
 const guest = { kind: "outside" as const, email: "ana@ferncliff.org" };
