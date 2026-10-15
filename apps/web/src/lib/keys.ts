@@ -78,6 +78,20 @@ export const keys = {
   notificationPreferences: () => ["notification-preferences"] as const,
   chatIdentities: () => ["chat-identities"] as const,
   chatWorkspaces: () => ["chat-workspaces"] as const,
+  /** A case's pages, each page, and its revisions, under the case so its changes reach them. */
+  pages: (caseId: string) => ["case", caseId, "pages"] as const,
+  pageList: (caseId: string) => ["case", caseId, "pages", "list"] as const,
+  page: (caseId: string, pageId: string) => ["case", caseId, "pages", pageId] as const,
+  pageRevisions: (caseId: string, pageId: string) =>
+    ["case", caseId, "pages", pageId, "revisions"] as const,
+  pageRevision: (caseId: string, pageId: string, revisionId: string) =>
+    ["case", caseId, "pages", pageId, "revision", revisionId] as const,
+  /** What the writer may cite on a case, by the words typed, under the case. */
+  referenceTargets: (caseId: string, params: Params) =>
+    ["case", caseId, "reference-targets", params] as const,
+  /** Everything citing one target, apart from any case, since the citing text may be anywhere. */
+  citedBy: (kind: string, id: string) => ["cited-by", kind, id] as const,
+  everyCitedBy: () => ["cited-by"] as const,
   /** A version's bytes and its extracted text, which never change, so no event makes them stale. */
   documentFile: (id: string) => ["document-file", id] as const,
   textRendition: (id: string) => ["text-rendition", id] as const,

@@ -1,0 +1,99 @@
+import { Button } from "@ofrecord/ui/components/button";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ActorName } from "@/components/actor-name";
+import { Section } from "@/components/section";
+import { formatDateTime } from "@/lib/format";
+import { revisionList, revisionOptions } from "@/lib/pages";
+import { PageChanges } from "./page-changes";
+
+interface OnCase {
+  project_id: string;
+  case_id: string;
+}
+
+type Revision = NonNullable<ReturnType<typeof useRevisions>>[number];
+
+const useRevisions = (at: OnCase, pageId: string) => useQuery(revisionList(at, pageId)).data?.items;
+
+/** What a revision was beside its text: a restore, a suggestion sent, a Freeze. */
+function notes(r: Revision): string[] {
+  return [
+    ...(r.restored_from_number === null ? [] : [`Restored revision ${r.restored_from_number}`]),
+    ...(r.draft_id === null ? [] : ["From a suggestion"]),
+    ...(r.frozen_version_number === null ? [] : [`Frozen as version ${r.frozen_version_number}`]),
+  ];
+}
+
+/**
+ * A page's history (docs/client-architecture.md, Pages and references), as Obsidian's file recovery
+ * and Linear's document history show it: every revision with who saved it and when; one chosen shows
+ * what it changed from the one before, and Restore brings it back as a new revision.
+ */
+export function PageHistory({
+  at,
+  pageId,
+  headId,
+  mayRestore,
+  onRestore,
+}: {
+  at: OnCase;
+  pageId: string;
+  headId: string | null;
+  mayRestore: boolean;
+  onRestore: (revisionId: string) => void;
+}) {
+  const revisions = useRevisions(at, pageId);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const shown = chosen ?? revisions?.[0]?.id ?? null;
+  const detail = useQuery({ ...revisionOptions(at, pageId, shown ?? ""), enabled: shown !== null });
+  return (
+    <Section title="History">
+      <ol className="flex flex-col gap-0.5">
+        {revisions?.map((r) => (
+          <li key={r.id}>
+            <button
+              type="button"
+              aria-current={r.id === shown ? "true" : undefined}
+              onClick={() => setChosen(r.id)}
+              className={cn(
+                "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm outline-none max-md:min-h-11",
+                "hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-accent",
+              )}
+            >
+              <span className="flex w-full justify-between gap-2">
+                <span>
+                  Revision {r.number}
+                  {r.id === headId && <span className="text-muted-foreground"> · current</span>}
+                </span>
+                <time dateTime={r.created_at} className="text-xs text-muted-foreground">
+                  {formatDateTime(r.created_at)}
+                </time>
+              </span>
+              <span className="text-xs text-muted-foreground">
+                <ActorName id={r.created_by_actor_id} />
+                {notes(r).map((n) => ` · ${n}`)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {detail.data && (
+        <div className="flex flex-col gap-3 border-t pt-3">
+          <PageChanges changes={detail.data.changes} />
+          {mayRestore && detail.data.id !== headId && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => onRestore(detail.data.id)}
+            >
+              Restore revision {detail.data.number}
+            </Button>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}

@@ -63,6 +63,7 @@ const labels: Labelled = {
   "webhook.changed": "A webhook changed",
   "notification.created": "A notification was made",
   "inbox_state.changed": "An inbox changed",
+  "page.changed": "A page changed",
 };
 
 const groups: [string, WebhookEvent[]][] = [
@@ -104,6 +105,7 @@ const groups: [string, WebhookEvent[]][] = [
   ],
   ["Records", ["record.created", "record.updated"]],
   ["Comments", ["comment.created", "comment.updated", "comment.deleted"]],
+  ["Pages", ["page.changed"]],
   ["Views", ["view.created", "view.updated", "view.deleted"]],
   [
     "Audit and checks",

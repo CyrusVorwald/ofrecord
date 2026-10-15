@@ -4,6 +4,7 @@ import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ActorName } from "@/components/actor-name";
 import type { Fact } from "@/components/facts";
 import { ListGroup, ListRow } from "@/components/list-rows";
+import { CitedBy } from "@/components/pages/cited-by";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
@@ -115,7 +116,10 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
       actions={edit}
     >
       {version ? (
-        <PolicyVersionSection version={version} />
+        <>
+          <PolicyVersionSection version={version} />
+          <CitedBy kind="policy_version" id={version.id} />
+        </>
       ) : (
         <p className="text-muted-foreground">
           {versions.length ? "No version is in force today." : "No version yet."}
@@ -137,7 +141,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
           facts={versionFacts}
         />
       )}
-      <CitedBy project={project} slug={policy.slug} />
+      <CitingRequirements project={project} slug={policy.slug} />
     </ProjectPage>
   );
 }
@@ -146,7 +150,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
  * "Cited in this project": each requirement of a current process version that cites the policy,
  * in the engine's sentence, with its process's name linking to the process.
  */
-function CitedBy({ project, slug }: { project: Project; slug: string }) {
+function CitingRequirements({ project, slug }: { project: Project; slug: string }) {
   const processes = citers(useSuspenseQuery(processList(project.id)).data.items);
   const reads = useSuspenseQueries({
     queries: processes.map((p) => processOptions(project.id, p.id)),
@@ -205,6 +209,7 @@ export function PolicyVersionPage({
       headingId="policy-heading"
     >
       <PolicyVersionSection version={version} />
+      <CitedBy kind="policy_version" id={version.id} />
       {inForce && inForce.id !== version.id && (
         <Link
           to="/projects/$projectSlug/policies/$policySlug"

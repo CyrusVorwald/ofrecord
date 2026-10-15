@@ -62,7 +62,7 @@ const caseChanged = [theCase, previews, projectProcesses, unfilteredCounts];
 const noticeFailed = [...caseChanged, projectFailing];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
-const commentChanged = [keys.underCase(caseId, "comment-versions")];
+const commentChanged = [keys.underCase(caseId, "comment-versions"), keys.everyCitedBy()];
 
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
 
@@ -125,6 +125,8 @@ const expected: Record<
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
   // A Draft a client made reaches My work and the palette at once (parity P-A1).
   "draft.changed": [keys.lists("drafts"), keys.draft(subject)],
+  // A page's change reaches its case's pages and every Cited by (ADR 0016).
+  "page.changed": [keys.pages(caseId), keys.everyCitedBy()],
 };
 
 describe("invalidationsFor", () => {

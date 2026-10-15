@@ -41,6 +41,7 @@ import { Route as AppProjectsProjectSlugPoliciesPolicySlugIndexRouteImport } fro
 import { Route as AppProjectsProjectSlugPoliciesPolicySlugEditRouteImport } from './routes/_app.projects.$projectSlug.policies.$policySlug.edit'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugIndexRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.index'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugEditRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.edit'
+import { Route as AppProjectsProjectSlugCasesCaseIdPagesPageIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId_.pages.$pageId'
 import { Route as AppProjectsProjectSlugFormsFormSlugVersionsNumberRouteImport } from './routes/_app.projects.$projectSlug.forms.$formSlug.versions.$number'
 import { Route as AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.records.$recordId'
 import { Route as AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRouteImport } from './routes/_app.projects.$projectSlug.policies.$policySlug.versions.$number'
@@ -221,6 +222,12 @@ const AppProjectsProjectSlugProcessesProcessSlugEditRoute =
     path: '/processes/$processSlug/edit',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
+const AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute =
+  AppProjectsProjectSlugCasesCaseIdPagesPageIdRouteImport.update({
+    id: '/cases/$caseId_/pages/$pageId',
+    path: '/cases/$caseId/pages/$pageId',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 const AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute =
   AppProjectsProjectSlugFormsFormSlugVersionsNumberRouteImport.update({
     id: '/forms/$formSlug/versions/$number',
@@ -278,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/objects/$objectSlug/': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/projects/$projectSlug/policies/$policySlug/': typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/projects/$projectSlug/cases/$caseId/pages/$pageId': typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   '/projects/$projectSlug/forms/$formSlug/versions/$number': typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   '/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   '/projects/$projectSlug/policies/$policySlug/versions/$number': typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
@@ -314,6 +322,7 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug/objects/$objectSlug': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/projects/$projectSlug/policies/$policySlug': typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/projects/$projectSlug/cases/$caseId/pages/$pageId': typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   '/projects/$projectSlug/forms/$formSlug/versions/$number': typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   '/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   '/projects/$projectSlug/policies/$policySlug/versions/$number': typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
@@ -353,6 +362,7 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug/objects/$objectSlug/': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/_app/projects/$projectSlug/policies/$policySlug/': typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   '/_app/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId': typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   '/_app/projects/$projectSlug/forms/$formSlug/versions/$number': typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   '/_app/projects/$projectSlug/policies/$policySlug/versions/$number': typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
@@ -392,6 +402,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/objects/$objectSlug/'
     | '/projects/$projectSlug/policies/$policySlug/'
     | '/projects/$projectSlug/processes/$processSlug/'
+    | '/projects/$projectSlug/cases/$caseId/pages/$pageId'
     | '/projects/$projectSlug/forms/$formSlug/versions/$number'
     | '/projects/$projectSlug/objects/$objectSlug/records/$recordId'
     | '/projects/$projectSlug/policies/$policySlug/versions/$number'
@@ -428,6 +439,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/objects/$objectSlug'
     | '/projects/$projectSlug/policies/$policySlug'
     | '/projects/$projectSlug/processes/$processSlug'
+    | '/projects/$projectSlug/cases/$caseId/pages/$pageId'
     | '/projects/$projectSlug/forms/$formSlug/versions/$number'
     | '/projects/$projectSlug/objects/$objectSlug/records/$recordId'
     | '/projects/$projectSlug/policies/$policySlug/versions/$number'
@@ -466,6 +478,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug/objects/$objectSlug/'
     | '/_app/projects/$projectSlug/policies/$policySlug/'
     | '/_app/projects/$projectSlug/processes/$processSlug/'
+    | '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId'
     | '/_app/projects/$projectSlug/forms/$formSlug/versions/$number'
     | '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId'
     | '/_app/projects/$projectSlug/policies/$policySlug/versions/$number'
@@ -703,6 +716,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectSlugProcessesProcessSlugEditRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
+    '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId': {
+      id: '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId'
+      path: '/cases/$caseId/pages/$pageId'
+      fullPath: '/projects/$projectSlug/cases/$caseId/pages/$pageId'
+      preLoaderRoute: typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
     '/_app/projects/$projectSlug/forms/$formSlug/versions/$number': {
       id: '/_app/projects/$projectSlug/forms/$formSlug/versions/$number'
       path: '/forms/$formSlug/versions/$number'
@@ -782,6 +802,7 @@ interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugObjectsObjectSlugIndexRoute: typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   AppProjectsProjectSlugPoliciesPolicySlugIndexRoute: typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   AppProjectsProjectSlugProcessesProcessSlugIndexRoute: typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute: typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute: typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute: typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
   AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute: typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
@@ -811,6 +832,8 @@ const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
       AppProjectsProjectSlugPoliciesPolicySlugIndexRoute,
     AppProjectsProjectSlugProcessesProcessSlugIndexRoute:
       AppProjectsProjectSlugProcessesProcessSlugIndexRoute,
+    AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute:
+      AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute,
     AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute:
       AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute,
     AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute:

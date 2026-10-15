@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collaps
 import { cn } from "@ofrecord/ui/lib/utils";
 import type { ReactNode } from "react";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
+import { ReasonText } from "@/components/pages/reason-text";
 import { formatDateTime } from "@/lib/format";
 
 /** One history entry: its sentence and instant, the reason given, and its identifiers folded. */
@@ -25,7 +26,7 @@ export function HistoryRow({
         </div>
         {reason && (
           <p className="text-pretty whitespace-pre-line text-muted-foreground wrap-anywhere">
-            {reason}
+            <ReasonText text={reason} />
           </p>
         )}
         <DisclosureTrigger>Identifiers</DisclosureTrigger>

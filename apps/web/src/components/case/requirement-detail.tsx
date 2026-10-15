@@ -11,6 +11,8 @@ import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
+import { CitedByCount } from "@/components/pages/cited-by";
+import { ReasonText } from "@/components/pages/reason-text";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
@@ -649,7 +651,9 @@ function DecisionRecord({
         {replaced && <span className="text-xs text-muted-foreground">Replaced</span>}
       </p>
       {decision.rationale && (
-        <p className="text-pretty whitespace-pre-line wrap-anywhere">{decision.rationale}</p>
+        <p className="text-pretty whitespace-pre-line wrap-anywhere">
+          <ReasonText text={decision.rationale} />
+        </p>
       )}
       {decision.policy_versions.map((p) => (
         <p key={p.policy_version_id} className="text-xs text-muted-foreground">
@@ -661,6 +665,7 @@ function DecisionRecord({
           {sentence}
         </p>
       ))}
+      <CitedByCount id={decision.id} />
       {children}
     </li>
   );

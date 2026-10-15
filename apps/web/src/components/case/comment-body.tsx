@@ -3,6 +3,7 @@ import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { createElement, type ReactNode, useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
+import { referenceClasses } from "@/components/pages/reference-classes";
 
 /**
  * A comment's markdown drawn as React elements from the one configuration every reader uses, so
@@ -28,6 +29,12 @@ function draw(nodes: CommentNode[], readerId: string, inCode = false): ReactNode
         },
         "@",
         createElement(ActorName, { id: node.mention }),
+      );
+    if ("citation" in node)
+      return createElement(
+        "span",
+        { className: referenceClasses, title: "A citation" },
+        node.label,
       );
     if (node.tag === "br") return createElement("br");
     const children = draw(node.children, readerId, node.tag === "pre");

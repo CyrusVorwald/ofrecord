@@ -1,0 +1,162 @@
+import type { PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
+import { type Editor, Extension, type Range } from "@tiptap/core";
+import Bold from "@tiptap/extension-bold";
+import Code from "@tiptap/extension-code";
+import Document from "@tiptap/extension-document";
+import HardBreak from "@tiptap/extension-hard-break";
+import Heading from "@tiptap/extension-heading";
+import Italic from "@tiptap/extension-italic";
+import Link from "@tiptap/extension-link";
+import { BulletList, ListItem, ListKeymap, OrderedList } from "@tiptap/extension-list";
+import Paragraph from "@tiptap/extension-paragraph";
+import Strike from "@tiptap/extension-strike";
+import { TableKit } from "@tiptap/extension-table";
+import Text from "@tiptap/extension-text";
+import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { toPageDoc } from "@/lib/page-doc";
+import type { ReferenceTarget } from "@/lib/pages";
+import { BlockIds, FlaggedReferences, flaggedKey, Reference } from "./page-extensions";
+import { CitePopover, QuoteDialog, referenceTo, useCiting } from "./reference-picker";
+import "./page-editor.css";
+
+interface OnCase {
+  project_id: string;
+  case_id: string;
+}
+
+/** What a parent asks of the editor: its content now, a new one, and marks on refused references. */
+export interface PageEditorHandle {
+  doc(): PageDoc | null;
+  setDoc(doc: PageDoc): void;
+  flag(referenceIds: readonly string[]): void;
+}
+
+const isTyped = (url: string) => /^(https?|mailto):/i.test(url);
+
+/** What a page holds (packages/schemas/src/page.ts), each an editor extension. */
+const content = [
+  Document,
+  Paragraph,
+  Text,
+  Heading.configure({ levels: [1, 2, 3] }),
+  Bold,
+  Italic,
+  Strike,
+  Code,
+  Link.configure({ openOnClick: false, defaultProtocol: "https", isAllowedUri: isTyped }),
+  BulletList,
+  OrderedList,
+  ListItem,
+  ListKeymap,
+  HardBreak,
+  TableKit.configure({ table: { resizable: false } }),
+  // A table of three columns under a header row, as Linear's documents add one from the keyboard.
+  Extension.create({
+    name: "pageKeys",
+    addKeyboardShortcuts() {
+      return {
+        "Mod-Alt-t": () =>
+          this.editor.commands.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+      };
+    },
+  }),
+  BlockIds,
+  Reference,
+  FlaggedReferences,
+  UndoRedo,
+];
+
+/**
+ * A page's editor (docs/client-architecture.md, Pages and references): TipTap with headings, lists,
+ * tables, and block ids, as Linear's documents are, and "[[" or "@" to cite what the writer may
+ * read, choosing a quote from the text it cites. It edits freely; the page around it decides
+ * whether an edit saves or is suggested.
+ */
+export function PageEditor({
+  at,
+  initial,
+  label,
+  editable,
+  onChange,
+  onBlur,
+  ref,
+}: {
+  at: OnCase;
+  initial: PageDoc;
+  label: string;
+  editable: boolean;
+  onChange: (doc: PageDoc) => void;
+  onBlur?: () => void;
+  ref?: Ref<PageEditorHandle>;
+}) {
+  const [quoting, setQuoting] = useState<{ target: ReferenceTarget; range: Range } | null>(null);
+  const editorRef = useRef<Editor | null>(null);
+  const insert = (attrs: ReferenceAttrs, range: Range) =>
+    editorRef.current
+      ?.chain()
+      .focus()
+      .insertContentAt(range, [
+        { type: "reference", attrs },
+        { type: "text", text: " " },
+      ])
+      .run();
+  const citing = useCiting((target, range) => {
+    if (target.quotable) setQuoting({ target, range });
+    else insert(referenceTo(target), range);
+  });
+  const editor = useEditor({
+    immediatelyRender: false,
+    injectCSS: false,
+    editable,
+    content: initial,
+    extensions: [
+      ...content,
+      Placeholder.configure({
+        placeholder: "Write here. Type [[ to cite a policy, evidence, or a decision.",
+      }),
+      citing.trigger("[["),
+      citing.trigger("@"),
+    ],
+    editorProps: {
+      attributes: {
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": label,
+        "aria-autocomplete": "list",
+        class: "page-editor flex min-h-64 flex-col gap-3 text-sm leading-6 outline-none",
+      },
+    },
+    onUpdate: ({ editor: e }) => onChange(toPageDoc(e.getJSON())),
+    onBlur: () => onBlur?.(),
+  });
+  editorRef.current = editor;
+  useEffect(() => {
+    editor?.setEditable(editable);
+  }, [editor, editable]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      doc: () => (editor ? toPageDoc(editor.getJSON()) : null),
+      setDoc: (doc) => editor?.commands.setContent(doc, { emitUpdate: false }),
+      flag: (ids) => editor?.view.dispatch(editor.state.tr.setMeta(flaggedKey, ids)),
+    }),
+    [editor],
+  );
+  return (
+    <>
+      <EditorContent editor={editor} />
+      <CitePopover at={at} citing={citing} listId="page-cite-list" />
+      <QuoteDialog
+        at={at}
+        target={quoting?.target ?? null}
+        onClose={() => setQuoting(null)}
+        onCite={(attrs) => {
+          if (quoting) insert(attrs, quoting.range);
+          setQuoting(null);
+        }}
+      />
+    </>
+  );
+}

@@ -14,6 +14,8 @@ import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
+import { CitedBy } from "@/components/pages/cited-by";
+import { PagesList } from "@/components/pages/pages-list";
 import { Section } from "@/components/section";
 import { CaseStateBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
@@ -23,6 +25,7 @@ import { focusComposer, useMayComment } from "@/lib/comments";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
+import { pageList } from "@/lib/pages";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
 import { scopeOf } from "@/lib/store";
@@ -49,7 +52,9 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
   navigate({
     to: ".",
     search: ({ tab: _tab, act: _act, ...prev }: CaseSearch): CaseSearch =>
-      value === "evidence" || value === "history" ? { ...prev, tab: value } : prev,
+      value === "evidence" || value === "pages" || value === "history"
+        ? { ...prev, tab: value }
+        : prev,
   });
 
 /** The case's History, from a requirement open, over any document or form. */
@@ -92,6 +97,7 @@ function caseActions(
   const tabs = [
     { value: "requirements", label: "Show requirements" },
     { value: "evidence", label: "Show evidence" },
+    { value: "pages", label: "Show pages" },
     { value: "history", label: "Show history" },
   ] as const;
   const onHistory = (then: () => void) => async () => {
@@ -285,6 +291,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 Evidence
                 <span className="text-muted-foreground tabular-nums">{detail.evidence.length}</span>
               </TabsTrigger>
+              <PagesTrigger detail={detail} />
               <TabsTrigger value="history" className="max-md:h-11">
                 History
                 {comments ? (
@@ -316,6 +323,10 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                   Nothing has been added to this case yet.
                 </p>
               )}
+            </TabsContent>
+            <TabsContent value="pages" className={panel}>
+              <h2 className="sr-only">Pages</h2>
+              <PagesList at={{ project_id: detail.case.project_id, case_id: detail.case.id }} />
             </TabsContent>
             <TabsContent value="history" className={panel}>
               <h2 className="sr-only">History</h2>
@@ -366,7 +377,10 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             />
           </>
         ) : (
-          <CaseRecord detail={detail} facts={facts.slice(HEADING_FACTS)} />
+          <>
+            <FileCitedBy versionId={file?.document_version_id} />
+            <CaseRecord detail={detail} facts={facts.slice(HEADING_FACTS)} />
+          </>
         )}
       </div>
       <DecideControl detail={detail} bar />
@@ -597,4 +611,21 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
       <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </div>
   );
+}
+
+/** The Pages tab, with how many pages the case has once read. */
+function PagesTrigger({ detail }: { detail: CaseDetail }) {
+  const count = useQuery(pageList({ project_id: detail.case.project_id, case_id: detail.case.id }))
+    .data?.items.length;
+  return (
+    <TabsTrigger value="pages" className="max-md:h-11">
+      Pages
+      {count ? <span className="text-muted-foreground tabular-nums">{count}</span> : null}
+    </TabsTrigger>
+  );
+}
+
+/** Beside an open file, what cites its Version (ADR 0016, section 2). */
+function FileCitedBy({ versionId }: { versionId: string | null | undefined }) {
+  return versionId ? <CitedBy kind="document_version" id={versionId} /> : null;
 }

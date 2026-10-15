@@ -105,6 +105,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // palette's, and a case's "Your draft", and the Draft's page, as Claude's realtime dismissal
   // resolves a pending card by its id in every open client.
   "draft.changed": (event) => [keys.lists("drafts"), keys.draft(event.subject_id)],
+  // A page saved, frozen, or its writer's place moved (ADR 0016): the case's pages and the page,
+  // and every Cited by, since its citations moved with its head.
+  "page.changed": (event) =>
+    event.case_id ? [keys.pages(event.case_id), keys.everyCitedBy()] : [keys.everyCitedBy()],
 };
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {
@@ -146,7 +150,9 @@ function noticeFailed(event: Event): QueryKey[] {
  * comment's earlier bodies are read again.
  */
 function commentChanged(event: Event): QueryKey[] {
-  if (event.case_id) return [keys.underCase(event.case_id, "comment-versions")];
+  // A comment's citations are listed under what it cites.
+  if (event.case_id)
+    return [keys.underCase(event.case_id, "comment-versions"), keys.everyCitedBy()];
   const record = (event.payload as { record_id?: unknown }).record_id;
   return typeof record === "string" ? [keys.lists("comment-versions", { record_id: record })] : [];
 }

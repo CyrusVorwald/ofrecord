@@ -257,6 +257,11 @@ function CommentField({
           compact={standing}
           autoFocus={autoFocus}
           people={mentionable.people}
+          cite={
+            "case_id" in place.subject && place.projectId
+              ? { project_id: place.projectId, case_id: place.subject.case_id }
+              : undefined
+          }
           onFocus={mentionable.want}
           {...(onEditLast ? { onEmptyArrowUp: onEditLast } : {})}
           onChange={onChange}
