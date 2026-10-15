@@ -57,5 +57,7 @@ describe("a webhook's events", () => {
     ]);
     expect([...groups.values()].flat()).toHaveLength(new Set([...groups.values()].flat()).size);
     expect(eventName("case.requirement_changed")).toBe("Requirement changed");
+    expect(eventName("project.changed")).toBe("Project changed");
+    expect(eventName("document_version.ready")).toBe("Document version ready");
   });
 });

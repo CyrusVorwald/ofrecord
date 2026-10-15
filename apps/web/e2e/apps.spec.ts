@@ -79,7 +79,7 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     const form = page.getByRole("form", { name: "Add a webhook" });
     await form.getByLabel("Address").fill(url);
     await form.getByLabel("Description").fill(`Installs ${run}`);
-    await form.getByRole("checkbox", { name: "Changed installation.changed" }).check();
+    await form.getByRole("checkbox", { name: "Installation changed installation.changed" }).check();
     await form.getByRole("button", { name: "Add webhook" }).click();
     await expect(page.getByText(/^whsec_/)).toBeVisible();
     await page.getByRole("button", { name: "Done" }).click();

@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 32373,
-      "reason": "wave 5 fixes: App form, last use and secret rotation, webhook test sends, grouped events, chat first in Notifications; SES names and SNS checks"
+      "lines": 32379,
+      "reason": "wave 5 fixes: app form slug line and event names with their subject"
     },
     "tools": {
       "lines": 2119,

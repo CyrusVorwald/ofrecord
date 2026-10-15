@@ -419,7 +419,6 @@ const pingWebhook = implement(contracts.pingWebhook, {
 });
 
 export const webhookOperations = [
-  pingWebhook,
   listWebhooks,
   getWebhook,
   createWebhook,
@@ -428,4 +427,5 @@ export const webhookOperations = [
   rotateWebhookSecret,
   listWebhookDeliveries,
   redeliverWebhook,
+  pingWebhook,
 ];

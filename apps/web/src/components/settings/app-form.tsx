@@ -218,7 +218,7 @@ export function DescribeApp({
           id={`${id}-slug`}
           name="slug"
           label="Slug"
-          description="Its channel is app: and this."
+          description={`Its channel is app:${slug ?? (slugOf(name) || "…")}.`}
           value={slug ?? slugOf(name)}
           onChange={(event) => setSlug(event.target.value)}
         />
@@ -274,7 +274,6 @@ export function DescribeApp({
         description="Optional. A P-256 or RSA key of at least 2048 bits, as a JWK, if the app signs its token requests."
         problem={problem}
         rows={3}
-        className="font-mono"
       />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" touch>

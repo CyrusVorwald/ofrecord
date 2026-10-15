@@ -163,9 +163,21 @@ export function eventGroups(): [string, string[]][] {
   return [...groups];
 }
 
-/** An event's plain name, from its id: `case.requirement_changed` is "Requirement changed". */
+/** The subjects that share a group with another, whose events name their subject too. */
+const shared = new Set(
+  Object.keys(groupOf).filter((k) =>
+    Object.keys(groupOf).some((other) => other !== k && groupOf[other] === groupOf[k]),
+  ),
+);
+
+/**
+ * An event's plain name, from its id: `case.requirement_changed` is "Requirement changed", and
+ * `project.changed`, in a group with others, "Project changed".
+ */
 export const eventName = (type: string): string => {
-  const words = type.slice(type.indexOf(".") + 1).replaceAll("_", " ");
+  const subject = type.slice(0, type.indexOf("."));
+  const what = type.slice(type.indexOf(".") + 1).replaceAll("_", " ");
+  const words = shared.has(subject) ? `${subject.replaceAll("_", " ")} ${what}` : what;
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 

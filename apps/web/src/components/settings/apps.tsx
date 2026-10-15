@@ -541,7 +541,7 @@ function Credentials({ app }: { app: Installation }) {
         {!confirming && (
           <Button
             id={ROTATE_CLIENT}
-            variant="outline"
+            variant="ghost"
             size="sm"
             touch
             onClick={() => setConfirming(true)}
@@ -550,7 +550,7 @@ function Credentials({ app }: { app: Installation }) {
           </Button>
         )}
         <CommandButton
-          variant="outline"
+          variant="ghost"
           size="sm"
           touch
           pending={rotate.isPending && !confirming}
