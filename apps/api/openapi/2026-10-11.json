@@ -13514,8 +13514,29 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 slice A: drafts, permission rules and modes, and connections beside slices B, C and D",
-      "date": "2026-10-14"
+      "reason": "nullable component references described as anyOf with null",
+      "date": "2026-10-15",
+      "allowed_breaking": {
+        "reason": "pre-release; the server always sent null for returned_asks and an audit package's file, and the old allOf described a value null could never meet, so the document is corrected, not the behaviour",
+        "changes": [
+          "response-property-any-of-added",
+          "response-property-type-changed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-property-any-of-added",
+          "response-property-type-changed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -13966,15 +13987,12 @@
                           "$ref": "#/components/schemas/RequirementEvaluation"
                         },
                         "returned_asks": {
-                          "allOf": [
+                          "anyOf": [
                             {
                               "$ref": "#/components/schemas/ReturnedAsks"
                             },
                             {
-                              "type": [
-                                "object",
-                                "null"
-                              ]
+                              "type": "null"
                             }
                           ]
                         }
@@ -31765,15 +31783,12 @@
                           ]
                         },
                         "file": {
-                          "allOf": [
+                          "anyOf": [
                             {
                               "$ref": "#/components/schemas/FileInfo"
                             },
                             {
-                              "type": [
-                                "object",
-                                "null"
-                              ]
+                              "type": "null"
                             }
                           ]
                         },

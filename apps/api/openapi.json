@@ -13962,15 +13962,12 @@
                           "$ref": "#/components/schemas/RequirementEvaluation"
                         },
                         "returned_asks": {
-                          "allOf": [
+                          "anyOf": [
                             {
                               "$ref": "#/components/schemas/ReturnedAsks"
                             },
                             {
-                              "type": [
-                                "object",
-                                "null"
-                              ]
+                              "type": "null"
                             }
                           ]
                         }
@@ -31761,15 +31758,12 @@
                           ]
                         },
                         "file": {
-                          "allOf": [
+                          "anyOf": [
                             {
                               "$ref": "#/components/schemas/FileInfo"
                             },
                             {
-                              "type": [
-                                "object",
-                                "null"
-                              ]
+                              "type": "null"
                             }
                           ]
                         },

@@ -19,6 +19,7 @@ import { bindMcp } from "./mcp/http.ts";
 import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
+import { nullableReferences } from "./openapi-nulls.ts";
 import { pageHeaders } from "./pages.ts";
 import { type Profile, SLACK_ACTIONS_PATH, serviceFor } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
@@ -176,7 +177,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
   app.get(`${API_BASE}/openapi.json`, (c) =>
-    c.json(openResponseEnums(app.getOpenAPI31Document(documentInfo))),
+    c.json(nullableReferences(openResponseEnums(app.getOpenAPI31Document(documentInfo)))),
   );
   // Anything else under /api, an unknown path or a method no operation binds on a known one, answers
   // the error shape; it never falls through to the web app's HTML (docs/api-surface.md).
