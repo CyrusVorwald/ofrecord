@@ -131,6 +131,7 @@ export const updateDraft = contract({
   group: "drafts",
   kind: "write",
   tier: 1,
+  ownPagesOnly: true,
   method: "PATCH",
   path: "/drafts/{draft_id}",
   input: z.strictObject({
@@ -151,6 +152,7 @@ export const sendDraft = contract({
   group: "drafts",
   kind: "write",
   tier: 2,
+  ownPagesOnly: true,
   method: "POST",
   path: "/drafts/{draft_id}/send",
   input: z.strictObject({
@@ -192,6 +194,7 @@ export const auditDraft = contract({
   group: "drafts",
   kind: "write",
   tier: 1,
+  ownPagesOnly: true,
   method: "POST",
   path: "/drafts/{draft_id}/audit",
   input: z.strictObject({ draft_id: rowId }),

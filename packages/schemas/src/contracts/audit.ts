@@ -201,6 +201,7 @@ export const recordCaseOpen = contract({
   group: "audit",
   kind: "write",
   tier: 1,
+  ownPagesOnly: true,
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/opens",
   input: z.strictObject({

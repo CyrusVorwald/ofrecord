@@ -399,17 +399,24 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(answered.structuredContent).not.toHaveProperty("draft");
   });
 
-  it("refuses to record a case open from a client, which only the person's own sight is", async () => {
+  it("never lists what only OfRecord's own pages call, and answers it as an unknown tool", async () => {
     const c = await connect({ person: "reviewer", beforeConsent: allow() });
-    const submitted = await t.harness.submittedPurchase();
-    const answered = await c.client.callTool({
-      name: "record-case-open",
-      arguments: { project_id: t.harness.organization.projectId, case_id: submitted.id },
-    });
-    expect(answered.isError).toBe(true);
-    expect(answered.content).toEqual([
-      { type: "text", text: "Only OfRecord's own pages record that you opened a case." },
+    const names = (await c.client.listTools()).tools.map((tool) => tool.name);
+    const ownPages = ops.filter((op) => op.ownPagesOnly).map((op) => op.name);
+    expect(ownPages.sort()).toEqual([
+      "audit-draft",
+      "record-case-open",
+      "send-draft",
+      "update-draft",
     ]);
+    for (const name of ownPages) expect(names).not.toContain(name);
+    const submitted = await t.harness.submittedPurchase();
+    await expect(
+      c.client.callTool({
+        name: "record-case-open",
+        arguments: { project_id: t.harness.organization.projectId, case_id: submitted.id },
+      }),
+    ).rejects.toThrow(/Unknown tool: record-case-open/);
   });
 
   it("ends every token of a client at once when an administrator revokes it", async () => {
@@ -519,7 +526,9 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   it("negotiates the 2026-07-28 protocol with a client that asks, and the 2025 handshake with one that does not", async () => {
     const modern = await connect({ person: "admin", modern: true, beforeConsent: allow() });
     expect(modern.client.getNegotiatedProtocolVersion()).toBe("2026-07-28");
-    expect((await modern.client.listTools()).tools.length).toBe(ops.length);
+    expect((await modern.client.listTools()).tools.length).toBe(
+      ops.filter((op) => !op.ownPagesOnly).length,
+    );
     const legacy = await connect({ person: "admin", beforeConsent: allow() });
     expect(legacy.client.getNegotiatedProtocolVersion()).toBe("2025-11-25");
   });
