@@ -97,13 +97,14 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await expect(page).toHaveURL("/settings/members");
     await expect(page.getByRole("heading", { name: "Members", level: 1 })).toBeAttached();
 
-    await page.getByRole("button", { name: "Invite" }).click();
+    // Exactly: an earlier run's invitee, Ines Invitee, names her row's buttons, which "Invite" matches.
+    await page.getByRole("button", { name: "Invite", exact: true }).click();
     const invite = page.getByRole("form", { name: "Invite a member" });
     await invite.getByRole("textbox", { name: "Email" }).fill(email);
     await invite.getByRole("textbox", { name: "Name" }).fill("Ines Invitee");
     await invite.getByRole("combobox", { name: "Role" }).selectOption({ label: "Requester" });
     await invite.getByRole("combobox", { name: "Where" }).selectOption({ label: "Purchasing" });
-    await invite.getByRole("button", { name: "Invite" }).click();
+    await invite.getByRole("button", { name: "Invite", exact: true }).click();
     const row = page.locator('li[id^="member-"]').filter({ hasText: email });
     await expect(row).toBeFocused();
     await expect(row).toContainText("Invited");
