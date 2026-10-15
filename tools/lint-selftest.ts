@@ -264,7 +264,8 @@ if (knipMissed.length) failures.push(`knip did not report:\n  ${knipMissed.join(
 
 /**
  * `pnpm quality` refuses a clone of 50 tokens in the source but not in a test, a ui module nothing
- * imports; Biome refuses a function over the complexity limit at error.
+ * imports, and modules that import each other; Biome refuses a function over the complexity limit
+ * at error.
  */
 const cloneBody = [
   "export function zzSelftestClone(items: { name: string; count: number }[]): string[] {",
@@ -293,6 +294,11 @@ const qualityFixtures: Record<string, string> = {
   "packages/service/src/zz_selftest_suppressed.ts":
     // Spelled in two parts, so this file holds no suppression of its own.
     `// biome-ignore lint/${complexity}: baseline\nexport function zzSelftestSuppressed(): void {}\n`,
+  // Two modules that import each other's types only, which Biome's cycle rule does not follow.
+  "packages/service/src/zz_selftest_cycle_a.ts":
+    'import type { B } from "./zz_selftest_cycle_b.ts";\nexport type A = { b?: B };\n',
+  "packages/service/src/zz_selftest_cycle_b.ts":
+    'import type { A } from "./zz_selftest_cycle_a.ts";\nexport type B = { a?: A };\n',
 };
 const [quality, complex] = planted(qualityFixtures, () => [
   run("node", "tools/quality.ts").output,
@@ -306,6 +312,7 @@ const qualityMissed = [
   !quality.includes("zz_selftest_suppressed.ts: export function zzSelftestSuppressed") &&
     "the suppression site the baseline does not hold",
   !complex && "the complex function, at error",
+  !quality.includes("packages/service/src/zz_selftest_cycle_a.ts") && "the import cycle",
 ].filter(Boolean);
 if (qualityMissed.length)
   failures.push(`pnpm quality or Biome did not report:\n  ${qualityMissed.join("\n  ")}`);

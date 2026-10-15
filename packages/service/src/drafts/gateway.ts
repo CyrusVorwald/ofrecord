@@ -3,74 +3,46 @@ import {
   type Drafted,
   type DraftReason,
   type PermissionDecision,
-  type RuleRef,
 } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notPermitted } from "../errors.ts";
 import { runInContext } from "../registry/context.ts";
-import type { CallerContext, Operation, ServiceDeps } from "../registry/definition.ts";
-import { one, type Tx, withSession } from "../session/index.ts";
+import type {
+  CallerContext,
+  Gated,
+  GatewayDeps,
+  Operation,
+  ServiceDeps,
+} from "../registry/definition.ts";
+import { type Tx, withSession } from "../session/index.ts";
 import { freeTextPaths, reachesOutside } from "./findings.ts";
+import { placeOf } from "./place.ts";
 import { policyFor } from "./policy.ts";
-import { type Act, channelKindOf, decide, decidedBy, effectRecord } from "./rules.ts";
-import { asDrafted, caseVersionOf, findRetry, inputHashOf, insertDraft } from "./store.ts";
+import { type Act, channelKindOf, decide, decidedBy, effectRecord, whySentence } from "./rules.ts";
+import { asDrafted, findRetry, inputHashOf, insertDraft, standingOf } from "./store.ts";
+import { namedConfirmation } from "./subject.ts";
 import {
   confirmationOf,
-  isOutsideClient,
+  isGatedChannel,
   judgementKinds,
+  ownSessionOperations,
   requirementKindOf,
   tierReasons,
 } from "./tiers.ts";
 
 /**
- * The gateway every outside agent passes (ADR 0013, sections 1 to 3 and 9): Claude Code, Codex,
- * Gemini CLI, an agency's own agent, or any MCP or REST OAuth client acting as a Member. The
- * server decides, whatever the client, the model, or the annotations say: the tiers and their
- * findings, the channel's mode, and the permission rules give act, draft, or deny, the strictest
- * winning; an act records the rule that let it through, a Draft is stored for its person, and a
- * refusal names the rule. No layer, rule, or mode lets an outside client decide a judgement.
+ * The gateway every outside agent and every App passes (ADR 0013, sections 1 to 3 and 9; ADR 0014,
+ * section 1): Claude Code, Codex, Gemini CLI, an agency's own agent, any MCP or REST OAuth client
+ * acting as a Member, and an App acting as itself. The server decides, whatever the client, the
+ * model, or the annotations say: the tiers and their findings, the channel's mode, and the
+ * permission rules give act, draft, or deny, the strictest winning; an act records the rule that
+ * let it through, a Draft is stored for its person, and a refusal names the rule. An App has no
+ * person to send a Draft, so what would draft its call refuses it. No layer, rule, or mode lets an
+ * outside client or an App decide a judgement.
  */
 
-/** What the gateway needs of the executor: the operation's own checks, run and rolled back. */
-export interface GatewayDeps extends ServiceDeps {
-  /** Runs the operation as the caller and rolls it back; answers its output and whether it superseded a Decision. */
-  rehearse(
-    op: Operation,
-    caller: CallerContext,
-    input: Record<string, unknown>,
-  ): Promise<{ body: unknown; superseded: boolean }>;
-  /** A command's preview, through the registry. */
-  preview(op: Operation, caller: CallerContext, input: Record<string, unknown>): Promise<unknown>;
-  /** An operation of the registry by name. */
-  operation(name: string): Operation | undefined;
-}
-
-/** What the gateway decided: a Draft to answer with, or the rule an act goes ahead under. */
-export type Gated =
-  | { drafted: Drafted }
-  | { permission: { rule: RuleRef; matched: RuleRef[] } }
-  | Record<string, never>;
-
-/** The operations on a person's own Drafts that only their own session in OfRecord may call. */
-const personalOperations = new Set(["update-draft", "audit-draft"]);
-
-/** Where the act is: its Project and Process, read as the caller. */
-async function placeOf(
-  tx: Tx,
-  input: Record<string, unknown>,
-): Promise<{ projectId: string | null; process: string | null }> {
-  const caseId = typeof input.case_id === "string" ? input.case_id : null;
-  const found = caseId
-    ? await one<{ project_id: string; slug: string }>(
-        tx,
-        sql`SELECT c.project_id, p.slug FROM cases c JOIN processes p ON p.id = c.process_id WHERE c.id = ${caseId}`,
-      )
-    : null;
-  const projectId =
-    found?.project_id ?? (typeof input.project_id === "string" ? input.project_id : null);
-  return { projectId, process: found?.slug ?? null };
-}
+/** What an App submits for its own Installation, which the administrator's approval governs. */
+const OWN_VERSION = "submit-app-version";
 
 /** The tier an operation acts at for this input: `decide` and `reconfirm` by their Requirement's kind. */
 async function tierOf(
@@ -78,11 +50,12 @@ async function tierOf(
   deps: ServiceDeps,
   op: Operation,
   input: Record<string, unknown>,
+  channel: string,
 ): Promise<Act["tier"]> {
   if (!op.tierByRequirementKind) return op.tier;
   const kind = await requirementKindOf(tx, op, input);
   const judgement = kind === null || judgementKinds.has(kind);
-  if (judgement && !deps.defaults.mcp_tier4_enabled)
+  if (judgement && channelKindOf(channel) !== "app" && !deps.defaults.mcp_tier4_enabled)
     throw notPermitted("This deployment does not let an MCP client draft a review or approval.");
   return judgement ? 4 : 3;
 }
@@ -95,14 +68,14 @@ async function actOf(
   caller: CallerContext,
   input: Record<string, unknown>,
 ): Promise<Act> {
-  const tier = await tierOf(tx, deps, op, input);
+  const app = channelKindOf(caller.channel) === "app";
+  const tier = await tierOf(tx, deps, op, input, caller.channel);
   const assistant = tier === 4 ? "person" : tier === 3 ? "draft" : assistantOf(op);
-  const tierReasonsNow: DraftReason[] =
-    tier === 4 ? ["judgement"] : tier === 3 ? ["command"] : tierReasons(op);
   const findings: DraftReason[] = [];
-  // A 2a write is drafted when it carries free text or reaches outside (ADR 0013, section 3).
+  // A 2a write is drafted when it carries free text or reaches outside (ADR 0013, section 3). An
+  // App's text is its own, written as its App Actor and named so, so free text holds no App.
   if (tier === 2 && assistant === "direct") {
-    if (freeTextPaths(op.input, input).length > 0) findings.push("text");
+    if (!app && freeTextPaths(op.input, input).length > 0) findings.push("text");
     if (await reachesOutside(tx, input)) findings.push("outside");
   }
   const place = await placeOf(tx, input);
@@ -114,10 +87,34 @@ async function actOf(
     channel: caller.channel,
     projectId: place.projectId,
     process: place.process,
-    fields: Object.keys(input),
-    tierReasons: tierReasonsNow,
+    ...(place.unresolved ? { unresolved: true } : {}),
+    fields: fieldsOf(input),
+    tierReasons: reasonsAt(op, tier, app),
     findings,
   };
+}
+
+/**
+ * The fields an act sets, as a rule names them: each input field, and each key of an object it
+ * holds, `values.amount` beside `values`, so a rule can name one Attribute (static review N3).
+ */
+export function fieldsOf(input: Record<string, unknown>): string[] {
+  return Object.entries(input).flatMap(([key, value]) =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? [key, ...Object.keys(value).map((inner) => `${key}.${inner}`)]
+      : [key],
+  );
+}
+
+/**
+ * Why the tiers hold the act at its tier. An App's `decide` or `reconfirm` at tier 3 is on a
+ * submission or acknowledgement the Process names it on, which the engine holds it to (ADR 0014,
+ * section 1), so the Process's author is the person who said it may.
+ */
+function reasonsAt(op: Operation, tier: Act["tier"], app: boolean): DraftReason[] {
+  if (tier === 4) return ["judgement"];
+  if (tier === 3) return app && op.tierByRequirementKind ? [] : ["command"];
+  return tierReasons(op);
 }
 
 /** Records a refusal by a rule or a mode, in a transaction of its own, and refuses. */
@@ -128,7 +125,12 @@ async function refuse(
   decision: PermissionDecision,
 ): Promise<never> {
   const scope = { ...caller.session, now: deps.clock.now() };
-  const detail = { operation: op.name, rule: decision.rule, matched: decision.matched };
+  const detail = {
+    operation: op.name,
+    rule: decision.rule,
+    matched: decision.matched,
+    ...(decision.why.length > 0 ? { why: decision.why } : {}),
+  };
   await withSession(deps.db, caller.session, (tx) =>
     audit(tx, scope, {
       kind: effectRecord.deny,
@@ -137,17 +139,56 @@ async function refuse(
       detail,
     }),
   );
-  throw notPermitted(
-    decision.rule.kind === "mode"
-      ? "This client may only read."
-      : `This client cannot do that here, under ${decidedBy(decision.rule)}.`,
-  );
+  throw notPermitted(refusalSentence(caller, op, decision));
+}
+
+/** Why a call is refused, in one sentence naming the client or the App and what decided it. */
+function refusalSentence(
+  caller: CallerContext,
+  op: Operation,
+  decision: PermissionDecision,
+): string {
+  const app = caller.app?.name;
+  if (decision.rule.id === "not-granted")
+    return `${app ?? "This app"} was not granted ${op.name}. An administrator can grant it.`;
+  if (decision.rule.kind === "mode")
+    return app ? `${app} may only read here.` : "This client may only read.";
+  if (!app) return `This client cannot do that here, under ${decidedBy(decision.rule)}.`;
+  const reason = decision.why.find((r) => r !== "permission");
+  if (decision.rule.effect === "deny" || !reason)
+    return `${app} cannot do that here, under ${decidedBy(decision.rule)}.`;
+  // What would wait for a person refuses an App, which has none to send a Draft (ADR 0014).
+  return `${app} cannot do that here. ${whySentence[reason]} A person can, or an administrator can allow it for ${app} with a rule.`;
 }
 
 /**
- * Decides one write from an outside client. Reads, previews, and every other channel pass through
- * untouched: a person's own call in OfRecord is never gated, and an API token is not an outside
- * client (ADR 0013, section 2).
+ * The decision, with what a rehearsal finds when it would act on a 2a write: one that supersedes a
+ * Decision cannot be taken back, and one that asks someone outside the Organization reaches outside
+ * (ADR 0013, section 3).
+ */
+async function rehearsed(
+  deps: GatewayDeps,
+  op: Operation,
+  caller: CallerContext,
+  input: Record<string, unknown>,
+  act: Act,
+  policy: Awaited<ReturnType<typeof policyFor>>,
+): Promise<PermissionDecision> {
+  const decision = decide(act, policy.rules, policy.modes);
+  if (decision.effect !== "act" || act.tier !== 2 || act.assistant !== "direct") return decision;
+  const { superseded, outside } = await deps.rehearse(op, caller, input);
+  const found: DraftReason[] = [
+    ...(superseded ? (["irreversible"] as const) : []),
+    ...(outside && !act.findings.includes("outside") ? (["outside"] as const) : []),
+  ];
+  if (found.length === 0) return decision;
+  return decide({ ...act, findings: [...act.findings, ...found] }, policy.rules, policy.modes);
+}
+
+/**
+ * Decides one write from an outside client or an App. Reads, previews, and every other channel pass
+ * through untouched: a person's own call in OfRecord is never gated, and an API token is not an
+ * outside client (ADR 0013, section 2).
  */
 export async function gateway(
   deps: GatewayDeps,
@@ -155,25 +196,18 @@ export async function gateway(
   caller: CallerContext,
   input: Record<string, unknown>,
 ): Promise<Gated> {
-  if (caller.dryRun || op.kind === "read" || !isOutsideClient(caller.channel)) return {};
-  if (personalOperations.has(op.name)) throw notPermitted("Only you can do this, in OfRecord.");
+  if (caller.dryRun || op.kind === "read" || !isGatedChannel(caller.channel)) return {};
+  if (ownSessionOperations.has(op.name)) throw notPermitted("Only you can do this, in OfRecord.");
+  if (caller.app && op.name === OWN_VERSION) return {};
   const kind = channelKindOf(caller.channel);
   const { act, policy } = await withSession(deps.db, caller.session, async (tx) => ({
     act: await actOf(tx, deps, op, caller, input),
     policy: await policyFor(tx, kind),
   }));
-  let decision = decide(act, policy.rules, policy.modes);
-  // A 2a write that would act is rehearsed first: one that supersedes a Decision cannot be taken
-  // back, and is drafted (ADR 0013, section 3).
-  if (decision.effect === "act" && act.tier === 2 && act.assistant === "direct") {
-    const { superseded } = await deps.rehearse(op, caller, input);
-    if (superseded)
-      decision = decide(
-        { ...act, findings: [...act.findings, "irreversible"] },
-        policy.rules,
-        policy.modes,
-      );
-  }
+  // An App never decides a judgement: its review or approval goes on to the engine, whose
+  // authority check refuses it in its own words (ADR 0014, section 1), as it refuses any other.
+  if (kind === "app" && act.tier === 4) return {};
+  const decision = await rehearsed(deps, op, caller, input, act, policy);
   if (decision.effect === "deny") return refuse(deps, caller, op, decision);
   if (decision.effect === "draft")
     return { drafted: { draft: await hold(deps, op, caller, input, decision) } };
@@ -203,7 +237,7 @@ async function hold(
       hash,
       now,
     });
-    return found ? asDrafted(found, deps.publicUrl, await caseVersionOf(tx, found.case_id)) : null;
+    return found ? asDrafted(found, deps.publicUrl, await standingOf(tx, found)) : null;
   });
   if (retry) return retry;
   const answer = (
@@ -218,7 +252,8 @@ async function hold(
       input,
       why: decision.why,
       decision,
-      confirmation: answer?.confirmation ?? confirmationOf(op, input),
+      confirmation:
+        answer?.confirmation ?? (await namedConfirmation(ctx.tx, confirmationOf(op, input), input)),
       changes: answer?.difference?.sentences ?? [],
       provenance: freeTextPaths(op.input, input).map((field) => ({
         field,
@@ -227,7 +262,7 @@ async function hold(
         ],
       })),
     });
-    return asDrafted(row, deps.publicUrl, row.base_version);
+    return asDrafted(row, deps.publicUrl, await standingOf(ctx.tx, row));
   });
 }
 

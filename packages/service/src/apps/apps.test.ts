@@ -447,18 +447,29 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
     // A narrowed token holds fewer.
     const narrow = await asApp(installed, "list-cases");
     expect((await failure(startAs(narrow))).code).toBe("not_permitted");
-    // The ticked sensitive Scope acts, and records the rule that let it.
+    // The ticked sensitive Scope acts, and records the rule that let it: the Installation's grant,
+    // an Organization rule on the App's own channel (ADR 0014, section 1).
     const hook = await h.run<{ id: string }>("create-webhook", app, {
       url: "http://127.0.0.1:9/x",
     });
     const used = await h.sql("system", (tx) =>
-      rows<{ operation: string; rule: string }>(
+      rows<{ operation: string; rule_id: string; layer: string; installation_id: string }>(
         tx,
-        sql`SELECT detail->>'operation' AS operation, detail->>'rule' AS rule FROM audit_events
-             WHERE kind = 'installation.scope_used' AND subject_id = ${installed.id}`,
+        sql`SELECT e.detail->>'operation' AS operation, e.detail->'rule'->>'id' AS rule_id,
+                   e.detail->'rule'->>'layer' AS layer, r.installation_id
+              FROM audit_events e JOIN permission_rules r ON r.rule_id::text = e.detail->'rule'->>'id'
+             WHERE e.kind = 'client.acted' AND e.channel = ${installed.channel}
+               AND e.detail->>'operation' = 'create-webhook'`,
       ),
     );
-    expect(used).toEqual([{ operation: "create-webhook", rule: "ticked_at_install" }]);
+    expect(used).toEqual([
+      {
+        operation: "create-webhook",
+        rule_id: expect.any(String),
+        layer: "organization",
+        installation_id: installed.id,
+      },
+    ]);
     await h.run("delete-webhook", app, { webhook_id: hook.id });
     const unticked = await asApp(await install({}, []));
     expect(
@@ -837,6 +848,8 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       });
       expect(read.uninstalling).toEqual({
         open_cases: 1,
+        // The case it filed waits on it, so it is counted once, as waiting.
+        filed_cases: 0,
         webhooks: 1,
         callbacks: 1,
         confirmation:

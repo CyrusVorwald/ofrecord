@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PermissionDecision } from "../drafts.ts";
 import { rowId } from "../inputs.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
+import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -105,11 +106,14 @@ export const listDrafts = contract({
   input: z.strictObject({
     status: z.enum(["open", "sent", "discarded"]).optional(),
     case_id: rowId.optional(),
+    // A page of 200 when no limit is named, as before paging (wave 5 DT-11).
+    limit: limitUpTo(200, 200),
+    cursor: pageInput.cursor,
   }),
-  output: z.object({ items: z.array(DraftSummary) }),
+  output: page(DraftSummary),
   permissions: [],
   description:
-    "The caller's own Drafts, newest first: the open ones unless a status is named, at most 200. A Draft another client or the assistant made for someone else is never listed.",
+    "The caller's own Drafts, newest first, a page at a time: the open ones unless a status is named. A Draft another client or the assistant made for someone else is never listed.",
 });
 
 export const getDraft = contract({
@@ -137,13 +141,17 @@ export const updateDraft = contract({
     draft_id: rowId,
     /** The act's input as the person has it now: their edits, with unticked fields left out. */
     input: shownInput,
-    provenance: z.array(FieldProvenance).max(100),
+    /**
+     * Ignored: the server works out who wrote which part from the stored spans and the edit
+     * (wave 5 static review A8), so a client cannot relabel the model's words as the person's.
+     */
+    provenance: z.array(FieldProvenance).max(100).optional(),
   }),
   output: DraftDetail,
   permissions: [],
   archived: "allowed",
   description:
-    "Keeps the person's edits to their own open Draft and who wrote which part of each text. Only from the person's own session in OfRecord; the drafter's proposal is kept apart and never changed.",
+    "Keeps the person's edits to their own open Draft, and works out from the edit who wrote which part of each text. Only from the person's own session in OfRecord; the drafter's proposal is kept apart and never changed.",
 });
 
 export const sendDraft = contract({

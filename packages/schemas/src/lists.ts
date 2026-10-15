@@ -312,6 +312,19 @@ export const draftReasons = [
 export type DraftReason = (typeof draftReasons)[number];
 
 /**
+ * Why a tier 2 operation is sensitive (2b), as its contract says (ADR 0013, section 3): the reasons
+ * a contract may name, a subset of the Draft reasons.
+ */
+const sensitiveReasons = [
+  "outside",
+  "access",
+  "removes",
+  "text",
+  "irreversible",
+] as const satisfies readonly DraftReason[];
+export type SensitiveReason = (typeof sensitiveReasons)[number];
+
+/**
  * Each reason as the one sentence the Draft page shows. Exhaustive with no default, so a reason
  * added to the list cannot fall to another's words; a test holds each sentence to one reason.
  */
@@ -354,6 +367,9 @@ export type RuleLayer = (typeof ruleLayers)[number];
 /** A channel's mode, strictest first (ADR 0013, section 9, Modes). */
 export const channelModes = ["read_only", "draft_all", "default"] as const;
 export type ChannelMode = (typeof channelModes)[number];
-/** What a mode is set for: the assistant, MCP clients, or REST OAuth clients. */
-export const channelKinds = ["assistant", "mcp", "api"] as const;
+/**
+ * What a mode is set for, and what a rule's channel names as a kind: the assistant, MCP clients,
+ * REST OAuth clients, or Apps acting through their Installations (ADR 0014, section 1).
+ */
+export const channelKinds = ["assistant", "mcp", "api", "app"] as const;
 export type ChannelKind = (typeof channelKinds)[number];

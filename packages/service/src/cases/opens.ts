@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { OpenChannel } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { type SQL, sql } from "drizzle-orm";
-import { isOutsideClient } from "../drafts/tiers.ts";
+import { isGatedChannel } from "../drafts/tiers.ts";
 import { notFound, notPermitted } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -96,7 +96,7 @@ const recordCaseOpen = implement(contracts.recordCaseOpen, {
   async handler(ctx, input) {
     // An open is the person's own sight of the Case, which the certificate prints; a client's call
     // is not one (ADR 0013, section 6).
-    if (isOutsideClient(ctx.channel))
+    if (isGatedChannel(ctx.channel))
       throw notPermitted("Only OfRecord's own pages record that you opened a case.");
     const found = await caseIn(ctx.tx, input);
     const opener: Opener = {

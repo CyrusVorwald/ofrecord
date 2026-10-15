@@ -1,7 +1,10 @@
 import { isRowId, unwrapped } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { one, type Tx } from "../session/index.ts";
+import { previewReevaluation } from "../cases/reevaluate.ts";
+import { asSystem } from "../permissions.ts";
+import type { OperationContext } from "../registry/definition.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 
 /**
  * The findings that make a 2a write sensitive (ADR 0013, section 3), each read before the write:
@@ -96,16 +99,81 @@ export async function reachesOutside(tx: Tx, input: Record<string, unknown>): Pr
  * inside a rehearsal before it rolls back: the rows this transaction wrote carry its id. Undo does
  * not bring back a Decision's standing, so such a write cannot be taken back (ADR 0013, section 3).
  */
+/**
+ * Whether a row was written by this transaction or one of its savepoints: a row whose writer is
+ * still in progress is visible only to that writer, so a visible row with an in-progress `xmin`
+ * is ours. A savepoint's rows carry its own id, not the transaction's, which an equality misses.
+ */
+const writtenHere = (alias: string) => {
+  // Ours are this transaction's id and its savepoints', each assigned at or after it: a row with an
+  // older `xmin` is not ours, and a newer one is ours while its writer is still in progress.
+  const top = "pg_current_xact_id()::text::bigint";
+  const xmin = `${alias}.xmin::text::bigint`;
+  return sql.raw(
+    `(CASE WHEN ${xmin} >= (${top} & 4294967295) THEN pg_xact_status((((${top} >> 32) << 32) | ${xmin})::text::xid8) = 'in progress' ELSE false END)`,
+  );
+};
+
 export async function supersededHere(tx: Tx): Promise<boolean> {
   const found = await one<{ moved: boolean }>(
     tx,
     sql`SELECT EXISTS (
           SELECT 1 FROM decisions
-           WHERE superseded_by_history_id IS NOT NULL AND xmin::text::bigint = txid_current() % 4294967296
+           WHERE superseded_by_history_id IS NOT NULL AND ${writtenHere("decisions")}
         ) OR EXISTS (
           SELECT 1 FROM case_requirements
-           WHERE awaiting_reconfirmation AND xmin::text::bigint = txid_current() % 4294967296
+           WHERE awaiting_reconfirmation AND ${writtenHere("case_requirements")}
         ) AS moved`,
   );
   return found?.moved ?? false;
+}
+
+/**
+ * Whether the transaction so far asked someone outside the Organization: an Assignment or a notice
+ * to an External Participant, such as a Party's people a Record reference names (wave 5 static
+ * review A3). Read as the System, since the caller may not read who was asked.
+ */
+export function outsideHere(ctx: Pick<OperationContext, "tx" | "session">): Promise<boolean> {
+  return asSystem(ctx.tx, ctx.session, async (tx) => {
+    const found = await one<{ outside: boolean }>(
+      tx,
+      sql`SELECT EXISTS (
+            SELECT 1 FROM assignments a JOIN actors x ON x.id = a.assignee_actor_id
+             WHERE x.kind = 'external_participant' AND ${writtenHere("a")}
+          ) OR EXISTS (
+            SELECT 1 FROM notifications n JOIN actors x ON x.id = n.actor_id
+             WHERE x.kind = 'external_participant' AND ${writtenHere("n")}
+          ) AS outside`,
+    );
+    return found?.outside ?? false;
+  });
+}
+
+/**
+ * What the re-evaluations this transaction queued would do when their jobs run (wave 5 static
+ * review A4): a Record's change re-evaluates its open Cases later, and that is where an approval is
+ * superseded or sent back. Each is run by the engine now, as the System, and written nowhere.
+ */
+export async function laterHere(
+  ctx: OperationContext,
+): Promise<{ undoes: boolean; asksParty: boolean }> {
+  return asSystem(ctx.tx, ctx.session, async (tx, system) => {
+    const queued = await rows<{ payload: { case_id: string; changed: [string, never][] } }>(
+      tx,
+      sql`SELECT j.payload FROM jobs j WHERE j.kind = 'reevaluate-case' AND ${writtenHere("j")}`,
+    );
+    const asSystemCtx: OperationContext = {
+      ...ctx,
+      tx,
+      actor: { id: system.id, kind: "system", displayName: system.displayName },
+    };
+    let undoes = false;
+    let asksParty = false;
+    for (const { payload } of queued) {
+      const preview = await previewReevaluation(asSystemCtx, payload.case_id, payload.changed);
+      undoes ||= preview.undoes;
+      asksParty ||= preview.asksParty;
+    }
+    return { undoes, asksParty };
+  });
 }

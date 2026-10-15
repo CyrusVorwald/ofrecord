@@ -72,6 +72,10 @@ interface HistoryRow {
 /** The case's working calendar as the state carries it: absent when it counts in UTC, every day. */
 const calendarPart = (calendar: WorkingCalendar | null) => (calendar ? { calendar } : {});
 
+/** Whom a Case's pools ask as its starter: the Member an App filed it for, else who started it. */
+const starterIdOf = (row: CaseRow & { requested_for_actor_id?: string | null }): string =>
+  row.requested_for_actor_id ?? row.created_by_actor_id;
+
 export async function loadCase(
   /**
    * The transaction, the clock's instant the Project's delegations are read at, unless `asOf`, and
@@ -166,10 +170,12 @@ export async function loadCase(
   const facts: CaseState["facts"] = Object.fromEntries(
     attributes.map((a) => [a.slug, toLiteral(a, values[a.slug] ?? null)]),
   );
+  // The Member an App filed the Case for is its starter to its pools and its submitter (X-S8).
+  const starter = starterIdOf(row);
   const context = await engineContext(
     tx,
     row.project_id,
-    row.created_by_actor_id,
+    starter,
     definition,
     attributes,
     changes,
@@ -193,7 +199,7 @@ export async function loadCase(
     ...context,
     delegations,
     lastSequence,
-    submitterId: row.created_by_actor_id,
+    submitterId: starter,
     ...calendarPart(calendar),
   };
   return {

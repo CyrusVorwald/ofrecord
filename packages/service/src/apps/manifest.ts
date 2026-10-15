@@ -70,11 +70,15 @@ export function refusedForApps(op: OperationDefinition): string | null {
   if (op.tierByRequirementKind) return null;
   const mode = assistantOf(op);
   if (mode === "person" || (mode === "draft" && op.tier > 2)) return "only a person can";
+  // An App Actor holds permissions in its Projects alone, so an operation that needs one across
+  // the Organization would always fail for it; it is refused when asked for (static review B12).
+  if (op.permissions.some((p) => !p.startsWith("project.")))
+    return "it needs a permission across the organization, which no app holds";
   return null;
 }
 
 /** Whether `op` is sensitive (tier 2b): granted to an App only when ticked by name. */
-export const isSensitive = (op: OperationDefinition): boolean =>
+const isSensitive = (op: OperationDefinition): boolean =>
   op.tier === 2 && assistantOf(op) === "draft";
 
 /** One Scope as resolved: what it asked, the operations it grants, and whether it is sensitive. */

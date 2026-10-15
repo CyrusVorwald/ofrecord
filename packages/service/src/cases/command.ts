@@ -78,6 +78,7 @@ import {
   setValues,
   toLiteral,
 } from "../records/values.ts";
+import { runAs } from "../registry/context.ts";
 import {
   type CallerContext,
   implement,
@@ -85,7 +86,6 @@ import {
   type OperationContext,
   type ServiceDeps,
 } from "../registry/definition.ts";
-import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { one } from "../session/index.ts";

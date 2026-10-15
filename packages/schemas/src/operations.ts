@@ -1124,6 +1124,7 @@ export const operations = {
     pathFields: ["case_callback_id"],
     permissions: [],
     confirmation: "Stop telling the waiting system about this case.",
+    sensitive: true,
   },
   "list-drafts": {
     method: "GET",

@@ -1,14 +1,13 @@
 import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { AppManifest } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { databaseCode } from "../errors.ts";
 import type { ActingActor, AppCaller } from "../registry/definition.ts";
 import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
-import { grantedOperations, resolveScopes } from "./manifest.ts";
+import { grantOf } from "./gate.ts";
 
 /**
  * An Installation's own credential (ADR 0014, section 1; docs/security.md, App credentials): the
@@ -30,8 +29,6 @@ interface InstallationCredential {
   secret_hash: string;
   public_key: Record<string, string> | null;
   api_version: string;
-  manifest: AppManifest;
-  sensitive: string[];
   uninstalled_at: Date | null;
   disabled_at: Date | null;
 }
@@ -42,7 +39,7 @@ const byClientId = (db: Db, clientId: string) =>
     one<InstallationCredential>(
       tx,
       sql`SELECT i.id, i.organization_id, i.actor_id, i.slug, i.name, i.secret_hash, i.public_key, i.api_version,
-                 i.manifest, i.sensitive, i.uninstalled_at, NULL::timestamptz AS disabled_at
+                 i.uninstalled_at, NULL::timestamptz AS disabled_at
             FROM installations i WHERE i.client_id = ${clientId}`,
     ),
   );
@@ -227,7 +224,9 @@ export async function issueInstallationToken(
     return refuse("invalid_client", "That client is not an installed app.");
   const proof = await proven(db, installation, input);
   if ("ok" in proof) return proof;
-  const granted = grantedOperations(resolveScopes(installation.manifest), installation.sensitive);
+  const granted = await withSession(db, sessionOf(installation), (tx) =>
+    grantOf(tx, installation.id),
+  );
   const operations = askedOperations(input.scope, granted);
   if (operations?.length === 0)
     return refuse("invalid_scope", "The scope names an operation this app was not granted.");
@@ -292,11 +291,11 @@ async function standing(tx: Tx, token: TokenRow): Promise<ResolvedAppToken | nul
   const i = await one<InstallationCredential>(
     tx,
     sql`SELECT i.id, i.organization_id, i.actor_id, i.slug, i.name, i.secret_hash, i.public_key, i.api_version,
-               i.manifest, i.sensitive, i.uninstalled_at, a.disabled_at
+               i.uninstalled_at, a.disabled_at
           FROM installations i JOIN actors a ON a.id = i.actor_id WHERE i.id = ${token.installation_id}`,
   );
   if (!i || i.uninstalled_at || i.disabled_at) return null;
-  const granted = grantedOperations(resolveScopes(i.manifest), i.sensitive);
+  const granted = await grantOf(tx, i.id);
   return {
     session: sessionOf(i),
     actor: { id: i.actor_id, kind: "app", displayName: i.name },
@@ -306,6 +305,7 @@ async function standing(tx: Tx, token: TokenRow): Promise<ResolvedAppToken | nul
       slug: i.slug,
       name: i.name,
       operations: token.operations ? granted.filter((o) => token.operations?.includes(o)) : granted,
+      granted,
       apiVersion: i.api_version,
     },
   };

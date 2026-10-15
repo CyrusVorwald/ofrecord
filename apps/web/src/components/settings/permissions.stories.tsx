@@ -22,6 +22,7 @@ const rule = (n: number, fields: Partial<Rules["rules"][number]> = {}): Rules["r
   judge_required: false,
   examples: [{ operation: "create-comment", channel: "mcp", expect: "deny" }],
   removed: false,
+  installation_id: null,
   created_at: "2026-10-14T09:00:00.000Z",
   created_by_actor_id: "0190a000-0000-7000-8000-000000000001",
   ...fields,

@@ -159,6 +159,8 @@ export const InstallationRow = z
     uninstalling: z
       .object({
         open_cases: z.int(),
+        /** The open Cases it filed, which go on without it (wave 5 exploratory X-S8). */
+        filed_cases: z.int(),
         webhooks: z.int(),
         callbacks: z.int(),
         confirmation: z.string(),
@@ -209,7 +211,7 @@ export const installApp = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   method: "POST",
   path: "/installations",
   status: 201,
@@ -233,7 +235,7 @@ export const updateInstallation = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   method: "PATCH",
   path: "/installations/{installation_id}",
   input: z.strictObject({
@@ -256,7 +258,7 @@ export const submitAppVersion = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   method: "POST",
   path: "/installations/{installation_id}/versions",
   input: z.strictObject({ installation_id: rowId, manifest: AppManifest }),
@@ -273,7 +275,7 @@ export const uninstallApp = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   idempotent: true,
   destructive: true,
   method: "POST",

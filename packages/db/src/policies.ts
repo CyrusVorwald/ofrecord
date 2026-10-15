@@ -71,6 +71,12 @@ const CREATOR = `${HOME} AND ${CREATED}`;
  * The row's Project is one where the session's Actor holds `permission` (migration 0012,
  * `permitted_project_ids`), evaluated once per statement as `visible_project_ids()` is.
  */
+/**
+ * The session's Member holds `permission` across the Organization, by a Role granted with no
+ * Project: what an Organization permission's row policy asks, beside the service's own check.
+ */
+const ORGANIZATION_PERMITTED = (permission: string) =>
+  `EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = ${ACTOR} AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = ${ORGANIZATION} AND '${permission}' = ANY(r.permissions))`;
 const permitted = (permission: string) =>
   `project_id = ANY((SELECT permitted_project_ids('${permission}'))::uuid[])`;
 export const READ_ALL = permitted("project.cases.read_all");
@@ -116,10 +122,11 @@ const INBOX_EVENTS = "('notification.created', 'inbox_state.changed')";
 const EVENT_SUBJECT = [
   `(${CREATED} AND type NOT IN ${INBOX_EVENTS})`,
   `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id()))`,
-  `(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type NOT IN ${INBOX_EVENTS})`,
+  `(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type NOT LIKE 'draft.%' AND type NOT IN ${INBOX_EVENTS})`,
   "(type LIKE 'document.%' AND subject_id IN (SELECT id FROM documents))",
   "(type LIKE 'record.%' AND subject_id IN (SELECT id FROM records))",
   "(type LIKE 'comment.%' AND subject_id IN (SELECT id FROM comments))",
+  "(type LIKE 'draft.%' AND subject_id IN (SELECT id FROM drafts))",
   `(type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}))`,
   `(type IN ${INBOX_EVENTS} AND (payload->>'actor_id')::uuid = ${ACTOR})`,
 ].join(" OR ");
@@ -409,7 +416,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   drafts: {
     select: read(
-      `(owner_actor_id = ${ACTOR} OR id::text = ${setting("draftAuditId")}) AND (${HOME})`,
+      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")})) AND (${HOME})`,
     ),
     insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),

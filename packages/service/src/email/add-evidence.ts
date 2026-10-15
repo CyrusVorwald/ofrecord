@@ -15,8 +15,8 @@ import {
 } from "../documents/files.ts";
 import { cleanError, refused } from "../errors.ts";
 import { refuseArchived } from "../projects.ts";
+import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
-import { runAs } from "../registry/execute.ts";
 import { one } from "../session/index.ts";
 
 /**

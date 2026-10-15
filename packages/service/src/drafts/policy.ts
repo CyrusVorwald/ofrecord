@@ -32,11 +32,12 @@ interface RuleRow {
   judge_required: boolean;
   examples: unknown;
   removed: boolean;
+  installation_id: string | null;
   created_at: Date;
   created_by_actor_id: string;
 }
 
-const ruleColumns = sql`rule_id, version, layer, project_id, owner_actor_id, effect, name, operations, channels, processes, fields, judge_required, examples, removed, created_at, created_by_actor_id`;
+const ruleColumns = sql`rule_id, version, layer, project_id, owner_actor_id, effect, name, operations, channels, processes, fields, judge_required, examples, removed, installation_id, created_at, created_by_actor_id`;
 
 /** Each rule's newest version, removed ones included, so a caller can tell a removal. */
 export function newestRules(tx: Tx): Promise<RuleRow[]> {
@@ -74,6 +75,7 @@ export function storedRule(row: RuleRow): StoredRule {
     channels: row.channels ?? [],
     processes: row.processes ?? [],
     fields: row.fields ?? [],
+    ...(row.installation_id ? { installationId: row.installation_id } : {}),
     ...(readable ? {} : { unreadable: true as const }),
   };
 }

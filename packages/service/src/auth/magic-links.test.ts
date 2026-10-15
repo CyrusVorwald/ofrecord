@@ -3,7 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { runAs } from "../registry/execute.ts";
+import { runAs } from "../registry/context.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,

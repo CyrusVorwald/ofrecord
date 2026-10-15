@@ -13,6 +13,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { newSigningSecret, storeSecret } from "../webhooks/signing.ts";
+import { writeGrantRule } from "./gate.ts";
 import {
   checkRequirements,
   grantedOperations,
@@ -77,7 +78,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  */
 function uninstallSentence(
   name: string,
-  counts: { open_cases: number; webhooks: number; callbacks: number },
+  counts: { open_cases: number; filed_cases: number; webhooks: number; callbacks: number },
 ): string {
   const parts = [
     "its tokens stop at once",
@@ -87,6 +88,11 @@ function uninstallSentence(
     ...(counts.open_cases
       ? [
           `${plural(counts.open_cases, "open case", "open cases")} waiting on it ${counts.open_cases === 1 ? "stops" : "stop"} waiting, the case saying why`,
+        ]
+      : []),
+    ...(counts.filed_cases
+      ? [
+          `the ${plural(counts.filed_cases, "open case", "open cases")} it filed ${counts.filed_cases === 1 ? "goes" : "go"} on without it`,
         ]
       : []),
     ...(counts.callbacks
@@ -100,18 +106,23 @@ function uninstallSentence(
   return `Uninstall ${name}. ${(list as string).charAt(0).toUpperCase()}${(list as string).slice(1)}.`;
 }
 
-/** What uninstalling would stop, read as the System, since the Cases it touches may be any. */
+/**
+ * What uninstalling would stop, read as the System, since the Cases it touches may be any: the
+ * open Cases waiting on its App Actor, and those it filed that wait on others (wave 5 exploratory X-S8).
+ */
 async function uninstallCounts(tx: Tx, organizationId: string, row: InstallationDbRow) {
   const counts = await asSystem(tx, { organizationId }, (inner) =>
-    one<{ open_cases: number; webhooks: number; callbacks: number }>(
+    one<{ open_cases: number; filed_cases: number; webhooks: number; callbacks: number }>(
       inner,
       sql`SELECT
             (SELECT count(DISTINCT a.case_id)::int FROM assignments a WHERE a.assignee_actor_id = ${row.actor_id} AND a.status = 'open') AS open_cases,
+            (SELECT count(*)::int FROM cases c WHERE c.created_by_actor_id = ${row.actor_id} AND c.final_state IS NULL
+               AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.assignee_actor_id = ${row.actor_id} AND a.status = 'open')) AS filed_cases,
             (SELECT count(*)::int FROM webhooks w WHERE w.installation_id = ${row.id} AND w.deleted_at IS NULL) AS webhooks,
             (SELECT count(*)::int FROM case_callbacks c WHERE c.installation_id = ${row.id} AND c.ended_at IS NULL) AS callbacks`,
     ),
   );
-  return counts ?? { open_cases: 0, webhooks: 0, callbacks: 0 };
+  return counts ?? { open_cases: 0, filed_cases: 0, webhooks: 0, callbacks: 0 };
 }
 
 /** An Installation in its wire shape; what uninstalling would stop only for an administrator. */
@@ -234,17 +245,22 @@ async function regrant(
   }
 }
 
-/** The grants an Installation's manifest, ticks, and Projects give its App Actor. */
-const grantsFor = (
+/**
+ * The grants an Installation's manifest, ticks, and Projects give: the operations it may call, as
+ * its permission rule on its own channel, resolved now so a later release adding an operation to a
+ * group widens nothing, and its App Actor's permissions in those Projects.
+ */
+async function grantsFor(
   ctx: OperationContext,
-  row: Pick<InstallationDbRow, "actor_id" | "manifest" | "sensitive" | "project_ids">,
-) =>
-  regrant(
-    ctx,
-    row.actor_id,
-    row.project_ids,
-    impliedPermissions(grantedOperations(resolveScopes(row.manifest), row.sensitive)),
-  );
+  row: Pick<
+    InstallationDbRow,
+    "id" | "slug" | "name" | "actor_id" | "manifest" | "sensitive" | "project_ids"
+  >,
+): Promise<void> {
+  const operations = grantedOperations(resolveScopes(row.manifest), row.sensitive);
+  await writeGrantRule(ctx, row, operations);
+  await regrant(ctx, row.actor_id, row.project_ids, impliedPermissions(operations));
+}
 
 const changed = (ctx: OperationContext, installationId: string) =>
   ctx.emit([
@@ -316,10 +332,13 @@ const installApp = implement(contracts.installApp, {
       sql`INSERT INTO actors (id, organization_id, kind, display_name, created_at, created_by_actor_id)
           VALUES (${actorId}, ${ctx.session.organizationId}, 'app', ${manifest.name}, ${ctx.now}, ${ctx.actor.id})`,
     );
-    const id = uuidv7();
     const clientId = `app_${newSecret().slice(0, 24)}`;
     const clientSecret = `appsecret_${newSecret()}`;
+    const id = uuidv7();
     const row = {
+      id,
+      slug: manifest.slug,
+      name: manifest.name,
       actor_id: actorId,
       manifest,
       sensitive: ticked,
@@ -397,7 +416,8 @@ const updateInstallation = implement(contracts.updateInstallation, {
            WHERE id = ${row.id}`,
     );
     await grantsFor(ctx, {
-      actor_id: row.actor_id,
+      ...row,
+      name: input.approve_pending ? manifest.name : row.name,
       manifest,
       sensitive: ticked,
       project_ids: projects,
@@ -449,7 +469,7 @@ const submitAppVersion = implement(contracts.submitAppVersion, {
               api_version = ${manifest.api_version}, version = version + 1, pending_manifest = NULL, pending_at = NULL
              WHERE id = ${row.id}`,
       );
-      await grantsFor(ctx, { ...row, manifest });
+      await grantsFor(ctx, { ...row, name: manifest.name, manifest });
     }
     await recorded(ctx, "installation.version_submitted", row, {
       version: row.version + 1,
@@ -467,6 +487,7 @@ const uninstallApp = implement(contracts.uninstallApp, {
     if (!row) throw notFound("That app was not found.");
     if (row.uninstalled_at) return installationRow(ctx, row);
     const ended = await endInstallation(ctx, row);
+    await writeGrantRule(ctx, row, []);
     await recorded(ctx, "installation.uninstalled", row, ended);
     changed(ctx, row.id);
     return installationRow(ctx, (await installationById(ctx.tx, row.id)) as InstallationDbRow);

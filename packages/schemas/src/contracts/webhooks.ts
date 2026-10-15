@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eventTypes } from "../events.ts";
+import { webhookEventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -23,8 +23,10 @@ const webhookUrl = z
   );
 
 const events = z
-  .array(z.enum(eventTypes), { error: "Choose the events to send." })
-  .max(eventTypes.length);
+  .array(z.enum(webhookEventTypes as [string, ...string[]]), {
+    error: "Choose the events to send.",
+  })
+  .max(webhookEventTypes.length);
 
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 
@@ -139,7 +141,7 @@ export const createWebhook = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["outside"],
   method: "POST",
   path: "/webhooks",
   status: 201,
@@ -161,7 +163,7 @@ export const updateWebhook = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["outside"],
   method: "PATCH",
   path: "/webhooks/{webhook_id}",
   input: z.strictObject({
@@ -185,7 +187,7 @@ export const deleteWebhook = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["removes"],
   idempotent: true,
   destructive: true,
   method: "DELETE",
@@ -204,7 +206,7 @@ export const rotateWebhookSecret = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["irreversible"],
   method: "POST",
   path: "/webhooks/{webhook_id}/rotate-secret",
   input: z.strictObject({
@@ -243,7 +245,7 @@ export const redeliverWebhook = contract({
   group: "apps",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["outside"],
   method: "POST",
   path: "/webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver",
   status: 202,
@@ -276,6 +278,8 @@ export const cancelCaseCallback = contract({
   group: "apps",
   kind: "write",
   tier: 2,
+  // It tells the App's own system, outside the Organization, that its wait ended.
+  sensitive: ["outside"],
   idempotent: true,
   method: "POST",
   path: "/case-callbacks/{case_callback_id}/cancel",

@@ -12,17 +12,23 @@ import { contract } from "../registry.ts";
  * saved. `explain-permission` answers what the write path would decide, by the same code.
  */
 
-/** A channel a rule or an explanation names: a kind, or one client's channel. */
+/** A channel a rule or an explanation names: a kind, or one client's or one App's channel. */
 const channel = z
   .string()
-  .regex(/^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$/, "That is not a channel.");
+  .regex(
+    /^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$/,
+    "That is not a channel.",
+  );
 
 /** An operation a rule names: a registry name, `group:<group>`, or `*` for every operation. */
 const operationName = z
   .string()
   .regex(/^(\*|group:[a-z-]{1,40}|[a-z][a-z0-9-]{0,63})$/, "That is not an operation.");
 
-const fieldName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "That is not a field.");
+/** An input field, or one value of an object input by its key, `values.amount` (static review N3). */
+const fieldName = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_-]{0,63})?$/, "That is not a field.");
 const processSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, "That is not a process.");
 
 /** An act a rule's author expects it to decide one way, checked when the rule is saved. */
@@ -53,6 +59,8 @@ const PermissionRule = z
     judge_required: z.boolean(),
     examples: z.array(RuleExample),
     removed: z.boolean(),
+    /** Set on the rule that is an App's Installation's grants, which only its Installation changes. */
+    installation_id: z.string().nullable(),
     created_at: z.string(),
     created_by_actor_id: z.string(),
   })
@@ -95,7 +103,7 @@ export const savePermissionRule = contract({
   group: "permissions",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   method: "POST",
   path: "/permission-rules",
   status: 201,
@@ -125,7 +133,7 @@ export const removePermissionRule = contract({
   group: "permissions",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   destructive: true,
   method: "POST",
   path: "/permission-rules/{rule_id}/remove",
@@ -143,7 +151,7 @@ export const setPermissionMode = contract({
   group: "permissions",
   kind: "write",
   tier: 2,
-  assistant: "draft",
+  sensitive: ["access"],
   idempotent: true,
   method: "POST",
   path: "/permission-modes",
@@ -179,8 +187,15 @@ export const explainPermission = contract({
     /** The input fields the act would set, separated by commas. */
     fields: z
       .string()
-      .regex(/^[a-z0-9_,]{0,800}$/, "Name fields separated by commas.")
+      .regex(/^[a-z0-9_,.-]{0,800}$/, "Name fields separated by commas.")
       .optional(),
+    /**
+     * For `decide` and `reconfirm`: the Case and Requirement the act names, whose kind sets its tier,
+     * 3 on a submission or acknowledgement and 4 on a review or approval, as the write path reads
+     * it (static review N2); a judgement when absent.
+     */
+    case_id: rowId.optional(),
+    requirement_id: z.string().max(100).optional(),
   }),
   output: PermissionDecision.extend({
     /** Each layer's part: its mode for the channel and the rules of it that matched. */

@@ -48,8 +48,19 @@ export const eventTypes = [
   "webhook.changed",
   "notification.created",
   "inbox_state.changed",
+  // A Draft was made, edited, reviewed again, sent, discarded, or superseded: read only by its
+  // owner, as the Draft is, so their open pages and palette read it again (wave 5, parity P-A1).
+  "draft.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
+
+/**
+ * The events a Webhook may carry: every type but a person's own Drafts', which reach only their
+ * own pages (ADR 0013, section 4).
+ */
+export const webhookEventTypes = eventTypes.filter(
+  (t): t is Exclude<EventType, "draft.changed"> => !t.startsWith("draft."),
+);
 
 /**
  * One message on the stream: the `events` row it announces, with no event name, or a heartbeat,

@@ -27,7 +27,7 @@ function render(): string {
         ? `\n    confirmation:${wrapped(JSON.stringify(c.confirmation))},`
         : ""
     }${c.kind === "command" && !("tierByRequirementKind" in c) ? `\n    tier: ${c.tier},` : ""}${
-      c.tier === 2 && "assistant" in c && c.assistant === "draft" ? "\n    sensitive: true," : ""
+      c.tier === 2 && "sensitive" in c ? "\n    sensitive: true," : ""
     }
   },`,
   );

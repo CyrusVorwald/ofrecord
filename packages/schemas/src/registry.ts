@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { type ApiVersion, FIRST_API_VERSION } from "./api-versions.ts";
-import type { PermissionName } from "./lists.ts";
+import type { PermissionName, SensitiveReason } from "./lists.ts";
 import type { RefusalCode } from "./refusal.ts";
 
 /** One registry entry emits a REST route, an OpenAPI operation, and an MCP tool. See docs/api-surface.md. */
@@ -79,11 +79,12 @@ export interface OperationDefinition<
    */
   idempotent?: true;
   /**
-   * What the assistant and an outside client may do with it by themselves (ADR 0013, section 3):
-   * set to `draft` on a tier 2 operation that is sensitive (2b); every other value follows from the
-   * tier (`assistantOf`).
+   * Why a tier 2 operation is sensitive (2b), drafted for the assistant and outside clients and
+   * refused to an App its Installation was not granted (ADR 0013, section 3): each reason it has,
+   * never fewer than one. `access` is never loosened, and `outside` makes the MCP tool open-world.
+   * Absent on a 2a operation; every other tier's mode follows from the tier (`assistantOf`).
    */
-  assistant?: "draft";
+  sensitive?: readonly [SensitiveReason, ...SensitiveReason[]];
   /**
    * Names the operation had before a rename or merge (ADR 0015, section 10): an MCP client calling
    * one is answered by this operation, with a warning. Never listed as tools.
@@ -135,9 +136,13 @@ export const sinceOf = (op: Pick<OperationDefinition, "name" | "since">): ApiVer
 export type AssistantMode = "direct" | "draft" | "person";
 
 export const assistantOf = (
-  op: Pick<OperationDefinition, "tier" | "assistant" | "tierByRequirementKind">,
+  op: Pick<OperationDefinition, "tier" | "sensitive" | "tierByRequirementKind">,
 ): AssistantMode => {
   if (op.tier === 4) return "person";
   if (op.tier === 3) return "draft";
-  return op.assistant ?? "direct";
+  return op.sensitive ? "draft" : "direct";
 };
+
+/** Whether the operation reaches someone or something outside the Organization: MCP `openWorldHint`. */
+export const reachesOutsideAlways = (op: Pick<OperationDefinition, "sensitive">): boolean =>
+  op.sensitive?.includes("outside") ?? false;

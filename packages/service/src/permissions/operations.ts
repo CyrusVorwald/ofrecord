@@ -14,6 +14,7 @@ import { contracts as all } from "@ofrecord/schemas/contracts/index";
 import * as contracts from "@ofrecord/schemas/contracts/permissions";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
+import { placeOf } from "../drafts/place.ts";
 import { modeRows, newestRules, type RuleRow, storedMode, storedRule } from "../drafts/policy.ts";
 import {
   type Act,
@@ -24,7 +25,13 @@ import {
   modeInForce,
   type StoredRule,
 } from "../drafts/rules.ts";
-import { tierReasons } from "../drafts/tiers.ts";
+import {
+  isGatedChannel,
+  judgementKinds,
+  ownSessionOperations,
+  requirementKindOf,
+  tierReasons,
+} from "../drafts/tiers.ts";
 import { invalid, notFound } from "../errors.ts";
 import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -48,7 +55,7 @@ const groups = new Set<string>(all.map((c) => c.group));
 export function actFromRegistry(
   op: Pick<
     OperationDefinition,
-    "name" | "group" | "tier" | "assistant" | "tierByRequirementKind" | "destructive"
+    "name" | "group" | "tier" | "sensitive" | "tierByRequirementKind" | "destructive"
   >,
   at: {
     channel: string;
@@ -109,6 +116,7 @@ const asRule = (r: RuleRow) => ({
   judge_required: r.judge_required,
   examples: (Array.isArray(r.examples) ? r.examples : []) as never[],
   removed: r.removed,
+  installation_id: r.installation_id,
   created_at: r.created_at.toISOString(),
   created_by_actor_id: r.created_by_actor_id,
 });
@@ -156,6 +164,7 @@ const savePermissionRule = implement(contracts.savePermissionRule, {
       ]);
     const previous = input.rule_id ? await newestOf(ctx.tx, input.rule_id) : null;
     if (input.rule_id && !previous) throw notFound("That rule was not found.");
+    if (previous) refuseInstallationRule(previous);
     if (previous && (previous.layer !== input.layer || previous.project_id !== place.projectId))
       throw invalid("A rule stays at its layer. Save a new one instead.");
     const named = input.operations
@@ -236,7 +245,7 @@ const newestOf = (tx: Tx, ruleId: string) =>
   one<RuleRow>(
     tx,
     sql`SELECT rule_id, version, layer, project_id, owner_actor_id, effect, name, operations, channels, processes, fields,
-               judge_required, examples, removed, created_at, created_by_actor_id
+               judge_required, examples, removed, installation_id, created_at, created_by_actor_id
           FROM permission_rules WHERE rule_id = ${ruleId} ORDER BY version DESC LIMIT 1`,
   );
 
@@ -246,11 +255,18 @@ async function mustNewest(tx: Tx, ruleId: string): Promise<RuleRow> {
   return found;
 }
 
+/** An Installation's grant changes only with its Installation (ADR 0014, section 1). */
+function refuseInstallationRule(rule: RuleRow): void {
+  if (rule.installation_id)
+    throw invalid("This rule is what an app was granted. Change it on the app's page.");
+}
+
 const removePermissionRule = implement(contracts.removePermissionRule, {
   scope: "handler",
   async handler(ctx, input) {
     const previous = await mustNewest(ctx.tx, input.rule_id);
     if (previous.removed) return asRule(previous);
+    refuseInstallationRule(previous);
     placeFor(ctx, {
       layer: previous.layer as RuleLayer,
       project_id: previous.project_id ?? undefined,
@@ -286,6 +302,12 @@ const setPermissionMode = implement(contracts.setPermissionMode, {
   async handler(ctx, input) {
     const place = placeFor(ctx, input);
     const modes = [...new Set(input.modes)];
+    // An App has no person to send a Draft, so drafting its every write means refusing them: it is
+    // read only, which says so (ADR 0014, section 1).
+    if (input.channel_kind === "app" && modes.includes("draft_all"))
+      throw invalid("An app cannot draft. Choose read only to stop its writes.", [
+        { path: ["modes"], message: "An app cannot draft. Choose read only to stop its writes." },
+      ]);
     if (input.layer !== "organization" && modes.length > 1)
       throw invalid("Choose one mode.", [{ path: ["modes"], message: "Choose one mode." }]);
     if (input.layer !== "organization" && modes[0]) {
@@ -333,18 +355,47 @@ const setPermissionMode = implement(contracts.setPermissionMode, {
   },
 });
 
+/**
+ * The act the "explain" read decides, read as the write path reads it where the input lets it: a
+ * `decide` or `reconfirm` at its Requirement's tier, in its Case's Project and Process (N2).
+ */
+async function placedAct(
+  tx: Tx,
+  op: OperationDefinition,
+  input: {
+    channel: string;
+    project_id?: string | undefined;
+    process?: string | undefined;
+    case_id?: string | undefined;
+    requirement_id?: string | undefined;
+  },
+  fields: string[],
+): Promise<Act> {
+  const placed = input.case_id ? await placeOf(tx, { case_id: input.case_id }) : null;
+  const act = actFromRegistry(op, {
+    channel: input.channel,
+    projectId: placed?.projectId ?? input.project_id ?? null,
+    process: placed?.process ?? input.process ?? null,
+    fields,
+  });
+  if (!op.tierByRequirementKind || !input.case_id || !input.requirement_id) return act;
+  const kind = await requirementKindOf(tx, op, {
+    case_id: input.case_id,
+    requirement_id: input.requirement_id,
+  });
+  if (kind === null || judgementKinds.has(kind)) return act;
+  // An App's is on a Requirement the Process names it on, which the engine holds it to.
+  const app = channelKindOf(input.channel) === "app";
+  return { ...act, tier: 3, assistant: "draft", tierReasons: app ? [] : ["command"] };
+}
+
 const explainPermission = implement(contracts.explainPermission, {
   scope: "handler",
   async handler(ctx, input) {
     const op = contractOf.get(input.operation);
     if (!op) throw notFound("That operation does not exist.");
     const fields = (input.fields ?? "").split(",").filter((f) => f !== "");
-    const act = actFromRegistry(op, {
-      channel: input.channel,
-      projectId: input.project_id ?? null,
-      process: input.process ?? null,
-      fields,
-    });
+    const act = await placedAct(ctx.tx, op, input, fields);
     const decision =
       op.kind === "read"
         ? {
@@ -396,7 +447,8 @@ export const permissionOperations = [
 export async function deniedOperations(tx: Tx, channel: string): Promise<Set<string>> {
   const rules = (await newestRules(tx)).filter((r) => !r.removed).map(storedRule);
   const modes = (await modeRows(tx, kindOf(channel))).map(storedMode);
-  const denied = new Set<string>();
+  // What only a person's own session calls is never listed to a client (wave 5 OA-8, X-N6).
+  const denied = new Set<string>(isGatedChannel(channel) ? ownSessionOperations : []);
   for (const op of all) {
     if (op.kind === "read") continue;
     // Rules scoped to a Project, a Process, or a field may not reach every call: only a rule that

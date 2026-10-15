@@ -218,20 +218,23 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     await expect(h.run("update-draft", "approver", edit, mcp)).rejects.toThrow(
       "Only you can do this, in OfRecord.",
     );
-    await expect(
-      h.run(
-        "update-draft",
-        "approver",
-        { ...edit, provenance: [{ field: "body", spans: [{ start: 0, end: 3, by: "model" }] }] },
-        web,
-      ),
-    ).rejects.toThrow("The spans of body do not cover its text.");
     const edited = await h.run<
       Detail & { input: { body: string }; amended_input: { body: string } }
     >("update-draft", "approver", edit, web);
     expect(edited.edited).toBe(true);
     expect(edited.input.body).toBe("Fine.");
     expect(edited.amended_input.body).toBe("Fine by me.");
+    // The spans are the server's, from the edit: "Fine" kept, " by me" typed, "." kept.
+    expect(edited.provenance).toEqual([
+      {
+        field: "body",
+        spans: [
+          { start: 0, end: 4, by: "model" },
+          { start: 4, end: 10, by: "person" },
+          { start: 10, end: 11, by: "model" },
+        ],
+      },
+    ]);
   });
 
   it("discards with an optional reason, which the client's retry is told", async () => {

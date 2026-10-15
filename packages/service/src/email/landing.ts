@@ -317,6 +317,90 @@ export async function emailLanding(
   return { link: { id: link.id, life: linkLife(link.expiresAt) }, ...page };
 }
 
+type Evaluated = ReturnType<typeof withChecks>;
+type RequirementShown = Evaluated["requirements"][number];
+type Spec = ReturnType<ReturnType<typeof RequirementCatalog.of>["spec"]>;
+
+/**
+ * The page's upload: allowed once sign-in is met and the Requirement takes Evidence now, with the
+ * types it names still missing; a Condition's count says itself among `missing`.
+ */
+function uploadOf(
+  evaluation: Evaluated,
+  requirement: RequirementShown,
+  spec: Spec,
+  requirementId: string,
+  signInSatisfied: boolean,
+) {
+  const asked = new Set(spec?.requires?.documents?.map((d) => d.type));
+  const missingTypes = requirement.evidence.accepts
+    .filter((t) => t.missing && asked.has(t.slug))
+    .map((t) => t.name);
+  const adds = evaluation.actions.some(
+    (a) => a.command === "add-evidence" && a.requirementId === requirementId,
+  );
+  return {
+    allowed: signInSatisfied && adds,
+    accepts: requirement.evidence.accepts,
+    maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+    ...(missingTypes.length
+      ? { stillNeeded: `Add what is still needed: ${joinNames(missingTypes)}.` }
+      : {}),
+  };
+}
+
+/** The Requirement as the page shows it, waiting on others than the reader, by name. */
+function requirementView(
+  requirement: RequirementShown,
+  spec: Spec,
+  readerId: string,
+  names: Readonly<Record<string, string>>,
+) {
+  return {
+    id: requirement.id,
+    name: requirement.name,
+    kind: requirement.kind,
+    ...(spec?.description ? { description: spec.description } : {}),
+    whyRequired: requirement.whyRequired,
+    explanation: without(requirement.explanation, requirement.evidence.missing),
+    status: requirement.status,
+    ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
+    overdue: requirement.overdue,
+    waitingOn: requirement.waitingOn
+      .filter((id) => id !== readerId)
+      .map((id) => names[id] ?? "Someone"),
+    missing: requirement.evidence.missing,
+    checklist: requirement.checklist,
+    ...(requirement.checklistSummary ? { checklistSummary: requirement.checklistSummary } : {}),
+  };
+}
+
+/** The sign-in the decision may need: met by its own person, and naming another who is signed in. */
+function signInView(
+  link: LandingTarget,
+  returnTo: string,
+  at: {
+    required: boolean;
+    signedInAs: string | undefined;
+    names: Readonly<Record<string, string>>;
+  },
+) {
+  const { required, signedInAs, names } = at;
+  const params = new URLSearchParams({
+    organization: link.organization.slug,
+    return_to: returnTo,
+    login_hint: link.email,
+  });
+  const wrong = signedInAs && signedInAs !== link.actor.id ? names[signedInAs] : undefined;
+  return {
+    required,
+    satisfied: !required || signedInAs === link.actor.id,
+    ...(wrong ? { wrongActorName: wrong } : {}),
+    href: `/auth/sign-in?${params.toString()}`,
+    sentence: "This decision needs you to sign in first.",
+  };
+}
+
 /**
  * The emailed page's view for any target (ADR 0014): an emailed link's, or an approval card's,
  * read on that surface's channel. `signedInAs` is who the surface shows signed in, for a
@@ -333,7 +417,6 @@ export async function landingFor(
   },
 ): Promise<Omit<LandingView, "link">> {
   const { signedInAs } = options;
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const read = async (ctx: OperationContext) => {
     const { tx, now } = ctx;
     const actor = actorFor(ctx, link.projectId);
@@ -367,28 +450,7 @@ export async function landingFor(
     const required = requiresSignIn(deps.defaults, spec);
     const signInSatisfied = !required || signedInAs === link.actor.id;
 
-    // The types it names still missing; a Condition's count says itself among `missing`.
-    const asked = new Set(spec?.requires?.documents?.map((d) => d.type));
-    const missingTypes = requirement.evidence.accepts
-      .filter((t) => t.missing && asked.has(t.slug))
-      .map((t) => t.name);
-    const upload = {
-      allowed:
-        signInSatisfied &&
-        evaluation.actions.some(
-          (a) => a.command === "add-evidence" && a.requirementId === link.requirementId,
-        ),
-      accepts: requirement.evidence.accepts,
-      maxBytes: EMAIL_UPLOAD_MAX_BYTES,
-      ...(missingTypes.length
-        ? { stillNeeded: `Add what is still needed: ${joinNames(missingTypes)}.` }
-        : {}),
-    };
-    const params = new URLSearchParams({
-      organization: link.organization.slug,
-      return_to: options.returnTo,
-      login_hint: link.email,
-    });
+    const upload = uploadOf(evaluation, requirement, spec, link.requirementId, signInSatisfied);
     return {
       ...addressedTo(link, requirement.whyYouMayAct),
       case: {
@@ -397,23 +459,7 @@ export async function landingFor(
         facts: await caseFacts(tx, loaded),
         ...(evaluation.ended && evaluation.blockers[0] ? { ended: evaluation.blockers[0] } : {}),
       },
-      requirement: {
-        id: requirement.id,
-        name: requirement.name,
-        kind: requirement.kind,
-        ...(spec?.description ? { description: spec.description } : {}),
-        whyRequired: requirement.whyRequired,
-        explanation: without(requirement.explanation, requirement.evidence.missing),
-        status: requirement.status,
-        ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
-        overdue: requirement.overdue,
-        waitingOn: requirement.waitingOn
-          .filter((id) => id !== link.actor.id)
-          .map((id) => names[id] ?? "Someone"),
-        missing: requirement.evidence.missing,
-        checklist: requirement.checklist,
-        ...(requirement.checklistSummary ? { checklistSummary: requirement.checklistSummary } : {}),
-      },
+      requirement: requirementView(requirement, spec, link.actor.id, names),
       evidence: evidence.map((e) =>
         landingEvidence(e, requirementNames, loaded.row.intake_form_response_id),
       ),
@@ -425,15 +471,7 @@ export async function landingFor(
       checks: await submissionChecks(ctx, link, requirement.kind),
       asks: await namedAsks(ctx, loaded, link.requirementId, outcomes),
       ...(cannotDecide ? { cannotDecide } : {}),
-      signIn: {
-        required,
-        satisfied: signInSatisfied,
-        ...(signedInAs && signedInAs !== link.actor.id && names[signedInAs]
-          ? { wrongActorName: names[signedInAs] }
-          : {}),
-        href: `/auth/sign-in?${params.toString()}`,
-        sentence: "This decision needs you to sign in first.",
-      },
+      signIn: signInView(link, options.returnTo, { required, signedInAs, names }),
     };
   };
   return readAs(deps, link, options.operation, read, options.channel);

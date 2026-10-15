@@ -8,8 +8,8 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
 import { defineJobKind } from "./define.ts";
+import type { JobKind } from "./kind.ts";
 import type { ClaimedJob } from "./queue.ts";
-import type { JobKind } from "./worker.ts";
 
 /**
  * Recording a job that ran out of attempts (DECISIONS.md, recorded and raised) is itself a job,

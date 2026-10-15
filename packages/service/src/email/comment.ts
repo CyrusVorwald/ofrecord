@@ -4,8 +4,8 @@ import type { z } from "zod";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { createComment } from "../comments/index.ts";
 import { invalidRequest, notPermitted, plainParse } from "../errors.ts";
+import { runAs } from "../registry/context.ts";
 import type { CallerContext, ServiceDeps } from "../registry/definition.ts";
-import { runAs } from "../registry/execute.ts";
 
 export async function emailComment(
   executor: ServiceDeps,

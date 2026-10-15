@@ -260,6 +260,7 @@ async function insertCase(
     recordId: string;
     responseId: string;
     externalRef: StartInput["external_ref"];
+    requestedFor: string | null;
   },
 ): Promise<CaseRow> {
   const numbered = await one<{ number: number }>(
@@ -274,14 +275,34 @@ async function insertCase(
     ctx.tx,
     // The Organization's calendar as it stands, kept with the case (docs/process-definition.md, Deadlines).
     sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, title, version, started_at, calendar,
-          external_source, external_id, external_url, external_app, created_by_actor_id)
+          external_source, external_id, external_url, external_app, requested_for_actor_id, created_by_actor_id)
         VALUES (${caseId}, ${ctx.session.organizationId}, ${input.projectId}, ${input.process.id}, ${input.process.current_version_id}, ${input.recordId}, ${input.responseId}, ${numbered.number}, ${title}, 0, ${ctx.now},
           ${calendarJson(ctx.session.organizationId)},
           ${input.externalRef?.source ?? null}, ${input.externalRef?.id ?? null}, ${input.externalRef?.url ?? null},
-          ${input.externalRef ? (ctx.app?.slug ?? null) : null}, ${ctx.actor.id})
+          ${input.externalRef ? (ctx.app?.slug ?? null) : null}, ${input.requestedFor}, ${ctx.actor.id})
         RETURNING ${caseColumns}`,
     "case",
   );
+}
+
+/**
+ * The Member an App files a Case for (wave 5 exploratory X-S8), or null: only an App names one,
+ * and it must be an active Member of the Organization, whom the Case's Role pools then ask as
+ * its starter.
+ */
+async function requestedForOf(
+  ctx: OperationContext,
+  actorId: string | undefined,
+): Promise<string | null> {
+  if (actorId === undefined) return null;
+  const refused = (message: string) => invalidFields([{ path: ["requested_for"], message }]);
+  if (!ctx.app) throw refused("Only an app files a case for someone else.");
+  const member = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT m.id FROM members m WHERE m.actor_id = ${actorId}::uuid AND m.status = 'active'`,
+  );
+  if (!member) throw refused("Name a member of the organization.");
+  return actorId;
 }
 
 async function start(
@@ -293,6 +314,7 @@ async function start(
   const earlier = input.external_ref && !ctx.dryRun ? await startedBefore(ctx, input) : undefined;
   if (earlier) return earlier;
   const expiresAt = input.callback ? checkCallback(ctx, input.callback) : undefined;
+  const requestedFor = await requestedForOf(ctx, input.requested_for);
   const objectAttributes = await attributesOfObject(ctx.tx, process.object_id);
   const processAttributes = await attributesOfProcess(ctx.tx, process.id);
 
@@ -307,7 +329,7 @@ async function start(
   const context = await engineContext(
     ctx.tx,
     input.project_id,
-    ctx.actor.id,
+    requestedFor ?? ctx.actor.id,
     definition,
     attributes,
     [],
@@ -353,6 +375,7 @@ async function start(
     recordId,
     responseId: intake.responseId,
     externalRef: input.external_ref,
+    requestedFor,
   });
   // The intake runs the start rested on join the Case they were asked for, unless another start
   // from the same draft took one first, which then asks again.

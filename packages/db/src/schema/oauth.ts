@@ -41,7 +41,12 @@ export const oauthClients = pgTable(
       c.oneOf(t.kind, oauthClientKinds),
       c.oneOf(t.access, oauthClientAccess),
       c.check("revoked", sql`(${t.revokedAt} is null) = (${t.revokedByActorId} is null)`),
-      c.unique(t.organizationId, t.slug),
+      // A client allowed again keeps its slug, so a rule written for its channel still binds it
+      // (wave 5 exploratory X-M2): the slug is unique among live clients, and the service never
+      // gives one client's slug, live or revoked, to another.
+      uniqueIndex("oauth_clients_live_slug_unique")
+        .on(t.organizationId, t.slug)
+        .where(sql`${t.revokedAt} is null`),
       uniqueIndex("oauth_clients_live_unique")
         .on(t.organizationId, t.clientId)
         .where(sql`${t.revokedAt} is null`),

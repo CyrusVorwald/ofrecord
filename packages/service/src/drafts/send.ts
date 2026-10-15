@@ -5,16 +5,21 @@ import { changesSince } from "../cases/history-names.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { notFound, notPermitted, ServiceError } from "../errors.ts";
 import { runInContext } from "../registry/context.ts";
-import type { CallerContext, Operation, OperationContext } from "../registry/definition.ts";
-import type { GatewayDeps } from "./gateway.ts";
+import type {
+  CallerContext,
+  Executed,
+  GatewayDeps,
+  Operation,
+  OperationContext,
+} from "../registry/definition.ts";
 import {
-  caseVersionOf,
   type DraftRow,
   effectiveInput,
   isEdited,
   readDraft,
   recordEvent,
   sendingCaller,
+  standingOf,
 } from "./store.ts";
 
 /**
@@ -27,12 +32,21 @@ import {
 export const STALE = "This case changed since the draft was made. Review it again.";
 export const ONLY_YOU = "Only you can send this draft, from OfRecord.";
 
-interface Executed {
-  status: number;
-  body: unknown;
-  replayed: boolean;
-  syncId: number;
-}
+/**
+ * Why a Draft whose act can no longer be taken is refused: its Case ended, or its Requirement was
+ * decided meanwhile; like GitHub's stale review or Linear's conflict, it says what changed, and the
+ * person may only discard it.
+ */
+const SUPERSEDED = {
+  ended: "This case ended, so this draft can no longer be sent. Discard it.",
+  decided: "This was decided since the draft was made, so it can no longer be sent. Discard it.",
+} as const;
+
+const closedSentence = {
+  sent: "This draft was already sent.",
+  discarded: "This draft was discarded.",
+  superseded: "This draft can no longer be sent. Discard it.",
+} as const;
 
 type Run = (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;
 
@@ -56,17 +70,24 @@ async function ready(
   const row = await readDraft(ctx.tx, asked.draft_id, true);
   const shown = canonical(asked.input) === canonical(effectiveInput(row));
   if (row.status === "sent" && shown) return { row, base: row.base_version, replay: true };
-  if (row.status !== "open")
-    throw new ServiceError(
-      "conflict",
-      row.status === "sent" ? "This draft was already sent." : "This draft was discarded.",
-    );
+  if (row.status !== "open") throw new ServiceError("conflict", closedSentence[row.status]);
   if (!shown)
     throw new ServiceError(
       "conflict",
       "This draft changed since the page showed it. Review it again.",
     );
-  const version = await caseVersionOf(ctx.tx, row.case_id);
+  const { version, settled } = await standingOf(ctx.tx, row);
+  // Nothing is left to act on: the person is told what changed and may only discard (X-S7).
+  if (settled) {
+    const loaded = row.case_id ? await loadCase(ctx, { caseId: row.case_id }) : null;
+    throw new ServiceError("conflict", SUPERSEDED[settled], {
+      superseded: true,
+      changes:
+        loaded && row.base_version !== null
+          ? await changesSince(ctx, loaded, row.base_version, ctx.actor.id)
+          : [],
+    });
+  }
   const base = row.base_version;
   if (base === null || version === null || version === base) {
     if (asked.base_version !== base) throw new ServiceError("conflict", STALE);
@@ -80,7 +101,7 @@ async function ready(
     });
   }
   await ctx.tx.execute(sql`UPDATE drafts SET base_version = ${version} WHERE id = ${row.id}`);
-  await recordEvent(ctx, row.id, "reviewed_again", { detail: { from: base, to: version } });
+  await recordEvent(ctx, row, "reviewed_again", { detail: { from: base, to: version } });
   return { row: { ...row, base_version: version }, base: version, replay: false };
 }
 

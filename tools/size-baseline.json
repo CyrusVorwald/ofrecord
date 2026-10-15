@@ -16,12 +16,12 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6108,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 6163,
+      "reason": "wave 5 fixes F1: list-drafts pages, MCP results filter invisible characters and take an idempotency key, and survivor-killing tests"
     },
     "@ofrecord/db": {
-      "lines": 3813,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 3848,
+      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
     },
     "@ofrecord/engine": {
       "lines": 8046,
@@ -32,24 +32,24 @@
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/schemas": {
-      "lines": 8922,
-      "reason": "wave 5 merge follow-up: the operation table marks send-notice-again, the chat workspace operations and disconnect-connection sensitive"
+      "lines": 8987,
+      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
     },
     "@ofrecord/service": {
-      "lines": 32399,
-      "reason": "wave 5 merge follow-up: apps are refused the later slices' access operations and every draft operation, and the gateway's reasons name webhooks and sending again as reaching outside"
+      "lines": 33194,
+      "reason": "wave 5 fixes F1: the notice job's handler and the emailed page's read are split into named functions, under the complexity limit"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 31966,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 31940,
+      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
     },
     "tools": {
-      "lines": 2119,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 2234,
+      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

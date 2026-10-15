@@ -59,7 +59,6 @@ export const auditKinds = [
   "installation.changed",
   "installation.uninstalled",
   "installation.token_refused",
-  "installation.scope_used",
   "webhook.created",
   "webhook.changed",
   "webhook.deleted",

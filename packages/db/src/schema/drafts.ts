@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { installations } from "./apps.ts";
 import { cases } from "./cases.ts";
 import {
   createdAt,
@@ -13,11 +24,18 @@ import { constraints, createdByActorId, organizationId, type Scoped } from "./te
 
 /** The lists equal `@ofrecord/schemas`' (drafts.ts). */
 export const draftStatuses = ["open", "sent", "discarded", "superseded"] as const;
-export const draftEventKinds = ["made", "edited", "reviewed_again", "sent", "discarded"] as const;
+export const draftEventKinds = [
+  "made",
+  "edited",
+  "reviewed_again",
+  "sent",
+  "discarded",
+  "superseded",
+] as const;
 export const permissionEffects = ["act", "draft", "deny"] as const;
 export const ruleLayers = ["organization", "project", "person"] as const;
 export const channelModes = ["read_only", "draft_all", "default"] as const;
-export const channelKinds = ["assistant", "mcp", "api"] as const;
+export const channelKinds = ["assistant", "mcp", "api", "app"] as const;
 
 /**
  * A Draft (ADR 0013, section 4; docs/data-model.md, Drafts): an operation and its input that the
@@ -80,6 +98,11 @@ export const drafts = pgTable(
       c.check("discard_reason_length", sql`length(${t.discardReason}) <= 2000`),
       c.check("sent", sql`(${t.status} = 'sent') = (${t.sentChannel} is not null)`),
       index("drafts_owner_status_idx").on(t.organizationId, t.ownerActorId, t.status),
+      // One open Draft per person, client, operation, and input: two identical calls at once make
+      // one Draft, the second answered with the first (wave 5 static review N10).
+      uniqueIndex("drafts_open_retry_unique")
+        .on(t.organizationId, t.ownerActorId, t.draftedVia, t.operation, t.inputHash)
+        .where(sql`${t.status} = 'open'`),
       c.index(t.caseId),
     ];
   },
@@ -137,7 +160,7 @@ export const permissionRules = pgTable(
     name: text("name").notNull(),
     /** Registry names, `group:<group>`, or `*` for every operation. */
     operations: text("operations").array().notNull(),
-    /** `assistant`, `mcp`, `api`, or one client's channel `mcp:<slug>`; empty for every channel. */
+    /** A kind (`assistant`, `mcp`, `api`, `app`) or one client's or App's channel; empty for every channel. */
     channels: text("channels").array().notNull().default(emptyTextArray),
     /** Process slugs; empty for every Process. */
     processes: text("processes").array().notNull().default(emptyTextArray),
@@ -148,6 +171,11 @@ export const permissionRules = pgTable(
     /** `[{ operation, channel, project_id?, process?, fields?, expect }]`, checked on save. */
     examples: jsonb("examples").notNull(),
     removed: boolean("removed").notNull().default(false),
+    /**
+     * Set on the rule that is an Installation's grants (ADR 0014, section 1): the operations it may
+     * call, on its own channel, written by installing, approving, and updating it, never by a person.
+     */
+    installationId: uuid("installation_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -163,6 +191,12 @@ export const permissionRules = pgTable(
       c.check("operations", sql`cardinality(${t.operations}) > 0`),
       c.check("version", sql`${t.version} > 0`),
       c.check("name", sql`length(${t.name}) between 1 and 200`),
+      c.ref(t.installationId, (): Scoped => installations, { name: "installation_id" }),
+      c.index(t.installationId),
+      c.check(
+        "installation",
+        sql`${t.installationId} is null or (${t.layer} = 'organization' and ${t.effect} = 'act')`,
+      ),
       unique("permission_rules_rule_version_unique").on(t.organizationId, t.ruleId, t.version),
     ];
   },

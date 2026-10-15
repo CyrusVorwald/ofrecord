@@ -575,6 +575,41 @@
       "when": 1792014670649,
       "tag": "0081_drafts_and_permission_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1792029001206,
+      "tag": "0082_installation_grant_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1792033438103,
+      "tag": "0083_draft_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1792033446633,
+      "tag": "0084_draft_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1792034806283,
+      "tag": "0085_client_slugs",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1792035313800,
+      "tag": "0086_requested_for",
+      "breakpoints": true
     }
   ]
 }

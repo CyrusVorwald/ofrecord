@@ -2,9 +2,9 @@ import type { z } from "zod";
 import type { OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
+import type { JobKind, TypedJob } from "./kind.ts";
 import type { ClaimedJob } from "./queue.ts";
 import * as queue from "./queue.ts";
-import type { JobKind, TypedJob } from "./worker.ts";
 
 /** A Check job's one try and three retries (docs/assisted-submission.md, Failure and latency). */
 export const ATTEMPTS = 4;

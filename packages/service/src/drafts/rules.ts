@@ -2,6 +2,7 @@ import {
   type AssistantMode,
   type ChannelKind,
   type ChannelMode,
+  channelKinds,
   channelModes,
   type DraftReason,
   type PermissionDecision,
@@ -29,10 +30,15 @@ export interface Act {
   group: string;
   tier: 1 | 2 | 3 | 4;
   assistant: AssistantMode;
-  /** `assistant`, `mcp:<client>`, or `api:<client>`. */
+  /** `assistant`, `mcp:<client>`, `api:<client>`, or `app:<slug>`. */
   channel: string;
   projectId: string | null;
   process: string | null;
+  /**
+   * The input names a Project-owned subject whose Project could not be read: a Project's rule or
+   * mode that refuses or drafts binds it, since it might be that Project's (fail closed).
+   */
+  unresolved?: boolean;
   /** The input fields the act sets, by name. */
   fields: readonly string[];
   /** Why the tiers hold it (tierReasons), before any finding about its input. */
@@ -54,6 +60,8 @@ export interface StoredRule {
   fields: readonly string[];
   /** Set when the stored row could not be read: it matches nothing if it allows and binds if not. */
   unreadable?: true;
+  /** Set on the rule that is an Installation's grants (ADR 0014, section 1). */
+  installationId?: string;
 }
 
 /** A layer's mode for the act's channel kind, as stored. */
@@ -64,8 +72,16 @@ export interface StoredMode {
   modes: readonly ChannelMode[];
 }
 
-export const channelKindOf = (channel: string): ChannelKind =>
-  channel === "assistant" ? "assistant" : channel.startsWith("api") ? "api" : "mcp";
+/**
+ * The kind of a gated channel (static review A6): exhaustive, so a channel no kind names is an
+ * error, never read as another kind's.
+ */
+export function channelKindOf(channel: string): ChannelKind {
+  const kind = channel.split(":", 1)[0] as string;
+  const known = (channelKinds as readonly string[]).includes(kind);
+  if (known && (kind !== "assistant" || channel === "assistant")) return kind as ChannelKind;
+  throw new Error(`${channel} is not a channel the rules govern.`);
+}
 
 /** Strictest first: read only, draft every write, the tiers. */
 const strictness = (mode: ChannelMode) => channelModes.indexOf(mode);
@@ -85,18 +101,42 @@ const layerRank: Record<RecordedLayer, number> = {
 /** The reasons the Organization alone may set to act: a 2b write that removes or cannot be undone. */
 const loosenable: readonly DraftReason[] = ["removes", "irreversible"];
 
+/**
+ * What an App's Installation loosens of a 2b operation it was granted (ADR 0014, section 1): the
+ * administrator ticked the Scope by name, which is the review a Draft would ask for. Access, a
+ * command, and a judgement it never loosens.
+ */
+const grantLoosenable: readonly DraftReason[] = ["outside", "removes", "text", "irreversible"];
+
+/**
+ * What an Organization's explicit `act` rule naming one App's channel loosens of a finding about a
+ * call's input: an outside audience or a write that cannot be undone, as GitHub lets an
+ * administrator put one App on a ruleset's bypass list. Never free text, which an App writes as
+ * itself and is not drafted for, never access, and never tier 4.
+ */
+const appFindingLoosenable: readonly DraftReason[] = ["outside", "irreversible"];
+
+const isApp = (act: Pick<Act, "channel">) => channelKindOf(act.channel) === "app";
+
 /** Whether the built-in rule set lets an Organization `act` rule loosen this act. */
-const mayLoosen = (act: Pick<Act, "tier" | "assistant" | "tierReasons" | "findings">) =>
-  act.tier === 2 &&
-  act.assistant === "draft" &&
-  act.findings.length === 0 &&
-  act.tierReasons.length > 0 &&
-  act.tierReasons.every((r) => loosenable.includes(r));
+const mayLoosen = (
+  act: Pick<Act, "tier" | "assistant" | "tierReasons" | "findings" | "channel">,
+) =>
+  isApp(act)
+    ? act.tier === 2 &&
+      act.tierReasons.every((r) => grantLoosenable.includes(r)) &&
+      act.findings.every((r) => appFindingLoosenable.includes(r))
+    : act.tier === 2 &&
+      act.assistant === "draft" &&
+      act.findings.length === 0 &&
+      act.tierReasons.length > 0 &&
+      act.tierReasons.every((r) => loosenable.includes(r));
 
 /** Whether a rule's scope reaches the act; a rule names registry names and fields, never text. */
 function ruleMatches(rule: StoredRule, act: Act): boolean {
   if (rule.unreadable) return rule.effect !== "act";
-  if (rule.layer === "project" && rule.projectId !== act.projectId) return false;
+  if (rule.layer === "project" && rule.projectId !== act.projectId)
+    if (!act.unresolved || rule.effect === "act") return false;
   const operation = rule.operations.some(
     (o) => o === "*" || o === act.operation || o === `group:${act.group}`,
   );
@@ -113,11 +153,14 @@ function ruleMatches(rule: StoredRule, act: Act): boolean {
 export function modeInForce(
   modes: readonly StoredMode[],
   projectId: string | null,
+  unresolved = false,
 ): { mode: ChannelMode; from: StoredMode | null } {
   const organization = modes.find((m) => m.layer === "organization");
   const allowed = organization?.modes.length ? organization.modes : channelModes;
+  // An act whose Project could not be read is held to every Project's choice (fail closed).
   const choices = modes.filter(
-    (m) => m.layer === "person" || (m.layer === "project" && m.projectId === projectId),
+    (m) =>
+      m.layer === "person" || (m.layer === "project" && (unresolved || m.projectId === projectId)),
   );
   // A choice outside the allowed set is read as the strictest it could mean: never looser than the
   // Organization's loosest mode, so a set narrowed later still binds (fail closed).
@@ -146,58 +189,133 @@ const refOf = (rule: StoredRule): RuleRef => ({
   effect: rule.effect,
 });
 
+/** The ref an App's call gets when no Installation grants the operation: it is refused. */
+const notGranted: RuleRef = {
+  kind: "builtin",
+  layer: "builtin",
+  id: "not-granted",
+  version: BUILTIN_VERSION,
+  effect: "deny",
+};
+
 /**
- * Decides one write of the assistant or an outside client. The built-in rule set (the tiers and
- * the findings) always matches; the mode in force and every matching rule join it; the strictest
- * effect wins, deny before draft before act, and an Organization `act` rule loosens only a 2b
- * removal or a write that cannot be undone. Tier 4 is a person's act under every combination.
+ * The rule that loosens the built-in draft for an outside client: an Organization `act` rule, and
+ * only on a 2b removal or a write that cannot be undone. Tier 4 is never loosened.
+ */
+function clientLoosener(act: Act, matching: readonly StoredRule[]): StoredRule | undefined {
+  if (act.tier === 4 || !mayLoosen(act)) return undefined;
+  return matching.find((r) => r.layer === "organization" && r.effect === "act" && !r.unreadable);
+}
+
+/**
+ * What lets an App's act through (ADR 0014, section 1): its Installation's grant, which also
+ * loosens the 2b reasons of an operation it was granted, joined for a finding about the input by an
+ * Organization `act` rule that names this App's own channel. Null when nothing grants the act.
+ */
+function appLoosener(
+  act: Act,
+  matching: readonly StoredRule[],
+): { grant: StoredRule | null; loosener: StoredRule | undefined } {
+  const grant = matching.find((r) => r.installationId !== undefined && r.effect === "act") ?? null;
+  if (!grant || act.tier === 4) return { grant, loosener: undefined };
+  if (!act.tierReasons.every((r) => grantLoosenable.includes(r)))
+    return { grant, loosener: undefined };
+  if (act.findings.length === 0) return { grant, loosener: grant };
+  if (!act.findings.every((r) => appFindingLoosenable.includes(r)))
+    return { grant, loosener: undefined };
+  const named = matching.find(
+    (r) =>
+      r.installationId === undefined &&
+      r.layer === "organization" &&
+      r.effect === "act" &&
+      !r.unreadable &&
+      r.channels.includes(act.channel),
+  );
+  return { grant, loosener: named };
+}
+
+/** The mode's ref for the act, when the mode in force refuses or drafts it. */
+function modeRef(modes: readonly StoredMode[], act: Act): RuleRef | null {
+  const { mode, from } = modeInForce(modes, act.projectId, act.unresolved === true);
+  const byMode = modeEffect(mode, act);
+  if (!byMode) return null;
+  return {
+    kind: "mode",
+    layer: from?.layer ?? "builtin",
+    id: from?.id ?? `mode-${mode}`,
+    version: 1,
+    effect: byMode,
+  };
+}
+
+/**
+ * Decides one write of the assistant, an outside client, or an App. The built-in rule set (the
+ * tiers and the findings) always matches; the mode in force and every matching rule join it; the
+ * strictest effect wins, deny before draft before act. An Organization `act` rule loosens only a 2b
+ * removal or a write that cannot be undone. An App's call needs its Installation's grant, and where
+ * the rest would draft it is refused, since no person is there to send a Draft (Claude Code's
+ * `dontAsk`). Tier 4 is a person's act under every combination.
  */
 export function decide(
   act: Act,
   rules: readonly StoredRule[],
   modes: readonly StoredMode[],
 ): PermissionDecision {
+  const app = isApp(act);
   const reasons = [...new Set([...act.tierReasons, ...act.findings])];
-  const builtin: RuleRef = {
-    kind: "builtin",
-    layer: "builtin",
-    id: reasons[0] ?? `tier-${act.tier}`,
-    version: BUILTIN_VERSION,
-    effect: reasons.length > 0 ? "draft" : "act",
-  };
+  const builtin = builtinRef(act, reasons);
   const matched: RuleRef[] = [builtin];
-  const { mode, from } = modeInForce(modes, act.projectId);
-  const byMode = modeEffect(mode, act);
-  if (byMode)
-    matched.push({
-      kind: "mode",
-      layer: from?.layer ?? "builtin",
-      id: from?.id ?? `mode-${mode}`,
-      version: 1,
-      effect: byMode,
-    });
-  const ruled = rules.filter((r) => ruleMatches(r, act)).map(refOf);
-  matched.push(...ruled.sort((a, b) => layerRank[a.layer] - layerRank[b.layer]));
-  const loosener =
-    builtin.effect === "draft" && act.tier !== 4 && mayLoosen(act)
-      ? ruled.find((r) => r.layer === "organization" && r.effect === "act")
-      : undefined;
+  const byMode = modeRef(modes, act);
+  if (byMode) matched.push(byMode);
+  const matching = rules.filter((r) => ruleMatches(r, act));
+  const refs = new Map(matching.map((r) => [r, refOf(r)] as const));
+  matched.push(...[...refs.values()].sort((a, b) => layerRank[a.layer] - layerRank[b.layer]));
+  const { grant, loosener } = loosenerOf(act, matching, builtin.effect === "draft");
+  const loosened = loosener !== undefined && builtin.effect === "draft";
   // The refs that bind: every one but `act` rules, and the built-in's draft unless loosened.
-  const binding = matched.filter(
-    (r) => r.effect !== "act" && !(r === builtin && loosener !== undefined),
-  );
+  const binding = matched.filter((r) => r.effect !== "act" && !(r === builtin && loosened));
+  if (app && !grant) binding.push(notGranted);
   const top = binding.sort((a, b) => effectRank[b.effect] - effectRank[a.effect])[0];
-  if (!top) return { effect: "act", why: [], rule: loosener ?? builtin, matched };
-  const why: DraftReason[] =
-    top.effect === "deny"
-      ? []
-      : [
-          ...(builtin.effect === "draft" && !loosener ? reasons : []),
-          ...(binding.some((r) => r !== builtin && r.effect === "draft")
-            ? (["permission"] as const)
-            : []),
-        ];
-  return { effect: top.effect, why, rule: top, matched };
+  if (!top) {
+    const by = loosener ?? grant;
+    return { effect: "act", why: [], rule: by ? (refs.get(by) as RuleRef) : builtin, matched };
+  }
+  const why = top.effect === "deny" && !app ? [] : whyOf(builtin, binding, loosened, reasons);
+  // An App has no person to send a Draft: what would draft it is refused (ADR 0014, section 1).
+  return { effect: app ? "deny" : top.effect, why, rule: top, matched };
+}
+
+/** The built-in rule set's ref: it drafts when the tiers or a finding hold the act, else it acts. */
+const builtinRef = (act: Act, reasons: readonly DraftReason[]): RuleRef => ({
+  kind: "builtin",
+  layer: "builtin",
+  id: reasons[0] ?? `tier-${act.tier}`,
+  version: BUILTIN_VERSION,
+  effect: reasons.length > 0 ? "draft" : "act",
+});
+
+/** What grants and loosens the act: an App's Installation and bypass, or a client's loosener. */
+function loosenerOf(
+  act: Act,
+  matching: readonly StoredRule[],
+  drafts: boolean,
+): { grant: StoredRule | null; loosener: StoredRule | undefined } {
+  if (isApp(act)) return appLoosener(act, matching);
+  return { grant: null, loosener: drafts ? clientLoosener(act, matching) : undefined };
+}
+
+/** Why the act waits: the built-in's reasons unless loosened, and `permission` for a rule's draft. */
+function whyOf(
+  builtin: RuleRef,
+  binding: readonly RuleRef[],
+  loosened: boolean,
+  reasons: readonly DraftReason[],
+): DraftReason[] {
+  const byRule = binding.some((r) => r !== builtin && r.effect === "draft");
+  return [
+    ...(builtin.effect === "draft" && !loosened ? reasons : []),
+    ...(byRule ? (["permission"] as const) : []),
+  ];
 }
 
 /**

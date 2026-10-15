@@ -7457,6 +7457,9 @@
               "confirmation": {
                 "type": "string"
               },
+              "filed_cases": {
+                "type": "integer"
+              },
               "open_cases": {
                 "type": "integer"
               },
@@ -7466,6 +7469,7 @@
             },
             "required": [
               "open_cases",
+              "filed_cases",
               "webhooks",
               "callbacks",
               "confirmation"
@@ -7721,6 +7725,9 @@
               "confirmation": {
                 "type": "string"
               },
+              "filed_cases": {
+                "type": "integer"
+              },
               "open_cases": {
                 "type": "integer"
               },
@@ -7730,6 +7737,7 @@
             },
             "required": [
               "open_cases",
+              "filed_cases",
               "webhooks",
               "callbacks",
               "confirmation"
@@ -8978,6 +8986,7 @@
               "assistant",
               "mcp",
               "api",
+              "app",
               "unknown"
             ],
             "type": "string"
@@ -9060,6 +9069,12 @@
             },
             "type": "array"
           },
+          "installation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "judge_required": {
             "type": "boolean"
           },
@@ -9124,6 +9139,7 @@
           "judge_required",
           "examples",
           "removed",
+          "installation_id",
           "created_at",
           "created_by_actor_id"
         ],
@@ -9133,7 +9149,7 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
             "type": "string"
           },
           "expect": {
@@ -9146,7 +9162,7 @@
           },
           "fields": {
             "items": {
-              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
               "type": "string"
             },
             "maxItems": 50,
@@ -9176,7 +9192,7 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
             "type": "string"
           },
           "expect": {
@@ -9190,7 +9206,7 @@
           },
           "fields": {
             "items": {
-              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
               "type": "string"
             },
             "maxItems": 50,
@@ -11848,6 +11864,7 @@
               "webhook.changed",
               "notification.created",
               "inbox_state.changed",
+              "draft.changed",
               "unknown"
             ],
             "type": "string"
@@ -15218,7 +15235,7 @@
         "tags": [
           "apps"
         ],
-        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Stop telling the waiting system about this case.",
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
@@ -20338,7 +20355,7 @@
     },
     "/api/v1/drafts": {
       "get": {
-        "description": "The caller's own Drafts, newest first: the open ones unless a status is named, at most 200. A Draft another client or the assistant made for someone else is never listed.",
+        "description": "The caller's own Drafts, newest first, a page at a time: the open ones unless a status is named. A Draft another client or the assistant made for someone else is never listed.",
         "operationId": "list-drafts",
         "parameters": [
           {
@@ -20360,6 +20377,25 @@
             "required": false,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           },
@@ -20387,10 +20423,17 @@
                             "$ref": "#/components/schemas/DraftSummary"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -20556,7 +20599,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Keeps the person's edits to their own open Draft and who wrote which part of each text. Only from the person's own session in OfRecord; the drafter's proposal is kept apart and never changed.",
+        "description": "Keeps the person's edits to their own open Draft, and works out from the edit who wrote which part of each text. Only from the person's own session in OfRecord; the drafter's proposal is kept apart and never changed.",
         "operationId": "update-draft",
         "parameters": [
           {
@@ -20606,8 +20649,7 @@
                   }
                 },
                 "required": [
-                  "input",
-                  "provenance"
+                  "input"
                 ],
                 "type": "object"
               }
@@ -28577,7 +28619,8 @@
                     "enum": [
                       "assistant",
                       "mcp",
-                      "api"
+                      "api",
+                      "app"
                     ],
                     "type": "string"
                   },
@@ -28912,7 +28955,7 @@
                 "properties": {
                   "channels": {
                     "items": {
-                      "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+                      "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
                       "type": "string"
                     },
                     "maxItems": 20,
@@ -28936,7 +28979,7 @@
                   },
                   "fields": {
                     "items": {
-                      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
                       "type": "string"
                     },
                     "maxItems": 50,
@@ -29162,7 +29205,7 @@
             "name": "channel",
             "required": true,
             "schema": {
-              "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+              "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
               "type": "string"
             }
           },
@@ -29189,7 +29232,25 @@
             "name": "fields",
             "required": false,
             "schema": {
-              "pattern": "^[a-z0-9_,]{0,800}$",
+              "pattern": "^[a-z0-9_,.-]{0,800}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requirement_id",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
               "type": "string"
             }
           },
@@ -32694,6 +32755,10 @@
                     "type": "string"
                   },
                   "record_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "requested_for": {
                     "format": "uuid",
                     "type": "string"
                   },

@@ -2,9 +2,11 @@ import { canonical } from "@ofrecord/engine";
 import type { OperationDefinition } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/drafts";
 import { contracts as all } from "@ofrecord/schemas/contracts/index";
+import { respan } from "@ofrecord/schemas/provenance";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { invalid, invalidRequest, notFound, notPermitted, ServiceError } from "../errors.ts";
+import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
@@ -14,14 +16,19 @@ import { freeTextPaths } from "./findings.ts";
 import { valueAt } from "./gateway.ts";
 import { ONLY_YOU, optionalIn } from "./send.ts";
 import {
-  caseVersionOf,
   type DraftRow,
+  draftColumns,
+  effectiveInput,
   isEdited,
   type Provenance,
   readDraft,
   recordEvent,
+  type Standing,
+  standingOf,
+  standingsOf,
   summaryOf,
 } from "./store.ts";
+import { isGatedChannel } from "./tiers.ts";
 
 /**
  * A person's own Drafts (ADR 0013, sections 4 and 5): listed, read, edited, and discarded by their
@@ -45,20 +52,28 @@ const listDrafts = implement(contracts.listDrafts, {
   scope: "handler",
   async handler(ctx, input) {
     const status = input.status ?? "open";
-    const found = await rows<DraftRow>(
+    // Newest first, a page at a time by its keyset, as every other list (wave 5 DT-11).
+    const found = await pagedRowsBy<DraftRow>(
       ctx.tx,
-      sql`SELECT id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version,
-                 drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at
-            FROM drafts
-           WHERE owner_actor_id = ${ctx.actor.id} AND status = ${status}
-             AND (${input.case_id ?? null}::uuid IS NULL OR case_id = ${input.case_id ?? null}::uuid)
-           ORDER BY created_at DESC, id DESC LIMIT 200`,
+      input,
+      {
+        name: contracts.listDrafts.name,
+        direction: "desc",
+        keys: [instantKey(sql`created_at`), idKey(sql`id`)],
+      },
+      (p) =>
+        sql`SELECT ${draftColumns}${p.keys} FROM drafts
+             WHERE owner_actor_id = ${ctx.actor.id} AND status = ${status}
+               AND (${input.case_id ?? null}::uuid IS NULL OR case_id = ${input.case_id ?? null}::uuid)
+               AND ${p.after} ${p.tail}`,
     );
+    // Every Draft's Case read once, and its status derived as every other read derives it (X-N7).
+    const standings = await standingsOf(ctx.tx, found.items);
     const names = new Map<string, string>();
     const items = [];
-    for (const row of found)
-      items.push(await summaryOf(ctx, row, await caseVersionOf(ctx.tx, row.case_id), names));
-    return { items };
+    for (const row of found.items)
+      items.push(await summaryOf(ctx, row, standings.get(row.id) as Standing, names));
+    return { items, next_cursor: found.next_cursor };
   },
 });
 
@@ -71,26 +86,27 @@ const getDraft = implement(contracts.getDraft, {
 });
 
 /**
- * The spans an edit keeps must each lie within its field's text as it now stands, cover it without
- * gaps or overlaps, and name a text field the Draft carries (ADR 0013, section 6).
+ * Who wrote which part of each text after the person's edit, worked out on the server from the
+ * spans stored over the text before it (wave 5 static review A8): what the edit kept at either end
+ * keeps its writer, and what it changed is the person's. A client never states its own spans, so
+ * no client can relabel the model's words as the person's.
  */
-function checkedProvenance(
-  given: readonly Provenance[],
-  input: Record<string, unknown>,
-  textFields: ReadonlySet<string>,
+function editedProvenance(
+  row: DraftRow,
+  op: OperationDefinition,
+  edited: Record<string, unknown>,
 ): Provenance[] {
-  for (const p of given) {
-    if (!textFields.has(p.field)) throw invalid(`${p.field} is not a text field of this draft.`);
-    const length = String(valueAt(input, p.field) ?? "").length;
-    let at = 0;
-    for (const span of p.spans) {
-      if (span.start !== at || span.end < span.start || span.end > length)
-        throw invalid(`The spans of ${p.field} do not cover its text.`);
-      at = span.end;
-    }
-    if (at !== length) throw invalid(`The spans of ${p.field} do not cover its text.`);
-  }
-  return [...given];
+  const before = effectiveInput(row);
+  const fields = new Set([
+    ...row.provenance.map((p) => p.field),
+    ...freeTextPaths(op.input, edited),
+  ]);
+  return [...fields].flatMap((field) => {
+    const now = valueAt(edited, field);
+    if (typeof now !== "string") return [];
+    const prior = row.provenance.find((p) => p.field === field)?.spans ?? [];
+    return [{ field, spans: respan(String(valueAt(before, field) ?? ""), now, prior) }];
+  });
 }
 
 const updateDraft = implement(contracts.updateDraft, {
@@ -106,46 +122,62 @@ const updateDraft = implement(contracts.updateDraft, {
     if (added) throw invalid(`${added} is not a field of this draft.`);
     const parsed = op.input.safeParse(input.input);
     if (!parsed.success) throw invalidRequest(parsed.error, op.input);
-    const textFields = new Set([
-      ...row.provenance.map((p) => p.field),
-      ...freeTextPaths(op.input, input.input),
-    ]);
-    const provenance = checkedProvenance(input.provenance, input.input, textFields);
+    const provenance = editedProvenance(row, op, input.input);
     const first = !isEdited(row);
     const amended = canonical(input.input) === canonical(row.input) ? null : input.input;
     await ctx.tx.execute(
       sql`UPDATE drafts SET amended_input = ${amended === null ? null : jsonb(amended)}, provenance = ${jsonb(provenance)}
           WHERE id = ${row.id}`,
     );
-    if (first && amended !== null) await recordEvent(ctx, row.id, "edited");
+    if (first && amended !== null) await recordEvent(ctx, row, "edited");
     return detailOf(ctx, await readDraft(ctx.tx, row.id), optionalIn(op));
   },
 });
+
+/**
+ * Whether the caller may withdraw the Draft (wave 5 exploratory X-S6): its person always; an
+ * outside client only a Draft it made itself, on its own channel, and never a judgement's, which is
+ * held "until that person sends or discards it" (ADR 0013, section 4).
+ */
+function mayDiscard(ctx: OperationContext, row: DraftRow): boolean {
+  if (!isGatedChannel(ctx.channel)) return true;
+  return row.drafted_via === ctx.channel && !row.why.includes("judgement");
+}
 
 const discardDraft = implement(contracts.discardDraft, {
   scope: "handler",
   async handler(ctx, input) {
     const row = await readDraft(ctx.tx, input.draft_id, true);
+    if (!mayDiscard(ctx, row))
+      throw notPermitted(
+        row.why.includes("judgement")
+          ? "Only you can discard a review or approval waiting for you, in OfRecord."
+          : "Only you can discard a draft another client made, in OfRecord.",
+      );
     if (row.status === "open") {
       await ctx.tx.execute(
         sql`UPDATE drafts SET status = 'discarded', discard_reason = ${input.reason ?? null},
               resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id}
             WHERE id = ${row.id}`,
       );
-      await recordEvent(ctx, row.id, "discarded", { reason: input.reason ?? null });
+      await recordEvent(ctx, row, "discarded", { reason: input.reason ?? null });
       await audit(ctx.tx, scopeOf(ctx), {
         kind: "draft.discarded",
         actorId: ctx.actor.id,
         channel: ctx.channel,
         subjectKind: "draft",
         subjectId: row.id,
-        detail: { operation: row.operation, reason_given: input.reason !== undefined },
+        detail: {
+          operation: row.operation,
+          reason_given: input.reason !== undefined,
+          ...(ctx.permission ? { rule: ctx.permission.rule } : {}),
+        },
       });
     } else if (row.status !== "discarded") {
       throw new ServiceError("conflict", "This draft was already sent.");
     }
     const after = await readDraft(ctx.tx, row.id);
-    return summaryOf(ctx, after, await caseVersionOf(ctx.tx, after.case_id));
+    return summaryOf(ctx, after, await standingOf(ctx.tx, after));
   },
 });
 

@@ -101,11 +101,9 @@ describe("the draft gate", () => {
       tierReasons(op({ name: "decide", kind: "command", tier: 4, tierByRequirementKind: true })),
     ).toEqual(["judgement"]);
     expect(tierReasons(op({ name: "close-case", kind: "command", tier: 3 }))).toEqual(["command"]);
-    expect(tierReasons(op({ name: "create-comment", assistant: "draft" }))).toEqual(["text"]);
-    expect(tierReasons(op({ name: "delete-view", assistant: "draft", destructive: true }))).toEqual(
-      ["removes"],
-    );
-    expect(tierReasons(op({ name: "invite-member", assistant: "draft" }))).toEqual(["access"]);
+    expect(tierReasons(op({ name: "create-comment", sensitive: ["text"] }))).toEqual(["text"]);
+    expect(tierReasons(op({ name: "delete-view", sensitive: ["removes"] }))).toEqual(["removes"]);
+    expect(tierReasons(op({ name: "invite-member", sensitive: ["access"] }))).toEqual(["access"]);
     expect(tierReasons(op({ name: "create-record" }))).toEqual([]);
   });
 });

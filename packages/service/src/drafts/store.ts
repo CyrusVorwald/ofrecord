@@ -8,6 +8,7 @@ import type {
   PermissionDecision,
 } from "@ofrecord/schemas";
 import type { listDrafts } from "@ofrecord/schemas/contracts/drafts";
+import { contracts } from "@ofrecord/schemas/contracts/index";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notFound, ServiceError } from "../errors.ts";
@@ -60,7 +61,7 @@ export interface SentDraft {
   input_hash: string;
 }
 
-const columns = sql`id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version, drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at`;
+export const draftColumns = sql`id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version, drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at`;
 
 /** The hash the record keeps of a Draft's original input, in place of its text. */
 export const inputHashOf = (operation: string, input: unknown) =>
@@ -80,7 +81,7 @@ export function findRetry(
   const since = new Date(key.now.getTime() - RETRY_WINDOW_MS);
   return one<DraftRow>(
     tx,
-    sql`SELECT ${columns} FROM drafts
+    sql`SELECT ${draftColumns} FROM drafts
          WHERE owner_actor_id = ${key.owner} AND drafted_via = ${key.channel}
            AND operation = ${key.operation} AND input_hash = ${key.hash} AND created_at > ${since}
          ORDER BY created_at DESC, id DESC LIMIT 1`,
@@ -91,8 +92,8 @@ export async function readDraft(tx: Tx, id: string, lock = false): Promise<Draft
   const found = await one<DraftRow>(
     tx,
     lock
-      ? sql`SELECT ${columns} FROM drafts WHERE id = ${id} FOR UPDATE`
-      : sql`SELECT ${columns} FROM drafts WHERE id = ${id}`,
+      ? sql`SELECT ${draftColumns} FROM drafts WHERE id = ${id} FOR UPDATE`
+      : sql`SELECT ${draftColumns} FROM drafts WHERE id = ${id}`,
   );
   if (!found) throw notFound("That draft was not found.");
   return found;
@@ -105,27 +106,89 @@ export const effectiveInput = (row: Pick<DraftRow, "input" | "amended_input">) =
 export const isEdited = (row: Pick<DraftRow, "input" | "amended_input">) =>
   row.amended_input !== null && canonical(row.amended_input) !== canonical(row.input);
 
-/** The Case's version now, or null for a Draft about no Case or one the reader cannot see. */
-export async function caseVersionOf(tx: Tx, caseId: string | null): Promise<number | null> {
-  if (!caseId) return null;
-  const found = await one<{ version: number }>(
-    tx,
-    sql`SELECT version::int AS version FROM cases WHERE id = ${caseId}`,
-  );
-  return found?.version ?? null;
+/**
+ * Where a Draft's Case stands now: its version, and whether the act can no longer be taken, since
+ * the Case ended under a command, or the Requirement a `decide` or `reconfirm` names no longer
+ * waits for it (wave 5 static review A9, exploratory X-S7). Null fields for a Draft about no Case
+ * or one the reader cannot see.
+ */
+export interface Standing {
+  version: number | null;
+  settled: "ended" | "decided" | null;
 }
 
-/** Open, or stale once the Case has passed the Draft's base. */
+const NO_CASE: Standing = { version: null, settled: null };
+
+/** The commands a Case's end leaves with nothing to act on. */
+const commandNames = new Set<string>(
+  contracts.filter((c) => c.kind === "command").map((c) => c.name),
+);
+
+/** Each Draft's Standing, read in one statement, by Draft id. */
+export async function standingsOf(
+  tx: Tx,
+  drafts: readonly Pick<DraftRow, "id" | "case_id" | "operation" | "input">[],
+): Promise<Map<string, Standing>> {
+  const asked = drafts.filter((d) => d.case_id !== null);
+  const out = new Map<string, Standing>(drafts.map((d) => [d.id, NO_CASE]));
+  if (asked.length === 0) return out;
+  const found = await rows<{ id: string; version: number; ended: boolean; waits: boolean | null }>(
+    tx,
+    sql`SELECT d.id, c.version::int AS version, c.final_state IS NOT NULL AS ended,
+               (SELECT CASE WHEN d.operation = 'reconfirm' THEN cr.awaiting_reconfirmation ELSE cr.status = 'open' END
+                  FROM case_requirements cr
+                 WHERE cr.case_id = c.id AND cr.requirement_id = COALESCE(d.requirement_id,
+                       (SELECT r.requirement_id FROM decisions x JOIN case_requirements r ON r.id = x.case_requirement_id
+                         WHERE x.id::text = d.decision_id))) AS waits
+          FROM jsonb_to_recordset(${jsonb(
+            asked.map((d) => ({
+              id: d.id,
+              case_id: d.case_id,
+              operation: d.operation,
+              requirement_id:
+                typeof d.input.requirement_id === "string" ? d.input.requirement_id : null,
+              decision_id: typeof d.input.decision_id === "string" ? d.input.decision_id : null,
+            })),
+          )}) AS d(id uuid, case_id uuid, operation text, requirement_id text, decision_id text)
+          JOIN cases c ON c.id = d.case_id`,
+  );
+  const byId = new Map(drafts.map((d) => [d.id, d]));
+  for (const f of found) {
+    const draft = byId.get(f.id);
+    const decides = draft?.operation === "decide" || draft?.operation === "reconfirm";
+    const settled =
+      f.ended && commandNames.has(draft?.operation ?? "")
+        ? "ended"
+        : decides && f.waits === false
+          ? "decided"
+          : null;
+    out.set(f.id, { version: f.version, settled });
+  }
+  return out;
+}
+
+/** One Draft's Standing. */
+export const standingOf = async (
+  tx: Tx,
+  draft: Pick<DraftRow, "id" | "case_id" | "operation" | "input">,
+): Promise<Standing> => (await standingsOf(tx, [draft])).get(draft.id) ?? NO_CASE;
+
+/**
+ * A Draft's status as every read gives it: superseded once its act can no longer be taken, stale
+ * once its Case has passed its base, else as stored.
+ */
 export const statusOf = (
   row: Pick<DraftRow, "status" | "base_version">,
-  caseVersion: number | null,
-): DraftStatus =>
-  row.status === "open" &&
-  row.base_version !== null &&
-  caseVersion !== null &&
-  caseVersion > row.base_version
+  standing: Standing,
+): DraftStatus => {
+  if (row.status !== "open") return row.status;
+  if (standing.settled) return "superseded";
+  return row.base_version !== null &&
+    standing.version !== null &&
+    standing.version > row.base_version
     ? "stale"
-    : row.status;
+    : "open";
+};
 
 const draftUrlOf = (publicUrl: string, id: string) => `${new URL(publicUrl).origin}/drafts/${id}`;
 
@@ -141,11 +204,7 @@ async function draftedBy(tx: Tx, channel: string): Promise<string> {
 }
 
 /** The answer a held write gives, and a retry of it (ADR 0017, section 8). */
-export function asDrafted(
-  row: DraftRow,
-  publicUrl: string,
-  caseVersion: number | null,
-): Drafted["draft"] {
+export function asDrafted(row: DraftRow, publicUrl: string, standing: Standing): Drafted["draft"] {
   return {
     id: row.id,
     operation: row.operation,
@@ -153,7 +212,7 @@ export function asDrafted(
     changes: row.changes,
     why: row.why,
     url: draftUrlOf(publicUrl, row.id),
-    status: statusOf(row, caseVersion),
+    status: statusOf(row, standing),
     reason: row.discard_reason,
     ...(row.status === "sent" ? { result: row.result } : {}),
   };
@@ -164,7 +223,7 @@ type Summary = OutputOf<typeof listDrafts>["items"][number];
 export async function summaryOf(
   ctx: Pick<OperationContext, "tx" | "publicUrl">,
   row: DraftRow,
-  caseVersion: number | null,
+  standing: Standing,
   names: Map<string, string> = new Map(),
 ): Promise<Summary> {
   const by = names.get(row.drafted_via) ?? (await draftedBy(ctx.tx, row.drafted_via));
@@ -172,7 +231,7 @@ export async function summaryOf(
   return {
     id: row.id,
     operation: row.operation,
-    status: statusOf(row, caseVersion),
+    status: statusOf(row, standing),
     confirmation: row.confirmation,
     why: row.why,
     drafted_via: row.drafted_via,
@@ -210,15 +269,28 @@ export async function insertDraft(
     (typeof draft.input.project_id === "string" ? draft.input.project_id : null);
   const id = uuidv7();
   const scope = scopeOf(ctx);
-  await ctx.tx.execute(
+  const hash = inputHashOf(draft.operation, draft.input);
+  // Two identical calls at once make one Draft: the second is answered with the first (N10).
+  const inserted = await rows<{ id: string }>(
+    ctx.tx,
     sql`INSERT INTO drafts (id, organization_id, project_id, case_id, owner_actor_id, operation, input, input_hash, provenance, base_version,
           drafted_via, why, decision, confirmation, changes, status, created_by_actor_id)
         VALUES (${id}, ${scope.organizationId}, ${projectId}, ${where ? caseId : null}, ${ctx.actor.id}, ${draft.operation},
-          ${jsonb(draft.input)}, ${inputHashOf(draft.operation, draft.input)}, ${jsonb(draft.provenance)}, ${where?.version ?? null},
+          ${jsonb(draft.input)}, ${hash}, ${jsonb(draft.provenance)}, ${where?.version ?? null},
           ${ctx.channel}, ${textArray(draft.why)}, ${jsonb(draft.decision)}, ${draft.confirmation}, ${textArray(draft.changes)},
-          'open', ${ctx.actor.id})`,
+          'open', ${ctx.actor.id})
+        ON CONFLICT (organization_id, owner_actor_id, drafted_via, operation, input_hash) WHERE status = 'open' DO NOTHING
+        RETURNING id`,
   );
-  await recordEvent(ctx, id, "made");
+  if (inserted.length === 0) {
+    const open = await one<DraftRow>(
+      ctx.tx,
+      sql`SELECT ${draftColumns} FROM drafts WHERE owner_actor_id = ${ctx.actor.id} AND drafted_via = ${ctx.channel}
+           AND operation = ${draft.operation} AND input_hash = ${hash} AND status = 'open'`,
+    );
+    if (open) return open;
+  }
+  await recordEvent(ctx, { id, project_id: projectId, case_id: where ? caseId : null }, "made");
   await audit(ctx.tx, scope, {
     kind: "draft.made",
     actorId: ctx.actor.id,
@@ -230,17 +302,30 @@ export async function insertDraft(
   return readDraft(ctx.tx, id);
 }
 
-export function recordEvent(
-  ctx: Pick<OperationContext, "tx" | "actor" | "channel" | "session" | "now">,
-  draftId: string,
-  kind: "made" | "edited" | "reviewed_again" | "sent" | "discarded",
+/**
+ * Records what happened to a Draft, and tells its owner's open pages: a `draft.changed` event, which
+ * row-level security shows to whoever reads the Draft, its owner alone (wave 5, parity P-A1).
+ */
+export async function recordEvent(
+  ctx: Pick<OperationContext, "tx" | "actor" | "channel" | "session" | "now" | "emit">,
+  draft: Pick<DraftRow, "id" | "project_id" | "case_id">,
+  kind: "made" | "edited" | "reviewed_again" | "sent" | "discarded" | "superseded",
   extra: { reason?: string | null; detail?: Record<string, unknown> } = {},
-) {
-  return ctx.tx.execute(
+): Promise<void> {
+  await ctx.tx.execute(
     sql`INSERT INTO draft_events (id, organization_id, draft_id, kind, actor_id, channel, reason, detail, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${draftId}, ${kind}, ${ctx.actor.id}, ${ctx.channel},
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${draft.id}, ${kind}, ${ctx.actor.id}, ${ctx.channel},
           ${extra.reason ?? null}, ${jsonb(extra.detail ?? {})}, ${ctx.actor.id})`,
   );
+  ctx.emit([
+    {
+      type: "draft.changed",
+      subjectId: draft.id,
+      projectId: draft.project_id,
+      ...(draft.case_id ? { caseId: draft.case_id } : {}),
+      payload: { draft_id: draft.id, change: kind },
+    },
+  ]);
 }
 
 /**
@@ -253,15 +338,15 @@ export async function markSent(
   operation: string,
   result: unknown,
 ): Promise<void> {
-  const updated = await rows<{ id: string }>(
+  const updated = await rows<Pick<DraftRow, "id" | "project_id" | "case_id">>(
     ctx.tx,
     sql`UPDATE drafts SET status = 'sent', resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id},
           sent_channel = ${ctx.channel}, result = ${jsonb(result ?? null)}
-        WHERE id = ${sent.id} AND status = 'open' RETURNING id`,
+        WHERE id = ${sent.id} AND status = 'open' RETURNING id, project_id, case_id`,
   );
-  if (updated.length === 0)
-    throw new ServiceError("conflict", "This draft was already sent or discarded.");
-  await recordEvent(ctx, sent.id, "sent", { detail: { edited: sent.edited } });
+  const [row] = updated;
+  if (!row) throw new ServiceError("conflict", "This draft was already sent or discarded.");
+  await recordEvent(ctx, row, "sent", { detail: { edited: sent.edited } });
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "draft.sent",
     actorId: ctx.actor.id,
@@ -278,3 +363,29 @@ export const sendingCaller = (caller: CallerContext, sent: SentDraft): CallerCon
   idempotencyKey: `draft:${sent.id}`,
   draft: sent,
 });
+
+/**
+ * A person's own decision supersedes their open Draft of it (ADR 0013, section 5; static review A9):
+ * when they decide or reconfirm directly, not by sending the Draft, their open Draft on that
+ * Requirement or Decision is superseded in the decision's own transaction, and their pages told.
+ */
+export async function supersedeOwnDrafts(
+  ctx: OperationContext,
+  operation: string,
+  input: Record<string, unknown>,
+): Promise<void> {
+  if ((operation !== "decide" && operation !== "reconfirm") || ctx.draft) return;
+  const caseId = typeof input.case_id === "string" ? input.case_id : null;
+  if (!caseId) return;
+  const requirementId = typeof input.requirement_id === "string" ? input.requirement_id : null;
+  const decisionId = typeof input.decision_id === "string" ? input.decision_id : null;
+  const superseded = await rows<Pick<DraftRow, "id" | "project_id" | "case_id">>(
+    ctx.tx,
+    sql`UPDATE drafts SET status = 'superseded', resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id}
+         WHERE owner_actor_id = ${ctx.actor.id} AND status = 'open' AND case_id = ${caseId}
+           AND operation IN ('decide', 'reconfirm')
+           AND (input->>'requirement_id' = ${requirementId} OR input->>'decision_id' = ${decisionId})
+         RETURNING id, project_id, case_id`,
+  );
+  for (const row of superseded) await recordEvent(ctx, row, "superseded");
+}

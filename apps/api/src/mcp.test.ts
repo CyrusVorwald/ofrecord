@@ -1,5 +1,6 @@
 import { contracts, Drafted, type OperationDefinition } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { visibleDeep, visibleText } from "./mcp/invisible.ts";
 import { usable } from "./mcp/server.ts";
 import { titleOf, toolOf, toolsOf } from "./mcp/tools.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -73,8 +74,12 @@ describe("the tool list, generated from the registry", () => {
       expect(annotations.idempotentHint, op.name).toBe(
         op.kind === "read" || op.idempotent === true,
       );
-      expect(annotations.openWorldHint).toBe(false);
+      // Open-world exactly where the act reaches outside the Organization (parity P-0b).
+      expect(annotations.openWorldHint, op.name).toBe(op.sensitive?.includes("outside") === true);
     }
+    const open = ops.filter((op) => toolOf(op).annotations.openWorldHint).map((op) => op.name);
+    expect(open).toEqual(expect.arrayContaining(["send-notice-again", "create-webhook"]));
+    expect(open).not.toContain("create-record");
     const destructive = ops.filter((op) => op.destructive).map((op) => op.name);
     // Not Attio's every write: a handful, each one ending or removing something.
     expect(destructive.length).toBeLessThan(ops.filter((op) => op.kind !== "read").length / 3);
@@ -134,8 +139,10 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       ...who.permissions.organization,
       ...Object.values(who.permissions.projects).flat(),
     ]);
+    // What only the person's own session calls is never listed to a client (wave 5 OA-8, X-N6).
+    const ownSession = ["send-draft", "update-draft", "audit-draft", "record-case-open"];
     return ops
-      .filter((op) => keep(op) && usable(op, held, true))
+      .filter((op) => keep(op) && usable(op, held, true) && !ownSession.includes(op.name))
       .map((op) => op.name)
       .sort();
   };
@@ -399,17 +406,44 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(answered.structuredContent).not.toHaveProperty("draft");
   });
 
-  it("refuses to record a case open from a client, which only the person's own sight is", async () => {
+  it("never lists what only the person's own session calls, and refuses it as an unknown tool (OA-8, X-N6)", async () => {
     const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const listed = (await c.client.listTools()).tools.map((tool) => tool.name);
+    for (const name of ["record-case-open", "send-draft", "update-draft", "audit-draft"])
+      expect(listed, name).not.toContain(name);
     const submitted = await t.harness.submittedPurchase();
-    const answered = await c.client.callTool({
-      name: "record-case-open",
-      arguments: { project_id: t.harness.organization.projectId, case_id: submitted.id },
-    });
-    expect(answered.isError).toBe(true);
-    expect(answered.content).toEqual([
-      { type: "text", text: "Only OfRecord's own pages record that you opened a case." },
+    await expect(
+      c.client.callTool({
+        name: "record-case-open",
+        arguments: { project_id: t.harness.organization.projectId, case_id: submitted.id },
+      }),
+    ).rejects.toThrow(/Unknown tool: record-case-open/);
+  });
+
+  it("honours an idempotency key a client carries in the call's _meta (DT-16)", async () => {
+    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const first = await t.harness.submittedPurchase();
+    const second = await t.harness.submittedPurchase();
+    const follow = (caseId: string) =>
+      c.client.callTool({
+        name: "follow-case",
+        arguments: { project_id: t.harness.organization.projectId, case_id: caseId },
+        _meta: { "ofrecord/idempotency_key": `follow-${first.id}` },
+      });
+    expect((await follow(first.id)).isError).toBeFalsy();
+    const reused = await follow(second.id);
+    expect(reused.isError).toBe(true);
+    expect(reused.content).toEqual([
+      { type: "text", text: "This idempotency key was already used with a different request." },
     ]);
+  });
+
+  it("hands the model no character hidden from the person (P-0c)", () => {
+    expect(visibleText("Approve\u200b it\u202e now\u{e0041}")).toBe("Approve it now");
+    expect(visibleText("\ufe0fplain")).toBe("plain");
+    expect(visibleText("\u2708\ufe0f flight")).toBe("\u2708\ufe0f flight");
+    expect(visibleText("ascii only")).toBe("ascii only");
+    expect(visibleDeep({ "a\u200bb": ["c\u2060"] })).toEqual({ ab: ["c"] });
   });
 
   it("ends every token of a client at once when an administrator revokes it", async () => {
@@ -519,7 +553,8 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   it("negotiates the 2026-07-28 protocol with a client that asks, and the 2025 handshake with one that does not", async () => {
     const modern = await connect({ person: "admin", modern: true, beforeConsent: allow() });
     expect(modern.client.getNegotiatedProtocolVersion()).toBe("2026-07-28");
-    expect((await modern.client.listTools()).tools.length).toBe(ops.length);
+    // The admin may use every operation but those only their own session calls (OA-8, X-N6).
+    expect((await modern.client.listTools()).tools.length).toBe(ops.length - 4);
     const legacy = await connect({ person: "admin", beforeConsent: allow() });
     expect(legacy.client.getNegotiatedProtocolVersion()).toBe("2025-11-25");
   });
