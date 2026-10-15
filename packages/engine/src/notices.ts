@@ -336,8 +336,16 @@ export const deliveryFailure = {
   acknowledge: "Acknowledge this once it is sorted out.",
   title: (failure: DeliveryFailureKind, requirement: string): string =>
     `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}`,
-  sentence(failure: DeliveryFailureKind, person: string, address?: string): string {
+  /** `permanent` false is a soft bounce or a refusal of the message, which the address may yet take. */
+  sentence(
+    failure: DeliveryFailureKind,
+    person: string,
+    address?: string,
+    permanent = true,
+  ): string {
     const to = address ? ` to ${address}` : "";
+    if (!permanent && (failure === "bounced" || failure === "blocked"))
+      return `${person}'s notice${to} could not be delivered for now.`;
     const said: Record<DeliveryFailureKind, string> = {
       bounced: `${person}'s notice${to} bounced.`,
       blocked: `${person}'s notice${to} was blocked.`,
@@ -351,17 +359,21 @@ export const deliveryFailure = {
    * remind them another way, or ask another way after a complaint, then reassign; one who may not
    * reassign asks an admin, who may do both. `resend` says how a bounce or block may go again: as it
    * is (`again`), only to a corrected address, a party's (`correct`), or not at all until a member
-   * is invited at the right one (`invite`), since an address that still bounces is not sent to
-   * unchanged (wave 5 fix phase).
+   * is invited at the right one (`invite`), since an address that bounces for good is not sent to
+   * unchanged; or later, unchanged, after a soft bounce (`later`) (wave 5 fix phase).
    */
   next(
     failure: DeliveryFailureKind,
     requirement: string,
     mayReassign: boolean,
-    resend: "again" | "correct" | "invite" = "again",
+    resend: "again" | "correct" | "invite" | "later" = "again",
   ): string {
     const address = failure === "bounced" || failure === "blocked";
     const how = address ? resend : "again";
+    if (how === "later")
+      return mayReassign
+        ? `Send it again later, or reassign ${requirement}.`
+        : `Remind them another way, or ask an admin to send it again later or reassign ${requirement}.`;
     if (!mayReassign) {
       const ask: Record<DeliveryFailureKind, string> = {
         bounced: "Check the address with them",

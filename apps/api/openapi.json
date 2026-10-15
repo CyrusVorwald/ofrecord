@@ -1367,6 +1367,12 @@
                     "null"
                   ]
                 },
+                "send_again_after": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "sentence": {
                   "type": "string"
                 }
@@ -1378,7 +1384,8 @@
                 "delivery_failure_id",
                 "may_send_again",
                 "address_correctable",
-                "address_failing"
+                "address_failing",
+                "send_again_after"
               ],
               "type": "object"
             },
@@ -3212,6 +3219,12 @@
                     "null"
                   ]
                 },
+                "send_again_after": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "sentence": {
                   "type": "string"
                 }
@@ -3223,7 +3236,8 @@
                 "delivery_failure_id",
                 "may_send_again",
                 "address_correctable",
-                "address_failing"
+                "address_failing",
+                "send_again_after"
               ],
               "type": "object"
             },

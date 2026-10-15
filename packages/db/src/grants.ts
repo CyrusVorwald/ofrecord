@@ -373,7 +373,15 @@ export const tableGrants = {
    */
   email_addresses: {
     policy: "home",
-    update: ["state", "failed_at", "notification_id", "cleared_at", "cleared_by_actor_id"],
+    update: [
+      "state",
+      "failed_at",
+      "notification_id",
+      "permanent",
+      "transient_failures",
+      "cleared_at",
+      "cleared_by_actor_id",
+    ],
     delete: false,
   },
   /**

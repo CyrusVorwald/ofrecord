@@ -191,7 +191,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   it("drops a notice the mail provider refused at once as undeliverable (delivery.test.ts)", async () => {
     const email = h.ports.email;
     const original = email.send.bind(email);
-    email.send = async () => ({ refused: "bounced", said: "Simulated." });
+    email.send = async () => ({ refused: "bounced", permanent: true, said: "Simulated." });
     try {
       const c = await h.submittedPurchase();
       await h.drain();

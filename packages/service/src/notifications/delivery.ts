@@ -58,6 +58,8 @@ interface Failure {
   assignmentId: string;
   actorId: string;
   failure: DeliveryFailureKind;
+  /** Whether the address is gone for good (a hard bounce); false for a soft one and `unopened`. */
+  permanent: boolean;
   notificationId: string | null;
   magicLinkId: string | null;
   said: string;
@@ -92,7 +94,12 @@ async function raise(ctx: OperationContext, failureId: string, f: Failure): Prom
   if (target.requirement_id.startsWith(DELIVERY_REQUIREMENT_PREFIX)) return null;
   const { assignees } = await caseRecipients(ctx, target, f.actorId);
   if (assignees.length === 0) return null;
-  const sentence = deliveryFailure.sentence(f.failure, target.person ?? "Someone");
+  const sentence = deliveryFailure.sentence(
+    f.failure,
+    target.person ?? "Someone",
+    undefined,
+    f.permanent,
+  );
   const loaded = await loadCase(ctx, { caseId: target.case_id });
   const name =
     evaluate(loaded.state, ctx.now).requirements.find((r) => r.id === target.requirement_id)
@@ -145,8 +152,8 @@ async function recordFailure(ctx: OperationContext, f: Failure): Promise<boolean
   const id = uuidv7();
   const raised = await raise(ctx, id, f);
   await ctx.tx.execute(
-    sql`INSERT INTO delivery_failures (id, organization_id, project_id, case_id, assignment_id, notification_id, magic_link_id, actor_id, failure, raised_requirement_id, said, occurred_at, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${assignment.project_id}, ${assignment.case_id}, ${f.assignmentId}, ${f.notificationId}, ${f.magicLinkId}, ${f.actorId}, ${f.failure}, ${raised}, ${f.said.slice(0, 500)}, ${f.at}, ${ctx.actor.id})`,
+    sql`INSERT INTO delivery_failures (id, organization_id, project_id, case_id, assignment_id, notification_id, magic_link_id, actor_id, failure, permanent, raised_requirement_id, said, occurred_at, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${assignment.project_id}, ${assignment.case_id}, ${f.assignmentId}, ${f.notificationId}, ${f.magicLinkId}, ${f.actorId}, ${f.failure}, ${f.permanent}, ${raised}, ${f.said.slice(0, 500)}, ${f.at}, ${ctx.actor.id})`,
   );
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "notice.undelivered",
@@ -156,6 +163,7 @@ async function recordFailure(ctx: OperationContext, f: Failure): Promise<boolean
     subjectId: id,
     detail: {
       failure: f.failure,
+      permanent: f.permanent,
       said: f.said.slice(0, 500),
       recipient_actor_id: f.actorId,
       ...(f.notificationId ? { notification_id: f.notificationId } : {}),
@@ -187,6 +195,8 @@ export const recordDeliveryFailure = defineJobKind({
   payload: z.object({
     notification_id: z.string(),
     failure: z.enum(["bounced", "blocked", "complained"]),
+    /** A job queued before the field existed was a failure taken as permanent. */
+    permanent: z.boolean().default(true),
     said: z.string(),
     at: z.string(),
   }),
@@ -204,6 +214,7 @@ export const recordDeliveryFailure = defineJobKind({
     await markAddress(ctx, {
       actorId: notice.actor_id,
       state: p.failure,
+      permanent: p.permanent,
       notificationId: p.notification_id,
       at: new Date(p.at),
     });
@@ -227,6 +238,7 @@ export const recordDeliveryFailure = defineJobKind({
       assignmentId: notice.assignment_id,
       actorId: notice.actor_id,
       failure: p.failure,
+      permanent: p.permanent,
       notificationId: p.notification_id,
       magicLinkId: null,
       said: p.said,
@@ -267,6 +279,7 @@ export const checkNoticeOpened = defineJobKind({
       assignmentId: link.assignment_id,
       actorId: link.actor_id,
       failure: "unopened",
+      permanent: false,
       notificationId: null,
       magicLinkId: link.id,
       said: "The emailed link was not opened.",
@@ -306,6 +319,7 @@ export async function recordDeliveryReports(
       await enqueueFailure(tx, scope, {
         notification_id: noticeId,
         failure: report.failure,
+        permanent: report.permanent,
         said: report.said,
         at: report.at.toISOString(),
       });

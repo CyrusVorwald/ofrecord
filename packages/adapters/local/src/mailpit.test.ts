@@ -99,13 +99,15 @@ describe("mailpit email", () => {
       fetch: fake,
     });
     const message = { subject: "s", text: "t", html: "<p>h</p>" };
-    for (const [domain, failure] of [
-      ["bounce.ofrecord.test", "bounced"],
-      ["Blocked.Ofrecord.Test", "blocked"],
-      ["complaint.ofrecord.test", "complained"],
-    ]) {
+    for (const [domain, failure, permanent] of [
+      ["bounce.ofrecord.test", "bounced", true],
+      // A soft bounce, a full mailbox, which may take the next message (P-D2).
+      ["mailboxfull.ofrecord.test", "bounced", false],
+      ["Blocked.Ofrecord.Test", "blocked", true],
+      ["complaint.ofrecord.test", "complained", true],
+    ] as const) {
       const result = await email.send({ ...message, to: [{ address: `rowan@${domain}` }] });
-      expect(result).toMatchObject({ refused: failure });
+      expect(result).toMatchObject({ refused: failure, permanent });
     }
     expect(called).toBe(0);
   });

@@ -1367,6 +1367,12 @@
                     "null"
                   ]
                 },
+                "send_again_after": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "sentence": {
                   "type": "string"
                 }
@@ -1378,7 +1384,8 @@
                 "delivery_failure_id",
                 "may_send_again",
                 "address_correctable",
-                "address_failing"
+                "address_failing",
+                "send_again_after"
               ],
               "type": "object"
             },
@@ -3212,6 +3219,12 @@
                     "null"
                   ]
                 },
+                "send_again_after": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "sentence": {
                   "type": "string"
                 }
@@ -3223,7 +3236,8 @@
                 "delivery_failure_id",
                 "may_send_again",
                 "address_correctable",
-                "address_failing"
+                "address_failing",
+                "send_again_after"
               ],
               "type": "object"
             },
@@ -13522,7 +13536,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 fixes: delivery_failures names address_failing, so a still-bouncing address goes again only corrected (P-D2)",
+      "reason": "wave 5 fixes: delivery_failures names send_again_after, for a soft bounce's wait (P-D2)",
       "date": "2026-10-15"
     }
   },

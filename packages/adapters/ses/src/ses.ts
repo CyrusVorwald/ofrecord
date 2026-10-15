@@ -73,7 +73,12 @@ async function answerOf(response: Response): Promise<SendResult> {
   };
   const type = response.headers.get("x-amzn-errortype") ?? answer.__type ?? "";
   if (type.startsWith("MessageRejected")) {
-    return { refused: "blocked", said: `MessageRejected: ${answer.message ?? ""}`.slice(0, 500) };
+    // The message was refused, not the address: SES adds nothing to its suppression list for it.
+    return {
+      refused: "blocked",
+      permanent: false,
+      said: `MessageRejected: ${answer.message ?? ""}`.slice(0, 500),
+    };
   }
   if (!response.ok || !answer.MessageId) {
     throw new PortError(
@@ -111,18 +116,25 @@ const REFUSED_CONTENT = new Set(["ContentRejected", "AttachmentRejected", "Messa
 
 /**
  * What a bounce means (https://docs.aws.amazon.com/ses/latest/dg/notification-contents.html,
- * Bounce types). SES reports a soft bounce only once it has stopped retrying, so a Transient
- * bounce is a message not delivered: refused for its content, attachment, or size it is `blocked`,
- * a full mailbox `bounced`. A Transient `General` stays none, since it is as often an out-of-office
- * reply as a failure. An Undetermined bounce is `bounced`, its reason unknown. A Permanent bounce
- * is `bounced`, or `blocked` when SES never tried, the address being on a suppression list.
+ * Bounce types), and whether it is the address's for good, as SES's own suppression list judges
+ * (https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html: a hard bounce or
+ * a complaint, never a soft bounce). SES reports a soft bounce only once it has stopped retrying,
+ * so a Transient bounce is a message not delivered: refused for its content, attachment, or size it
+ * is `blocked`, a full mailbox `bounced`, neither permanent. A Transient `General` stays none, since
+ * it is as often an out-of-office reply as a failure. An Undetermined bounce is `bounced`, its
+ * reason unknown, which SES does not suppress. A Permanent bounce is `bounced`, or `blocked` when
+ * SES never tried, the address being on a suppression list; both permanent.
  */
-function bounceFailure(bounceType: string, sub: string): DeliveryFailure | null {
-  if (bounceType === "Permanent") return NEVER_ATTEMPTED.has(sub) ? "blocked" : "bounced";
-  if (bounceType === "Undetermined") return "bounced";
+function bounceFailure(
+  bounceType: string,
+  sub: string,
+): { failure: DeliveryFailure; permanent: boolean } | null {
+  if (bounceType === "Permanent")
+    return { failure: NEVER_ATTEMPTED.has(sub) ? "blocked" : "bounced", permanent: true };
+  if (bounceType === "Undetermined") return { failure: "bounced", permanent: false };
   if (bounceType !== "Transient") return null;
-  if (REFUSED_CONTENT.has(sub)) return "blocked";
-  return sub === "MailboxFull" ? "bounced" : null;
+  if (REFUSED_CONTENT.has(sub)) return { failure: "blocked", permanent: false };
+  return sub === "MailboxFull" ? { failure: "bounced", permanent: false } : null;
 }
 
 /**
@@ -136,23 +148,26 @@ function complaintFailure(c: NonNullable<SesEvent["complaint"]>): DeliveryFailur
   return c.complaintFeedbackType === "not-spam" ? null : "complained";
 }
 
-type Found = { failure: DeliveryFailure; said: string; at?: string } | null;
+type Found = { failure: DeliveryFailure; permanent: boolean; said: string; at?: string } | null;
 
 const atOf = (timestamp: string | undefined) => (timestamp ? { at: timestamp } : {});
 
 function bounceOf(bounce: NonNullable<SesEvent["bounce"]>): Found {
   const bounceType = bounce.bounceType ?? "";
   const sub = bounce.bounceSubType ?? "";
-  const failure = bounceFailure(bounceType, sub);
-  return failure
-    ? { failure, said: `Bounce: ${bounceType}, ${sub}`, ...atOf(bounce.timestamp) }
+  const found = bounceFailure(bounceType, sub);
+  return found
+    ? { ...found, said: `Bounce: ${bounceType}, ${sub}`, ...atOf(bounce.timestamp) }
     : null;
 }
 
 function complaintOf(complaint: NonNullable<SesEvent["complaint"]>): Found {
   const failure = complaintFailure(complaint);
   const kind = complaint.complaintSubType ?? complaint.complaintFeedbackType ?? "abuse";
-  return failure ? { failure, said: `Complaint: ${kind}`, ...atOf(complaint.timestamp) } : null;
+  // A complaint, and an address SES already suppresses, are the address's for good.
+  return failure
+    ? { failure, permanent: true, said: `Complaint: ${kind}`, ...atOf(complaint.timestamp) }
+    : null;
 }
 
 /**
@@ -163,7 +178,9 @@ function failureOf(e: SesEvent): Found {
   const type = e.eventType ?? e.notificationType;
   if (type === "Bounce") return e.bounce ? bounceOf(e.bounce) : null;
   if (type === "Complaint") return complaintOf(e.complaint ?? {});
-  if (type === "Reject") return { failure: "blocked", said: `Reject: ${e.reject?.reason ?? ""}` };
+  // A reject is SES refusing this message (a virus), not the address.
+  if (type === "Reject")
+    return { failure: "blocked", permanent: false, said: `Reject: ${e.reject?.reason ?? ""}` };
   return null;
 }
 
@@ -185,6 +202,7 @@ function reportsOf(message: SnsMessage): DeliveryReport[] {
       ...(tag ? { reference: fromTag(tag) } : {}),
       providerMessageId: messageId,
       failure: found.failure,
+      permanent: found.permanent,
       said: found.said.slice(0, 500),
       at: Number.isNaN(at.getTime()) ? new Date(message.Timestamp) : at,
     },

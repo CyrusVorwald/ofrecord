@@ -196,7 +196,8 @@ describe("ses email", () => {
           mail,
           bounce: { bounceType, ...(bounceSubType ? { bounceSubType } : {}) },
         })
-      )?.map((r) => r.failure)[0] ?? null;
+      )?.map((r) => `${r.failure}${r.permanent ? "" : " for now"}`)[0] ?? null;
+    // Permanent as SES's suppression list judges it: a hard bounce, never a soft one (P-D2).
     const cases: [string, string | undefined, string | null][] = [
       ["Permanent", "General", "bounced"],
       ["Permanent", "NoEmail", "bounced"],
@@ -205,13 +206,14 @@ describe("ses email", () => {
       ["Permanent", "OnTenantSuppressionList", "blocked"],
       ["Permanent", "UnsubscribedRecipient", "blocked"],
       ["Permanent", "EmailValidationSuppressed", "blocked"],
-      // SES reports a soft bounce only once it has stopped retrying: the message was not delivered.
-      ["Transient", "MailboxFull", "bounced"],
-      ["Transient", "MessageTooLarge", "blocked"],
-      ["Transient", "ContentRejected", "blocked"],
-      ["Transient", "AttachmentRejected", "blocked"],
-      ["Undetermined", "Undetermined", "bounced"],
-      ["Undetermined", undefined, "bounced"],
+      // SES reports a soft bounce only once it has stopped retrying: the message was not delivered,
+      // but the address may take the next one.
+      ["Transient", "MailboxFull", "bounced for now"],
+      ["Transient", "MessageTooLarge", "blocked for now"],
+      ["Transient", "ContentRejected", "blocked for now"],
+      ["Transient", "AttachmentRejected", "blocked for now"],
+      ["Undetermined", "Undetermined", "bounced for now"],
+      ["Undetermined", undefined, "bounced for now"],
       // As often an out-of-office reply as a failure.
       ["Transient", "General", null],
     ];
@@ -226,6 +228,7 @@ describe("ses email", () => {
     ).toMatchObject([
       {
         failure: "bounced",
+        permanent: false,
         reference: "a:b",
         providerMessageId: "ses-1",
         said: "Bounce: Transient, MailboxFull",
@@ -246,7 +249,7 @@ describe("ses email", () => {
             }),
           ),
         )
-      )?.map((r) => r.failure);
+      )?.map((r) => (r.permanent ? r.failure : "not permanent"));
     expect(await read({ complaintFeedbackType: "abuse" })).toEqual(["complained"]);
     expect(await read({})).toEqual(["complained"]);
     expect(await read({ complaintFeedbackType: "not-spam" })).toEqual([]);

@@ -2,6 +2,7 @@ import { type DeliveryFailureKind, deliveryFailure } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { rows, type Tx } from "../session/index.ts";
+import { addressStanding, SOFT_RETRY_WAIT_MS } from "./addresses.ts";
 
 /** A recorded failure behind a raised acknowledgement, with the address its notice went to. */
 interface RaisedFailure {
@@ -12,29 +13,41 @@ interface RaisedFailure {
   requirement_id: string;
   person: string | null;
   address: string | null;
-  /** The address still stands bounced or blocked, so the notice may not go to it unchanged. */
+  /** The address stands bounced or blocked for good, so the notice may not go to it unchanged. */
   address_failing: boolean;
+  /** When a soft failure of the address stands, its time. */
+  soft_failed_at: Date | null;
+  /** Whether this failure was the address's for good, as the provider reported it. */
+  permanent: boolean;
 }
-
-/** Whether the address a person's notices go to still stands bounced or blocked (`addresses.ts`). */
-const failingAddress = (address: ReturnType<typeof sql>) =>
-  sql`EXISTS (SELECT 1 FROM email_addresses e WHERE e.address = lower(${address})
-                 AND e.cleared_at IS NULL AND e.state IN ('bounced', 'blocked'))`;
 
 /**
  * How a bounce or block may go again (`deliveryFailure.next`): only to a corrected address while
- * the person's still fails, a party's (`correct`), or for a member, whose address comes from their
- * invitation, not at all until it changes (`invite`); as it is otherwise.
+ * the person's fails for good, a party's (`correct`), or for a member, whose address comes from
+ * their invitation, not at all until it changes (`invite`); unchanged, later, while a soft failure
+ * stands (`later`); as it is otherwise.
  */
-const resendOf = (f: { participant: boolean; address_failing: boolean }) =>
-  !f.address_failing ? "again" : f.participant ? "correct" : "invite";
+const resendOf = (f: {
+  participant: boolean;
+  address_failing: boolean;
+  soft_failed_at: Date | null;
+}) => {
+  if (f.address_failing) return f.participant ? "correct" : "invite";
+  return f.soft_failed_at ? "later" : "again";
+};
+
+/** When a soft failure's notice may go again unchanged, or null when it may now. */
+const sendAgainAfter = (softFailedAt: Date | null, now: Date) => {
+  const after = softFailedAt ? softFailedAt.getTime() + SOFT_RETRY_WAIT_MS : 0;
+  return after > now.getTime() ? new Date(after).toISOString() : null;
+};
 
 /** The failures behind the Case's raised acknowledgements, oldest first. */
 const raisedFailures = (tx: Tx, caseId: string) =>
   rows<RaisedFailure>(
     tx,
-    sql`SELECT df.id, ep.actor_id IS NOT NULL AS participant, df.raised_requirement_id, df.failure, cr.requirement_id, ac.display_name AS person,
-               COALESCE(m.email, ep.email) AS address, ${failingAddress(sql`COALESCE(m.email, ep.email)`)} AS address_failing
+    sql`SELECT df.id, ep.actor_id IS NOT NULL AS participant, df.raised_requirement_id, df.failure, df.permanent, cr.requirement_id, ac.display_name AS person,
+               COALESCE(m.email, ep.email) AS address, ${addressStanding(sql`COALESCE(m.email, ep.email)`)}
           FROM delivery_failures df
           JOIN assignments a ON a.id = df.assignment_id
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
@@ -54,6 +67,7 @@ interface DeliveryNote {
   may_send_again: boolean;
   address_correctable: boolean;
   address_failing: boolean;
+  send_again_after: string | null;
 }
 
 /**
@@ -64,7 +78,7 @@ interface DeliveryNote {
  */
 export async function deliveryNotes(
   tx: Tx,
-  input: { caseId: string; evaluation: Evaluation; readerIsMember: boolean },
+  input: { caseId: string; evaluation: Evaluation; readerIsMember: boolean; now: Date },
 ) {
   const { evaluation, readerIsMember } = input;
   const notes: Record<string, DeliveryNote> = {};
@@ -78,6 +92,7 @@ export async function deliveryNotes(
       f.failure,
       f.person ?? "Someone",
       address ?? undefined,
+      f.permanent,
     );
     const resend = resendOf(f);
     const next = deliveryFailure.next(
@@ -95,6 +110,7 @@ export async function deliveryNotes(
       may_send_again: mayResend,
       address_correctable: mayResend && f.participant,
       address_failing: mayResend && f.address_failing,
+      send_again_after: mayResend ? sendAgainAfter(f.soft_failed_at, input.now) : null,
     };
   }
   return notes;
@@ -118,10 +134,11 @@ export async function deliveryNext(
     requirement_id: string;
     participant: boolean;
     address_failing: boolean;
+    soft_failed_at: Date | null;
   }>(
     tx,
     sql`SELECT df.failure, cr.requirement_id, ep.actor_id IS NOT NULL AS participant,
-               ${failingAddress(sql`COALESCE(m.email, ep.email)`)} AS address_failing
+               ${addressStanding(sql`COALESCE(m.email, ep.email)`)}
           FROM delivery_failures df
           JOIN assignments a ON a.id = df.assignment_id
           JOIN case_requirements cr ON cr.id = a.case_requirement_id

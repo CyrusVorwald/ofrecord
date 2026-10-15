@@ -9,7 +9,7 @@
     },
     "@ofrecord/adapter-local": {
       "lines": 1049,
-      "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
@@ -20,32 +20,32 @@
       "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
     },
     "@ofrecord/db": {
-      "lines": 3890,
-      "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
+      "lines": 3902,
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/engine": {
-      "lines": 8063,
-      "reason": "wave 5 fixes: Send again never goes to an address that still bounces unchanged, and Reassign stays beside it (P-D2)"
+      "lines": 8074,
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/ports": {
-      "lines": 1615,
-      "reason": "wave 5 fixes: the seal is PAdES B-LT, with checked OCSP responses or CRLs for both chains in a Document Security Store"
+      "lines": 1627,
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/schemas": {
-      "lines": 8925,
-      "reason": "wave 5 fixes: one time-zone check, length capped, shared by every zone the API takes (N5)"
+      "lines": 8926,
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/service": {
-      "lines": 32599,
-      "reason": "wave 5 fixes: a key retired mid-package seals again at once, a package's bytes are reserved before they are stored, migrate refuses an unknown applied migration, and the record's smaller fixes"
+      "lines": 32653,
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 31982,
-      "reason": "wave 5 fixes: Send again never goes to an address that still bounces unchanged, and Reassign stays beside it (P-D2)"
+      "lines": 32018,
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "tools": {
       "lines": 2119,
@@ -68,8 +68,8 @@
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/adapter-ses": {
-      "lines": 491,
-      "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
+      "lines": 503,
+      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
     },
     "@ofrecord/adapter-tsa": {
       "lines": 139,
