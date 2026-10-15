@@ -249,24 +249,21 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(Drafted.parse(again.structuredContent).draft.id).toBe(draft.id);
   });
 
-  it("serves a case's material as resources, read as the person and each read recorded, and offers page and meeting templates only once the registry reads them", async () => {
+  it("serves a case's material as resources, its pages, meetings and transcripts among them, read as the person and each read recorded", async () => {
     const c = await connect({ person: "reviewer", beforeConsent: allow() });
     const submitted = await t.harness.submittedPurchase();
     const projectId = t.harness.organization.projectId;
     const templates = await c.client.listResourceTemplates();
     const names = templates.resourceTemplates.map((r) => r.name);
-    expect(names).toEqual(expect.arrayContaining(["case", "case-history", "document-text"]));
-    // Pages and Meetings join as slices A and C land their reads; until then they are not offered.
-    for (const later of ["page", "meeting", "transcript"])
-      expect(names.includes(later)).toBe(
-        ops.some(
-          (op) =>
-            op.name ===
-            { page: "get-page", meeting: "get-meeting", transcript: "list-transcript-segments" }[
-              later
-            ],
-        ),
-      );
+    // Every template's read is in the registry now that pages and meetings have landed.
+    expect(names).toEqual([
+      "case",
+      "case-history",
+      "document-text",
+      "page",
+      "meeting",
+      "transcript",
+    ]);
     const listed = await c.client.listResources();
     const uri = `ofrecord://projects/${projectId}/cases/${submitted.id}`;
     expect(listed.resources.map((r) => r.uri)).toContain(uri);
@@ -286,6 +283,32 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       ["get-case", uri],
       ["get-case-history", `${uri}/history`],
     ]);
+    // A page, a meeting and its transcript on the case, each read through its own template.
+    const at = { project_id: projectId, case_id: submitted.id };
+    const page = (await t.harness.run("create-page", "requester", {
+      ...at,
+      kind: "memo",
+      title: "Vendor memo",
+    })) as { id: string };
+    const meeting = (await t.harness.run("create-meeting", "requester", {
+      ...at,
+      title: "Risk review",
+      starts_at: "2026-10-15T14:00:00Z",
+      attendees: [{ actor_id: t.harness.people.reviewer.id }],
+    })) as { id: string };
+    const meetingUri = `ofrecord://projects/${projectId}/meetings/${meeting.id}`;
+    const text = async (address: string) =>
+      JSON.parse(
+        ((await c.client.readResource({ uri: address })).contents[0] as { text: string }).text,
+      );
+    expect((await text(`${uri}/pages/${page.id}`)).title).toBe("Vendor memo");
+    expect((await text(meetingUri)).title).toBe("Risk review");
+    expect((await text(`${meetingUri}/transcript`)).items).toEqual([]);
+    const reads = await t.harness.auditDetails<{ operation: string; ids: string[] }>(
+      "client.read",
+      meeting.id,
+    );
+    expect(reads.map((r) => r.operation)).toEqual(["get-meeting", "list-transcript-segments"]);
     // A case the person cannot read is not found, never its contents.
     await expect(
       c.client.readResource({

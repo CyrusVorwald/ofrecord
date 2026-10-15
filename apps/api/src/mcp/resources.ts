@@ -4,8 +4,8 @@ import type { CallerContext, Service } from "@ofrecord/service";
  * A Case's material as MCP resources (ADR 0016, section 6; ADR 0018, section 11): each address a
  * registry read, served as the client's person under the same row rules as the tool that reads it,
  * and every read recorded (`client.read`). A template whose operation the registry does not hold
- * yet is not offered: pages (slice A's `get-page`) and Meetings (slice C's `get-meeting`) join as
- * their reads land, with no change here.
+ * is not offered; pages (`get-page`), Meetings (`get-meeting`) and their transcripts
+ * (`list-transcript-segments`) are all held since wave 6's slices merged (mcp.test.ts reads each).
  */
 export interface ResourceKind {
   /** RFC 6570 level 1: each `{name}` one path segment. */
