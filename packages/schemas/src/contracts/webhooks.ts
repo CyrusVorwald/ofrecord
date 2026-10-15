@@ -22,9 +22,11 @@ const webhookUrl = z
     "Enter a full address, such as https://hooks.example.com/ofrecord.",
   );
 
+/** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
+const webhookEvent = z.enum(eventTypes).exclude(["draft.changed"]);
 const events = z
-  .array(z.enum(eventTypes), { error: "Choose the events to send." })
-  .max(eventTypes.length);
+  .array(webhookEvent, { error: "Choose the events to send." })
+  .max(webhookEvent.options.length);
 
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 

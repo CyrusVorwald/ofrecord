@@ -89,7 +89,11 @@ export async function sendCommand<N extends CommandName>(
 }
 
 /** A refused command's case, as the refusal carries it, read again, its previews gone on a conflict. */
-async function readRefused(queryClient: QueryClient, error: ApiError, caseId: string | undefined) {
+export async function readRefused(
+  queryClient: QueryClient,
+  error: ApiError,
+  caseId: string | undefined,
+) {
   if (error.current) await writeCaseDetail(queryClient, error.current);
   if (!caseId) return;
   if (error.code === "conflict") queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });

@@ -7,10 +7,12 @@ import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField, TextField } from "@/components/fields";
+import type { DraftDetail } from "@/lib/act-drafts";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { awaitsConfirmation, casePreviewOptions, previewFor } from "@/lib/case";
-import { type Body, useCommand } from "@/lib/command";
+import type { Body } from "@/lib/command";
+import { useDecideOrDraft, useDecisionReason } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
@@ -96,6 +98,7 @@ export function DecisionPanel({
   fileLeads = false,
   onBehalfOf,
   onDecided,
+  draft,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
@@ -104,13 +107,16 @@ export function DecisionPanel({
   /** The delegator the reader decides for, under a delegation in force (2). */
   onBehalfOf?: string | undefined;
   onDecided: (result: CaseDetail) => void;
+  /** The reader's Draft of this decision, which the panel opens prefilled and sends (P-A4). */
+  draft?: DraftDetail | undefined;
 }) {
   const id = useId();
   const online = useOnline();
   const { case: theCase, evaluation } = detail;
-  const command = useCommand("decide", { projectId: theCase.project_id, caseId: theCase.id });
-  // The reason is kept unsent on the server for the reader alone, so a reload or another device has it.
-  const unsentReason = useUnsentText({ case_id: theCase.id }, `reason:${requirement.id}`);
+  const command = useDecideOrDraft({ projectId: theCase.project_id, caseId: theCase.id }, draft);
+  // The reason is kept unsent on the server for the reader alone, so a reload or another device has
+  // it; opened with a Draft, it is the Draft's.
+  const unsentReason = useDecisionReason(theCase.id, requirement.id, draft);
   const reason = unsentReason.text;
   const setReason = unsentReason.keep;
   // The reviewer's own asks are kept the same way, one a line.

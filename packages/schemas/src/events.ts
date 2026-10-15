@@ -48,6 +48,8 @@ export const eventTypes = [
   "webhook.changed",
   "notification.created",
   "inbox_state.changed",
+  // A Draft was made, edited, reviewed again, sent, discarded, or set aside: its owner's alone.
+  "draft.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 

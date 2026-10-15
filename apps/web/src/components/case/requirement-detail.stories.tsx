@@ -2,6 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
+import { caseDrafts, type DraftDetail, draftOptions } from "@/lib/act-drafts";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
 import { projectList } from "@/lib/tables";
@@ -608,3 +609,129 @@ export const DeliveryFailedRequester: Story = {
   name: "Delivery failed, requester",
   ...deliveryFailed(null),
 };
+
+const DRAFT_ID = "0190a000-0000-7000-8000-0000000000f7";
+const draftedDecision: DraftDetail = {
+  id: DRAFT_ID,
+  operation: "decide",
+  status: "open",
+  confirmation: "Sentinel approve satisfies Budget review.",
+  why: ["judgement"],
+  drafted_via: "mcp:claude-code",
+  drafted_by: "Claude Code",
+  edited: false,
+  project_id: PROJECT_ID,
+  case_id: CASE_ID,
+  subject: {
+    kind: "case",
+    id: CASE_ID,
+    label: "Sentinel case",
+    project_slug: "purchasing",
+    case_number: 1,
+    case_title: "Sentinel case",
+    requirement_id: "budget",
+    requirement_name: "Budget review",
+    object_slug: null,
+  },
+  url: "",
+  created_at: "2026-10-14T09:00:00.000Z",
+  changes: [],
+  audience: [],
+  decision: {
+    effect: "draft",
+    why: ["judgement"],
+    rule: { kind: "builtin", layer: "builtin", id: "judgement", version: 1, effect: "draft" },
+    matched: [],
+  },
+  base_version: detail.case.version,
+  case_version: detail.case.version,
+  stale_changes: null,
+  input: {
+    project_id: PROJECT_ID,
+    case_id: CASE_ID,
+    requirement_id: "budget",
+    outcome: "Approve",
+    rationale: "Within budget.",
+  },
+  amended_input: null,
+  fields: [],
+  provenance: [{ field: "rationale", spans: [{ start: 0, end: 14, by: "model" }] }],
+  discard_reason: null,
+  resolved_at: null,
+  result: null,
+};
+const draftQueries = [
+  ...caseQueries(),
+  [caseDrafts(CASE_ID).queryKey, { items: [draftedDecision] }],
+  [draftOptions(DRAFT_ID).queryKey, draftedDecision],
+];
+
+/**
+ * A decision drafted for the reader waits on the case, said in one quiet line above the decision
+ * with one link, Review, which opens the panel prefilled (DECISIONS.md, on the Case "Your draft").
+ */
+export const DraftWaitsHere: Story = {
+  name: "A draft waits here",
+  parameters: { queries: draftQueries },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(/Your draft from Claude Code: Sentinel approve satisfies Budget review\./),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      `/projects/purchasing/cases/${CASE_ID}?requirement=budget&draft=${DRAFT_ID}`,
+    );
+  },
+};
+
+/**
+ * Opened with the Draft, the case's own decision panel is prefilled with its reason, labelled
+ * "Drafted in Claude Code" in words, the conditions above it; pressing the drafted Outcome sends the
+ * Draft as the reader, its reason as they left it, never a decision of its own.
+ */
+export const DraftedInThePanel: Story = {
+  name: "Drafted, in the panel",
+  parameters: { queries: draftQueries, url: `/?requirement=budget&draft=${DRAFT_ID}` },
+  beforeEach: () => {
+    draftSent.length = 0;
+    mockApi([
+      previews,
+      [
+        /POST \/api\/v1\/drafts\/.*\/send$/,
+        (_request, body) => {
+          draftSent.push(body);
+          return json(200, {
+            draft: { ...draftedDecision, status: "sent" },
+            result: commandResult(storyCase()),
+          });
+        },
+      ],
+      [
+        /POST .*\/decide$/,
+        () => json(500, failure("internal", "Sentinel never decided directly.")),
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText("Drafted in Claude Code")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue("Within budget.");
+    await expect(canvas.getByRole("button", { name: "Discard draft" })).toBeVisible();
+    await canvas.findByText("Sentinel confirm Approve.");
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(draftSent).toEqual([
+        {
+          input: {
+            project_id: PROJECT_ID,
+            case_id: CASE_ID,
+            requirement_id: "budget",
+            outcome: "Approve",
+            rationale: "Within budget.",
+          },
+          base_version: detail.case.version,
+        },
+      ]),
+    );
+  },
+};
+const draftSent: Record<string, unknown>[] = [];

@@ -30,6 +30,7 @@ import { ReconfirmButton } from "./reconfirm-button";
 import { RequirementCommand, RequirementMenu } from "./requirement-actions";
 import { ReturnedAsks } from "./returned-asks";
 import { SendAgain } from "./send-again";
+import { DraftedHeader, DraftWaits, useDraftHere } from "./your-draft";
 
 export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
@@ -438,8 +439,19 @@ function Decision({
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
 }) {
+  const { waiting, shown } = useDraftHere(panel.detail.case.id, panel.requirement.id);
+  const navigate = useNavigate();
   if (barred) return <p className="text-pretty">{barred}</p>;
   if (!deciding) return null;
+  // Sent from the panel, the Draft leaves the address with the decision it made.
+  const onDecided = (result: CaseDetail) => {
+    if (shown)
+      void navigate({
+        to: ".",
+        search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch => prev,
+      });
+    panel.onDecided(result);
+  };
   return (
     <div className="flex flex-col gap-4">
       <div className={cn("empty:hidden", conditionsClassName)}>
@@ -448,7 +460,8 @@ function Decision({
           summary={panel.requirement.checklistSummary}
         />
       </div>
-      <DecisionPanel {...panel} />
+      {shown ? <DraftedHeader draft={shown} /> : waiting && <DraftWaits draft={waiting} />}
+      <DecisionPanel key={shown?.id ?? "own"} {...panel} draft={shown} onDecided={onDecided} />
     </div>
   );
 }

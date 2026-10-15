@@ -1,12 +1,11 @@
 import type { OutputOf } from "@ofrecord/schemas";
 import type { getDraft } from "@ofrecord/schemas/contracts/drafts";
-import { sql } from "drizzle-orm";
 import { changesSince } from "../cases/history-names.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { recordsByIds } from "../records/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
-import { one, type Tx } from "../session/index.ts";
 import { caseVersionOf, type DraftRow, effectiveInput, statusOf, summaryOf } from "./store.ts";
+import { audienceOf } from "./subject.ts";
 
 /**
  * A Draft as its page reads it (ADR 0013, section 4): each field with what the record holds now and
@@ -96,33 +95,6 @@ async function fieldsOf(
   return fields;
 }
 
-/** What the Draft acts on, for its page's header. */
-async function subjectOf(tx: Tx, row: DraftRow): Promise<Detail["subject"]> {
-  if (!row.case_id) return null;
-  const requirementId =
-    typeof row.input.requirement_id === "string" ? row.input.requirement_id : null;
-  const found = await one<{
-    slug: string;
-    number: number;
-    title: string;
-    requirement_name: string | null;
-  }>(
-    tx,
-    sql`SELECT p.slug, c.number, c.title,
-               (SELECT r->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') r
-                 WHERE pv.id = c.process_version_id AND r->>'id' = ${requirementId}) AS requirement_name
-          FROM cases c JOIN projects p ON p.id = c.project_id WHERE c.id = ${row.case_id}`,
-  );
-  return found
-    ? {
-        project_slug: found.slug,
-        case_number: found.number,
-        case_title: found.title,
-        requirement_name: found.requirement_name,
-      }
-    : null;
-}
-
 /** One Draft as its page reads it, with what changed since its base once it is stale. */
 export async function detailOf(
   ctx: OperationContext,
@@ -138,8 +110,8 @@ export async function detailOf(
   }
   return {
     ...(await summaryOf(ctx, row, caseVersion)),
-    subject: await subjectOf(ctx.tx, row),
     changes: row.changes,
+    audience: await audienceOf(ctx.tx, row),
     decision: row.decision,
     base_version: row.base_version,
     case_version: caseVersion,

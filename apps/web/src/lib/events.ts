@@ -99,6 +99,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // The reader's own inbox (ADR 0012): the store holds its rows; the badge is read again.
   "notification.created": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
   "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
+  // The owner's own Draft (ADR 0013, section 5): every list of their Drafts, My work's, the
+  // palette's, and a case's "Your draft", and the Draft's page, as Claude's realtime dismissal
+  // resolves a pending card by its id in every open client.
+  "draft.changed": (event) => [keys.lists("drafts"), keys.draft(event.subject_id)],
 };
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {

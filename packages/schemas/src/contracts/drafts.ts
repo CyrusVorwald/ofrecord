@@ -41,6 +41,30 @@ const DraftField = z
   })
   .meta({ id: "DraftField" });
 
+/**
+ * What a Draft acts on, which its row and page name first, as Attio's card heads itself "Update
+ * company / Airbnb": its Case, or the Record its input names; null for a Draft about neither, or a
+ * subject the reader cannot see.
+ */
+const DraftSubject = z
+  .object({
+    kind: z.enum(["case", "record"]),
+    id: z.string(),
+    /** Its plain name: the Case's title, or the Record's display name. */
+    label: z.string(),
+    /** The Project its page is in; null for a Record of an Organization-level Object. */
+    project_slug: z.string().nullable(),
+    /** The Case's number and title; null for a Record. */
+    case_number: z.int().nullable(),
+    case_title: z.string().nullable(),
+    /** The Requirement a decision is on, its id and name; null otherwise. */
+    requirement_id: z.string().nullable(),
+    requirement_name: z.string().nullable(),
+    /** The Record's Object, which its page is under; null for a Case. */
+    object_slug: z.string().nullable(),
+  })
+  .meta({ id: "DraftSubject" });
+
 const DraftSummary = z
   .object({
     id: z.string(),
@@ -56,23 +80,19 @@ const DraftSummary = z
     edited: z.boolean(),
     project_id: z.string().nullable(),
     case_id: z.string().nullable(),
+    subject: DraftSubject.nullable(),
     url: z.string(),
     created_at: z.string(),
   })
   .meta({ id: "DraftSummary" });
 
 const DraftDetail = DraftSummary.extend({
-  /** What it acts on, as the page's header names it; null for a Draft about no case. */
-  subject: z
-    .object({
-      project_slug: z.string(),
-      case_number: z.int(),
-      case_title: z.string(),
-      /** The Requirement a decision is on; null otherwise. */
-      requirement_name: z.string().nullable(),
-    })
-    .nullable(),
   changes: z.array(z.string()),
+  /**
+   * The outside parties who would see what sending does, by name, as the page's "Visible to …"
+   * line says; empty when no one outside the organization would.
+   */
+  audience: z.array(z.string()),
   decision: PermissionDecision,
   /** The Case version the Draft was made or last reviewed at; null for a Draft about no Case. */
   base_version: z.int().nullable(),

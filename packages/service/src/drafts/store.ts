@@ -16,6 +16,7 @@ import type { CallerContext, OperationContext } from "../registry/definition.ts"
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray } from "../sql.ts";
+import { subjectOf } from "./subject.ts";
 
 /**
  * The stored Draft (ADR 0013, sections 4 to 6): made by the gateway, read and edited by its owner,
@@ -180,6 +181,7 @@ export async function summaryOf(
     edited: isEdited(row),
     project_id: row.project_id,
     case_id: row.case_id,
+    subject: await subjectOf(ctx.tx, row),
     url: draftUrlOf(ctx.publicUrl, row.id),
     created_at: row.created_at.toISOString(),
   };

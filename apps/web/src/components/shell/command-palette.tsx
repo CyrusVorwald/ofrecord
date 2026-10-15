@@ -27,12 +27,26 @@ import {
   SparklesIcon,
   UserIcon,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { caseMarks } from "@/components/cases/case-row";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
-import { type DraftSummary, draftLabel, openDrafts } from "@/lib/act-drafts";
+import {
+  type DraftSummary,
+  draftLabel,
+  draftLink,
+  openDrafts,
+  subjectWords,
+} from "@/lib/act-drafts";
 import { type Action, bind, GO_KEYS, nearestFirst, ofCurrentRow, registered } from "@/lib/actions";
 import {
   builtInViews,
@@ -47,6 +61,7 @@ import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
+import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { useStoredRows } from "@/lib/replica";
 import { apple } from "@/lib/send-keys";
 import {
@@ -409,27 +424,27 @@ const noDrafts: DraftSummary[] = [];
 /**
  * Needs attention, first, above the current row's own actions and everything else, as Claude lists a
  * pending approval at the top of its palette: each of the reader's open Drafts, by what sending it
- * does, with who drafted it in words.
+ * does, with what it acts on and who drafted it in words; a decision opens in its case's own panel.
  */
 function attentionGroup(
   drafts: DraftSummary[],
+  keyed: ReadonlyMap<string, ProjectKey>,
   go: (to: NavigateOptions) => () => unknown,
 ): PaletteGroup[] {
   if (drafts.length === 0) return [];
+  const detail = (d: DraftSummary) => {
+    const on = subjectWords(d.subject, d.project_id ? keyed.get(d.project_id) : undefined);
+    return on ? `${on} · ${draftLabel(d)}` : draftLabel(d);
+  };
   return [
     {
       value: "Needs attention",
       icon: SparklesIcon,
       items: drafts.map((d) =>
-        goes(
-          `draft:${d.id}`,
-          d.confirmation,
-          go({ to: "/drafts/$draftId", params: { draftId: d.id } }),
-          {
-            detail: draftLabel(d),
-            keywords: ["draft", "send", "review"],
-          },
-        ),
+        goes(`draft:${d.id}`, d.confirmation, go(draftLink(d) as NavigateOptions), {
+          detail: detail(d),
+          keywords: ["draft", "send", "review"],
+        }),
       ),
     },
   ];
@@ -459,10 +474,11 @@ function PaletteList({
   const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place, builtIn }));
   const go = (to: NavigateOptions) => () => navigate(to);
   const drafts = useQuery(openDrafts).data?.items ?? noDrafts;
+  const keyed = useMemo(() => projectKeys(projects), [projects]);
   // What needs the reader leads, as Claude puts a pending approval first; then the current row's
   // own actions.
   const offered = [
-    ...attentionGroup(drafts, go),
+    ...attentionGroup(drafts, keyed, go),
     ...fixed.registered,
     ...builtInGroups({
       project,
