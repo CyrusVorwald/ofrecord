@@ -9,7 +9,26 @@ import {
   REVIEW,
   submitReports,
 } from "../testing/participants.ts";
-import { without } from "./landing.ts";
+import { shownChecklist, without } from "./landing.ts";
+
+describe("shownChecklist", () => {
+  const met = {
+    kind: "evidence",
+    met: true,
+    sentence: "Everything it asks for is added.",
+  } as const;
+  const checks = { kind: "checks", met: false, sentence: "A check needs a look." } as const;
+
+  it("counts only the lines it shows, so a met line is not 1 thing to look at", () => {
+    expect(shownChecklist([met, checks], true)).toEqual({
+      checklist: [met],
+      checklistSummary: "Ready to decide.",
+    });
+    expect(shownChecklist([met, checks], false).checklistSummary).toBe(
+      "1 thing to look at before you decide.",
+    );
+  });
+});
 
 describe("without", () => {
   const missing = ["The quote is missing.", "2 more justification documents are missing."];
