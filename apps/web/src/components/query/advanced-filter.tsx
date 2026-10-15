@@ -23,7 +23,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { GripVerticalIcon } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { bind } from "@/lib/actions";
 import {
   edits,
@@ -91,6 +91,8 @@ export function AdvancedFilter({
 interface Edit {
   fields: ListField[];
   change: (next: (root: GroupNode) => GroupNode) => void;
+  /** Puts focus on a row's handle once the edit that moves or leaves it is drawn. */
+  focusAfter: (rowId: string) => void;
 }
 
 /** A new condition on the first field, its first operator, no value yet. */
@@ -116,6 +118,14 @@ function Editor({
 }) {
   const [root, setRoot] = useState<GroupNode>(() => groupOf(tree));
   const [problem, setProblem] = useState<string>();
+  const form = useRef<HTMLFormElement>(null);
+  const focusing = useRef<string | null>(null);
+  useEffect(() => {
+    const id = focusing.current;
+    if (id === null) return;
+    focusing.current = null;
+    handleIn(form.current, (row) => row === id)?.focus();
+  }, [root]);
   const change = (next: (root: GroupNode) => GroupNode) => {
     setRoot(next);
     setProblem(undefined);
@@ -137,7 +147,7 @@ function Editor({
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) apply(event);
   };
   return (
-    <form onSubmit={apply} onKeyDown={keys} className="flex min-h-0 flex-col gap-4">
+    <form ref={form} onSubmit={apply} onKeyDown={keys} className="flex min-h-0 flex-col gap-4">
       <DialogHeader>
         <DialogTitle>Advanced filter</DialogTitle>
         <DialogDescription>
@@ -145,7 +155,11 @@ function Editor({
         </DialogDescription>
       </DialogHeader>
       <div className="min-h-0 overflow-y-auto">
-        <Group node={root} depth={1} edit={{ fields, change }} />
+        <Group
+          node={root}
+          depth={1}
+          edit={{ fields, change, focusAfter: (id) => (focusing.current = id) }}
+        />
       </div>
       {problem && (
         <p role="alert" className="text-sm text-destructive">
@@ -381,19 +395,12 @@ function RowHandle({
     if (!run) return;
     event.preventDefault();
     // Focus stays on the row as it moves, and goes to a neighbour's handle when it is removed.
-    const handle = event.currentTarget;
-    const row = handle.closest("li");
-    const neighbour =
-      run === actions.remove ? (row?.nextElementSibling ?? row?.previousElementSibling) : row;
-    const form = handle.closest("form");
+    const row = event.currentTarget.closest("li");
+    const neighbour = row?.nextElementSibling ?? row?.previousElementSibling;
+    const next =
+      run === actions.remove ? (neighbour as HTMLElement | null)?.dataset.row : row?.dataset.row;
+    if (next) edit.focusAfter(next);
     run();
-    requestAnimationFrame(() => {
-      const target =
-        run === actions.remove
-          ? handleIn(neighbour, () => true)
-          : handleIn(form, (id) => id === row?.dataset.row);
-      (target ?? form?.querySelector<HTMLElement>("button"))?.focus();
-    });
   };
   return (
     <DropdownMenu>
