@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
-import { named, nullableProject, optionalInstant, rowId, searchQuery, slug } from "../inputs.ts";
+import {
+  named,
+  nullableProject,
+  oneFieldSet,
+  optionalInstant,
+  rowId,
+  searchQuery,
+  slug,
+} from "../inputs.ts";
 import { attributeOwnerKinds, attributeTypeNames, emailAddressStates } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -152,12 +160,17 @@ export const listAttributeDefinitions = contract({
   tier: 1,
   method: "GET",
   path: "/attributes",
-  input: z
-    .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput })
-    .refine(
-      (v) => v.object_id !== undefined || v.process_id !== undefined,
-      "Name an object or a process.",
-    ),
+  input: oneFieldSet(
+    z
+      .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput })
+      .refine(
+        (v) => v.object_id !== undefined || v.process_id !== undefined,
+        "Name an object or a process.",
+      ),
+    ["object_id"],
+    ["process_id"],
+    ["object_id", "process_id"],
+  ),
   output: page(AttributeRow),
   permissions: ["project.read"],
   description: "The attributes of an object, a process, or both together.",
@@ -211,12 +224,16 @@ export const createAttribute = contract({
   tier: 2,
   method: "POST",
   path: "/attributes",
-  input: z
-    .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody })
-    .refine(
-      (v) => (v.object_id === undefined) !== (v.process_id === undefined),
-      "Name an object or a process.",
-    ),
+  input: oneFieldSet(
+    z
+      .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody })
+      .refine(
+        (v) => (v.object_id === undefined) !== (v.process_id === undefined),
+        "Name an object or a process.",
+      ),
+    ["object_id"],
+    ["process_id"],
+  ),
   output: AttributeRow,
   status: 201,
   permissions: ["project.definitions.manage"],

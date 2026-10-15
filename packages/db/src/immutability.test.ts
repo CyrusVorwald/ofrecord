@@ -230,12 +230,14 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await other("sent_at = now(), provider_message_id = 'm'")).toBeNull();
   });
 
-  it("lets a job change its lease but never its key", async () => {
+  it("lets a job change its lease, and its key only to none", async () => {
     const set = admin().updater("jobs", project().openJobId);
     expect(
       await set("locked_at = now(), locked_by = 'worker-1', attempts = attempts + 1"),
     ).toBeNull();
-    expect(await set("key = 'other'")).toBe(DENIED);
+    expect(await set("key = 'other'")).toBe(REFUSED);
+    expect(await set("key = NULL")).toBeNull();
+    expect(await set("key = 'again'")).toBe(REFUSED);
   });
 
   it("cannot update or delete the case history", async () => {

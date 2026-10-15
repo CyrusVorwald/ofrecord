@@ -8,7 +8,7 @@ import {
   slug,
   written,
 } from "../inputs.ts";
-import { page, pageInput } from "../pagination.ts";
+import { page, pageInput, providerPageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /** The document operations (docs/documents.md): document types, Documents, and their Versions. */
@@ -329,7 +329,11 @@ export const listSourceItems = contract({
   tier: 1,
   method: "GET",
   path: "/document-sources/{provider}/items",
-  input: z.strictObject({ provider: z.string(), parent_id: z.string().optional(), ...pageInput }),
+  input: z.strictObject({
+    provider: z.string(),
+    parent_id: z.string().optional(),
+    ...providerPageInput,
+  }),
   output: page(
     z.object({
       id: z.string(),

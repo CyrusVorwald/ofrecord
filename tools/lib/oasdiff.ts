@@ -73,6 +73,16 @@ const defaultCache = () =>
 
 const levels: Record<number, Change["level"]> = { 3: "error", 2: "warning", 1: "info" };
 
+/**
+ * oasdiff calls any value added to a response enum an error, but OfRecord's response enums are open
+ * (ADR 0015, section 7: each lists `unknown` and says `x-ofrecord-open-enum`), so an added value is
+ * an addition, as Stripe and GitHub treat one. oasdiff reads no such mark, so its rule is lowered to
+ * information here and OfRecord's own walker judges it (openapi-diff.ts, `closedEnumWidenings`): a
+ * value added to an enum that is not open still fails. Request enums keep oasdiff's rules: a value
+ * removed, or a field newly restricted to an enum, breaks a client.
+ */
+const SEVERITY_LEVELS = "response-property-enum-value-added info\n";
+
 /** oasdiff's JSON answer as changes. */
 export function changesOf(json: string): Change[] {
   const parsed = JSON.parse(json || "[]") as {
@@ -107,7 +117,20 @@ export async function breakingChanges(
     writeFileSync(join(dir, "archive.tar.gz"), archive);
     const untar = spawnSync("tar", ["-xzf", "archive.tar.gz", "oasdiff"], { cwd: dir });
     if (untar.status !== 0) throw new Error(`Unpacking oasdiff failed: ${untar.stderr}`);
-    const args = ["breaking", base, revision, "--format", "json", "--flatten-allof"];
+    writeFileSync(join(dir, "severity-levels.txt"), SEVERITY_LEVELS);
+    const args = [
+      "breaking",
+      base,
+      revision,
+      "--format",
+      "json",
+      "--flatten-allof",
+      "--severity-levels",
+      join(dir, "severity-levels.txt"),
+      // The open mark is ours to read; to oasdiff it would make a marked branch of a `oneOf` a new one.
+      "--exclude-extensions",
+      "x-ofrecord-open-enum",
+    ];
     const run = spawnSync(join(dir, "oasdiff"), [...args, "--allow-external-refs=false"], {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,

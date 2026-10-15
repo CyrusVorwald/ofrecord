@@ -5,6 +5,7 @@ import { createDb, databaseTime } from "@ofrecord/db";
 import { createApp } from "./app.ts";
 import { watchClock } from "./clock.ts";
 import { loadProfile } from "./profile.ts";
+import { signOutTarget } from "./sign-out.ts";
 import { mountWebApp, type StartEntry } from "./web-app.ts";
 
 const profile = await loadProfile();
@@ -40,6 +41,7 @@ if (process.env.NODE_ENV === "production") {
     publicUrl: profile.publicUrl,
     serverPaths: profile.http.map((surface) => surface.path),
     ...(profile.teamsApp ? { teamsFrames: profile.teamsApp.frameAncestors } : {}),
+    signOutTarget: signOutTarget(profile.ports.identity, profile.publicUrl),
   });
 }
 

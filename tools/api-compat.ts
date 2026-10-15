@@ -3,7 +3,9 @@
  * (`apps/api/openapi.json`, which CI holds equal to what the registry emits) is compared against
  * the snapshot of every API version it serves (`apps/api/openapi/<version>.json`, the versions in
  * its `info.x-ofrecord-api-versions`): a change oasdiff calls an error, one that breaks a client of
- * the snapshot, fails (tools/lib/oasdiff.ts), and its warnings are printed; an addition that names
+ * the snapshot, fails (tools/lib/oasdiff.ts), and its warnings are printed; a value added to a
+ * response enum fails only when that enum is not open (`x-ofrecord-open-enum`, ADR 0015, section 7;
+ * tools/lib/openapi-diff.ts); an addition that names
  * no API version later than the snapshot's fails too (tools/lib/openapi-diff.ts). A served API
  * version with no snapshot fails.
  *
@@ -16,7 +18,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { breakingChanges, type Change } from "./lib/oasdiff.ts";
-import { unmarkedAdditions } from "./lib/openapi-diff.ts";
+import { closedEnumWidenings, unmarkedAdditions } from "./lib/openapi-diff.ts";
 
 const CURRENT = "apps/api/openapi.json";
 const snapshotFile = (version: string) => `apps/api/openapi/${version}.json`;
@@ -40,6 +42,23 @@ const argument = (flag: string) => {
 const say = (version: string, c: Change) =>
   `${version} ${c.level} [${c.id}] ${c.operation}: ${c.text}`;
 
+/**
+ * What breaks a client of the snapshot of `version`: oasdiff's breaking changes, and a value added
+ * to a response enum that is not open (oasdiff takes a value added to an open one as the addition it
+ * is only through our walker, tools/lib/oasdiff.ts).
+ */
+async function changesSince(file: string, version: string): Promise<Change[]> {
+  const widened = closedEnumWidenings(read(file), current, version).map(
+    (f): Change => ({
+      level: "error",
+      id: "response-closed-enum-value-added",
+      operation: f.where,
+      text: f.message,
+    }),
+  );
+  return [...(await breakingChanges(file, CURRENT)), ...widened];
+}
+
 /** Writes the snapshot of `version` from the current document, if no break stands unexplained. */
 async function update(version: string | undefined, reason: string | undefined) {
   if (!version || !reason || !served.includes(version)) {
@@ -50,7 +69,7 @@ async function update(version: string | undefined, reason: string | undefined) {
   }
   const allowing = argument("--allow-breaking")?.[0];
   const file = snapshotFile(version);
-  const changes = existsSync(file) ? await breakingChanges(file, CURRENT) : [];
+  const changes = existsSync(file) ? await changesSince(file, version) : [];
   const breaking = changes.filter((c) => c.level === "error");
   if (breaking.length > 0 && !allowing) {
     for (const c of changes) console.error(say(version, c));
@@ -89,7 +108,7 @@ async function check(): Promise<boolean> {
       failed = true;
       continue;
     }
-    const changes = await breakingChanges(file, CURRENT);
+    const changes = await changesSince(file, version);
     for (const c of changes) (c.level === "error" ? console.error : console.log)(say(version, c));
     const unmarked = unmarkedAdditions(read(file), current, version);
     for (const f of unmarked) console.error(`${version} ${f.kind}: ${f.where}: ${f.message}`);

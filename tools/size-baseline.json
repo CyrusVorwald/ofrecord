@@ -16,12 +16,12 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6578,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 6749,
+      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
     },
     "@ofrecord/db": {
-      "lines": 4038,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 4041,
+      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
     },
     "@ofrecord/engine": {
       "lines": 8115,
@@ -32,24 +32,24 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/schemas": {
-      "lines": 9051,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 9133,
+      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
     },
     "@ofrecord/service": {
-      "lines": 34876,
-      "reason": "wave 5 fix merges' follow-ups: an App's grant rule is written as the System, and the settings tab strip finds its current tab without a selector string"
+      "lines": 34978,
+      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34099,
-      "reason": "wave 5 fix merges' follow-ups: an App's grant rule is written as the System, and the settings tab strip finds its current tab without a selector string"
+      "lines": 34109,
+      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
     },
     "tools": {
-      "lines": 2234,
-      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
+      "lines": 2286,
+      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

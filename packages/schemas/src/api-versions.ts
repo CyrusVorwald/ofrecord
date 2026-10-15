@@ -64,6 +64,15 @@ export function resolveApiVersion(
   known: Known = thisDeployment,
 ): ApiVersionResolution {
   const newest = known.served[known.served.length - 1] ?? "";
+  // A header sent empty is a client's mistake, not a request for the default.
+  if (given.requested !== undefined && given.requested.trim() === "") {
+    return {
+      ok: false,
+      status: 400,
+      code: "unsupported_api_version",
+      message: `The ${API_VERSION_HEADER} header is empty. ${servedSentence(known)}`,
+    };
+  }
   const asked = given.requested?.trim() || given.pinned || newest;
   if (known.served.includes(asked)) return { ok: true, version: asked as ApiVersion };
   if (known.retired.includes(asked)) {

@@ -13,6 +13,8 @@ interface MailpitAddress {
 
 export interface MailpitSummary {
   ID: string;
+  /** The message's `Message-ID`, one per notice however often it was sent. */
+  MessageID: string;
   From: MailpitAddress;
   To: MailpitAddress[];
   Subject: string;
@@ -78,7 +80,8 @@ export async function emailedLink(inbox: string, address: string, marker: string
     .poll(
       async () => {
         hits = await search(inbox, `to:${address} ${marker}`);
-        return hits.length;
+        // A notice sent again carries the same Message-ID and link (DECISIONS.md, outbox).
+        return new Set(hits.map((hit) => hit.MessageID)).size;
       },
       { message: `one email to the ${who} for this run`, ...pollOptions },
     )

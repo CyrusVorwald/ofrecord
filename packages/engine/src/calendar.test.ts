@@ -8,6 +8,7 @@ import {
   localDay,
   localTime,
   nextWorkingDay,
+  sameCalendar,
   subtractWorkingDays,
   usFederalHolidays,
   type WorkingCalendar,
@@ -85,11 +86,49 @@ describe("the US federal holidays", () => {
     expect(iso(nextWorkingDay(day("2033-01-20"), dc))).toBe("2033-01-21");
   });
 
+  it("start Inauguration Day in 1965, then every fourth year", () => {
+    // 20 January 1965 was a Wednesday; 1961 came before the statute's first.
+    expect(inaugurationDay(1965)).toBe("1965-01-20");
+    expect(inaugurationDay(1961)).toBeUndefined();
+    expect(inaugurationDay(1969)).toBe("1969-01-20");
+  });
+
   it("skip an organization's own closed days", () => {
     const closing: WorkingCalendar = { ...newYork, closedDays: ["2026-12-24"] };
     // Wednesday 23 December 2026, plus one working day, passes Christmas Eve and Christmas.
     expect(iso(addWorkingDays(day("2026-12-23"), 1, closing))).toBe("2026-12-28");
     expect(iso(addWorkingDays(day("2026-12-23"), 1, newYork))).toBe("2026-12-24");
+  });
+});
+
+// A change of working calendar is noticed by each of its parts, never by order or repetition, so
+// the open deadlines are recounted when it changes and only then (organization settings).
+describe("whether a working calendar changed", () => {
+  const dc = { ...newYork, holidays: "us_federal_dc" as const };
+  it.each([
+    ["the zone", { ...newYork, timeZone: "America/Chicago" }],
+    ["the holidays", dc],
+    ["the working days", { ...newYork, workingDays: [1, 2, 3, 4] }],
+    ["a closed day", { ...newYork, closedDays: ["2026-12-24"] }],
+  ])("notices %s", (_, changed) => {
+    expect(sameCalendar(newYork, changed)).toBe(false);
+    expect(sameCalendar(changed, newYork)).toBe(false);
+  });
+
+  it("reads days in any order, once each, and no closed days as an empty list", () => {
+    expect(sameCalendar(newYork, { ...newYork, workingDays: [5, 4, 3, 2, 1, 1] })).toBe(true);
+    expect(sameCalendar(newYork, { ...newYork, closedDays: [] })).toBe(true);
+    const twoDays = { ...newYork, closedDays: ["2026-12-31", "2026-12-24"] };
+    expect(sameCalendar(twoDays, { ...newYork, closedDays: ["2026-12-24", "2026-12-31"] })).toBe(
+      true,
+    );
+    expect(sameCalendar(newYork, newYork)).toBe(true);
+  });
+
+  it("holds no calendar the same only as no calendar", () => {
+    expect(sameCalendar(null, null)).toBe(true);
+    expect(sameCalendar(null, newYork)).toBe(false);
+    expect(sameCalendar(newYork, null)).toBe(false);
   });
 });
 
@@ -102,6 +141,15 @@ describe("working days", () => {
     expect(iso(subtractWorkingDays(day("2026-07-06"), 1, newYork))).toBe("2026-07-02");
     // With no calendar every day is one.
     expect(iso(addWorkingDays(day("2026-07-02"), 3, ALWAYS))).toBe("2026-07-05");
+  });
+
+  it("count every day when a calendar works no day of the week, and stop after a year and a week when it names none that exists", () => {
+    const noDays = { ...newYork, workingDays: [] };
+    // Friday 3 July is a holiday, which a calendar of no weekdays still skips.
+    expect(iso(addWorkingDays(day("2026-07-01"), 3, noDays))).toBe("2026-07-05");
+    const noReal = { ...ALWAYS, workingDays: [7] };
+    expect(iso(nextWorkingDay(day("2026-01-01"), noReal))).toBe("2027-01-16");
+    expect(iso(subtractWorkingDays(day("2027-01-16"), 1, noReal))).toBe("2025-12-31");
   });
 
   it("are counted in the calendar's zone, a clock change included", () => {
@@ -125,6 +173,15 @@ describe("working days", () => {
     expect(endOfDay(day("2026-03-07"), havana).toISOString()).toBe("2026-03-08T05:00:00.000Z");
     // The day after, midnight is there again, at the new offset.
     expect(endOfDay(day("2026-09-06"), santiago).toISOString()).toBe("2026-09-07T03:00:00.000Z");
+    // Just after the spring change, the offset read at the wall time taken as UTC is still the old
+    // one, so the instant is read again under the new one: 03:00 EDT, not 04:00.
+    expect(localTime(day("2026-03-08"), 3, "America/New_York").toISOString()).toBe(
+      "2026-03-08T07:00:00.000Z",
+    );
+    // East of UTC the same: Berlin's change is at 01:00 UTC on 29 March, so 03:00 is CEST.
+    expect(localTime(day("2026-03-29"), 3, "Europe/Berlin").toISOString()).toBe(
+      "2026-03-29T01:00:00.000Z",
+    );
     // A wall time the autumn change repeats is the first of the two.
     expect(localTime(day("2026-11-01"), 1, "America/New_York").toISOString()).toBe(
       "2026-11-01T05:00:00.000Z",

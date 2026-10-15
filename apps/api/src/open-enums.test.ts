@@ -43,13 +43,19 @@ describe("openResponseEnums", () => {
   const opened = openResponseEnums(doc);
   const schemas = opened.components.schemas as Record<string, { properties: { status?: unknown } }>;
   const response = opened.paths["/x"].post.responses["200"].content["application/json"].schema
-    .properties as Record<string, { $ref?: string; enum?: string[] }>;
+    .properties as Record<
+    string,
+    { $ref?: string; enum?: string[]; "x-ofrecord-open-enum"?: boolean }
+  >;
 
-  it("adds unknown to every enum a response carries, inline or in a component", () => {
+  // Marked open, so the API check takes a value added to it as an addition (tools/api-compat.ts).
+  it("adds unknown to every enum a response carries, inline or in a component, and marks it open", () => {
     expect(response.inline?.enum).toEqual(["open", "ended", "unknown"]);
+    expect(response.inline?.["x-ofrecord-open-enum"]).toBe(true);
     expect(schemas.Own?.properties.status).toEqual({
       ...status,
       enum: ["open", "ended", "unknown"],
+      "x-ofrecord-open-enum": true,
     });
   });
 
@@ -64,6 +70,7 @@ describe("openResponseEnums", () => {
 
   it("leaves a literal and a component with no enum as they are, and the input unchanged", () => {
     expect(response.kind?.enum).toEqual(["case"]);
+    expect(response.kind?.["x-ofrecord-open-enum"]).toBeUndefined();
     expect(response.plain?.$ref).toBe("#/components/schemas/Plain");
     expect(schemas.PlainRead).toBeUndefined();
     expect(doc.components.schemas.Own.properties.status).toEqual(status);

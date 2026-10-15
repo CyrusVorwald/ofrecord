@@ -144,7 +144,7 @@ ${lead(
     ? signedInAsSomeoneElse(view.signedInAs, view.recipient)
     : signInPrompt(view.signIn),
 )}`,
-    view.signedInAs ? { csp: signOutPolicy } : {},
+    view.signedInAs ? { csp: signOutPolicy(c.get("signOutTarget")) } : {},
   );
 }
 
@@ -575,7 +575,7 @@ ${comments(view)}
 ${actions(secret, view, typed, other)}
 ${decides(view, other) ? decisionBar(view) : ""}
 ${footer([view.link.life, `Not ${view.recipient.name}? Close this page.`])}`,
-    other ? { csp: signOutPolicy } : {},
+    other ? { csp: signOutPolicy(c.get("signOutTarget")) } : {},
   );
 }
 

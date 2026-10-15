@@ -11,7 +11,8 @@ import {
   yesNoCheck,
 } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { pagePolicy } from "./pages.ts";
+import { pagePolicy, signOutPolicy } from "./pages.ts";
+import { signOutTarget } from "./sign-out.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
@@ -548,18 +549,23 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       "You are signed in as Rowan Reviewer. This link is for Ada Approver.",
     );
     expect(otherPage).toContain('<form method="post" action="/auth/sign-out"');
-    // With the sign-out form, the post may leave for the identity provider: no form-action, the
-    // rest of the policy and every other page header as before.
+    // With the sign-out form, the post may leave for the identity provider's origin as well (or
+    // anywhere until that was read): the rest of the policy and every page header as before.
+    const target = await signOutTarget(t.profile.ports.identity, t.profile.publicUrl).read();
     const withSignOut = someoneElse.headers.get("content-security-policy") ?? "";
-    expect(withSignOut).not.toContain("form-action");
-    expect(withSignOut).toBe(pagePolicy.replace(" form-action 'self';", ""));
+    const either = [signOutPolicy(target), signOutPolicy(undefined)];
+    expect(either).toContain(withSignOut);
+    if (target)
+      expect(signOutPolicy(target)).toBe(
+        pagePolicy.replace("form-action 'self';", `form-action 'self' ${target};`),
+      );
     expect(someoneElse.headers.get("cache-control")).toBe("no-store");
     expect(someoneElse.headers.get("x-robots-tag")).toBe("noindex");
     expect(otherPage).not.toContain('name="outcome"');
     expect(await rejections(id, "wrong_actor")).toBe("1");
     const wrong = await t.postForm(`/email/${signOff}/decide`, acknowledge, { cookie: reviewer });
     expect(wrong.status).toBe(403);
-    expect(wrong.headers.get("content-security-policy")).not.toContain("form-action");
+    expect(either).toContain(wrong.headers.get("content-security-policy"));
     expect(await wrong.text()).toContain(
       "You are signed in as Rowan Reviewer. This link is for Ada Approver.",
     );

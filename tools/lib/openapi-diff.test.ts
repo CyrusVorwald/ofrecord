@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { type Finding, unmarkedAdditions } from "./openapi-diff.ts";
+import { closedEnumWidenings, type Finding, unmarkedAdditions } from "./openapi-diff.ts";
 
 const V = "2026-10-11";
 const LATER = "2027-03-31";
@@ -113,6 +113,54 @@ describe("unmarkedAdditions", () => {
       unmarkedAdditions(before, after, V).map((f) => f.where),
       ["decide body<0>.leaf"],
     );
+  });
+});
+
+// ADR 0015, section 7: a response enum is open, so a value added to it is an addition; one added to
+// an enum that stayed closed breaks a client, in any answer, an error's too.
+describe("closedEnumWidenings", () => {
+  const withStatus = (values: string[], open: boolean, status = "200") =>
+    doc(
+      body,
+      object(
+        {
+          ...output.properties,
+          status: {
+            type: "string",
+            enum: values,
+            ...(open ? { "x-ofrecord-open-enum": true } : {}),
+          },
+        },
+        ["status", "note"],
+      ),
+      { status },
+    );
+  const widened = (before: unknown, after: unknown) =>
+    closedEnumWidenings(before, after, V).map((f) => `${f.kind} ${f.where}`);
+
+  it("lets an open response enum grow", () => {
+    const was = withStatus(["open", "satisfied", "unknown"], true);
+    assert.deepEqual(
+      widened(was, withStatus(["open", "satisfied", "waived", "unknown"], true)),
+      [],
+    );
+  });
+
+  it("fails a value added to a closed response enum, in a success or an error", () => {
+    for (const status of ["200", "404"]) {
+      const was = withStatus(["open", "satisfied"], false, status);
+      assert.deepEqual(widened(was, withStatus(["open", "satisfied", "waived"], false, status)), [
+        `closed-enum decide ${status}.status`,
+      ]);
+    }
+  });
+
+  it("leaves a request enum and a removed value to oasdiff", () => {
+    const request = (values: string[]) =>
+      doc(object({ outcome: { type: "string", enum: values } }, ["outcome"]), output);
+    assert.deepEqual(widened(request(["a"]), request(["a", "b"])), []);
+    const was = withStatus(["open", "satisfied"], false);
+    assert.deepEqual(widened(was, withStatus(["open"], false)), []);
   });
 });
 

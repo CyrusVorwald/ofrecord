@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { pageCss, pageStyleSource } from "./page-style.ts";
+import { signOutFormAction } from "./sign-out.ts";
 
 /**
  * The one renderer of the server's own pages: the emailed pages and the sign-in pages that did not
@@ -20,8 +21,40 @@ export type PageStatus = 200 | 202 | 400 | 401 | 403 | 404 | 409 | 410 | 413 | 4
 const policy = (formAction: string) =>
   `default-src 'none'; style-src ${pageStyleSource};${formAction} frame-ancestors 'none'; base-uri 'none'`;
 export const pagePolicy = policy(" form-action 'self';");
-/** A page with the sign-out form: sign-out ends at the identity provider, so form posts may leave. */
-export const signOutPolicy = policy("");
+/**
+ * A page with the sign-out form: sign-out ends at the identity provider, so form posts may leave
+ * for its origin (sign-out.ts), or for anywhere while that origin cannot be read.
+ */
+export const signOutPolicy = (target: string | null | undefined) => {
+  const formAction = signOutFormAction(target);
+  return policy(formAction ? ` ${formAction};` : "");
+};
+
+declare module "hono" {
+  interface ContextVariableMap {
+    /** Where a sign-out form's post may end (sign-out.ts), read for the pages under `/auth` and `/email`. */
+    signOutTarget: string | null | undefined;
+  }
+}
+
+/** The browser features every response grants: none of the device, payment, or tracking ones. */
+export const PERMISSIONS_POLICY = [
+  "accelerometer",
+  "browsing-topics",
+  "camera",
+  "display-capture",
+  "geolocation",
+  "gyroscope",
+  "hid",
+  "magnetometer",
+  "microphone",
+  "midi",
+  "payment",
+  "serial",
+  "usb",
+]
+  .map((feature) => `${feature}=()`)
+  .join(", ");
 
 /** What the server's own pages and redirects add to every response's headers: never stored or indexed. */
 export async function pageHeaders(c: Context, next: () => Promise<void>): Promise<void> {

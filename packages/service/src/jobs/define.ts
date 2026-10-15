@@ -3,7 +3,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
 import type { JobKind, TypedJob } from "./kind.ts";
-import type { ClaimedJob } from "./queue.ts";
+import type { ClaimedJob, JobSpec } from "./queue.ts";
 import * as queue from "./queue.ts";
 
 /** A Check job's one try and three retries (docs/assisted-submission.md, Failure and latency). */
@@ -14,6 +14,10 @@ type JobKindSpec<S extends z.ZodType> = JobKind<z.output<S>> & {
   payload: S;
   /** Dedupes identical pending work per Organization. */
   key?(payload: z.output<S>, scope: Scope): string;
+  /** What the key merges (`JobSpec.keyMode`). */
+  keyMode?: JobSpec["keyMode"];
+  /** Claimed lowest first among due jobs (`PRIORITY`); work a person waits on when absent. */
+  priority?: number;
 };
 
 /** A kind the worker runs, with its name and an `enqueue` that takes only its own payload. */
@@ -65,6 +69,8 @@ export function defineJobKind<S extends z.ZodType>(
           kind: spec.name,
           payload: parsed as Record<string, unknown>,
           ...(spec.key ? { key: spec.key(parsed, scope) } : {}),
+          ...(spec.keyMode ? { keyMode: spec.keyMode } : {}),
+          ...(spec.priority !== undefined ? { priority: spec.priority } : {}),
           ...(runAt ? { runAt } : {}),
         };
       }),

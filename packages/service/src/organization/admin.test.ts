@@ -59,7 +59,12 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         sql`SELECT project_id, payload FROM events WHERE type = ${type} AND subject_id = ${subjectId} ORDER BY sequence`,
       ),
     );
-  const organizationEvent = { project_id: null, payload: {} };
+  // An administration event names whom and which Project it changes, so a reader checks again only
+  // what it changes for them (sync.ts); a Project's own is read where the Project is.
+  const projectEvent = (id: string, payload: Record<string, unknown> = {}) => ({
+    project_id: id,
+    payload,
+  });
   const settled = async (calls: Promise<{ status: number; body: unknown }>[]) =>
     (await Promise.allSettled(calls)).map((r) =>
       r.status === "fulfilled" ? r.value.status : (r.reason as { code: string }).code,
@@ -150,7 +155,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect((await auditOf("project.created", project.id)).map((a) => a.detail)).toEqual([
       { name: "Facilities and Grounds", slug: "facilities-and-grounds" },
     ]);
-    expect(await eventsOf("project.changed", project.id)).toEqual([organizationEvent]);
+    expect(await eventsOf("project.changed", project.id)).toEqual([projectEvent(project.id)]);
     const taken = h.run("create-project", "admin", {
       name: "Facilities",
       slug: "facilities-and-grounds",
@@ -176,7 +181,9 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect((await auditOf("role.granted", granted.id)).map((a) => a.detail)).toEqual([
       { member_id: approver, role_id: roles.Viewer, project_id: projectId },
     ]);
-    expect(await eventsOf("role_grant.changed", granted.id)).toEqual([organizationEvent]);
+    expect(await eventsOf("role_grant.changed", granted.id)).toEqual([
+      { project_id: null, payload: { actor_id: h.people.approver.id, project_id: projectId } },
+    ]);
     await fails(grant("reviewer", approver, "Viewer", facilities), "not_found");
     await fails(grant("reviewer", approver, "Viewer", null), "not_permitted");
     for (const by of ["reviewer", "admin"] as const) {
@@ -263,7 +270,9 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         grants: [{ role_id: roles.Contributor, project_id: projectId }],
       },
     ]);
-    expect(await eventsOf("member.changed", pat.id)).toEqual([organizationEvent]);
+    expect(await eventsOf("member.changed", pat.id)).toEqual([
+      { project_id: null, payload: { actor_id: pat.actor_id } },
+    ]);
     await h.drain();
     expect(await invitationsTo(pat)).toEqual([invitationFrom("reviewer", "Pat@Example.com")]);
     // Still invited, Pat is invited again, under a hostile inviter's name that no header carries.
@@ -572,8 +581,8 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     });
     expect(same.updated_at).toEqual(renamed.updated_at);
     expect(await eventsOf("project.changed", projectId)).toEqual([
-      organizationEvent,
-      organizationEvent,
+      projectEvent(projectId),
+      projectEvent(projectId),
     ]);
     expect(
       (await auditOf("project.updated", projectId)).filter((a) => a.detail.name === "Purchasing"),
@@ -603,6 +612,9 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     ]);
     // The refused archive and the repeated one change nothing, so neither is an event.
     expect(await changes()).toBe(before + 1);
+    expect((await eventsOf("project.changed", facilities)).at(-1)).toEqual(
+      projectEvent(facilities, { archived: true }),
+    );
     const listed = async (input: Record<string, unknown>) =>
       (await h.run<Page<Project>>("list-projects", "admin", input)).items.map((p) => p.id);
     expect(await listed({})).not.toContain(facilities);

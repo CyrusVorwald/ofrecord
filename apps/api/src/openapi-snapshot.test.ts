@@ -29,6 +29,22 @@ describe("OpenAPI snapshot", () => {
     expect(dangling).toEqual([]);
   });
 
+  // A nullable field that refers to a component must admit null: `allOf` asks a value to meet the
+  // component too, which null never does, so a generated client would type the field as never null.
+  it("lets every nullable reference hold null", async () => {
+    const pairs: string[] = [];
+    JSON.stringify(await servedOpenApi(), (key, value) => {
+      const all = (value as { allOf?: unknown[] } | null)?.allOf;
+      const nullable = (n: unknown) => {
+        const type = (n as { type?: unknown } | null)?.type;
+        return type === "null" || (Array.isArray(type) && type.includes("null"));
+      };
+      if (Array.isArray(all) && all.some(nullable)) pairs.push(`${key}: ${JSON.stringify(value)}`);
+      return value;
+    });
+    expect(pairs).toEqual([]);
+  });
+
   /** ADR 0017, section 8: a write answers with its result or a Draft, from the first API version. */
   it("lets every write answer with a Draft, and no read", async () => {
     const doc = (await servedOpenApi()) as {

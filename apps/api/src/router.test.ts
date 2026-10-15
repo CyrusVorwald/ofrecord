@@ -129,7 +129,16 @@ describe("registry binding", async () => {
 
   it("promises a read only the errors a read can answer", () => {
     const view = documented.find((d) => d.id === "get-view")?.op as Documented;
-    expect(Object.keys(view.responses).sort()).toEqual(["200", "400", "401", "403", "404", "410"]);
+    // 431 is the server's own, to a request line and headers over its limit, whatever the operation.
+    expect(Object.keys(view.responses).sort()).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+      "404",
+      "410",
+      "431",
+    ]);
     const whoami = documented.find((d) => d.id === "whoami")?.op as Documented;
     expect(whoami.responses["403"]).toBeUndefined();
   });

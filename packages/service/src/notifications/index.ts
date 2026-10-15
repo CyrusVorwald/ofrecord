@@ -2,7 +2,6 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
 import { type CaseState, commentNotice, evaluate, inboxReason } from "@ofrecord/engine";
-import type { SendResult } from "@ofrecord/ports";
 import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -32,12 +31,8 @@ import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { deadlineRecipientsOf } from "./addressees.ts";
 import { addressSuppresses } from "./addresses.ts";
 import { deliveryNext } from "./delivery-notes.ts";
-import {
-  DELIVERY_REQUIREMENT_PREFIX,
-  enqueueFailure,
-  enqueueOpenedCheck,
-  noticeReference,
-} from "./delivery-queue.ts";
+import { DELIVERY_REQUIREMENT_PREFIX, noticeReference } from "./delivery-queue.ts";
+import { type Outgoing, recordSend, stage, staged } from "./outbox.ts";
 import { modesOf } from "./preferences.ts";
 import {
   type Addressed,
@@ -436,7 +431,7 @@ export async function dropNotices(
 ) {
   if (ids.length)
     await ctx.tx.execute(
-      sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${reason} WHERE id = ANY(${uuidArray([...ids])})`,
+      sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${reason}, sealed_message = NULL WHERE id = ANY(${uuidArray([...ids])})`,
     );
 }
 
@@ -804,16 +799,16 @@ async function digestContent(
 }
 
 /**
- * Sends the rendered notice through the email port and records it sent, by the provider's id. A
- * notice threads with its Case's, or with `mail.thread`; `mail` also carries a participant's sender
- * name and reply address (2).
+ * Renders the notice and stages it to send once this transaction commits (outbox.ts). A notice
+ * threads with its Case's, or with `mail.thread`; `mail` also carries a participant's sender name and
+ * reply address (2). Its `Message-ID` is the notice's own, the same on every try, since a try sends
+ * the staged message whose link already holds.
  */
-async function deliver(
+function deliver(
   ctx: OperationContext,
   notice: NoticeRow,
   recipient: Recipient,
   content: NoticeContent,
-  attempt: number,
   mail: {
     thread?: string;
     fromName?: string;
@@ -821,53 +816,28 @@ async function deliver(
     /** The emailed link it carries, checked for opening when it expires (delivery.ts). */
     link?: { id: string; expiresAt: Date };
   } = {},
-): Promise<void> {
+): Promise<Outgoing> {
   const rendered = renderNotice(content);
   const host = hostOf(ctx.publicUrl);
   const about = mail.thread ?? (notice.case_id ? `case-${notice.case_id}` : undefined);
   const thread = about ? `<${about}@${host}>` : undefined;
-  const sent = await ctx.ports.email.send({
+  const message = {
     reference: noticeReference(ctx.session.organizationId, notice.id),
     to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
     ...rendered,
     subject: headerText(rendered.subject),
     headers: {
-      "Message-ID": `<${notice.id}.${attempt}@${host}>`,
+      "Message-ID": `<${notice.id}@${host}>`,
       ...(thread ? { References: thread, "In-Reply-To": thread } : {}),
     },
     ...(mail.fromName ? { fromName: headerText(mail.fromName) } : {}),
     ...(mail.replyTo
       ? { replyTo: { address: mail.replyTo.address, name: headerText(mail.replyTo.name) } }
       : {}),
-  });
-  if ("refused" in sent) return undeliverable(ctx, notice, sent);
-  await ctx.tx.execute(
-    sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId} WHERE id = ${notice.id}`,
-  );
-  if (mail.link) await watchOpening(ctx, mail.link);
+  };
+  const link = mail.link ? { id: mail.link.id, expiresAt: mail.link.expiresAt } : undefined;
+  return stage(ctx, notice.id, { message, ...(link ? { link } : {}) });
 }
-
-/** A notice the provider refused at once: dropped as `undeliverable`, its failure recorded by a job. */
-async function undeliverable(
-  ctx: OperationContext,
-  notice: NoticeRow,
-  sent: Extract<SendResult, { refused: unknown }>,
-): Promise<void> {
-  await ctx.tx.execute(
-    sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = 'undeliverable' WHERE id = ${notice.id}`,
-  );
-  await enqueueFailure(ctx.tx, scopeOf(ctx), {
-    notification_id: notice.id,
-    failure: sent.refused,
-    permanent: sent.permanent,
-    said: sent.said,
-    at: ctx.now.toISOString(),
-  });
-}
-
-/** Checks a sent link for opening when it expires (delivery.ts). */
-const watchOpening = (ctx: OperationContext, link: { id: string; expiresAt: Date }) =>
-  enqueueOpenedCheck(ctx.tx, scopeOf(ctx), link);
 
 /** The link an Assignment's notice carries, minted for its recipient as the notice is sent. */
 const freshLink = (
@@ -894,9 +864,8 @@ async function sendToParticipant(
   ctx: OperationContext,
   notice: NoticeRow,
   recipient: Recipient,
-  checked: Exclude<Awaited<ReturnType<typeof assignmentDrop>>, { drop: DropReason }> | undefined,
-  attempt: number,
-): Promise<DropReason | undefined> {
+  checked: Checked | undefined,
+): Promise<DropReason | Outgoing> {
   if (!ctx.defaults.external_participant_links) return "external_off";
   if (!checked || !notice.assignment_id) return "not_eligible";
   const party = (await participantParties(ctx.tx, [recipient.actor_id])).get(recipient.actor_id);
@@ -934,13 +903,12 @@ async function sendToParticipant(
     },
     link: { url: link.url, expiresAt: link.expiresAt },
   };
-  await deliver(ctx, notice, recipient, content, attempt, {
+  return deliver(ctx, notice, recipient, content, {
     link,
     thread: `requirement-${checked.caseRequirementId}`,
     fromName: `${recipient.organization} via OfRecord`,
     ...(inviter ? { replyTo: { address: inviter.email, name: inviter.display_name } } : {}),
   });
-  return undefined;
 }
 
 /** Whom a notice is to: the recipient's name and their Organization's. */
@@ -949,136 +917,69 @@ const addressedTo = (r: Recipient): Addressed => ({
   organizationName: r.organization,
 });
 
-/** Sends a summary to its recipient while they are an active Member, else drops it. */
-async function sendDigest(ctx: OperationContext, notice: NoticeRow, attempt: number) {
+/** Stages a summary to its recipient while they are an active Member, else drops it. */
+async function sendDigest(ctx: OperationContext, notice: NoticeRow) {
   const [recipient] = await activeMembers(ctx.tx, [notice.actor_id]);
   const built = recipient
     ? await digestContent(ctx, notice, recipient, addressedTo(recipient))
     : { drop: "no_email" as const };
   if ("drop" in built) return dropNotices(ctx, [notice.id], built.drop);
-  await deliver(ctx, notice, recipient as Recipient, built.content, attempt);
+  return deliver(ctx, notice, recipient as Recipient, built.content);
 }
 
 /** The notices of an Assignment that also send its approval card (ADR 0014). */
 const cardKinds: readonly NoticeKind[] = ["assigned", "reassigned", "returned"];
 
-/**
- * Sends one notice. The row is locked and a notice already sent or dropped is left alone, so a
- * retried or repeated job sends once; an Assignment notice is re-checked and dropped when the
- * Case ended, the Assignment closed, or the recipient is no longer asked or permitted, a comment's
- * and a raised ceiling's likewise; an Assignment notice carries a fresh link. Every notice of a Case shares one thread.
- *
- * `Message-ID` is the notice's id and the attempt, never the notice's id alone: if the provider
- * accepts a message and the commit then fails, the link it carried rolls back with it, and the
- * retry mints another. A client that dedupes on `Message-ID` would otherwise show the first copy,
- * whose link answers not found; with a fresh id it shows the repeat, whose link works.
- */
-export const sendNotification = defineJobKind({
-  name: SEND_NOTIFICATION_JOB,
-  payload: z.object({ notification_id: z.string() }),
-  key: (p) => `notification:${p.notification_id}`,
-  maxAttempts: 5,
-  leaseSeconds: 60,
-  async handler(ctx, job) {
-    const notice = await one<NoticeRow>(
-      ctx.tx,
-      sql`SELECT ${noticeColumns} FROM notifications WHERE id = ${job.payload.notification_id} FOR UPDATE`,
-    );
-    if (!notice || notice.sent_at || notice.dropped_at) return;
-    if (notice.kind === "digest") return sendDigest(ctx, notice, job.attempts);
-    await sendNotice(ctx, notice, job.attempts);
-  },
-});
-
+/** An Assignment notice that still applies, as `assignmentDrop` answers it. */
 type Checked = Exclude<Awaited<ReturnType<typeof assignmentDrop>>, { drop: DropReason }>;
-type Commented = Exclude<
-  Awaited<ReturnType<typeof caseNoticeContent>> | Awaited<ReturnType<typeof managerDrop>>,
-  { drop: DropReason } | null | undefined
->;
 
 /**
- * Sends one notice that is not a summary, or drops it with why: its Assignment's or its case's
- * re-check first, then its recipient, then the content its kind writes.
+ * A Member's notice: of the Organization, a comment's or a decision's through sign-in, an
+ * Assignment's with a fresh emailed link (and its approval card where they connected Teams or
+ * Slack), or a job's failure.
  */
-async function sendNotice(ctx: OperationContext, notice: NoticeRow, attempt: number) {
-  const drop = (reason: DropReason) => dropNotices(ctx, [notice.id], reason);
-  const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
-  if (checked && "drop" in checked) return drop(checked.drop);
-  const commented = (await caseNoticeContent(ctx, notice)) ?? (await managerDrop(ctx, notice));
-  if (commented && "drop" in commented) return drop(commented.drop);
-  const recipient = await noticeRecipient(ctx, notice);
-  if (typeof recipient === "string") return drop(recipient);
-  if (recipient.kind === "external_participant") {
-    const dropped = await sendToParticipant(ctx, notice, recipient, checked, attempt);
-    return dropped ? drop(dropped) : undefined;
-  }
-  const built = await memberContent(ctx, notice, recipient, checked, commented ?? undefined);
-  await deliver(
-    ctx,
-    notice,
-    recipient,
-    built.content,
-    attempt,
-    built.link ? { link: built.link } : {},
-  );
-}
-
-/**
- * The notice's recipient, or why there is none to send to: an invited Member who signed in before
- * the job ran is active and is still invited, and an address that refuses this kind is suppressed.
- */
-async function noticeRecipient(
-  ctx: OperationContext,
-  notice: NoticeRow,
-): Promise<Recipient | "no_email" | "address_suppressed"> {
-  const [recipient] = await recipientsIn(
-    ctx.tx,
-    [notice.actor_id],
-    notice.kind === "invited" ? ["invited", "active"] : ["active"],
-    true,
-  );
-  if (!recipient) return "no_email";
-  if (await addressSuppresses(ctx.tx, recipient.email, notice.kind)) return "address_suppressed";
-  return recipient;
-}
-
-/** What a Member's notice says, and the emailed link an Assignment's carries. */
-async function memberContent(
+async function memberNotice(
   ctx: OperationContext,
   notice: NoticeRow,
   recipient: Recipient,
   checked: Checked | undefined,
-  commented: Commented | undefined,
+  commented: Awaited<ReturnType<typeof caseNoticeContent>>,
 ): Promise<{ content: NoticeContent; link?: { id: string; expiresAt: Date } }> {
   const addressed = addressedTo(recipient);
   const toOrganization = await organizationContent(ctx, notice, recipient, addressed);
   if (toOrganization) return { content: toOrganization };
-  if (commented)
+  if (commented && !("drop" in commented)) {
     // Through sign-in, since a comment or a decision is not an Assignment and carries no emailed link.
-    return {
-      content: {
-        ...addressed,
-        ...commented.content,
-        link: { url: signInLink(ctx.publicUrl, recipient, commented.page) },
-      },
-    };
-  if (checked && notice.assignment_id && notice.kind !== "job_failed")
-    return assignmentContent(ctx, notice, checked, notice.assignment_id, addressed);
-  return { content: await failedContent(ctx, notice, addressed) };
+    const link = { url: signInLink(ctx.publicUrl, recipient, commented.page) };
+    return { content: { ...addressed, ...commented.content, link } };
+  }
+  if (checked && notice.assignment_id && notice.kind !== "job_failed") {
+    return assignmentNotice(ctx, notice, addressed, checked, notice.assignment_id);
+  }
+  const failedOn =
+    notice.kind === "job_failed" && notice.case_id
+      ? await noticeCase(ctx.tx, await loadCase(ctx, { caseId: notice.case_id }), notice.actor_id)
+      : undefined;
+  const failure = notice.detail.said
+    ? { said: notice.detail.said as string }
+    : { what: notice.detail.what as string, attempts: notice.detail.attempts as number };
+  return {
+    content: { kind: "job_failed", ...addressed, ...(failedOn ? { case: failedOn } : {}), failure },
+  };
 }
 
 /**
- * An Assignment's notice with its fresh emailed link, and its approval card queued to Teams or
- * Slack beside the email, where the person connected an account; in a boundary's Teams, a
- * notification that opens OfRecord's tab there.
+ * An Assignment's notice with a fresh link; the approval card goes to Teams or Slack beside the
+ * email, where the person connected an account, and in a boundary's Teams a notification that opens
+ * OfRecord's tab there.
  */
-async function assignmentContent(
+async function assignmentNotice(
   ctx: OperationContext,
   notice: NoticeRow,
+  addressed: Addressed,
   checked: Checked,
   assignmentId: string,
-  addressed: ReturnType<typeof addressedTo>,
-): Promise<{ content: NoticeContent; link: { id: string; expiresAt: Date } }> {
+) {
   const platforms = Object.keys(ctx.ports.chat ?? {});
   if (platforms.length && cardKinds.includes(notice.kind))
     await queueCardPost(ctx.tx, scopeOf(ctx), {
@@ -1086,40 +987,104 @@ async function assignmentContent(
       actorId: notice.actor_id,
       platforms,
     });
-  const issued = await freshLink(ctx, notice, assignmentId, checked.projectId);
+  const link = await freshLink(ctx, notice, assignmentId, checked.projectId);
   const returned = await returnedContent(ctx, notice, checked.requirements);
-  return {
-    link: issued,
-    content: {
-      // An Assignment's notice, as the database's check holds: no comment kind names one.
-      kind: notice.kind as AssignmentNotice["kind"],
-      ...addressed,
-      case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
-      requirement: checked.requirement,
-      link: { url: issued.url, expiresAt: issued.expiresAt },
-      ...(returned ? { returned } : {}),
-      ...(notice.detail.escalated === true ? { escalated: true } : {}),
-      ...(notice.detail.fallback === true ? { fallback: true } : {}),
-    },
+  const content: AssignmentNotice = {
+    // An Assignment's notice, as the database's check holds: no comment kind names one.
+    kind: notice.kind as AssignmentNotice["kind"],
+    ...addressed,
+    case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
+    requirement: checked.requirement,
+    link: { url: link.url, expiresAt: link.expiresAt },
+    ...(returned ? { returned } : {}),
+    ...(notice.detail.escalated === true ? { escalated: true } : {}),
+    ...(notice.detail.fallback === true ? { fallback: true } : {}),
   };
+  return { content, link };
 }
 
-/** A job that ran out of attempts, told to whom it was raised, with its Case when it names one. */
-async function failedContent(
-  ctx: OperationContext,
-  notice: NoticeRow,
-  addressed: ReturnType<typeof addressedTo>,
-): Promise<NoticeContent> {
-  const failedOn =
-    notice.kind === "job_failed" && notice.case_id
-      ? await noticeCase(ctx.tx, await loadCase(ctx, { caseId: notice.case_id }), notice.actor_id)
-      : undefined;
-  return {
-    kind: "job_failed",
-    ...addressed,
-    ...(failedOn ? { case: failedOn } : {}),
-    failure: notice.detail.said
-      ? { said: notice.detail.said as string }
-      : { what: notice.detail.what as string, attempts: notice.detail.attempts as number },
-  };
+/**
+ * Checks one notice and stages its message, in a transaction that commits before the message is
+ * sent. The row is locked and a notice already sent or dropped is left alone, so a retried or
+ * repeated job sends once; a notice staged by an earlier try is sent as it was staged. Otherwise an
+ * Assignment notice is re-checked and dropped when the Case ended, the Assignment closed, or the
+ * recipient is no longer asked or permitted, a comment's and a raised ceiling's likewise, and an
+ * Assignment notice carries a fresh link. Every notice of a Case shares one thread.
+ */
+async function prepareNotice(ctx: OperationContext, id: string): Promise<Outgoing | undefined> {
+  const notice = await one<NoticeRow>(
+    ctx.tx,
+    sql`SELECT ${noticeColumns} FROM notifications WHERE id = ${id} FOR UPDATE`,
+  );
+  if (!notice || notice.sent_at || notice.dropped_at) return undefined;
+  const already = await staged(ctx, notice.id);
+  if (already) return already;
+  if (notice.kind === "digest") return (await sendDigest(ctx, notice)) ?? undefined;
+  const ready = await stillApplies(ctx, notice);
+  const out =
+    "drop" in ready
+      ? ready.drop
+      : ready.recipient.kind === "external_participant"
+        ? await sendToParticipant(ctx, notice, ready.recipient, ready.checked)
+        : await toMember(ctx, notice, ready);
+  if (typeof out !== "string") return out;
+  await dropNotices(ctx, [notice.id], out);
+  return undefined;
 }
+
+type Applies = Exclude<Awaited<ReturnType<typeof stillApplies>>, { drop: DropReason }>;
+
+/** Stages a Member's notice. */
+async function toMember(ctx: OperationContext, notice: NoticeRow, ready: Applies) {
+  const { content, link } = await memberNotice(
+    ctx,
+    notice,
+    ready.recipient,
+    ready.checked,
+    ready.commented,
+  );
+  return deliver(ctx, notice, ready.recipient, content, link ? { link } : {});
+}
+
+/**
+ * Whether a notice still applies at send time, and to whom: its Assignment still asks them, its
+ * comment or decision still reaches them, they are still a Member (an invited Member who signed in
+ * before the job ran is active and is still invited) or a participant, and their address takes it.
+ */
+async function stillApplies(ctx: OperationContext, notice: NoticeRow) {
+  const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
+  if (checked && "drop" in checked) return { drop: checked.drop };
+  const commented = (await caseNoticeContent(ctx, notice)) ?? (await managerDrop(ctx, notice));
+  if (commented && "drop" in commented) return { drop: commented.drop };
+  const [recipient] = await recipientsIn(
+    ctx.tx,
+    [notice.actor_id],
+    notice.kind === "invited" ? ["invited", "active"] : ["active"],
+    true,
+  );
+  if (!recipient) return { drop: "no_email" as const };
+  if (await addressSuppresses(ctx.tx, recipient.email, notice.kind)) {
+    return { drop: "address_suppressed" as const };
+  }
+  return { checked, commented, recipient };
+}
+
+/**
+ * Sends one notice from its outbox (outbox.ts): checked and staged in one transaction, sent through
+ * the email port once that commits, and recorded in another. A send whose record is lost runs again
+ * and sends the staged message as it was, the same link and `Message-ID`.
+ */
+export const sendNotification = defineJobKind({
+  name: SEND_NOTIFICATION_JOB,
+  payload: z.object({ notification_id: z.string() }),
+  key: (p) => `notification:${p.notification_id}`,
+  maxAttempts: 5,
+  leaseSeconds: 60,
+  async perform(job, worker) {
+    const id = job.payload.notification_id;
+    const outgoing = await worker.transaction((ctx) => prepareNotice(ctx, id));
+    if (!outgoing) return;
+    const sent = await worker.deps.ports.email.send(outgoing.message);
+    await worker.transaction((ctx) => recordSend(ctx, id, outgoing, sent));
+  },
+});

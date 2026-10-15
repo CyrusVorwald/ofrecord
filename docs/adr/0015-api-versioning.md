@@ -77,7 +77,7 @@ A Webhook carries only ids ([ADR 0011](0011-events-are-the-replication-log.md)),
 
 ### 11. Testing
 
-- **A breaking-change check in CI.** Each pull request diffs the registry's OpenAPI against the snapshot committed for each served API version. A breaking difference fails unless a change module at an unreleased date declares it, and a new operation, field, or enum value without the API version it arrives in fails.
+- **A breaking-change check in CI.** Each pull request diffs the registry's OpenAPI against the snapshot committed for each served API version. A breaking difference fails unless a change module at an unreleased date declares it, and a new operation, field, or enum value without the API version it arrives in fails. Since every response enum is open (section 7), a value added to one is an addition, not a break; the generated document marks each open enum (`x-ofrecord-open-enum`) and the check fails only a value added to an enum not so marked, while a request enum that loses a value still breaks (amended in wave 5, 2026-10-15).
 - **A round-trip test for each change module:** each output fixture converted back validates against the older shape, and each older input converted forward validates against the current one.
 - **A strict-input test over every contract:** an unknown field is refused (section 6).
 

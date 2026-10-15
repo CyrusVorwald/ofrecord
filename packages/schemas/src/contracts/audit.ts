@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
-import { optionalInstant, rowId } from "../inputs.ts";
+import { oneFieldSet, optionalInstant, rowId } from "../inputs.ts";
 import { sortDirections } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -124,25 +124,29 @@ export const generateCasesAuditPackage = contract({
   method: "POST",
   status: 202,
   path: "/projects/{project_id}/audit-packages",
-  input: z
-    .strictObject({
-      project_id: rowId,
-      /** The Cases by id; or `filter`, not both. */
-      case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES, PACKAGE_CASES_LIMIT).optional(),
-      /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
-      filter: caseListFilter.optional(),
-      as_of: optionalInstant,
-      formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
-      /**
-       * Whether the bytes of every Document Version cited as Evidence go in the package (default
-       * true), up to its limit of file bytes (docs/audit-package.md, Files).
-       */
-      include_file_content: z.boolean().optional(),
-    })
-    .refine(
-      (v) => (v.case_ids === undefined) !== (v.filter === undefined),
-      "Name the cases or a filter, not both.",
-    ),
+  input: oneFieldSet(
+    z
+      .strictObject({
+        project_id: rowId,
+        /** The Cases by id; or `filter`, not both. */
+        case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES, PACKAGE_CASES_LIMIT).optional(),
+        /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
+        filter: caseListFilter.optional(),
+        as_of: optionalInstant,
+        formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+        /**
+         * Whether the bytes of every Document Version cited as Evidence go in the package (default
+         * true), up to its limit of file bytes (docs/audit-package.md, Files).
+         */
+        include_file_content: z.boolean().optional(),
+      })
+      .refine(
+        (v) => (v.case_ids === undefined) !== (v.filter === undefined),
+        "Name the cases or a filter, not both.",
+      ),
+    ["case_ids"],
+    ["filter"],
+  ),
   output: AuditPackageRow,
   permissions: ["project.audit_package.generate"],
   archived: "allowed",

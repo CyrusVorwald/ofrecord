@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { caseLabel, jobFailure } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import { type Scope, scopeOf } from "../../scope.ts";
 import { one, rows, type Tx } from "../../session/index.ts";
 import { uuidArray } from "../../sql.ts";
 import { defineJobKind } from "../define.ts";
+import { PRIORITY } from "../queue.ts";
 
 /** What a job about one Case was for, raised by its number when it runs out of attempts. */
 export async function caseFailure(ctx: OperationContext, job: { payload: { case_id: string } }) {
@@ -24,10 +26,17 @@ export async function caseFailure(ctx: OperationContext, job: { payload: { case_
   };
 }
 
-/** Projections rebuild on request, under the Case lock (cases/projections.ts). */
+/**
+ * Projections rebuild on request, under the Case lock (cases/projections.ts), in the background: one
+ * waiting repair per Case, since it reads the grants and the Case when it runs; a change while one
+ * runs, which read them before it, queues another behind it (`keyMode: "waiting"`).
+ */
 export const rebuildProjections = defineJobKind({
   name: "rebuild-projections",
   payload: z.object({ case_id: z.string() }),
+  key: (p) => `rebuild-projections:${p.case_id}`,
+  keyMode: "waiting",
+  priority: PRIORITY.background,
   maxAttempts: 3,
   leaseSeconds: 300,
   async handler(ctx, job) {
@@ -80,13 +89,24 @@ export const reevaluateCase = defineJobKind({
 /**
  * A Role grant or Member change re-projects the open Cases it touches (docs/data-model.md): every
  * open Case of the Projects covered, or of the Organization when `project_ids` is null, each in a
- * job of its own, written in one statement. No key on either kind: a pending or running job would
- * swallow a change that commits after it read the grants (DECISIONS.md), and a repeated repair
- * changes nothing.
+ * job of its own, written in one statement, in the background. Both kinds merge only waiting work
+ * (DECISIONS.md, "Repairs merge while they wait"): a job not yet run reads the grants when it runs,
+ * so a burst of changes queues one; one already running read them before, so a change then queues
+ * another behind it.
  */
 export const reprojectOpenCases = defineJobKind({
   name: "reproject-open-cases",
   payload: z.object({ project_ids: z.array(z.string()).nullable() }),
+  key: (p) =>
+    `reproject-open-cases:${
+      p.project_ids === null
+        ? "all"
+        : createHash("sha256")
+            .update([...p.project_ids].sort().join(","))
+            .digest("hex")
+    }`,
+  keyMode: "waiting",
+  priority: PRIORITY.background,
   maxAttempts: 3,
   leaseSeconds: 300,
   async handler(ctx, job) {

@@ -3,6 +3,7 @@ import {
   clientId,
   instant,
   named,
+  oneFieldSet,
   optionalInstant,
   queryBoolean,
   rowId,
@@ -70,15 +71,19 @@ export const createComment = contract({
   sensitive: ["text"],
   method: "POST",
   path: "/comments",
-  input: z
-    .strictObject({
-      id: clientId,
-      case_id: rowId.optional(),
-      record_id: rowId.optional(),
-      parent_comment_id: rowId.optional(),
-      body: commentBody,
-    })
-    .refine(...oneSubject),
+  input: oneFieldSet(
+    z
+      .strictObject({
+        id: clientId,
+        case_id: rowId.optional(),
+        record_id: rowId.optional(),
+        parent_comment_id: rowId.optional(),
+        body: commentBody,
+      })
+      .refine(...oneSubject),
+    ["case_id"],
+    ["record_id"],
+  ),
   output: CommentRow,
   status: 201,
   permissions: ["project.write"],
@@ -95,15 +100,19 @@ export const listComments = contract({
   tier: 1,
   method: "GET",
   path: "/comments",
-  input: z
-    .strictObject({
-      case_id: rowId.optional(),
-      record_id: rowId.optional(),
-      replies: queryBoolean,
-      as_of: optionalInstant,
-      ...pageInput,
-    })
-    .refine(...oneSubject),
+  input: oneFieldSet(
+    z
+      .strictObject({
+        case_id: rowId.optional(),
+        record_id: rowId.optional(),
+        replies: queryBoolean,
+        as_of: optionalInstant,
+        ...pageInput,
+      })
+      .refine(...oneSubject),
+    ["case_id"],
+    ["record_id"],
+  ),
   output: page(CommentRow).extend({
     /** How far the caller has read the case's comments; null for a record and before any read. */
     read_through: z.string().nullable(),

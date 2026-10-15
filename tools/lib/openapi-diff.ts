@@ -13,7 +13,8 @@ interface Document {
 }
 
 export interface Finding {
-  kind: "unmarked";
+  /** An addition naming no later API version, or a value added to a response enum not open. */
+  kind: "unmarked" | "closed-enum";
   /** The operation, and the field's path within it. */
   where: string;
   message: string;
@@ -23,6 +24,8 @@ const METHODS = ["get", "post", "put", "patch", "delete"];
 const SINCE = "x-ofrecord-since";
 const ENUM_SINCE = "x-ofrecord-enum-since";
 const UNKNOWN = "unknown";
+/** The mark of an open response enum (apps/api/src/open-enums.ts). */
+const OPEN_ENUM = "x-ofrecord-open-enum";
 
 const isNode = (v: unknown): v is Node => typeof v === "object" && v !== null && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -49,15 +52,19 @@ class Additions {
   private readonly old: Document;
   private readonly now: Document;
   private readonly version: string;
+  /** `since`: additions must name a later API version; `closed`: a response enum must not widen shut. */
+  private readonly rule: "since" | "closed";
 
-  constructor(old: Document, now: Document, version: string) {
+  constructor(old: Document, now: Document, version: string, rule: "since" | "closed" = "since") {
     this.old = old;
     this.now = now;
     this.version = version;
+    this.rule = rule;
   }
 
   /** An addition that must name the API version it arrives in. */
   private marked(where: string, what: string, ...nodes: Node[]) {
+    if (this.rule === "closed") return;
     if (nodes.some((n) => later(n[SINCE], this.version))) return;
     this.findings.push({
       kind: "unmarked",
@@ -93,6 +100,17 @@ class Additions {
   private enums(o: Node, n: Node, where: string) {
     if (o.enum === undefined || n.enum === undefined) return;
     const [ov, nv] = [list(o.enum), list(n.enum)];
+    if (this.rule === "closed") {
+      if (n[OPEN_ENUM] === true) return;
+      for (const value of nv.filter((v) => !ov.includes(v))) {
+        this.findings.push({
+          kind: "closed-enum",
+          where,
+          message: `The value ${String(value)} was added to an enum that is not open (${OPEN_ENUM}), which a client of ${this.version} may not handle.`,
+        });
+      }
+      return;
+    }
     const since = isNode(n[ENUM_SINCE]) ? n[ENUM_SINCE] : {};
     for (const value of nv.filter((v) => !ov.includes(v) && v !== UNKNOWN)) {
       if (later(since[String(value)], this.version)) continue;
@@ -135,6 +153,7 @@ class Additions {
   }
 
   private operation(id: string, was: Node, is: Node) {
+    if (this.rule === "closed") return this.responses(id, was, is, () => true);
     this.parameters(id, was, is);
     const body = (op: Node) => {
       const b = isNode(op.requestBody) ? op.requestBody : undefined;
@@ -143,14 +162,20 @@ class Additions {
     };
     if (body(was) !== undefined && body(is) !== undefined)
       this.compare(body(was), body(is), `${id} body`);
-    const response = (op: Node, status: string) => {
-      const r = isNode(op.responses) ? op.responses[status] : undefined;
-      const content = isNode(r) && isNode(r.content) ? r.content["application/json"] : undefined;
+    this.responses(id, was, is, (status) => /^2/.test(status));
+  }
+
+  /** The answers of `statuses` compared: a success's for markings, every one's for closed enums. */
+  private responses(id: string, was: Node, is: Node, statuses: (status: string) => boolean) {
+    // A shared answer is a `$ref` to `components.responses`, followed in its own document.
+    const response = (doc: Document, op: Node, status: string) => {
+      const r = resolve(doc, isNode(op.responses) ? op.responses[status] : undefined);
+      const content = isNode(r.content) ? r.content["application/json"] : undefined;
       return isNode(content) ? content.schema : undefined;
     };
     for (const status of Object.keys(isNode(was.responses) ? was.responses : {})) {
-      if (!/^2/.test(status)) continue;
-      const [o, n] = [response(was, status), response(is, status)];
+      if (!statuses(status)) continue;
+      const [o, n] = [response(this.old, was, status), response(this.now, is, status)];
       if (o !== undefined && n !== undefined) this.compare(o, n, `${id} ${status}`);
     }
   }
@@ -169,6 +194,20 @@ class Additions {
       else this.marked(`${id} ${key}`, "The parameter", q, isNode(q.schema) ? q.schema : {});
     }
   }
+}
+
+/**
+ * The values `current` added since `snapshot` to a response enum, any status, that is not open:
+ * the one enum addition that breaks a client (oasdiff.ts lowers its own rule to leave it here).
+ */
+export function closedEnumWidenings(
+  snapshot: unknown,
+  current: unknown,
+  version: string,
+): Finding[] {
+  const widenings = new Additions(snapshot as Document, current as Document, version, "closed");
+  widenings.operations();
+  return widenings.findings;
 }
 
 /** The additions in `current` since `snapshot`, API version `version`, that name no later one. */

@@ -69,6 +69,7 @@ function createReplica(queryClient: QueryClient): Replica {
       readMembership(queryClient, changes, entrants);
     },
     recheck: () => recheck(queryClient),
+    reader: () => queryClient.getQueryData<{ actor: { id: string } }>(keys.session())?.actor.id,
     reset: () => {
       store.clear();
       void queryClient.invalidateQueries({ predicate: rechecked });

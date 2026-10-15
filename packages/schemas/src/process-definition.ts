@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { key, named } from "./inputs.ts";
+import { dayOf, key, named } from "./inputs.ts";
 
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema), with the Checks of the assisted
@@ -27,7 +27,7 @@ export const comparisons = ["<", "<=", ">", ">="] as const;
 export const milestoneFinals = ["approved", "closed"] as const;
 
 /** A day, `YYYY-MM-DD`, which compares with a date fact by day. */
-const DateLiteral = z.strictObject({ date: z.iso.date("Enter a day as YYYY-MM-DD.") });
+const DateLiteral = z.strictObject({ date: dayOf("Enter a day as YYYY-MM-DD.") });
 export const Literal = z
   .union([z.number(), z.string(), z.boolean(), z.null(), DateLiteral])
   .meta({ id: "Literal" });

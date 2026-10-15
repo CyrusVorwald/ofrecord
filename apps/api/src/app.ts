@@ -22,9 +22,11 @@ import { bindMcp } from "./mcp/http.ts";
 import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
-import { pageHeaders } from "./pages.ts";
+import { nullableReferences } from "./openapi-nulls.ts";
+import { PERMISSIONS_POLICY, pageHeaders } from "./pages.ts";
 import { type Profile, SLACK_ACTIONS_PATH, serviceFor, TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
+import { signOutTarget } from "./sign-out.ts";
 import { bindVerify, VERIFY_PATH } from "./verify.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
@@ -91,11 +93,16 @@ export function createApp(options: AppOptions): App {
   // Every response carries these, the surfaces' own headers on top (pages.ts, web-app.ts).
   // `same-origin` keeps a secret path out of other sites' logs and still lets a browser without
   // Fetch Metadata send the Origin a same-origin form post needs to pass the origin check.
+  // No page uses a device or payment feature, so none is granted to it or to anything it frames,
+  // and no other site may load a response as its own image, script, or frame source (OWASP's
+  // secure headers; docs/security.md).
   app.use(async (c, next) => {
     await next();
     c.header("X-Request-Id", c.get("requestId"));
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "same-origin");
+    c.header("Permissions-Policy", PERMISSIONS_POLICY);
+    c.header("Cross-Origin-Resource-Policy", "same-origin");
   });
   app.use(
     "/api/*",
@@ -110,6 +117,12 @@ export function createApp(options: AppOptions): App {
     app.use(path, compress());
   for (const path of ["/auth/*", "/email/*", "/chat/connect/*", "/oauth/authorize", VERIFY_PATH])
     app.use(path, pageHeaders);
+  // The emailed pages may carry the sign-out form, whose post ends at the identity provider.
+  const signingOutTo = signOutTarget(profile.ports.identity, profile.publicUrl);
+  app.use("/email/*", async (c, next) => {
+    c.set("signOutTarget", signingOutTo.current());
+    await next();
+  });
   // Form posts from another site are refused, and bodies limited, on every path but these: an
   // adapter's surface, where a signed URL is its own authorization, and the emailed pages, which
   // apply the same origin check and their own limits in their sub-app so a refusal is a page. JSON
@@ -214,17 +227,28 @@ export function createApp(options: AppOptions): App {
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
   app.get(`${API_BASE}/openapi.json`, (c) =>
-    c.json(openResponseEnums(app.getOpenAPI31Document(documentInfo))),
+    c.json(nullableReferences(openResponseEnums(app.getOpenAPI31Document(documentInfo)))),
   );
-  // Anything else under /api, an unknown path or a method no operation binds on a known one, answers
-  // the error shape; it never falls through to the web app's HTML (docs/api-surface.md).
-  app.all("/api/*", (c) =>
-    errorResponse(c, {
+  // Anything else under /api answers the error shape; it never falls through to the web app's HTML
+  // (docs/api-surface.md): a method no route binds on a known path is 405 with the methods it takes
+  // in `Allow` (RFC 9110, 15.5.6), and an unknown path 404.
+  const allowedOn = methodsByPath(app.routes);
+  app.all("/api/*", (c) => {
+    const allow = allowedOn(c.req.path);
+    if (allow.length) {
+      c.header("Allow", allow.join(", "));
+      return errorResponse(c, {
+        status: 405,
+        code: "method_not_allowed",
+        message: `This address takes ${listed(allow)}.`,
+      });
+    }
+    return errorResponse(c, {
       status: 404,
       code: "not_found",
       message: "There is nothing at this address.",
-    }),
-  );
+    });
+  });
 
   return {
     app,
@@ -236,3 +260,27 @@ export function createApp(options: AppOptions): App {
     },
   };
 }
+
+/**
+ * The methods each path under `/api` takes, from the routes bound so far, HEAD beside GET as Hono
+ * answers it; a path parameter matches one segment.
+ */
+function methodsByPath(routes: readonly { method: string; path: string }[]) {
+  const bound = routes
+    .filter((r) => r.path.startsWith("/api/") && r.method !== "ALL" && !r.path.includes("*"))
+    .map((r) => ({
+      method: r.method,
+      pattern: new RegExp(`^${r.path.replace(/:[^/]+/g, "[^/]+")}$`),
+    }));
+  return (path: string): string[] => {
+    const methods = new Set(bound.filter((r) => r.pattern.test(path)).map((r) => r.method));
+    if (methods.has("GET")) methods.add("HEAD");
+    return [...methods].sort();
+  };
+}
+
+/** "GET or HEAD", "GET, HEAD, or POST". */
+const listed = (methods: readonly string[]) =>
+  methods.length > 2
+    ? `${methods.slice(0, -1).join(", ")}, or ${methods.at(-1)}`
+    : methods.join(" or ");

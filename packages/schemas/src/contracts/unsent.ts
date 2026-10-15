@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { instant, rowId } from "../inputs.ts";
+import { instant, oneFieldSet, rowId } from "../inputs.ts";
 import { UNSENT_TEXT_MAX } from "../limits.ts";
 import { contract } from "../registry.ts";
 
@@ -56,7 +56,11 @@ export const listUnsentTexts = contract({
   tier: 1,
   method: "GET",
   path: "/unsent-texts",
-  input: z.strictObject(subject).refine(oneSubject, subjectError),
+  input: oneFieldSet(
+    z.strictObject(subject).refine(oneSubject, subjectError),
+    ["case_id"],
+    ["record_id"],
+  ),
   output: z.object({ items: z.array(UnsentText) }),
   permissions: [],
   description:
@@ -69,21 +73,25 @@ export const saveUnsentText = contract({
   group: "collaboration",
   method: "POST",
   path: "/unsent-texts",
-  input: z
-    .strictObject({
-      ...subject,
-      place,
-      body: z
-        .string()
-        .max(UNSENT_TEXT_MAX, `Unsent text is at most ${UNSENT_TEXT_MAX} characters.`),
-      /**
-       * When the caller's device made this change, as Slack's `client_last_updated_ts`: a save
-       * older than the one kept is ignored, so a save that lands after the words were sent cannot
-       * bring them back. The server's clock when absent.
-       */
-      client_at: instant.optional(),
-    })
-    .refine(oneSubject, subjectError),
+  input: oneFieldSet(
+    z
+      .strictObject({
+        ...subject,
+        place,
+        body: z
+          .string()
+          .max(UNSENT_TEXT_MAX, `Unsent text is at most ${UNSENT_TEXT_MAX} characters.`),
+        /**
+         * When the caller's device made this change, as Slack's `client_last_updated_ts`: a save
+         * older than the one kept is ignored, so a save that lands after the words were sent cannot
+         * bring them back. The server's clock when absent.
+         */
+        client_at: instant.optional(),
+      })
+      .refine(oneSubject, subjectError),
+    ["case_id"],
+    ["record_id"],
+  ),
   output: UnsentText,
   description:
     "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",

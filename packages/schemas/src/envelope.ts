@@ -46,6 +46,7 @@ export const errorCodes = [
   "forbidden",
   "not_permitted",
   "not_found",
+  "method_not_allowed",
   "conflict",
   "in_flight",
   "idempotency_mismatch",

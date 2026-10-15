@@ -229,7 +229,7 @@ export const tableGrants = {
   },
   notifications: {
     policy: "nullable_project",
-    update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id"],
+    update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id", "sealed_message"],
     delete: false,
     freeze: [],
   },
@@ -238,7 +238,7 @@ export const tableGrants = {
   events: { policy: "nullable_project", update: [], delete: false },
   jobs: {
     policy: "jobs",
-    update: ["run_at", "locked_at", "locked_by", "attempts", "last_error", "completed_at"],
+    update: ["run_at", "locked_at", "locked_by", "attempts", "last_error", "completed_at", "key"],
     delete: true,
     freeze: [],
   },

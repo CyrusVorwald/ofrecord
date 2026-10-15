@@ -5,6 +5,7 @@ import type { Context, Env, Hono } from "hono";
 import { reservedPaths } from "./app.ts";
 import { safeReturnTo } from "./auth.ts";
 import { type CallerDeps, callerFrom } from "./caller.ts";
+import { type SignOutTarget, signOutFormAction } from "./sign-out.ts";
 import { TEAMS_TAB_PATH } from "./teams-app.ts";
 
 /** The Start server entry: `dist/server/server.js`'s default export, or a fake in a test. */
@@ -25,6 +26,8 @@ interface WebAppOptions {
    * Teams (ADR 0014, Boundary installs); every other page is framed by no one.
    */
   teamsFrames?: readonly string[];
+  /** Where the sign-out form's post ends (sign-out.ts), which a page's `form-action` allows. */
+  signOutTarget?: SignOutTarget;
 }
 
 /** Where `@microsoft/teams-js` reads its valid domains (`validDomains.json`), in every cloud. */
@@ -32,15 +35,21 @@ const TEAMS_SDK_ORIGIN = "https://res.cdn.office.net";
 
 /**
  * The web app's policy: everything from its own origin, inline styles (React and the component
- * library set style attributes), WebAssembly compiled from its own files, and workers from its own
- * files or blobs. No form-action, since sign-out posts to /auth/sign-out and ends at the identity
- * provider. Without a nonce it is the policy for a static file, which a worker takes as its own.
+ * library set style attributes; DECISIONS.md, "Inline styles"), WebAssembly compiled from its own
+ * files, and workers from its own files or blobs. Forms post to the app, and to the identity
+ * provider's origin, where sign-out ends (`signOutTarget`), or anywhere while that cannot be read.
+ * Without a nonce it is the policy for a static file, which a worker takes as its own.
  */
-export function webAppPolicy(nonce?: string, frameAncestors?: readonly string[]): string {
+export function webAppPolicy(
+  nonce?: string,
+  frameAncestors?: readonly string[],
+  signOutTo?: string | null,
+): string {
   const script = ["'self'", ...(nonce ? [`'nonce-${nonce}'`] : []), "'wasm-unsafe-eval'"];
   // Framed by Teams, the tab's SDK fetches its list of Teams origins from its own CDN, the one
   // address `@microsoft/teams-js` names for every cloud (exploratory X-S10); nowhere else may.
   const connect = ["'self'", ...(frameAncestors?.length ? [TEAMS_SDK_ORIGIN] : [])];
+  const formAction = signOutFormAction(signOutTo);
   return [
     "default-src 'self'",
     `script-src ${script.join(" ")}`,
@@ -53,6 +62,7 @@ export function webAppPolicy(nonce?: string, frameAncestors?: readonly string[])
     "base-uri 'none'",
     "frame-src 'none'",
     `frame-ancestors ${frameAncestors?.length ? frameAncestors.join(" ") : "'none'"}`,
+    ...(formAction ? [formAction] : []),
   ].join("; ");
 }
 
@@ -114,7 +124,9 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
     headers.set(NONCE_HEADER, nonce);
     const rendered = await options.start.fetch(new Request(c.req.raw, { headers }));
     const response = new Response(rendered.body, rendered);
-    webHeaders(response.headers, webAppPolicy(nonce, tab ? options.teamsFrames : undefined));
+    const signOutTo = options.signOutTarget?.current();
+    const frames = tab ? options.teamsFrames : undefined;
+    webHeaders(response.headers, webAppPolicy(nonce, frames, signOutTo));
     if (/^text\/html\b/i.test(response.headers.get("content-type") ?? "")) {
       response.headers.set("Cache-Control", "no-store");
     }

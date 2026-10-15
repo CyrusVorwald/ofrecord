@@ -67,6 +67,9 @@
           }
         }
       },
+      "HeadersTooLarge": {
+        "description": "The request line and headers are larger than 16 KB, such as a query string naming too many ids; the server answers before reading it, with no body. Send fewer at a time."
+      },
       "Invalid": {
         "content": {
           "application/json": {
@@ -211,7 +214,8 @@
               "delegation",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "command": {
             "type": "string"
@@ -266,7 +270,8 @@
               "app",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -302,7 +307,8 @@
               "app",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -437,6 +443,28 @@
           "scopes": {
             "items": {
               "additionalProperties": false,
+              "oneOf": [
+                {
+                  "not": {
+                    "required": [
+                      "group"
+                    ]
+                  },
+                  "required": [
+                    "operation"
+                  ]
+                },
+                {
+                  "not": {
+                    "required": [
+                      "operation"
+                    ]
+                  },
+                  "required": [
+                    "group"
+                  ]
+                }
+              ],
               "properties": {
                 "group": {
                   "maxLength": 100,
@@ -776,7 +804,8 @@
               "acknowledgement",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "requirement_name": {
             "type": "string"
@@ -792,7 +821,8 @@
               "cancelled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "unread_comments": {
             "type": "integer"
@@ -903,7 +933,8 @@
               "acknowledgement",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "requirement_name": {
             "type": "string"
@@ -916,7 +947,8 @@
               "cancelled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "updated_at": {
             "type": "string"
@@ -991,7 +1023,8 @@
               "process",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "process_id": {
             "type": [
@@ -1026,7 +1059,8 @@
               "actor_reference",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "updated_at": {
             "type": "string"
@@ -1135,7 +1169,8 @@
                 "csv",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           },
@@ -1188,7 +1223,8 @@
               "failed",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "timestamp_authority": {
             "type": [
@@ -1244,7 +1280,8 @@
               "none",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "timeZone": {
             "type": "string"
@@ -1286,7 +1323,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "ended_at": {
             "type": [
@@ -1447,7 +1485,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "returned_asks": {
             "additionalProperties": {
@@ -1552,7 +1591,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "id": {
             "type": "string"
@@ -1769,7 +1809,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "id": {
             "type": "string"
@@ -1882,7 +1923,8 @@
               "desc",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "filters": {
             "$ref": "#/components/schemas/CaseViewFiltersRead"
@@ -1894,7 +1936,8 @@
               "final_state",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "sort": {
             "enum": [
@@ -1902,7 +1945,8 @@
               "updated",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -2003,7 +2047,8 @@
               "rejected",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "milestone_id": {
             "maxLength": 100,
@@ -2053,7 +2098,8 @@
               "slack",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           {
             "pattern": "^mcp:.*$",
@@ -2073,7 +2119,8 @@
               "entra_same_tenant",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "created_at": {
             "type": "string"
@@ -2093,7 +2140,8 @@
               "slack",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "tenant_id": {
             "type": "string"
@@ -2126,7 +2174,8 @@
               "slack",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "tenant_id": {
             "type": "string"
@@ -2178,7 +2227,8 @@
               "decide",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "threshold": {
             "type": "number"
@@ -2205,7 +2255,8 @@
                   "no",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "type": {
                 "enum": [
@@ -2305,7 +2356,8 @@
                       ">=",
                       "unknown"
                     ],
-                    "type": "string"
+                    "type": "string",
+                    "x-ofrecord-open-enum": true
                   },
                   "with": {
                     "anyOf": [
@@ -2355,7 +2407,8 @@
                   "date",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "type": {
                 "enum": [
@@ -2467,7 +2520,8 @@
               "return_ask",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "case_id": {
             "type": [
@@ -2522,7 +2576,8 @@
                   ">=",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "outcome": {
                 "type": [
@@ -2720,7 +2775,8 @@
                     "compare",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 }
               },
               "required": [
@@ -2764,7 +2820,8 @@
               "decide",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "output_units": {
             "type": [
@@ -2796,7 +2853,8 @@
                   "other",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               }
             },
             "required": [
@@ -2857,7 +2915,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "reviewer_sentences": {
             "items": {
@@ -2875,7 +2934,8 @@
               "decide",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "setting_in_force": {
             "enum": [
@@ -2884,7 +2944,8 @@
               "decide",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "steering_suspected": {
             "type": "boolean"
@@ -2906,7 +2967,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -3088,7 +3150,8 @@
               "others",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "met": {
             "type": "boolean"
@@ -3308,7 +3371,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "returned_asks": {
             "additionalProperties": {
@@ -3509,7 +3573,8 @@
               "ended",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "text": {
             "type": "string"
@@ -3778,6 +3843,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -3791,7 +3857,8 @@
                   "api_version_retired",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "message": {
                 "type": "string"
@@ -3896,7 +3963,8 @@
               "delegation",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "case_id": {
             "type": "string"
@@ -3922,7 +3990,8 @@
               "satisfies_with_condition",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "evidence_ids": {
             "items": {
@@ -3951,7 +4020,8 @@
               "app",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "identity_provider": {
             "type": [
@@ -4026,7 +4096,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "sign_in_methods": {
             "items": {
@@ -4149,7 +4220,8 @@
                 "submission",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           },
@@ -4167,7 +4239,8 @@
               "revoked",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "starts_at": {
             "type": "string"
@@ -4203,7 +4276,8 @@
               "rejected",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "introduced": {
             "items": {
@@ -4427,7 +4501,8 @@
               "failed",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "version_number": {
             "type": "integer"
@@ -4572,7 +4647,8 @@
               "superseded",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "subject": {
             "$ref": "#/components/schemas/DraftSubject"
@@ -4600,7 +4676,8 @@
                 "judge_unavailable",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           }
@@ -4648,7 +4725,8 @@
               "value",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "label": {
             "type": "string"
@@ -4738,7 +4816,8 @@
                     "person",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "end": {
                   "minimum": 0,
@@ -4789,7 +4868,8 @@
               "record",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "label": {
             "type": "string"
@@ -4879,7 +4959,8 @@
               "superseded",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "subject": {
             "$ref": "#/components/schemas/DraftSubject"
@@ -4907,7 +4988,8 @@
                 "judge_unavailable",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           }
@@ -5033,6 +5115,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -5046,7 +5129,8 @@
                   "api_version_retired",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "message": {
                 "type": "string"
@@ -5106,7 +5190,8 @@
                   "rejected",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               }
             },
             "required": [
@@ -5186,7 +5271,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "reviewer_sentences": {
             "items": {
@@ -5322,7 +5408,8 @@
               "form_response",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "original_name": {
             "type": [
@@ -5358,7 +5445,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "stale_sentence": {
             "type": [
@@ -5402,7 +5490,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "version_text": {
             "type": [
@@ -5593,7 +5682,8 @@
               "blocking",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "message": {
             "type": "string"
@@ -5747,7 +5837,8 @@
               "record_reference",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -5947,7 +6038,8 @@
               "unavailable",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "sentence": {
             "type": "string"
@@ -6300,7 +6392,8 @@
                   "rejected",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               }
             },
             "required": [
@@ -6390,7 +6483,8 @@
                   "entra_same_tenant",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "interaction_id": {
                 "type": "string"
@@ -6401,7 +6495,8 @@
                   "slack",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "tenant_id": {
                 "type": "string"
@@ -6651,7 +6746,8 @@
               "delegation",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "case_id": {
             "type": "string"
@@ -6681,7 +6777,8 @@
                     "other",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 }
               },
               "required": [
@@ -6719,7 +6816,8 @@
               "migrate_case",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "decision_id": {
             "type": [
@@ -6741,7 +6839,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "evidence_ids": {
             "items": {
@@ -6769,7 +6868,8 @@
                   "app",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "provider": {
                 "type": [
@@ -6861,7 +6961,8 @@
                 "ended",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "object"
           },
@@ -6879,7 +6980,8 @@
                 "ended",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "object"
           },
@@ -6991,7 +7093,8 @@
               "keep",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "onEvidenceSuperseded": {
             "enum": [
@@ -6999,7 +7102,8 @@
               "keep",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "onFactChange": {
             "enum": [
@@ -7007,7 +7111,8 @@
               "keep",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "perRequirement": {
             "additionalProperties": {
@@ -7019,7 +7124,8 @@
                     "keep",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "onEvidenceSuperseded": {
                   "enum": [
@@ -7027,7 +7133,8 @@
                     "keep",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "onFactChange": {
                   "enum": [
@@ -7035,7 +7142,8 @@
                     "keep",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 }
               },
               "type": "object"
@@ -7070,7 +7178,8 @@
               "rejected",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "title": {
             "type": "string"
@@ -7174,7 +7283,8 @@
                   "app",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "name": {
                 "type": "string"
@@ -7230,7 +7340,8 @@
               "checks_ceiling_raised",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "outcome": {
             "type": [
@@ -7530,7 +7641,8 @@
               "uninstalled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "uninstalled_at": {
             "type": [
@@ -7805,7 +7917,8 @@
               "uninstalled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "uninstalled_at": {
             "type": [
@@ -7887,6 +8000,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -7900,7 +8014,8 @@
                   "api_version_retired",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "message": {
                 "type": "string"
@@ -7940,7 +8055,8 @@
               "invalid_value",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "message": {
             "type": "string"
@@ -8019,7 +8135,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "id": {
             "type": "string"
@@ -8031,7 +8148,8 @@
               "removed",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -8241,7 +8359,8 @@
               "closed",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "id": {
             "minLength": 1,
@@ -8283,7 +8402,8 @@
               "closed",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "id": {
             "type": "string"
@@ -8579,7 +8699,8 @@
                 "job_failed",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           },
@@ -8590,7 +8711,8 @@
               "off",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "commented": {
             "enum": [
@@ -8599,7 +8721,8 @@
               "off",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "decided": {
             "enum": [
@@ -8608,7 +8731,8 @@
               "off",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "mentioned": {
             "enum": [
@@ -8617,7 +8741,8 @@
               "off",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "replied": {
             "enum": [
@@ -8626,7 +8751,8 @@
               "off",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "summary_hour": {
             "type": "integer"
@@ -8658,7 +8784,8 @@
               "write",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "allowed_by_actor_id": {
             "type": "string"
@@ -8684,7 +8811,8 @@
               "registered",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "name": {
             "type": "string"
@@ -8783,7 +8911,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "checks_ceiling_default": {
             "enum": [
@@ -8793,7 +8922,8 @@
               "decide",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "checks_ceiling_in_force": {
             "enum": [
@@ -8803,7 +8933,8 @@
               "decide",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "checks_ceiling_profile": {
             "enum": [
@@ -8813,7 +8944,8 @@
               "decide",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "reminders": {
             "$ref": "#/components/schemas/RemindersSetting"
@@ -8848,7 +8980,8 @@
               "satisfies_with_condition",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "name": {
             "minLength": 1,
@@ -8902,7 +9035,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "invited_at": {
             "type": "string"
@@ -8990,7 +9124,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "invited_at": {
             "type": "string"
@@ -9032,7 +9167,8 @@
               "deny",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "matched": {
             "items": {
@@ -9063,7 +9199,8 @@
                 "judge_unavailable",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           }
@@ -9086,7 +9223,8 @@
               "app",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "layer": {
             "enum": [
@@ -9095,7 +9233,8 @@
               "person",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "modes": {
             "items": {
@@ -9105,7 +9244,8 @@
                 "default",
                 "unknown"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           },
@@ -9152,7 +9292,8 @@
               "deny",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "examples": {
             "items": {
@@ -9182,7 +9323,8 @@
               "person",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "name": {
             "type": "string"
@@ -9299,7 +9441,8 @@
               "deny",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "fields": {
             "items": {
@@ -9555,7 +9698,8 @@
                   "require",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               }
             },
             "required": [
@@ -10119,7 +10263,8 @@
               "waive-blocked",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "message": {
             "type": "string"
@@ -10148,6 +10293,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -10161,7 +10307,8 @@
                   "api_version_retired",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "message": {
                 "type": "string"
@@ -10299,7 +10446,8 @@
               "summary",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -10456,7 +10604,8 @@
               "strict",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "escalation": {
             "additionalProperties": false,
@@ -10576,7 +10725,8 @@
               "acknowledgement",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "name": {
             "minLength": 1,
@@ -10778,7 +10928,8 @@
                   "removed",
                   "unknown"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "reason": {
                 "type": "string"
@@ -10828,7 +10979,8 @@
               "strict",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "evidence": {
             "$ref": "#/components/schemas/EvidenceStatus"
@@ -10847,7 +10999,8 @@
               "acknowledgement",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "name": {
             "type": "string"
@@ -10892,7 +11045,8 @@
               "condition",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "outcomes": {
             "items": {
@@ -10909,7 +11063,8 @@
                     "satisfies_with_condition",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "name": {
                   "type": "string"
@@ -10961,7 +11116,8 @@
               "ended",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "vetoedBy": {
             "$ref": "#/components/schemas/DecisionRef"
@@ -11110,7 +11266,8 @@
                     "named",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "override": {
                   "properties": {
@@ -11130,7 +11287,8 @@
                         "other",
                         "unknown"
                       ],
-                      "type": "string"
+                      "type": "string",
+                      "x-ofrecord-open-enum": true
                     },
                     "sentence": {
                       "type": "string"
@@ -11158,7 +11316,8 @@
                     "judge",
                     "unknown"
                   ],
-                  "type": "string"
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "text": {
                   "type": "string"
@@ -11289,7 +11448,8 @@
               "deny",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "id": {
             "type": "string"
@@ -11301,7 +11461,8 @@
               "rule",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "layer": {
             "enum": [
@@ -11311,7 +11472,8 @@
               "person",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "version": {
             "type": "integer"
@@ -11576,7 +11738,8 @@
               "collect",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "id": {
             "minLength": 1,
@@ -11629,7 +11792,8 @@
                               ">=",
                               "unknown"
                             ],
-                            "type": "string"
+                            "type": "string",
+                            "x-ofrecord-open-enum": true
                           },
                           "value": {
                             "anyOf": [
@@ -11688,7 +11852,8 @@
                                 "to",
                                 "unknown"
                               ],
-                              "type": "string"
+                              "type": "string",
+                              "x-ofrecord-open-enum": true
                             },
                             "type": "array"
                           },
@@ -11872,7 +12037,8 @@
               "ended",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -11964,7 +12130,8 @@
               "draft.changed",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -12157,7 +12324,8 @@
               "inbox",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           }
         },
         "required": [
@@ -12577,7 +12745,8 @@
                         ">=",
                         "unknown"
                       ],
-                      "type": "string"
+                      "type": "string",
+                      "x-ofrecord-open-enum": true
                     },
                     "value": {
                       "anyOf": [
@@ -12636,7 +12805,8 @@
                           "to",
                           "unknown"
                         ],
-                        "type": "string"
+                        "type": "string",
+                        "x-ofrecord-open-enum": true
                       },
                       "type": "array"
                     },
@@ -12714,7 +12884,8 @@
                             ">=",
                             "unknown"
                           ],
-                          "type": "string"
+                          "type": "string",
+                          "x-ofrecord-open-enum": true
                         },
                         "value": {
                           "anyOf": [
@@ -12773,7 +12944,8 @@
                               "to",
                               "unknown"
                             ],
-                            "type": "string"
+                            "type": "string",
+                            "x-ofrecord-open-enum": true
                           },
                           "type": "array"
                         },
@@ -13105,7 +13277,8 @@
               "uninstalled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "uninstalled_at": {
             "type": [
@@ -13377,7 +13550,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "disabled_reason": {
             "enum": [
@@ -13389,7 +13563,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "events": {
             "items": {
@@ -13449,7 +13624,8 @@
               "disabled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "url": {
             "type": "string"
@@ -13587,7 +13763,8 @@
               "cancelled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "webhook_id": {
             "type": "string"
@@ -13637,7 +13814,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "disabled_reason": {
             "enum": [
@@ -13649,7 +13827,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-open-enum": true
           },
           "events": {
             "items": {
@@ -13712,7 +13891,8 @@
               "disabled",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "url": {
             "type": "string"
@@ -13886,7 +14066,8 @@
               "none",
               "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "time_zone": {
             "type": "string"
@@ -13932,8 +14113,71 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 fix F5 after F1 to F4: a delivery failure's permanence and its Reassign beside Send again, and the verified timestamp's details, beside the other slices' additions",
-      "date": "2026-10-15"
+      "reason": "merge of wave 5 fix F6 after F1 to F5: open response enums marked, the cursor's alphabet, nullable references that admit null, and the other slices' additions",
+      "date": "2026-10-15",
+      "allowed_breaking": {
+        "reason": "2026-10-11 is not released (OfRecord has never shipped its public API): F6 states the cursor's alphabet the server always held, and a nullable field that refers to a component (F5's archive file among them) now admits null as the server always answered",
+        "changes": [
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "response-property-any-of-added",
+          "response-property-type-changed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-type-changed",
+          "response-property-type-changed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added",
+          "request-parameter-pattern-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -13972,6 +14216,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -14061,6 +14306,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14183,6 +14431,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -14289,6 +14538,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14384,15 +14636,12 @@
                           "$ref": "#/components/schemas/RequirementEvaluation"
                         },
                         "returned_asks": {
-                          "allOf": [
+                          "anyOf": [
                             {
                               "$ref": "#/components/schemas/ReturnedAsks"
                             },
                             {
-                              "type": [
-                                "object",
-                                "null"
-                              ]
+                              "type": "null"
                             }
                           ]
                         }
@@ -14478,6 +14727,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14533,6 +14785,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -14643,6 +14896,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14655,6 +14911,18 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "object_id"
+          ],
+          [
+            "process_id"
+          ],
+          [
+            "object_id",
+            "process_id"
+          ]
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
@@ -14686,6 +14954,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "object_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "object_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "process_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "config": {
                     "additionalProperties": {},
@@ -14879,6 +15177,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15090,6 +15391,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15273,6 +15577,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15342,6 +15649,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -15452,6 +15760,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15630,6 +15941,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15744,6 +16058,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15936,6 +16253,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16130,6 +16450,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16255,6 +16578,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16457,6 +16783,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -16653,6 +16982,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16728,6 +17060,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -16845,6 +17178,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16857,6 +17193,14 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "case_id"
+          ],
+          [
+            "record_id"
+          ]
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
@@ -16888,6 +17232,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "record_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "body": {
                     "maxLength": 10000,
@@ -17049,6 +17423,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17252,6 +17629,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17434,6 +17814,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17494,6 +17877,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -17604,6 +17988,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17659,6 +18046,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -17769,6 +18157,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17869,6 +18260,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18055,6 +18449,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18104,6 +18501,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -18193,6 +18591,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18283,7 +18684,8 @@
                                   "folder",
                                   "unknown"
                                 ],
-                                "type": "string"
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
                               },
                               "modified_at": {
                                 "type": "string"
@@ -18390,6 +18792,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -18432,6 +18837,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -18521,6 +18927,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18715,6 +19124,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18855,6 +19267,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19019,6 +19434,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19084,6 +19502,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -19194,6 +19613,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19393,6 +19815,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19528,6 +19953,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19725,6 +20153,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19908,6 +20339,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19959,6 +20393,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -20069,6 +20504,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20308,6 +20746,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20520,6 +20961,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20737,6 +21181,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -20805,6 +21252,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -20894,6 +21342,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20992,6 +21443,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21195,6 +21649,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21402,7 +21859,8 @@
                             "superseded",
                             "unknown"
                           ],
-                          "type": "string"
+                          "type": "string",
+                          "x-ofrecord-open-enum": true
                         },
                         "subject": {
                           "$ref": "#/components/schemas/DraftSubject"
@@ -21430,7 +21888,8 @@
                               "judge_unavailable",
                               "unknown"
                             ],
-                            "type": "string"
+                            "type": "string",
+                            "x-ofrecord-open-enum": true
                           },
                           "type": "array"
                         }
@@ -21586,6 +22045,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21782,6 +22244,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21998,6 +22463,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22118,6 +22586,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22237,6 +22708,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22286,6 +22760,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -22396,6 +22871,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22632,6 +23110,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22767,6 +23248,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22970,6 +23454,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23020,6 +23507,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -23130,6 +23618,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23352,6 +23843,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23480,6 +23974,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -23576,6 +24071,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23673,6 +24171,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23881,6 +24382,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24062,6 +24566,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24271,6 +24778,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24469,6 +24979,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24679,6 +25192,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24900,6 +25416,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25104,6 +25623,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25309,6 +25831,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25418,6 +25943,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25623,6 +26151,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25722,6 +26253,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25947,6 +26481,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26126,6 +26663,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26326,6 +26866,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26364,6 +26907,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -26453,6 +26997,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26674,6 +27221,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26853,6 +27403,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26944,6 +27497,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27034,6 +27590,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27259,6 +27818,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27360,6 +27922,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27556,6 +28121,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -27737,6 +28305,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27789,6 +28360,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -27899,6 +28471,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28106,6 +28681,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28311,6 +28889,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28513,6 +29094,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28603,6 +29187,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28802,6 +29389,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28985,6 +29575,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29218,6 +29811,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29327,6 +29923,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29587,6 +30186,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29708,7 +30310,8 @@
                                 "type": [
                                   "string",
                                   "null"
-                                ]
+                                ],
+                                "x-ofrecord-open-enum": true
                               },
                               "rules": {
                                 "items": {
@@ -29733,7 +30336,8 @@
                             "deny",
                             "unknown"
                           ],
-                          "type": "string"
+                          "type": "string",
+                          "x-ofrecord-open-enum": true
                         },
                         "matched": {
                           "items": {
@@ -29767,7 +30371,8 @@
                               "judge_unavailable",
                               "unknown"
                             ],
-                            "type": "string"
+                            "type": "string",
+                            "x-ofrecord-open-enum": true
                           },
                           "type": "array"
                         }
@@ -29830,6 +30435,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30008,6 +30616,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30059,6 +30670,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -30169,6 +30781,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30375,6 +30990,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30526,6 +31144,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30740,6 +31361,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30789,6 +31413,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -30878,6 +31503,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31071,6 +31699,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31191,6 +31822,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31388,6 +32022,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31568,6 +32205,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31641,6 +32281,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -31751,6 +32392,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31803,6 +32447,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "filter"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_ids"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_ids"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "filter"
+                    ]
+                  }
+                ],
                 "properties": {
                   "as_of": {
                     "format": "date-time",
@@ -31995,7 +32669,8 @@
                                 "superseded",
                                 "unknown"
                               ],
-                              "type": "string"
+                              "type": "string",
+                              "x-ofrecord-open-enum": true
                             },
                             "url": {
                               "description": "Where the person reviews and sends it in OfRecord.",
@@ -32022,7 +32697,8 @@
                                   "judge_unavailable",
                                   "unknown"
                                 ],
-                                "type": "string"
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
                               },
                               "type": "array"
                             }
@@ -32151,6 +32827,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -32224,15 +32903,12 @@
                               ]
                             },
                             "file": {
-                              "allOf": [
+                              "anyOf": [
                                 {
                                   "$ref": "#/components/schemas/FileInfo"
                                 },
                                 {
-                                  "type": [
-                                    "object",
-                                    "null"
-                                  ]
+                                  "type": "null"
                                 }
                               ]
                             },
@@ -32290,15 +32966,12 @@
                           ]
                         },
                         "file": {
-                          "allOf": [
+                          "anyOf": [
                             {
                               "$ref": "#/components/schemas/FileInfo"
                             },
                             {
-                              "type": [
-                                "object",
-                                "null"
-                              ]
+                              "type": "null"
                             }
                           ]
                         },
@@ -32316,7 +32989,8 @@
                               "csv",
                               "unknown"
                             ],
-                            "type": "string"
+                            "type": "string",
+                            "x-ofrecord-open-enum": true
                           },
                           "type": "array"
                         },
@@ -32369,7 +33043,8 @@
                             "failed",
                             "unknown"
                           ],
-                          "type": "string"
+                          "type": "string",
+                          "x-ofrecord-open-enum": true
                         },
                         "timestamp_authority": {
                           "type": [
@@ -32483,6 +33158,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -32697,6 +33375,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -32933,6 +33614,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -33076,6 +33758,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -33374,6 +34059,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -33518,6 +34206,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -33769,6 +34460,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -34468,6 +35162,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -34636,7 +35333,8 @@
                                 "superseded",
                                 "unknown"
                               ],
-                              "type": "string"
+                              "type": "string",
+                              "x-ofrecord-open-enum": true
                             },
                             "url": {
                               "description": "Where the person reviews and sends it in OfRecord.",
@@ -34663,7 +35361,8 @@
                                   "judge_unavailable",
                                   "unknown"
                                 ],
-                                "type": "string"
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
                               },
                               "type": "array"
                             }
@@ -34792,6 +35491,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35012,6 +35714,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35246,6 +35951,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35534,6 +36242,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35776,6 +36487,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35835,6 +36549,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -35945,6 +36660,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36046,7 +36764,8 @@
                                   "ended",
                                   "unknown"
                                 ],
-                                "type": "string"
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
                               },
                               "why_required": {
                                 "type": "string"
@@ -36148,6 +36867,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36335,6 +37057,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36400,6 +37125,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -36510,6 +37236,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36728,6 +37457,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36955,6 +37687,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -37178,6 +37913,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -37405,6 +38143,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -37461,6 +38202,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -37583,6 +38325,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -37811,6 +38556,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38046,6 +38794,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38289,6 +39040,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38522,6 +39276,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38752,6 +39509,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39020,6 +39780,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39254,6 +40017,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39449,6 +40215,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39673,6 +40442,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39769,6 +40541,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -39883,6 +40656,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39935,6 +40711,128 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "requirement_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "document_version_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "process_id",
+                      "form",
+                      "values"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "values"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "document_version_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id",
+                      "requirement_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "values"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "requirement_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "document_version_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "values"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "requirement_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id",
+                      "document_version_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "case_id": {
                     "format": "uuid",
@@ -40111,6 +41009,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -40255,6 +41156,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -40479,6 +41383,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -40671,6 +41578,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -40898,6 +41808,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41741,6 +42654,9 @@
           },
           "415": {
             "$ref": "#/components/responses/NotJson"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41869,6 +42785,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41923,6 +42842,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -42033,6 +42953,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -42241,6 +43164,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -42415,6 +43341,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -42505,7 +43434,8 @@
                                   "return_ask",
                                   "unknown"
                                 ],
-                                "type": "string"
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
                               },
                               "by_model": {
                                 "items": {
@@ -42587,7 +43517,8 @@
                                 "type": [
                                   "string",
                                   "null"
-                                ]
+                                ],
+                                "x-ofrecord-open-enum": true
                               }
                             },
                             "required": [
@@ -42692,6 +43623,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -43192,6 +44126,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -43247,6 +44184,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -43357,6 +44295,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44219,6 +45160,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44404,6 +45348,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44645,6 +45592,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44707,6 +45657,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -44817,6 +45768,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45030,6 +45984,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45233,6 +46190,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45361,6 +46321,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45581,6 +46544,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45661,6 +46627,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -45771,6 +46738,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45963,6 +46933,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46123,6 +47096,9 @@
           },
           "415": {
             "$ref": "#/components/responses/NotJson"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46321,6 +47297,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46371,6 +47350,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -46518,6 +47498,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46573,6 +47556,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -46683,6 +47667,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46888,6 +47875,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46944,6 +47934,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -47033,6 +48024,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47233,6 +48227,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47412,6 +48409,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47454,6 +48454,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -47543,6 +48544,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47684,6 +48688,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47814,6 +48821,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47859,6 +48869,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -47955,6 +48966,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48073,6 +49087,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48085,6 +49102,14 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "case_id"
+          ],
+          [
+            "record_id"
+          ]
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
@@ -48116,6 +49141,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "record_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "body": {
                     "maxLength": 20000,
@@ -48276,6 +49331,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48376,6 +49434,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48622,6 +49683,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48801,6 +49865,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48900,6 +49967,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -49158,6 +50228,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -49205,6 +50278,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -49294,6 +50368,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -49419,7 +50496,8 @@
                                 "superseded",
                                 "unknown"
                               ],
-                              "type": "string"
+                              "type": "string",
+                              "x-ofrecord-open-enum": true
                             },
                             "url": {
                               "description": "Where the person reviews and sends it in OfRecord.",
@@ -49446,7 +50524,8 @@
                                   "judge_unavailable",
                                   "unknown"
                                 ],
-                                "type": "string"
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
                               },
                               "type": "array"
                             }
@@ -49575,6 +50654,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -49692,7 +50774,8 @@
                                 "superseded",
                                 "unknown"
                               ],
-                              "type": "string"
+                              "type": "string",
+                              "x-ofrecord-open-enum": true
                             },
                             "url": {
                               "description": "Where the person reviews and sends it in OfRecord.",
@@ -49719,7 +50802,8 @@
                                   "judge_unavailable",
                                   "unknown"
                                 ],
-                                "type": "string"
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
                               },
                               "type": "array"
                             }
@@ -49848,6 +50932,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -50045,6 +51132,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -50135,6 +51225,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [

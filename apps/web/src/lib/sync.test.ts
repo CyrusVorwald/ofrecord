@@ -12,7 +12,11 @@ const delta = (sync_id: string, more: Partial<Delta> = {}): Delta => ({
   has_more: false,
   ...more,
 });
-const event = (sync_id: string, type: Delta["events"][number]["type"]) => ({
+const event = (
+  sync_id: string,
+  type: Delta["events"][number]["type"],
+  payload: Record<string, unknown> = {},
+) => ({
   id: `event-${sync_id}`,
   sync_id,
   type,
@@ -20,8 +24,11 @@ const event = (sync_id: string, type: Delta["events"][number]["type"]) => ({
   project_id: null,
   case_id: null,
   occurred_at: "2026-10-10T10:00:00.000Z",
-  payload: {},
+  payload,
 });
+
+/** The reader the harness's store belongs to. */
+const ME = "actor-me";
 
 /** A sync over a feed the test answers: each delta read takes the next answer. */
 function harness(...answers: (Delta | Error)[]) {
@@ -38,6 +45,7 @@ function harness(...answers: (Delta | Error)[]) {
     apply: vi.fn((d: Delta) => applied.push(d)),
     recheck: vi.fn(),
     reset: vi.fn(),
+    reader: () => ME,
   };
   return { sync: createSync(deps), deps, asked, applied };
 }
@@ -146,10 +154,11 @@ describe("createSync", () => {
     expect(sync.cursor).toBe("50");
   });
 
-  it("checks every row again after an event that changes who may read what", async () => {
+  it("checks every row again after an event that changes what this reader may read", async () => {
+    const mine = { actor_id: ME, project_id: "project-1" };
     const { sync, deps } = harness(
       delta("11", { events: [event("11", "comment.created")] }),
-      delta("12", { events: [event("12", "role_grant.changed")] }),
+      delta("12", { events: [event("12", "role_grant.changed", mine)] }),
     );
     sync.observe("10");
     sync.notify("11");
@@ -160,16 +169,23 @@ describe("createSync", () => {
     expect(deps.recheck).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["member.changed", "project.changed"] as const)(
-    "checks every row again after %s",
-    async (type) => {
-      const { sync, deps } = harness(delta("11", { events: [event("11", type)] }));
-      sync.observe("10");
-      sync.notify("11");
-      await vi.advanceTimersByTimeAsync(PULL_MS);
-      expect(deps.recheck).toHaveBeenCalledTimes(1);
-    },
-  );
+  // Linear tells a client of its own sync groups alone; any grant in the Organization used to make
+  // every open client read every list again (the sync.spec flakes).
+  it.each([
+    ["role_grant.changed", { actor_id: "someone-else", project_id: "project-1" }, false],
+    ["member.changed", { actor_id: "someone-else" }, false],
+    ["member.changed", { actor_id: ME }, true],
+    ["role_grant.changed", {}, true],
+    ["project.changed", {}, false],
+    ["project.changed", { archived: true }, true],
+    ["project.changed", { archived: false }, true],
+  ] as const)("after %s saying %o, checks every row again: %s", async (type, payload, again) => {
+    const { sync, deps } = harness(delta("11", { events: [event("11", type, payload)] }));
+    sync.observe("10");
+    sync.notify("11");
+    await vi.advanceTimersByTimeAsync(PULL_MS);
+    expect(deps.recheck).toHaveBeenCalledTimes(again ? 1 : 0);
+  });
 
   it("does not check every row again after a delegation, which changes no one's reads", async () => {
     const { sync, deps } = harness(delta("11", { events: [event("11", "delegation.changed")] }));
