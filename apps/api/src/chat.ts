@@ -13,6 +13,7 @@ import { bodyLimit } from "hono/body-limit";
 import { setCookie } from "hono/cookie";
 import { callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import {
+  connectCodePage,
   connectConfirmPage,
   connectedPage,
   connectRefusedPage,
@@ -99,6 +100,39 @@ function replyAfter(
     .catch((error: unknown) => logLine(c, "chat.reply_failed", String(error)));
 }
 
+/**
+ * Slack takes the card through the press's response URL: the press is recorded before the answer,
+ * and the card drawn after it, so drawing never runs into Slack's three seconds.
+ */
+async function answerFirst(
+  c: Context,
+  service: Service,
+  port: ChatPort,
+  read: Extract<ChatInbound, { kind: "action" }>,
+): Promise<Response> {
+  const draw = await service.chat.receiveThenDraw(port.platform, read);
+  void draw()
+    .then((card) => card && replyAfter(c, service, port.answer(card, read), read))
+    .catch((error: unknown) => logLine(c, "chat.reply_failed", String(error)));
+  return c.body(null, 200);
+}
+
+/** A verified request answered: a press Slack replies to out of band first, anything else at once. */
+async function answerInbound(
+  c: Context,
+  service: Service,
+  port: ChatPort,
+  read: ChatInbound,
+): Promise<Response> {
+  if (read.kind === "action" && read.replyUrl) return answerFirst(c, service, port, read);
+  const card = await service.chat.receive(port.platform, read);
+  if (!card) return c.body(null, 200);
+  if (read.kind !== "action") return sendAnswer(c, port.answer(card));
+  const answered = port.answer(card, read);
+  replyAfter(c, service, answered, read);
+  return sendAnswer(c, answered);
+}
+
 export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
   const { service, chat } = deps;
 
@@ -109,12 +143,7 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
       if (!port?.inbound) return c.json({ error: { code: "not_found" } }, 404);
       const read = await readInbound(c, port);
       if (read instanceof Response) return read;
-      const card = await service.chat.receive(platform, read);
-      if (!card) return c.body(null, 200);
-      if (read.kind !== "action") return sendAnswer(c, port.answer(card));
-      const answered = port.answer(card, read);
-      replyAfter(c, service, answered, read);
-      return sendAnswer(c, answered);
+      return answerInbound(c, service, port, read);
     });
   endpoint("teams", TEAMS_MESSAGES_PATH);
   endpoint("slack", SLACK_ACTIONS_PATH);
@@ -122,10 +151,10 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
   const connectPath = (c: Context) => `/chat/connect/${c.req.param("token")}`;
 
   /** What the token names, or the page that says why it does not connect. */
-  async function opened(c: Context) {
+  async function opened(c: Context, organizationId?: string) {
     const token = c.req.param("token") ?? "";
     const named = chat
-      ? await service.chat.connecting(token)
+      ? await service.chat.connecting(token, organizationId)
       : {
           ok: false as const,
           reason: "invalid" as const,
@@ -137,12 +166,18 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
     };
   }
 
+  /** A refusal the service gave, as the page that says why; anything else is the server's. */
+  const refusedBy = (c: Context, error: unknown) => {
+    if (!isServiceError(error) || error.status >= 500) throw error;
+    return connectRefusedPage(c, error.status === 409 ? 409 : 400, error.message);
+  };
+
   app.get(CONNECT, async (c) => {
-    const found = await opened(c);
-    if ("refused" in found) return found.refused;
     const caller = await callerFrom(c, deps);
+    const found = await opened(c, caller?.session.organizationId);
+    if ("refused" in found) return found.refused;
     const path = connectPath(c);
-    const { platform, name } = found.named;
+    const { platform, name, workspace } = found.named;
     if (!caller)
       return connectSignInPage(c, {
         platform,
@@ -154,23 +189,48 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
       platform,
       path,
       name,
+      workspace,
       member: caller.actor.displayName,
       confirmation: connectChatIdentity.confirmation,
     });
   });
 
+  // The confirm: Slack signs the person in to prove the account; Teams is sent a code to give back.
   app.post(CONNECT, async (c) => {
     const found = await opened(c);
     if ("refused" in found) return found.refused;
     const caller = await callerFrom(c, deps);
     if (!caller) return c.redirect(connectPath(c), 303);
     try {
-      await service.execute("connect-chat-identity", caller, { token: found.token });
+      const confirmed = await service.chat.confirmConnect(caller, found.token);
+      if (confirmed.kind === "slack") return c.redirect(confirmed.url, 303);
+      return connectCodePage(c, {
+        platform: confirmed.platform,
+        path: `${connectPath(c)}/code`,
+        name: confirmed.name,
+        pending: confirmed.pending,
+      });
     } catch (error) {
-      if (!isServiceError(error) || error.status >= 500) throw error;
-      return connectRefusedPage(c, error.status === 409 ? 409 : 400, error.message);
+      return refusedBy(c, error);
     }
-    return connectedPage(c, found.named.platform, found.named.name);
+  });
+
+  app.post(`${CONNECT}/code`, async (c) => {
+    const caller = await callerFrom(c, deps);
+    if (!caller) return c.redirect(connectPath(c), 303);
+    const form: Record<string, unknown> = await c.req.parseBody().catch(() => ({}));
+    const pending = typeof form.pending === "string" ? form.pending : "";
+    const code = typeof form.code === "string" ? form.code.trim() : "";
+    try {
+      const connected = await service.execute("connect-chat-identity", caller, {
+        token: pending,
+        code,
+      });
+      const row = connected.body as { platform: "teams" | "slack"; display_name: string | null };
+      return connectedPage(c, row.platform, row.display_name);
+    } catch (error) {
+      return refusedBy(c, error);
+    }
   });
 
   bindSlackSignIns(app, deps);

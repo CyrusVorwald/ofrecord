@@ -65,6 +65,14 @@ export const connectChatIdentity = contract({
      * Slack, which works once, for 10 minutes.
      */
     token: z.string().min(1).max(4096),
+    /**
+     * The six-digit code OfRecord posted to the Teams account, where the token's page asked for it:
+     * the account's own proof that the person connecting it holds it.
+     */
+    code: z
+      .string()
+      .regex(/^\d{3} ?\d{3}$/)
+      .optional(),
   }),
   output: ChatIdentityRow,
   permissions: [],
@@ -72,7 +80,7 @@ export const connectChatIdentity = contract({
   archived: "allowed",
   confirmation: "Connect this account. It can then decide as you on approval cards.",
   description:
-    "Connects the Teams or Slack account a Connect button or a sign-in with Slack named to the caller, so approval cards reach them there and a press on one decides as them, as an emailed link does. The token works once, within 10 minutes. An account another member holds is refused, and so is a Slack account of a workspace the organization has not added.",
+    "Connects the Teams or Slack account a Connect button or a sign-in with Slack named to the caller, so approval cards reach them there and a press on one decides as them, as an emailed link does. The token works once, within 10 minutes, and only once the platform proved the account to the caller: Sign in with Slack returned the same account, or the code OfRecord posted to the Teams account is given back as `code`. A token straight from a chat card is refused until its page confirms it. An account another member holds is refused, and so is a Slack account of a workspace the organization has not added.",
 });
 
 export const disconnectChatIdentity = contract({

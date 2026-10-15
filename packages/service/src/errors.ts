@@ -175,6 +175,10 @@ export const idTaken = () => new ServiceError("conflict", "That id is already ta
 /** The SQLSTATE a database error carries, on it or on its cause. */
 export const databaseCode = (error: unknown): string | undefined =>
   (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
+/** The constraint a database error names, on it or on its cause. */
+export const databaseConstraint = (error: unknown): string | undefined =>
+  (error as { cause?: { constraint?: string } })?.cause?.constraint ??
+  (error as { constraint?: string })?.constraint;
 export const inFlight = () =>
   new ServiceError("in_flight", "This request is still being processed.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>

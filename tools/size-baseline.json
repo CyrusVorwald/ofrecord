@@ -16,28 +16,28 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6108,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 6189,
+      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     },
     "@ofrecord/db": {
-      "lines": 3813,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 3822,
+      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     },
     "@ofrecord/engine": {
-      "lines": 8046,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 8061,
+      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     },
     "@ofrecord/ports": {
       "lines": 961,
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/schemas": {
-      "lines": 8922,
-      "reason": "wave 5 merge follow-up: the operation table marks send-notice-again, the chat workspace operations and disconnect-connection sensitive"
+      "lines": 8926,
+      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     },
     "@ofrecord/service": {
-      "lines": 32399,
-      "reason": "wave 5 merge follow-up: apps are refused the later slices' access operations and every draft operation, and the gateway's reasons name webhooks and sending again as reaching outside"
+      "lines": 32718,
+      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     },
     "@ofrecord/ui": {
       "lines": 3951,
@@ -64,8 +64,8 @@
       "reason": "The a2 and a3 system text, 256 lines (+2)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 954,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 976,
+      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     },
     "@ofrecord/adapter-ses": {
       "lines": 491,
@@ -76,8 +76,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-slack": {
-      "lines": 856,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 858,
+      "reason": "wave 5 fixes: chat accounts connect only with the platform's proof, workspaces claimed once, cards close on disconnect"
     }
   }
 }

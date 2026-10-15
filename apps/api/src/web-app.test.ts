@@ -117,6 +117,14 @@ describe("the web app's responses", () => {
     expect(webAppPolicy()).not.toContain("nonce-");
   });
 
+  it("lets the Teams tab, framed by Teams alone, reach the Teams SDK's list of its origins", () => {
+    // Exploratory X-S10: `@microsoft/teams-js` fetches validDomains.json from its CDN on every load.
+    const tab = webAppPolicy("abc", ["https://teams.microsoft.com"]);
+    const connect = tab.split("; ").find((d) => d.startsWith("connect-src")) ?? "";
+    expect(connect).toBe("connect-src 'self' https://res.cdn.office.net");
+    expect(webAppPolicy("abc")).toContain("connect-src 'self';");
+  });
+
   it("caches hashed assets for a year, and other static files only after revalidating", async () => {
     const asset = await app.request("/assets/app-3f9a1c.js");
     expect(asset.status).toBe(200);

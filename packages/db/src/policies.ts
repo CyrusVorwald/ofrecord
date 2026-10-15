@@ -136,6 +136,13 @@ const WORKER_LOG_OLD = `${WORKER} AND created_at < now() - interval '30 days'`;
 const WORKER_DELIVERY_OLD = `${WORKER} AND updated_at < now() - interval '30 days' AND status <> 'pending'`;
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
+/**
+ * The session's Actor holds `permission` across its Organization, or is its System Actor
+ * (`holds_organization_permission`, wave 5): the database's own check for what only an
+ * administrator may read or change, beside the service's.
+ */
+const holds = (permission: string) => `(SELECT holds_organization_permission('${permission}'))`;
+const ADMINISTERS = holds("org.manage");
 
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
@@ -324,6 +331,16 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(
       `((id, assignment_id, channel, sent_at) IN (SELECT n.id, n.assignment_id, 'email', n.sent_at FROM notifications n WHERE n.sent_at IS NOT NULL) OR (id, assignment_id, channel, sent_at) IN (SELECT k.id, k.assignment_id, k.platform, k.updated_at FROM chat_cards k WHERE k.message_id IS NOT NULL)) AND (${PROJECTS})`,
     ),
+  },
+  /**
+   * A chat account is its owner's: they read, connect, and disconnect it; an administrator reads
+   * and ends any, as removing a workspace or a Member does; the System reads every one to send a
+   * card and to let a verified Entra sign-in take an account back (static review, chat_identities).
+   */
+  chat_identities: {
+    select: read(`(actor_id = ${ACTOR} OR ${ADMINISTERS} OR ${WORKER}) AND (${HOME})`),
+    insert: write(`(actor_id = ${ACTOR} OR ${ADMINISTERS}) AND (${HOME})`),
+    update: both(`(actor_id = ${ACTOR} OR ${ADMINISTERS} OR ${WORKER}) AND (${HOME})`),
   },
   /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {

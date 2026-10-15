@@ -263,7 +263,7 @@ export const tableGrants = {
    */
   chat_workspaces: {
     policy: "home",
-    update: ["name", "scopes", "token_sealed", "revoked_at", "revoked_by_actor_id"],
+    update: ["name", "scopes", "token_sealed", "state_nonce", "revoked_at", "revoked_by_actor_id"],
     delete: false,
   },
   /** A card's copy: written by the System Actor as a press, a decision, and each rewrite move it. */

@@ -8,7 +8,7 @@ import { isServiceError } from "../errors.ts";
 import type { RegistryExecute } from "../jobs/worker.ts";
 import type { ServiceDeps } from "../registry/definition.ts";
 import { one, type Tx, withSession } from "../session/index.ts";
-import { type CardData, type CardFrame, type CardView, openCard } from "./card.ts";
+import { type CardData, type CardFrame, type CardView, offeredOutcomes, openCard } from "./card.ts";
 
 /** What the chat core runs on: the service's dependencies and its registry. */
 export interface ChatDeps extends ServiceDeps {
@@ -130,6 +130,16 @@ export async function addressedAsSystem(
   );
 }
 
+/** The emailed page's view, read as the person on the platform's channel. */
+const viewFor = (deps: ChatDeps, addressed: Addressed, basis: ChatIdentityBasis) =>
+  landingFor(deps, addressed.target, {
+    returnTo: new URL(addressed.frame.caseUrl).pathname,
+    // A same-tenant Entra account counts as signed in; a connected one as an emailed link does.
+    signedInAs: basis === "entra_same_tenant" ? addressed.target.actor.id : undefined,
+    channel: addressed.platform,
+    operation: "chat-card",
+  });
+
 /**
  * The emailed page's view, read as the person on the platform's channel, and the engine's confirmation
  * sentence of each Outcome the card may decide, from a dry run of `decide` as the person at the
@@ -141,13 +151,7 @@ async function cardContent(
   basis: ChatIdentityBasis,
 ): Promise<{ view: CardView; confirmations: Record<string, string> }> {
   const { target } = addressed;
-  const view = await landingFor(deps, target, {
-    returnTo: new URL(addressed.frame.caseUrl).pathname,
-    // A same-tenant Entra account counts as signed in; a connected one as an emailed link does.
-    signedInAs: basis === "entra_same_tenant" ? target.actor.id : undefined,
-    channel: addressed.platform,
-    operation: "chat-card",
-  });
+  const view = await viewFor(deps, addressed, basis);
   const caller = { session: target.session, actor: target.actor, channel: addressed.platform };
   const confirmations: Record<string, string> = {};
   for (const outcome of view.outcomes.filter((o) => o.effect === "satisfies")) {
@@ -171,6 +175,19 @@ async function cardContent(
     }
   }
   return { view, confirmations };
+}
+
+/**
+ * The Outcomes the card would offer the person now, read as the card reads them: a press naming any
+ * other, such as one a Teams client edited into `Action.Execute`'s data, decides nothing (static
+ * review C-5), as Salesforce re-reads an approval before acting on a press.
+ */
+export async function offeredNow(
+  deps: ChatDeps,
+  addressed: Addressed,
+  basis: ChatIdentityBasis,
+): Promise<string[]> {
+  return offeredOutcomes(await viewFor(deps, addressed, basis));
 }
 
 /** An open copy, read now: its content, the version and Evidence it shows, and the card, whose buttons carry both. */

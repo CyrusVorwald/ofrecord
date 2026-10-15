@@ -13514,8 +13514,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 slice A: drafts, permission rules and modes, and connections beside slices B, C and D",
-      "date": "2026-10-14"
+      "reason": "wave 5 fixes: connect-chat-identity takes the code a Teams account was sent (additive)",
+      "date": "2026-10-15"
     }
   },
   "openapi": "3.1.0",
@@ -15342,7 +15342,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Connects the Teams or Slack account a Connect button or a sign-in with Slack named to the caller, so approval cards reach them there and a press on one decides as them, as an emailed link does. The token works once, within 10 minutes. An account another member holds is refused, and so is a Slack account of a workspace the organization has not added.",
+        "description": "Connects the Teams or Slack account a Connect button or a sign-in with Slack named to the caller, so approval cards reach them there and a press on one decides as them, as an emailed link does. The token works once, within 10 minutes, and only once the platform proved the account to the caller: Sign in with Slack returned the same account, or the code OfRecord posted to the Teams account is given back as `code`. A token straight from a chat card is refused until its page confirms it. An account another member holds is refused, and so is a Slack account of a workspace the organization has not added.",
         "operationId": "connect-chat-identity",
         "parameters": [
           {
@@ -15370,6 +15370,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "code": {
+                    "pattern": "^\\d{3} ?\\d{3}$",
+                    "type": "string"
+                  },
                   "token": {
                     "maxLength": 4096,
                     "minLength": 1,

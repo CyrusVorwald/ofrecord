@@ -30,12 +30,28 @@ export async function receiveChat(
   platform: ChatPlatform,
   inbound: ChatInbound,
 ): Promise<ChatCard | undefined> {
-  if (inbound.kind === "ignored") return undefined;
+  return (await receiveThenDraw(deps, platform, inbound))();
+}
+
+/**
+ * The same, in two steps, for a platform that takes its answer out of band (Slack's response URL):
+ * what must happen inside the platform's deadline, recording a press and queuing its decision, is
+ * done when this answers; drawing the card, which reads the Case as the person and dry-runs each
+ * Outcome, is the step it answers with, run after the platform was answered, as Bolt acknowledges
+ * first (`processBeforeResponse` false).
+ */
+export async function receiveThenDraw(
+  deps: ChatDeps,
+  platform: ChatPlatform,
+  inbound: ChatInbound,
+): Promise<() => Promise<ChatCard | undefined>> {
+  if (inbound.kind === "ignored") return async () => undefined;
   if (inbound.kind === "installed") {
     await welcome(deps, platform, inbound);
-    return undefined;
+    return async () => undefined;
   }
-  return pressed(deps, platform, inbound);
+  const found = await pressed(deps, platform, inbound);
+  return () => drawPressed(deps, platform, inbound, found);
 }
 
 /** The address of a Connect button for the account, heard in its conversation. */
@@ -112,14 +128,14 @@ async function pressed(
   deps: ChatDeps,
   platform: ChatPlatform,
   inbound: Extract<ChatInbound, { kind: "action" }>,
-): Promise<ChatCard> {
+): Promise<Pressed & { systemId?: string }> {
   const organizationId = text(inbound.data.o);
   const cardId = text(inbound.data.c);
-  if (!isUuid(organizationId) || !isUuid(cardId)) return goneCard();
+  if (!isUuid(organizationId) || !isUuid(cardId)) return { kind: "gone" };
   const system = await withSession(deps.db, { organizationId }, (tx) =>
     systemActorOf(tx, organizationId),
   );
-  if (!system) return goneCard();
+  if (!system) return { kind: "gone" };
   const session = { organizationId, actorId: system.id };
   const now = deps.clock.now();
   const found = await withSession(deps.db, session, async (tx): Promise<Pressed> => {
@@ -164,16 +180,27 @@ async function pressed(
     );
     return { kind: "recording", card };
   });
+  return { ...found, systemId: system.id };
+}
+
+/** The card a press is answered with, drawn from what recording it found. */
+async function drawPressed(
+  deps: ChatDeps,
+  platform: ChatPlatform,
+  inbound: Extract<ChatInbound, { kind: "action" }>,
+  found: Pressed & { systemId?: string },
+): Promise<ChatCard> {
+  const systemId = found.systemId ?? "";
   if (found.kind === "gone") return goneCard();
   if (found.kind === "stranger") {
     const url = await connectUrl(deps, platform, inbound.user, inbound.conversation);
     return connectCard(platform, url, approvalCard.notConnected(platform));
   }
   if (found.kind === "recording") {
-    const card = await renderCurrent(deps, system.id, { ...found.card, state: "recording" });
+    const card = await renderCurrent(deps, systemId, { ...found.card, state: "recording" });
     return card ?? statusCardless();
   }
-  return (await renderCurrent(deps, system.id, found.card, found.basis)) ?? goneCard();
+  return (await renderCurrent(deps, systemId, found.card, found.basis)) ?? goneCard();
 }
 
 /** "Recording your decision…" when even the Case's heading could not be read. */

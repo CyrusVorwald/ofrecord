@@ -1,5 +1,9 @@
+import { approvalCard } from "@ofrecord/engine";
+import type { ChatPlatform } from "@ofrecord/ports";
+import { chatPlatforms } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { enqueue } from "../jobs/queue.ts";
+import { asSystem } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
@@ -64,4 +68,42 @@ export async function queueCardPost(
       payload: { assignment_id: input.assignmentId, actor_id: input.actorId, platform },
       key: postKey(input.assignmentId, input.actorId, platform),
     });
+}
+
+/**
+ * Closes the open copies sent to chat accounts that no longer act for their person, disconnected,
+ * removed with their workspace or their Member, or taken back by an Entra sign-in, and queues their
+ * rewrite, so no copy keeps a button its account can no longer press (exploratory X-N11). `tx` reads
+ * every Case, as the System's does.
+ */
+export async function closeCardsOf(
+  tx: Tx,
+  scope: Scope,
+  identityIds: readonly string[],
+  line: string,
+): Promise<void> {
+  if (!identityIds.length) return;
+  const closed = await rows<{ case_id: string }>(
+    tx,
+    sql`UPDATE chat_cards SET state = 'closed', line = ${line}, revision = revision + 1
+         WHERE chat_identity_id = ANY(${uuidArray([...identityIds])}) AND state IN ('open', 'refused', 'failed')
+        RETURNING case_id`,
+  );
+  for (const caseId of new Set(closed.map((c) => c.case_id)))
+    await queueCardSync(tx, scope, caseId);
+}
+
+/** Closes the open copies of identities that just ended, each said for its platform, as the System. */
+export async function closeCardsAsSystem(
+  tx: Tx,
+  scope: { organizationId: string; actorId: string; now: Date },
+  ended: readonly { id: string; platform: ChatPlatform }[],
+): Promise<void> {
+  if (!ended.length) return;
+  await asSystem(tx, scope, async (sys) => {
+    for (const platform of chatPlatforms) {
+      const ids = ended.filter((e) => e.platform === platform).map((e) => e.id);
+      await closeCardsOf(sys, scope, ids, approvalCard.disconnected(platform));
+    }
+  });
 }

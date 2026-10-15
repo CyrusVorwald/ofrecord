@@ -46,10 +46,32 @@ describeDb("approval cards in Teams", () => {
       now: h.clock.now(),
     });
 
-  const connect = async (person: "approver" | "reviewer", user: ChatUser) =>
-    h.run<{ id: string; basis: string }>("connect-chat-identity", person, {
-      token: await token(user),
+  /** The messages with a code OfRecord posted, newest last. */
+  const codes: typeof chat.sent = [];
+
+  /**
+   * A link confirmed on its page by `person`: OfRecord posts a code to the account, and the pending
+   * token the page keeps comes back with the code the account was sent.
+   */
+  const confirmed = async (person: "approver" | "reviewer", user: ChatUser) => {
+    const done = await h.service.chat.confirmConnect(h.caller(person), await token(user));
+    if (done.kind !== "code") throw new Error("Teams confirms by a code");
+    const at = chat.sent.findLastIndex((s) => s.to.conversationId === conversation.conversationId);
+    const posted = chat.sent[at];
+    const title = posted?.cards.at(-1)?.title ?? "";
+    const code = /(\d{3}) (\d{3})$/.exec(title)?.slice(1).join("") ?? "";
+    // The code's message is kept apart, so `copyOf` finds the approval cards alone.
+    if (posted) codes.push(...chat.sent.splice(at, 1));
+    return { pending: done.pending, code };
+  };
+
+  const connect = async (person: "approver" | "reviewer", user: ChatUser) => {
+    const { pending, code } = await confirmed(person, user);
+    return h.run<{ id: string; basis: string }>("connect-chat-identity", person, {
+      token: pending,
+      code,
     });
+  };
 
   /** The newest copy sent to a user, and its newest version. */
   const copyOf = (user: ChatUser) => {
@@ -85,12 +107,40 @@ describeDb("approval cards in Teams", () => {
     await h.close();
   });
 
-  it("connects a Teams account once through OfRecord's sign-in, and lists it for its owner alone", async () => {
-    const sealed = await token(approverUser);
+  it("connects a Teams account once its page confirmed it and the account gave back the code OfRecord sent it", async () => {
+    // A link heard in chat proves nothing about who opens it (static review C-2).
+    await fails(
+      h.run("connect-chat-identity", "approver", { token: await token(approverUser) }),
+      "invalid",
+      "Open the connect link in a browser to confirm this Teams account is yours.",
+    );
+    const { pending, code } = await confirmed("approver", approverUser);
+    expect(code).toMatch(/^\d{6}$/);
+    // The code went to the account's own conversation, naming who is connecting it.
+    expect(codes.at(-1)?.cards.at(-1)?.blocks).toEqual([
+      expect.objectContaining({
+        text: `Enter it on the page that asked for it to connect this account to OfRecord as ${h.people.approver.displayName}. It works for 10 minutes.`,
+      }),
+      expect.objectContaining({
+        text: "If you did not ask to connect, ignore this. Never give this code to anyone.",
+      }),
+    ]);
+    const wrong = code === "000000" ? "111111" : "000000";
+    await fails(
+      h.run("connect-chat-identity", "approver", { token: pending, code: wrong }),
+      "invalid",
+      "That code is not the one OfRecord sent to this Teams account. Check the code and enter it again.",
+    );
+    // A pending token is the confirming person's alone.
+    await fails(
+      h.run("connect-chat-identity", "reviewer", { token: pending, code }),
+      "invalid",
+      "This connect link was confirmed by another member. Choose Connect in Teams again.",
+    );
     const row = await h.run<{ id: string; basis: string; tenant_id: string; display_name: string }>(
       "connect-chat-identity",
       "approver",
-      { token: sealed },
+      { token: pending, code: `${code.slice(0, 3)} ${code.slice(3)}` },
     );
     expect(row).toMatchObject({
       basis: "connected",
@@ -98,13 +148,13 @@ describeDb("approval cards in Teams", () => {
       display_name: "Avery Approver",
     });
     await fails(
-      h.run("connect-chat-identity", "approver", { token: sealed }),
+      h.run("connect-chat-identity", "approver", { token: pending, code }),
       "invalid",
       "This connect link was already used. Choose Connect in Teams again.",
     );
-    // One account acts for one person.
+    // One account acts for one person, though another member never reads whose it is.
     await fails(
-      h.run("connect-chat-identity", "reviewer", { token: await token(approverUser) }),
+      connect("reviewer", approverUser),
       "invalid",
       "This Teams account is connected to another member. They can disconnect it in their settings.",
     );
@@ -123,8 +173,23 @@ describeDb("approval cards in Teams", () => {
       (await h.run<{ items: unknown[] }>("list-chat-identities", "reviewer", {})).items,
     ).toEqual([]);
     expect(await h.auditDetails("chat_identity.connected", row.id)).toEqual([
-      { platform: "teams", tenant_id: tenant, user_id: "aad-approver" },
+      { platform: "teams", tenant_id: tenant, user_id: "aad-approver", proof: "code" },
     ]);
+  });
+
+  it("never connects a stranger's account to the person who opened their link without the code their account was sent", async () => {
+    // A guest presses a card and sends the link to an approver (static review C-2): the code goes
+    // to the guest's own conversation, so the approver's page cannot finish without it.
+    const guest = { tenantId: tenant, userId: "aad-guest", name: "Avery Approver" };
+    const { pending, code } = await confirmed("reviewer", guest);
+    for (const guess of ["123456", "654321"].filter((g) => g !== code))
+      await fails(
+        h.run("connect-chat-identity", "reviewer", { token: pending, code: guess }),
+        "invalid",
+      );
+    expect(
+      (await h.run<{ items: unknown[] }>("list-chat-identities", "reviewer", {})).items,
+    ).toEqual([]);
   });
 
   it("refuses a Connect button's token once its ten minutes are over", async () => {
@@ -256,6 +321,8 @@ describeDb("approval cards in Teams", () => {
         user: blair,
         conversation: { serviceUrl: conversation.serviceUrl, conversationId: "a:aad-blair" },
         now: h.clock.now(),
+        // As the page's confirm leaves it once Blair gave back the code (identities.ts).
+        provenFor: other.actor.id,
       }),
     });
     const pool = await h.purchaseToApproval({ vendor: "Pool card" });
@@ -266,6 +333,63 @@ describeDb("approval cards in Teams", () => {
     await h.drain();
     expect(status(blairs?.cards.at(-1))).toMatch(/^Ada Approver chose Approve on .+\.$/);
     expect(status(copyOf(approverUser).card)).toMatch(/^You chose Approve on .+\.$/);
+  });
+
+  it("says a press another person's decision beat was not recorded", async () => {
+    // Exploratory X-N10: the copy said only who decided, never that the press was lost.
+    const blair: ChatUser = { tenantId: tenant, userId: "aad-blair", name: "Blair Approver" };
+    const pool = await h.purchaseToApproval({ vendor: "Lost race" });
+    await h.drain();
+    const blairs = chat.sent.findLast(
+      (s) => s.to.conversationId === "a:aad-blair" && s.cards[0]?.title === "Lost race",
+    );
+    if (!blairs) throw new Error("no card to Blair");
+    const button = blairs.cards.at(-1)?.actions.find((a) => a.kind === "decide");
+    if (button?.kind !== "decide") throw new Error("no Approve button");
+    const answered = await h.service.chat.receive("teams", {
+      kind: "action",
+      interactionId: "press-lost",
+      verb: "decide",
+      data: button.data,
+      user: blair,
+      conversation: { serviceUrl: conversation.serviceUrl, conversationId: "a:aad-blair" },
+    });
+    expect(status(answered)).toBe("Recording your decision…");
+    await h.decide("approver", pool.case.id, "approval", "Approve");
+    await h.drain();
+    expect(status(blairs.cards.at(-1))).toMatch(
+      /^Your Approve was not recorded\. Ada Approver chose Approve on .+\.$/,
+    );
+  });
+
+  it("decides nothing for an Outcome the card did not offer, though the press names it", async () => {
+    // Static review C-5: a Teams client can edit Action.Execute's data.
+    const forged = await h.purchaseToApproval({ vendor: "Forged outcome" });
+    await h.drain();
+    const { card } = copyOf(approverUser);
+    expect(card.title).toBe("Forged outcome");
+    const button = card.actions.find((a) => a.kind === "decide" && a.label === "Approve");
+    if (button?.kind !== "decide") throw new Error("no Approve button");
+    await h.service.chat.receive("teams", {
+      kind: "action",
+      interactionId: "press-forged",
+      verb: "decide",
+      data: { ...button.data, outcome: "Reject" },
+      user: approverUser,
+      conversation,
+    });
+    await h.drain();
+    const texts = copyOf(approverUser).card.blocks.flatMap((b) =>
+      b.kind === "text" ? [b.text] : [],
+    );
+    expect(texts).toContain("Open it in OfRecord to decide.");
+    const decisions = await h.sql("system", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM decisions WHERE case_id = ${forged.case.id} AND outcome = 'Reject'`,
+      ),
+    );
+    expect(decisions).toEqual([]);
   });
 
   it("refuses a press from an account that is not the one the card was sent to, offering to connect it", async () => {
@@ -420,6 +544,33 @@ describeDb("approval cards in Teams", () => {
     ]);
   });
 
+  it("gives an account back to the person whose own Entra sign-in proves it, from another member's connection", async () => {
+    // A stranger's connection proved only that someone opened a link (static review C-2).
+    const account = { tenantId: tenant, userId: "aad-taken", name: "Riley in Teams" };
+    const held = await connect("approver", account);
+    await h.service.signIn({
+      organizationSlug: h.slug,
+      claims: {
+        issuer: "https://idp.test",
+        subject: "requester",
+        email: h.people.requester.email,
+        emailVerified: true,
+        entra: { tenantId: tenant, objectId: "aad-taken" },
+      },
+    });
+    const mine = await h.run<{ items: { basis: string; tenant_id: string }[] }>(
+      "list-chat-identities",
+      "requester",
+      {},
+    );
+    expect(mine.items).toEqual([expect.objectContaining({ basis: "entra_same_tenant" })]);
+    const theirs = await h.run<{ items: { id: string }[] }>("list-chat-identities", "approver", {});
+    expect(theirs.items.map((i) => i.id)).not.toContain(held.id);
+    expect(await h.auditDetails("chat_identity.revoked", held.id)).toEqual([
+      { reason: "entra_sign_in", taken_by_actor_id: h.people.requester.id },
+    ]);
+  });
+
   it("signs the same person in to OfRecord's tab in Teams by the tenant and object id stored at sign-in, and no one else", async () => {
     const signedIn = await h.service.signInFromTeamsTab({
       organizationSlug: h.slug,
@@ -525,6 +676,24 @@ describeDb("approval cards in Teams", () => {
         }),
       },
     ]);
+  });
+
+  it("closes the open copies of an account its owner disconnects, so none keeps a button", async () => {
+    // Exploratory X-N11.
+    await h.purchaseToApproval({ vendor: "Disconnected" });
+    await h.drain();
+    expect(copyOf(approverUser).card.title).toBe("Disconnected");
+    const [mine] = (
+      await h.run<{ items: { id: string }[] }>("list-chat-identities", "approver", {})
+    ).items;
+    if (!mine) throw new Error("no connection");
+    await h.run("disconnect-chat-identity", "approver", { chat_identity_id: mine.id });
+    await h.drain();
+    const after = copyOf(approverUser).card;
+    expect(status(after)).toBe(
+      "This Teams account is no longer connected. Open it in OfRecord to decide.",
+    );
+    expect(after.actions.filter((a) => a.kind === "decide")).toEqual([]);
   });
 
   it("ends a removed member's connections", async () => {

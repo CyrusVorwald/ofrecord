@@ -276,7 +276,7 @@ const removeMember = implement(contracts.removeMember, {
            WHERE actor_id = (SELECT actor_id FROM members WHERE id = ${input.member_id}) AND revoked_at IS NULL`,
     );
     // Their chat accounts stop deciding as them too (ADR 0014).
-    const chat = await revokeIdentitiesOf(ctx.tx, removedActor.actor_id, ctx.now);
+    const chat = await revokeIdentitiesOf(ctx.tx, scopeOf(ctx), removedActor.actor_id);
     if (before.status === "active") await requireAnAdministrator(ctx.tx);
     // A Member change reaches every Project: a `members` policy may name them anywhere.
     if (before.status === "active")

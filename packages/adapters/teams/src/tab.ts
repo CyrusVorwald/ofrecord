@@ -44,10 +44,26 @@ export const applicationIdUri = (publicUrl: string, appId: string) =>
 /**
  * Teams single sign-on for the tab (https://learn.microsoft.com/en-us/microsoftteams/platform/tabs/how-to/authentication/tab-sso-token-graph-api):
  * the token `getAuthToken` gives, an Entra token for the app's application ID URI, verified
- * against the tenant's published keys: RS256, issued by the tenant (version 2), for the app, in
- * its lifetime with five minutes' skew. It names the person by tenant and Entra object id, which
+ * against the tenant's published keys: RS256, issued by the tenant (version 2 tokens only, so the
+ * registration sets `accessTokenAcceptedVersion` to 2), for the app and its `access_as_user`
+ * scope, in its lifetime with five minutes' skew. It names the person by tenant and Entra object id, which
  * OfRecord matches against the same two claims stored at sign-in, never by an address.
  */
+/** The delegated scope the app registration exposes for the tab's single sign-on. */
+export const TAB_SCOPE = "access_as_user";
+
+/**
+ * Why a verified token's claims name no one, or null: a person of the tenant, by object id, issued
+ * for the scope the app exposes for its tab (`webApplicationInfo`), as the Teams SDK's validator
+ * requires one (`jwt-validator.ts`), so a token for the app issued for another scope is not one.
+ */
+function claimsRefusal(payload: Record<string, unknown>, tenantId: string): string | null {
+  if (payload.tid !== tenantId || typeof payload.oid !== "string" || !payload.oid)
+    return "it names no person of the tenant";
+  const scopes = typeof payload.scp === "string" ? payload.scp.split(" ") : [];
+  return scopes.includes(TAB_SCOPE) ? null : `it was not issued for ${TAB_SCOPE}`;
+}
+
 export function tabSignIn(options: Omit<TeamsTabOptions, "appSecret">): ChatTab {
   const { cloud, tenantId, clock } = options;
   const issuer = `${cloud.loginEndpoint}/${tenantId}/v2.0`;
@@ -84,11 +100,10 @@ export function tabSignIn(options: Omit<TeamsTabOptions, "appSecret">): ChatTab 
         if (error instanceof PortError) throw error;
         throw refused("its token does not hold", error);
       }
-      const oid = payload.oid;
-      if (payload.tid !== tenantId || typeof oid !== "string" || !oid)
-        throw refused("it names no person of the tenant");
+      const why = claimsRefusal(payload, tenantId);
+      if (why) throw refused(why);
       const name = typeof payload.name === "string" ? payload.name : undefined;
-      return { tenantId, userId: oid, ...(name ? { name } : {}) };
+      return { tenantId, userId: payload.oid as string, ...(name ? { name } : {}) };
     },
   };
 }

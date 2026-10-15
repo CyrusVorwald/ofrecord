@@ -45,6 +45,25 @@ export function expectedVisible(
   const readAll = (r: SeededRow) =>
     r.projectId !== null && session.readAllProjectIds.includes(r.projectId);
   const created = (r: SeededRow) => r.createdByActorId === me;
+  /** Whether the session holds `permission` across its Organization, or is its System Actor. */
+  const holdsOrganization = (permission: string) =>
+    me === systemActorId ||
+    of("members").some(
+      (m) =>
+        value(m, "actor_id") === me &&
+        value(m, "status") === "active" &&
+        of("role_grants").some(
+          (g) =>
+            value(g, "member_id") === m.id &&
+            g.organizationId === session.organizationId &&
+            value(g, "project_id") == null &&
+            value(g, "revoked_at") == null &&
+            (
+              (of("roles").find((role) => role.id === value(g, "role_id"))?.values.permissions ??
+                []) as string[]
+            ).includes(permission),
+        ),
+    );
   const ownCase = (r: SeededRow) => own.has(value(r, "case_id"));
 
   const memo = new Map<SeededRow, boolean>();
@@ -75,6 +94,11 @@ export function expectedVisible(
     return value(r, "layer") !== "person" || value(r, "owner_actor_id") === me;
   }
 
+  /** A chat account: its owner's, and an administrator's and the System's (wave 5 fixes). */
+  function chatIdentity(r: SeededRow): boolean {
+    return home(r) && (value(r, "actor_id") === me || holdsOrganization("org.manage"));
+  }
+
   function rule(r: SeededRow): boolean {
     switch (r.table) {
       case "cases":
@@ -85,6 +109,9 @@ export function expectedVisible(
       case "notification_preferences":
       case "case_participants":
         return home(r) && (value(r, "actor_id") === me || me === systemActorId);
+      // A chat account: its owner's, and an administrator's and the System's (wave 5 fixes).
+      case "chat_identities":
+        return chatIdentity(r);
       case "idempotency_keys":
       // A person's unsent words: theirs alone, the System Actor's jobs included (wave 4).
       case "unsent_texts":

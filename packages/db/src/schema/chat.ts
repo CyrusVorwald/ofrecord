@@ -74,8 +74,11 @@ export const chatIdentities = pgTable(
  * organization's org-wide install. `tenant_id` is the Enterprise organization's id where there is
  * one, else the workspace's, as a chat identity's. The token is sealed through the KMS port and
  * read only to call the platform; removing the workspace ends it at the platform and clears it,
- * and a token the platform ended is recorded as removed with no Actor. One live row per tenant in
- * an Organization; removing keeps the row.
+ * and a token the platform ended is recorded as removed with no Actor. One live row per tenant
+ * across every Organization, since the platform gives one bot token per app and workspace and
+ * removing it in one would end it for another (static review C-1); the index holds whatever
+ * row-level security hides. `state_nonce` is the nonce of the Add to Slack state that last added
+ * it, so a state works once. Removing keeps the row.
  */
 export const chatWorkspaces = pgTable(
   "chat_workspaces",
@@ -89,6 +92,7 @@ export const chatWorkspaces = pgTable(
     name: text("name").notNull(),
     scopes: text("scopes").array().notNull(),
     tokenSealed: text("token_sealed"),
+    stateNonce: text("state_nonce"),
     revokedAt: timestamptz("revoked_at"),
     revokedByActorId: uuid("revoked_by_actor_id"),
     createdAt: createdAt(),
@@ -105,8 +109,9 @@ export const chatWorkspaces = pgTable(
       c.check("token", sql`${t.revokedAt} is not null or ${t.tokenSealed} is not null`),
       c.check("revoked_by", sql`${t.revokedByActorId} is null or ${t.revokedAt} is not null`),
       uniqueIndex("chat_workspaces_live_unique")
-        .on(t.organizationId, t.platform, t.tenantId)
+        .on(t.platform, t.tenantId)
         .where(sql`${t.revokedAt} is null`),
+      c.unique(t.stateNonce),
     ];
   },
 );

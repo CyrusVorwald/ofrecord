@@ -1,5 +1,6 @@
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { chatPlatformNames } from "@ofrecord/engine";
+import { approvalCard, chatPlatformNames } from "@ofrecord/engine";
 import type { ChatConversation, ChatUser, KmsPort } from "@ofrecord/ports";
 import {
   type ChatIdentityBasis,
@@ -11,10 +12,12 @@ import * as contracts from "@ofrecord/schemas/contracts/chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { invalid, notFound, notPermitted } from "../errors.ts";
+import { databaseCode, databaseConstraint, invalid, notFound, notPermitted } from "../errors.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
+import { closeCardsAsSystem, closeCardsOf } from "./queue.ts";
 import { liveWorkspace } from "./workspaces.ts";
 
 /**
@@ -31,6 +34,12 @@ const PURPOSE = { purpose: "chat-connect" };
  * What a Connect button carries, sealed through the KMS port so it cannot be read or changed: the
  * platform and account it connects, the conversation the app heard it in where it did (a sign-in
  * with Slack hears none), a nonce that makes it work once, and when it stops working.
+ *
+ * A link heard in chat proves nothing about who opens it: a stranger could send theirs to an
+ * approver (static review C-2). So a token connects only once the platform proved the account to
+ * the person who opens it, and it then names that person (`proven_for`): Sign in with Slack
+ * returned the same user and workspace, or the code OfRecord posted to the Teams account came back
+ * on the page (`code_hash`), as Bot Framework's account linking asks for a magic code.
  */
 const ConnectToken = z.object({
   platform: z.enum(chatPlatforms),
@@ -44,6 +53,10 @@ const ConnectToken = z.object({
   conversation_id: z.string().min(1).optional(),
   nonce: z.string().min(1),
   expires_at: z.number(),
+  /** The Actor the platform proved the account to; a token without one does not connect. */
+  proven_for: z.string().optional(),
+  /** The hash of the code posted to the account, which the person must give back. */
+  code_hash: z.string().optional(),
 });
 export type ConnectToken = z.infer<typeof ConnectToken>;
 
@@ -58,6 +71,10 @@ export async function sealConnect(
     user: ChatUser & { teamId?: string };
     conversation?: ChatConversation;
     now: Date;
+    /** The nonce of the link this token carries on, so that link works once too. */
+    nonce?: string;
+    provenFor?: string;
+    codeHash?: string;
   },
 ): Promise<string> {
   const { user, conversation } = input;
@@ -71,8 +88,10 @@ export async function sealConnect(
     ...(conversation
       ? { service_url: conversation.serviceUrl, conversation_id: conversation.conversationId }
       : {}),
-    nonce: uuidv7(),
+    nonce: input.nonce ?? uuidv7(),
     expires_at: input.now.getTime() + CONNECT_MINUTES * 60_000,
+    ...(input.provenFor ? { proven_for: input.provenFor } : {}),
+    ...(input.codeHash ? { code_hash: input.codeHash } : {}),
   };
   const sealed = await kms.encrypt({
     plaintext: new TextEncoder().encode(JSON.stringify(token)),
@@ -104,6 +123,21 @@ export async function unsealConnect(
     return { ok: false, reason: "invalid" };
   }
 }
+
+/** A six-digit code for the account to give back, and its hash, which alone is sealed. */
+export function connectCode(): { code: string; hash: string } {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  return { code, hash: codeHash(code) };
+}
+
+const codeHash = (code: string) => createHash("sha256").update(code).digest("base64url");
+
+const sameCode = (hash: string, code: string | undefined) => {
+  if (code === undefined) return false;
+  const a = Buffer.from(hash);
+  const b = Buffer.from(codeHash(code.replace(/\s/g, "")));
+  return a.length === b.length && timingSafeEqual(a, b);
+};
 
 /** A live identity row as the core reads it. */
 export interface IdentityRow {
@@ -182,8 +216,10 @@ const asRow = (r: IdentityRow): ChatIdentityRow => ({
 /**
  * At sign-in through an Entra tenant (ADR 0014, Who is signed in): the person's Teams account is
  * the same tenant and object, so it counts as signed in with no connecting. A connected row of
- * theirs for that account becomes `entra_same_tenant`; another Member's connection of it is left as
- * it is, and nothing is added, since one account acts for one person.
+ * theirs for that account becomes `entra_same_tenant`. Another Member's connection of it gives way:
+ * Entra proved the account is this person's, where a connection proved only that someone opened a
+ * link (static review C-2), so it is revoked and recorded, and the account becomes theirs. Read and
+ * written as the System, since another Member's row is theirs alone to read.
  */
 export async function recordEntraIdentity(
   tx: Tx,
@@ -191,26 +227,47 @@ export async function recordEntraIdentity(
   entra: { tenantId: string; objectId: string },
 ): Promise<void> {
   const user = { tenantId: entra.tenantId, userId: entra.objectId };
-  const live = await liveIdentity(tx, "teams", user);
-  if (live) {
-    if (live.actor_id === scope.actorId && live.basis !== "entra_same_tenant")
-      await tx.execute(
-        sql`UPDATE chat_identities SET basis = 'entra_same_tenant' WHERE id = ${live.id}`,
+  await asSystem(tx, scope, async (sys) => {
+    const live = await liveIdentity(sys, "teams", user);
+    if (live?.actor_id === scope.actorId) {
+      if (live.basis !== "entra_same_tenant")
+        await sys.execute(
+          sql`UPDATE chat_identities SET basis = 'entra_same_tenant' WHERE id = ${live.id}`,
+        );
+      return;
+    }
+    if (live) {
+      await sys.execute(
+        sql`UPDATE chat_identities SET revoked_at = ${scope.now} WHERE id = ${live.id}`,
       );
-    return;
-  }
-  await tx.execute(
-    sql`INSERT INTO chat_identities (id, organization_id, actor_id, platform, tenant_id, user_id, basis, created_at, updated_at, created_by_actor_id)
-        VALUES (${uuidv7()}, ${scope.organizationId}, ${scope.actorId}, 'teams', ${user.tenantId}, ${user.userId}, 'entra_same_tenant', ${scope.now}, ${scope.now}, ${scope.actorId})`,
-  );
+      await audit(sys, scope, {
+        kind: "chat_identity.revoked",
+        actorId: null,
+        channel: "system",
+        subjectKind: "chat_identity",
+        subjectId: live.id,
+        detail: { reason: "entra_sign_in", taken_by_actor_id: scope.actorId },
+      });
+      await closeCardsOf(sys, scope, [live.id], approvalCard.disconnected("teams"));
+    }
+    await sys.execute(
+      sql`INSERT INTO chat_identities (id, organization_id, actor_id, platform, tenant_id, user_id, basis, created_at, updated_at, created_by_actor_id)
+          VALUES (${uuidv7()}, ${scope.organizationId}, ${scope.actorId}, 'teams', ${user.tenantId}, ${user.userId}, 'entra_same_tenant', ${scope.now}, ${scope.now}, ${scope.actorId})`,
+    );
+  });
 }
 
 /** Ends every connection of a removed Member (ADR 0014: removing a Member ends their connections). */
-export async function revokeIdentitiesOf(tx: Tx, actorId: string, now: Date): Promise<number> {
-  const revoked = await rows<{ id: string }>(
+export async function revokeIdentitiesOf(
+  tx: Tx,
+  scope: { organizationId: string; actorId: string; now: Date },
+  actorId: string,
+): Promise<number> {
+  const revoked = await rows<{ id: string; platform: ChatPlatform }>(
     tx,
-    sql`UPDATE chat_identities SET revoked_at = ${now} WHERE actor_id = ${actorId} AND revoked_at IS NULL RETURNING id`,
+    sql`UPDATE chat_identities SET revoked_at = ${scope.now} WHERE actor_id = ${actorId} AND revoked_at IS NULL RETURNING id, platform`,
   );
+  await closeCardsAsSystem(tx, scope, revoked);
   return revoked.length;
 }
 
@@ -256,6 +313,9 @@ export const tokenProblems = (platform?: ChatPlatform) => {
     used: `This connect link was already used. ${again}`,
     taken: `This ${name} account is connected to another member. They can disconnect it in their settings.`,
     noWorkspace: `Your organization has not added OfRecord to this ${name} workspace. Ask an admin to add it in settings.`,
+    unproven: `Open the connect link in a browser to confirm this ${name} account is yours.`,
+    notYours: `This connect link was confirmed by another member. ${again}`,
+    wrongCode: `That code is not the one OfRecord sent to this ${name} account. Check the code and enter it again.`,
   };
 };
 
@@ -278,11 +338,28 @@ const drawsOn = (ctx: OperationContext, platform: ChatPlatform) =>
   ctx.ports.chat?.[platform]?.inbound === true;
 
 /**
- * What a Connect button's token connects, or why it does not: a token OfRecord sealed, in time,
- * not used, for a platform the deployment draws on, in a workspace the Organization added, and an
- * account no other Member holds. With the caller's own live row for the account, if any.
+ * Why a token's proof does not hold for the caller, or null: the platform proved the account to
+ * them, and where it posted a code, the code came back.
  */
-async function connectable(ctx: OperationContext, sealed: string) {
+function proofRefusal(
+  token: ConnectToken,
+  actorId: string,
+  code: string | undefined,
+  problems: ReturnType<typeof tokenProblems>,
+): string | null {
+  if (!token.proven_for) return problems.unproven;
+  if (token.proven_for !== actorId) return problems.notYours;
+  if (token.code_hash && !sameCode(token.code_hash, code)) return problems.wrongCode;
+  return null;
+}
+
+/**
+ * What a Connect button's token connects, or why it does not: a token OfRecord sealed, in time,
+ * proven to the caller, not used, for a platform the deployment draws on, in a workspace the
+ * Organization added, and an account no other Member holds, which only the System reads. With
+ * the caller's own live row for the account, if any.
+ */
+async function connectable(ctx: OperationContext, sealed: string, code: string | undefined) {
   const opened = await unsealConnect(ctx.ports.kms, sealed, ctx.now);
   if (!opened.ok)
     throw invalid(
@@ -292,17 +369,45 @@ async function connectable(ctx: OperationContext, sealed: string) {
   const problems = tokenProblems(token.platform);
   if (!drawsOn(ctx, token.platform))
     throw notFound(`This deployment does not use ${chatPlatformNames[token.platform]}.`);
-  const used = await one(
-    ctx.tx,
-    sql`SELECT 1 FROM chat_identities WHERE connect_nonce = ${token.nonce}`,
-  );
-  if (used) throw invalid(problems.used);
+  const unproven = proofRefusal(token, ctx.actor.id, code, problems);
+  if (unproven) throw invalid(unproven);
   const tenantId = await tenantFor(ctx, token);
   if (!tenantId) throw invalid(problems.noWorkspace);
   const user = { tenantId, userId: token.user_id };
-  const live = await liveIdentity(ctx.tx, token.platform, user);
+  const { used, live } = await asSystem(ctx.tx, ctx.session, async (sys) => ({
+    used: await one(sys, sql`SELECT 1 FROM chat_identities WHERE connect_nonce = ${token.nonce}`),
+    live: await liveIdentity(sys, token.platform, user),
+  }));
+  if (used) throw invalid(problems.used);
   if (live && live.actor_id !== ctx.actor.id) throw invalid(problems.taken);
-  return { token, user, live };
+  return { token, user, live, problems };
+}
+
+/**
+ * Inserts the connection; a nonce or account another Organization holds meanwhile, which row-level
+ * security hid from the checks above, is refused as used or taken rather than failing.
+ */
+async function insertIdentity(
+  ctx: OperationContext,
+  found: Awaited<ReturnType<typeof connectable>>,
+): Promise<string> {
+  const { token, user, live, problems } = found;
+  const id = uuidv7();
+  try {
+    await ctx.tx.transaction((sp) =>
+      sp.execute(
+        sql`INSERT INTO chat_identities (id, organization_id, actor_id, platform, tenant_id, user_id, app_user_id, display_name, basis,
+              service_url, conversation_id, connect_nonce, created_at, updated_at, created_by_actor_id)
+            VALUES (${id}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${token.platform}, ${user.tenantId}, ${user.userId}, ${token.app_user_id ?? null},
+              ${token.name ?? null}, ${live?.basis ?? "connected"}, ${token.service_url ?? null}, ${token.conversation_id ?? null}, ${token.nonce},
+              ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
+      ),
+    );
+  } catch (error) {
+    if (databaseCode(error) !== "23505") throw error;
+    throw invalid(databaseConstraint(error)?.includes("nonce") ? problems.used : problems.taken);
+  }
+  return id;
 }
 
 const connectChatIdentity = implement(contracts.connectChatIdentity, {
@@ -310,27 +415,26 @@ const connectChatIdentity = implement(contracts.connectChatIdentity, {
   async handler(ctx, input) {
     if (ctx.actor.kind !== "member")
       throw notPermitted("Only a member can connect a chat account.");
-    const { token, user, live } = await connectable(ctx, input.token);
+    const found = await connectable(ctx, input.token, input.code);
+    const { token, user, live } = found;
     // Connecting an account already theirs ends the older row, so the token's nonce is kept once.
     if (live)
       await ctx.tx.execute(
         sql`UPDATE chat_identities SET revoked_at = ${ctx.now} WHERE id = ${live.id}`,
       );
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO chat_identities (id, organization_id, actor_id, platform, tenant_id, user_id, app_user_id, display_name, basis,
-            service_url, conversation_id, connect_nonce, created_at, updated_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${token.platform}, ${user.tenantId}, ${user.userId}, ${token.app_user_id ?? null},
-            ${token.name ?? null}, ${live?.basis ?? "connected"}, ${token.service_url ?? null}, ${token.conversation_id ?? null}, ${token.nonce},
-            ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
-    );
+    const id = await insertIdentity(ctx, found);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "chat_identity.connected",
       actorId: ctx.actor.id,
       channel: ctx.channel,
       subjectKind: "chat_identity",
       subjectId: id,
-      detail: { platform: token.platform, tenant_id: user.tenantId, user_id: user.userId },
+      detail: {
+        platform: token.platform,
+        tenant_id: user.tenantId,
+        user_id: user.userId,
+        proof: token.code_hash ? "code" : "platform_sign_in",
+      },
     });
     const row = await identityById(ctx.tx, id);
     if (!row) throw notFound();
@@ -341,12 +445,13 @@ const connectChatIdentity = implement(contracts.connectChatIdentity, {
 const disconnectChatIdentity = implement(contracts.disconnectChatIdentity, {
   scope: "handler",
   async handler(ctx, input) {
-    const ended = await one<{ id: string }>(
+    const ended = await one<{ id: string; platform: ChatPlatform }>(
       ctx.tx,
       sql`UPDATE chat_identities SET revoked_at = ${ctx.now}
-           WHERE id = ${input.chat_identity_id} AND actor_id = ${ctx.actor.id} AND revoked_at IS NULL RETURNING id`,
+           WHERE id = ${input.chat_identity_id} AND actor_id = ${ctx.actor.id} AND revoked_at IS NULL RETURNING id, platform`,
     );
     if (!ended) throw notFound("That connected account was not found.");
+    await closeCardsAsSystem(ctx.tx, scopeOf(ctx), [ended]);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "chat_identity.revoked",
       actorId: ctx.actor.id,

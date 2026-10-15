@@ -37,7 +37,12 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
 }) => {
   test.setTimeout(120_000);
   const run = marker();
-  const user = { tenantId: "e2e-tenant", userId: `aad-${run}`, name: `Ada in Teams ${run}` };
+  // The dev profile's bot hears only its own tenant (static review C-3).
+  const user = {
+    tenantId: "00000000-0000-4000-8000-0000000000bb",
+    userId: `aad-${run}`,
+    name: `Ada in Teams ${run}`,
+  };
   const conversationId = `a:${run}`;
   const deliver = async (asked: Json) => {
     const answered = await page.request.post(`${origin}/fake-teams/deliver`, { data: asked });
@@ -97,6 +102,18 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
       approver.page.getByText("Connect this account. It can then decide as you on approval cards."),
     ).toBeVisible();
     await approver.page.screenshot({ path: test.info().outputPath("connect.png") });
+    await approver.page.getByRole("button", { name: "Continue" }).click();
+    // The account proves itself: OfRecord posts a code to its own conversation (static review C-2).
+    let code = "";
+    await expect
+      .poll(async () => {
+        const said = JSON.stringify((await conversation())?.messages.at(-1)?.cards[0] ?? {});
+        code = /Your OfRecord code is (\d{3} \d{3})/.exec(said)?.[1] ?? "";
+        return code;
+      }, pollOptions)
+      .toMatch(/^\d{3} \d{3}$/);
+    await approver.page.getByLabel("Code").fill(code);
+    await approver.page.screenshot({ path: test.info().outputPath("connect-code.png") });
     await approver.page.getByRole("button", { name: "Connect" }).click();
     await expect(
       approver.page.getByRole("heading", { name: "Teams account connected" }),

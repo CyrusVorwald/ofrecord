@@ -23,8 +23,8 @@ import { verifySignature } from "./verify.ts";
  */
 export interface SlackOptions {
   host: SlackHost;
-  /** The app's id, which every payload names (`api_app_id`); unchecked when unset. */
-  appId?: string;
+  /** The app's id, which every payload must name (`api_app_id`). */
+  appId: string;
   clientId: string;
   clientSecret: string;
   signingSecret: string;
@@ -232,7 +232,9 @@ export function slackChat(options: SlackOptions): ChatPort {
       const enterprise = answered.enterprise as Json | null | undefined;
       const teamId = text(team?.id);
       const enterpriseId = text(enterprise?.id);
-      const tenantId = enterpriseId ?? teamId;
+      // Keyed as Bolt's installer keys it: an org-wide install by its Enterprise organization, a
+      // workspace's own install by the workspace, even inside an Enterprise organization (C-4).
+      const tenantId = answered.is_enterprise_install === true ? enterpriseId : teamId;
       if (answered.token_type !== "bot" || !token || !tenantId)
         throw new PortError("provider_error", "Slack answered no bot token for a workspace.");
       return {
@@ -252,9 +254,14 @@ export function slackChat(options: SlackOptions): ChatPort {
       const claims = claimsOf(answered.id_token);
       if (claims.iss !== host.issuer || claims.aud !== options.clientId || claims.nonce !== nonce)
         throw new PortError("invalid_token", "Slack's sign-in answer is not for this sign-in.");
-      const userId = text(claims["https://slack.com/user_id"]);
-      const teamId = text(claims["https://slack.com/team_id"]);
-      const enterpriseId = text(claims["https://slack.com/enterprise_id"]);
+      // Slack namespaces its claims by its own origin; GovSlack's documentation does not say
+      // whether it keeps `https://slack.com/` or uses its issuer's, so both are read, the
+      // issuer's first (DECISIONS.md, GovSlack's sign-in claims).
+      const claim = (name: string) =>
+        text(claims[`${host.issuer}/${name}`]) ?? text(claims[`https://slack.com/${name}`]);
+      const userId = claim("user_id");
+      const teamId = claim("team_id");
+      const enterpriseId = claim("enterprise_id");
       const tenantId = enterpriseId ?? teamId;
       if (!userId || !tenantId)
         throw new PortError("provider_error", "Slack's sign-in answer names no person.");

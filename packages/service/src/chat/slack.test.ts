@@ -135,6 +135,32 @@ describeDb("approval cards in Slack", () => {
     expect((await h.run<{ slack: boolean }>("list-chat-identities", "approver", {})).slack).toBe(
       true,
     );
+    // A state works once: its return replayed adds nothing again (exploratory X-N9).
+    await fails(
+      h.run("add-chat-workspace", "admin", { platform: "slack", code: "c", state }),
+      "invalid",
+      "This Add to Slack link has expired or is not yours. Choose Add to Slack again in settings.",
+    );
+  });
+
+  it("refuses a workspace another organization already added, since Slack gives one token per app and workspace", async () => {
+    // Static review C-1: removing it in one organization would end the token for the other.
+    const elsewhere = await createHarness({ chat: { slack: chat } });
+    try {
+      const state = stateOf(
+        await elsewhere.service.chat.slackAuthorizeUrl(elsewhere.caller("admin"), "install"),
+      );
+      await fails(
+        elsewhere.run("add-chat-workspace", "admin", { platform: "slack", code: "c", state }),
+        "conflict",
+        "Kettle Basin is already added to another OfRecord organization. An admin there must remove it first.",
+      );
+      expect(
+        (await elsewhere.run<{ items: unknown[] }>("list-chat-workspaces", "admin", {})).items,
+      ).toEqual([]);
+    } finally {
+      await elsewhere.close();
+    }
   });
 
   it("connects a person's own account by Sign in with Slack, with the state's nonce, only in a workspace the organization added", async () => {
@@ -257,6 +283,55 @@ describeDb("approval cards in Slack", () => {
       kind: "text",
       text: "This Slack account is not connected to the person this card was sent to.",
     });
+  });
+
+  it("connects a stranger's link only when Slack signs in the very account it named", async () => {
+    // Static review C-2: a guest presses a card and sends the link to an approver.
+    await h.purchaseToApproval({ vendor: "Slack link" });
+    await h.drain();
+    const { card } = copyOf(approverUser);
+    const stranger = { tenantId: TEAM, userId: "U0GUEST", name: "Ada Approver" };
+    const answered = await press(stranger, card, "trigger-guest");
+    const open = answered?.actions.find((a) => a.kind === "open");
+    const link = open?.kind === "open" ? (new URL(open.url).pathname.split("/").at(-1) ?? "") : "";
+    // The link alone connects nothing, over the API or anywhere else.
+    await fails(
+      h.run("connect-chat-identity", "reviewer", { token: link }),
+      "invalid",
+      "Open the connect link in a browser to confirm this Slack account is yours.",
+    );
+    // Confirmed on its page, it sends the reviewer to Slack, which signs in the reviewer's own account.
+    const confirmed = await h.service.chat.confirmConnect(h.caller("reviewer"), link);
+    if (confirmed.kind !== "slack") throw new Error("Slack confirms by signing in");
+    await expect(
+      h.service.chat.slackSignedIn(h.caller("reviewer"), {
+        code: `${TEAM}:U0REVIEWER:Rowan Reviewer`,
+        state: stateOf(confirmed.url),
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid",
+      message:
+        "You signed in to Slack as Rowan Reviewer, but this connect link is for Ada Approver. Nothing was connected.",
+    });
+    expect(
+      (await h.run<{ items: unknown[] }>("list-chat-identities", "reviewer", {})).items,
+    ).toEqual([]);
+    // The account's own owner, signed in by Slack, connects it, and the link then works no more.
+    const again = await h.service.chat.confirmConnect(h.caller("reviewer"), link);
+    const row = await h.service.chat.slackSignedIn(h.caller("reviewer"), {
+      code: `${TEAM}:U0GUEST:Ada Approver`,
+      state: stateOf(again.kind === "slack" ? again.url : ""),
+    });
+    expect(row).toMatchObject({ platform: "slack", tenant_id: TEAM });
+    await expect(
+      h.service.chat.slackSignedIn(h.caller("reviewer"), {
+        code: `${TEAM}:U0GUEST:Ada Approver`,
+        state: stateOf(again.kind === "slack" ? again.url : ""),
+      }),
+    ).rejects.toMatchObject({
+      message: "This connect link was already used. Connect Slack again.",
+    });
+    await h.run("disconnect-chat-identity", "reviewer", { chat_identity_id: row.id });
   });
 
   it("records a workspace Slack ended as lost, audits the card it could not send, and sends nothing more with its token", async () => {

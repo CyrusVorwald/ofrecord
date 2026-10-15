@@ -33,8 +33,9 @@ import { commandOperations } from "./cases/command.ts";
 import { openOperations } from "./cases/opens.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
-import { chatIdentityOperations, tokenProblems, unsealConnect } from "./chat/identities.ts";
-import { afterReply, receiveChat } from "./chat/receive.ts";
+import { confirmConnect, connecting } from "./chat/connect.ts";
+import { chatIdentityOperations } from "./chat/identities.ts";
+import { afterReply, receiveChat, receiveThenDraw } from "./chat/receive.ts";
 import { slackAuthorizeUrl, slackSignedIn } from "./chat/sign-in.ts";
 import { signInFromTeamsTab } from "./chat/tab.ts";
 import { chatWorkspaceOperations } from "./chat/workspaces.ts";
@@ -266,30 +267,24 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       /** What a verified request from a platform asks, answered with the card it shows from now on, if any. */
       receive: (platform: ChatPlatform, inbound: ChatInbound) =>
         receiveChat(chatDeps, platform, inbound),
+      /**
+       * The same, for an answer the platform takes out of band: recorded when this answers, and
+       * drawn by the function it answers with, after the platform was answered.
+       */
+      receiveThenDraw: (platform: ChatPlatform, inbound: ChatInbound) =>
+        receiveThenDraw(chatDeps, platform, inbound),
       /** After an out-of-band reply arrived: a copy that settled meanwhile is drawn again, last. */
       afterReply: (inbound: Extract<ChatInbound, { kind: "action" }>) =>
         afterReply(chatDeps, inbound),
       /**
-       * What a Connect button's token names, for the page that confirms it, or why it does not
-       * work, said for its platform where it names one.
+       * What a Connect button's token names, for the page that confirms it, with the workspace the
+       * Organization added where one is given, or why it does not work.
        */
-      connecting: async (token: string) => {
-        const opened = await unsealConnect(options.ports.kms, token, clock.now());
-        return opened.ok
-          ? {
-              ok: true as const,
-              platform: opened.token.platform,
-              name: opened.token.name ?? null,
-              tenantId: opened.token.tenant_id,
-            }
-          : {
-              ok: false as const,
-              reason: opened.reason,
-              message: tokenProblems(opened.reason === "expired" ? opened.platform : undefined)[
-                opened.reason
-              ],
-            };
-      },
+      connecting: (token: string, organizationId?: string) =>
+        connecting(chatDeps, token, organizationId),
+      /** The signed-in person's confirm: where Slack signs them in, or the code posted to Teams. */
+      confirmConnect: (caller: CallerContext, token: string) =>
+        confirmConnect(chatDeps, caller, token),
       /** Where to send a person's browser to add Slack to the Organization, or to sign in with Slack. */
       slackAuthorizeUrl: (caller: CallerContext, kind: "install" | "sign-in") =>
         slackAuthorizeUrl(chatDeps, caller, kind),
