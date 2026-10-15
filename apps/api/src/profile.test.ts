@@ -570,7 +570,14 @@ describe("text completion per shape (ADR 0009, section 2)", () => {
       ...dev,
       profile: shape,
       shape,
-      adapters: { ...dev.adapters, model_decisions: "none", model_text: adapter, chat: [] },
+      // Speech to text off: the dev profile's fixture is for dev alone (deployment-profiles.md).
+      adapters: {
+        ...dev.adapters,
+        model_decisions: "none",
+        model_text: adapter,
+        chat: [],
+        transcription: "none",
+      },
       allowed_services: { ...dev.allowed_services, model_text: listed },
     });
   };
