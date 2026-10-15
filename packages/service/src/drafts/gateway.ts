@@ -75,9 +75,12 @@ async function actOf(
   // A 2a write is drafted when it carries free text or reaches outside (ADR 0013, section 3). An
   // App's text is its own, written as its App Actor and named so, so free text holds no App.
   if (tier === 2 && assistant === "direct") {
-    if (!app && freeTextPaths(op.input, input).length > 0) findings.push("text");
+    if (!app && modelTextPaths(op, input, caller.turn).length > 0) findings.push("text");
     if (await reachesOutside(tx, input)) findings.push("outside");
   }
+  // After the turn read outside text, every write it makes is drafted, whatever its class or who
+  // can see it (ADR 0013, section 8, as built in wave 6), so planted text never causes a write.
+  if (caller.turn?.readOutsideText) findings.push("outside_text_read");
   const place = await placeOf(tx, input);
   return {
     operation: op.name,
@@ -92,6 +95,23 @@ async function actOf(
     tierReasons: reasonsAt(op, tier, app),
     findings,
   };
+}
+
+/**
+ * The free-text values of an input the model wrote (ADR 0013, section 3): in the assistant, a value
+ * equal to words the person typed in that turn is the person's; over MCP or REST the server cannot
+ * see the person's words, so every free-text value counts.
+ */
+export function modelTextPaths(
+  op: Pick<Operation, "input">,
+  input: Record<string, unknown>,
+  turn: CallerContext["turn"],
+): string[] {
+  const typed = turn?.personText ?? "";
+  return freeTextPaths(op.input, input).filter((field) => {
+    const value = String(valueAt(input, field) ?? "").trim();
+    return !(turn && value.length > 0 && typed.includes(value));
+  });
 }
 
 /**
@@ -255,12 +275,11 @@ async function hold(
       confirmation:
         answer?.confirmation ?? (await namedConfirmation(ctx.tx, confirmationOf(op, input), input)),
       changes: answer?.difference?.sentences ?? [],
-      provenance: freeTextPaths(op.input, input).map((field) => ({
-        field,
-        spans: [
-          { start: 0, end: String(valueAt(input, field) ?? "").length, by: "model" as const },
-        ],
-      })),
+      provenance: freeTextPaths(op.input, input).map((field) => {
+        const end = String(valueAt(input, field) ?? "").length;
+        const by = modelTextPaths(op, input, caller.turn).includes(field) ? "model" : "person";
+        return { field, spans: [{ start: 0, end, by: by as "model" | "person" }] };
+      }),
     });
     return asDrafted(row, deps.publicUrl, await standingOf(ctx.tx, row));
   });

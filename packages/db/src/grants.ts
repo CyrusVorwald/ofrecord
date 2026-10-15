@@ -411,6 +411,10 @@ export const tableGrants = {
   },
   /** What happened to a Draft; append-only. */
   draft_events: { policy: "home", update: [], delete: false },
+  /** The assistant's conversation (wave 6): its title and when it last moved change. */
+  conversations: { policy: "home", update: ["title", "updated_at"], delete: false },
+  /** A conversation's turns; append-only. */
+  conversation_turns: { policy: "home", update: [], delete: false },
   /** A rule's versions; saving or removing one adds a version, so the table is append-only. */
   permission_rules: { policy: "home", update: [], delete: false },
   /** A layer's mode for a channel kind: changed in place, cleared by deleting it. */

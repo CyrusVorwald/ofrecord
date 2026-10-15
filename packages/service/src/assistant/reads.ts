@@ -1,0 +1,300 @@
+import { sql } from "drizzle-orm";
+import { isServiceError } from "../errors.ts";
+import type { CallerContext, Executed, ServiceDeps } from "../registry/definition.ts";
+import { rows, withSession } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+import { count, type Ledger } from "./coverage.ts";
+import {
+  caseRowSource,
+  caseSources,
+  commentSource,
+  evidenceSource,
+  historySource,
+  type Source,
+} from "./sources.ts";
+
+/**
+ * What a turn reads, always through the registry as the person who asked (ADR 0013, section 2), so
+ * row-level security, Roles, and every check apply to it exactly as to them. Each call is a step of
+ * the work log; each row read becomes a source the answer may cite; any source written outside the
+ * Organization taints the turn (section 8).
+ */
+
+export type Execute = (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;
+
+export interface WorkEntry {
+  operation: string;
+  sentence: string;
+  outcome: "read" | "acted" | "drafted" | "refused";
+  ids: string[];
+  ms: number;
+}
+
+/** One turn's running state: the person, what it read, its work log, and the Drafts it made. */
+export interface TurnRun {
+  deps: ServiceDeps;
+  execute: Execute;
+  /** The person on the assistant's channel, with the turn the gateway reads. */
+  caller: CallerContext & { turn: { personText: string; readOutsideText: boolean } };
+  sources: Map<string, Source>;
+  ledger: Ledger;
+  work: WorkEntry[];
+  drafts: { id: string; operation: string; confirmation: string }[];
+}
+
+type Json = Record<string, unknown>;
+const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : []);
+
+/** Keeps the sources, and marks the turn as having read outside text when any of them is. */
+export function keep(run: TurnRun, found: Source[]): Source[] {
+  for (const s of found) {
+    run.sources.set(s.key, s);
+    if (s.outsideAuthor) run.caller.turn.readOutsideText = true;
+  }
+  return found;
+}
+
+/**
+ * Calls one registry operation as the person on the assistant's channel and logs it; a refusal is
+ * logged with the operation's own words and answered as null.
+ */
+export async function call(
+  run: TurnRun,
+  operation: string,
+  input: Json,
+  sentence: (body: Json) => string,
+  ids: (body: Json) => string[] = () => [],
+): Promise<Json | null> {
+  const started = performance.now();
+  const ms = () => Math.round(performance.now() - started);
+  try {
+    const { status, body } = await run.execute(operation, run.caller, input);
+    const answer = (body ?? {}) as Json;
+    const drafted = status === 202 ? ((answer.draft ?? null) as Json | null) : null;
+    if (drafted) {
+      const draft = {
+        id: String(drafted.id),
+        operation,
+        confirmation: String(drafted.confirmation),
+      };
+      run.drafts.push(draft);
+      run.work.push({
+        operation,
+        sentence: `Drafted for you: ${draft.confirmation}`,
+        outcome: "drafted",
+        ids: [draft.id],
+        ms: ms(),
+      });
+    } else {
+      const outcome = operationReads(operation) ? "read" : "acted";
+      run.work.push({ operation, sentence: sentence(answer), outcome, ids: ids(answer), ms: ms() });
+    }
+    return answer;
+  } catch (error) {
+    if (!isServiceError(error)) throw error;
+    const issues = ((error.details.issues ?? []) as { path?: unknown[]; message?: string }[])
+      .map((i) => `${(i.path ?? []).join(".")}: ${i.message ?? ""}`)
+      .join("; ");
+    run.work.push({
+      operation,
+      sentence: `Could not: ${error.message}${issues ? ` (${issues})` : ""}`,
+      outcome: "refused",
+      ids: [],
+      ms: ms(),
+    });
+    return null;
+  }
+}
+
+/** The operations a turn calls that only read. */
+const readOperations = new Set([
+  "get-case",
+  "get-case-history",
+  "list-comments",
+  "get-rendition",
+  "list-record-cases",
+  "list-cases",
+  "get-records-by-ids",
+]);
+const operationReads = (operation: string) => readOperations.has(operation);
+
+/** Who each Actor is, as the person may read them: a name, and whether they are outside. */
+async function people(run: TurnRun, ids: string[]) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const found = unique.length
+    ? await withSession(run.deps.db, run.caller.session, (tx) =>
+        rows<{ id: string; display_name: string; kind: string }>(
+          tx,
+          sql`SELECT id, display_name, kind FROM actors WHERE id = ANY(${uuidArray(unique)})`,
+        ),
+      )
+    : [];
+  const byId = new Map(found.map((a) => [a.id, a]));
+  return (id: string) => {
+    const a = byId.get(id);
+    return { name: a?.display_name ?? "someone", outside: a?.kind === "external_participant" };
+  };
+}
+
+/** Whether a current value of the Case or its Record was set on a channel from outside. */
+async function outsideFacts(run: TurnRun, caseId: string): Promise<boolean> {
+  const found = await withSession(run.deps.db, run.caller.session, (tx) =>
+    rows<{ n: number }>(
+      tx,
+      sql`SELECT count(*)::int AS n FROM attribute_values v
+           WHERE v.active_until IS NULL AND v.channel IN ('email', 'fac')
+             AND (v.case_id = ${caseId} OR v.record_id = (SELECT record_id FROM cases WHERE id = ${caseId}))`,
+    ),
+  );
+  return (found[0]?.n ?? 0) > 0;
+}
+
+/** The most document texts a turn reads from one Case. */
+const TEXTS_PER_CASE = 8;
+
+/** The text of each document Evidence item that has some, at most `TEXTS_PER_CASE`. */
+async function documentTexts(run: TurnRun, evidence: Json[]) {
+  const texts = new Map<string, string>();
+  for (const e of evidence.filter((x) => x.has_text === true).slice(0, TEXTS_PER_CASE)) {
+    const read = await call(
+      run,
+      "get-rendition",
+      { document_version_id: e.document_version_id, kind: "text" },
+      () => `Read the text of ${String(e.document_name)}, version ${String(e.version_number)}`,
+      () => [String(e.document_version_id)],
+    );
+    if (typeof read?.content === "string") texts.set(String(e.id), read.content);
+  }
+  return texts;
+}
+
+/**
+ * Reads one Case whole, as the person: the Case and its evaluation, its history, its comments,
+ * and the text of its documents. Answers what the model is told, and keeps the sources.
+ */
+export async function readCase(
+  run: TurnRun,
+  projectId: string,
+  caseId: string,
+  whole = true,
+): Promise<{ summary: string; sources: Source[] }> {
+  const detail = await call(
+    run,
+    "get-case",
+    { project_id: projectId, case_id: caseId },
+    (b) => `Read Case ${String((b.case as Json)?.number)}`,
+    () => [caseId],
+  );
+  if (!detail) return { summary: "That case could not be read.", sources: [] };
+  const parsed = caseSources(detail);
+  const { ref, version } = parsed;
+  // A fact set on an outside channel (an emailed page, a public registry) is outside text too.
+  const sources = (await outsideFacts(run, caseId))
+    ? parsed.sources.map((s) =>
+        s.kind === "case" ? { ...s, outsideAuthor: "someone outside" } : s,
+      )
+    : parsed.sources;
+  run.ledger.cases.push({ caseId, number: ref.number, version });
+  const evidence = list(detail.evidence);
+  const decisions = list(detail.decisions).length;
+  if (!whole) {
+    count(run.ledger, "decision", decisions);
+    return { summary: `Case ${ref.number} at version ${version}.`, sources: keep(run, sources) };
+  }
+  const history = await call(
+    run,
+    "get-case-history",
+    { project_id: projectId, case_id: caseId, limit: 200 },
+    (b) => `Read ${list(b.items).length} history entries of case ${ref.number}`,
+  );
+  const comments = await call(
+    run,
+    "list-comments",
+    { case_id: caseId, limit: 200 },
+    (b) => `Read ${list(b.items).length} comments on case ${ref.number}`,
+  );
+  const texts = await documentTexts(run, evidence);
+  const authorIds = [
+    ...list(comments?.items).map((c) => String(c.author_actor_id)),
+    ...list(history?.items).map((h) => String(h.actor_id)),
+    ...evidence.map((e) => String(e.created_by_actor_id)),
+  ];
+  const who = await people(run, authorIds);
+  const outsider = (id: unknown) => (who(String(id)).outside ? who(String(id)).name : null);
+  const read = [
+    ...sources,
+    ...list(history?.items).map((h) => historySource(h, ref, outsider(h.actor_id))),
+    ...list(comments?.items)
+      .filter((c) => c.body !== null)
+      .map((c) => commentSource(c, ref, who(String(c.author_actor_id)))),
+    ...evidence.map((e) =>
+      evidenceSource(e, ref, texts.get(String(e.id)) ?? null, outsider(e.created_by_actor_id)),
+    ),
+  ];
+  count(run.ledger, "history entry", list(history?.items).length);
+  count(run.ledger, "evidence item", evidence.length);
+  count(run.ledger, "comment", list(comments?.items).length);
+  count(run.ledger, "decision", decisions);
+  if (!comments) run.ledger.notRead.push("comments");
+  return { summary: `Case ${ref.number} at version ${version}.`, sources: keep(run, read) };
+}
+
+/** The most Cases of a Party a turn reads whole; past it, the rest are read from the list alone. */
+const PARTY_CASES_READ = 5;
+
+/** Reads a Party's Cases, as the person: the list, and the newest few whole. */
+export async function readParty(
+  run: TurnRun,
+  recordId: string,
+): Promise<{ summary: string; sources: Source[] }> {
+  const party = await call(
+    run,
+    "get-records-by-ids",
+    { ids: [recordId] },
+    (b) => `Read ${String(list(b.items)[0]?.title ?? "the party")}`,
+    () => [recordId],
+  );
+  const name = String(list(party?.items)[0]?.title ?? "this party");
+  const listed = await call(
+    run,
+    "list-record-cases",
+    { record_id: recordId, limit: 50 },
+    (b) => `Listed ${list(b.items).length} cases for ${name}`,
+  );
+  const rowsRead = list(listed?.items);
+  const years = rowsRead.map((r) => Number(String(r.started_at).slice(0, 4))).filter(Boolean);
+  run.ledger.party = {
+    name,
+    cases: rowsRead.length,
+    from: years.length ? Math.min(...years) : null,
+    to: years.length ? Math.max(...years) : null,
+  };
+  const found = keep(run, rowsRead.map(caseRowSource));
+  for (const row of rowsRead.slice(0, PARTY_CASES_READ))
+    found.push(...(await readCase(run, String(row.project_id), String(row.id), false)).sources);
+  return { summary: `${rowsRead.length} cases for ${name}.`, sources: found };
+}
+
+/**
+ * The Cases a turn finds by a query, as the person: the one place the assistant asks for Cases
+ * across a Project, so it moves to the shared case query (slice V1's typed filter tree, with its
+ * "as of" and coverage) by changing this function alone. Today `list-cases` by search and Party.
+ */
+export async function listCasesFor(
+  run: TurnRun,
+  query: { projectId: string; q?: string | undefined; partyRecordId?: string | undefined },
+): Promise<{ summary: string; sources: Source[]; refused: boolean }> {
+  const listed = await call(
+    run,
+    "list-cases",
+    {
+      project_id: query.projectId,
+      ...(query.q ? { q: query.q } : {}),
+      ...(query.partyRecordId ? { party_record_id: query.partyRecordId } : {}),
+    },
+    (b) => `Listed ${list(b.items).length} cases`,
+  );
+  const found = keep(run, list(listed?.items).map(caseRowSource));
+  const sentence = run.work.at(-1)?.sentence ?? "";
+  return { summary: sentence, sources: found, refused: listed === null };
+}

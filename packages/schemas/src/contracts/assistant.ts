@@ -1,0 +1,204 @@
+import { z } from "zod";
+import { rowId } from "../inputs.ts";
+import { limitUpTo, page, pageInput } from "../pagination.ts";
+import { contract } from "../registry.ts";
+import { MAX_SLUG_LENGTH } from "../slug.ts";
+
+const definitionId = z.string().min(1).max(MAX_SLUG_LENGTH);
+
+/**
+ * The assistant (ADR 0013, section 2; docs/api-surface.md, wave 6): it acts as the person who asked,
+ * through the registry's own operations, while that person is in a turn. A conversation is its
+ * owner's alone, never part of a Case or an Audit package. An answer cites what it rests on by id
+ * and version as character spans of its text, ends with a coverage note written from what the
+ * turn read, never by the model, and keeps its work log. Only OfRecord's own pages call these.
+ */
+
+/** What a conversation is about: one Case, or a Party's Cases across the Projects the person reads. */
+const assistantScopeKinds = ["case", "party"] as const;
+
+const Scope = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("case"), project_id: z.string(), case_id: z.string() }),
+    z.object({ kind: z.literal("party"), record_id: z.string() }),
+  ])
+  .meta({ id: "AssistantScope" });
+
+/** What a citation names: a row the turn read, by its id and the version it read. */
+export const citedKinds = [
+  "case",
+  "requirement",
+  "decision",
+  "evidence",
+  "document_version",
+  "comment",
+  "history",
+  "policy_version",
+  "record",
+  "page_block",
+] as const;
+
+const CitedSource = z
+  .object({
+    kind: z.enum(citedKinds),
+    id: z.string(),
+    /** The version read, where the row has versions: a Case's, a Document's, a Comment's, a Policy's. */
+    version: z.int().nullable(),
+    /** SHA-256 of the text the turn read from it, so a later reader can tell it changed. */
+    hash: z.string(),
+    /** Its name as the turn read it: "Desk quote, version 2", "Comment by Dana Reyes". */
+    label: z.string(),
+    /** The Case it belongs to, for its link; null for a Policy version or a Record. */
+    case_id: z.string().nullable(),
+    project_id: z.string().nullable(),
+    /** Written outside the Organization, by whom. */
+    outside_author: z.string().nullable(),
+  })
+  .meta({ id: "CitedSource" });
+
+/** A character span of the answer's text and the sources it rests on. */
+const TurnCitation = z
+  .object({ start: z.int().min(0), end: z.int().min(0), sources: z.array(CitedSource) })
+  .meta({ id: "TurnCitation" });
+
+/** What the turn read, written by the service from its work log, never by the model. */
+const Coverage = z
+  .object({
+    /** "Based on Case 35 at version 12: 14 history entries and 6 evidence items. Comments not read." */
+    sentence: z.string(),
+    read: z.array(z.object({ kind: z.string(), count: z.int() })),
+    case_versions: z.array(z.object({ case_id: z.string(), number: z.int(), version: z.int() })),
+  })
+  .meta({ id: "AssistantCoverage" });
+
+/** One registry operation the turn called, as its folded work log names it. */
+const WorkLogEntry = z
+  .object({
+    operation: z.string(),
+    /** "Read Case 35", "Drafted: add a comment", "Could not read: that case was not found." */
+    sentence: z.string(),
+    outcome: z.enum(["read", "acted", "drafted", "refused"]),
+    /** The ids it read or wrote. */
+    ids: z.array(z.string()),
+    ms: z.int().min(0),
+  })
+  .meta({ id: "AssistantWorkLogEntry" });
+
+const TurnDraft = z.object({ id: z.string(), operation: z.string(), confirmation: z.string() });
+
+const Turn = z
+  .object({
+    id: z.string(),
+    role: z.enum(["person", "assistant"]),
+    text: z.string(),
+    citations: z.array(TurnCitation),
+    coverage: Coverage.nullable(),
+    work_log: z.array(WorkLogEntry),
+    /** The Drafts the turn made for the person, which wait in My work and on the case. */
+    drafts: z.array(TurnDraft),
+    /** The turn read text written outside the Organization, so what outsiders see was drafted. */
+    read_outside_text: z.boolean(),
+    /**
+     * Whether "Share this answer" may add it as a Comment: only when every source it cites is one
+     * every reader of the case may read; otherwise the sentence naming what stops it.
+     */
+    share: z.object({ allowed: z.boolean(), blocker: z.string().nullable() }).nullable(),
+    /** Which adapter and model wrote it; null for the person's own turn. */
+    model: z.object({ adapter: z.string(), name: z.string(), version: z.string() }).nullable(),
+    /** How long the turn's work took, for "Worked for 8 seconds". */
+    worked_ms: z.int().min(0),
+    created_at: z.string(),
+  })
+  .meta({ id: "AssistantTurn" });
+
+const Conversation = z
+  .object({
+    id: z.string(),
+    scope: Scope,
+    title: z.string(),
+    updated_at: z.string(),
+  })
+  .meta({ id: "Conversation" });
+
+export const listConversations = contract({
+  name: "list-conversations",
+  group: "assistant",
+  kind: "read",
+  tier: 1,
+  ownPagesOnly: true,
+  method: "GET",
+  path: "/conversations",
+  input: z.strictObject({
+    /** Only those about this Case. */
+    case_id: rowId.optional(),
+    /** Only those about this Party's Cases. */
+    record_id: rowId.optional(),
+    ...pageInput,
+    limit: limitUpTo(50),
+  }),
+  output: page(Conversation),
+  permissions: [],
+  description:
+    "The caller's own conversations with the assistant, newest first, about one case or a party's cases when asked.",
+});
+
+export const getConversation = contract({
+  name: "get-conversation",
+  group: "assistant",
+  kind: "read",
+  tier: 1,
+  ownPagesOnly: true,
+  method: "GET",
+  path: "/conversations/{conversation_id}",
+  input: z.strictObject({ conversation_id: rowId }),
+  output: Conversation.extend({ turns: z.array(Turn) }),
+  permissions: [],
+  description:
+    "One of the caller's conversations with the assistant and its turns, each answer with its citations, coverage note, and work log.",
+});
+
+export const askAssistant = contract({
+  name: "ask-assistant",
+  group: "assistant",
+  kind: "write",
+  tier: 1,
+  ownPagesOnly: true,
+  method: "POST",
+  path: "/conversations/ask",
+  input: z.strictObject({
+    /** The conversation to continue; a new one is started from the scope when absent. */
+    conversation_id: rowId.optional(),
+    scope_kind: z.enum(assistantScopeKinds).optional(),
+    project_id: rowId.optional(),
+    case_id: rowId.optional(),
+    record_id: rowId.optional(),
+    text: z.string().trim().min(1).max(4000),
+    /**
+     * `draft_reason`: draft the reason for the Outcome the person chose on a Requirement, as a
+     * Draft of `decide` for them to edit and send. `page_selection`: below.
+     */
+    task: z.enum(["draft_reason", "page_selection"]).optional(),
+    requirement_id: definitionId.optional(),
+    outcome: definitionId.optional(),
+    /**
+     * `page_selection`: a selection action on one block of a page (ADR 0016, section 3), whose
+     * result is a suggestion Draft of the page for the person: shorten the block, draft the
+     * section under a heading, or find the case's sources for it.
+     */
+    page_id: rowId.optional(),
+    block_id: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/)
+      .optional(),
+    action: z.enum(["shorten", "draft_section", "find_citations"]).optional(),
+  }),
+  output: z.object({ conversation: Conversation, turns: z.array(Turn) }),
+  permissions: [],
+  // Asking about a case of an archived project reads it; the turn's writes meet the archive themselves.
+  archived: "allowed",
+  status: 201,
+  description:
+    "Asks the assistant in a conversation about a case or a party's cases. It reads and acts as the caller through the same operations, so it sees only what the caller may see; what the rules hold for the caller becomes a Draft. The answer cites by id, ends with what it read, and is the caller's alone.",
+});
+
+export const assistantContracts = [listConversations, getConversation, askAssistant] as const;

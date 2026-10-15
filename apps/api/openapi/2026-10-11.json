@@ -977,6 +977,269 @@
         ],
         "type": "object"
       },
+      "AssistantCoverage": {
+        "properties": {
+          "case_versions": {
+            "items": {
+              "properties": {
+                "case_id": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "case_id",
+                "number",
+                "version"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "read": {
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "sentence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentence",
+          "read",
+          "case_versions"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "AssistantScope": {
+        "oneOf": [
+          {
+            "properties": {
+              "case_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "case"
+                ],
+                "type": "string"
+              },
+              "project_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "project_id",
+              "case_id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "party"
+                ],
+                "type": "string"
+              },
+              "record_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "record_id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "AssistantTurn": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/TurnCitation"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/AssistantCoverage"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "drafts": {
+            "items": {
+              "properties": {
+                "confirmation": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "operation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "operation",
+                "confirmation"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "properties": {
+              "adapter": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "adapter",
+              "name",
+              "version"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "read_outside_text": {
+            "type": "boolean"
+          },
+          "role": {
+            "enum": [
+              "person",
+              "assistant",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "share": {
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "blocker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "allowed",
+              "blocker"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "work_log": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantWorkLogEntry"
+            },
+            "type": "array"
+          },
+          "worked_ms": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "text",
+          "citations",
+          "coverage",
+          "work_log",
+          "drafts",
+          "read_outside_text",
+          "share",
+          "model",
+          "worked_ms",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AssistantWorkLogEntry": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ms": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "read",
+              "acted",
+              "drafted",
+              "refused",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "sentence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "sentence",
+          "outcome",
+          "ids",
+          "ms"
+        ],
+        "type": "object"
+      },
       "AttributeRow": {
         "properties": {
           "archived_at": {
@@ -2088,6 +2351,7 @@
           {
             "enum": [
               "web",
+              "assistant",
               "email",
               "api",
               "system",
@@ -3208,6 +3472,71 @@
         ],
         "type": "object"
       },
+      "CitedSource": {
+        "properties": {
+          "case_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "case",
+              "requirement",
+              "decision",
+              "evidence",
+              "document_version",
+              "comment",
+              "history",
+              "policy_version",
+              "record",
+              "page_block",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "label": {
+            "type": "string"
+          },
+          "outside_author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "version",
+          "hash",
+          "label",
+          "case_id",
+          "project_id",
+          "outside_author"
+        ],
+        "type": "object"
+      },
       "CommandOutput": {
         "anyOf": [
           {
@@ -3911,6 +4240,29 @@
           "scope",
           "connected_at",
           "last_used_at"
+        ],
+        "type": "object"
+      },
+      "Conversation": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/AssistantScope"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "title",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -8234,6 +8586,9 @@
           },
           "features": {
             "properties": {
+              "assistant": {
+                "type": "boolean"
+              },
               "chat_slack": {
                 "type": "boolean"
               },
@@ -8258,6 +8613,7 @@
             },
             "required": [
               "model_decisions",
+              "assistant",
               "inbound_mail",
               "webhooks",
               "mcp",
@@ -12416,6 +12772,30 @@
         ],
         "type": "object"
       },
+      "TurnCitation": {
+        "properties": {
+          "end": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CitedSource"
+            },
+            "type": "array"
+          },
+          "start": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "sources"
+        ],
+        "type": "object"
+      },
       "UnaryTests": {
         "anyOf": [
           {
@@ -14090,19 +14470,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 fix merges' follow-ups: a webhook's disabled_reason takes receiver_gone and owner_removed (an open enum), disabled_detail removed, and the audit_package.renewed event",
-      "date": "2026-10-15",
-      "allowed_breaking": {
-        "reason": "disabled_detail was F4's workaround for the enum check F6 fixed, added within this same unreleased 2026-10-11 snapshot and never served to a client; its values now live in disabled_reason, an open enum, which the check takes as an addition",
-        "changes": [
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed"
-        ]
-      }
+      "reason": "wave 6 slice B: the assistant's conversations, the assistant channel, get-meta's assistant feature, and selection actions on a page, additive before the version ships (attribute filters withdrawn to slice V1)",
+      "date": "2026-10-15"
     }
   },
   "openapi": "3.1.0",
@@ -18394,6 +18763,546 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/conversations": {
+      "get": {
+        "description": "The caller's own conversations with the assistant, newest first, about one case or a party's cases when asked.",
+        "operationId": "list-conversations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/Conversation"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/conversations/ask": {
+      "post": {
+        "description": "Asks the assistant in a conversation about a case or a party's cases. It reads and acts as the caller through the same operations, so it sees only what the caller may see; what the rules hold for the caller becomes a Draft. The answer cites by id, ends with what it read, and is the caller's alone.",
+        "operationId": "ask-assistant",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "shorten",
+                      "draft_section",
+                      "find_citations"
+                    ],
+                    "type": "string"
+                  },
+                  "block_id": {
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                    "type": "string"
+                  },
+                  "case_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "conversation_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "page_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "project_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "record_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "scope_kind": {
+                    "enum": [
+                      "case",
+                      "party"
+                    ],
+                    "type": "string"
+                  },
+                  "task": {
+                    "enum": [
+                      "draft_reason",
+                      "page_selection"
+                    ],
+                    "type": "string"
+                  },
+                  "text": {
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "conversation": {
+                          "$ref": "#/components/schemas/Conversation"
+                        },
+                        "turns": {
+                          "items": {
+                            "$ref": "#/components/schemas/AssistantTurn"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "conversation",
+                        "turns"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/conversations/{conversation_id}": {
+      "get": {
+        "description": "One of the caller's conversations with the assistant and its turns, each answer with its citations, coverage note, and work log.",
+        "operationId": "get-conversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "$ref": "#/components/schemas/AssistantScope"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "turns": {
+                          "items": {
+                            "$ref": "#/components/schemas/AssistantTurn"
+                          },
+                          "type": "array"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "scope",
+                        "title",
+                        "updated_at",
+                        "turns"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/delegations": {

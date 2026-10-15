@@ -8,20 +8,20 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-local": {
-      "lines": 1177,
-      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
+      "lines": 1181,
+      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6795,
-      "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
+      "lines": 6961,
+      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
     },
     "@ofrecord/db": {
-      "lines": 4041,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 4122,
+      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): conversations and their turns, the turn's reads, tools, citations, coverage note, and tasks; attribute filters on list-cases; MCP resources"
     },
     "@ofrecord/engine": {
       "lines": 8115,
@@ -32,20 +32,20 @@
       "reason": "wave 6 slice B: text completion, the model port's second method (ADR 0009, section 2), with its claude and fixture adapters, its contract suite, and the profile's model_text"
     },
     "@ofrecord/schemas": {
-      "lines": 9133,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 9302,
+      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
     },
     "@ofrecord/service": {
-      "lines": 34981,
-      "reason": "wave 5 fix merges' follow-ups after F6: the audit_package.renewed event emitted and mapped, and disabled_reason's own values in place of disabled_detail"
+      "lines": 36246,
+      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34144,
-      "reason": "a change to who may read what is checked again only in the Project it reaches, so a grant elsewhere leaves this Project's lists alone"
+      "lines": 34713,
+      "reason": "wave 6 slice B: the assistant (ADR 0013, section 2): turns, reads, citations, coverage, tasks, MCP resources, and its panel and Draft my reason in the web app"
     },
     "tools": {
       "lines": 2287,

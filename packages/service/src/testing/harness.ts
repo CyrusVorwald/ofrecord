@@ -2,7 +2,13 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
-import type { ChatPorts, ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
+import type {
+  ChatPorts,
+  ModelPort,
+  OutboundEmail,
+  PdfRendererPort,
+  TextCompletionPort,
+} from "@ofrecord/ports";
 import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
 import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
@@ -141,6 +147,8 @@ export interface Harness {
   publicUrl: string;
   /** Swaps the typed-decision adapter the service calls from now on. */
   useModel(model: ModelPort): void;
+  /** Serves text completion with `text`, or none (ADR 0009, section 2). */
+  useText(text: TextCompletionPort | undefined): void;
   /**
    * Installs the purchase request template in the Organization's Project and grants its Roles:
    * the reviewer Finance and Legal, the approver Approver; the requester holds Requester already.
@@ -722,6 +730,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     publicUrl,
     useModel: (model) => {
       deps.ports.model = model;
+    },
+    useText: (text) => {
+      if (text) deps.ports.text = text;
+      else delete deps.ports.text;
     },
     organization,
     slug,

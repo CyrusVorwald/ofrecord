@@ -60,6 +60,11 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "parent_comment_id",
   // A Requirement's id within its Case's definition, placed by the `case_id` beside it.
   "requirement_id",
+  // The person's own conversation with the assistant (wave 6), which only their own page asks in.
+  "conversation_id",
+  // A page and one of its blocks, placed by the `case_id` beside them (wave 6, slice A).
+  "page_id",
+  "block_id",
 ]);
 
 export interface Place {

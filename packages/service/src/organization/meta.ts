@@ -38,6 +38,7 @@ export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
   })),
   features: {
     model_decisions: ports.model.answer !== undefined,
+    assistant: ports.text !== undefined,
     inbound_mail: false,
     webhooks: true,
     mcp: defaults.mcp_enabled,

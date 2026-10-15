@@ -15,6 +15,7 @@ import type { CallerContext, ResolvedToken, Service } from "@ofrecord/service";
 import { z } from "zod";
 import { apiErrorOf } from "../caller.ts";
 import { visibleDeep } from "./invisible.ts";
+import { readResource, servedKinds } from "./resources.ts";
 import { type Tool, toolsOf } from "./tools.ts";
 
 /**
@@ -271,13 +272,82 @@ export function createMcpEndpoint(deps: {
     }
   }
 
+  /** The case material a person's client may read as resources (ADR 0016, section 6). */
+  const kinds = servedKinds((name) => opOf.has(name));
+
+  /** Resources: the cases waiting on the person, the templates, and a read as the person, recorded. */
+  function registerResources(server: Server, scope: McpRequestScope | null) {
+    server.setRequestHandler("resources/templates/list", async () => ({
+      resourceTemplates: scope
+        ? kinds.map((k) => ({
+            uriTemplate: k.uriTemplate,
+            name: k.name,
+            title: k.title,
+            description: k.description,
+            mimeType: k.operation === "get-rendition" ? "text/plain" : "application/json",
+          }))
+        : [],
+    }));
+    server.setRequestHandler("resources/list", async () => ({
+      resources: scope ? await waitingCases(scope) : [],
+    }));
+    server.setRequestHandler("resources/read", async (request) => {
+      if (!scope) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, "Sign in first.");
+      return { contents: [await readAsPerson(scope, request.params.uri)] };
+    });
+  }
+
+  /** One resource read as the client's person; one they cannot read, or no address names, is not found. */
+  async function readAsPerson(scope: McpRequestScope, uri: string) {
+    const unknown = new ProtocolError(
+      ProtocolErrorCode.ResourceNotFound,
+      `Resource not found: ${uri}`,
+    );
+    const read = await readResource(service, kinds, callerOf(scope.token), uri).catch((error) => {
+      if (apiErrorOf(error).status < 500) return null;
+      throw error;
+    });
+    if (!read) throw unknown;
+    return read;
+  }
+
+  /** The cases with an Assignment waiting on the person, each as a case resource. */
+  async function waitingCases(scope: McpRequestScope) {
+    const { body } = await service.execute("list-assignments", callerOf(scope.token), {
+      mine: true,
+      limit: 25,
+    });
+    const items = (
+      body as {
+        items: { project_id: string; case_id: string; case_number: number; case_title: string }[];
+      }
+    ).items;
+    const seen = new Set<string>();
+    return items.flatMap((a) => {
+      if (seen.has(a.case_id)) return [];
+      seen.add(a.case_id);
+      return [
+        {
+          uri: `ofrecord://projects/${a.project_id}/cases/${a.case_id}`,
+          name: `case-${a.case_number}`,
+          title: `Case ${a.case_number}, ${a.case_title}`,
+          mimeType: "application/json",
+        },
+      ];
+    });
+  }
+
   const handler = createMcpHandler(
     (ctx) => {
       const scope = scopeOf(ctx.authInfo);
       const server = new Server(
         { name: "ofrecord", title: "OfRecord", version: deps.release },
-        { capabilities: { tools: { listChanged: false } }, instructions },
+        {
+          capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
+          instructions,
+        },
       );
+      registerResources(server, scope);
       server.setRequestHandler("tools/list", async () => ({
         tools: scope ? await listed(scope) : [],
       }));

@@ -88,6 +88,8 @@ export interface ServiceDeps {
   /** Reads a client's metadata document in place of the network; tests pass one. */
   fetchClientMetadata?: (url: string) => Promise<string>;
   observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
+  /** The registry itself, as `createService` binds it: the assistant's turn calls it as the person. */
+  registryCall?: (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;
 }
 
 /** What a caller (the API, a job, a test) supplies for one operation. */
@@ -127,6 +129,19 @@ export interface CallerContext {
   permission?: NonNullable<HistoryDetail["permission"]>;
   /** Set when the act is a sent Draft (ADR 0013, section 6): the Draft it names in the record. */
   draft?: NonNullable<HistoryDetail["draft"]>;
+  /**
+   * Set on the assistant's channel, for the turn the person is in (ADR 0013, sections 3 and 8):
+   * the words the person typed in it, a free-text value equal to which is theirs, not the model's,
+   * and whether the turn has read text written outside the Organization, after which every write
+   * outsiders can see is drafted.
+   */
+  turn?: AssistantTurn;
+}
+
+/** The person's turn with the assistant, as the gateway reads it. */
+interface AssistantTurn {
+  personText: string;
+  readOutsideText: boolean;
 }
 
 /** What an App's call carries into the registry's gate. */

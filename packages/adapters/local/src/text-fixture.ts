@@ -37,12 +37,18 @@ const MAX_INPUT_CHARACTERS = 400_000;
 const lastPersonText = (messages: CompletionMessage[]): string =>
   [...messages].reverse().find((m) => m.role === "person")?.text ?? "";
 
-/** The sources of the newest tool message after the person's last message, outside text last. */
+/** Which kinds of source an answer leads with, by the prefix of their ids: the record's own first. */
+const leading = ["evidence:", "decision:", "comment:", "requirement:", "case:", "history:"];
+const rank = (s: CompletionSource) => {
+  const at = leading.findIndex((p) => s.id.startsWith(p));
+  return (at === -1 ? leading.length : at) + (s.outside ? leading.length + 1 : 0);
+};
+
+/** The sources of the newest tool message after the person's last message, by kind, outside text last. */
 function freshSources(messages: CompletionMessage[]): CompletionSource[] {
   const newest = [...messages].reverse().find((m) => m.role === "tool" || m.role === "person");
   if (newest?.role !== "tool") return [];
-  const all = newest.results.flatMap((r) => r.sources);
-  return [...all.filter((s) => !s.outside), ...all.filter((s) => s.outside)];
+  return newest.results.flatMap((r) => r.sources).sort((a, b) => rank(a) - rank(b));
 }
 
 /** Every source the conversation gave, newest first. */
@@ -85,7 +91,7 @@ function reply(file: TextFixtureFile, input: CompletionInput) {
       })),
     );
   }
-  const sources = freshSources(input.messages).slice(0, 6);
+  const sources = freshSources(input.messages).slice(0, 5);
   if (sources.length === 0) return compose([{ text: "I found nothing to read for that." }]);
   return compose([
     { text: "Here is what I read." },

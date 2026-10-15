@@ -1,0 +1,293 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import * as contracts from "@ofrecord/schemas/contracts/assistant";
+import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import { invalid, notFound, notPermitted, ServiceError } from "../errors.ts";
+import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
+import {
+  type CallerContext,
+  implement,
+  type OperationContext,
+  type ServiceDeps,
+} from "../registry/definition.ts";
+import { one, rows, withSession } from "../session/index.ts";
+import { jsonb } from "../sql.ts";
+import type { Execute } from "./reads.ts";
+import { draftReason, pageSelection } from "./tasks.ts";
+import { runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
+
+/**
+ * The assistant's operations (ADR 0013, section 2; docs/api-surface.md, wave 6), only from the
+ * person's own session in OfRecord. A conversation and its turns are their owner's alone, which
+ * row-level security holds. `ask-assistant` works the turn before its transaction opens, each read
+ * and write its own registry call as the person; its transaction stores the two turns.
+ */
+
+type AskInput = z.output<typeof contracts.askAssistant.input>;
+type Turn = z.output<typeof contracts.getConversation.output>["turns"][number];
+
+/** What the assistant's turn needs of the service: the registry itself, to call as the person. */
+type AssistantDeps = ServiceDeps & { registryCall?: Execute };
+
+interface ConversationRow {
+  id: string;
+  scope: TurnScopeJson;
+  title: string;
+  updated_at: Date;
+}
+type TurnScopeJson =
+  | { kind: "case"; project_id: string; case_id: string }
+  | { kind: "party"; record_id: string };
+
+interface TurnRow {
+  id: string;
+  role: "person" | "assistant";
+  text: string;
+  citations: Turn["citations"];
+  coverage: Turn["coverage"] | Record<string, never>;
+  work_log: Turn["work_log"];
+  drafts: Turn["drafts"];
+  read_outside_text: boolean;
+  adapter: string | null;
+  model_name: string | null;
+  model_version: string | null;
+  usage: { share?: Turn["share"]; worked_ms?: number } | null;
+  started_at: Date;
+  created_at: Date;
+}
+
+const conversationOf = (r: ConversationRow) => ({
+  id: r.id,
+  scope: r.scope,
+  title: r.title,
+  updated_at: r.updated_at.toISOString(),
+});
+
+const turnOf = (r: TurnRow): Turn => ({
+  id: r.id,
+  role: r.role,
+  text: r.text,
+  citations: r.citations,
+  coverage: r.coverage && "sentence" in r.coverage ? (r.coverage as Turn["coverage"]) : null,
+  work_log: r.work_log,
+  drafts: r.drafts,
+  read_outside_text: r.read_outside_text,
+  share: r.usage?.share ?? null,
+  model:
+    r.adapter && r.model_name && r.model_version
+      ? { adapter: r.adapter, name: r.model_name, version: r.model_version }
+      : null,
+  worked_ms: r.usage?.worked_ms ?? 0,
+  created_at: r.created_at.toISOString(),
+});
+
+const ONLY_HERE = "Only you can ask the assistant, in OfRecord.";
+const ownSession = (channel: string) => {
+  if (channel !== "web") throw notPermitted(ONLY_HERE);
+};
+
+async function readConversation(tx: OperationContext["tx"], id: string) {
+  const found = await one<ConversationRow>(
+    tx,
+    sql`SELECT id, scope, title, updated_at FROM conversations WHERE id = ${id}`,
+  );
+  if (!found) throw notFound("That conversation was not found.");
+  return found;
+}
+
+const readTurns = (tx: OperationContext["tx"], conversationId: string) =>
+  rows<TurnRow>(
+    tx,
+    sql`SELECT id, role, text, citations, coverage, work_log, drafts, read_outside_text, adapter,
+               model_name, model_version, usage, started_at, created_at
+          FROM conversation_turns WHERE conversation_id = ${conversationId}
+         ORDER BY created_at, id`,
+  );
+
+const listConversations = implement(contracts.listConversations, {
+  scope: "handler",
+  async handler(ctx, input) {
+    ownSession(ctx.channel);
+    const found = await pagedRowsBy<ConversationRow>(
+      ctx.tx,
+      input,
+      {
+        name: contracts.listConversations.name,
+        direction: "desc",
+        keys: [instantKey(sql`updated_at`), idKey(sql`id`)],
+      },
+      (p) =>
+        sql`SELECT id, scope, title, updated_at${p.keys} FROM conversations
+             WHERE (${input.case_id ?? null}::text IS NULL OR scope->>'case_id' = ${input.case_id ?? null})
+               AND (${input.record_id ?? null}::text IS NULL OR scope->>'record_id' = ${input.record_id ?? null})
+               AND ${p.after} ${p.tail}`,
+    );
+    return { items: found.items.map(conversationOf), next_cursor: found.next_cursor };
+  },
+});
+
+const getConversation = implement(contracts.getConversation, {
+  scope: "handler",
+  async handler(ctx, input) {
+    ownSession(ctx.channel);
+    const found = await readConversation(ctx.tx, input.conversation_id);
+    return { ...conversationOf(found), turns: (await readTurns(ctx.tx, found.id)).map(turnOf) };
+  },
+});
+
+/** The scope a new conversation names, from the input; refused when it names none or both. */
+function scopeOfInput(input: AskInput): TurnScopeJson {
+  if (input.scope_kind === "case" && input.project_id && input.case_id)
+    return { kind: "case", project_id: input.project_id, case_id: input.case_id };
+  if (input.scope_kind === "party" && input.record_id)
+    return { kind: "party", record_id: input.record_id };
+  throw invalid("Name a case, with its project, or a party.");
+}
+
+const turnScope = (s: TurnScopeJson): TurnScope =>
+  s.kind === "case"
+    ? { kind: "case", projectId: s.project_id, caseId: s.case_id }
+    : { kind: "party", recordId: s.record_id };
+
+/** The conversation to continue, with its turns as text, or a new one's scope. */
+async function priorOf(deps: ServiceDeps, caller: CallerContext, input: AskInput) {
+  if (!input.conversation_id) return { scope: scopeOfInput(input), history: [] };
+  return withSession(deps.db, caller.session, async (tx) => {
+    const found = await readConversation(tx, input.conversation_id as string);
+    const turns = await readTurns(tx, found.id);
+    return { scope: found.scope, history: turns.map((t) => ({ role: t.role, text: t.text })) };
+  });
+}
+
+interface Prepared {
+  scope: TurnScopeJson;
+  outcome: TurnOutcome;
+}
+
+/** The task the input asks for, refused when its scope or fields are not given. */
+function taskOf(scope: TurnScopeJson, input: AskInput) {
+  if (!input.task) return undefined;
+  if (scope.kind !== "case") throw invalid("This works on a case.");
+  const at = { projectId: scope.project_id, caseId: scope.case_id };
+  if (input.task === "draft_reason") {
+    if (!(input.requirement_id && input.outcome))
+      throw invalid("Choose an outcome on a requirement of this case first.");
+    return draftReason(at, input.requirement_id, input.outcome);
+  }
+  if (!(input.page_id && input.block_id && input.action))
+    throw invalid("Choose a part of a page and what to do with it.");
+  return pageSelection(at, input.page_id, input.block_id, input.action);
+}
+
+/** Works the turn as the person on the assistant's channel, before any transaction opens. */
+async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: AskInput) {
+  ownSession(caller.channel);
+  if (!deps.ports.text)
+    throw new ServiceError("unavailable", "The assistant is unavailable in this deployment.");
+  if (!deps.registryCall) throw new Error("The assistant needs the registry to call.");
+  const { scope, history } = await priorOf(deps, caller, input);
+  const task = taskOf(scope, input);
+  const { idempotencyKey: _key, ...person } = caller;
+  const outcome = await runTurn({
+    deps,
+    execute: deps.registryCall,
+    caller: {
+      ...person,
+      channel: "assistant",
+      turn: { personText: input.text, readOutsideText: false },
+    },
+    scope: turnScope(scope),
+    history,
+    text: input.text,
+    task,
+  });
+  return { scope, outcome } satisfies Prepared;
+}
+
+/** One turn's row, the person's or the assistant's. */
+async function insertTurn(
+  ctx: OperationContext,
+  conversationId: string,
+  turn: Partial<TurnRow> & Pick<TurnRow, "role" | "text" | "started_at">,
+) {
+  const o = ctx.session.organizationId;
+  const row = await one<TurnRow>(
+    ctx.tx,
+    sql`INSERT INTO conversation_turns (id, organization_id, conversation_id, role, text, citations,
+          coverage, work_log, drafts, read_outside_text, context_mode, adapter, model_name,
+          model_version, usage, started_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${o}, ${conversationId}, ${turn.role}, ${turn.text},
+          ${jsonb(turn.citations ?? [])}, ${jsonb(turn.coverage ?? {})}, ${jsonb(turn.work_log ?? [])},
+          ${jsonb(turn.drafts ?? [])}, ${turn.read_outside_text ?? false},
+          ${turn.role === "assistant" ? "full" : null}, ${turn.adapter ?? null},
+          ${turn.model_name ?? null}, ${turn.model_version ?? null},
+          ${turn.usage ? jsonb(turn.usage) : null}, ${turn.started_at}, ${ctx.actor.id})
+        RETURNING id, role, text, citations, coverage, work_log, drafts, read_outside_text, adapter,
+          model_name, model_version, usage, started_at, created_at`,
+  );
+  return row as TurnRow;
+}
+
+/** The conversation, new or continued, moved to now. */
+async function upsertConversation(ctx: OperationContext, input: AskInput, scope: TurnScopeJson) {
+  if (input.conversation_id) {
+    const found = await one<ConversationRow>(
+      ctx.tx,
+      sql`UPDATE conversations SET updated_at = now() WHERE id = ${input.conversation_id}
+          RETURNING id, scope, title, updated_at`,
+    );
+    if (!found) throw notFound("That conversation was not found.");
+    return found;
+  }
+  const title = input.text.replace(/\s+/g, " ").slice(0, 120);
+  return (await one<ConversationRow>(
+    ctx.tx,
+    sql`INSERT INTO conversations (id, organization_id, owner_actor_id, scope, title, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${jsonb(scope)}, ${title}, ${ctx.actor.id})
+        RETURNING id, scope, title, updated_at`,
+  )) as ConversationRow;
+}
+
+const askAssistant = implement(contracts.askAssistant, {
+  scope: "handler",
+  prepare: (deps, caller, input) => prepareTurn(deps as AssistantDeps, caller, input),
+  async handler(ctx, input, prepared) {
+    const { scope, outcome } = prepared as Prepared;
+    const conversation = await upsertConversation(ctx, input, scope);
+    const asked = await insertTurn(ctx, conversation.id, {
+      role: "person",
+      text: input.text,
+      started_at: outcome.startedAt,
+    });
+    const answered = await insertTurn(ctx, conversation.id, {
+      role: "assistant",
+      text: outcome.text,
+      citations: outcome.citations,
+      coverage: {
+        sentence: outcome.coverage.sentence,
+        read: outcome.coverage.read,
+        case_versions: outcome.coverage.case_versions.map((c) => ({
+          case_id: c.caseId,
+          number: c.number,
+          version: c.version,
+        })),
+      },
+      work_log: outcome.work,
+      drafts: outcome.drafts,
+      read_outside_text: outcome.readOutsideText,
+      adapter: outcome.model.adapter,
+      model_name: outcome.model.name,
+      model_version: outcome.model.version,
+      usage: {
+        ...outcome.usage,
+        share: outcome.share,
+        worked_ms: outcome.workedMs,
+        refused_citations: outcome.refusedCitations,
+      } as TurnRow["usage"],
+      started_at: outcome.startedAt,
+    });
+    return { conversation: conversationOf(conversation), turns: [turnOf(asked), turnOf(answered)] };
+  },
+});
+
+export const assistantOperations = [listConversations, getConversation, askAssistant];

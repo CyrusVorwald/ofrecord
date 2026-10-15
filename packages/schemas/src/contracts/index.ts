@@ -1,5 +1,6 @@
 import { appContracts } from "./apps.ts";
 import { assignmentContracts } from "./assignments.ts";
+import { assistantContracts } from "./assistant.ts";
 import { auditContracts } from "./audit.ts";
 import { caseContracts } from "./cases.ts";
 import { chatContracts } from "./chat.ts";
@@ -24,6 +25,7 @@ import { webhookContracts } from "./webhooks.ts";
 
 export * from "./apps.ts";
 export * from "./assignments.ts";
+export * from "./assistant.ts";
 export * from "./audit.ts";
 export * from "./cases.ts";
 export * from "./chat.ts";
@@ -74,4 +76,5 @@ export const contracts = [
   ...webhookContracts,
   ...draftContracts,
   ...permissionContracts,
+  ...assistantContracts,
 ] as const;

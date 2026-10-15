@@ -484,6 +484,22 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),
   },
+  /**
+   * The assistant's conversations are their owner's alone, an administrator and the System
+   * included (ADR 0013, section 2); never part of a Case or an Audit package.
+   */
+  conversations: {
+    select: read(`owner_actor_id = ${ACTOR} AND (${HOME})`),
+    insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
+    update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),
+  },
+  /** Read and written with their conversation, by its owner alone. */
+  conversation_turns: {
+    select: read(`conversation_id IN (SELECT id FROM conversations) AND (${HOME})`),
+    insert: write(
+      `created_by_actor_id = ${ACTOR} AND conversation_id IN (SELECT id FROM conversations) AND (${HOME})`,
+    ),
+  },
   /** Read with its Draft, written by its owner. */
   draft_events: {
     select: read(`draft_id IN (SELECT id FROM drafts) AND (${HOME})`),
