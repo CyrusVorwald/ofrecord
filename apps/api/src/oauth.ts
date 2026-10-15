@@ -390,7 +390,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     c.header("Cache-Control", "no-store");
     if (f.grant_type === "client_credentials") return clientCredentials(c, f);
     if (!f.client_id) return oauthError(c, 401, "invalid_client", "Name the client.");
-    const answer = await tokenAnswer(service, f, resource);
+    const answer = await tokenAnswer(service, f, f.client_id, resource);
     if (!answer)
       return oauthError(
         c,
@@ -591,8 +591,12 @@ const missing = (description: string) => ({
 });
 
 /** The token endpoint's two grants (RFC 6749 sections 4.1.3 and 6); null for any other. */
-function tokenAnswer(service: Service, f: Record<string, string>, resource: string) {
-  const clientId = f.client_id as string;
+function tokenAnswer(
+  service: Service,
+  f: Record<string, string>,
+  clientId: string,
+  resource: string,
+) {
   const asked = normalResource(f.resource, resource);
   if (f.grant_type === "authorization_code") {
     if (!f.code || !f.code_verifier || !f.redirect_uri)

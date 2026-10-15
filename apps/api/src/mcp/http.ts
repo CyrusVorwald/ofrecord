@@ -1,5 +1,6 @@
 import type { ResolvedToken, Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
+import { z } from "zod";
 import { challenge, endpoints } from "../oauth.ts";
 import { createMcpEndpoint, inView, type McpView } from "./server.ts";
 
@@ -37,16 +38,20 @@ function viewOf(path: string, toolset: string | undefined, token: ResolvedToken)
   };
 }
 
+/** A JSON-RPC `tools/call`, as far as the step-up check reads it; the SDK checks the rest. */
+const ToolCall = z.object({
+  method: z.literal("tools/call"),
+  params: z.object({ name: z.string() }),
+});
+
 /** The tool a JSON-RPC body calls, when it is one `tools/call`. */
 async function calledTool(request: Request): Promise<string | null> {
   if (request.method !== "POST") return null;
-  const body = (await request
+  const body: unknown = await request
     .clone()
     .json()
-    .catch(() => null)) as { method?: unknown; params?: { name?: unknown } } | null;
-  return body?.method === "tools/call" && typeof body.params?.name === "string"
-    ? body.params.name
-    : null;
+    .catch(() => null);
+  return ToolCall.safeParse(body).data?.params.name ?? null;
 }
 
 export function bindMcp(app: Hono<Env>, deps: McpDeps) {
