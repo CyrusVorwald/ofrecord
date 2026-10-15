@@ -81,6 +81,9 @@ export const auditKinds = [
   "permission_mode.changed",
   /** A Meeting added to a Case (wave 6; ADR 0018). */
   "meeting.created",
+  /** Audible audio arrived for 30 seconds with nothing transcribed, and when it came back (wave 6). */
+  "meeting.capture_degraded",
+  "meeting.capture_recovered",
   /** Asking to capture refused by a capture rule, with the rules that blocked it. */
   "meeting.capture_refused",
   /** Each layer of notice and consent, beside its `meeting_consent_events` row (ADR 0018, section 6). */

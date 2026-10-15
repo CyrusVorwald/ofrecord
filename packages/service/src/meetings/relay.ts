@@ -51,6 +51,8 @@ export type RelayMessage =
       saved_through_ms: Watermarks;
     }
   | { type: "state"; capture_state: "capturing" | "paused" | "ended" }
+  | { type: "degraded"; message: string }
+  | { type: "recovered" }
   | { type: "error"; message: string };
 
 export interface CaptureConnection {
@@ -78,6 +80,27 @@ const INTERIM_DROP_BYTES = 256_000;
 /** A gap in a channel's audio up to this is heard as silence; a longer one restarts the stream there. */
 const SILENCE_FILL_MS = 2_000;
 const FRAME_HEADER_BYTES = 5;
+/**
+ * Audible audio that may pass with nothing transcribed before the capture is marked degraded:
+ * Granola's liveness timeout for its streaming provider (`transcription_liveness_timeout_seconds`,
+ * 30 s for Deepgram), counted only over audio louder than silence, so a quiet room is no alarm.
+ */
+const SILENT_TRANSCRIPT_MS = 30_000;
+/** Root mean square of the samples, as a share of full scale, above which audio counts as audible. */
+const AUDIBLE_RMS = 0.01;
+
+/** Whether 16-bit PCM is louder than silence, read from every fourth sample. */
+function audible(pcm: Uint8Array): boolean {
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  let sum = 0;
+  let n = 0;
+  for (let at = 0; at + 1 < pcm.length; at += 8) {
+    const v = view.getInt16(at, true) / 32768;
+    sum += v * v;
+    n += 1;
+  }
+  return n > 0 && Math.sqrt(sum / n) >= AUDIBLE_RMS;
+}
 
 /** Socket close codes the client reads. */
 export const CLOSE = {
@@ -311,11 +334,41 @@ function openStream({ port, store, socket, start, log }: StreamInput): Stream {
     });
   };
 
+  /**
+   * The watchdog (ADR 0018, section 3): audible audio with nothing transcribed for
+   * `SILENT_TRANSCRIPT_MS` marks the capture degraded and tells the capturer plainly; any transcript
+   * clears it. Nothing is dropped meanwhile: the adapter keeps every frame, and the client keeps
+   * its buffer, since nothing past the last write is saved.
+   */
+  let audibleSinceHeard = 0;
+  let degraded = false;
+  const mark = (on: boolean) => {
+    degraded = on;
+    send(
+      on
+        ? { type: "degraded", message: "Audio is arriving but nothing is being transcribed." }
+        : { type: "recovered" },
+    );
+    void store
+      .degraded(on)
+      .catch((error: unknown) => log("The degraded mark was not written.", error));
+  };
+  const listened = (pcm: Uint8Array) => {
+    if (!audible(pcm)) return;
+    audibleSinceHeard += pcm.length / AUDIO_BYTES_PER_MS;
+    if (!degraded && audibleSinceHeard >= SILENT_TRANSCRIPT_MS) mark(true);
+  };
+  const transcribed = () => {
+    audibleSinceHeard = 0;
+    if (degraded) mark(false);
+  };
+
   const startSession = () => {
     const opened = port.open({ language: "en-US", offsetMs: { ...position } });
     session = opened;
     pump = (async () => {
       for await (const e of opened.events) {
+        transcribed();
         if (e.kind === "final") hear(e.segment);
         else if (socket.buffered() < INTERIM_DROP_BYTES)
           send({ type: "interim", channel: e.channel, text: e.text });
@@ -373,6 +426,7 @@ function openStream({ port, store, socket, start, log }: StreamInput): Stream {
     const opened = session ?? startSession();
     position[channel] += (audio as Uint8Array).length / AUDIO_BYTES_PER_MS;
     await opened.write({ kind: "audio", channel, pcm: audio as Uint8Array });
+    listened(audio as Uint8Array);
   };
 
   /** Hands waiting input to the adapter one at a time, each write awaited: the back-pressure. */

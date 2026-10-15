@@ -35,6 +35,7 @@ interface MeetingRow {
   source: "ofrecord" | "teams" | "upload";
   capture_state: "scheduled" | "starting" | "capturing" | "paused" | "ended";
   capture_actor_id: string | null;
+  capture_degraded_at: Date | null;
 }
 
 interface AttendeeRow {
@@ -54,7 +55,8 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null);
 async function meetingOf(ctx: Ctx, projectId: string, meetingId: string, lock = false) {
   const [row] = await rows<MeetingRow>(
     ctx.tx,
-    sql`SELECT id, project_id, title, starts_at, ends_at, source, capture_state, capture_actor_id
+    sql`SELECT id, project_id, title, starts_at, ends_at, source, capture_state, capture_actor_id,
+               capture_degraded_at
           FROM meetings WHERE id = ${meetingId} AND project_id = ${projectId} AND archived_at IS NULL
           ${lock ? sql`FOR UPDATE` : sql``}`,
   );
@@ -121,6 +123,7 @@ async function shown(ctx: Ctx, row: MeetingRow) {
     source: row.source,
     capture_state: row.capture_state,
     capture_actor_id: row.capture_actor_id,
+    capture_degraded_since: iso(row.capture_degraded_at),
     case_ids: cases.map((c) => c.caseId),
     attendees,
     consent_events: events.map((e) => ({ ...e, occurred_at: e.occurred_at.toISOString() })),
@@ -292,16 +295,21 @@ const listTranscriptSegments = implement(contracts.listTranscriptSegments, {
       model_name: string;
       model_version: string;
       redacted_at: Date | null;
+      excluded_attendee_id: string | null;
     }>(
       ctx.tx,
       sql`SELECT id, sequence, starts_ms, ends_ms, text, channel, speaker_label, speaker_source,
-                 speaker_actor_id, adapter, model_name, model_version, redacted_at
+                 speaker_actor_id, adapter, model_name, model_version, redacted_at, excluded_attendee_id
             FROM transcript_segments
            WHERE meeting_id = ${input.meeting_id} AND sequence > ${input.after ?? 0}
            ORDER BY sequence LIMIT 1000`,
     );
     return {
-      items: items.map(({ redacted_at, ...s }) => ({ ...s, redacted: redacted_at !== null })),
+      items: items.map(({ redacted_at, excluded_attendee_id, ...s }) => ({
+        ...s,
+        redacted: redacted_at !== null,
+        excluded: excluded_attendee_id !== null,
+      })),
     };
   },
 });

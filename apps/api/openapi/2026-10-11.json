@@ -8412,6 +8412,12 @@
               "null"
             ]
           },
+          "capture_degraded_since": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "capture_state": {
             "enum": [
               "scheduled",
@@ -8483,6 +8489,7 @@
           "source",
           "capture_state",
           "capture_actor_id",
+          "capture_degraded_since",
           "case_ids",
           "attendees",
           "consent_events",
@@ -13348,6 +13355,9 @@
           "ends_ms": {
             "type": "integer"
           },
+          "excluded": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -13405,7 +13415,8 @@
           "adapter",
           "model_name",
           "model_version",
-          "redacted"
+          "redacted",
+          "excluded"
         ],
         "type": "object"
       },
@@ -15083,7 +15094,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6, slice D: meetings, capture and its consent, the meeting settings, and the meeting and transcript events, additive before the version ships",
+      "reason": "wave 6, slice D: the degraded mark and excluded segments, additive before the version ships",
       "date": "2026-10-15"
     }
   },

@@ -17,9 +17,12 @@ import {
  * interim text. `writeDelayMs` makes each write wait, as a provider that is behind does; `opened`
  * counts the sessions, and `written` the bytes taken.
  */
-export function scriptedSpeech(options: { writeDelayMs?: number; takes?: "audio" | "text" } = {}) {
+export function scriptedSpeech(
+  options: { writeDelayMs?: number; takes?: "audio" | "text"; deaf?: boolean } = {},
+) {
   const takes = options.takes ?? "audio";
-  const stats = { opened: 0, written: 0 };
+  /** `deaf`: hears audio and transcribes none of it, as a provider that has stalled does. */
+  const stats = { opened: 0, written: 0, deaf: options.deaf ?? false };
   const description = {
     adapter: "fixture",
     model: { name: "scripted", version: "1" },
@@ -33,6 +36,7 @@ export function scriptedSpeech(options: { writeDelayMs?: number; takes?: "audio"
       const at: Record<CaptureChannel, number> = { 0: offsetMs[0] ?? 0, 1: offsetMs[1] ?? 0 };
       let open = true;
       const heard = (channel: CaptureChannel, from: number, to: number) => {
+        if (stats.deaf) return;
         for (let s = Math.floor(from / 1000) + 1; s * 1000 <= to; s += 1)
           events.push({
             kind: "final",

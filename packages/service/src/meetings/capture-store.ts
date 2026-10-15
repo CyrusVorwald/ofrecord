@@ -1,7 +1,9 @@
 import type { CaptureChannel, FinalSegment } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import { audit } from "../audit/log.ts";
 import { runInContext } from "../registry/context.ts";
 import type { CaptureGrant, ServiceDeps } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { appendSegments, type WrittenSegment } from "./segments.ts";
 
@@ -14,6 +16,8 @@ export interface CaptureStore {
   capturing(): Promise<{ watermarks: Watermarks } | null>;
   /** Writes final segments in order, each once; answers those it wrote. */
   write(batch: FinalSegment[]): Promise<WrittenSegment[]>;
+  /** Marks the capture degraded, or no longer, with its audit entry and the Meeting's event. */
+  degraded(on: boolean): Promise<void>;
 }
 
 const subject = (grant: CaptureGrant, what: string) => ({
@@ -46,6 +50,30 @@ export function captureStore(deps: ServiceDeps, grant: CaptureGrant): CaptureSto
         return { watermarks };
       }),
 
+    degraded: (on) =>
+      runInContext(deps, caller, subject(grant, "degraded"), async (ctx) => {
+        await ctx.tx.execute(
+          sql`UPDATE meetings
+                 SET capture_degraded_at = ${on ? sql`coalesce(capture_degraded_at, ${ctx.now})` : null}
+               WHERE id = ${meetingId}`,
+        );
+        await audit(ctx.tx, scopeOf(ctx), {
+          kind: on ? "meeting.capture_degraded" : "meeting.capture_recovered",
+          actorId: caller.actor.id,
+          channel: caller.channel,
+          subjectKind: "meeting",
+          subjectId: meetingId,
+          detail: {},
+        });
+        ctx.emit([
+          {
+            type: "meeting.changed",
+            subjectId: meetingId,
+            projectId,
+            payload: { capture: on ? "degraded" : "recovered" },
+          },
+        ]);
+      }),
     write: (batch) =>
       runInContext(deps, caller, subject(grant, "write"), (ctx) =>
         appendSegments(

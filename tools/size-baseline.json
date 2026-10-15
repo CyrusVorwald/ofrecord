@@ -20,24 +20,24 @@
       "reason": "wave 6: the capture socket"
     },
     "@ofrecord/db": {
-      "lines": 4304,
-      "reason": "wave 6: meetings, their Cases, attendees, consent events, and transcript segments, with the Organization's meeting settings"
+      "lines": 4312,
+      "reason": "wave 6: the degraded mark and excluded segments"
     },
     "@ofrecord/engine": {
-      "lines": 8184,
-      "reason": "wave 6: the consent gate before capture, moved from the service as a pure primitive"
+      "lines": 8208,
+      "reason": "wave 6: who an excluded speaker is, as a pure primitive"
     },
     "@ofrecord/ports": {
       "lines": 1922,
       "reason": "wave 6: the transcription port, its contract suite, and the WebVTT reader adapters share"
     },
     "@ofrecord/schemas": {
-      "lines": 9596,
-      "reason": "wave 6: meetings' contracts, capture rules, and meeting settings"
+      "lines": 9598,
+      "reason": "wave 6: the degraded mark and excluded segments in the contracts"
     },
     "@ofrecord/service": {
-      "lines": 36315,
-      "reason": "wave 6: the consent gate moved to the engine"
+      "lines": 36414,
+      "reason": "wave 6: the capture watchdog and gap markers for excluded speakers"
     },
     "@ofrecord/ui": {
       "lines": 3951,

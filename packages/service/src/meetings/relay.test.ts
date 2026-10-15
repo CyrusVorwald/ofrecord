@@ -12,6 +12,7 @@ import {
   type RelayMessage,
   writeFrame,
 } from "./relay.ts";
+import { appendSegments } from "./segments.ts";
 
 /** A socket the relay talks to, recording what it sent and did. */
 function fakeSocket() {
@@ -42,6 +43,15 @@ function fakeSocket() {
       record.sent.filter((m) => m.type === type) as Extract<RelayMessage, { type: T }>[],
   };
 }
+
+/** `seconds` of loud audio on `channel` from `fromMs`, a second a frame: a square wave. */
+const loud = (channel: CaptureChannel, fromMs: number, seconds: number) =>
+  Array.from({ length: seconds }, (_, i) => {
+    const pcm = new Uint8Array(1000 * AUDIO_BYTES_PER_MS);
+    const view = new DataView(pcm.buffer);
+    for (let at = 0; at < pcm.length; at += 2) view.setInt16(at, at % 64 < 32 ? 8000 : -8000, true);
+    return writeFrame(channel, fromMs + i * 1000, pcm);
+  });
 
 /** `seconds` of audio on `channel` from `fromMs`, a second a frame. */
 const audio = (channel: CaptureChannel, fromMs: number, seconds: number) =>
@@ -305,5 +315,142 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     expect(byChannel(0)).toEqual(Array.from({ length: 25 }, (_, i) => `second ${i + 1} on 0`));
     expect(byChannel(1)).toEqual(Array.from({ length: 12 }, (_, i) => `second ${i + 1} on 1`));
     expect(all.map((x) => x.sequence)).toEqual(Array.from({ length: all.length }, (_, i) => i + 1));
+  });
+
+  it("marks a capture degraded once audible audio passes 30 seconds with nothing transcribed, tells the capturer, loses nothing, and clears when transcripts come back", async () => {
+    const deaf = scriptedSpeech({ deaf: true });
+    const hd = await createHarness({ transcription: deaf.port });
+    try {
+      await hd.installPurchaseRequest();
+      const c = await hd.submittedPurchase();
+      const m = await hd.run<{ id: string }>("create-meeting", "requester", {
+        project_id: hd.organization.projectId,
+        case_id: c.id,
+        title: "Quiet provider",
+        starts_at: "2026-10-15T14:00:00Z",
+      });
+      const at = { project_id: hd.organization.projectId, meeting_id: m.id };
+      const { token } = await hd.run<{ token: string }>("start-capture", "requester", at);
+      const s = fakeSocket();
+      const conn = await hd.service.capture.connect(token, m.id, s.socket);
+      // A minute of silence is a quiet room, not a fault.
+      await send(conn, audio(0, 0, 60));
+      await settled();
+      expect(s.of("degraded")).toEqual([]);
+      // Thirty-one seconds of speech with nothing transcribed is.
+      await send(conn, loud(0, 60_000, 31));
+      await expect.poll(() => s.of("degraded").length, { timeout: 10_000 }).toBe(1);
+      expect(s.of("degraded")).toEqual([
+        { type: "degraded", message: "Audio is arriving but nothing is being transcribed." },
+      ]);
+      // The mark is written beside the stream, so the test waits for it.
+      const since = async () =>
+        (await hd.run<{ capture_degraded_since: string | null }>("get-meeting", "requester", at))
+          .capture_degraded_since;
+      await expect.poll(since, { timeout: 10_000 }).not.toBeNull();
+      expect(await hd.auditDetails("meeting.capture_degraded", m.id)).toHaveLength(1);
+      // Every frame still reached the adapter, so nothing was dropped while it was degraded.
+      await expect
+        .poll(() => deaf.stats.written, { timeout: 10_000 })
+        .toBe(91 * 1000 * AUDIO_BYTES_PER_MS);
+      expect(deaf.stats.written).toBe(91 * 1000 * AUDIO_BYTES_PER_MS);
+      deaf.stats.deaf = false;
+      await send(conn, loud(0, 91_000, 2));
+      await expect
+        .poll(() => s.of("recovered"), { timeout: 10_000 })
+        .toEqual([{ type: "recovered" }]);
+      await expect.poll(since, { timeout: 10_000 }).toBeNull();
+      expect(await hd.auditDetails("meeting.capture_recovered", m.id)).toHaveLength(1);
+      await hd.run("stop-capture", "requester", at);
+    } finally {
+      await hd.close();
+    }
+  });
+
+  it("stores an excluded speaker's segments only as gap markers, and keeps everyone else's", async () => {
+    const id = await meeting();
+    const s = await connect(id);
+    const shown = await h.run<{ attendees: { id: string; actor_id: string | null }[] }>(
+      "get-meeting",
+      "requester",
+      on(id),
+    );
+    const capturer = shown.attendees.find((a) => a.actor_id === h.people.requester.id);
+    // The person capturing asks to be left out: their own channel becomes gaps; the others' stays.
+    await h.run("record-consent", "requester", {
+      ...on(id),
+      kind: "speaker_excluded",
+      attendee_id: capturer?.id,
+    });
+    await send(s.conn, [...audio(0, 0, 2), ...audio(1, 0, 2)]);
+    await settled();
+    await h.run("stop-capture", "requester", on(id));
+    const listed = await h.run<{
+      items: {
+        channel: number;
+        text: string;
+        speaker_label: string | null;
+        speaker_actor_id: string | null;
+        excluded: boolean;
+      }[];
+    }>("list-transcript-segments", "reviewer", on(id));
+    expect(
+      listed.items.map((i) => [i.channel, i.text, i.excluded, i.speaker_label, i.speaker_actor_id]),
+    ).toEqual([
+      [0, "", true, null, null],
+      [0, "", true, null, null],
+      [1, "second 1 on 1", false, null, null],
+      [1, "second 2 on 1", false, null, null],
+    ]);
+    const said = await h.sql("system", (tx) =>
+      rows(
+        tx,
+        sql`SELECT 1 FROM transcript_segments WHERE meeting_id = ${id} AND text LIKE '% on 0'`,
+      ),
+    );
+    expect(said).toEqual([]);
+  });
+
+  it("leaves an excluded attendee out of a platform's transcript by the name the platform gives", async () => {
+    const id = await meeting();
+    await tokenFor(id);
+    const shown = await h.run<{
+      attendees: { id: string; actor_id: string | null; name: string }[];
+    }>("get-meeting", "requester", on(id));
+    const reviewer = shown.attendees.find((a) => a.actor_id === h.people.reviewer.id);
+    await h.run("record-consent", "requester", {
+      ...on(id),
+      kind: "speaker_excluded",
+      attendee_id: reviewer?.id,
+    });
+    const model = { name: "teams", version: "webvtt" };
+    const cue = (startsMs: number, who: string, text: string) => ({
+      startsMs,
+      endsMs: startsMs + 1000,
+      text,
+      channel: null,
+      speakerLabel: who,
+      speakerSource: "platform" as const,
+      model,
+    });
+    await h.inContext("requester", (ctx) =>
+      appendSegments(
+        ctx,
+        { meetingId: id, projectId: h.organization.projectId, adapter: "platform" },
+        [
+          cue(0, h.people.requester.displayName, "Thanks for joining."),
+          cue(1000, reviewer?.name ?? "", "Please leave me out."),
+          cue(2000, "Ana Ruiz", "The quote is attached."),
+        ],
+      ),
+    );
+    const listed = await h.run<{
+      items: { text: string; speaker_label: string | null; excluded: boolean }[];
+    }>("list-transcript-segments", "requester", on(id));
+    expect(listed.items.map((i) => [i.speaker_label, i.text, i.excluded])).toEqual([
+      [h.people.requester.displayName, "Thanks for joining.", false],
+      [null, "", true],
+      ["Ana Ruiz", "The quote is attached.", false],
+    ]);
   });
 });

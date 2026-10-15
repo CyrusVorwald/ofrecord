@@ -52,6 +52,8 @@ export const meetings = pgTable(
     captureState: text("capture_state", { enum: captureStates }).notNull().default("scheduled"),
     captureSettings: jsonb("capture_settings"),
     captureActorId: uuid("capture_actor_id"),
+    /** Since when audio has arrived with nothing transcribed; null while transcription keeps up. */
+    captureDegradedAt: timestamptz("capture_degraded_at"),
     minutesSentAt: timestamptz("minutes_sent_at"),
     archivedAt: timestamptz("archived_at"),
     createdAt: createdAt(),
@@ -199,6 +201,11 @@ export const transcriptSegments = pgTable(
     modelName: text("model_name").notNull(),
     modelVersion: text("model_version").notNull(),
     redactedAt: timestamptz("redacted_at"),
+    /**
+     * The attendee left out of the transcript whom this segment was heard from: the row is a gap
+     * marker, its time kept and no text or speaker name (ADR 0018, section 6, layer 6).
+     */
+    excludedAttendeeId: uuid("excluded_attendee_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -212,6 +219,11 @@ export const transcriptSegments = pgTable(
       c.check("times", sql`${t.startsMs} >= 0 and ${t.endsMs} >= ${t.startsMs}`),
       c.check("text_length", sql`length(${t.text}) <= 10000`),
       c.check("channel", sql`${t.channel} is null or ${t.channel} in (0, 1)`),
+      c.ref(t.excludedAttendeeId, (): Scoped => meetingAttendees, { name: "excluded_attendee_id" }),
+      c.check(
+        "excluded",
+        sql`${t.excludedAttendeeId} is null or (${t.text} = '' and ${t.speakerLabel} is null and ${t.speakerActorId} is null)`,
+      ),
       c.unique(t.meetingId, t.sequence),
       c.unique(t.meetingId, t.channel, t.startsMs),
     ];

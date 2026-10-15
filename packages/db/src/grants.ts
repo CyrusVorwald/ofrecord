@@ -439,6 +439,7 @@ export const tableGrants = {
       "capture_state",
       "capture_settings",
       "capture_actor_id",
+      "capture_degraded_at",
       "minutes_sent_at",
       "archived_at",
     ],

@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { type ExcludedAttendee, excludedSpeaker } from "@ofrecord/engine";
 import type { FinalSegment } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
@@ -10,7 +11,8 @@ import { lockTx } from "../sql.ts";
  * `/private/tmp/claude-501/wave6/transcript-contract.md`): the transcription port's final segments,
  * numbered in order after those stored, each once per Meeting, channel, and start, and one
  * `transcript.changed` event for the batch. The capture relay writes through it; a platform's or
- * an uploaded transcript does too.
+ * an uploaded transcript does too. A segment heard from an attendee left out of the transcript is
+ * stored only as a gap marker (`excluded_attendee_id`, no text, no speaker).
  */
 export interface SegmentTarget {
   meetingId: string;
@@ -31,23 +33,54 @@ export interface WrittenSegment {
   starts_ms: number;
 }
 
+/**
+ * The attendees left out of the transcript (`speaker_excluded`), each as the matcher reads them,
+ * and who captures the Meeting, whose own channel is theirs.
+ */
+async function exclusionsOf(ctx: OperationContext, meetingId: string) {
+  const excluded = await rows<ExcludedAttendee & { capturer: string | null }>(
+    ctx.tx,
+    sql`SELECT a.id, a.actor_id AS "actorId", a.name, a.platform_identity AS "platformIdentity",
+               m.capture_actor_id AS capturer
+          FROM meeting_consent_events e
+          JOIN meeting_attendees a ON a.id = e.attendee_id
+          JOIN meetings m ON m.id = e.meeting_id
+         WHERE e.meeting_id = ${meetingId} AND e.kind = 'speaker_excluded'`,
+  );
+  return { excluded, capturer: excluded[0]?.capturer ?? null };
+}
+
+/**
+ * A segment as it is stored: as heard, or, when it was heard from an excluded attendee, a gap
+ * marker that keeps its time and drops its text and speaker, so nothing they said is stored or
+ * read by anyone, the assistant included.
+ */
+function stored(
+  s: FinalSegment,
+  left: ExcludedAttendee | null,
+): FinalSegment & { excludedId: string | null } {
+  if (!left) return { ...s, excludedId: null };
+  return { ...s, text: "", speakerLabel: null, excludedId: left.id };
+}
+
 async function insertSegment(
   ctx: OperationContext,
   to: SegmentTarget,
-  s: FinalSegment,
+  s: FinalSegment & { excludedId: string | null },
   sequence: number,
 ): Promise<string | null> {
-  const you = s.channel === 0 ? to.channelSpeaker : undefined;
+  const you = s.channel === 0 && !s.excludedId ? to.channelSpeaker : undefined;
   const [row] = await rows<{ id: string }>(
     ctx.tx,
     sql`INSERT INTO transcript_segments
           (id, organization_id, project_id, meeting_id, sequence, starts_ms, ends_ms, text,
            channel, speaker_label, speaker_source, speaker_actor_id, adapter, model_name,
-           model_version, created_by_actor_id)
+           model_version, excluded_attendee_id, created_by_actor_id)
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${to.projectId}, ${to.meetingId}, ${sequence},
            ${s.startsMs}, ${s.endsMs}, ${s.text}, ${s.channel},
            ${you ? you.name : s.speakerLabel}, ${s.speakerSource},
-           ${you ? you.actorId : null}, ${to.adapter}, ${s.model.name}, ${s.model.version}, ${ctx.actor.id})
+           ${you ? you.actorId : null}, ${to.adapter}, ${s.model.name}, ${s.model.version},
+           ${s.excludedId}, ${ctx.actor.id})
         ON CONFLICT (meeting_id, channel, starts_ms) DO NOTHING
         RETURNING id`,
   );
@@ -67,8 +100,10 @@ export async function appendSegments(
     sql`SELECT max(sequence) AS n FROM transcript_segments WHERE meeting_id = ${to.meetingId}`,
   );
   let next = Number(last?.n ?? 0) + 1;
+  const { excluded, capturer } = await exclusionsOf(ctx, to.meetingId);
   const written: WrittenSegment[] = [];
-  for (const s of batch) {
+  for (const heard of batch) {
+    const s = stored(heard, excludedSpeaker(heard, excluded, capturer));
     const id = await insertSegment(ctx, to, s, next);
     if (!id) continue;
     written.push({ id, sequence: next, channel: s.channel, starts_ms: s.startsMs });

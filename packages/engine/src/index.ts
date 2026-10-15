@@ -58,6 +58,7 @@ export { closedReason, storedStatus } from "./projections.ts";
 export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
 export { DEFAULT_REMINDERS, type Reminder, type Reminders, reminderTimes } from "./reminders.ts";
 export * from "./return-ask-sentences.ts";
+export { type ExcludedAttendee, excludedSpeaker } from "./speaker-exclusion.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable } from "./status.ts";
 /**

@@ -70,6 +70,8 @@ const Meeting = z
     source: z.enum(meetingSources),
     capture_state: z.enum(captureStates),
     capture_actor_id: z.string().nullable(),
+    /** Since when audio has arrived with nothing transcribed; null while transcription keeps up. */
+    capture_degraded_since: z.string().nullable(),
     case_ids: z.array(z.string()),
     attendees: z.array(Attendee),
     consent_events: z.array(ConsentEvent),
@@ -95,6 +97,8 @@ const TranscriptSegment = z
     model_name: z.string(),
     model_version: z.string(),
     redacted: z.boolean(),
+    /** A gap marker for an attendee left out of the transcript: its time, no text, no speaker. */
+    excluded: z.boolean(),
   })
   .meta({ id: "TranscriptSegment" });
 
