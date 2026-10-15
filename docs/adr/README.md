@@ -16,7 +16,7 @@ Each decision is stated once, in the record whose question it answers. Another r
 | [0006](0006-ports-and-adapters-deployment-profiles.md) | Ports, adapters, and the deployment profile | How does one codebase run in every shape: which adapter serves each port, and which hosts the API may reach? |
 | [0007](0007-dependency-doctrine.md) | Dependency doctrine | When may the product take a runtime dependency, and what gates every import? |
 | [0008](0008-authorization-in-row-level-security.md) | Row visibility is enforced in Postgres row-level security; no external authorization service | Where is authorization enforced, and is there an authorization service? |
-| [0009](0009-model-gateway.md) | Model calls without a gateway service: provider adapters in process, the blind sample as the gate | How does the product call models, and when may a model's answer hold or decide? |
+| [0009](0009-model-gateway.md) | Model calls without a gateway service: provider adapters in process, the blind sample as the gate | How does the product call models and speech-to-text, and when may a model's answer hold or decide? |
 | [0010](0010-public-registries.md) | Public registries and the System's own changes | How does a registry's fact reach a Case, and what may the System do with it? |
 | [0011](0011-events-are-the-replication-log.md) | The change feed: the events table is the replication log | What is the one ordered feed of changes, who may read which event, and how does each reader get it? |
 | [0012](0012-inbox-personal-notification-state.md) | Inbox, personal notification state | Where does a person's own state over their notices live, and who reads a notice? |

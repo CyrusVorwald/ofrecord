@@ -6,7 +6,7 @@ One codebase serves commercial SaaS, state and local, federal civilian boundary,
 
 A boundary makes no call outside its profile and allows no vendor-controlled endpoint (ADR 0005), and each release ships into it with an SBOM. So each shape needs more than its own providers: it needs an image without the adapters it does not select, and a fixed set of hosts the API may reach.
 
-The hosts the API may reach include model providers ([ADR 0009](0009-model-gateway.md)), public registries ([ADR 0010](0010-public-registries.md)), and each chat cloud and a boundary's Webhook destinations ([ADR 0014](0014-integrations-and-the-extension-platform.md)). The profile selects the adapters and fixes the hosts they may call.
+The hosts the API may reach include model and speech providers ([ADR 0009](0009-model-gateway.md)), meeting platforms ([ADR 0018](0018-meetings.md)), public registries ([ADR 0010](0010-public-registries.md)), and each chat cloud and a boundary's Webhook destinations ([ADR 0014](0014-integrations-and-the-extension-platform.md)). The profile selects the adapters and fixes the hosts they may call.
 
 ## Decision
 
@@ -43,7 +43,7 @@ The profile's allowed-service list is the one source of truth for where the API 
 
 A claim about egress means nothing in code alone, so the list is also a network control, which the deployment kit carries with its control statement. The network refuses every destination the list does not name: in SaaS by the platform's egress rules, built from the same list, and in a boundary by the boundary's own controls, which an outbound-call assertion in CI checks. The rule covers every service the API calls, identity and email among them, not only models.
 
-Until Phase 4 the list holds the model providers (`jev` and `claude`, and in Phase 3 the text provider) and the registries (`fac`), and a boundary's `endpoint` host joins it with the outbound-call assertion. Until then identity, email, and the metadata server are governed by the Allowed services table in [deployment profiles](../deployment-profiles.md), and SaaS's egress rules are built from the list and that table.
+Until Phase 4 the list holds the model providers (`jev` and `claude`, and from wave 6 the text provider), the speech provider (`google-stt`, wave 6), the meeting platforms a Meeting fetches transcripts and calendars from (Microsoft Graph by cloud, wave 6), and the registries (`fac`), and a boundary's `endpoint` host joins it with the outbound-call assertion. Until then identity, email, and the metadata server are governed by the Allowed services table in [deployment profiles](../deployment-profiles.md), and SaaS's egress rules are built from the list and that table.
 
 ### 7. Each adapter is exercised in CI
 
