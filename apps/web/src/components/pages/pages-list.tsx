@@ -93,7 +93,9 @@ export function PagesList({ at }: { at: OnCase }) {
       {mayStart && (
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<Button variant="ghost" size="sm" className="self-start" disabled={starting} />}
+            render={
+              <Button touch variant="ghost" size="sm" className="self-start" disabled={starting} />
+            }
           >
             <PlusIcon aria-hidden />
             New page

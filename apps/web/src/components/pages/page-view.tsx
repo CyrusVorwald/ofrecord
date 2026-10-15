@@ -122,15 +122,16 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
             <span className="ml-auto flex flex-wrap gap-2">
               {writing.writing.state === "suggesting" && (
                 <>
-                  <Button size="sm" variant="ghost" onClick={writing.discard}>
+                  <Button touch size="sm" variant="ghost" onClick={writing.discard}>
                     Discard
                   </Button>
-                  <Button size="sm" onClick={() => void writing.suggest()}>
+                  <Button touch size="sm" onClick={() => void writing.suggest()}>
                     Suggest change
                   </Button>
                 </>
               )}
               <Button
+                touch
                 size="sm"
                 variant="ghost"
                 aria-pressed={history}
@@ -138,7 +139,7 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
               >
                 History
               </Button>
-              {mayWrite && !writing.heldByOther && (
+              {mayWrite && !writing.heldByOther && !frozenHere(page) && (
                 <FreezeButton page={page} freezing={freezing} onFreeze={() => void freeze()} />
               )}
               {mayWrite && <AddToRequirement at={at} page={page} />}
@@ -225,9 +226,10 @@ function FreezeButton({
 }) {
   return (
     <Button
+      touch
       size="sm"
       variant="outline"
-      disabled={freezing.state === "freezing" || frozenHere(page) || !page.head}
+      disabled={freezing.state === "freezing" || !page.head}
       onClick={onFreeze}
     >
       {freezing.state === "freezing" ? "Freezing…" : "Freeze"}
@@ -266,7 +268,13 @@ function Replaced({
     <div role="status" className="flex flex-col gap-2 rounded-md border px-3 py-2 text-sm">
       <p>Someone saved this page while you wrote, so your change was not saved. This is theirs.</p>
       <PageChanges changes={pageChanges(head, mine)} />
-      <Button size="sm" variant="outline" className="self-start" onClick={() => onPutBack(mine)}>
+      <Button
+        touch
+        size="sm"
+        variant="outline"
+        className="self-start"
+        onClick={() => onPutBack(mine)}
+      >
         Put my change back
       </Button>
     </div>
@@ -302,10 +310,10 @@ function Suggestions({ at, page, onDone }: { at: OnPage; page: PageDetail; onDon
             </p>
             <PageChanges changes={s.changes} />
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => void act(s, true)}>
+              <Button touch size="sm" onClick={() => void act(s, true)}>
                 Accept
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => void act(s, false)}>
+              <Button touch size="sm" variant="ghost" onClick={() => void act(s, false)}>
                 Discard
               </Button>
             </div>
@@ -332,7 +340,7 @@ function AddToRequirement({ at, page }: { at: OnPage; page: PageDetail }) {
   const open = detail.evaluation.requirements.filter((r) => r.status === "open");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="sm" disabled={add.isPending} />}>
+      <DropdownMenuTrigger render={<Button touch size="sm" disabled={add.isPending} />}>
         {add.isPending ? "Adding…" : "Add to"}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">

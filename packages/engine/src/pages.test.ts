@@ -8,7 +8,14 @@ import {
 } from "@ofrecord/schemas";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { type Author, freezeFindings, mergeBlocks, type Resolution, spansAfter } from "./pages.ts";
+import {
+  type Author,
+  freezeFindings,
+  mergeBlocks,
+  type Resolution,
+  revisionPreimage,
+  spansAfter,
+} from "./pages.ts";
 import { canonical } from "./text.ts";
 
 /** Runs a property, failing the test with its counterexample. */
@@ -292,5 +299,98 @@ describe("what stops a Freeze", () => {
       ],
     };
     expect(referencesOf(doc).map((r) => r.attrs.id)).toEqual(["r1"]);
+  });
+});
+
+describe("the page rules, at their edges", () => {
+  const span = (start: number, end: number, who = rowan) => ({ block_id: "a", start, end, ...who });
+
+  it("hashes the previous hash, the text's hash, and the spans in canonical form", () => {
+    expect(revisionPreimage("p", "t", [span(0, 1)])).toBe(
+      'p\nt\n[{"actor_id":"rowan","block_id":"a","by":"person","end":1,"start":0}]',
+    );
+  });
+
+  it("joins the writer's spans and keeps an insert at the very start and end apart", () => {
+    const base = { doc: page(["a", "abc"]), spans: [span(0, 3)] };
+    expect(spansAfter(base, page(["a", "abcd"]), rowan)).toEqual([span(0, 4)]);
+    expect(spansAfter(base, page(["a", "Xabc"]), riley)).toEqual([span(0, 1, riley), span(1, 4)]);
+    expect(spansAfter(base, page(["a", "abcX"]), riley)).toEqual([span(0, 3), span(3, 4, riley)]);
+    expect(spansAfter(base, page(["a", "ac"]), riley)).toEqual([span(0, 2)]);
+    expect(spansAfter(base, page(["a", "aXc"]), riley)).toEqual([
+      span(0, 1),
+      span(1, 2, riley),
+      span(2, 3),
+    ]);
+    expect(spansAfter(base, page(["a", "abc"]), riley)).toEqual([span(0, 3)]);
+  });
+
+  it("keeps a span that straddles both ends of a change in two parts", () => {
+    const base = { doc: page(["a", "abcde"]), spans: [span(0, 5)] };
+    expect(spansAfter(base, page(["a", "abXde"]), riley)).toEqual([
+      span(0, 2),
+      span(2, 3, riley),
+      span(3, 5),
+    ]);
+  });
+
+  const base = page(["a", "One"], ["b", "Two"], ["c", "Three"]);
+
+  it("merges a block both removed, and both changed alike, with no conflict", () => {
+    const gone = page(["a", "One"], ["c", "Three"]);
+    expect(mergeBlocks(base, gone, page(["a", "One!"], ["c", "Three"]))).toEqual({
+      doc: page(["a", "One!"], ["c", "Three"]),
+    });
+    const alike = page(["a", "Uno"], ["b", "Two"], ["c", "Three"]);
+    expect(mergeBlocks(base, page(["a", "Uno"], ["b", "Two"], ["c", "Three!"]), alike)).toEqual({
+      doc: page(["a", "Uno"], ["b", "Two"], ["c", "Three!"]),
+    });
+  });
+
+  it("puts a block added first at the start, and one added after a block the writer removed after the nearest kept", () => {
+    const head = page(["a", "One"], ["c", "Three"], ["d", "Four"]);
+    const theirs = page(["n", "New"], ["a", "One"], ["b", "Two"], ["m", "Mid"], ["c", "Three"]);
+    expect(mergeBlocks(base, head, theirs)).toEqual({
+      doc: page(["n", "New"], ["a", "One"], ["m", "Mid"], ["c", "Three"], ["d", "Four"]),
+    });
+  });
+
+  it("refuses a block the writer removed and the suggestion changed", () => {
+    expect(
+      mergeBlocks(
+        base,
+        page(["a", "One"], ["c", "Three!"]),
+        page(["a", "One"], ["b", "Two!"], ["c", "Three"]),
+      ),
+    ).toEqual({ conflicts: ["b"] });
+  });
+
+  it("names a span cited with no quote, and a reference with no resolution at all", () => {
+    const attrs: ReferenceAttrs = {
+      id: "r1",
+      target_kind: "policy_version",
+      target_id: "p",
+      target_version: 1,
+      target_block_id: null,
+      target_start: 0,
+      target_end: 3,
+      quote: null,
+      label: "Policy, version 1",
+    };
+    const placed = { attrs, block_id: "b", start: 0, end: 1, quoteHash: null };
+    expect(
+      freezeFindings(
+        [placed],
+        new Map([["r1", { resolves: true, label: "Policy, version 1", spanHash: "x" }]]),
+      ),
+    ).toEqual([
+      {
+        code: "quote-missing",
+        reference_id: "r1",
+        block_id: "b",
+        message: "The quote from Policy, version 1 is missing.",
+      },
+    ]);
+    expect(freezeFindings([placed], new Map())[0]?.code).toBe("reference-unresolved");
   });
 });

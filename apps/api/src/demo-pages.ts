@@ -73,7 +73,7 @@ export async function seedDeterminationPage(
   by: Person = "reviewer",
 ): Promise<void> {
   const at = { project_id: d.projectId, case_id: caseId };
-  const listed = (await run(d, by, "list-reference-targets", at)) as unknown as {
+  const listed = (await run(d, by, "list-reference-targets", at)) as {
     items: ReferenceTarget[];
   };
   const policy = listed.items.find((t) => t.target_kind === "policy_version");
@@ -82,7 +82,7 @@ export async function seedDeterminationPage(
     ...at,
     target_kind: policy.target_kind,
     target_id: policy.target_id,
-  })) as unknown as { text: string | null };
+  })) as { text: string | null };
   const sentence = read.text?.indexOf(".") ?? -1;
   const policyRef = reference(
     policy,
@@ -94,13 +94,13 @@ export async function seedDeterminationPage(
     kind: "determination",
     title: "Risk determination",
     content: determination(policyRef, quote ? reference(quote) : null, vendor),
-  })) as unknown as { id: string; head: { id: string; content: PageDoc } };
+  })) as { id: string; head: { id: string; content: PageDoc } };
   const frozen = (await run(d, by, "freeze-page", {
     ...at,
     page_id: page.id,
     revision_id: page.head.id,
     text_hash: createHash("sha256").update(renderPageText(page.head.content)).digest("hex"),
-  })) as unknown as { document_version_id: string };
+  })) as { document_version_id: string };
   await run(d, by, "add-evidence", {
     ...at,
     kind: "document",

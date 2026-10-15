@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toPageDoc } from "./page-doc";
+import { sameDoc, toPageDoc } from "./page-doc";
 
 describe("toPageDoc", () => {
   it("keeps what a page holds and drops the attributes TipTap adds", () => {
@@ -152,5 +152,19 @@ describe("toPageDoc", () => {
       attrs: {},
       content: [{ type: "listItem", attrs: {}, content: [{ type: "paragraph", attrs: {} }] }],
     });
+  });
+});
+
+describe("sameDoc", () => {
+  it("compares by what a page holds, whatever the key order", () => {
+    const a = toPageDoc({
+      type: "doc",
+      content: [{ type: "paragraph", attrs: { id: "p" }, content: [{ type: "text", text: "A" }] }],
+    });
+    const b = JSON.parse(
+      '{"content":[{"content":[{"text":"A","type":"text"}],"attrs":{"id":"p"},"type":"paragraph"}],"type":"doc"}',
+    );
+    expect(sameDoc(a, b)).toBe(true);
+    expect(sameDoc(a, toPageDoc({ type: "doc", content: [] }))).toBe(false);
   });
 });

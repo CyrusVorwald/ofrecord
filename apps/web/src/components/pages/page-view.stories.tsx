@@ -170,7 +170,7 @@ export const WithSuggestion: Story = {
   },
 };
 
-/** Frozen at the head: the Version it became, and Add to a requirement. */
+/** Frozen at the head: the Version it became and Add to a requirement; nothing more to freeze. */
 export const Frozen: Story = {
   parameters: {
     queries: queriesFor(
@@ -185,7 +185,7 @@ export const Frozen: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Frozen as version 1")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Add to" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Freeze" })).toBeDisabled();
+    await expect(canvas.queryByRole("button", { name: "Freeze" })).toBeNull();
   },
 };
 

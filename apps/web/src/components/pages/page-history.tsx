@@ -84,6 +84,7 @@ export function PageHistory({
           <PageChanges changes={detail.data.changes} />
           {mayRestore && detail.data.id !== headId && (
             <Button
+              touch
               variant="outline"
               size="sm"
               className="self-start"

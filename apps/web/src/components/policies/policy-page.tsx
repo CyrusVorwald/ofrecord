@@ -116,10 +116,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
       actions={edit}
     >
       {version ? (
-        <>
-          <PolicyVersionSection version={version} />
-          <CitedBy kind="policy_version" id={version.id} />
-        </>
+        <PolicyVersionSection version={version} />
       ) : (
         <p className="text-muted-foreground">
           {versions.length ? "No version is in force today." : "No version yet."}
@@ -142,6 +139,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
         />
       )}
       <CitingRequirements project={project} slug={policy.slug} />
+      {version && <CitedBy kind="policy_version" id={version.id} />}
     </ProjectPage>
   );
 }

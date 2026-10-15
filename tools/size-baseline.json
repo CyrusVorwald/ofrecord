@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 36043,
-      "reason": "wave 6 slice A: pages, revisions, typed references, Cited by, and Freeze (ADR 0016, sections 2, 4, 5): tables and their policies, the pure page and reference rules, the content schema and contracts with the regenerated operation table, the handlers, the page editor, history, picker, and Cited by"
+      "lines": 36078,
+      "reason": "wave 6 slice A quality phase: no-op editor updates ignored, touch targets, Cited by placed after the citing requirements"
     },
     "tools": {
       "lines": 2286,

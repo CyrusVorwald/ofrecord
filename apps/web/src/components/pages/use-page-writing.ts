@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { sameDoc, toPageDoc } from "@/lib/page-doc";
 import { type PageDetail, SAVE_AFTER_MS } from "@/lib/pages";
 import type { PageEditorHandle } from "./page-editor";
 
@@ -115,22 +116,36 @@ export function usePageWriting(
   }, [at, answered, editor, turnedBack]);
 
   /** Every edit: saved after a pause while the reader writes, held as a suggestion otherwise. */
-  const changed = useCallback(() => {
-    dirty.current = true;
-    edits.current += 1;
-    if (heldByOther) {
-      setWriting({ state: "suggesting" });
-      return;
-    }
-    // The first to type takes the writer's place, which everyone else then sees.
-    if (page.writer_actor_id === null && !taken.current) {
-      taken.current = true;
-      void apiFetch("take-page-writer", at).then(answered, () => {});
-    }
-    setWriting({ state: "waiting" });
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => void save(), SAVE_AFTER_MS);
-  }, [heldByOther, page.writer_actor_id, at, answered, save]);
+  const changed = useCallback(
+    (doc: PageDoc) => {
+      // An update that leaves the text as the head has it, as the editor's own normalising makes on
+      // opening, or an edit undone, is no change: nothing saves and no place is taken.
+      const head = queryClient.getQueryData<PageDetail>(keys.page(at.case_id, at.page_id))?.head;
+      if (head && sameDoc(doc, toPageDoc(head.content))) {
+        if (dirty.current) {
+          dirty.current = false;
+          clearTimeout(timer.current);
+          setWriting({ state: "saved" });
+        }
+        return;
+      }
+      dirty.current = true;
+      edits.current += 1;
+      if (heldByOther) {
+        setWriting({ state: "suggesting" });
+        return;
+      }
+      // The first to type takes the writer's place, which everyone else then sees.
+      if (page.writer_actor_id === null && !taken.current) {
+        taken.current = true;
+        void apiFetch("take-page-writer", at).then(answered, () => {});
+      }
+      setWriting({ state: "waiting" });
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void save(), SAVE_AFTER_MS);
+    },
+    [heldByOther, page.writer_actor_id, at, answered, save, queryClient],
+  );
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -162,7 +177,7 @@ export function usePageWriting(
   const putBack = useCallback(
     (mine: PageDoc) => {
       editor.current?.setDoc(mine);
-      changed();
+      changed(mine);
     },
     [editor, changed],
   );

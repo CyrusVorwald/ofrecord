@@ -54,3 +54,39 @@ describe("reference resolution", () => {
     expect(run.failed, fc.defaultReportMessage(run) ?? "").toBe(false);
   });
 });
+
+describe("reference resolution, at its edges", () => {
+  const hashOf = (text: string) => `h:${text}`;
+
+  it("answers the label and the span's hash of a resolved citation, and none for a whole one", () => {
+    expect(resolutionOf(cite(0, 3), policy, hashOf)).toEqual({
+      resolves: true,
+      label: policy.label,
+      spanHash: "h:Two",
+    });
+    expect(resolutionOf(cite(null, null), policy, hashOf)).toEqual({
+      resolves: true,
+      label: policy.label,
+      spanHash: null,
+    });
+    expect(resolutionOf(cite(0, 3, 2), policy, hashOf)).toEqual({ resolves: false, label: null });
+  });
+
+  it("reads a span to the very end of the text, and none past its edges", () => {
+    const end = policy.text.length;
+    expect(spanOf(policy, cite(end - 1, end))).toBe(".");
+    expect(spanOf(policy, cite(-1, 3))).toBeNull();
+    expect(spanOf(policy, cite(null, 3))).toBeNull();
+    expect(spanOf(policy, cite(0, null))).toBeNull();
+    expect(spanOf(policy, cite(4, 3))).toBeNull();
+  });
+
+  it("holds a quote only when it resolves and its hash is the span's", () => {
+    const resolved = resolutionOf(cite(0, 3), policy, hashOf);
+    expect(quoteHolds("h:Two", resolved)).toBe(true);
+    expect(quoteHolds("h:One", resolved)).toBe(false);
+    expect(quoteHolds(null, resolved)).toBe(false);
+    expect(quoteHolds(null, resolutionOf(cite(null, null), policy, hashOf))).toBe(false);
+    expect(quoteHolds("h:Two", { resolves: false, label: null })).toBe(false);
+  });
+});
