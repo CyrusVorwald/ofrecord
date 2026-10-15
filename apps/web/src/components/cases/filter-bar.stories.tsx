@@ -222,6 +222,28 @@ export const SearchOverSearch: Story = {
 };
 
 /**
+ * Shift V shows the display options from the page, as Linear's does, with focus in them; Escape
+ * hides them and returns focus to Display.
+ */
+export const ShiftV: Story = {
+  name: "Shift V",
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("{Shift>}V{/Shift}");
+    const panel = await screen.findByRole("dialog", { name: "Display" });
+    await waitFor(() => expect(panel).toBeVisible());
+    await waitFor(() => expect(panel).toContainElement(document.activeElement as HTMLElement));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Display" })).toBeNull());
+    await expect(canvas.getByRole("button", { name: /^Display ·/ })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Shift+V",
+    );
+  },
+};
+
+/**
  * The display is one popover, whose button says the order: each change is the reader's own, a dot
  * on the button says theirs differs, and Reset and Set default for everyone close it; the
  * default for everyone asks first, naming whom it changes.

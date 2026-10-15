@@ -290,3 +290,14 @@ test("follows a reader's display from another of their open pages at once", asyn
     await other.close();
   }
 });
+
+test("Shift V shows the display options, as Linear's does", async ({ page, signedIn }) => {
+  test.skip(phone(page), "A phone has no keyboard; its display is the sheet's.");
+  await signedIn("approver");
+  await page.goto(`${list}?q=${marker()}`);
+  await page.getByRole("searchbox", { name: "Search cases" }).blur();
+  await page.keyboard.press("Shift+V");
+  await expect(page.getByRole("dialog", { name: "Display" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Display" })).toHaveCount(0);
+});
