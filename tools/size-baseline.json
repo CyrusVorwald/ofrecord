@@ -24,8 +24,8 @@
       "reason": "wave 6 slice A: pages, revisions, typed references, Cited by, and Freeze (ADR 0016, sections 2, 4, 5): tables and their policies, the pure page and reference rules, the content schema and contracts with the regenerated operation table, the handlers, the page editor, history, picker, and Cited by"
     },
     "@ofrecord/engine": {
-      "lines": 8300,
-      "reason": "wave 6 slice A: pages, revisions, typed references, Cited by, and Freeze (ADR 0016, sections 2, 4, 5): tables and their policies, the pure page and reference rules, the content schema and contracts with the regenerated operation table, the handlers, the page editor, history, picker, and Cited by"
+      "lines": 8338,
+      "reason": "wave 6 slice A: attribution within one save that mixes hands (spansThrough, spansOfMerge, draftedSpans)"
     },
     "@ofrecord/ports": {
       "lines": 1697,
@@ -36,8 +36,8 @@
       "reason": "wave 6 slice A: citationText, a citation printed by kind, id, version, and span for the Audit package"
     },
     "@ofrecord/service": {
-      "lines": 36291,
-      "reason": "wave 6 slice A: pages, revisions, typed references, Cited by, and Freeze (ADR 0016, sections 2, 4, 5): tables and their policies, the pure page and reference rules, the content schema and contracts with the regenerated operation table, the handlers, the page editor, history, picker, and Cited by"
+      "lines": 36336,
+      "reason": "wave 6 slice A: attribution within one save that mixes hands (spansThrough, spansOfMerge, draftedSpans)"
     },
     "@ofrecord/ui": {
       "lines": 3951,

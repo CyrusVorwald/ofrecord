@@ -15,6 +15,8 @@ import {
   type Resolution,
   revisionPreimage,
   spansAfter,
+  spansOfMerge,
+  spansThrough,
 } from "./pages.ts";
 import { canonical } from "./text.ts";
 
@@ -392,5 +394,106 @@ describe("the page rules, at their edges", () => {
       },
     ]);
     expect(freezeFindings([placed], new Map())[0]?.code).toBe("reference-unresolved");
+  });
+});
+
+describe("attribution within one save that mixes hands", () => {
+  const assistantFor = (id: string): Author => ({ by: "assistant", actor_id: id });
+
+  it("credits a suggestion's text to its suggester, the writer's amendment to the writer, and keeps the head's own", () => {
+    const base = {
+      doc: page(["a", "One"], ["b", "Two"]),
+      spans: spansAfter(null, page(["a", "One"], ["b", "Two"]), rowan),
+    };
+    const head = page(["a", "One"], ["b", "Two, written on"]);
+    const headSpanned = { doc: head, spans: spansAfter(base, head, rowan) };
+    const theirs = spansThrough(base, [
+      { doc: page(["a", "One, drafted"], ["b", "Two"]), author: assistantFor("rowan") },
+      { doc: page(["a", "One, drafted and checked"], ["b", "Two"]), author: riley },
+    ]);
+    const merged = mergeBlocks(base.doc, head, theirs.doc);
+    if ("conflicts" in merged) throw new Error("conflict");
+    const spans = spansOfMerge({ head: headSpanned, theirs, merged: merged.doc, author: rowan });
+    expect(
+      spans.filter((s) => s.block_id === "a").map((s) => [s.start, s.end, s.by, s.actor_id]),
+    ).toEqual([
+      [0, 3, "person", "rowan"],
+      [3, 12, "assistant", "rowan"],
+      [12, 24, "person", "riley"],
+    ]);
+    expect(spans.filter((s) => s.block_id === "b")).toEqual(
+      headSpanned.spans.filter((s) => s.block_id === "b"),
+    );
+  });
+
+  it("tiles every block exactly, with no overlap, whatever the hands and the merge (property)", () => {
+    const text = fc.string({ maxLength: 10 });
+    const docArb = fc
+      .array(fc.tuple(fc.constantFrom("a", "b", "c"), text), { maxLength: 3 })
+      .map((blocks) => page(...[...new Map(blocks)]));
+    const author = fc.constantFrom(rowan, riley, assistant);
+    holds(
+      fc.property(
+        docArb,
+        docArb,
+        fc.array(fc.tuple(docArb, author), { minLength: 1, maxLength: 3 }),
+        author,
+        (b, h, steps, saver) => {
+          const base = { doc: b, spans: spansAfter(null, b, rowan) };
+          const head = { doc: h, spans: spansAfter(base, h, rowan) };
+          const theirs = spansThrough(
+            base,
+            steps.map(([doc, who]) => ({ doc, author: who })),
+          );
+          const merged = mergeBlocks(b, h, theirs.doc);
+          if ("conflicts" in merged) return true;
+          return tiles(
+            merged.doc,
+            spansOfMerge({ head, theirs, merged: merged.doc, author: saver }),
+          );
+        },
+      ),
+      { numRuns: 3_000 },
+    );
+  });
+});
+
+describe("attribution within one save, at its edges", () => {
+  const sp = (block_id: string, start: number, end: number, who: Author = rowan) => ({
+    block_id,
+    start,
+    end,
+    ...who,
+  });
+
+  it("starts from nothing when there is no base and no step", () => {
+    expect(spansThrough(null, [])).toEqual({ doc: { type: "doc", content: [] }, spans: [] });
+  });
+
+  it("keeps the head's spans where the head's text stands, and the suggestion's where its text stands", () => {
+    const head = { doc: page(["a", "Head"]), spans: [sp("a", 0, 4)] };
+    const theirs = {
+      doc: page(["a", "Head"], ["b", "Theirs"]),
+      spans: [sp("a", 0, 4, riley), sp("b", 0, 6, riley)],
+    };
+    expect(
+      spansOfMerge({
+        head,
+        theirs,
+        merged: page(["a", "Head"], ["b", "Theirs"]),
+        author: assistant,
+      }),
+    ).toEqual([sp("a", 0, 4), sp("b", 0, 6, riley)]);
+  });
+
+  it("credits text neither side wrote to the saver, from the head's spans or whole when new", () => {
+    const head = { doc: page(["a", "abc"]), spans: [sp("a", 0, 3)] };
+    const theirs = { doc: page(["a", "xyz"]), spans: [sp("a", 0, 3, riley)] };
+    expect(
+      spansOfMerge({ head, theirs, merged: page(["a", "abXc"], ["n", "new"]), author: assistant }),
+    ).toEqual([sp("a", 0, 2), sp("a", 2, 3, assistant), sp("a", 3, 4), sp("n", 0, 3, assistant)]);
+    expect(
+      spansOfMerge({ head: null, theirs, merged: page(["a", "abc"]), author: assistant }),
+    ).toEqual([sp("a", 0, 3, assistant)]);
   });
 });

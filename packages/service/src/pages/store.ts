@@ -1,5 +1,12 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type Author, canonical, revisionPreimage, spansAfter } from "@ofrecord/engine";
+import {
+  type Author,
+  canonical,
+  revisionPreimage,
+  spansAfter,
+  spansOfMerge,
+  spansThrough,
+} from "@ofrecord/engine";
 import {
   type AuthorSpan,
   type BlockNode,
@@ -308,6 +315,42 @@ export async function authorOf(ctx: OperationContext): Promise<Author> {
 }
 
 /**
+ * Who wrote what in a sent Draft's save (ADR 0016, section 4), never one author for the lot: the
+ * Draft as it was made is its drafter's (the suggester, or the assistant), what its owner changed
+ * before sending is theirs, both from the revision it was made against; merged onto the head, each
+ * block keeps the spans of the side it came from (`spansOfMerge`).
+ */
+export async function draftedSpans(
+  ctx: OperationContext,
+  baseRevisionId: string,
+  head: StoredRevision | null,
+  sent: PageDoc,
+  merged: PageDoc,
+): Promise<AuthorSpan[] | undefined> {
+  if (!ctx.draft) return undefined;
+  const row = await one<{
+    created_by_actor_id: string;
+    input: { page_id: string; content: PageDoc };
+  }>(ctx.tx, sql`SELECT created_by_actor_id, input FROM drafts WHERE id = ${ctx.draft.id}`);
+  if (!row) return undefined;
+  const base = await loadRevision(ctx.tx, row.input.page_id, baseRevisionId);
+  const drafter: Author = ctx.draft.drafted_via.startsWith("assistant")
+    ? { by: "assistant", actor_id: ctx.actor.id }
+    : { by: "person", actor_id: row.created_by_actor_id };
+  const owner: Author = { by: "person", actor_id: ctx.actor.id };
+  const theirs = spansThrough({ doc: base.content, spans: base.spans }, [
+    { doc: row.input.content, author: drafter },
+    { doc: sent, author: owner },
+  ]);
+  return spansOfMerge({
+    head: head ? { doc: head.content, spans: head.spans } : null,
+    theirs,
+    merged,
+    author: owner,
+  });
+}
+
+/**
  * Appends a revision after `head` (none for a page's first): its author spans worked out from the
  * head, its text's hash, the chain's hash, and its references, in this transaction. Answers its id.
  */
@@ -321,14 +364,18 @@ export async function appendRevision(
     baseRevisionId: string | null;
     restoredFromRevisionId?: string;
     draftId?: string;
+    /** Spans worked out already, as a sent Draft's are (`draftedSpans`); else from the head. */
+    spans?: AuthorSpan[] | undefined;
   },
 ): Promise<string> {
   const id = uuidv7();
-  const spans = spansAfter(
-    head ? { doc: head.content, spans: head.spans } : null,
-    revision.content,
-    revision.author,
-  );
+  const spans =
+    revision.spans ??
+    spansAfter(
+      head ? { doc: head.content, spans: head.spans } : null,
+      revision.content,
+      revision.author,
+    );
   const textHash = sha256Hex(renderPageText(revision.content));
   const previousHash = head?.hash ?? "";
   const hash = sha256Hex(revisionPreimage(previousHash, textHash, spans));

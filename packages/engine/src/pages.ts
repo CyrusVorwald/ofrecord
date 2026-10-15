@@ -92,6 +92,60 @@ export function spansAfter(
   return out;
 }
 
+type Spanned = { doc: PageDoc; spans: AuthorSpan[] };
+
+/** Each block's spans, by block id. */
+const spansByBlock = (spans: AuthorSpan[]) => {
+  const out = new Map<string, AuthorSpan[]>();
+  for (const span of spans) out.set(span.block_id, [...(out.get(span.block_id) ?? []), span]);
+  return out;
+};
+
+/**
+ * The spans of a text reached by several hands in turn (a suggestion as made, then the writer's
+ * amendments to it), each step's change credited to its own author: `spansAfter` folded.
+ */
+export function spansThrough(
+  base: Spanned | null,
+  steps: readonly { doc: PageDoc; author: Author }[],
+): Spanned {
+  let at: Spanned | null = base;
+  for (const step of steps) at = { doc: step.doc, spans: spansAfter(at, step.doc, step.author) };
+  return at ?? { doc: { type: "doc", content: [] }, spans: [] };
+}
+
+/**
+ * The spans of a suggestion merged onto a newer head (`mergeBlocks`), so one save that mixes the
+ * writer's text with a sent Draft's credits each passage to who wrote it: a block as the head has it
+ * keeps the head's spans, a block as the suggestion has it keeps the suggestion's (worked out from
+ * its base by `spansThrough`), and any other text is diffed against the head and credited to
+ * `author`. Spans tile every block exactly, as `spansAfter`'s do.
+ */
+export function spansOfMerge(input: {
+  head: Spanned | null;
+  theirs: Spanned;
+  merged: PageDoc;
+  author: Author;
+}): AuthorSpan[] {
+  const headTexts = input.head ? blockTexts(input.head.doc) : new Map<string, string>();
+  const theirTexts = blockTexts(input.theirs.doc);
+  const headSpans = spansByBlock(input.head?.spans ?? []);
+  const theirSpans = spansByBlock(input.theirs.spans);
+  const out: AuthorSpan[] = [];
+  for (const [id, text] of blockTexts(input.merged)) {
+    const was = headTexts.get(id);
+    if (was === text) out.push(...(headSpans.get(id) ?? []));
+    else if (theirTexts.get(id) === text) out.push(...(theirSpans.get(id) ?? []));
+    else
+      out.push(
+        ...(was === undefined
+          ? joined([{ block_id: id, start: 0, end: text.length, ...input.author }])
+          : blockSpans(id, headSpans.get(id) ?? [], was, text, input.author)),
+      );
+  }
+  return out;
+}
+
 /** What a revision's hash is taken over: the previous hash, its text's hash, and its spans. */
 export const revisionPreimage = (previousHash: string, textHash: string, spans: AuthorSpan[]) =>
   `${previousHash}\n${textHash}\n${canonical(spans)}`;

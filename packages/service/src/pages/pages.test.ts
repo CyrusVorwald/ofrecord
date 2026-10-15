@@ -282,6 +282,58 @@ describe.skipIf(!hasDatabase())("pages", () => {
       expect(sent.suggestions).toEqual([]);
     });
 
+    it("credits each passage of one save to its own hand: the head's, the suggester's, and the writer's amendment", async () => {
+      const { page, onPage } = await newPage(
+        "requester",
+        doc(para("a", text("One")), para("b", text("Two"))),
+      );
+      const base = page.head?.id ?? "";
+      const made = await h.run<{ draft_id: string }>("suggest-page-edit", "reviewer", {
+        ...onPage,
+        base_revision_id: base,
+        content: doc(para("a", text("One, suggested")), para("b", text("Two"))),
+      });
+      // The writer saves on another block, then amends the suggestion before sending it.
+      await save(
+        "requester",
+        onPage,
+        base,
+        doc(para("a", text("One")), para("b", text("Two, mine"))),
+      );
+      const drafted = await h.run<{ input: Record<string, unknown>; base_version: number | null }>(
+        "get-draft",
+        "requester",
+        { draft_id: made.draft_id },
+        web,
+      );
+      const amended = {
+        ...drafted.input,
+        content: doc(para("a", text("One, suggested and checked")), para("b", text("Two"))),
+      };
+      await h.run("update-draft", "requester", { draft_id: made.draft_id, input: amended }, web);
+      await h.run(
+        "send-draft",
+        "requester",
+        { draft_id: made.draft_id, input: amended, base_version: drafted.base_version },
+        web,
+      );
+      const sent = await h.run<PageDetail>("get-page", "requester", onPage);
+      expect(sent.head?.content).toEqual(
+        doc(para("a", text("One, suggested and checked")), para("b", text("Two, mine"))),
+      );
+      const who = (block: string) =>
+        sent.head?.spans
+          .filter((x) => x.block_id === block)
+          .map((x) => [x.start, x.end, x.actor_id]);
+      const [requester, reviewer] = [h.people.requester.id, h.people.reviewer.id];
+      expect(who("a")).toEqual([
+        [0, 3, requester],
+        [3, 14, reviewer],
+        [14, 26, requester],
+      ]);
+      expect(who("b")).toEqual([[0, 9, requester]]);
+    });
+
     it("refuses a suggestion with no writer to send it, and a sent one that collides with the writer's change", async () => {
       const { page, onPage } = await newPage("requester", doc(para("a", text("One"))));
       const base = page.head?.id ?? "";
