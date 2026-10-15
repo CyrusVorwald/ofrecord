@@ -285,7 +285,9 @@ test("an audit year starts from the choice of process, its management decision r
     const due = (await read()).evaluation.requirements.find(
       (r) => r.id === "management-decision",
     )?.dueSentence;
-    expect(due).toMatch(/^It is due on \d{1,2} \w+ \d{4}, 6 months after Audit accepted\.$/);
+    expect(due).toMatch(
+      /^It is due on \d{1,2} \w+ \d{4}, 6 months after Audit accepted \(\d{1,2} \w+ \d{4}\)\.$/,
+    );
     await signedIn("approver");
     await page.goto(`/projects/${slug}/cases/${caseId}?requirement=management-decision`);
     await expect(page.getByText(due as string)).toBeVisible();
