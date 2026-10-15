@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PermissionDecision } from "../drafts.ts";
 import { rowId } from "../inputs.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
+import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -105,11 +106,14 @@ export const listDrafts = contract({
   input: z.strictObject({
     status: z.enum(["open", "sent", "discarded"]).optional(),
     case_id: rowId.optional(),
+    // A page of 200 when no limit is named, as before paging (wave 5 DT-11).
+    limit: limitUpTo(200, 200),
+    cursor: pageInput.cursor,
   }),
-  output: z.object({ items: z.array(DraftSummary) }),
+  output: page(DraftSummary),
   permissions: [],
   description:
-    "The caller's own Drafts, newest first: the open ones unless a status is named, at most 200. A Draft another client or the assistant made for someone else is never listed.",
+    "The caller's own Drafts, newest first, a page at a time: the open ones unless a status is named. A Draft another client or the assistant made for someone else is never listed.",
 });
 
 export const getDraft = contract({

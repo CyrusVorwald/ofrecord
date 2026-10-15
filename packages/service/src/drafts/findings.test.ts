@@ -50,6 +50,51 @@ describe.skipIf(!hasDatabase())("findings about a client's write", () => {
     }
   });
 
+  it("drafts a 2a write that carries free text, and rehearses and lets through one that is structured", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Plain" });
+    const worded = await h.runFull<Drafted>(
+      "update-record",
+      "requester",
+      { record_id: started.case.record_id, values: { vendor: "Written by a model" } },
+      mcp,
+    );
+    expect(worded.status).toBe(202);
+    expect(worded.body.draft.why).toEqual(["text"]);
+    const structured = await h.runFull(
+      "update-record",
+      "requester",
+      { record_id: started.case.record_id, values: { amount: { amount: "600", currency: "USD" } } },
+      mcp,
+    );
+    expect(structured.status).toBe(200);
+  });
+
+  it("drafts a 2a write whose rehearsal supersedes a Decision now, which no undo brings back", async () => {
+    const started = await h.startPurchase({ amount: "30000", vendor: "Now" });
+    const { quote } = await h.bindQuoteAndJustification(started.case.id);
+    await h.decide("requester", started.case.id, "documents", "Submit");
+    const next = await h.seedDocument({
+      name: "Quote",
+      typeSlug: "quote",
+      projectId: h.organization.projectId,
+      documentId: quote.documentId,
+    });
+    const answer = await h.runFull<Drafted>(
+      "add-evidence",
+      "requester",
+      {
+        project_id: h.organization.projectId,
+        case_id: started.case.id,
+        kind: "document",
+        document_version_id: next.versionIds.at(-1),
+        requirement_id: "documents",
+      },
+      mcp,
+    );
+    expect(answer.status).toBe(202);
+    expect(answer.body.draft.why).toEqual(["irreversible"]);
+  });
+
   it("drafts a Record's change that a later re-evaluation would send an approval back for (A4)", async () => {
     const c = await h.purchaseToApproval({ vendor: "Later" });
     const answer = await h.runFull<Drafted>(
@@ -65,6 +110,15 @@ describe.skipIf(!hasDatabase())("findings about a client's write", () => {
   it("refuses an App's start of a case that asks a Party's people outside the Organization (A3)", async () => {
     const f = await partyFixture(h);
     await f.invite(f.ferncliff, "jonah@ferncliff.example", "Jonah Whitlock");
+    // A structured change to a Record someone outside was invited for reaches outside.
+    const party = await h.runFull<Drafted>(
+      "update-record",
+      "admin",
+      { record_id: f.ferncliff, values: { kind: { option_id: "organization" } } },
+      mcp,
+    );
+    expect(party.status).toBe(202);
+    expect(party.body.draft.why).toContain("outside");
     const installed = await h.run<{ client_id: string; client_secret: string }>(
       "install-app",
       "admin",

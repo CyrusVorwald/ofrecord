@@ -24,7 +24,7 @@ import {
   modeInForce,
   type StoredRule,
 } from "../drafts/rules.ts";
-import { tierReasons } from "../drafts/tiers.ts";
+import { isGatedChannel, ownSessionOperations, tierReasons } from "../drafts/tiers.ts";
 import { invalid, notFound } from "../errors.ts";
 import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -411,7 +411,8 @@ export const permissionOperations = [
 export async function deniedOperations(tx: Tx, channel: string): Promise<Set<string>> {
   const rules = (await newestRules(tx)).filter((r) => !r.removed).map(storedRule);
   const modes = (await modeRows(tx, kindOf(channel))).map(storedMode);
-  const denied = new Set<string>();
+  // What only a person's own session calls is never listed to a client (wave 5 OA-8, X-N6).
+  const denied = new Set<string>(isGatedChannel(channel) ? ownSessionOperations : []);
   for (const op of all) {
     if (op.kind === "read") continue;
     // Rules scoped to a Project, a Process, or a field may not reach every call: only a rule that

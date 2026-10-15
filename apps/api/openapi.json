@@ -20355,7 +20355,7 @@
     },
     "/api/v1/drafts": {
       "get": {
-        "description": "The caller's own Drafts, newest first: the open ones unless a status is named, at most 200. A Draft another client or the assistant made for someone else is never listed.",
+        "description": "The caller's own Drafts, newest first, a page at a time: the open ones unless a status is named. A Draft another client or the assistant made for someone else is never listed.",
         "operationId": "list-drafts",
         "parameters": [
           {
@@ -20377,6 +20377,25 @@
             "required": false,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           },
@@ -20404,10 +20423,17 @@
                             "$ref": "#/components/schemas/DraftSummary"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },

@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6108,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 6163,
+      "reason": "wave 5 fixes F1: list-drafts pages, MCP results filter invisible characters and take an idempotency key, and survivor-killing tests"
     },
     "@ofrecord/db": {
       "lines": 3848,
@@ -32,12 +32,12 @@
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/schemas": {
-      "lines": 8980,
-      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
+      "lines": 8983,
+      "reason": "wave 5 fixes F1: list-drafts pages, MCP results filter invisible characters and take an idempotency key, and survivor-killing tests"
     },
     "@ofrecord/service": {
-      "lines": 33040,
-      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
+      "lines": 33053,
+      "reason": "wave 5 fixes F1: list-drafts pages, MCP results filter invisible characters and take an idempotency key, and survivor-killing tests"
     },
     "@ofrecord/ui": {
       "lines": 3951,

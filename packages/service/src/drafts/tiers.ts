@@ -22,6 +22,18 @@ export const isGatedChannel = (channel: string): boolean =>
   channel.startsWith("api:") ||
   channel.startsWith("app:");
 
+/**
+ * The operations only a person's own session in OfRecord calls, never an outside client or an App:
+ * sending, editing, and auditing a Draft, and recording that the person opened a case (ADR 0013,
+ * sections 5 and 6). A client is refused them, and never offered them as tools (wave 5 OA-8, X-N6).
+ */
+export const ownSessionOperations: ReadonlySet<string> = new Set([
+  "send-draft",
+  "update-draft",
+  "audit-draft",
+  "record-case-open",
+]);
+
 /** Why the tiers alone hold an operation for a person, or nothing when they let it act. */
 export function tierReasons(op: Operation): DraftReason[] {
   const mode = assistantOf(op);

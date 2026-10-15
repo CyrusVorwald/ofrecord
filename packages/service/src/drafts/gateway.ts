@@ -25,6 +25,7 @@ import {
   confirmationOf,
   isGatedChannel,
   judgementKinds,
+  ownSessionOperations,
   requirementKindOf,
   tierReasons,
 } from "./tiers.ts";
@@ -39,9 +40,6 @@ import {
  * person to send a Draft, so what would draft its call refuses it. No layer, rule, or mode lets an
  * outside client or an App decide a judgement.
  */
-
-/** The operations on a person's own Drafts that only their own session in OfRecord may call. */
-const personalOperations = new Set(["update-draft", "audit-draft"]);
 
 /** What an App submits for its own Installation, which the administrator's approval governs. */
 const OWN_VERSION = "submit-app-version";
@@ -187,7 +185,7 @@ export async function gateway(
   input: Record<string, unknown>,
 ): Promise<Gated> {
   if (caller.dryRun || op.kind === "read" || !isGatedChannel(caller.channel)) return {};
-  if (personalOperations.has(op.name)) throw notPermitted("Only you can do this, in OfRecord.");
+  if (ownSessionOperations.has(op.name)) throw notPermitted("Only you can do this, in OfRecord.");
   if (caller.app && op.name === OWN_VERSION) return {};
   const kind = channelKindOf(caller.channel);
   const { act, policy } = await withSession(deps.db, caller.session, async (tx) => ({

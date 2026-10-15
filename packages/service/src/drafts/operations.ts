@@ -6,6 +6,7 @@ import { respan } from "@ofrecord/schemas/provenance";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { invalid, invalidRequest, notFound, notPermitted, ServiceError } from "../errors.ts";
+import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
@@ -16,6 +17,7 @@ import { valueAt } from "./gateway.ts";
 import { ONLY_YOU, optionalIn } from "./send.ts";
 import {
   type DraftRow,
+  draftColumns,
   effectiveInput,
   isEdited,
   type Provenance,
@@ -50,22 +52,28 @@ const listDrafts = implement(contracts.listDrafts, {
   scope: "handler",
   async handler(ctx, input) {
     const status = input.status ?? "open";
-    const found = await rows<DraftRow>(
+    // Newest first, a page at a time by its keyset, as every other list (wave 5 DT-11).
+    const found = await pagedRowsBy<DraftRow>(
       ctx.tx,
-      sql`SELECT id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version,
-                 drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at
-            FROM drafts
-           WHERE owner_actor_id = ${ctx.actor.id} AND status = ${status}
-             AND (${input.case_id ?? null}::uuid IS NULL OR case_id = ${input.case_id ?? null}::uuid)
-           ORDER BY created_at DESC, id DESC LIMIT 200`,
+      input,
+      {
+        name: contracts.listDrafts.name,
+        direction: "desc",
+        keys: [instantKey(sql`created_at`), idKey(sql`id`)],
+      },
+      (p) =>
+        sql`SELECT ${draftColumns}${p.keys} FROM drafts
+             WHERE owner_actor_id = ${ctx.actor.id} AND status = ${status}
+               AND (${input.case_id ?? null}::uuid IS NULL OR case_id = ${input.case_id ?? null}::uuid)
+               AND ${p.after} ${p.tail}`,
     );
     // Every Draft's Case read once, and its status derived as every other read derives it (X-N7).
-    const standings = await standingsOf(ctx.tx, found);
+    const standings = await standingsOf(ctx.tx, found.items);
     const names = new Map<string, string>();
     const items = [];
-    for (const row of found)
+    for (const row of found.items)
       items.push(await summaryOf(ctx, row, standings.get(row.id) as Standing, names));
-    return { items };
+    return { items, next_cursor: found.next_cursor };
   },
 });
 

@@ -61,7 +61,7 @@ export interface SentDraft {
   input_hash: string;
 }
 
-const columns = sql`id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version, drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at`;
+export const draftColumns = sql`id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version, drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at`;
 
 /** The hash the record keeps of a Draft's original input, in place of its text. */
 export const inputHashOf = (operation: string, input: unknown) =>
@@ -81,7 +81,7 @@ export function findRetry(
   const since = new Date(key.now.getTime() - RETRY_WINDOW_MS);
   return one<DraftRow>(
     tx,
-    sql`SELECT ${columns} FROM drafts
+    sql`SELECT ${draftColumns} FROM drafts
          WHERE owner_actor_id = ${key.owner} AND drafted_via = ${key.channel}
            AND operation = ${key.operation} AND input_hash = ${key.hash} AND created_at > ${since}
          ORDER BY created_at DESC, id DESC LIMIT 1`,
@@ -92,8 +92,8 @@ export async function readDraft(tx: Tx, id: string, lock = false): Promise<Draft
   const found = await one<DraftRow>(
     tx,
     lock
-      ? sql`SELECT ${columns} FROM drafts WHERE id = ${id} FOR UPDATE`
-      : sql`SELECT ${columns} FROM drafts WHERE id = ${id}`,
+      ? sql`SELECT ${draftColumns} FROM drafts WHERE id = ${id} FOR UPDATE`
+      : sql`SELECT ${draftColumns} FROM drafts WHERE id = ${id}`,
   );
   if (!found) throw notFound("That draft was not found.");
   return found;
@@ -285,7 +285,7 @@ export async function insertDraft(
   if (inserted.length === 0) {
     const open = await one<DraftRow>(
       ctx.tx,
-      sql`SELECT ${columns} FROM drafts WHERE owner_actor_id = ${ctx.actor.id} AND drafted_via = ${ctx.channel}
+      sql`SELECT ${draftColumns} FROM drafts WHERE owner_actor_id = ${ctx.actor.id} AND drafted_via = ${ctx.channel}
            AND operation = ${draft.operation} AND input_hash = ${hash} AND status = 'open'`,
     );
     if (open) return open;

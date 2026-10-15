@@ -11,6 +11,7 @@ import {
 import type { Drafted, OperationDefinition } from "@ofrecord/schemas";
 import type { CallerContext, ResolvedToken, Service } from "@ofrecord/service";
 import { apiErrorOf } from "../caller.ts";
+import { visibleDeep } from "./invisible.ts";
 import { type Tool, toolsOf } from "./tools.ts";
 
 /**
@@ -44,6 +45,10 @@ export const inView = (op: Pick<OperationDefinition, "group" | "kind">, view: Mc
   (view.toolset === null || op.group === view.toolset) && (!view.readOnly || op.kind === "read");
 
 /** The person a token acts as, on the client's channel. */
+/** The caller with the idempotency key its call carried, if any (wave 5 DT-16). */
+const keyed = (caller: CallerContext, key: string | undefined): CallerContext =>
+  key ? { ...caller, idempotencyKey: key } : caller;
+
 const callerOf = (token: ResolvedToken): CallerContext => ({
   session: token.session,
   actor: token.actor,
@@ -103,7 +108,8 @@ function answered(
   warning: Text[],
   meta: Record<string, unknown>,
 ): CallToolResult {
-  const body = result.body as Record<string, unknown>;
+  // What the model reads carries no character hidden from the person (parity P-0c).
+  const body = visibleDeep(result.body) as Record<string, unknown>;
   const text =
     result.status === 202 && "draft" in body ? draftedText(body as Drafted) : JSON.stringify(body);
   return { content: [{ type: "text", text }, ...warning], structuredContent: body, _meta: meta };
@@ -225,6 +231,7 @@ export function createMcpEndpoint(deps: {
     name: string,
     args: Record<string, unknown> | undefined,
     elicit: boolean,
+    key?: string,
   ): Promise<CallToolResult | InputRequiredResult> {
     const found = resolve(name);
     // An unknown tool is a protocol error (the specification's), whatever its name: tools are found
@@ -235,7 +242,7 @@ export function createMcpEndpoint(deps: {
     const { token } = scope;
     // The address checks this first and asks for more scope; this is the line it holds.
     if (found.op.kind !== "read" && token.scope === "read") return needsWriteScope;
-    const caller = callerOf(token);
+    const caller = keyed(callerOf(token), key);
     const warning = renamedWarning(found);
     try {
       const result = await service.execute(found.op.name, caller, args ?? {});
@@ -266,7 +273,15 @@ export function createMcpEndpoint(deps: {
         if (!scope) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, "Sign in first.");
         const back = context.mcpReq.requestState<string>();
         if (typeof back === "string" && back !== "") return fate(scope, back);
-        return call(scope, request.params.name, request.params.arguments, opensUrls(server));
+        // A client may carry an idempotency key, as REST's header does (wave 5 DT-16).
+        const key = request.params._meta?.["ofrecord/idempotency_key"];
+        return call(
+          scope,
+          request.params.name,
+          request.params.arguments,
+          opensUrls(server),
+          typeof key === "string" ? key : undefined,
+        );
       });
       return server;
     },

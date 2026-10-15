@@ -64,17 +64,43 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
     expect(theirs.some((e) => e.message.subject_id === draft.id)).toBe(false);
   });
 
-  it("makes one Draft of two identical calls at once (N10)", async () => {
+  it("makes one Draft of the same call made three times at once (N10, DT-3)", async () => {
     const c = await h.purchaseToApproval();
     const call = () =>
       h.runFull<Drafted>(
         "create-comment",
         "approver",
-        { case_id: c.case.id, body: "Same words twice." },
+        { case_id: c.case.id, body: "Retried by the client's network layer." },
         mcp,
       );
-    const [a, b] = await Promise.all([call(), call()]);
-    expect(a.body.draft.id).toBe(b.body.draft.id);
+    const answers = await Promise.all([call(), call(), call()]);
+    expect(new Set(answers.map((a) => a.body.draft.id)).size).toBe(1);
+    const stored = await h.sql("approver", (tx) =>
+      rows<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM drafts WHERE case_id = ${c.case.id} AND operation = 'create-comment'`,
+      ),
+    );
+    expect(stored[0]?.n).toBe(1);
+  });
+
+  it("lists a person's Drafts a page at a time, newest first (DT-11)", async () => {
+    const c = await h.purchaseToApproval();
+    const ids: string[] = [];
+    for (const body of ["One.", "Two.", "Three."])
+      ids.push(
+        (await h.runFull<Drafted>("create-comment", "approver", { case_id: c.case.id, body }, mcp))
+          .body.draft.id,
+      );
+    type Listed = { items: { id: string }[]; next_cursor: string | null };
+    const first = await h.run<Listed>("list-drafts", "approver", { case_id: c.case.id, limit: 2 });
+    expect(first.items.map((d) => d.id)).toEqual([ids[2], ids[1]]);
+    const second = await h.run<Listed>("list-drafts", "approver", {
+      case_id: c.case.id,
+      limit: 2,
+      cursor: first.next_cursor,
+    });
+    expect(second).toEqual({ items: [expect.objectContaining({ id: ids[0] })], next_cursor: null });
   });
 
   it("works out who wrote what from the edit, whatever the page says (A8)", async () => {
