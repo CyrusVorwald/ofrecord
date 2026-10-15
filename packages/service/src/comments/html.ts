@@ -1,5 +1,12 @@
 import { type CommentNode, type CommentTag, commentTree } from "@ofrecord/schemas/comment-markdown";
+import { citationText, parseCiteLink } from "@ofrecord/schemas/page-text";
 import { escapeHtml as e } from "../text.ts";
+
+/** On paper a citation is its label and then what it cites, as a printed link is. */
+const printedCitation = (href: string, printed: boolean | undefined) => {
+  const target = printed ? parseCiteLink(href) : null;
+  return target ? ` (${e(citationText(target))})` : "";
+};
 
 // Its own function to keep `commentHtml` under the complexity limit.
 const attributes = (node: { href?: string; start?: number }) =>
@@ -29,7 +36,8 @@ export function commentHtml(
     if (typeof node === "string") return e(node);
     if ("mention" in node)
       return `<span${classOf("mention")}>@${e(options.names(node.mention))}</span>`;
-    if ("citation" in node) return `<span${classOf("mention")}>${e(node.label)}</span>`;
+    if ("citation" in node)
+      return `<span${classOf("mention")}>${e(node.label)}</span>${printedCitation(node.citation, options.printed)}`;
     if (node.tag === "br") return "<br>";
     const inner = node.children.map((c) => html(c, node.tag === "pre")).join("");
     if (node.tag === "a" && options.printed)

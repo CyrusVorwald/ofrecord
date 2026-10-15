@@ -271,6 +271,30 @@ export function citationsIn(text: string): WrittenCitation[] {
 export const writeCitation = (label: string, target: CiteTarget): string =>
   `[${label.replace(/[\\[\]]/g, "\\$&")}](${citeLink(target)})`;
 
+const kindWords: Record<ReferenceTargetKind, string> = {
+  policy_version: "Policy version",
+  document_version: "Evidence version",
+  decision: "Decision",
+  case_requirement: "Requirement",
+  transcript_segment: "Transcript segment",
+  page_block: "Block of frozen page version",
+};
+
+/**
+ * A citation as a printed record states it, stable and readable without a link: what kind of thing
+ * it cites, its id, the version pinned, and the span quoted, "Policy version 0192…, version 3,
+ * characters 0 to 18".
+ */
+export function citationText(t: CiteTarget): string {
+  const block = t.target_block_id === null ? "" : `, block ${t.target_block_id}`;
+  const version = t.target_version === null ? "" : `, version ${t.target_version}`;
+  const span =
+    t.target_start === null || t.target_end === null
+      ? ""
+      : `, characters ${t.target_start} to ${t.target_end}`;
+  return `${kindWords[t.target_kind]} ${t.target_id}${block}${version}${span}`;
+}
+
 /** Text with each cite link shown as its label alone, for a place that renders no links. */
 export const withoutCiteLinks = (text: string): string => {
   let out = "";
