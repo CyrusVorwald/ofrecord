@@ -16,7 +16,7 @@ import { AssignmentRow, CaseRow, EvidenceItem, Fact } from "./cases.ts";
 /**
  * An Assignment as a list of them shows it, so a person can choose what to open first: what the
  * Requirement asks of them ("Decide on Approval."), from the engine; the case's two lead facts as
- * the case page shows them; when the assignment opened; its deadline as its own sentence while
+ * the case page shows them; when the assignment opened; its deadline as its own sentence and day while
  * the Requirement is still to be worked; whether it is due soon; how many comments on the case the
  * caller has not read, so one row carries both what waits and what was said; whether the caller
  * may take it from its pool with `claim-assignment`; and who took it from its pool (2).
@@ -29,6 +29,12 @@ export const AssignmentListItem = AssignmentRow.extend({
   facts: z.array(Fact.omit({ slug: true })),
   since: z.string(),
   due_sentence: z.string().nullable(),
+  /**
+   * The day the deadline names, `YYYY-MM-DD`, when it is a day (counted in business days or from a
+   * fact): `due_at` is then the midnight that ends that day in the calendar's zone, the next day's
+   * date in UTC. Null for a deadline that is an instant, and when `due_sentence` is.
+   */
+  due_on: z.string().nullable(),
   /** Open, not overdue, and due within 48 hours of now by the server's clock. */
   due_soon: z.boolean(),
   /** How many comments on the case the caller has not read: 0 unless they follow it. */

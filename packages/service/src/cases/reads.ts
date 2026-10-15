@@ -67,7 +67,7 @@ import {
   standingOf,
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
-import { loadCase, organizationNames } from "./load-state.ts";
+import { loadCase, loadCases } from "./load-state.ts";
 import {
   assignmentColumns,
   assignmentOpenedAt,
@@ -76,7 +76,7 @@ import {
   historyColumns,
   historyCutAt,
 } from "./rows.ts";
-import { caseFacts } from "./summary.ts";
+import { caseFactsOf } from "./summary.ts";
 
 /**
  * Case reads (docs/api-surface.md). `get-case` answers the one Case representation, CaseDetail
@@ -656,31 +656,26 @@ const assignmentRows = (ctx: OperationContext, mine: boolean, keys: SQL = sql``)
         JOIN processes pr ON pr.id = c.process_id`;
 
 /**
- * Assignment rows as `list-assignments` answers them: what each asks of the reader and its case's
- * lead facts, each case read once, with the Organization's names read once for all of them.
+ * Assignment rows as `list-assignments` answers them: what each asks of the reader, the day its
+ * deadline names, and its case's lead facts, the page's cases read together, each table once.
  */
 async function assignmentItems(ctx: OperationContext, found: ListedAssignment[]) {
-  const definitions = await definitionsOf(
-    ctx.tx,
-    found.map((a) => a.process_version_id),
+  const loaded = await loadCases(
+    ctx,
+    found.map((a) => a.case_id),
   );
-  const names = found.length ? await organizationNames(ctx.tx) : undefined;
-  const read = new Map<
-    string,
-    { asks: ReturnType<typeof asks>; facts: { label: string; text: string }[] }
-  >();
-  for (const row of found) {
-    if (read.has(row.case_id)) continue;
-    const loaded = await loadCase(ctx, { caseId: row.case_id, ...(names ? { names } : {}) });
-    // Which facts lead is later a Process's choice; for now the first two besides the title.
-    const facts = (await caseFacts(ctx.tx, loaded))
-      .slice(0, 2)
-      .map((f) => ({ label: f.label, text: f.value }));
-    read.set(row.case_id, {
-      asks: asks(loaded.state, ctx.now, actorFor(ctx, row.project_id)),
-      facts,
-    });
-  }
+  const cases = [...loaded.values()];
+  // Which facts lead is later a Process's choice; for now the first two besides the title.
+  const facts = await caseFactsOf(ctx.tx, cases);
+  const read = new Map(
+    cases.map((l, i) => [
+      l.row.id,
+      {
+        asks: asks(l.state, ctx.now, actorFor(ctx, l.projectId)),
+        facts: (facts[i] ?? []).slice(0, 2).map((f) => ({ label: f.label, text: f.value })),
+      },
+    ]),
+  );
   return found.map(
     ({
       project_id,
@@ -706,7 +701,7 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
             case_number,
             case_title,
             requirement_name:
-              rowCatalog(definitions.get(process_version_id), row.requirement_id, spec).name(
+              rowCatalog(loaded.get(row.case_id)?.definition, row.requirement_id, spec).name(
                 row.requirement_id,
               ) ?? row.requirement_id,
             requirement_kind,
@@ -719,6 +714,7 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
         facts: ofCase?.facts ?? [],
         since,
         due_sentence: asked?.dueSentence ?? null,
+        due_on: asked?.dueOn ?? null,
         due_soon: dueSoon(row, ctx.now),
         unread_comments,
         claimable: asked?.claimable ?? false,

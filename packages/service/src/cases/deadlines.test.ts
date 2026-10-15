@@ -320,6 +320,28 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     expect(await healthOverdue("budget")).toBe((before ?? 0) + 1);
   });
 
+  it("My work names the day a fact deadline falls on, as its sentence does, not the next day in UTC", async () => {
+    const c = await h.submittedPurchase({ vendor: "Named day" });
+    await accept(c.record_id, acceptedFor(5));
+    const budget = await budgetOf(c.id);
+    const { items } = await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", {
+      mine: true,
+      case_id: c.id,
+    });
+    const row = items.find((a) => a.requirement_id === "budget");
+    expect(row?.due_on).toBe(budget?.dueOn);
+    expect(row?.due_sentence).toContain(day(row?.due_on ?? undefined));
+    // The instant is the midnight that ends the day, the next day's date in UTC.
+    expect(row?.due_at).toBe(addCalendar(parseDay(row?.due_on) as Date, 0, 1).toISOString());
+    // A deadline that is an instant, an hour after Legal review opens, names no day of its own.
+    const legal = await h.run<{ items: AssignmentListItem[] }>("list-assignments", "admin", {
+      case_id: c.id,
+      requirement_name: "Legal review",
+    });
+    expect(legal.items[0]?.due_at).not.toBeNull();
+    expect(legal.items[0]?.due_on).toBeNull();
+  });
+
   it("a fact set to a day long past asks the escalation once and tells the policy's people it is overdue", async () => {
     const c = await h.submittedPurchase({ vendor: "Long past" });
     await accept(c.record_id, acceptedFor(-10));

@@ -705,6 +705,12 @@
               "null"
             ]
           },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "due_sentence": {
             "type": [
               "string",
@@ -821,6 +827,7 @@
           "facts",
           "since",
           "due_sentence",
+          "due_on",
           "due_soon",
           "unread_comments",
           "claimable",
@@ -13514,7 +13521,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 slice A: drafts, permission rules and modes, and connections beside slices B, C and D",
+      "reason": "list-assignments answers due_on, the day a deadline that is a day names, additively",
       "date": "2026-10-14"
     }
   },

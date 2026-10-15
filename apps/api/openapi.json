@@ -705,6 +705,12 @@
               "null"
             ]
           },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "due_sentence": {
             "type": [
               "string",
@@ -821,6 +827,7 @@
           "facts",
           "since",
           "due_sentence",
+          "due_on",
           "due_soon",
           "unread_comments",
           "claimable",

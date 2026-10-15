@@ -370,6 +370,7 @@ function Due({ row }: { row: AssignmentListItem }): ReactNode {
     <DueCell
       overdue={row.overdue}
       dueAt={row.due_at}
+      dueOn={row.due_on}
       sentence={row.due_sentence}
       className={cn(row.overdue && "text-foreground")}
     />

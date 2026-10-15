@@ -53,9 +53,10 @@ export const evidenceColumns = sql`e.id, e.case_id, e.case_requirement_id, cr.re
 
 /**
  * History entry `h` is in the prefix a read as of `asOf` takes: the entries up to the last one
- * recorded by then (docs/api-surface.md, `as_of`); every entry without one.
+ * recorded by then (docs/api-surface.md, `as_of`); every entry without one. `caseId` is the Case's
+ * id, or `h.case_id` to cut each Case of a read of several by its own.
  */
-export const historyCutAt = (caseId: string, asOf: Date | null) =>
+export const historyCutAt = (caseId: string | SQL, asOf: Date | null) =>
   sql`(${asOf}::timestamptz IS NULL OR h.sequence <= (
         SELECT COALESCE(max(l.sequence), 0) FROM case_history l WHERE l.case_id = ${caseId} AND l.occurred_at <= ${asOf}::timestamptz))`;
 

@@ -841,6 +841,7 @@ export function assignmentRow(
     ],
     since: "2026-09-20T09:00:00.000Z",
     due_sentence: null,
+    due_on: null,
     due_soon: false,
     unread_comments: 0,
     claimable: false,
