@@ -159,6 +159,8 @@ export const InstallationRow = z
     uninstalling: z
       .object({
         open_cases: z.int(),
+        /** The open Cases it filed, which go on without it (wave 5 exploratory X-S8). */
+        filed_cases: z.int(),
         webhooks: z.int(),
         callbacks: z.int(),
         confirmation: z.string(),

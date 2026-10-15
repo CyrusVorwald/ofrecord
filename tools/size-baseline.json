@@ -20,8 +20,8 @@
       "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
     },
     "@ofrecord/db": {
-      "lines": 3821,
-      "reason": "wave 5 fixes F1: Apps pass the one gateway with their grants as permission rules, an act's Project is read from its subject, the rehearsal previews queued re-evaluations, and quality records suppression scores"
+      "lines": 3848,
+      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
     },
     "@ofrecord/engine": {
       "lines": 8046,
@@ -32,20 +32,20 @@
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/schemas": {
-      "lines": 8938,
-      "reason": "wave 5 fixes F1: Apps pass the one gateway with their grants as permission rules, an act's Project is read from its subject, the rehearsal previews queued re-evaluations, and quality records suppression scores"
+      "lines": 8980,
+      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
     },
     "@ofrecord/service": {
-      "lines": 32775,
-      "reason": "wave 5 fixes F1: Apps pass the one gateway with their grants as permission rules, an act's Project is read from its subject, the rehearsal previews queued re-evaluations, and quality records suppression scores"
+      "lines": 33040,
+      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 31967,
-      "reason": "wave 5 fixes F1: Apps pass the one gateway with their grants as permission rules, an act's Project is read from its subject, the rehearsal previews queued re-evaluations, and quality records suppression scores"
+      "lines": 31940,
+      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
     },
     "tools": {
       "lines": 2163,

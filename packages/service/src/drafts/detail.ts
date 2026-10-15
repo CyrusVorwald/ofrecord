@@ -6,7 +6,7 @@ import { loadCase } from "../cases/load-state.ts";
 import { recordsByIds } from "../records/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
-import { caseVersionOf, type DraftRow, effectiveInput, statusOf, summaryOf } from "./store.ts";
+import { type DraftRow, effectiveInput, standingOf, statusOf, summaryOf } from "./store.ts";
 
 /**
  * A Draft as its page reads it (ADR 0013, section 4): each field with what the record holds now and
@@ -129,20 +129,20 @@ export async function detailOf(
   row: DraftRow,
   optional: (key: string) => boolean,
 ): Promise<Detail> {
-  const caseVersion = await caseVersionOf(ctx.tx, row.case_id);
-  const status = statusOf(row, caseVersion);
+  const standing = await standingOf(ctx.tx, row);
+  const status = statusOf(row, standing);
   let staleChanges: string[] | null = null;
   if (status === "stale" && row.case_id && row.base_version !== null) {
     const loaded = await loadCase(ctx, { caseId: row.case_id });
     staleChanges = await changesSince(ctx, loaded, row.base_version, ctx.actor.id);
   }
   return {
-    ...(await summaryOf(ctx, row, caseVersion)),
+    ...(await summaryOf(ctx, row, standing)),
     subject: await subjectOf(ctx.tx, row),
     changes: row.changes,
     decision: row.decision,
     base_version: row.base_version,
-    case_version: caseVersion,
+    case_version: standing.version,
     stale_changes: staleChanges,
     input: row.input,
     amended_input: row.amended_input,

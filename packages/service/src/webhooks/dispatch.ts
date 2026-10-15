@@ -105,8 +105,9 @@ async function dispatchWebhook(ctx: OperationContext, webhookId: string): Promis
     ),
   );
   const scope = scopeOf(ctx);
+  // A person's own Drafts' events reach only their pages, never a Webhook (ADR 0013, section 4).
   for (const e of read)
-    if (hook.events.length === 0 || hook.events.includes(e.type))
+    if (!e.type.startsWith("draft.") && (hook.events.length === 0 || hook.events.includes(e.type)))
       await createDelivery(
         ctx.tx,
         scope,

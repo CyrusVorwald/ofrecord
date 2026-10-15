@@ -7457,6 +7457,9 @@
               "confirmation": {
                 "type": "string"
               },
+              "filed_cases": {
+                "type": "integer"
+              },
               "open_cases": {
                 "type": "integer"
               },
@@ -7466,6 +7469,7 @@
             },
             "required": [
               "open_cases",
+              "filed_cases",
               "webhooks",
               "callbacks",
               "confirmation"
@@ -7721,6 +7725,9 @@
               "confirmation": {
                 "type": "string"
               },
+              "filed_cases": {
+                "type": "integer"
+              },
               "open_cases": {
                 "type": "integer"
               },
@@ -7730,6 +7737,7 @@
             },
             "required": [
               "open_cases",
+              "filed_cases",
               "webhooks",
               "callbacks",
               "confirmation"
@@ -11856,6 +11864,7 @@
               "webhook.changed",
               "notification.created",
               "inbox_state.changed",
+              "draft.changed",
               "unknown"
             ],
             "type": "string"
@@ -20564,7 +20573,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Keeps the person's edits to their own open Draft and who wrote which part of each text. Only from the person's own session in OfRecord; the drafter's proposal is kept apart and never changed.",
+        "description": "Keeps the person's edits to their own open Draft, and works out from the edit who wrote which part of each text. Only from the person's own session in OfRecord; the drafter's proposal is kept apart and never changed.",
         "operationId": "update-draft",
         "parameters": [
           {
@@ -20614,8 +20623,7 @@
                   }
                 },
                 "required": [
-                  "input",
-                  "provenance"
+                  "input"
                 ],
                 "type": "object"
               }
@@ -32703,6 +32711,10 @@
                     "type": "string"
                   },
                   "record_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "requested_for": {
                     "format": "uuid",
                     "type": "string"
                   },

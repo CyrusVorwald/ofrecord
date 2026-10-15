@@ -89,6 +89,11 @@ export const StartCase = z
      * Installation's signing secret, until the Case ends or `expires_at`, whichever is first.
      */
     callback: CaseCallback.optional(),
+    /**
+     * For an App only: the Member the Case is filed for, whom its Role pools ask as its starter and
+     * who reads it (wave 5 exploratory X-S8), as a ticket names whom a request is for.
+     */
+    requested_for: rowId.optional(),
   })
   .refine((b) => !(b.record_id && b.values), {
     path: ["values"],

@@ -19,7 +19,8 @@ import { freeTextPaths, reachesOutside } from "./findings.ts";
 import { placeOf } from "./place.ts";
 import { policyFor } from "./policy.ts";
 import { type Act, channelKindOf, decide, decidedBy, effectRecord, whySentence } from "./rules.ts";
-import { asDrafted, caseVersionOf, findRetry, inputHashOf, insertDraft } from "./store.ts";
+import { asDrafted, findRetry, inputHashOf, insertDraft, standingOf } from "./store.ts";
+import { namedConfirmation } from "./subject.ts";
 import {
   confirmationOf,
   isGatedChannel,
@@ -226,7 +227,7 @@ async function hold(
       hash,
       now,
     });
-    return found ? asDrafted(found, deps.publicUrl, await caseVersionOf(tx, found.case_id)) : null;
+    return found ? asDrafted(found, deps.publicUrl, await standingOf(tx, found)) : null;
   });
   if (retry) return retry;
   const answer = (
@@ -241,7 +242,8 @@ async function hold(
       input,
       why: decision.why,
       decision,
-      confirmation: answer?.confirmation ?? confirmationOf(op, input),
+      confirmation:
+        answer?.confirmation ?? (await namedConfirmation(ctx.tx, confirmationOf(op, input), input)),
       changes: answer?.difference?.sentences ?? [],
       provenance: freeTextPaths(op.input, input).map((field) => ({
         field,
@@ -250,7 +252,7 @@ async function hold(
         ],
       })),
     });
-    return asDrafted(row, deps.publicUrl, row.base_version);
+    return asDrafted(row, deps.publicUrl, await standingOf(ctx.tx, row));
   });
 }
 

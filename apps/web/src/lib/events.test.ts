@@ -121,6 +121,8 @@ const expected: Record<
   "notification.created": [keys.inboxCount(), unfilteredCounts],
   "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
+  // A Draft a client made reaches My work and the palette at once (parity P-A1).
+  "draft.changed": [keys.lists("drafts"), keys.draft(subject)],
 };
 
 describe("invalidationsFor", () => {

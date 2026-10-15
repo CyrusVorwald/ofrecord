@@ -3,7 +3,7 @@ import { newestApiVersion } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/oauth";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { notFound, ServiceError } from "../errors.ts";
+import { databaseCode, notFound, ServiceError } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -77,6 +77,55 @@ const listOauthClients = implement(contracts.listOauthClients, {
   },
 });
 
+/** The constraint a unique violation names, on the error or on its cause. */
+const constraintOf = (error: unknown): string | undefined =>
+  (error as { cause?: { constraint?: string } })?.cause?.constraint ??
+  (error as { constraint?: string })?.constraint;
+
+const ALREADY_ALLOWED = () => new ServiceError("conflict", "This client is already allowed.");
+
+/**
+ * Stores an allowed client under its channel's slug (ADR 0013, section 9): the slug it held before
+ * when it is allowed again, so a rule written for its channel still binds it (wave 5 exploratory
+ * X-M2), else a new one no other client ever held. Two allows at once that reach for one slug are
+ * settled here, the later taking the next free one (X-N5); two of one client answer that it is
+ * already allowed.
+ */
+async function insertClient(
+  ctx: OperationContext,
+  row: { id: string; described: DescribedClient; access: string },
+): Promise<string> {
+  const { described } = row;
+  const own = await one<{ slug: string }>(
+    ctx.tx,
+    sql`SELECT slug FROM oauth_clients WHERE client_id = ${described.clientId} ORDER BY created_at DESC, id DESC LIMIT 1`,
+  );
+  const others = await rows<{ slug: string }>(
+    ctx.tx,
+    sql`SELECT slug FROM oauth_clients WHERE client_id <> ${described.clientId}`,
+  );
+  const taken = new Set(others.map((o) => o.slug));
+  for (let tries = 0; tries < 20; tries++) {
+    const slug = own?.slug ?? channelSlug(described.name, taken);
+    try {
+      await ctx.tx.transaction((inner) =>
+        inner.execute(
+          sql`INSERT INTO oauth_clients (id, organization_id, client_id, kind, name, slug, redirect_uris, access, api_version,
+                created_at, updated_at, created_by_actor_id)
+              VALUES (${row.id}, ${ctx.session.organizationId}, ${described.clientId}, ${described.kind}, ${described.name}, ${slug},
+                ${sql.param(described.redirectUris)}::text[], ${row.access}, ${newestApiVersion}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
+        ),
+      );
+      return slug;
+    } catch (error) {
+      if (databaseCode(error) !== "23505") throw error;
+      if (own || constraintOf(error) === "oauth_clients_live_unique") throw ALREADY_ALLOWED();
+      taken.add(slug);
+    }
+  }
+  throw ALREADY_ALLOWED();
+}
+
 const allowOauthClient = implement(contracts.allowOauthClient, {
   scope: "organization",
   // Reading a metadata document reaches outside, so it happens before the transaction opens.
@@ -90,17 +139,10 @@ const allowOauthClient = implement(contracts.allowOauthClient, {
       ctx.tx,
       sql`SELECT 1 FROM oauth_clients WHERE client_id = ${described.clientId} AND revoked_at IS NULL`,
     );
-    if (live) throw new ServiceError("conflict", "This client is already allowed.");
-    const slugs = await rows<{ slug: string }>(ctx.tx, sql`SELECT slug FROM oauth_clients`);
-    const slug = channelSlug(described.name, new Set(slugs.map((s) => s.slug)));
+    if (live) throw ALREADY_ALLOWED();
     const id = uuidv7();
     const access = input.access ?? "write";
-    await ctx.tx.execute(
-      sql`INSERT INTO oauth_clients (id, organization_id, client_id, kind, name, slug, redirect_uris, access, api_version,
-            created_at, updated_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${described.clientId}, ${described.kind}, ${described.name}, ${slug},
-            ${sql.param(described.redirectUris)}::text[], ${access}, ${newestApiVersion}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
-    );
+    const slug = await insertClient(ctx, { id, described, access });
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "oauth_client.allowed",
       actorId: ctx.actor.id,

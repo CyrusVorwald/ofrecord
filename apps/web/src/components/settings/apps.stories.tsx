@@ -59,6 +59,7 @@ const app = (n: number, fields: Partial<Installation> = {}): Installation => ({
   uninstalled_at: null,
   uninstalling: {
     open_cases: 2,
+    filed_cases: 0,
     webhooks: 1,
     callbacks: 0,
     confirmation: "Sentinel uninstall confirmation.",

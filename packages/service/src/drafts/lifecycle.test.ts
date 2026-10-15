@@ -1,0 +1,192 @@
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { eventsAfter } from "../events.ts";
+import { rows } from "../session/index.ts";
+import { createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+
+/**
+ * A Draft's life after the wave 5 quality review (ADR 0013, sections 4 to 6): its owner's pages
+ * hear of it at once (parity P-A1), two identical calls make one (N10), who wrote what is the
+ * server's to say (A8), a resolved Draft never changes and one whose act can no longer be taken is
+ * superseded (A9, X-S7), only an auditor reads another's (A7), and an access write names its target
+ * (A10).
+ */
+
+interface Drafted {
+  draft: { id: string; status: string; why: string[]; confirmation: string };
+}
+interface Detail {
+  status: string;
+  provenance: { field: string; spans: { start: number; end: number; by: string }[] }[];
+  input: Record<string, unknown>;
+  base_version: number | null;
+}
+const mcp = { channel: "mcp:claude-code" as const };
+const web = { channel: "web" as const };
+
+describe.skipIf(!hasDatabase())("a Draft's life", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(() => h.close());
+
+  const session = (person: "approver" | "reviewer") => ({
+    organizationId: h.organization.organizationId,
+    actorId: h.people[person].id,
+  });
+  const decideDraft = async (caseId: string, outcome: string) =>
+    (
+      await h.runFull<Drafted>(
+        "decide",
+        "approver",
+        {
+          project_id: h.organization.projectId,
+          case_id: caseId,
+          requirement_id: "approval",
+          outcome,
+        },
+        mcp,
+      )
+    ).body.draft;
+
+  it("tells its owner's pages, and no one else's, when a client makes one (P-A1)", async () => {
+    const c = await h.purchaseToApproval();
+    const before = (await eventsAfter(h.db, session("approver"), null, 10_000)).length;
+    const draft = await decideDraft(c.case.id, "Approve");
+    const mine = await eventsAfter(h.db, session("approver"), null, 10_000);
+    const seen = mine.slice(before).map((e) => e.message);
+    expect(seen).toContainEqual(
+      expect.objectContaining({ type: "draft.changed", subject_id: draft.id }),
+    );
+    const theirs = await eventsAfter(h.db, session("reviewer"), null, 10_000);
+    expect(theirs.some((e) => e.message.subject_id === draft.id)).toBe(false);
+  });
+
+  it("makes one Draft of two identical calls at once (N10)", async () => {
+    const c = await h.purchaseToApproval();
+    const call = () =>
+      h.runFull<Drafted>(
+        "create-comment",
+        "approver",
+        { case_id: c.case.id, body: "Same words twice." },
+        mcp,
+      );
+    const [a, b] = await Promise.all([call(), call()]);
+    expect(a.body.draft.id).toBe(b.body.draft.id);
+  });
+
+  it("works out who wrote what from the edit, whatever the page says (A8)", async () => {
+    const c = await h.purchaseToApproval();
+    const made = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      { case_id: c.case.id, body: "Looks right." },
+      mcp,
+    );
+    const edited = await h.run<Detail>(
+      "update-draft",
+      "approver",
+      {
+        draft_id: made.body.draft.id,
+        input: { case_id: c.case.id, body: "Looks right to me." },
+        // A page claiming every word is the person's is not believed.
+        provenance: [{ field: "body", spans: [{ start: 0, end: 18, by: "person" }] }],
+      },
+      web,
+    );
+    expect(edited.provenance).toEqual([
+      {
+        field: "body",
+        spans: [
+          { start: 0, end: 11, by: "model" },
+          { start: 11, end: 17, by: "person" },
+          { start: 17, end: 18, by: "model" },
+        ],
+      },
+    ]);
+  });
+
+  it("is superseded by its person's own decision, never changes again, and cannot be sent (A9)", async () => {
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    await h.decide("approver", c.case.id, "approval", "Approve");
+    const read = await h.run<Detail>("get-draft", "approver", { draft_id: draft.id }, web);
+    expect(read.status).toBe("superseded");
+    const sent = await failure(
+      h.run(
+        "send-draft",
+        "approver",
+        { draft_id: draft.id, input: read.input, base_version: read.base_version },
+        web,
+      ),
+    );
+    expect(sent.message).toBe("This draft can no longer be sent. Discard it.");
+    // The database holds a resolved Draft where it is.
+    await expect(
+      h.sql("approver", (tx) =>
+        tx.execute(
+          sql`UPDATE drafts SET status = 'open', resolved_at = NULL WHERE id = ${draft.id}`,
+        ),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("can no longer be sent once its case ended, and says so, offering only to discard it (X-S7)", async () => {
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    await h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      reason: "Not needed.",
+    });
+    const read = await h.run<Detail>("get-draft", "approver", { draft_id: draft.id }, web);
+    expect(read.status).toBe("superseded");
+    const listed = await h.run<{ items: { id: string; status: string }[] }>(
+      "list-drafts",
+      "approver",
+      {},
+      web,
+    );
+    expect(listed.items.find((d) => d.id === draft.id)?.status).toBe("superseded");
+    const refused = await h
+      .run(
+        "send-draft",
+        "approver",
+        { draft_id: draft.id, input: read.input, base_version: read.base_version },
+        web,
+      )
+      .catch((e: unknown) => e);
+    expect(isServiceError(refused, "conflict")).toBe(true);
+    expect((refused as Error).message).toBe(
+      "This case ended, so this draft can no longer be sent. Discard it.",
+    );
+    await h.run("discard-draft", "approver", { draft_id: draft.id }, web);
+  });
+
+  it("shows another's Draft only to an auditor, even with its id named (A7)", async () => {
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    const peek = await h.sql("reviewer", async (tx) => {
+      await tx.execute(sql`SELECT set_config('app.draft_audit_id', ${draft.id}, true)`);
+      return rows<{ id: string }>(tx, sql`SELECT id FROM drafts WHERE id = ${draft.id}`);
+    });
+    expect(peek).toEqual([]);
+  });
+
+  it("names what an access write acts on (A10)", async () => {
+    const grants = await h.run<{ items: { id: string; role_id: string }[] }>(
+      "list-role-grants",
+      "admin",
+      { member_id: h.people.reviewer.memberId, limit: 100 },
+    );
+    const grant = grants.items[0];
+    if (!grant) throw new Error("The reviewer holds no role.");
+    const held = await h.runFull<Drafted>("revoke-role", "admin", { role_grant_id: grant.id }, mcp);
+    expect(held.status).toBe(202);
+    expect(held.body.draft.confirmation).toMatch(
+      new RegExp(`^Revoke the role .+ of ${h.people.reviewer.displayName}\\.$`),
+    );
+  });
+});

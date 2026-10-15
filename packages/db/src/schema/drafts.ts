@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { installations } from "./apps.ts";
 import { cases } from "./cases.ts";
 import {
@@ -14,7 +24,14 @@ import { constraints, createdByActorId, organizationId, type Scoped } from "./te
 
 /** The lists equal `@ofrecord/schemas`' (drafts.ts). */
 export const draftStatuses = ["open", "sent", "discarded", "superseded"] as const;
-export const draftEventKinds = ["made", "edited", "reviewed_again", "sent", "discarded"] as const;
+export const draftEventKinds = [
+  "made",
+  "edited",
+  "reviewed_again",
+  "sent",
+  "discarded",
+  "superseded",
+] as const;
 export const permissionEffects = ["act", "draft", "deny"] as const;
 export const ruleLayers = ["organization", "project", "person"] as const;
 export const channelModes = ["read_only", "draft_all", "default"] as const;
@@ -81,6 +98,11 @@ export const drafts = pgTable(
       c.check("discard_reason_length", sql`length(${t.discardReason}) <= 2000`),
       c.check("sent", sql`(${t.status} = 'sent') = (${t.sentChannel} is not null)`),
       index("drafts_owner_status_idx").on(t.organizationId, t.ownerActorId, t.status),
+      // One open Draft per person, client, operation, and input: two identical calls at once make
+      // one Draft, the second answered with the first (wave 5 static review N10).
+      uniqueIndex("drafts_open_retry_unique")
+        .on(t.organizationId, t.ownerActorId, t.draftedVia, t.operation, t.inputHash)
+        .where(sql`${t.status} = 'open'`),
       c.index(t.caseId),
     ];
   },

@@ -138,7 +138,7 @@ async function run(
       // sync id: both commit, or neither does. A request that outlived its claim gives way to the
       // retry that took the claim over, and its events roll back with it.
       async (ctx, answer, lastSequence) => {
-        await executor.boundary.settle(ctx, op.name, answer);
+        await executor.boundary.settle(ctx, op.name, input, answer);
         syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
         if (
           claim !== undefined &&

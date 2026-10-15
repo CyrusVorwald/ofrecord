@@ -848,6 +848,8 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       });
       expect(read.uninstalling).toEqual({
         open_cases: 1,
+        // The case it filed waits on it, so it is counted once, as waiting.
+        filed_cases: 0,
         webhooks: 1,
         callbacks: 1,
         confirmation:

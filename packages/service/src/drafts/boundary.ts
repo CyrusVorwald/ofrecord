@@ -6,14 +6,19 @@ import { laterHere, outsideHere, supersededHere } from "./findings.ts";
 import { gateway } from "./gateway.ts";
 import { effectRecord } from "./rules.ts";
 import { sendDraft } from "./send.ts";
-import { markSent } from "./store.ts";
+import { markSent, supersedeOwnDrafts } from "./store.ts";
 
 /**
  * What the record keeps of an act the gateway let through or a sent Draft ran, in the act's own
  * transaction (ADR 0013, sections 6 and 9; ADR 0017, section 7): the rule that decided it and
  * every rule that matched, on the act's channel; or the Draft marked sent, naming it.
  */
-async function settle(ctx: OperationContext, operation: string, body: unknown): Promise<void> {
+async function settle(
+  ctx: OperationContext,
+  operation: string,
+  input: Record<string, unknown>,
+  body: unknown,
+): Promise<void> {
   if (ctx.permission)
     await audit(ctx.tx, scopeOf(ctx), {
       kind: effectRecord.act,
@@ -23,6 +28,7 @@ async function settle(ctx: OperationContext, operation: string, body: unknown): 
       detail: { operation, ...ctx.permission },
     });
   if (ctx.draft) await markSent(ctx, ctx.draft, operation, body);
+  else await supersedeOwnDrafts(ctx, operation, input);
 }
 
 /** What a rehearsal's transaction caused: now, and in the re-evaluations it queued. */

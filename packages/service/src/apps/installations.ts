@@ -78,7 +78,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  */
 function uninstallSentence(
   name: string,
-  counts: { open_cases: number; webhooks: number; callbacks: number },
+  counts: { open_cases: number; filed_cases: number; webhooks: number; callbacks: number },
 ): string {
   const parts = [
     "its tokens stop at once",
@@ -88,6 +88,11 @@ function uninstallSentence(
     ...(counts.open_cases
       ? [
           `${plural(counts.open_cases, "open case", "open cases")} waiting on it ${counts.open_cases === 1 ? "stops" : "stop"} waiting, the case saying why`,
+        ]
+      : []),
+    ...(counts.filed_cases
+      ? [
+          `the ${plural(counts.filed_cases, "open case", "open cases")} it filed ${counts.filed_cases === 1 ? "goes" : "go"} on without it`,
         ]
       : []),
     ...(counts.callbacks
@@ -101,18 +106,23 @@ function uninstallSentence(
   return `Uninstall ${name}. ${(list as string).charAt(0).toUpperCase()}${(list as string).slice(1)}.`;
 }
 
-/** What uninstalling would stop, read as the System, since the Cases it touches may be any. */
+/**
+ * What uninstalling would stop, read as the System, since the Cases it touches may be any: the
+ * open Cases waiting on its App Actor, and those it filed that wait on others (wave 5 exploratory X-S8).
+ */
 async function uninstallCounts(tx: Tx, organizationId: string, row: InstallationDbRow) {
   const counts = await asSystem(tx, { organizationId }, (inner) =>
-    one<{ open_cases: number; webhooks: number; callbacks: number }>(
+    one<{ open_cases: number; filed_cases: number; webhooks: number; callbacks: number }>(
       inner,
       sql`SELECT
             (SELECT count(DISTINCT a.case_id)::int FROM assignments a WHERE a.assignee_actor_id = ${row.actor_id} AND a.status = 'open') AS open_cases,
+            (SELECT count(*)::int FROM cases c WHERE c.created_by_actor_id = ${row.actor_id} AND c.final_state IS NULL
+               AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.assignee_actor_id = ${row.actor_id} AND a.status = 'open')) AS filed_cases,
             (SELECT count(*)::int FROM webhooks w WHERE w.installation_id = ${row.id} AND w.deleted_at IS NULL) AS webhooks,
             (SELECT count(*)::int FROM case_callbacks c WHERE c.installation_id = ${row.id} AND c.ended_at IS NULL) AS callbacks`,
     ),
   );
-  return counts ?? { open_cases: 0, webhooks: 0, callbacks: 0 };
+  return counts ?? { open_cases: 0, filed_cases: 0, webhooks: 0, callbacks: 0 };
 }
 
 /** An Installation in its wire shape; what uninstalling would stop only for an administrator. */

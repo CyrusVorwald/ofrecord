@@ -553,9 +553,11 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     const other = fx.A.system;
     expect(await visibleIds("drafts", other)).not.toContain(draft?.id);
     expect(await visibleIds("draft_events", other)).toEqual([]);
-    expect(await visibleIds("drafts", { ...other, draftAuditId: draft?.id as string })).toEqual([
-      draft?.id,
-    ]);
+    // Naming it reads it only for a Member who holds org.audit.read (static review A7).
+    expect(await visibleIds("drafts", { ...other, draftAuditId: draft?.id as string })).toEqual([]);
+    expect(
+      await visibleIds("drafts", { ...fx.A.admin, draftAuditId: draft?.id as string }),
+    ).toEqual(expect.arrayContaining([draft?.id]));
     // Another Organization's session never sees it, whatever it names.
     expect(
       await visibleIds("drafts", { ...fx.B.admin, draftAuditId: draft?.id as string }),

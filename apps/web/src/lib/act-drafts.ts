@@ -1,4 +1,5 @@
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
+import { respan } from "@ofrecord/schemas/provenance";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
 import { keys } from "./keys";
@@ -9,7 +10,6 @@ import { keys } from "./keys";
 
 export type DraftDetail = Output<"get-draft">;
 export type DraftSummary = Output<"list-drafts">["items"][number];
-type Span = DraftDetail["provenance"][number]["spans"][number];
 export type Provenance = DraftDetail["provenance"][number];
 
 /** The reader's open Drafts, newest first: My work's Drafts and the palette's Needs attention. */
@@ -55,43 +55,7 @@ export function sendLabel(
   return "Send";
 }
 
-/**
- * Who wrote which characters after an edit, from who wrote them before: the text both versions
- * share at the start and the end keeps its writer, and whatever the reader typed between is
- * theirs. Stored on the server, never worked out from the text again (ADR 0013, section 6), so an
- * edit the reader undoes later still shows as theirs until they send.
- */
-export function respan(before: string, after: string, spans: readonly Span[]): Span[] {
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
-  let end = 0;
-  while (
-    end < before.length - start &&
-    end < after.length - start &&
-    before[before.length - 1 - end] === after[after.length - 1 - end]
-  )
-    end++;
-  const writerAt = (i: number) =>
-    spans.find((s) => i >= s.start && i < s.end)?.by ?? ("person" as const);
-  const shift = after.length - before.length;
-  const by = Array.from(after, (_, i) => {
-    if (i < start) return writerAt(i);
-    if (i >= after.length - end) return writerAt(i - shift);
-    return "person" as const;
-  });
-  return merged(by);
-}
-
-/** Runs of one writer as spans. */
-function merged(by: readonly Span["by"][]): Span[] {
-  const out: Span[] = [];
-  by.forEach((who, i) => {
-    const last = out[out.length - 1];
-    if (last && last.by === who && last.end === i) last.end = i + 1;
-    else out.push({ start: i, end: i + 1, by: who });
-  });
-  return out;
-}
+export { respan };
 
 /** The reader's changes as the Draft's input: edited values in, unticked optional fields out. */
 export function editedInput(

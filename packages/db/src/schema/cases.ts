@@ -78,6 +78,11 @@ export const cases = pgTable(
     externalId: text("external_id"),
     externalUrl: text("external_url"),
     externalApp: text("external_app"),
+    /**
+     * The Member an App filed the Case for (wave 5 exploratory X-S8): its starter as a Role pool and
+     * separation of duties read one, and one who reads the Case. Null when a person started it.
+     */
+    requestedForActorId: uuid("requested_for_actor_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -91,6 +96,7 @@ export const cases = pgTable(
       c.ref(t.recordId, (): Scoped => records),
       c.ref(t.intakeFormResponseId, (): Scoped => formResponses),
       c.oneOf(t.finalState, finalStates),
+      c.actor(t.requestedForActorId, "requested_for_actor_id"),
       c.check("ended", sql`(${t.finalState} is null) = (${t.endedAt} is null)`),
       c.check(
         "external_ref",

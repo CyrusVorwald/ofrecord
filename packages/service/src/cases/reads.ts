@@ -58,7 +58,15 @@ import {
   dueSoon,
   namedAssignment,
 } from "./detail.ts";
-import { caseReaders, delegatorOf, inMyWork, poolAsks, uuid, waitingOn } from "./eligibility.ts";
+import {
+  caseReaders,
+  delegatorOf,
+  inMyWork,
+  poolAsks,
+  starterOf,
+  uuid,
+  waitingOn,
+} from "./eligibility.ts";
 import {
   asShown,
   type EvidenceItemRow,
@@ -140,7 +148,7 @@ function caseSort(input: {
 const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
         SELECT 1 FROM members m JOIN actors ac ON ac.id = m.actor_id
          WHERE ac.disabled_at IS NULL AND NOT (m.actor_id = ANY(a.barred_actor_ids))
-           AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, sql`c.created_by_actor_id`)}))`;
+           AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, starterOf(sql`c`))}))`;
 
 /**
  * Whether Case `c` has a delivery failure not yet sorted out (docs/api-surface.md, Notices): it has

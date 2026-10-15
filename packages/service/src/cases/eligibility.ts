@@ -38,6 +38,10 @@ export const delegationStands = (instant: Date): SQL => {
 
 export const uuid = (id: string): SQL => sql`${id}::uuid`;
 
+/** Whom a Case's Role pools ask as its starter: the Member an App filed it for, else who started it. */
+export const starterOf = (c: SQL): SQL =>
+  sql`COALESCE(${c}.requested_for_actor_id, ${c}.created_by_actor_id)`;
+
 /**
  * Whether open Assignment `a` (or the one aliased `as`) of Case `c` waits on the Actor: it names
  * them, or its pool asks them by the rule eligibility uses and does not bar them (separation of
@@ -48,7 +52,7 @@ export const uuid = (id: string): SQL => sql`${id}::uuid`;
 export const waitingOn = (actor: SQL, as = sql.raw("a")): SQL =>
   sql`(${as}.assignee_actor_id = ${actor} OR (${as}.assignee_actor_id IS NULL AND ${as}.status = 'open'
         AND NOT (${actor} = ANY(${as}.barred_actor_ids))
-        AND ${poolAsks(actor, sql`${as}.assignee_role`, sql`${as}.project_id`, sql`c.created_by_actor_id`)}))`;
+        AND ${poolAsks(actor, sql`${as}.assignee_role`, sql`${as}.project_id`, starterOf(sql`c`))}))`;
 
 /**
  * The delegator open Assignment `a` (or `as`) of Case `c`, Requirement `cr`, waits on, whose

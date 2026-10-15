@@ -289,5 +289,10 @@ export interface Boundary {
   /** What the rehearsal's transaction so far caused, read before it rolls back. */
   found(ctx: OperationContext): Promise<Omit<Rehearsal, "body">>;
   /** What the record keeps of an act the gateway let through or a sent Draft ran, in its transaction. */
-  settle(ctx: OperationContext, operation: string, body: unknown): Promise<void>;
+  settle(
+    ctx: OperationContext,
+    operation: string,
+    input: Record<string, unknown>,
+    body: unknown,
+  ): Promise<void>;
 }

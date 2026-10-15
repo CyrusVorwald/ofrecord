@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eventTypes } from "../events.ts";
+import { webhookEventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -23,8 +23,10 @@ const webhookUrl = z
   );
 
 const events = z
-  .array(z.enum(eventTypes), { error: "Choose the events to send." })
-  .max(eventTypes.length);
+  .array(z.enum(webhookEventTypes as [string, ...string[]]), {
+    error: "Choose the events to send.",
+  })
+  .max(webhookEventTypes.length);
 
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 
