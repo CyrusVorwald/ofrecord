@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6749,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 6752,
+      "reason": "the revocation endpoint's metadata names the client proofs it takes, from one list it shares with the token endpoint"
     },
     "@ofrecord/db": {
       "lines": 4041,

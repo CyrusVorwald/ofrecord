@@ -146,6 +146,20 @@ type Caller = NonNullable<Awaited<ReturnType<typeof callerFrom>>>;
 type Who = z.infer<typeof whoami.output>;
 type AllowedClient = NonNullable<Awaited<ReturnType<Service["oauth"]["allowed"]>>>;
 type OAuthScope = NonNullable<ReturnType<typeof grantedScope>>;
+/**
+ * How a client proves itself at the token and revocation endpoints, both read by
+ * `clientAuthentication`: an MCP client is public (`none`); an installed App sends its secret, as
+ * HTTP Basic or in the body, or an assertion it signs with its key (ADR 0014, section 1).
+ */
+const CLIENT_AUTH_METHODS = [
+  "none",
+  "client_secret_basic",
+  "client_secret_post",
+  "private_key_jwt",
+] as const;
+/** The algorithms an App's assertion may be signed with. */
+const ASSERTION_ALGORITHMS = ["ES256", "RS256"] as const;
+
 /** An answer at the client's redirect URI: an error, why, the state, and the issuer. */
 type Back = (error: string, description: string) => string;
 
@@ -178,15 +192,12 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     response_modes_supported: ["query"],
     grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
     code_challenge_methods_supported: ["S256"],
-    // An MCP client is public (`none`); an installed App proves itself (ADR 0014, section 1).
-    token_endpoint_auth_methods_supported: [
-      "none",
-      "client_secret_basic",
-      "client_secret_post",
-      "private_key_jwt",
-    ],
-    token_endpoint_auth_signing_alg_values_supported: ["ES256", "RS256"],
-    revocation_endpoint_auth_methods_supported: ["none"],
+    token_endpoint_auth_methods_supported: [...CLIENT_AUTH_METHODS],
+    token_endpoint_auth_signing_alg_values_supported: [...ASSERTION_ALGORITHMS],
+    // Revocation takes the same proofs (RFC 7009, section 2.1; RFC 8414, section 2): a public
+    // client names itself, and an App revokes its own token proving itself as at the token endpoint.
+    revocation_endpoint_auth_methods_supported: [...CLIENT_AUTH_METHODS],
+    revocation_endpoint_auth_signing_alg_values_supported: [...ASSERTION_ALGORITHMS],
     scopes_supported: [...SCOPES],
     client_id_metadata_document_supported: deps.metadataDocuments,
     authorization_response_iss_parameter_supported: true,

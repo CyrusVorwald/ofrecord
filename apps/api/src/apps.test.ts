@@ -75,14 +75,14 @@ describe.skipIf(!hasDatabase())("an App's credential", () => {
     });
   });
 
-  it("issues a token for an assertion signed with its own key, naming the token endpoint", async () => {
-    const issuer = new URL(t.profile.publicUrl).origin;
+  /** A client assertion the App signs with its own key, for `aud` (RFC 7523, section 3). */
+  const assertion = (aud: string) => {
     const now = Math.floor(Date.now() / 1000);
     const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
     const signing = `${part({ alg: "ES256" })}.${part({
       iss: installed.client_id,
       sub: installed.client_id,
-      aud: `${issuer}/oauth/token`,
+      aud,
       iat: now,
       exp: now + 300,
       jti: randomUUID(),
@@ -91,11 +91,63 @@ describe.skipIf(!hasDatabase())("an App's credential", () => {
       .update(signing)
       .sign({ key: privateKey, dsaEncoding: "ieee-p1363" })
       .toString("base64url");
-    const answer = await token({
+    return {
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
       client_assertion: `${signing}.${signature}`,
-    });
+    };
+  };
+
+  it("issues a token for an assertion signed with its own key, naming the token endpoint", async () => {
+    const issuer = new URL(t.profile.publicUrl).origin;
+    const answer = await token(assertion(`${issuer}/oauth/token`));
     expect(answer.status).toBe(200);
+  });
+
+  it("revokes its own token by every method the metadata lists for revocation (RFC 8414, RFC 7009)", async () => {
+    const issuer = new URL(t.profile.publicUrl).origin;
+    const metadata = (await (
+      await t.app.request("/.well-known/oauth-authorization-server")
+    ).json()) as Record<string, string[]>;
+    // Revocation takes what the token endpoint takes: `none` for a public MCP client, and the
+    // three ways an installed App proves itself.
+    expect(metadata.revocation_endpoint_auth_methods_supported).toEqual(
+      metadata.token_endpoint_auth_methods_supported,
+    );
+    expect(metadata.revocation_endpoint_auth_signing_alg_values_supported).toEqual(
+      metadata.token_endpoint_auth_signing_alg_values_supported,
+    );
+    const basic = Buffer.from(`${installed.client_id}:${installed.client_secret}`).toString(
+      "base64",
+    );
+    const proofs: Record<
+      string,
+      { body: Record<string, string>; headers?: Record<string, string> }
+    > = {
+      client_secret_post: {
+        body: { client_id: installed.client_id, client_secret: installed.client_secret },
+      },
+      client_secret_basic: { body: {}, headers: { authorization: `Basic ${basic}` } },
+      private_key_jwt: { body: assertion(`${issuer}/oauth/token`) },
+    };
+    for (const method of metadata.revocation_endpoint_auth_methods_supported ?? []) {
+      if (method === "none") continue; // A public client's revocation: oauth.test.ts.
+      const proof = proofs[method];
+      expect(proof, method).toBeDefined();
+      const issued = (await (
+        await token({ client_id: installed.client_id, client_secret: installed.client_secret })
+      ).json()) as { access_token: string };
+      const revoked = await t.app.request("/oauth/revoke", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", ...proof?.headers },
+        body: new URLSearchParams({ token: issued.access_token, ...proof?.body }).toString(),
+      });
+      expect([method, revoked.status]).toEqual([method, 200]);
+      const after = await t.app.request(
+        `/api/v1/projects/${t.harness.organization.projectId}/cases`,
+        { headers: { authorization: `Bearer ${issued.access_token}` } },
+      );
+      expect([method, after.status]).toEqual([method, 401]);
+    }
   });
 
   it("calls the API as the App, at its pinned API version, within its grants", async () => {
