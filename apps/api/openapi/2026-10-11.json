@@ -12117,6 +12117,7 @@
               "definition.changed",
               "audit_package.generated",
               "audit_package.failed",
+              "audit_package.renewed",
               "check_run.completed",
               "member.changed",
               "role_grant.changed",
@@ -13540,23 +13541,12 @@
               "null"
             ]
           },
-          "disabled_detail": {
-            "enum": [
-              "receiver_gone",
-              "owner_removed",
-              null,
-              "unknown"
-            ],
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-ofrecord-open-enum": true
-          },
           "disabled_reason": {
             "enum": [
               "by_owner",
               "failing",
+              "receiver_gone",
+              "owner_removed",
               null,
               "unknown"
             ],
@@ -13638,7 +13628,6 @@
           "events",
           "status",
           "disabled_reason",
-          "disabled_detail",
           "disabled_at",
           "owner_actor_id",
           "installation_id",
@@ -13804,23 +13793,12 @@
               "null"
             ]
           },
-          "disabled_detail": {
-            "enum": [
-              "receiver_gone",
-              "owner_removed",
-              null,
-              "unknown"
-            ],
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-ofrecord-open-enum": true
-          },
           "disabled_reason": {
             "enum": [
               "by_owner",
               "failing",
+              "receiver_gone",
+              "owner_removed",
               null,
               "unknown"
             ],
@@ -13905,7 +13883,6 @@
           "events",
           "status",
           "disabled_reason",
-          "disabled_detail",
           "disabled_at",
           "owner_actor_id",
           "installation_id",
@@ -14113,69 +14090,17 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 fix F6 after F1 to F5: open response enums marked, the cursor's alphabet, nullable references that admit null, and the other slices' additions",
+      "reason": "wave 5 fix merges' follow-ups: a webhook's disabled_reason takes receiver_gone and owner_removed (an open enum), disabled_detail removed, and the audit_package.renewed event",
       "date": "2026-10-15",
       "allowed_breaking": {
-        "reason": "2026-10-11 is not released (OfRecord has never shipped its public API): F6 states the cursor's alphabet the server always held, and a nullable field that refers to a component (F5's archive file among them) now admits null as the server always answered",
+        "reason": "disabled_detail was F4's workaround for the enum check F6 fixed, added within this same unreleased 2026-10-11 snapshot and never served to a client; its values now live in disabled_reason, an open enum, which the check takes as an addition",
         "changes": [
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
           "response-required-property-removed",
           "response-required-property-removed",
           "response-required-property-removed",
           "response-required-property-removed",
           "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added"
+          "response-required-property-removed"
         ]
       }
     }
@@ -49523,6 +49448,7 @@
                         "definition.changed",
                         "audit_package.generated",
                         "audit_package.failed",
+                        "audit_package.renewed",
                         "check_run.completed",
                         "member.changed",
                         "role_grant.changed",
@@ -49536,7 +49462,7 @@
                       ],
                       "type": "string"
                     },
-                    "maxItems": 45,
+                    "maxItems": 46,
                     "type": "array"
                   },
                   "url": {
@@ -50071,6 +49997,7 @@
                         "definition.changed",
                         "audit_package.generated",
                         "audit_package.failed",
+                        "audit_package.renewed",
                         "check_run.completed",
                         "member.changed",
                         "role_grant.changed",
@@ -50084,7 +50011,7 @@
                       ],
                       "type": "string"
                     },
-                    "maxItems": 45,
+                    "maxItems": 46,
                     "type": "array"
                   },
                   "url": {

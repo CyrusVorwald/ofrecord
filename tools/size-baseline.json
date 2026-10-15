@@ -36,16 +36,16 @@
       "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
     },
     "@ofrecord/service": {
-      "lines": 34978,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 34981,
+      "reason": "wave 5 fix merges' follow-ups after F6: the audit_package.renewed event emitted and mapped, and disabled_reason's own values in place of disabled_detail"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34109,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 34117,
+      "reason": "wave 5 fix merges' follow-ups after F6: the audit_package.renewed event emitted and mapped, and disabled_reason's own values in place of disabled_detail"
     },
     "tools": {
       "lines": 2286,

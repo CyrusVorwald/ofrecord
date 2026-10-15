@@ -38,6 +38,8 @@ export const eventTypes = [
   "definition.changed",
   "audit_package.generated",
   "audit_package.failed",
+  // A package's archive timestamp was renewed, its newest renewed copy stored (wave 5, PAdES B-LTA).
+  "audit_package.renewed",
   "check_run.completed",
   "member.changed",
   "role_grant.changed",

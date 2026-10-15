@@ -8,7 +8,7 @@ import { audit } from "../audit/log.ts";
 import { reservePendingUpload } from "../documents/files.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
-import { enqueueAll } from "../jobs/queue.ts";
+import { enqueueAll, PRIORITY } from "../jobs/queue.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, withSession } from "../session/index.ts";
@@ -71,13 +71,15 @@ interface Latest {
   chain: string[];
   /** Where the PDF it ends is: the package's ZIP for 0, the renewed copy after. */
   storage_key: string;
+  /** The package's Case, for one Case's package; null for one of several. */
+  case_id: string | null;
 }
 
 /** A package's last archive timestamp, with where the PDF that ends with it is stored. */
 const latestArchive = (ctx: OperationContext, auditPackageId: string) =>
   one<Latest>(
     ctx.tx,
-    sql`SELECT r.sequence, r.project_id, r.authority, r.timestamped_at, r.chain, f.storage_key
+    sql`SELECT r.sequence, r.project_id, r.authority, r.timestamped_at, r.chain, f.storage_key, p.case_id
           FROM audit_package_renewals r
           JOIN audit_packages p ON p.id = r.audit_package_id
           JOIN files f ON f.id = COALESCE(r.file_id, p.file_id)
@@ -155,6 +157,16 @@ async function renew(worker: WorkerView, payload: { audit_package_id: string; se
       subjectId: payload.audit_package_id,
       detail,
     });
+    // An open package page reads its archive again, and a webhook hears the renewal.
+    ctx.emit([
+      {
+        type: "audit_package.renewed",
+        subjectId: payload.audit_package_id,
+        projectId: latest.project_id,
+        ...(latest.case_id ? { caseId: latest.case_id } : {}),
+        payload: detail,
+      },
+    ]);
   });
 }
 
@@ -162,6 +174,8 @@ export const renewAuditPackage = defineJobKind({
   name: RENEW_AUDIT_PACKAGE_JOB,
   payload: z.object({ audit_package_id: z.string(), sequence: z.int().min(0) }),
   key: renewalKey,
+  // Due half a year before a certificate ends, so no person waits on it: behind the work they do.
+  priority: PRIORITY.background,
   maxAttempts: 5,
   leaseSeconds: 300,
   async perform(job, worker) {

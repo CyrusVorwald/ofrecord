@@ -12117,6 +12117,7 @@
               "definition.changed",
               "audit_package.generated",
               "audit_package.failed",
+              "audit_package.renewed",
               "check_run.completed",
               "member.changed",
               "role_grant.changed",
@@ -13540,23 +13541,12 @@
               "null"
             ]
           },
-          "disabled_detail": {
-            "enum": [
-              "receiver_gone",
-              "owner_removed",
-              null,
-              "unknown"
-            ],
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-ofrecord-open-enum": true
-          },
           "disabled_reason": {
             "enum": [
               "by_owner",
               "failing",
+              "receiver_gone",
+              "owner_removed",
               null,
               "unknown"
             ],
@@ -13638,7 +13628,6 @@
           "events",
           "status",
           "disabled_reason",
-          "disabled_detail",
           "disabled_at",
           "owner_actor_id",
           "installation_id",
@@ -13804,23 +13793,12 @@
               "null"
             ]
           },
-          "disabled_detail": {
-            "enum": [
-              "receiver_gone",
-              "owner_removed",
-              null,
-              "unknown"
-            ],
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-ofrecord-open-enum": true
-          },
           "disabled_reason": {
             "enum": [
               "by_owner",
               "failing",
+              "receiver_gone",
+              "owner_removed",
               null,
               "unknown"
             ],
@@ -13905,7 +13883,6 @@
           "events",
           "status",
           "disabled_reason",
-          "disabled_detail",
           "disabled_at",
           "owner_actor_id",
           "installation_id",
@@ -49456,6 +49433,7 @@
                         "definition.changed",
                         "audit_package.generated",
                         "audit_package.failed",
+                        "audit_package.renewed",
                         "check_run.completed",
                         "member.changed",
                         "role_grant.changed",
@@ -49469,7 +49447,7 @@
                       ],
                       "type": "string"
                     },
-                    "maxItems": 45,
+                    "maxItems": 46,
                     "type": "array"
                   },
                   "url": {
@@ -50004,6 +49982,7 @@
                         "definition.changed",
                         "audit_package.generated",
                         "audit_package.failed",
+                        "audit_package.renewed",
                         "check_run.completed",
                         "member.changed",
                         "role_grant.changed",
@@ -50017,7 +49996,7 @@
                       ],
                       "type": "string"
                     },
-                    "maxItems": 45,
+                    "maxItems": 46,
                     "type": "array"
                   },
                   "url": {

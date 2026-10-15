@@ -44,7 +44,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const eventsText = (events: string[]) =>
   events.length === 0 ? "All events" : plural(events.length, "event", "events");
 
-/** Why a webhook is off, in words, the closer reason first. */
+/** Why a webhook is off, in words. */
 const offBecause: Record<string, string> = {
   by_owner: "Off",
   failing: "Off: its deliveries failed for three days",
@@ -54,9 +54,7 @@ const offBecause: Record<string, string> = {
 
 /** A webhook's standing in words, never by colour alone. */
 const statusText = (w: Webhook) =>
-  w.status === "active"
-    ? "On"
-    : (offBecause[w.disabled_detail ?? w.disabled_reason ?? "by_owner"] ?? "Off");
+  w.status === "active" ? "On" : (offBecause[w.disabled_reason ?? "by_owner"] ?? "Off");
 
 /**
  * Webhooks (ADR 0014; docs/client-architecture.md, Settings), as Linear's API settings list them:

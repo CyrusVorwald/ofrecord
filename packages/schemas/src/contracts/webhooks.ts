@@ -32,14 +32,12 @@ const description = z.string().trim().max(200, "A description is at most 200 cha
 
 const webhookStatuses = ["active", "disabled"] as const;
 /** Why a webhook stopped: its owner turned it off, or its deliveries failed for three days. */
-const disabledReasons = ["by_owner", "failing"] as const;
 /**
- * What `disabled_reason` names more closely, added within the API version so its enum keeps its
- * values: the receiver answered 410 Gone (Standard Webhooks; `failing`), or the owner was removed
- * from the Organization (`by_owner`).
+ * Why a webhook is off: its owner turned it off, its deliveries failed for three days, its receiver
+ * answered 410 Gone (Standard Webhooks), or its owner was removed from the Organization. An open
+ * response enum (`x-ofrecord-open-enum`), so a reason added within the API version is an addition.
  */
-const disabledDetails = ["receiver_gone", "owner_removed"] as const;
-
+const disabledReasons = ["by_owner", "failing", "receiver_gone", "owner_removed"] as const;
 export const WebhookRow = z
   .object({
     id: z.string(),
@@ -49,7 +47,6 @@ export const WebhookRow = z
     events: z.array(z.string()),
     status: z.enum(webhookStatuses),
     disabled_reason: z.enum(disabledReasons).nullable(),
-    disabled_detail: z.enum(disabledDetails).nullable(),
     disabled_at: z.string().nullable(),
     /** The Member or App Actor it belongs to, whose reading decides what it delivers. */
     owner_actor_id: z.string(),

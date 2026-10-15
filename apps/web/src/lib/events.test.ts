@@ -115,6 +115,7 @@ const expected: Record<
   "view.deleted": [],
   "audit_package.generated": [packages, auditPackage(projectId, subject).queryKey],
   "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
+  "audit_package.renewed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
   "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
   "installation.changed": [keys.lists("installations")],

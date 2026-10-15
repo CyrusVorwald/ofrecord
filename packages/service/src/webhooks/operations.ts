@@ -73,16 +73,6 @@ interface StatedRow extends WebhookDbRow {
   last_status_code: number | null;
 }
 
-/** The stored reason as the wire says it: the API version's two, and the closer one beside them. */
-const wireReason = (
-  reason: WebhookDbRow["disabled_reason"],
-): Pick<WebhookRow, "disabled_reason" | "disabled_detail"> =>
-  reason === "receiver_gone"
-    ? { disabled_reason: "failing", disabled_detail: "receiver_gone" }
-    : reason === "owner_removed"
-      ? { disabled_reason: "by_owner", disabled_detail: "owner_removed" }
-      : { disabled_reason: reason, disabled_detail: null };
-
 /** A webhook in its wire shape, from a row `withState` read. */
 const webhookRow = (row: StatedRow): WebhookRow => ({
   id: row.id,
@@ -90,7 +80,7 @@ const webhookRow = (row: StatedRow): WebhookRow => ({
   description: row.description,
   events: row.events,
   status: row.status,
-  ...wireReason(row.disabled_reason),
+  disabled_reason: row.disabled_reason,
   disabled_at: row.disabled_at?.toISOString() ?? null,
   owner_actor_id: row.owner_actor_id,
   installation_id: row.installation_id,

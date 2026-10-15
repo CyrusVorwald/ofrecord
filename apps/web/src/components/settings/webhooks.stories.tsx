@@ -24,7 +24,6 @@ const hook = (n: number, fields: Partial<Webhook> = {}): Webhook => ({
   events: [],
   status: "active",
   disabled_reason: null,
-  disabled_detail: null,
   disabled_at: null,
   owner_actor_id: people.ada.id,
   installation_id: null,

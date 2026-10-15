@@ -213,8 +213,7 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     );
     expect(read).toMatchObject({
       status: "disabled",
-      disabled_reason: "failing",
-      disabled_detail: "receiver_gone",
+      disabled_reason: "receiver_gone",
     });
     expect(hooks.received).toHaveLength(1);
     const told = await h.sql("system", (tx) =>
@@ -390,8 +389,7 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     });
     expect(read).toMatchObject({
       status: "disabled",
-      disabled_reason: "by_owner",
-      disabled_detail: "owner_removed",
+      disabled_reason: "owner_removed",
     });
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });

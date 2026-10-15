@@ -52,6 +52,7 @@ const labels: Labelled = {
   "definition.changed": "A definition changed",
   "audit_package.generated": "An audit package was made",
   "audit_package.failed": "An audit package failed",
+  "audit_package.renewed": "An audit package's timestamp was renewed",
   "check_run.completed": "A check finished",
   "member.changed": "A member changed",
   "role_grant.changed": "A role grant changed",
@@ -104,7 +105,15 @@ const groups: [string, WebhookEvent[]][] = [
   ["Records", ["record.created", "record.updated"]],
   ["Comments", ["comment.created", "comment.updated", "comment.deleted"]],
   ["Views", ["view.created", "view.updated", "view.deleted"]],
-  ["Audit and checks", ["audit_package.generated", "audit_package.failed", "check_run.completed"]],
+  [
+    "Audit and checks",
+    [
+      "audit_package.generated",
+      "audit_package.failed",
+      "audit_package.renewed",
+      "check_run.completed",
+    ],
+  ],
   [
     "Settings and people",
     [

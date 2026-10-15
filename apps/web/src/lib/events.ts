@@ -80,6 +80,8 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "definition.changed": (event) => byKind[String(event.payload.kind)]?.(ofProject(event)) ?? [],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
+  // A renewed archive timestamp: the package's page reads its archive and newest copy again.
+  "audit_package.renewed": packagesOf,
   // A run shows on its case and counts in its process's figures (A).
   "check_run.completed": (event) => [...ofCase(event), keys.lists("processes", ofProject(event))],
   "member.changed": keys.administration,
