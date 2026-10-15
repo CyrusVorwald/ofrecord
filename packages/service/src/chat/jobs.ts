@@ -13,7 +13,7 @@ import { audit } from "../audit/log.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { isServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import type { WorkerView } from "../jobs/worker.ts";
+import type { WorkerView } from "../jobs/kind.ts";
 import { actorNames } from "../members.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";

@@ -14,6 +14,7 @@ import { contracts as all } from "@ofrecord/schemas/contracts/index";
 import * as contracts from "@ofrecord/schemas/contracts/permissions";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
+import { placeOf } from "../drafts/place.ts";
 import { modeRows, newestRules, type RuleRow, storedMode, storedRule } from "../drafts/policy.ts";
 import {
   type Act,
@@ -24,7 +25,13 @@ import {
   modeInForce,
   type StoredRule,
 } from "../drafts/rules.ts";
-import { isGatedChannel, ownSessionOperations, tierReasons } from "../drafts/tiers.ts";
+import {
+  isGatedChannel,
+  judgementKinds,
+  ownSessionOperations,
+  requirementKindOf,
+  tierReasons,
+} from "../drafts/tiers.ts";
 import { invalid, notFound } from "../errors.ts";
 import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -348,18 +355,47 @@ const setPermissionMode = implement(contracts.setPermissionMode, {
   },
 });
 
+/**
+ * The act the "explain" read decides, read as the write path reads it where the input lets it: a
+ * `decide` or `reconfirm` at its Requirement's tier, in its Case's Project and Process (N2).
+ */
+async function placedAct(
+  tx: Tx,
+  op: OperationDefinition,
+  input: {
+    channel: string;
+    project_id?: string | undefined;
+    process?: string | undefined;
+    case_id?: string | undefined;
+    requirement_id?: string | undefined;
+  },
+  fields: string[],
+): Promise<Act> {
+  const placed = input.case_id ? await placeOf(tx, { case_id: input.case_id }) : null;
+  const act = actFromRegistry(op, {
+    channel: input.channel,
+    projectId: placed?.projectId ?? input.project_id ?? null,
+    process: placed?.process ?? input.process ?? null,
+    fields,
+  });
+  if (!op.tierByRequirementKind || !input.case_id || !input.requirement_id) return act;
+  const kind = await requirementKindOf(tx, op, {
+    case_id: input.case_id,
+    requirement_id: input.requirement_id,
+  });
+  if (kind === null || judgementKinds.has(kind)) return act;
+  // An App's is on a Requirement the Process names it on, which the engine holds it to.
+  const app = channelKindOf(input.channel) === "app";
+  return { ...act, tier: 3, assistant: "draft", tierReasons: app ? [] : ["command"] };
+}
+
 const explainPermission = implement(contracts.explainPermission, {
   scope: "handler",
   async handler(ctx, input) {
     const op = contractOf.get(input.operation);
     if (!op) throw notFound("That operation does not exist.");
     const fields = (input.fields ?? "").split(",").filter((f) => f !== "");
-    const act = actFromRegistry(op, {
-      channel: input.channel,
-      projectId: input.project_id ?? null,
-      process: input.process ?? null,
-      fields,
-    });
+    const act = await placedAct(ctx.tx, op, input, fields);
     const decision =
       op.kind === "read"
         ? {

@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { auditKinds } from "../audit/log.ts";
 import { actFromRegistry } from "../permissions/operations.ts";
 import { freeTextPaths } from "./findings.ts";
+import { fieldsOf } from "./gateway.ts";
 import {
   type Act,
   decide,
@@ -138,6 +139,20 @@ describe("permission rules", () => {
     const field = rule({ effect: "draft", fields: ["values"], operations: ["update-record"] });
     expect(decide(act("update-record", { fields: ["record_id"] }), [field], []).effect).toBe("act");
     expect(decide(act("update-record", { fields: ["values"] }), [field], []).effect).toBe("draft");
+    // A rule may name one value of the record, which a change to another does not reach (N3).
+    const amount = rule({
+      effect: "deny",
+      fields: ["values.amount"],
+      operations: ["update-record"],
+    });
+    const setting = (input: Record<string, unknown>) =>
+      act("update-record", { fields: fieldsOf(input) });
+    expect(decide(setting({ record_id: "r", values: { vendor: 1 } }), [amount], []).effect).toBe(
+      "act",
+    );
+    expect(decide(setting({ record_id: "r", values: { amount: 1 } }), [amount], []).effect).toBe(
+      "deny",
+    );
   });
 
   it("lets only the organization loosen, and only a removal or a write that cannot be undone", () => {

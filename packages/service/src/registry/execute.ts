@@ -54,21 +54,49 @@ export async function execute(
   // before its input is read.
   executor.boundary.floor(op, asked.app);
   const input = parsed(op, asked, rawInput);
-  const deps = gatewayDeps(executor);
+  // The operation's outside work runs once, shared by a rehearsal and the act (static review N1).
+  const prepare = once(() => op.prepare?.(executor, asked, input));
+  const deps = gatewayDeps(executor, prepare);
   // A Draft is sent by running its act as the person, through this function (drafts/send.ts).
   if (op.name === "send-draft")
     return executor.boundary.send(deps, asked, input, (n, c, i) => execute(executor, n, c, i));
-  // The gateway every outside caller passes: act under a rule, a Draft, or a refusal (ADR 0013).
-  const gated = await executor.boundary.gate(deps, op, asked, input);
-  if ("drafted" in gated) {
-    const syncId = await newestEventSequence(executor.db, asked.session);
-    return { status: 202, body: gated.drafted, replayed: false, syncId };
-  }
-  const caller: CallerContext =
-    "permission" in gated ? { ...asked, permission: gated.permission } : asked;
-  const claim = await claimFor(executor, op, caller, input);
+  // A retry with the same key is answered before anything is decided or rehearsed again (N1).
+  const claim = await claimFor(executor, op, asked, input);
   if (claim.replay) return claim.replay;
-  return run(executor, op, caller, input, claim.id);
+  try {
+    // The gateway every outside caller passes: act under a rule, a Draft, or a refusal (ADR 0013).
+    const gated = await executor.boundary.gate(deps, op, asked, input);
+    if ("drafted" in gated) return await answerDrafted(executor, asked, claim.id, gated.drafted);
+    const caller: CallerContext =
+      "permission" in gated ? { ...asked, permission: gated.permission } : asked;
+    return await run(executor, op, caller, input, claim.id, prepare);
+  } catch (error) {
+    if (claim.id !== undefined) await settleClaim(executor, asked, claim.id, error);
+    throw error;
+  }
+}
+
+/** Runs `fn` at most once, every call answering its one result. */
+function once<T>(fn: () => Promise<T> | T): () => Promise<T> {
+  let made: Promise<T> | undefined;
+  return () => {
+    made ??= Promise.resolve().then(fn);
+    return made;
+  };
+}
+
+/** A held write's answer, 202 and the Draft, kept under the request's key so a retry replays it. */
+async function answerDrafted(
+  executor: Executor,
+  asked: CallerContext,
+  claim: string | undefined,
+  drafted: unknown,
+): Promise<Executed> {
+  const syncId = await newestEventSequence(executor.db, asked.session);
+  const answer = { status: 202, body: drafted, syncId };
+  if (claim !== undefined)
+    await withSession(executor.db, asked.session, (tx) => completeKey(tx, claim, answer));
+  return { ...answer, replayed: false };
 }
 
 /** The input as the operation's contract reads it, refused before anything runs when it may not. */
@@ -122,36 +150,32 @@ async function run(
   caller: CallerContext,
   input: Record<string, unknown>,
   claim: string | undefined,
+  prepare: () => Promise<unknown>,
 ): Promise<Executed> {
   // A preview creates nothing, so it answers 200 whatever the command's own status.
   const status = caller.dryRun ? 200 : (op.status ?? 200);
   let syncId = 0;
-  try {
-    const prepared = await op.prepare?.(executor, caller, input);
-    const body = await runAs(
-      executor,
-      caller,
-      op.name,
-      (ctx) => handled(ctx, op, input, prepared),
-      executor.clock.now(),
-      // After the events are written, in their transaction, so the stored answer carries their
-      // sync id: both commit, or neither does. A request that outlived its claim gives way to the
-      // retry that took the claim over, and its events roll back with it.
-      async (ctx, answer, lastSequence) => {
-        await executor.boundary.settle(ctx, op.name, input, answer);
-        syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
-        if (
-          claim !== undefined &&
-          !(await completeKey(ctx.tx, claim, { status, body: answer, syncId }))
-        )
-          throw inFlight();
-      },
-    );
-    return { status, body, replayed: false, syncId };
-  } catch (error) {
-    if (claim !== undefined) await settleClaim(executor, caller, claim, error);
-    throw error;
-  }
+  const prepared = await prepare();
+  const body = await runAs(
+    executor,
+    caller,
+    op.name,
+    (ctx) => handled(ctx, op, input, prepared),
+    executor.clock.now(),
+    // After the events are written, in their transaction, so the stored answer carries their
+    // sync id: both commit, or neither does. A request that outlived its claim gives way to the
+    // retry that took the claim over, and its events roll back with it.
+    async (ctx, answer, lastSequence) => {
+      await executor.boundary.settle(ctx, op.name, input, answer);
+      syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
+      if (
+        claim !== undefined &&
+        !(await completeKey(ctx.tx, claim, { status, body: answer, syncId }))
+      )
+        throw inFlight();
+    },
+  );
+  return { status, body, replayed: false, syncId };
 }
 
 /** The operation's checks and its handler, in its transaction, its answer read by its contract. */
@@ -261,8 +285,9 @@ async function rehearse(
   op: Operation,
   caller: CallerContext,
   input: Record<string, unknown>,
+  prepare: () => Promise<unknown>,
 ): Promise<Rehearsal> {
-  const prepared = await op.prepare?.(executor, caller, input);
+  const prepared = await prepare();
   try {
     await runAs(executor, caller, op.name, async (ctx) => {
       await checkScope(ctx, op, input);
@@ -277,9 +302,9 @@ async function rehearse(
 }
 
 /** The executor as the gateway uses it: a rehearsal, and a command's preview through the registry. */
-const gatewayDeps = (executor: Executor): GatewayDeps => ({
+const gatewayDeps = (executor: Executor, prepare: () => Promise<unknown>): GatewayDeps => ({
   ...executor,
-  rehearse: (op, caller, input) => rehearse(executor, op, caller, input),
+  rehearse: (op, caller, input) => rehearse(executor, op, caller, input, prepare),
   preview: async (op, caller, input) =>
     (await execute(executor, op.name, { ...caller, dryRun: true }, input)).body,
   operation: (name) => executor.registry.get(name),

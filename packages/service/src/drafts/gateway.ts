@@ -88,10 +88,22 @@ async function actOf(
     projectId: place.projectId,
     process: place.process,
     ...(place.unresolved ? { unresolved: true } : {}),
-    fields: Object.keys(input),
+    fields: fieldsOf(input),
     tierReasons: reasonsAt(op, tier, app),
     findings,
   };
+}
+
+/**
+ * The fields an act sets, as a rule names them: each input field, and each key of an object it
+ * holds, `values.amount` beside `values`, so a rule can name one Attribute (static review N3).
+ */
+export function fieldsOf(input: Record<string, unknown>): string[] {
+  return Object.entries(input).flatMap(([key, value]) =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? [key, ...Object.keys(value).map((inner) => `${key}.${inner}`)]
+      : [key],
+  );
 }
 
 /**

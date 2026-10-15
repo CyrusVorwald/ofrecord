@@ -9162,7 +9162,7 @@
           },
           "fields": {
             "items": {
-              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
               "type": "string"
             },
             "maxItems": 50,
@@ -9206,7 +9206,7 @@
           },
           "fields": {
             "items": {
-              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
               "type": "string"
             },
             "maxItems": 50,
@@ -13531,7 +13531,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 fixes: list-drafts pages by cursor",
+      "reason": "wave 5 fixes: explain-permission reads a decision's requirement, and rule fields may name one value",
       "date": "2026-10-15"
     }
   },
@@ -28983,7 +28983,7 @@
                   },
                   "fields": {
                     "items": {
-                      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
                       "type": "string"
                     },
                     "maxItems": 50,
@@ -29236,7 +29236,25 @@
             "name": "fields",
             "required": false,
             "schema": {
-              "pattern": "^[a-z0-9_,]{0,800}$",
+              "pattern": "^[a-z0-9_,.-]{0,800}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requirement_id",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
               "type": "string"
             }
           },

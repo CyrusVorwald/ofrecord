@@ -12,7 +12,7 @@ import { audit } from "../audit/log.ts";
 import { storeFile } from "../documents/files.ts";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import type { WorkerView } from "../jobs/worker.ts";
+import type { WorkerView } from "../jobs/kind.ts";
 import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
 import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";

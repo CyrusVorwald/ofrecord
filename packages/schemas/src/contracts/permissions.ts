@@ -25,7 +25,10 @@ const operationName = z
   .string()
   .regex(/^(\*|group:[a-z-]{1,40}|[a-z][a-z0-9-]{0,63})$/, "That is not an operation.");
 
-const fieldName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "That is not a field.");
+/** An input field, or one value of an object input by its key, `values.amount` (static review N3). */
+const fieldName = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_-]{0,63})?$/, "That is not a field.");
 const processSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, "That is not a process.");
 
 /** An act a rule's author expects it to decide one way, checked when the rule is saved. */
@@ -184,8 +187,15 @@ export const explainPermission = contract({
     /** The input fields the act would set, separated by commas. */
     fields: z
       .string()
-      .regex(/^[a-z0-9_,]{0,800}$/, "Name fields separated by commas.")
+      .regex(/^[a-z0-9_,.-]{0,800}$/, "Name fields separated by commas.")
       .optional(),
+    /**
+     * For `decide` and `reconfirm`: the Case and Requirement the act names, whose kind sets its tier,
+     * 3 on a submission or acknowledgement and 4 on a review or approval, as the write path reads
+     * it (static review N2); a judgement when absent.
+     */
+    case_id: rowId.optional(),
+    requirement_id: z.string().max(100).optional(),
   }),
   output: PermissionDecision.extend({
     /** Each layer's part: its mode for the channel and the rules of it that matched. */

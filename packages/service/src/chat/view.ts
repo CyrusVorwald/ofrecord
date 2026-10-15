@@ -5,7 +5,7 @@ import { loadRequirementSpec } from "../cases/catalog.ts";
 import { readCaseHeading } from "../cases/summary.ts";
 import { type LandingTarget, landingFor } from "../email/landing.ts";
 import { isServiceError } from "../errors.ts";
-import type { RegistryExecute } from "../jobs/worker.ts";
+import type { RegistryExecute } from "../jobs/kind.ts";
 import type { ServiceDeps } from "../registry/definition.ts";
 import { one, type Tx, withSession } from "../session/index.ts";
 import { type CardData, type CardFrame, type CardView, openCard } from "./card.ts";

@@ -95,6 +95,19 @@ describe.skipIf(!hasDatabase())("findings about a client's write", () => {
     expect(answer.body.draft.why).toEqual(["irreversible"]);
   });
 
+  it("explains a decision at its Requirement's tier, as the write path decides it (N2)", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Explained" });
+    const explain = (requirement_id: string) =>
+      h.run<{ effect: string; why: string[] }>("explain-permission", "requester", {
+        operation: "decide",
+        channel: "mcp",
+        case_id: started.case.id,
+        requirement_id,
+      });
+    expect(await explain("documents")).toMatchObject({ effect: "draft", why: ["command"] });
+    expect(await explain("budget")).toMatchObject({ effect: "draft", why: ["judgement"] });
+  });
+
   it("drafts a Record's change that a later re-evaluation would send an approval back for (A4)", async () => {
     const c = await h.purchaseToApproval({ vendor: "Later" });
     const answer = await h.runFull<Drafted>(

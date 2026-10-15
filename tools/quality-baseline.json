@@ -1,6 +1,6 @@
 {
   "date": "2026-10-15",
-  "reason": "wave 5 fixes: execute() is a pipeline of small stages and its suppression is gone; each suppression's score is recorded so a grandfathered function may only shrink",
+  "reason": "wave 5 fixes: quality now lists the modules in import cycles, type-only edges included, so none joins one (static review S1); the registry and drafts no longer import each other, nor jobs/define the worker",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -72,5 +72,40 @@
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {": 19,
     "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27,
     "tools/banned-words.ts: const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {": 16
-  }
+  },
+  "importCycles": [
+    "apps/web/src/routeTree.gen.ts",
+    "apps/web/src/router.tsx",
+    "packages/db/src/grants.ts",
+    "packages/db/src/policies.ts",
+    "packages/engine/src/evaluate/conditions.ts",
+    "packages/engine/src/evaluate/requirements.ts",
+    "packages/service/src/cases/as-of.ts",
+    "packages/service/src/cases/detail.ts",
+    "packages/service/src/cases/evidence-items.ts",
+    "packages/service/src/cases/load-state.ts",
+    "packages/service/src/cases/summary.ts",
+    "packages/service/src/checks/accuracy.ts",
+    "packages/service/src/checks/asks-standing.ts",
+    "packages/service/src/checks/asks.ts",
+    "packages/service/src/checks/case-checks.ts",
+    "packages/service/src/checks/inputs.ts",
+    "packages/service/src/checks/operations.ts",
+    "packages/service/src/checks/score.ts",
+    "packages/service/src/checks/upload-job.ts",
+    "packages/service/src/events.ts",
+    "packages/service/src/notifications/addressees.ts",
+    "packages/service/src/notifications/follow.ts",
+    "packages/service/src/notifications/index.ts",
+    "packages/service/src/notifications/templates.ts",
+    "packages/service/src/permissions.ts",
+    "packages/service/src/processes/history-scan.ts",
+    "packages/service/src/registry/definition.ts",
+    "packages/service/src/scope.ts",
+    "packages/service/src/templates/index.ts",
+    "packages/service/src/templates/purchase-request.ts",
+    "packages/service/src/templates/single-audit-follow-up.ts",
+    "packages/service/src/templates/subaward-monitoring.ts",
+    "packages/service/src/templates/subrecipient.ts"
+  ]
 }

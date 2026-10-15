@@ -13,6 +13,10 @@
  *    outside itself (packages/ui/README.md, "Delete a component nothing imports"). knip cannot
  *    check this: every path ui's `exports` wildcards match is an entry to it.
  *
+ * 4. Import cycles among each package's own modules, type-only imports included, which Biome's
+ *    `noImportCycles` does not follow (wave 5 static review S1): every module in a cycle is listed in
+ *    `tools/quality-baseline.json`, and one joining a cycle fails.
+ *
  * `--update` rewrites both baselines to what exists, and refuses a clone or a suppression site the
  * baselines do not hold, a swapped one included, unless `--accept-growth "<reason>"` gives the
  * reason, which it records with the date.
@@ -175,25 +179,86 @@ const unused = sourceFiles.filter((f) => {
 });
 if (unused.length) failures.push(`ui modules nothing imports:\n  ${unused.join("\n  ")}`);
 
+// 4. Import cycles within a package, type-only edges included, as strongly connected modules.
+const relative = /(?:import|export)\s+(?:type\s+)?(?:[^"';]*?\sfrom\s+)?["'](\.{1,2}\/[^"']+)["']/g;
+const graph = new Map<string, string[]>();
+for (const file of sourceFiles.filter(
+  (f) => !/\.test\.tsx?$|\/testing\/|\.stories\.tsx$/.test(f),
+)) {
+  const edges: string[] = [];
+  for (const [, spec = ""] of readFileSync(file, "utf8").matchAll(relative)) {
+    const target = normalize(join(dirname(file), spec));
+    const found = [target, `${target}.ts`, `${target}.tsx`, join(target, "index.ts")].find((t) =>
+      sourceFiles.includes(t),
+    );
+    if (found) edges.push(found);
+  }
+  graph.set(file, edges);
+}
+/** The modules in a cycle: every member of a strongly connected set of more than one (Tarjan). */
+function cycled(): string[] {
+  let next = 0;
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const on = new Set<string>();
+  const out: string[] = [];
+  const visit = (v: string): void => {
+    index.set(v, next);
+    low.set(v, next++);
+    stack.push(v);
+    on.add(v);
+    for (const w of graph.get(v) ?? []) {
+      if (!index.has(w)) {
+        visit(w);
+        low.set(v, Math.min(low.get(v) as number, low.get(w) as number));
+      } else if (on.has(w)) low.set(v, Math.min(low.get(v) as number, index.get(w) as number));
+    }
+    if (low.get(v) !== index.get(v)) return;
+    const component: string[] = [];
+    let w: string | undefined;
+    do {
+      w = stack.pop() as string;
+      on.delete(w);
+      component.push(w);
+    } while (w !== v);
+    if (component.length > 1) out.push(...component);
+  };
+  for (const v of graph.keys()) if (!index.has(v)) visit(v);
+  return out.sort();
+}
+const inCycles = cycled();
+const cyclesBaseline = (baseline as { importCycles?: string[] }).importCycles ?? [];
+const joined = inCycles.filter((f) => !cyclesBaseline.includes(f));
+const left = cyclesBaseline.filter((f) => !inCycles.includes(f));
+
 if (update) {
   const before = readFileSync(JSCPD_BASELINE, "utf8");
   const known = Object.keys(fingerprints());
   jscpd(["--update-baseline"]);
   const newClones = Object.keys(fingerprints()).filter((f) => !known.includes(f));
-  if ((newClones.length || added.length || grown.length) && !growthReason) {
+  if ((newClones.length || added.length || grown.length || joined.length) && !growthReason) {
     writeFileSync(JSCPD_BASELINE, before);
     console.error(
-      `A clone or suppression site the baselines do not hold, or a suppressed function that grew, needs --accept-growth "<reason>":\n  ${[...newClones.map((f) => `clone ${f}`), ...added, ...grown].join("\n  ")}`,
+      `A clone or suppression site the baselines do not hold, or a suppressed function that grew, needs --accept-growth "<reason>":\n  ${[...newClones.map((f) => `clone ${f}`), ...added, ...grown, ...joined.map((f) => `cycle ${f}`)].join("\n  ")}`,
     );
     process.exit(1);
   }
   const rescored = sites.some((site) => scores[site] !== baseline.scores?.[site]);
-  if (newClones.length || added.length || removed.length || rescored || found !== clonesBefore) {
+  if (
+    newClones.length ||
+    added.length ||
+    removed.length ||
+    rescored ||
+    joined.length ||
+    left.length ||
+    found !== clonesBefore
+  ) {
     const date = new Date().toISOString().slice(0, 10);
     const reason = growthReason ?? "lowered";
     writeFileSync(
       BASELINE,
-      `${JSON.stringify({ date, reason, complexitySuppressions: sites, scores }, null, 2)}\n`,
+      `${JSON.stringify({ date, reason, complexitySuppressions: sites, scores, importCycles: inCycles }, null, 2)}\n`,
     );
   }
   console.log(
@@ -218,11 +283,19 @@ if (update) {
     failures.push(
       `Baselined complexity suppressions are gone: run \`pnpm quality --update\`.\n  ${removed.join("\n  ")}`,
     );
+  if (joined.length)
+    failures.push(
+      `Modules joined an import cycle; break it (inject the dependency, or move the shared types to a leaf module):\n  ${joined.join("\n  ")}`,
+    );
+  else if (left.length)
+    failures.push(
+      `Modules left an import cycle: run \`pnpm quality --update\`.\n  ${left.join("\n  ")}`,
+    );
 }
 if (failures.length) {
   console.error(failures.join("\n\n"));
   process.exit(1);
 }
 console.log(
-  `quality: ${found} clones and ${sites.length} complexity suppressions, as baselined; every ui module is imported`,
+  `quality: ${found} clones, ${sites.length} complexity suppressions, and ${inCycles.length} modules in import cycles, as baselined; every ui module is imported`,
 );

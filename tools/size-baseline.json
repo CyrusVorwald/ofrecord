@@ -32,12 +32,12 @@
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/schemas": {
-      "lines": 8983,
-      "reason": "wave 5 fixes F1: list-drafts pages, MCP results filter invisible characters and take an idempotency key, and survivor-killing tests"
+      "lines": 8987,
+      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
     },
     "@ofrecord/service": {
-      "lines": 33053,
-      "reason": "wave 5 fixes F1: list-drafts pages, MCP results filter invisible characters and take an idempotency key, and survivor-killing tests"
+      "lines": 33113,
+      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
     },
     "@ofrecord/ui": {
       "lines": 3951,
@@ -48,8 +48,8 @@
       "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
     },
     "tools": {
-      "lines": 2163,
-      "reason": "wave 5 fixes F1: Apps pass the one gateway with their grants as permission rules, an act's Project is read from its subject, the rehearsal previews queued re-evaluations, and quality records suppression scores"
+      "lines": 2234,
+      "reason": "wave 5 fixes F1: retries answered before the gateway, explain reads a decision's tier, nested field rules, job kind types in a leaf module, and quality's import-cycle check"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

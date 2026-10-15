@@ -7,8 +7,9 @@ import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
 import { enqueue, jobById } from "../testing/jobs.ts";
 import { defineJobKind } from "./define.ts";
+import type { JobKind } from "./kind.ts";
 import { recordFailureOnce, recordJobFailureKey } from "./record-failure.ts";
-import { createWorker, type JobKind } from "./worker.ts";
+import { createWorker } from "./worker.ts";
 
 /**
  * The worker's transactions (jobs/worker.ts): after-commit and rollback work run as they do for a

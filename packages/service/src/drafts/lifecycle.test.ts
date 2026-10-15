@@ -84,6 +84,22 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
     expect(stored[0]?.n).toBe(1);
   });
 
+  it("answers a retry with its key before deciding or rehearsing it again (N1)", async () => {
+    const c = await h.purchaseToApproval();
+    const call = () =>
+      h.runFull<Drafted>(
+        "create-comment",
+        "approver",
+        { case_id: c.case.id, body: "Kept under a key." },
+        { ...mcp, idempotencyKey: `held-${c.case.id}` },
+      );
+    const first = await call();
+    const again = await call();
+    expect(first.status).toBe(202);
+    expect(again).toMatchObject({ status: 202, replayed: true });
+    expect(again.body.draft.id).toBe(first.body.draft.id);
+  });
+
   it("lists a person's Drafts a page at a time, newest first (DT-11)", async () => {
     const c = await h.purchaseToApproval();
     const ids: string[] = [];

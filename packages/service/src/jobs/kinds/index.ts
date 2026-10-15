@@ -13,7 +13,7 @@ import { sendNotification } from "../../notifications/index.ts";
 import { auditWatchParty, auditWatchSweep } from "../../records/audit-watch.ts";
 import { deliver } from "../../webhooks/deliveries.ts";
 import { dispatch } from "../../webhooks/dispatch.ts";
-import type { JobKind } from "../worker.ts";
+import type { JobKind } from "../kind.ts";
 import { deadline } from "./deadline.ts";
 import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuild-projections.ts";
 import { reminder } from "./reminder.ts";
