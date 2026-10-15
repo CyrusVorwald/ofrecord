@@ -129,11 +129,13 @@ const INBOX_EVENTS = "('notification.created', 'inbox_state.changed')";
 const EVENT_SUBJECT = [
   `(${CREATED} AND type NOT IN ${INBOX_EVENTS})`,
   `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id()))`,
-  `(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type NOT LIKE 'draft.%' AND type NOT IN ${INBOX_EVENTS})`,
+  `(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type NOT LIKE 'draft.%' AND type NOT LIKE 'meeting.%' AND type NOT LIKE 'transcript.%' AND type NOT IN ${INBOX_EVENTS})`,
   "(type LIKE 'document.%' AND subject_id IN (SELECT id FROM documents))",
   "(type LIKE 'record.%' AND subject_id IN (SELECT id FROM records))",
   "(type LIKE 'comment.%' AND subject_id IN (SELECT id FROM comments))",
   "(type LIKE 'draft.%' AND subject_id IN (SELECT id FROM drafts))",
+  "(type LIKE 'meeting.%' AND subject_id IN (SELECT id FROM meetings))",
+  `(type LIKE 'transcript.%' AND subject_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = ${ACTOR} AND kind = 'member') AND subject_id IN (SELECT id FROM meetings))`,
   `(type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}))`,
   `(type IN ${INBOX_EVENTS} AND (payload->>'actor_id')::uuid = ${ACTOR})`,
 ].join(" OR ");
@@ -162,6 +164,19 @@ const WEBHOOK_SECRET = `(webhook_id IN (SELECT id FROM webhooks) OR ${ADMINISTER
 /** A delivery of a webhook the session reads, or of a callback on a Case it reads. */
 const VISIBLE_DELIVERY = `webhook_id IN (SELECT id FROM webhooks) OR case_callback_id IN (SELECT id FROM case_callbacks) OR ${ADMINISTERS}`;
 const VISIBLE_ATTEMPT = "delivery_id IN (SELECT id FROM webhook_deliveries)";
+
+/**
+ * A Meeting the session reads: one in a visible Project none of whose Cases it cannot read (ADR
+ * 0018, section 7). `meeting_cases` is read Project-wide, so a link to a Case the session cannot
+ * read is seen and hides the Meeting.
+ */
+const READABLE_MEETING =
+  "id NOT IN (SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id NOT IN (SELECT id FROM cases))";
+const OF_MEETING = "meeting_id IN (SELECT id FROM meetings)";
+/** A transcript is read by the Meeting's Member attendees alone (ADR 0018, section 7). */
+const MEMBER_ATTENDEE = `meeting_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = ${ACTOR} AND kind = 'member')`;
+/** A segment is written by the person whose capture runs, through the relay. */
+const CAPTURER = `meeting_id IN (SELECT id FROM meetings WHERE capture_actor_id = ${ACTOR})`;
 
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
@@ -251,6 +266,24 @@ export type PolicyClass = keyof typeof classPolicies;
  * worker sessions only (policies.test.ts holds the rule and its two exceptions).
  */
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
+  /** Meetings and what hangs from them (wave 6), each read as its Meeting is. */
+  meetings: {
+    select: read(`${READABLE_MEETING} AND (${PROJECTS})`),
+    update: both(`${READABLE_MEETING} AND (${PROJECTS})`, PROJECTS),
+  },
+  meeting_attendees: {
+    select: read(`${OF_MEETING} AND (${PROJECTS})`),
+    insert: write(`${OF_MEETING} AND (${PROJECTS})`),
+    update: both(`${OF_MEETING} AND (${PROJECTS})`, PROJECTS),
+  },
+  meeting_consent_events: {
+    select: read(`${OF_MEETING} AND (${PROJECTS})`),
+    insert: write(`actor_id = ${ACTOR} AND ${OF_MEETING} AND (${PROJECTS})`),
+  },
+  transcript_segments: {
+    select: read(`${MEMBER_ATTENDEE} AND ${OF_MEETING} AND (${PROJECTS})`),
+    insert: write(`${CAPTURER} AND (${PROJECTS})`),
+  },
   /**
    * Only an External Participant is updated, in its home Organization, to disable it or bring it
    * back (2), and an App Actor, disabled when its App is uninstalled (ADR 0014).
@@ -791,6 +824,13 @@ export const ownerScopes: Partial<
   case_callbacks: [["case_id", "cases", "case"]],
   case_opens: [["case_id", "cases", "case"]],
   assignment_notices: [["case_id", "cases", "case"]],
+  meeting_cases: [
+    ["meeting_id", "meetings", "meeting"],
+    ["case_id", "cases", "case"],
+  ],
+  meeting_attendees: [["meeting_id", "meetings", "meeting"]],
+  meeting_consent_events: [["meeting_id", "meetings", "meeting"]],
+  transcript_segments: [["meeting_id", "meetings", "meeting"]],
 };
 
 /**

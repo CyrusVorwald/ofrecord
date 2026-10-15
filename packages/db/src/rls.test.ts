@@ -562,6 +562,28 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).not.toContain(token);
   });
 
+  it("hides a Meeting about a Case the reader cannot read, and shows its transcript to its Member attendees alone (ADR 0018, section 7)", async () => {
+    const { limited } = fx.B;
+    const inProject = (table: string) =>
+      fx.rows.find((r) => r.table === table && r.projectId === limited.projectId)?.id as string;
+    const meeting = inProject("meetings");
+    const segment = inProject("transcript_segments");
+    const requester = {
+      ...limited.session,
+      visibleProjectIds: [limited.projectId],
+      readAllProjectIds: [],
+    };
+    // The requester reads the Project but not the Admin's Case the Meeting is about.
+    expect(await visibleIds("meetings", requester)).not.toContain(meeting);
+    expect(await visibleIds("meeting_consent_events", requester)).toEqual([]);
+    expect(await visibleIds("transcript_segments", requester)).toEqual([]);
+    // The Admin, its capturer and a Member attendee, reads both.
+    expect(await visibleIds("meetings", fx.B.admin)).toContain(meeting);
+    expect(await visibleIds("transcript_segments", fx.B.admin)).toContain(segment);
+    // The System Actor reads every Case but attended nothing, so it reads no transcript.
+    expect(await visibleIds("transcript_segments", fx.B.system)).not.toContain(segment);
+  });
+
   it("shows a Draft to its owner alone, and to an administrator only for the one the audit read names", async () => {
     const draft = fx.rows.find((r) => r.table === "drafts" && r.organizationId === fx.A.id);
     // The System Actor stands for any other Actor of the Organization: it sees none of it.

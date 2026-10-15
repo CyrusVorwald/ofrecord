@@ -39,6 +39,11 @@ export const tableGrants = {
       "reminder_every_days",
       "reminder_warn_before_days",
       "reminder_max",
+      "meeting_capture",
+      "meeting_ai",
+      "meeting_capture_rules",
+      "meeting_notice_text",
+      "meeting_acknowledgement",
     ],
     delete: false,
   },
@@ -419,6 +424,43 @@ export const tableGrants = {
   case_opens: { policy: "case", update: [], delete: false },
   /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */
   assignment_notices: { policy: "case", update: [], delete: false },
+  /**
+   * A Meeting (wave 6; ADR 0018): its time and title, its platform's state, and its capture's state
+   * change; read by those who read every Case it is about (policies.ts).
+   */
+  meetings: {
+    policy: "project",
+    update: [
+      "title",
+      "starts_at",
+      "ends_at",
+      "platform_meeting",
+      "platform_state",
+      "capture_state",
+      "capture_settings",
+      "capture_actor_id",
+      "minutes_sent_at",
+      "archived_at",
+    ],
+    delete: false,
+    freeze: [],
+  },
+  /** The Cases a Meeting is about; append-only. */
+  meeting_cases: { policy: "project", update: [], delete: false },
+  /** Only whether and when an attendee attended changes. */
+  meeting_attendees: {
+    policy: "project",
+    update: ["attended", "joined_at", "left_at"],
+    delete: false,
+    freeze: [],
+  },
+  /** Each layer of notice and consent as it happened; append-only. */
+  meeting_consent_events: { policy: "project", update: [], delete: false },
+  /**
+   * Final segments, insert-only for the application role; the redaction and disposal functions
+   * (wave 6, slice F) are the owner's.
+   */
+  transcript_segments: { policy: "project", update: [], delete: false, freeze: [] },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],

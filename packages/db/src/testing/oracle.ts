@@ -190,6 +190,11 @@ export function expectedVisible(
       // A package by its requester too; one of several names no Case, so no own Case (C7b).
       case "audit_packages":
         return owned(r, ownCase(r) || created(r));
+      case "meetings":
+      case "meeting_attendees":
+      case "meeting_consent_events":
+      case "transcript_segments":
+        return meetingRow(r);
       case "audit_package_cases":
       case "audit_package_renewals":
         return inProject(r) && named("audit_packages", "id", value(r, "audit_package_id"));
@@ -215,8 +220,39 @@ export function expectedVisible(
       record: () => named("records", "id", subject),
       comment: () => named("comments", "id", subject),
       view: () => payload.shared === true || payload.owner_actor_id === me,
+      meeting: () => named("meetings", "id", subject),
+      transcript: () => named("meetings", "id", subject) && memberAttendee(subject),
     };
     return bySubject[type.split(".")[0] ?? ""]?.() ?? true;
+  }
+
+  /** Whether the session's Actor is a Member attendee of the Meeting `meetingId` (ADR 0018). */
+  function memberAttendee(meetingId: unknown): boolean {
+    return of("meeting_attendees").some(
+      (a) =>
+        value(a, "meeting_id") === meetingId &&
+        value(a, "actor_id") === me &&
+        value(a, "kind") === "member" &&
+        visible(a),
+    );
+  }
+
+  /**
+   * A Meeting is read in its Project unless it is about a Case the session cannot read; what hangs
+   * from it is read with it, and its transcript by its Member attendees alone (ADR 0018, section 7).
+   */
+  function meetingRow(r: SeededRow): boolean {
+    if (!inProject(r)) return false;
+    if (r.table === "meetings")
+      return !of("meeting_cases").some(
+        (mc) =>
+          value(mc, "meeting_id") === r.id &&
+          inProject(mc) &&
+          !named("cases", "id", value(mc, "case_id")),
+      );
+    const meeting = value(r, "meeting_id");
+    if (!named("meetings", "id", meeting)) return false;
+    return r.table !== "transcript_segments" || memberAttendee(meeting);
   }
 
   /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0012). */

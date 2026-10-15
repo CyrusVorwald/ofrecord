@@ -20,8 +20,8 @@
       "reason": "wave 6: the profile selects a transcription adapter and lists where it calls"
     },
     "@ofrecord/db": {
-      "lines": 4041,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 4304,
+      "reason": "wave 6: meetings, their Cases, attendees, consent events, and transcript segments, with the Organization's meeting settings"
     },
     "@ofrecord/engine": {
       "lines": 8115,

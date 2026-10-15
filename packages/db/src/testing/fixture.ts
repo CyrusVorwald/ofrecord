@@ -1798,6 +1798,54 @@ async function seedProject(
     opened_at: new Date(),
     ...base,
   });
+  // A Meeting about the Case the Admin captures, its link, the Admin as attendee, the gate's
+  // answer, and a segment (wave 6; ADR 0018).
+  const meetingId = await s.insert("meetings", {
+    id: uuidv7(),
+    title: "Risk review",
+    starts_at: new Date(),
+    source: "ofrecord",
+    capture_state: "capturing",
+    capture_actor_id: adminActorId,
+    ...base,
+  });
+  await s.insert("meeting_cases", {
+    id: uuidv7(),
+    meeting_id: meetingId,
+    case_id: caseId,
+    ...base,
+  });
+  await s.insert("meeting_attendees", {
+    id: uuidv7(),
+    meeting_id: meetingId,
+    actor_id: adminActorId,
+    name: "Admin",
+    kind: "member",
+    ...base,
+  });
+  await s.insert("meeting_consent_events", {
+    id: uuidv7(),
+    meeting_id: meetingId,
+    kind: "gate_answered",
+    actor_id: adminActorId,
+    occurred_at: new Date(),
+    ...base,
+  });
+  await s.insert("transcript_segments", {
+    id: uuidv7(),
+    meeting_id: meetingId,
+    sequence: 1,
+    starts_ms: 0,
+    ends_ms: 1000,
+    text: "This meeting is transcribed.",
+    channel: 0,
+    speaker_source: "channel",
+    speaker_actor_id: adminActorId,
+    adapter: "fixture",
+    model_name: "fixture",
+    model_version: "1",
+    ...base,
+  });
   const org = { id: organizationId, adminActorId };
   const runIn = { id: projectId, processId, processVersionId };
   // Check runs by the Admin: one on the Case, one that joined no Case.
