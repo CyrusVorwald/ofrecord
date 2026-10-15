@@ -111,6 +111,10 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     await h.run("update-organization-settings", "admin", {
       reminders: { first_after_days: 1, every_days: 2, warn_before_days: 0, max: 10 },
     });
+    // Reminders go at 09:00 in the calendar's zone, UTC here: opened after that hour, the fifth
+    // day's reminder comes before the deadline 120 hours on, whatever the hour the test runs at.
+    const hour = h.clock.now().getUTCHours();
+    if (hour < 10) h.clock.advance((10 - hour) * HOUR);
     const c = await h.submittedPurchase();
     const opened = h.clock.now();
     const legal = async () =>
