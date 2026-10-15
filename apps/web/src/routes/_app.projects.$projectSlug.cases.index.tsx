@@ -7,8 +7,9 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo } from "react";
-import { CaseList } from "@/components/cases/case-list";
+import { CaseList, type ListPlaces } from "@/components/cases/case-list";
 import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
+import type { DisplayProps } from "@/components/cases/display-menu";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
@@ -17,23 +18,30 @@ import { LoadError } from "@/components/error-message";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
+import type { Output } from "@/lib/api";
 import {
   type CasesSearch,
+  displayOf,
   emptyTitle,
+  type ListDisplay,
   listInput,
   openView,
   packageFilter,
   sameList,
+  type View,
   validateCasesSearch,
   viewFrom,
   withoutFilters,
 } from "@/lib/case-list";
+import { shownDisplay, useListDisplay, viewPreferences } from "@/lib/display";
+import { formatInstant } from "@/lib/format";
 import { useHiddenByFilters } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
+import { useCaseFields } from "@/lib/query-fields";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { cases, processList, useProject } from "@/lib/tables";
-import { useViewRows, viewList } from "@/lib/views";
+import { useViewRows, useViewWrites, viewList } from "@/lib/views";
 
 /**
  * A Project's cases as the address says: which View, which search and filters, what order and
@@ -44,11 +52,18 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
   validateSearch: validateCasesSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ context: { queryClient, project }, deps, cause }) => {
-    const list = cases.infiniteListOptions(listInput(project.id, deps));
+    // The display is the reader's own over the View's, so both are read before the list.
+    const [views, preferences] = await Promise.all([
+      queryClient.ensureQueryData(viewList(project.id)),
+      queryClient.ensureQueryData(viewPreferences(project.id)),
+    ]);
+    const view = viewFrom(deps, views.items);
+    const list = cases.infiniteListOptions(
+      listInput(project.id, deps, shownDisplay(deps, view, preferences)),
+    );
     if (cause === "stay") return void queryClient.prefetchInfiniteQuery(list);
     await Promise.all([
       queryClient.ensureInfiniteQueryData(list),
-      queryClient.ensureQueryData(viewList(project.id)),
       queryClient.ensureQueryData(processList(project.id)),
       queryClient.ensureQueryData(startableProcesses(project.id)),
     ]);
@@ -75,16 +90,17 @@ function CasesPage() {
       void navigate({ search: next, ...options }),
     [navigate],
   );
-  const input = listInput(project.id, search);
+  const view = viewFrom(
+    search,
+    useViewRows(useSuspenseQuery(viewList(project.id)).data.items, project.id),
+  );
+  const { display, displayProps, fields } = useDisplay(project.id, view, search, go);
+  const input = listInput(project.id, search, display);
   const query = useInfiniteQuery({
     ...cases.infiniteListOptions(input),
     placeholderData: keepPreviousData,
   });
   const { data, error, isPlaceholderData } = query;
-  const view = viewFrom(
-    search,
-    useViewRows(useSuspenseQuery(viewList(project.id)).data.items, project.id),
-  );
   const { mayStart, mayEnable } = useStart();
   // The store keeps each row shown current; the read says which rows the list holds, in order. The
   // previous list, shown while a changed one is read, is judged by nothing it does not say itself.
@@ -95,7 +111,7 @@ function CasesPage() {
   );
   const hidesRows = useHiddenByFilters(
     "list-cases",
-    viewInput(project.id, search, view.search),
+    viewInput(project.id, search, view.search, display),
     isPlaceholderData ? undefined : counted(data?.pages[0]?.total, stored.hidden),
   );
   if (!data) {
@@ -155,15 +171,31 @@ function CasesPage() {
       }
     >
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
-        <ViewsBar projectId={project.id} search={search} go={go} />
-        <FilterBar projectId={project.id} search={search} go={go} />
+        <ViewsBar projectId={project.id} search={search} go={go} display={display} />
+        <FilterBar
+          projectId={project.id}
+          search={search}
+          go={go}
+          display={displayProps}
+          fields={fields}
+        />
+        {search.as_of && (
+          <AsOf
+            at={search.as_of}
+            note={first?.coverage?.note}
+            onNow={() => {
+              const { as_of: _now, ...rest } = search;
+              go(rest);
+            }}
+          />
+        )}
       </div>
       <div
         aria-busy={isPlaceholderData || undefined}
         className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
       >
         {rows.length > 0 && filter && (
-          <div className="border-b px-4 py-2">
+          <div className="border-b px-4 py-2 empty:hidden">
             <CasesAuditPackage
               key={JSON.stringify(filter)}
               projectId={project.id}
@@ -178,8 +210,9 @@ function CasesPage() {
               list={JSON.stringify(input)}
               pending={isPlaceholderData}
               projectSlug={project.slug}
-              group={input.group ?? "none"}
-              groupTotals={first?.group_totals ?? null}
+              display={display}
+              places={placesOf(data.pages)}
+              columnNames={Object.fromEntries(fields.map((f) => [f.key, f.name]))}
               more={isPlaceholderData ? undefined : query}
             />
             <HiddenByFilters
@@ -226,10 +259,115 @@ function Page({ total, children }: { total?: number | undefined; children: React
  * The View's own list, with the search, while the filters differ from the View's, whose count less
  * the list's is what the filters hide (Linear); undefined while they are the View's.
  */
-const viewInput = (projectId: string, search: CasesSearch, viewSearch: CasesSearch) =>
+const viewInput = (
+  projectId: string,
+  search: CasesSearch,
+  viewSearch: CasesSearch,
+  display: ListDisplay,
+) =>
   sameList(search, viewSearch)
     ? undefined
-    : listInput(projectId, { ...viewSearch, ...(search.q ? { q: search.q } : {}) });
+    : listInput(
+        projectId,
+        {
+          ...viewSearch,
+          ...(search.q ? { q: search.q } : {}),
+          ...(search.as_of ? { as_of: search.as_of } : {}),
+        },
+        display,
+      );
+
+/** What every page read says of its rows' groups and columns, the first page's totals with them. */
+function placesOf(pages: Output<"list-cases">[]): ListPlaces {
+  const merge = (pick: (p: Output<"list-cases">) => Record<string, unknown> | null) =>
+    Object.assign({}, ...pages.map((p) => pick(p) ?? {}));
+  return {
+    groupTotals: pages[0]?.group_totals ?? null,
+    subGroupTotals: pages[0]?.sub_group_totals ?? null,
+    groupKeys: merge((p) => p.group_keys),
+    subGroupKeys: merge((p) => p.sub_group_keys),
+    columnValues: merge((p) => p.column_values),
+  };
+}
+
+/**
+ * The list's display and the Display menu's props: the reader's own over the View's, an address's
+ * over both; a change is the reader's, and drops what the address carried, so the menu says what
+ * shows. Set default for everyone saves it to the View, for whoever may change it.
+ */
+function useDisplay(
+  projectId: string,
+  view: View,
+  search: CasesSearch,
+  go: (next: CasesSearch, options?: { replace?: boolean }) => void,
+) {
+  const session = useSession();
+  const own = useListDisplay(projectId, view);
+  const writes = useViewWrites(projectId, session);
+  const fields = useCaseFields(projectId, true).fields;
+  const display = displayOf(search, own.display);
+  const linked = Object.keys(displayOf(search, {} as ListDisplay)).length > 0;
+  const unlinked = () => {
+    const {
+      sort: _s,
+      sort_attribute: _sa,
+      direction: _d,
+      group: _g,
+      group_attribute: _ga,
+      sub_group: _sg,
+      sub_group_attribute: _sga,
+      ...rest
+    } = search;
+    return rest;
+  };
+  const row = view.row;
+  const displayProps: DisplayProps = {
+    display,
+    differs: own.differs || linked,
+    fields,
+    asOf: search.as_of,
+    onAsOf: (as_of) => go(as_of ? { ...search, as_of } : unlinkedAsOf(search)),
+    onChange: (change) => {
+      own.change({ ...display, ...change });
+      if (linked) go(unlinked(), { replace: true });
+    },
+    onReset: () => {
+      own.reset();
+      if (linked) go(unlinked(), { replace: true });
+    },
+    onSetDefault: row?.may_change
+      ? () => {
+          writes.update.mutate({
+            project_id: projectId,
+            view_id: row.id,
+            expected_updated_at: row.updated_at,
+            definition: { ...row.definition, ...display },
+          });
+          own.reset();
+          if (linked) go(unlinked(), { replace: true });
+        }
+      : undefined,
+  };
+  return { display, displayProps, fields };
+}
+
+const unlinkedAsOf = ({ as_of: _gone, ...search }: CasesSearch) => search;
+
+/** The instant the list is read at, what it counted, and the way back to now. */
+function AsOf({ at, note, onNow }: { at: string; note: string | undefined; onNow: () => void }) {
+  return (
+    <p
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-muted px-4 py-2 text-sm max-md:w-full"
+    >
+      {/* The server's sentence names the instant; until it is read, the instant alone. */}
+      <span>{note ?? `As of ${formatInstant(at)}.`}</span>
+      <Button variant="link" size="sm" className="h-auto p-0" onClick={onNow}>
+        Back to now
+      </Button>
+    </p>
+  );
+}
 
 /** A first page's count less the rows that have left the list since it was read. */
 const counted = (total: number | null | undefined, left: number) =>

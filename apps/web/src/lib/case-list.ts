@@ -1,41 +1,88 @@
 import type { CaseViewDefinition, ViewRow } from "@ofrecord/schemas";
-import { caseGroups, caseSorts, caseStates, sortDirections } from "@ofrecord/schemas/lists";
+import {
+  caseColumns,
+  caseGroups,
+  caseSorts,
+  caseStates,
+  type finishedWindows,
+  sortDirections,
+} from "@ofrecord/schemas/lists";
+import {
+  allOf,
+  isAnd,
+  isCondition,
+  isNot,
+  isOr,
+  type LegacyCaseFilters,
+  legacyCaseFilter,
+  QUERY_LIMITS,
+  type QueryFilter,
+  queryOperators,
+  splitFlat,
+} from "@ofrecord/schemas/query";
 import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import type { Input } from "./api";
 import { readInstant } from "./format";
 
 // The case list's state in the URL, and the Views that save it (docs/client-architecture.md).
+// The filter is one case query (DECISIONS.md, The case query is one typed filter tree): the
+// address carries its simple conditions by their flat names (`final_state=active`) and the rest as
+// `filter`, and `treeOf` reads both back as the one tree. How the list is shown is the reader's own
+// (`ListDisplay`), over the View's default; an address may carry it to share a link.
+
+/** The flat names an address gives the case query's simple conditions. */
+type FlatKeys = Pick<
+  LegacyCaseFilters,
+  | "process_id"
+  | "final_state"
+  | "assignee_actor_id"
+  | "overdue"
+  | "delivery_failed"
+  | "party_record_id"
+  | "stage_id"
+  | "requirement_id"
+  | "milestone_id"
+> & { started_from?: string | undefined; started_until?: string | undefined };
+
+/** How a list is shown: its order, groupings, columns, and which finished Cases it keeps. */
+export interface ListDisplay {
+  sort: (typeof caseSorts)[number];
+  sort_attribute?: string | undefined;
+  direction: (typeof sortDirections)[number];
+  group: (typeof caseGroups)[number];
+  group_attribute?: string | undefined;
+  sub_group?: (typeof caseGroups)[number] | undefined;
+  sub_group_attribute?: string | undefined;
+  columns: string[];
+  finished: (typeof finishedWindows)[number];
+}
+
+/** The display an address may carry to share a link. */
+const linkedDisplay = [
+  "sort",
+  "sort_attribute",
+  "direction",
+  "group",
+  "group_attribute",
+  "sub_group",
+  "sub_group_attribute",
+] as const;
+type LinkedDisplay = { [K in (typeof linkedDisplay)[number]]?: ListDisplay[K] | undefined };
 
 /**
- * The list as the URL holds it, in `list-cases`'s own names; a value left out is the default: no
- * filter, last changed first, no grouping, 50 a page. `view` names the View it came from. A
- * saved View's stage, requirement, milestone, and start dates, which no control sets, travel to
- * the server as they are.
+ * The list as the URL holds it; a value left out is the default. `view` names the View it came
+ * from, `filter` the case query's conditions that have no flat name, `as_of` the instant it is
+ * read at.
  */
-export interface CasesSearch {
+export interface CasesSearch extends FlatKeys, LinkedDisplay {
   view?: string;
-  process_id?: string;
-  final_state?: (typeof caseStates)[number];
-  /** `me`, or an Actor's id. */
-  assignee_actor_id?: string;
-  overdue?: boolean;
-  /** Active cases where a notice did not reach its person and that is not yet sorted out. */
-  delivery_failed?: boolean;
-  /** A Party's cases: those about it or holding it in a current value. */
-  party_record_id?: string;
+  filter?: QueryFilter;
+  as_of?: string;
   q?: string;
-  stage_id?: string;
-  requirement_id?: string;
-  milestone_id?: string;
-  started_from?: string;
-  started_until?: string;
-  sort?: (typeof caseSorts)[number];
-  direction?: (typeof sortDirections)[number];
-  group?: (typeof caseGroups)[number];
   limit?: number;
 }
 
-/** The filters a control sets. */
+/** The flat filters a control sets. */
 export const filterKeys = [
   "process_id",
   "final_state",
@@ -44,7 +91,7 @@ export const filterKeys = [
   "delivery_failed",
   "party_record_id",
 ] as const;
-/** The filters only a saved View carries. */
+/** The flat filters only a saved View carries. */
 export const savedOnlyKeys = [
   "stage_id",
   "requirement_id",
@@ -52,23 +99,52 @@ export const savedOnlyKeys = [
   "started_from",
   "started_until",
 ] as const;
-/** What a View saves: every filter, the order, and the grouping; never the search. */
-const viewKeys = [...filterKeys, ...savedOnlyKeys, "sort", "direction", "group"] as const;
+const flatKeys = [...filterKeys, ...savedOnlyKeys] as const;
 
 /** How long a search waits after the last key before it is read. */
 export const SEARCH_MS = 250;
 
 /** `rowId` in packages/schemas/src/inputs.ts, written out since zod stays out of the client. */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ATTRIBUTE = /^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 50;
-/** The list's own order, last changed first; it differs from list-cases's (created, asc), so the list always sends it. */
-const listDefaults = { sort: "updated", direction: "desc", group: "none" } as const;
+
+/** The columns a list shows when no one chose: everything but when a Case started. */
+export const defaultColumns = caseColumns.filter((c) => c !== "started");
+
+/** The list's own display: last changed first, no grouping, every column but the start, all finished Cases. */
+export const listDefaults: ListDisplay = {
+  sort: "updated",
+  direction: "desc",
+  group: "none",
+  columns: [...defaultColumns],
+  finished: "all",
+};
 
 const text = (value: unknown, max = MAX_SLUG_LENGTH) =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
 const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? (value as T) : undefined;
 const id = (value: unknown) => (typeof value === "string" && uuid.test(value) ? value : undefined);
+const attribute = (value: unknown) =>
+  typeof value === "string" && ATTRIBUTE.test(value) ? value : undefined;
+
+/**
+ * Whether a value has the case query's shape, as far as a browser can judge without the Project's
+ * Attributes; the server refuses the rest with its sentence.
+ */
+function isFilter(value: unknown, depth = 1): value is QueryFilter {
+  if (depth > QUERY_LIMITS.depth || typeof value !== "object" || value === null) return false;
+  const f = value as QueryFilter;
+  if (isAnd(f)) return Array.isArray(f.and) && f.and.every((x) => isFilter(x, depth + 1));
+  if (isOr(f)) return Array.isArray(f.or) && f.or.every((x) => isFilter(x, depth + 1));
+  if (isNot(f)) return isFilter(f.not, depth + 1);
+  return (
+    isCondition(f) &&
+    typeof f.field === "string" &&
+    (queryOperators as readonly string[]).includes(f.op)
+  );
+}
 
 /**
  * Reads the list's search, each field falling back to its absence when it cannot be read, and
@@ -91,10 +167,24 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     milestone_id: text(search.milestone_id),
     started_from: readInstant(search.started_from),
     started_until: readInstant(search.started_until),
+    filter: isFilter(search.filter) ? search.filter : undefined,
+    as_of: readInstant(search.as_of),
+    ...readLinkedDisplay(search),
+    limit:
+      typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE
+        ? limit
+        : undefined,
+  } as CasesSearch;
+}
+
+/** The display an address carries, the list's defaults left out. */
+function readLinkedDisplay(search: Record<string, unknown>): LinkedDisplay {
+  return {
     sort: oneOf(
       search.sort,
       caseSorts.filter((s) => s !== listDefaults.sort),
     ),
+    sort_attribute: attribute(search.sort_attribute),
     direction: oneOf(
       search.direction,
       sortDirections.filter((d) => d !== listDefaults.direction),
@@ -103,82 +193,145 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
       search.group,
       caseGroups.filter((g) => g !== listDefaults.group),
     ),
-    limit:
-      typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE
-        ? limit
-        : undefined,
-  } as CasesSearch;
+    group_attribute: attribute(search.group_attribute),
+    sub_group: oneOf(search.sub_group, caseGroups),
+    sub_group_attribute: attribute(search.sub_group_attribute),
+  };
 }
 
-export const hasFilters = (search: CasesSearch) =>
-  [...filterKeys, ...savedOnlyKeys].some((key) => search[key] !== undefined);
+/** The flat filters a search holds, in `list-cases`'s names. */
+const flatOf = (search: CasesSearch): FlatKeys =>
+  Object.fromEntries(flatKeys.flatMap((k) => (search[k] === undefined ? [] : [[k, search[k]]])));
 
-/** The list without its filters, keeping the View it came from, the search, and the display. */
-export function withoutFilters(search: CasesSearch): CasesSearch {
-  const { view, q, sort, direction, group, limit } = search;
-  return validateCasesSearch({ view, q, sort, direction, group, limit });
+/** The one case query a search holds: its flat filters as conditions, and its `filter`. */
+export function treeOf(search: CasesSearch): QueryFilter | undefined {
+  const parts = [...legacyCaseFilter(flatOf(search)), ...(search.filter ? [search.filter] : [])];
+  return parts.length === 0 ? undefined : allOf(...parts);
 }
 
-/** Whether two searches hold the same View: the same filters, order, and grouping. */
+/** A search holding `tree` as its filter, carried as flat names where it can be. */
+export function withTree(search: CasesSearch, tree: QueryFilter | undefined): CasesSearch {
+  const { flat, rest } = splitFlat(tree);
+  const kept = Object.fromEntries(
+    Object.entries(search).filter(
+      ([key]) => key !== "filter" && !(flatKeys as readonly string[]).includes(key),
+    ),
+  );
+  return validateCasesSearch({ ...kept, ...flat, ...(rest ? { filter: rest } : {}) });
+}
+
+/** A tree's identity, its top-level conditions in any order. */
+const treeKey = (tree: QueryFilter | undefined) =>
+  tree === undefined
+    ? ""
+    : JSON.stringify((isAnd(tree) ? tree.and : [tree]).map((part) => JSON.stringify(part)).sort());
+
+export const hasFilters = (search: CasesSearch) => treeOf(search) !== undefined;
+
+/** The list without its filters, keeping the View it came from, the search, the instant, and the display. */
+export const withoutFilters = (search: CasesSearch): CasesSearch => withTree(search, undefined);
+
+/** Whether two searches hold the same filter, the View's: display and search aside. */
 export const sameList = (a: CasesSearch, b: CasesSearch) =>
-  viewKeys.every((key) => a[key] === b[key]);
+  treeKey(treeOf(a)) === treeKey(treeOf(b));
 
 /** A search as `list-cases` reads it, where "Case 4", "case 4", and "#4" are the number 4. */
 const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
 
-/** `list-cases`'s input: the search as it is, with the defaults it leaves out. */
+/**
+ * The finished Cases a display keeps, as a condition joined to the list's filter: all of them, the
+ * active ones and those finished lately, or the active alone.
+ */
+export function finishedFilter(finished: ListDisplay["finished"]): QueryFilter | undefined {
+  const active: QueryFilter = { field: "state", op: "any_of", value: ["active"] };
+  if (finished === "all") return undefined;
+  if (finished === "none") return active;
+  const since = finished === "past_week" ? "-P7D" : "-P1M";
+  return { or: [active, { field: "finished", op: "after", value: since }] };
+}
+
+/** The display's keys `list-cases` reads, those not given left out. */
+const displayInput = (display: ListDisplay) =>
+  Object.fromEntries(
+    linkedDisplay.flatMap((key) => (display[key] === undefined ? [] : [[key, display[key]]])),
+  );
+
+/** `list-cases`'s input: the search's filter and the display, with the defaults it leaves out. */
 export function listInput(
   projectId: string,
   search: CasesSearch,
+  display: ListDisplay = displayOf(search),
 ): Omit<Input<"list-cases">, "cursor"> {
-  const { view: _view, sort, direction, group, limit, q, ...filters } = search;
+  const { flat, rest } = splitFlat(treeOf(search));
+  const filter = allOf(...[rest, finishedFilter(display.finished)].filter((f) => f !== undefined));
+  const columns = display.columns.filter((c) => ATTRIBUTE.test(c));
   return {
     project_id: projectId,
-    ...filters,
-    ...(q ? { q: caseQuery(q) } : {}),
-    sort: sort ?? listDefaults.sort,
-    direction: direction ?? listDefaults.direction,
-    group: group ?? listDefaults.group,
-    limit: limit ?? PAGE,
-  };
+    ...flat,
+    ...(isAnd(filter) && filter.and.length === 0 ? {} : { filter }),
+    ...(search.q ? { q: caseQuery(search.q) } : {}),
+    ...(search.as_of ? { as_of: search.as_of } : {}),
+    ...displayInput(display),
+    ...(columns.length ? { columns } : {}),
+    limit: search.limit ?? PAGE,
+  } as Omit<Input<"list-cases">, "cursor">;
 }
 
-/** The list's filters and search as a package of these cases takes them, while any is in force. */
+/** The list's filter and search as a package of these cases takes them, while any is in force. */
 export function packageFilter(
   search: CasesSearch,
 ): Input<"generate-cases-audit-package">["filter"] {
-  const { project_id, sort, direction, group, limit, ...filter } = listInput("", search);
-  const given = Object.entries(filter).filter(([, value]) => value !== undefined);
-  return given.length ? Object.fromEntries(given) : undefined;
+  const { flat, rest } = splitFlat(treeOf(search));
+  const q = search.q ? caseQuery(search.q) : undefined;
+  const given = { ...flat, ...(rest ? { filter: rest } : {}), ...(q ? { q } : {}) };
+  return Object.keys(given).length
+    ? (given as Input<"generate-cases-audit-package">["filter"])
+    : undefined;
+}
+
+/** The display a link carries over `base`: what the address names replaces the base's. */
+export function displayOf(search: CasesSearch, base: ListDisplay = listDefaults): ListDisplay {
+  const linked = Object.fromEntries(
+    linkedDisplay.flatMap((key) => (search[key] === undefined ? [] : [[key, search[key]]])),
+  );
+  return { ...base, ...linked };
+}
+
+/** A View's own display for everyone, over the list's defaults. */
+export function viewDisplay(view: View): ListDisplay {
+  const d = view.row?.definition;
+  if (!d) return listDefaults;
+  return {
+    ...listDefaults,
+    ...Object.fromEntries(
+      Object.entries(d).filter(([k, v]) => k !== "filters" && k !== "filter" && v !== undefined),
+    ),
+  } as ListDisplay;
 }
 
 /** What a View saves of the list: its Process, and the rest as its definition. */
-export function viewOf(search: CasesSearch) {
-  const {
-    view: _view,
-    q: _q,
-    limit: _limit,
-    process_id,
-    sort,
-    direction,
-    group,
-    ...filters
-  } = search;
+export function viewOf(search: CasesSearch, display: ListDisplay = displayOf(search)) {
+  const tree = treeOf(search);
+  const { flat, rest } = splitFlat(tree);
+  const { process_id, ...others } = flat;
+  const filter = allOf(...legacyCaseFilter(others as FlatKeys), ...(rest ? [rest] : []));
   return {
-    process_id: process_id ?? null,
+    process_id: (process_id as string | undefined) ?? null,
     definition: {
-      filters,
-      sort: sort ?? listDefaults.sort,
-      direction: direction ?? listDefaults.direction,
-      group: group ?? listDefaults.group,
+      filters: {},
+      ...(isAnd(filter) && filter.and.length === 0 ? {} : { filter }),
+      ...display,
     } satisfies CaseViewDefinition,
   };
 }
 
-/** A saved View's list as the URL holds it. */
+/** A saved View's list as the URL holds it: its filter, the display left to the reader. */
 export function searchOf(view: Pick<ViewRow, "process_id" | "definition">): CasesSearch {
-  const { filters, sort, direction, group } = view.definition;
-  return validateCasesSearch({ ...filters, process_id: view.process_id, sort, direction, group });
+  const base = view.process_id ? { process_id: view.process_id } : {};
+  return withTree(
+    validateCasesSearch(base),
+    treeOf({ ...base, ...(view.definition.filter ? { filter: view.definition.filter } : {}) }),
+  );
 }
 
 export type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
@@ -208,6 +361,9 @@ export function viewFrom(search: CasesSearch, saved: ViewRow[]): View {
   if (row) return { id: row.id, name: row.name, search: searchOf(row), row };
   return builtInViews.find((v) => v.id === (search.view ?? "all")) ?? all;
 }
+
+/** The key a reader's own display of a View is kept by: a saved View's id, or a built-in one's name. */
+export const viewKeyOf = (view: View) => (view.row ? `view:${view.id}` : `builtin:${view.id}`);
 
 /**
  * Why an empty list is empty, and its title: the search, filters changed from the View, the View
@@ -244,10 +400,18 @@ export const orders = [
   { sort: "updated", direction: "asc", words: "Longest unchanged first" },
   { sort: "created", direction: "desc", words: "Started, newest first" },
   { sort: "created", direction: "asc", words: "Started, oldest first" },
+  { sort: "due", direction: "asc", words: "Due soonest first" },
+  { sort: "waiting", direction: "asc", words: "Waiting longest first" },
 ] as const;
-export const orderOf = (search: CasesSearch) =>
-  orders.find(
-    (o) =>
-      o.sort === (search.sort ?? listDefaults.sort) &&
-      o.direction === (search.direction ?? listDefaults.direction),
-  ) ?? orders[0];
+
+/** The order a display names, in words; an Attribute's by its name, the direction said plainly. */
+export function orderWords(display: ListDisplay, attributeName?: (key: string) => string) {
+  if (display.sort === "attribute") {
+    const name = (display.sort_attribute && attributeName?.(display.sort_attribute)) ?? "Attribute";
+    return `${name}, ${display.direction === "asc" ? "lowest first" : "highest first"}`;
+  }
+  return (
+    orders.find((o) => o.sort === display.sort && o.direction === display.direction)?.words ??
+    orders[0].words
+  );
+}

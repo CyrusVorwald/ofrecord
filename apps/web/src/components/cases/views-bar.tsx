@@ -24,20 +24,21 @@ import { ApiError } from "@/lib/api";
 import {
   builtInViews,
   type CasesSearch,
+  type ListDisplay,
   openView,
   sameList,
   searchOf,
   type View,
+  viewDisplay,
   viewFrom,
   viewOf,
 } from "@/lib/case-list";
 import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { useFocusOn } from "@/lib/focus";
-import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
-import { pendingRow, useViewRows, useViewWrites, viewList } from "@/lib/views";
+import { namedView, pendingRow, useViewRows, useViewWrites, viewList } from "@/lib/views";
 
 /** How many saved Views show as tabs; the rest, and the current one's neighbours, are under More views. */
 const SAVED_TABS = 3;
@@ -56,10 +57,13 @@ export function ViewsBar({
   projectId,
   search,
   go,
+  display,
 }: {
   projectId: string;
   search: CasesSearch;
   go: (next: CasesSearch, options?: { replace?: boolean }) => void;
+  /** How the list shows now, which a View saved from it keeps as its default. */
+  display?: ListDisplay | undefined;
 }) {
   const session = useSession();
   const online = useOnline();
@@ -120,12 +124,11 @@ export function ViewsBar({
   };
 
   const saveAsNew = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
-    if (!name) return;
-    const id = uuidv7();
+    const named = namedView(event);
+    if (!named) return;
+    const { name, id } = named;
     const before = search;
-    const { process_id, definition } = viewOf(search);
+    const { process_id, definition } = viewOf(search, display);
     clear();
     writes.create.mutate(
       { project_id: projectId, id, name, definition, ...(process_id ? { process_id } : {}) },
@@ -183,7 +186,8 @@ export function ViewsBar({
                 label: "Save changes",
                 keywords: ["view"],
                 run: () => {
-                  update(row, viewOf(search));
+                  // The filter is saved; the View's display for everyone stays as it was.
+                  update(row, viewOf(search, viewDisplay(current)));
                   settle(row.id);
                 },
               },

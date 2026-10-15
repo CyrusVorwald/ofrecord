@@ -9,6 +9,7 @@ import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page"
 import { Section } from "@/components/section";
 import { PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
+import { PartyViews } from "@/components/views/pinned-views";
 import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
@@ -106,6 +107,8 @@ export function RecordPage({
               />
             )}
           </Section>
+          {/* The Views pinned on a Party's page, in each Project (wave 6). */}
+          {record.people && !asOf && <PartyViews recordId={record.id} />}
           {/* The server lists people for a Party's record alone, and for none read as of an instant. */}
           {record.people && (
             <RecordPeople recordId={record.id} people={record.people} inviting={invite} />

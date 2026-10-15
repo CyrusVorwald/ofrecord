@@ -3,17 +3,22 @@ import { describe, expect, it } from "vitest";
 import {
   builtInViews,
   type CasesSearch,
+  displayOf,
   emptyTitle,
+  finishedFilter,
+  listDefaults,
   listInput,
   openView,
   packageFilter,
   sameList,
   searchOf,
+  treeOf,
   type View,
   validateCasesSearch,
   viewFrom,
   viewOf,
   withoutFilters,
+  withTree,
 } from "./case-list";
 
 const project = "0190a000-0000-7000-8000-0000000000aa";
@@ -58,7 +63,9 @@ describe("the case list's search", () => {
         started_from: "30 September",
         sort: "priority",
         direction: "sideways",
-        group: "stage",
+        group: "owner",
+        filter: { field: "x", op: "nope" },
+        as_of: "yesterday",
         limit: 500,
       }),
     ).toEqual({});
@@ -105,39 +112,78 @@ describe("a View and the list", () => {
     group: "process",
   });
 
-  it("turns the list into a definition and back, the search aside", () => {
+  it("turns the list into a definition and back, the search aside, its filter one tree", () => {
     const saved = viewOf(search);
     expect(saved).toEqual({
       process_id: process,
       definition: {
-        filters: { final_state: "active", assignee_actor_id: "me", stage_id: "review" },
+        filters: {},
+        filter: {
+          and: [
+            { field: "state", op: "any_of", value: ["active"] },
+            { field: "waiting_on", op: "any_of", value: ["me"] },
+            { field: "stage", op: "any_of", value: ["review"] },
+          ],
+        },
+        ...listDefaults,
         sort: "created",
-        direction: "desc",
         group: "process",
       },
     });
-    const { q: _q, ...list } = search;
-    expect(searchOf(saved)).toEqual(list);
-    expect(viewOf(searchOf(saved))).toEqual(saved);
+    const { q: _q, sort: _s, group: _g, ...filters } = search;
+    expect(searchOf(saved)).toEqual(filters);
+    expect(viewOf(searchOf(saved), displayOf(search))).toEqual(saved);
   });
 
-  it("saves a party's cases as a filter of the View, and knows a list whose party differs", () => {
+  it("carries an Attribute's condition as filter beside the flat names, and reads both as one tree", () => {
+    const amount = { field: "attribute:amount", op: "more_than", value: 10 } as const;
+    const tree = treeOf({ final_state: "active", filter: amount });
+    expect(tree).toEqual({ and: [{ field: "state", op: "any_of", value: ["active"] }, amount] });
+    expect(withTree({ view: "x", q: "a" }, tree)).toEqual({
+      view: "x",
+      q: "a",
+      final_state: "active",
+      filter: amount,
+    });
+    expect(listInput(project, { filter: amount, final_state: "active" })).toMatchObject({
+      final_state: "active",
+      filter: amount,
+    });
+  });
+
+  it("keeps finished cases as the display says, joined to the filter", () => {
+    expect(finishedFilter("all")).toBeUndefined();
+    expect(finishedFilter("none")).toEqual({ field: "state", op: "any_of", value: ["active"] });
+    expect(listInput(project, {}, { ...listDefaults, finished: "past_week" }).filter).toEqual({
+      or: [
+        { field: "state", op: "any_of", value: ["active"] },
+        { field: "finished", op: "after", value: "-P7D" },
+      ],
+    });
+  });
+
+  it("saves a party's cases as a condition of the View, and knows a list whose party differs", () => {
     const acme = validateCasesSearch({ party_record_id: party, final_state: "active" });
     const saved = viewOf(acme);
-    expect(saved.definition.filters).toEqual({ party_record_id: party, final_state: "active" });
+    expect(saved.definition.filter).toEqual({
+      and: [
+        { field: "state", op: "any_of", value: ["active"] },
+        { field: "party", op: "any_of", value: [party] },
+      ],
+    });
     expect(searchOf(saved)).toEqual(acme);
     expect(sameList({ final_state: "active" }, searchOf(saved))).toBe(false);
     expect(withoutFilters(acme)).toEqual({});
     expect(listInput(project, acme)).toMatchObject({ party_record_id: party });
   });
 
-  it("knows a list changed from its View, whichever View each names, and not by its search", () => {
+  it("knows a list changed from its View by its filter alone, not by its search or display", () => {
     const view = searchOf(viewOf(search));
     expect(sameList({ ...search, view: "0190a000-0000-7000-8000-00000000e001" }, view)).toBe(true);
     expect(sameList({ ...search, q: "Contoso" }, view)).toBe(true);
     expect(sameList({ ...search, overdue: true }, view)).toBe(false);
     const { group: _group, ...ungrouped } = search;
-    expect(sameList(ungrouped, view)).toBe(false);
+    expect(sameList(ungrouped, view)).toBe(true);
     const active = builtInViews.find((v) => v.id === "active");
     expect(sameList({ view: "active", final_state: "active" }, active?.search ?? {})).toBe(true);
   });
@@ -148,7 +194,7 @@ describe("a View and the list", () => {
     expect(viewFrom({}, []).id).toBe("all");
   });
 
-  it("clears the filters but keeps the View, search, and display, and opens a View by its id", () => {
+  it("clears the filters but keeps the View, search, instant, and display, and opens a View by its id", () => {
     expect(
       withoutFilters({
         view: "x",
@@ -160,6 +206,8 @@ describe("a View and the list", () => {
         final_state: "active",
         overdue: true,
         stage_id: "review",
+        as_of: "2026-10-01T00:00:00.000Z",
+        filter: { field: "attribute:amount", op: "is_empty" },
       }),
     ).toEqual({
       view: "x",
@@ -167,12 +215,17 @@ describe("a View and the list", () => {
       sort: "created",
       direction: "asc",
       group: "process",
+      as_of: "2026-10-01T00:00:00.000Z",
       limit: 10,
     });
     const filtered: CasesSearch = { final_state: "active" };
     expect(openView("all", filtered)).toEqual(filtered);
     expect(openView("mine", filtered)).toEqual({ view: "mine", final_state: "active" });
-    expect(viewOf({ overdue: false }).definition.filters).toEqual({ overdue: false });
+    expect(viewOf({ overdue: false }).definition.filter).toEqual({
+      field: "overdue",
+      op: "is",
+      value: false,
+    });
   });
 
   it.each([

@@ -1,0 +1,300 @@
+import type { ViewRow } from "@ofrecord/schemas";
+import { allOf, type QueryFilter } from "@ofrecord/schemas/query";
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
+import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { CaseRow } from "@/components/cases/case-row";
+import { Pending } from "@/components/error-message";
+import { tabLink, textLink } from "@/components/tab-link";
+import { bind, useActions } from "@/lib/actions";
+import { apiFetch } from "@/lib/api";
+import {
+  type CasesSearch,
+  listDefaults,
+  listInput,
+  searchOf,
+  treeOf,
+  viewDisplay,
+  withTree,
+} from "@/lib/case-list";
+import { keys } from "@/lib/keys";
+import { useStoredRows } from "@/lib/replica";
+import { heldIn, useSession } from "@/lib/session";
+import { cases, recordCases } from "@/lib/tables";
+
+/** The Project the tabs are in, as a page knows it. */
+type InProject = { id: string; slug: string };
+
+import { viewList } from "@/lib/views";
+import { useWrite } from "@/lib/writes";
+
+/** The page the tabs are on: a Process's, or a Record's (a Party's). */
+export type TabPage = { process_id: string } | { record_id: string };
+
+/** The tabs pinned on a page, in their order. */
+const viewTabs = (projectId: string, page: TabPage) =>
+  queryOptions({
+    queryKey: keys.viewTabs(projectId, page),
+    queryFn: ({ signal }) =>
+      apiFetch("list-view-tabs", { project_id: projectId, ...page }, { signal }),
+  });
+
+/** How many cases a tab shows before its link to the whole list. */
+const SHOWN = 10;
+
+/** The page's own cases, every one a tab narrows: a Process's, or those naming a Party. */
+const scopeOf = (page: TabPage): QueryFilter =>
+  "process_id" in page
+    ? { field: "process", op: "any_of", value: [page.process_id] }
+    : { field: "party", op: "any_of", value: [page.record_id] };
+
+/** A tab: the page's open cases, or a pinned View's. */
+type Tab = { id: string; name: string; search: CasesSearch; row?: ViewRow; tabId?: string };
+
+/**
+ * Views pinned as tabs on a Process's or a Party's page (docs/client-architecture.md, Views), as
+ * Linear pins a saved view as a tab on a team's or project's page: first the page's open cases,
+ * then each pinned View's cases of this page, the first ten with a link to the whole list. Keys 1
+ * to 9 open a tab. Whoever may share a View pins one, or removes the tab shown.
+ */
+export function PinnedViews({
+  project,
+  page,
+  label = "Cases",
+  builtIn = true,
+}: {
+  project: InProject;
+  page: TabPage;
+  /** The section's name, a Project's where a page has several. */
+  label?: string;
+  /** Whether the page's open cases lead the tabs; without them, the pinned Views alone, or nothing. */
+  builtIn?: boolean;
+}) {
+  const session = useSession();
+  const held = heldIn(session, project.id);
+  const mayPin = held.has("project.write") || held.has("project.definitions.manage");
+  const views = useQuery(viewList(project.id)).data?.items ?? [];
+  const tabsRead = useQuery(viewTabs(project.id, page));
+  const tabs: Tab[] = [
+    ...(builtIn ? [{ id: "open", name: "Open cases", search: { final_state: "active" } }] : []),
+    ...(tabsRead.data?.items ?? []).flatMap((t) => {
+      const row = views.find((v) => v.id === t.view_id);
+      return row ? [{ id: row.id, name: row.name, search: searchOf(row), row, tabId: t.id }] : [];
+    }),
+  ];
+  const [shown, setShown] = useState("open");
+  const current = tabs.find((t) => t.id === shown) ?? tabs[0];
+  const invalidates = [keys.viewTabs(project.id, page)];
+  const pin = useWrite("pin-view", { invalidates });
+  const unpin = useWrite("unpin-view", { invalidates });
+  useActions(
+    tabs.slice(0, 9).map((tab, i) => ({
+      id: `tab:${tab.id}`,
+      label: `Show ${tab.name}`,
+      key: bind(String(i + 1)),
+      scope: "page" as const,
+      kind: "soft" as const,
+      run: () => setShown(tab.id),
+    })),
+  );
+  const pinnable = views.filter(
+    (v) => v.is_shared && v.target === "cases" && !tabs.some((t) => t.id === v.id),
+  );
+  if (!current) return null;
+  return (
+    <section aria-label={label} className="flex flex-col gap-2">
+      <div className="flex min-w-0 items-center gap-4 border-b">
+        <nav aria-label="Case views" className="flex min-w-0 items-center gap-4 overflow-x-auto">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-current={tab.id === current.id ? "page" : undefined}
+              onClick={() => setShown(tab.id)}
+              className={`${tabLink} max-w-48 shrink-0`}
+            >
+              <span className="truncate">{tab.name}</span>
+            </button>
+          ))}
+        </nav>
+        {mayPin && (pinnable.length > 0 || current.tabId) && (
+          <TabMenu
+            pinnable={pinnable}
+            current={current}
+            onPin={(view) => pin.mutate({ project_id: project.id, view_id: view.id, ...page })}
+            onUnpin={(tabId) => {
+              setShown(builtIn ? "open" : "");
+              unpin.mutate({ project_id: project.id, view_tab_id: tabId });
+            }}
+          />
+        )}
+      </div>
+      <TabCases project={project} page={page} tab={current} />
+    </section>
+  );
+}
+
+function TabMenu({
+  pinnable,
+  current,
+  onPin,
+  onUnpin,
+}: {
+  pinnable: ViewRow[];
+  current: Tab;
+  onPin: (view: ViewRow) => void;
+  onUnpin: (tabId: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Tabs"
+            touch
+            className="ml-auto shrink-0"
+          >
+            <PlusIcon aria-hidden />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="max-w-72 min-w-56">
+        {pinnable.length > 0 && (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Pin a view as a tab</DropdownMenuLabel>
+            {pinnable.map((view) => (
+              <DropdownMenuItem key={view.id} onClick={() => onPin(view)}>
+                <span className="truncate">{view.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        )}
+        {current.tabId && (
+          <>
+            {pinnable.length > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem onClick={() => onUnpin(current.tabId as string)}>
+              Remove the tab {current.name}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A tab's cases: its View's filter over the page's cases, in the View's own display. */
+function TabCases({ project, page, tab }: { project: InProject; page: TabPage; tab: Tab }) {
+  const tree = allOf(
+    scopeOf(page),
+    ...(treeOf(tab.search) ? [treeOf(tab.search) as QueryFilter] : []),
+  );
+  const search = withTree({}, tree);
+  const display = tab.row
+    ? viewDisplay({ id: tab.id, name: tab.name, search: tab.search, row: tab.row })
+    : listDefaults;
+  const query = useInfiniteQuery(
+    cases.infiniteListOptions({ ...listInput(project.id, search, display), limit: SHOWN }),
+  );
+  const items = query.data?.pages[0]?.items ?? [];
+  const rows = useStoredRows("case", items).rows;
+  const total = query.data?.pages[0]?.total;
+  const showProcess = new Set(rows.map((r) => r.process_id)).size > 1;
+  if (!query.data) return <Pending error={query.error} what="cases" />;
+  return (
+    <div className="flex flex-col">
+      {rows.length === 0 ? (
+        <p className="py-2 text-sm text-muted-foreground">No cases</p>
+      ) : (
+        <ul aria-label={tab.name} className="-mx-4 flex flex-col divide-y border-b md:-mx-8">
+          {rows.map((row) => (
+            <li key={row.id} className="flex">
+              <CaseRow
+                row={row}
+                projectSlug={project.slug}
+                showProcess={showProcess}
+                columns={display.columns}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link
+        to="/projects/$projectSlug/cases"
+        params={{ projectSlug: project.slug }}
+        search={tab.row ? { view: tab.id, ...search } : search}
+        className={`${textLink} self-start pt-2 text-sm`}
+      >
+        {typeof total === "number" && total > rows.length
+          ? `All ${total} in Cases`
+          : "Open in Cases"}
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * The Views pinned on a Party's page in each Project it has cases in, under the Project's name
+ * where there are several; nothing where none is pinned, since the page lists its cases already.
+ */
+export function PartyViews({ recordId }: { recordId: string }) {
+  const projects =
+    useInfiniteQuery(recordCases.infiniteListOptions({ record_id: recordId, limit: 50 })).data
+      ?.pages[0]?.projects ?? [];
+  return projects.map((p) => (
+    <PinnedViews
+      key={p.id}
+      project={p}
+      page={{ record_id: recordId }}
+      label={`Views in ${p.name}`}
+      builtIn={false}
+    />
+  ));
+}
+
+/** Pins a shared View of a Project as a tab on a page, for whoever may share a View; nothing for anyone else. */
+export function PinViewMenu({ project, page }: { project: InProject; page: TabPage }) {
+  const session = useSession();
+  const held = heldIn(session, project.id);
+  const views = useQuery(viewList(project.id)).data?.items ?? [];
+  const pinned = useQuery(viewTabs(project.id, page)).data?.items ?? [];
+  const pin = useWrite("pin-view", { invalidates: [keys.viewTabs(project.id, page)] });
+  const pinnable = views.filter(
+    (v) => v.is_shared && v.target === "cases" && !pinned.some((t) => t.view_id === v.id),
+  );
+  if (!(held.has("project.write") || held.has("project.definitions.manage")) || !pinnable.length)
+    return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button variant="ghost" size="sm" touch className="text-muted-foreground">
+            Pin a view
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="max-w-72 min-w-56">
+        {pinnable.map((view) => (
+          <DropdownMenuItem
+            key={view.id}
+            onClick={() => pin.mutate({ project_id: project.id, view_id: view.id, ...page })}
+          >
+            <span className="truncate">{view.name}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

@@ -293,6 +293,7 @@ export const OpenCasesLinkOnAPhone: Story = {
   play: async ({ canvas }) => {
     const list = within(canvas.getByRole("list", { name: "Versions" }));
     for (const link of list.getAllByRole("link")) {
+      link.scrollIntoView({ block: "center" });
       const box = link.getBoundingClientRect();
       await expect(box.height).toBeGreaterThanOrEqual(44);
       await expect(box.width).toBeGreaterThanOrEqual(44);

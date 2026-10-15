@@ -29,7 +29,7 @@ const shared = viewRow({
   is_shared: true,
   may_change: false,
   may_share: false,
-  definition: { ...mine.definition, filters: { overdue: true } },
+  definition: { ...mine.definition, filter: { field: "overdue", op: "is", value: true } },
 });
 
 /** The views the server holds, as a read of them answers after a write. */
@@ -104,7 +104,7 @@ export const BuiltInAndSaved: Story = {
 export const Changed: Story = {
   name: "A changed view",
   globals: wide,
-  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  parameters: { url: `/?view=${mine.id}&final_state=active&overdue=true` },
   play: async ({ canvas }) => {
     const tab = tabs(canvas).getByRole("link", { name: "Sentinel my open cases Changed" });
     await expect(tab).toHaveAttribute("aria-current", "page");
@@ -120,7 +120,7 @@ export const Changed: Story = {
  */
 export const Reset: Story = {
   globals: wide,
-  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  parameters: { url: `/?view=${mine.id}&final_state=active&overdue=true` },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
     await expect(address(canvas)).toHaveTextContent(`?view=${mine.id}&final_state=active`);
@@ -132,9 +132,7 @@ export const Reset: Story = {
     });
     await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
     await waitFor(() =>
-      expect(address(canvas)).toHaveTextContent(
-        `?view=${mine.id}&final_state=active&group=process`,
-      ),
+      expect(address(canvas)).toHaveTextContent(`?view=${mine.id}&final_state=active&overdue=true`),
     );
   },
 };
@@ -155,9 +153,20 @@ export const SharedByAnother: Story = {
 export const SavingChanges: Story = {
   name: "Saving changes",
   globals: wide,
-  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  parameters: { url: `/?view=${mine.id}&final_state=active&overdue=true` },
   beforeEach: () => {
-    const saved = { ...mine, definition: { ...mine.definition, group: "process" as const } };
+    const saved = {
+      ...mine,
+      definition: {
+        ...mine.definition,
+        filter: {
+          and: [
+            { field: "state", op: "any_of", value: ["active"] },
+            { field: "overdue", op: "is", value: true },
+          ],
+        },
+      },
+    } as ViewRow;
     return mockApi([
       listed([saved, shared]),
       [
@@ -182,7 +191,7 @@ export const SavingChanges: Story = {
 export const Conflict: Story = {
   name: "A view changed since it was opened",
   globals: wide,
-  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  parameters: { url: `/?view=${mine.id}&final_state=active&overdue=true` },
   beforeEach: () =>
     mockApi([
       listed([{ ...mine, name: "Sentinel renamed by another" }, shared]),
@@ -398,7 +407,7 @@ export const DeleteFails: Story = {
 let online = () => {};
 export const Offline: Story = {
   globals: wide,
-  parameters: { url: `/?view=${mine.id}&final_state=active&group=process` },
+  parameters: { url: `/?view=${mine.id}&final_state=active&overdue=true` },
   beforeEach: () => () => online(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));

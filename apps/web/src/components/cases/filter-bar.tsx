@@ -1,4 +1,5 @@
-import { caseGroups, caseStates } from "@ofrecord/schemas/lists";
+import { caseStates } from "@ofrecord/schemas/lists";
+import type { QueryCondition } from "@ofrecord/schemas/query";
 import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
@@ -14,19 +15,11 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@ofrecord/ui/components/combobox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@ofrecord/ui/components/dropdown-menu";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { Kbd } from "@ofrecord/ui/components/kbd";
 import { NativeSelect } from "@ofrecord/ui/components/native-select";
+import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import {
   Sheet,
   SheetClose,
@@ -37,29 +30,43 @@ import {
   SheetTrigger,
 } from "@ofrecord/ui/components/sheet";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { ListFilterIcon, SearchIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { selectOptions } from "@/components/fields";
+import { ConditionChips } from "@/components/query/condition-chips";
+import { ConditionEditor } from "@/components/query/condition-editor";
+import { fieldGroups, joined } from "@/components/query/field-menu";
 import { bind, inGroup, useActions } from "@/lib/actions";
 import {
   type CasesSearch,
   filterKeys,
   hasFilters,
-  orderOf,
   orders,
   SEARCH_MS,
   savedOnlyKeys,
+  treeOf,
   withoutFilters,
+  withTree,
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
+import type { ListField } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
+import { DisplayMenu, DisplayPanel, type DisplayProps } from "./display-menu";
 
 type FilterKey = (typeof filterKeys)[number];
-/** One value a filter can take, as the Filter menu offers it, and the change choosing it makes. */
-type Option = { key: FilterKey; label: string; patch: Partial<CasesSearch> };
-type Group = { key: FilterKey; items: Option[] };
+/**
+ * One choice the Filter menu offers, and what choosing it does: a flat filter's value, a value of an
+ * Attribute's closed set (value-first, as Linear's filter search finds values), or an Attribute,
+ * which opens its condition's editor.
+ */
+type Option =
+  | { key: FilterKey; label: string; patch: Partial<CasesSearch> }
+  | { key: string; label: string; field: ListField; condition?: QueryCondition | undefined };
+type Group = { key: string; name: string; items: Option[] };
+/** A flat filter's group, whose choices the phone's sheet offers as a select. */
+type FlatGroup = { key: FilterKey; name: string; items: Extract<Option, { patch: unknown }>[] };
 
 const filterNames: Record<FilterKey, string> = {
   process_id: "Process",
@@ -69,17 +76,10 @@ const filterNames: Record<FilterKey, string> = {
   delivery_failed: "Delivery failed",
   party_record_id: "Party",
 };
-/** The groupings the menu offers. */
-const shownGroups = ["none", "process", "final_state"] as const satisfies readonly (typeof caseGroups)[number][];
-const groupNames: Record<(typeof shownGroups)[number], string> = {
-  none: "No grouping",
-  process: "By process",
-  final_state: "By state",
-};
-const setOrder = (set: (patch: Partial<CasesSearch>) => void, words: string) => {
-  const chosen = orders.find((o) => o.words === words);
-  if (chosen) set({ sort: chosen.sort, direction: chosen.direction });
-};
+
+/** A flat filter's option, as opposed to one of the case query's fields. */
+const isFlat = (o: Option): o is Extract<Option, { patch: unknown }> => "patch" in o;
+
 /**
  * The list's search and filters on Linear's pattern: a search field, one Filter control, and each
  * set filter as a chip with its own clear control; at the right, how the list is ordered and
@@ -90,15 +90,21 @@ export function FilterBar({
   projectId,
   search,
   go,
+  display,
+  fields,
 }: {
   projectId: string;
   search: CasesSearch;
   go: (next: CasesSearch, options?: { replace?: boolean }) => void;
+  display: DisplayProps;
+  fields: ListField[];
 }) {
   const reader = useSession().actor.id;
   const { items: processRows } = useSuspenseQuery(processList(projectId)).data;
   const { items: actors } = useSuspenseQuery(actorDirectory).data;
   const [choosing, setChoosing] = useState(false);
+  const [editing, setEditing] = useState<ListField | null>(null);
+  const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing, search.party_record_id);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
@@ -109,6 +115,7 @@ export function FilterBar({
     () => [
       {
         key: "process_id",
+        name: filterNames.process_id,
         items: processRows.map((p) => ({
           key: "process_id",
           label: p.name,
@@ -117,6 +124,7 @@ export function FilterBar({
       },
       {
         key: "final_state",
+        name: filterNames.final_state,
         items: caseStates.map((s) => ({
           key: "final_state",
           label: caseStateLabels[s],
@@ -125,6 +133,7 @@ export function FilterBar({
       },
       {
         key: "assignee_actor_id",
+        name: filterNames.assignee_actor_id,
         items: [
           { key: "assignee_actor_id", label: "Me", patch: { assignee_actor_id: "me" } },
           ...actors
@@ -142,25 +151,41 @@ export function FilterBar({
       },
       {
         key: "overdue",
+        name: filterNames.overdue,
         items: [{ key: "overdue", label: "Overdue", patch: { overdue: true } }],
       },
       {
         key: "delivery_failed",
+        name: filterNames.delivery_failed,
         items: [
           { key: "delivery_failed", label: "Delivery failed", patch: { delivery_failed: true } },
         ],
       },
       ...(parties?.length
-        ? [{ key: "party_record_id" as const, items: parties.map(partyOption) }]
+        ? [
+            {
+              key: "party_record_id",
+              name: filterNames.party_record_id,
+              items: parties.map(partyOption),
+            },
+          ]
         : []),
+      ...fieldGroups(fields),
     ],
-    [processRows, actors, reader, search.assignee_actor_id, parties],
+    [processRows, actors, reader, search.assignee_actor_id, parties, fields],
   );
+  const flatOptions = options.flatMap((g) => g.items.filter(isFlat));
+  /** Joins a condition to the list's filter. */
+  const add = (condition: QueryCondition) =>
+    go(withTree(search, joined(treeOf(search), condition)));
+  const pick = (o: Option) => {
+    if (isFlat(o)) set(o.patch);
+    else if (o.condition) add(o.condition);
+    else setEditing(o.field);
+  };
   /** A set filter's name and value, said once where they are the same word. */
   const chipOf = (key: FilterKey) => {
-    const value =
-      options.flatMap((group) => group.items).find((o) => o.patch[key] === search[key])?.label ??
-      search[key];
+    const value = flatOptions.find((o) => o.patch[key] === search[key])?.label ?? search[key];
     return value === filterNames[key] ? value : `${filterNames[key]}: ${value}`;
   };
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
@@ -171,7 +196,7 @@ export function FilterBar({
   };
   useActions(
     useMemo(() => {
-      const [processes, states] = options;
+      const [processes, states] = options as [Group, Group];
       const choose = (
         label: string,
         current: boolean,
@@ -185,13 +210,14 @@ export function FilterBar({
         kind: "soft" as const,
         run: () => go({ ...search, ...patch }),
       });
-      const order = orderOf(search);
       return inGroup("Filter and display", [
-        ...[...(states?.items ?? []), ...(processes?.items ?? [])].map((o) =>
-          choose(`${filterNames[o.key]}: ${o.label}`, o.patch[o.key] === search[o.key], o.patch, [
-            "filter",
-          ]),
-        ),
+        ...[...states.items, ...processes.items]
+          .filter(isFlat)
+          .map((o) =>
+            choose(`${filterNames[o.key]}: ${o.label}`, o.patch[o.key] === search[o.key], o.patch, [
+              "filter",
+            ]),
+          ),
         ...(hasFilters(search)
           ? [
               {
@@ -203,22 +229,16 @@ export function FilterBar({
               },
             ]
           : []),
-        ...orders.map((o) =>
-          choose(`Order: ${o.words}`, o === order, { sort: o.sort, direction: o.direction }, [
-            "sort",
-            "display",
-          ]),
-        ),
-        ...shownGroups.map((group) =>
-          choose(
-            group === "none" ? groupNames.none : `Group ${groupNames[group].toLowerCase()}`,
-            (search.group ?? "none") === group,
-            { group },
-            ["grouping", "display"],
-          ),
-        ),
+        ...orders.map((o) => ({
+          id: `order:${o.words}`,
+          label: `Order: ${o.words}`,
+          current: display.display.sort === o.sort && display.display.direction === o.direction,
+          keywords: ["sort", "display"],
+          kind: "soft" as const,
+          run: () => display.onChange({ sort: o.sort, direction: o.direction }),
+        })),
       ]);
-    }, [options, search, go]),
+    }, [options, search, go, display]),
   );
 
   return (
@@ -234,7 +254,7 @@ export function FilterBar({
           items={options}
           value={null}
           onValueChange={(o: Option | null) => {
-            if (o) set(o.patch);
+            if (o) pick(o);
           }}
           itemToStringLabel={(o: Option) => o.label}
           onOpenChange={setChoosing}
@@ -243,7 +263,14 @@ export function FilterBar({
           <ComboboxTrigger
             id="filter"
             aria-label="Filter"
-            render={<Button variant="ghost" size="sm" className="text-muted-foreground" />}
+            render={
+              <Button
+                ref={filterButton}
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+              />
+            }
           >
             <ListFilterIcon aria-hidden />
             Filter
@@ -254,10 +281,13 @@ export function FilterBar({
             <ComboboxList>
               {(group: Group) => (
                 <ComboboxGroup key={group.key} items={group.items}>
-                  <ComboboxLabel>{filterNames[group.key]}</ComboboxLabel>
+                  <ComboboxLabel>{group.name}</ComboboxLabel>
                   <ComboboxCollection>
                     {(o: Option) => (
-                      <ComboboxItem key={o.label + JSON.stringify(o.patch)} value={o}>
+                      <ComboboxItem
+                        key={o.label + JSON.stringify(isFlat(o) ? o.patch : (o.condition ?? o.key))}
+                        value={o}
+                      >
                         {o.label}
                       </ComboboxItem>
                     )}
@@ -267,6 +297,26 @@ export function FilterBar({
             </ComboboxList>
           </ComboboxContent>
         </Combobox>
+        {/* An Attribute's condition, edited beside the Filter control that offered it. */}
+        <Popover open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+          <PopoverContent
+            anchor={filterButton}
+            align="start"
+            aria-label="Filter"
+            className="w-auto"
+          >
+            {editing && (
+              <ConditionEditor
+                field={editing}
+                onApply={(condition) => {
+                  setEditing(null);
+                  add(condition);
+                }}
+                onCancel={() => setEditing(null)}
+              />
+            )}
+          </PopoverContent>
+        </Popover>
       </div>
       {setKeys.map((key) => (
         <Chip
@@ -280,6 +330,16 @@ export function FilterBar({
         />
       ))}
       {savedOnly && <Chip label="More filters in this view" />}
+      <ConditionChips
+        tree={search.filter}
+        fieldOf={(key) => fields.find((f) => f.key === key)}
+        label={(id) => actors.find((a) => a.id === id)?.display_name ?? id}
+        onChange={(rest) => {
+          const { filter: _gone, ...others } = search;
+          go(rest ? { ...others, filter: rest } : others);
+          focusFilter();
+        }}
+      />
       {hasFilters(search) && (
         <Button
           variant="ghost"
@@ -290,10 +350,11 @@ export function FilterBar({
           Clear filters
         </Button>
       )}
-      <DisplayMenu search={search} set={set} />
+      <DisplayMenu {...display} />
       <FilterSheet
         search={search}
-        options={options}
+        display={display}
+        options={options.filter((g) => g.items.every(isFlat)) as FlatGroup[]}
         count={setKeys.length + (savedOnly ? 1 : 0)}
         set={set}
         unset={unset}
@@ -448,61 +509,10 @@ function SearchField({
   );
 }
 
-/** How the list is ordered and grouped; its button says the order. */
-function DisplayMenu({
-  search,
-  set,
-}: {
-  search: CasesSearch;
-  set: (patch: Partial<CasesSearch>) => void;
-}) {
-  const order = orderOf(search);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto text-muted-foreground max-md:hidden"
-          />
-        }
-      >
-        <SlidersHorizontalIcon aria-hidden />
-        Display · {order.words}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuRadioGroup
-          value={order.words}
-          onValueChange={(words: string) => setOrder(set, words)}
-        >
-          <DropdownMenuLabel>Order</DropdownMenuLabel>
-          {orders.map((o) => (
-            <DropdownMenuRadioItem key={o.words} value={o.words}>
-              {o.words}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup
-          value={search.group ?? "none"}
-          onValueChange={(group: (typeof shownGroups)[number]) => set({ group })}
-        >
-          <DropdownMenuLabel>Grouping</DropdownMenuLabel>
-          {shownGroups.map((group) => (
-            <DropdownMenuRadioItem key={group} value={group}>
-              {groupNames[group]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 /** The phone's filters and display, a select each, in a sheet the Filter button opens. */
 function FilterSheet({
   search,
+  display,
   options,
   count,
   set,
@@ -511,7 +521,8 @@ function FilterSheet({
   onOpenChange,
 }: {
   search: CasesSearch;
-  options: Group[];
+  display: DisplayProps;
+  options: FlatGroup[];
   count: number;
   set: (patch: Partial<CasesSearch>) => void;
   unset: (key: keyof CasesSearch) => void;
@@ -536,7 +547,6 @@ function FilterSheet({
       </NativeSelect>
     </Field>
   );
-  const order = orderOf(search);
   return (
     <Sheet onOpenChange={onOpenChange}>
       <SheetTrigger
@@ -556,7 +566,7 @@ function FilterSheet({
           {options.map((group) => {
             const chosen = group.items.findIndex((o) => o.patch[group.key] === search[group.key]);
             return select(
-              filterNames[group.key],
+              group.name,
               String(chosen),
               [
                 { value: "-1", label: "Any" },
@@ -569,18 +579,7 @@ function FilterSheet({
               },
             );
           })}
-          {select(
-            "Order",
-            order.words,
-            orders.map((o) => ({ value: o.words, label: o.words })),
-            (words) => setOrder(set, words),
-          )}
-          {select(
-            "Grouping",
-            search.group ?? "none",
-            shownGroups.map((group) => ({ value: group, label: groupNames[group] })),
-            (group) => set({ group: group as (typeof shownGroups)[number] }),
-          )}
+          <DisplayPanel {...display} />
         </div>
         <SheetFooter className="flex-row">
           {count > 0 && (

@@ -29,6 +29,8 @@ export async function startPurchase(options: {
   projectSlug?: string;
   /** The vendor, the case's title: Northwind and the marker unless named. */
   vendor?: string;
+  /** The amount in USD, 30000.00 unless named. */
+  amount?: string;
 }): Promise<DrivenCase> {
   const { marker, projectSlug = "purchasing" } = options;
   const requester = api(options.requester);
@@ -44,7 +46,7 @@ export async function startPurchase(options: {
   const started = await requester.post<CaseDetail>(`/api/v1/projects/${projectId}/cases`, {
     process_id: (process as { id: string }).id,
     intake_values: {
-      amount: { amount: "30000.00", currency: "USD" },
+      amount: { amount: options.amount ?? "30000.00", currency: "USD" },
       vendor: options.vendor ?? `Northwind ${marker}`,
       reason: `E2E ${marker}`,
     },

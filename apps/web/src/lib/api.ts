@@ -20,6 +20,24 @@ type Contract<N extends OperationName> = Extract<(typeof contracts)[number], { n
 export type Input<N extends OperationName> = InputOf<Contract<N>>;
 export type Output<N extends OperationName> = OutputOf<Contract<N>>;
 
+/**
+ * A read's input as its query string: a list as the key repeated, an object (the case query's
+ * filter tree) as its JSON text, which the contract reads, anything else as its text.
+ */
+function queryOf(input: Record<string, unknown>): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+      query.append(key, JSON.stringify(value));
+      continue;
+    }
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined) query.append(key, String(item));
+    }
+  }
+  return query;
+}
+
 /** A failure the client names itself: the server was never reached, or its answer was unreadable. */
 type Failure = Omit<ApiErrorBody, "error"> & {
   error: Omit<ApiErrorBody["error"], "code"> & { code: ErrorCode | "network" | "unreadable" };
@@ -84,14 +102,7 @@ export async function apiFetch<N extends OperationName>(
     path = path.replace(`{${field}}`, encodeURIComponent(String(rest[field])));
     delete rest[field];
   }
-  const query = new URLSearchParams();
-  if (method === "GET") {
-    for (const [key, value] of Object.entries(rest)) {
-      for (const item of Array.isArray(value) ? value : [value]) {
-        if (item !== undefined) query.append(key, String(item));
-      }
-    }
-  }
+  const query = method === "GET" ? queryOf(rest) : new URLSearchParams();
   if (options.dryRun) query.set("dry_run", "true");
   // The web app ships with its server, so it asks for the server's newest API version (ADR 0015).
   const headers: Record<string, string> = { [API_VERSION_HEADER]: newestApiVersion };

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
+import { listDefaults } from "@/lib/case-list";
 import { caseQueries, caseRow, GRANT_ID, openRequirement, phone, wide } from "@/testing/stories";
 import { CaseList } from "./case-list";
 
@@ -13,6 +14,13 @@ const budget = openRequirement({
 const approval = openRequirement({ id: "approval", name: "Sentinel approval" });
 const legal = openRequirement({ id: "legal", name: "Sentinel legal review" });
 const review = [{ id: "review", name: "Sentinel review stage" }];
+const places = {
+  groupTotals: null,
+  subGroupTotals: null,
+  groupKeys: {},
+  subGroupKeys: {},
+  columnValues: {},
+};
 const summary = (open_requirements = [budget], overdue = false) => ({
   active_stages: review,
   open_requirements,
@@ -28,8 +36,8 @@ const meta = {
     list: "story",
     pending: false,
     projectSlug: "purchasing",
-    group: "none",
-    groupTotals: null,
+    display: listDefaults,
+    places,
   },
   decorators: [
     (Story) => (
@@ -316,11 +324,14 @@ export const SeveralProcesses: Story = {
 /** Grouped: a heading with the group's name and the server's count, each group a list. */
 export const Grouped: Story = {
   args: {
-    group: "final_state",
-    groupTotals: [
-      { key: "active", name: "Sentinel active", total: 41 },
-      { key: "approved", name: "Sentinel approved", total: 7 },
-    ],
+    display: { ...listDefaults, group: "final_state" },
+    places: {
+      ...places,
+      groupTotals: [
+        { key: "active", name: "Sentinel active", total: 41 },
+        { key: "approved", name: "Sentinel approved", total: 7 },
+      ],
+    },
     rows: [caseRow(14), caseRow(12, { final_state: "approved" })],
   },
   play: async ({ canvas }) => {
@@ -335,17 +346,93 @@ export const GroupedByProcess: Story = {
   name: "Grouped by process",
   globals: wide,
   args: {
-    group: "process",
-    groupTotals: [
-      { key: caseRow(14).process_id, name: "Sentinel purchase", total: 3 },
-      { key: GRANT_ID, name: "Sentinel grant", total: 1 },
-    ],
+    display: { ...listDefaults, group: "process" },
+    places: {
+      ...places,
+      groupTotals: [
+        { key: caseRow(14).process_id, name: "Sentinel purchase", total: 3 },
+        { key: GRANT_ID, name: "Sentinel grant", total: 1 },
+      ],
+    },
     rows: [caseRow(14), caseRow(13, { process_id: GRANT_ID, process_name: "Sentinel grant" })],
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Sentinel grant 1" })).toBeVisible();
     const grant = canvas.getByRole("list", { name: "Sentinel grant" });
     await expect(within(grant).getByRole("link")).not.toHaveTextContent("Sentinel grant");
+  },
+};
+
+const amount = "attribute:01a14000-0000-7000-8000-00000000a001";
+const equipment = "01a14000-0000-7000-8000-00000000b001";
+
+/**
+ * Grouped by an Attribute, as the server keys each row, and sub-grouped by timeliness: a group's
+ * heading, then each sub-group's under it, indented, each with the server's count.
+ */
+export const SubGrouped: Story = {
+  name: "Grouped by an attribute and sub-grouped",
+  globals: wide,
+  args: {
+    display: {
+      ...listDefaults,
+      group: "attribute",
+      group_attribute: amount,
+      sub_group: "timeliness",
+    },
+    rows: [caseRow(14), caseRow(13), caseRow(12)],
+    places: {
+      ...places,
+      groupTotals: [
+        { key: equipment, name: "Sentinel equipment", total: 2 },
+        { key: "", name: "", total: 1 },
+      ],
+      subGroupTotals: [
+        { group_key: equipment, key: "overdue", name: "Sentinel overdue", total: 1 },
+        { group_key: equipment, key: "not_due", name: "Sentinel not due yet", total: 1 },
+        { group_key: "", key: "no_due", name: "Sentinel nothing due", total: 1 },
+      ],
+      groupKeys: {
+        [caseRow(14).id]: equipment,
+        [caseRow(13).id]: equipment,
+        [caseRow(12).id]: "",
+      },
+      subGroupKeys: {
+        [caseRow(14).id]: "overdue",
+        [caseRow(13).id]: "not_due",
+        [caseRow(12).id]: "no_due",
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { level: 2, name: "Sentinel equipment 2" }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 2, name: "No value 1" })).toBeVisible();
+    await expect(
+      canvas.getByRole("heading", { level: 3, name: "Sentinel overdue 1" }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("list", { name: "Sentinel equipment, Sentinel not due yet" }).children,
+    ).toHaveLength(1);
+  },
+};
+
+/** The reader's columns: an Attribute's value right-aligned beside the title, a column turned off gone. */
+export const ChosenColumns: Story = {
+  name: "Chosen columns",
+  globals: wide,
+  args: {
+    display: { ...listDefaults, columns: ["number", amount] },
+    columnNames: { [amount]: "Sentinel amount" },
+    rows: [caseRow(14, { summary: summary() })],
+    places: { ...places, columnValues: { [caseRow(14).id]: { [amount]: "12,500.00 USD" } } },
+  },
+  play: async ({ canvas }) => {
+    const row = canvas.getByRole("link");
+    await expect(within(row).getByText("12,500.00 USD")).toBeVisible();
+    await expect(within(row).queryByText("Sentinel review stage")).toBeNull();
+    await expect(within(row).queryByText("Sentinel budget review")).toBeNull();
   },
 };
 

@@ -71,6 +71,15 @@ export const people = {
 /** One page of a list read, the last. */
 export const page = <T>(items: T[]) => ({ items, next_cursor: null });
 
+/** What a case list's answer carries beside its rows and group counts, none of it in force. */
+export const caseListExtras = {
+  coverage: null,
+  sub_group_totals: null,
+  group_keys: null,
+  sub_group_keys: null,
+  column_values: null,
+};
+
 /** The Actor directory's read, seeded so names resolve: every one of `people`. */
 export const directoryQuery = [
   actorDirectory.queryKey,
@@ -685,7 +694,8 @@ const unsentRoute: Route = [
  */
 const deliveryFailingRoute: Route = [
   /GET .*\/cases\?.*delivery_failed=true.*limit=1/,
-  () => json(200, { items: [], next_cursor: null, total: 0, group_totals: null }),
+  () =>
+    json(200, { items: [], next_cursor: null, total: 0, group_totals: null, ...caseListExtras }),
 ];
 
 /** The reader's open Drafts: none, unless a story answers them itself (wave 5). */
@@ -859,13 +869,15 @@ export function viewRow(fields: Partial<ViewRow> & Pick<ViewRow, "id" | "name">)
     process_id: null,
     object_id: null,
     definition: {
-      filters: { final_state: "active" },
+      filters: {},
+      filter: { field: "state", op: "any_of", value: ["active"] },
       sort: "updated",
       direction: "desc",
       group: "none",
-      columns: ["number", "title"],
+      columns: ["number", "process", "stage", "open_requirements", "waiting_on", "due", "updated"],
+      finished: "all",
     },
-    definition_schema_version: 1,
+    definition_schema_version: 2,
     owner_actor_id: people.ada.id,
     is_shared: false,
     created_at: "2026-09-20T09:00:00.000Z",
@@ -1668,3 +1680,23 @@ export const recorded = (writes: Route[], sent: Record<string, unknown>[]): Rout
       },
     ],
   );
+
+/**
+ * Opens a field's condition editor from the Filter menu, as a person would: the menu, the field
+ * typed, its "…" choice; answers the editor's form.
+ */
+export async function openFieldEditor(
+  canvas: ReturnType<typeof within>,
+  userEvent: {
+    click: (element: Element) => Promise<void>;
+    keyboard: (text: string) => Promise<void>;
+  },
+  name: string,
+) {
+  await userEvent.click(canvas.getByRole("combobox", { name: "Filter" }));
+  const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
+  await waitFor(() => expect(find).toHaveFocus());
+  await userEvent.keyboard(name);
+  await userEvent.click(await screen.findByRole("option", { name: `${name}…` }));
+  return within(await screen.findByRole("form", { name: `Filter by ${name}` }));
+}
