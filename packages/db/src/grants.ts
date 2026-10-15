@@ -227,7 +227,7 @@ export const tableGrants = {
   },
   notifications: {
     policy: "nullable_project",
-    update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id"],
+    update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id", "sealed_message"],
     delete: false,
     freeze: [],
   },

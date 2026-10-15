@@ -354,6 +354,11 @@ export const notifications = pgTable(
     droppedAt: timestamptz("dropped_at"),
     dropReason: text("drop_reason", { enum: notificationDropReasons }),
     providerMessageId: text("provider_message_id"),
+    /**
+     * The message staged for sending, sealed through the KMS port, written in the transaction that
+     * mints its link and cleared as the notice is sent or dropped (the transactional outbox).
+     */
+    sealedMessage: text("sealed_message"),
     /** Held for the recipient's daily summary when it was recorded; never changes. */
     held: boolean("held").notNull().default(false),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),

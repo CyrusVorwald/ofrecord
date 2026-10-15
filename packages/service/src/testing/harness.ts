@@ -311,9 +311,9 @@ export interface HarnessOptions {
 
 const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
 
-/** The notice a sent message carries, from its `Message-ID` of `<notice>.<attempt>@host`. */
+/** The notice a sent message carries, from its `Message-ID` of `<notice>@host`. */
 export const noticeIdOf = (message: OutboundEmail): string | undefined =>
-  /^<([^.@]+)\.\d+@/.exec(message.headers?.["Message-ID"] ?? "")?.[1];
+  /^<([^.@]+)@/.exec(message.headers?.["Message-ID"] ?? "")?.[1];
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
@@ -675,7 +675,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     };
   };
   // The worker serves every Organization in the shared database, so a message counts as this
-  // Organization's only when its Message-ID (`<notice>.<attempt>@host`) names one of its notices.
+  // Organization's only when its Message-ID (`<notice>@host`) names one of its notices.
   const mailTo: Harness["mailTo"] = async (person) => {
     // As the System Actor, since a notice is its recipient's alone and they may have lost the case.
     const mine = await runSql("system", (tx) =>

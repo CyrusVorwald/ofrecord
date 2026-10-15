@@ -435,12 +435,12 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(reread?.sent_at?.getTime()).toBe(sent.sent_at?.getTime());
   });
 
-  it("retries a send that failed once and delivers it once with one valid link", async () => {
+  it("retries a send that failed once with the message it staged: one link, one Message-ID", async () => {
     const email = h.ports.email;
     const original = email.send.bind(email);
     let failed = 0;
     let lostMessageId: string | undefined;
-    // The provider sees the first attempt and the commit is lost: its Message-ID never recurs.
+    // The provider sees the first try and fails it: the retry sends the staged message again.
     email.send = async (message) => {
       if (failed === 0 && message.to[0]?.address === "approver@example.com") {
         failed++;
@@ -465,9 +465,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       expect(notice?.sent_at).toBeTruthy();
       expect(messageOf(notice as NoticeRow)).toHaveLength(1);
       const delivered = messageOf(notice as NoticeRow)[0]?.headers?.["Message-ID"];
-      expect(lostMessageId).toMatch(new RegExp(`^<${notice?.id}\\.1@`));
-      expect(delivered).toMatch(new RegExp(`^<${notice?.id}\\.2@`));
-      expect(delivered).not.toBe(lostMessageId);
+      expect(lostMessageId).toMatch(new RegExp(`^<${notice?.id}@`));
+      expect(delivered).toBe(lostMessageId);
       const links = await h.sql("admin", (tx) =>
         rows<{ id: string }>(
           tx,

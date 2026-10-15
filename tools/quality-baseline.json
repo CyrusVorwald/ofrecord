@@ -32,7 +32,6 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {",
     "packages/service/src/cases/start-case.ts: async function resolveRecord(",
     "packages/service/src/email/landing.ts: const read = async (ctx: OperationContext) => {",
-    "packages/service/src/notifications/index.ts: async handler(ctx, job) {",
     "packages/service/src/registry/execute.ts: export async function execute(",
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {",
     "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {",
