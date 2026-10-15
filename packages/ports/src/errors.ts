@@ -47,6 +47,9 @@ type ChatErrorCode =
   | "access_revoked"
   | "rate_limited";
 
+/** As the model's: a stalled or failing provider, or an input outside the port's limits. */
+type TranscriptionErrorCode = "timeout" | "provider_error" | "invalid_input";
+
 export type PortErrorCode =
   | IdentityErrorCode
   | EmailErrorCode
@@ -57,7 +60,8 @@ export type PortErrorCode =
   | PdfRendererErrorCode
   | ModelErrorCode
   | AuditFilingsErrorCode
-  | ChatErrorCode;
+  | ChatErrorCode
+  | TranscriptionErrorCode;
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;

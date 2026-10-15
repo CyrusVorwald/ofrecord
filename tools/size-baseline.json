@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6752,
-      "reason": "the revocation endpoint's metadata names the client proofs it takes, from one list it shares with the token endpoint"
+      "lines": 6871,
+      "reason": "wave 6: the profile selects a transcription adapter and lists where it calls"
     },
     "@ofrecord/db": {
       "lines": 4041,
@@ -28,8 +28,8 @@
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/ports": {
-      "lines": 1697,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 1922,
+      "reason": "wave 6: the transcription port, its contract suite, and the WebVTT reader adapters share"
     },
     "@ofrecord/schemas": {
       "lines": 9133,
@@ -48,12 +48,12 @@
       "reason": "a change to who may read what is checked again only in the Project it reaches, so a grant elsewhere leaves this Project's lists alone"
     },
     "tools": {
-      "lines": 2286,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 2287,
+      "reason": "wave 6: adapter-contracts knows the transcription port"
     },
     "@ofrecord/adapter-endpoint": {
-      "lines": 98,
-      "reason": "Lowered by ADR 0009 M2: the bounded fetch moved to ports as boundedFetch, shared with jev and claude, 98 lines (-28)"
+      "lines": 324,
+      "reason": "wave 6: the endpoint fronts an agency's speech service as well"
     },
     "@ofrecord/adapter-jev": {
       "lines": 149,
@@ -78,6 +78,14 @@
     "@ofrecord/adapter-slack": {
       "lines": 858,
       "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
+    },
+    "@ofrecord/adapter-google-stt": {
+      "lines": 403,
+      "reason": "wave 6: Speech-to-Text streaming over gRPC with its protocol buffers subset"
+    },
+    "@ofrecord/adapter-speech": {
+      "lines": 169,
+      "reason": "wave 6: the fixture, device, and platform transcription adapters"
     }
   }
 }

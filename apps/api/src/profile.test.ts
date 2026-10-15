@@ -174,7 +174,11 @@ describe("profile loader", () => {
       "model",
       "pdfRenderer",
       "storage",
+      "transcription",
+      "transcripts",
     ]);
+    expect(profile.ports.transcription?.describe().adapter).toBe("fixture");
+    expect(profile.ports.transcripts?.("teams").describe().model.name).toBe("teams");
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
     expect(profile.ports.documentSources.local?.provider).toBe("local");
     // The local fakes of Teams and Slack the dev profile's chat adapters talk to (ADR 0014).
@@ -238,6 +242,7 @@ describe("profile loader", () => {
               model_decisions: "none",
               audit_filings: "none",
               chat: [],
+              transcription: "none",
               ...(identity_external ? { identity_external } : {}),
             },
           }),
@@ -272,6 +277,7 @@ describe("profile loader", () => {
               model_decisions: "none",
               audit_filings: "none",
               chat: adapters,
+              transcription: "none",
             },
             chat: places,
           }),
@@ -451,7 +457,7 @@ describe("profile loader", () => {
         ...dev,
         profile: "staging",
         shape: "saas",
-        adapters: { ...dev.adapters, model_decisions: "none", chat: [] },
+        adapters: { ...dev.adapters, model_decisions: "none", chat: [], transcription: "none" },
         chat: {},
       }),
     );
@@ -565,7 +571,13 @@ describe("typed decisions per shape (A)", () => {
       ...dev,
       profile,
       shape,
-      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none", chat: [] },
+      adapters: {
+        ...dev.adapters,
+        model_decisions: model,
+        audit_filings: "none",
+        chat: [],
+        transcription: "none",
+      },
       defaults: { ...dev.defaults, ...defaults },
       allowed_services: { model_decisions: model in entries ? [entries[model as "jev"]] : [] },
     };
@@ -757,6 +769,7 @@ describe("typed decisions per shape (A)", () => {
       audit_filings: [],
       webhooks: [],
       timestamps: [],
+      transcription: [],
     });
     const jev = await file("saas", "saas", "jev");
     const bad: [object, object, string][] = [
@@ -1041,5 +1054,93 @@ describe("typed decisions per shape (A)", () => {
       .map(([shape = "", on]) => [names[shape.slice(2)], on === "on"]);
     const served = Object.entries(shapes).map(([shape, { mcp }]) => [shape, mcp]);
     expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(served));
+  });
+  it("selects transcription by shape, and only at the host it lists (wave 6, ADR 0009, section 4)", async () => {
+    const google = {
+      adapter: "google-stt",
+      host: "us-speech.googleapis.com",
+      model: "chirp_3",
+      region: "us",
+    };
+    const speech = async (shape: string, transcription: string, listed: object[] = []) => {
+      const spec = await file(shape, shape, "none");
+      return JSON.stringify({
+        ...spec,
+        adapters: { ...spec.adapters, transcription },
+        allowed_services: { ...spec.allowed_services, transcription: listed },
+      });
+    };
+    const refusal = async (shape: string, transcription: string, listed: object[] = []) => {
+      const text = await speech(shape, transcription, listed);
+      try {
+        parseProfileFile(text, `${shape}.json`);
+        return "";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(await refusal("saas", "fixture")).toContain(
+      "which allows google-stt, device, none for transcription",
+    );
+    expect(await refusal("saas", "google-stt")).toContain(
+      "selects google-stt but does not list where it may call",
+    );
+    expect(await refusal("saas", "device", [google])).toContain(
+      "lists google-stt, which it does not select",
+    );
+    expect(await refusal("federal-civilian", "endpoint")).toContain(
+      "selects endpoint but does not list",
+    );
+    expect(await refusal("saas", "google-stt", [google])).toBe("");
+    expect(await refusal("il5", "device")).toBe("");
+    // Listed at another model or region, Speech-to-Text is refused before any token is asked for.
+    const other = { ...google, model: "chirp_2" };
+    await expect(
+      load("saas", JSON.parse(await speech("saas", "google-stt", [other]))),
+    ).rejects.toThrow("Profile saas does not list google-stt at us-speech.googleapis.com.");
+  });
+
+  it("starts with capture absent when Speech-to-Text has no token, and an endpoint needs its wss address and listed host", async () => {
+    const google = {
+      adapter: "google-stt",
+      host: "us-speech.googleapis.com",
+      model: "chirp_3",
+      region: "us",
+    };
+    const saas = await file("saas", "saas", "none");
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (line: string) => logged.push(line);
+    try {
+      const profile = await load(
+        "saas",
+        {
+          ...saas,
+          adapters: { ...saas.adapters, transcription: "google-stt" },
+          allowed_services: { ...saas.allowed_services, transcription: [google] },
+        },
+        { GOOGLE_STT_PROJECT: "ofrecord-saas" },
+      );
+      expect(profile.ports.transcription).toBeUndefined();
+      expect(logged.join("\n")).toContain("Capture is unavailable until a restart.");
+    } finally {
+      console.error = original;
+    }
+    const boundary = await file("federal-civilian", "federal-civilian", "none");
+    const endpoint = {
+      ...boundary,
+      adapters: { ...boundary.adapters, transcription: "endpoint" },
+      allowed_services: {
+        ...boundary.allowed_services,
+        transcription: [{ adapter: "endpoint", host: "speech.agency.gov" }],
+      },
+    };
+    await expect(load("federal-civilian", endpoint)).rejects.toThrow("needs SPEECH_ENDPOINT_URL");
+    await expect(
+      load("federal-civilian", endpoint, { SPEECH_ENDPOINT_URL: "ws://speech.agency.gov/v1" }),
+    ).rejects.toThrow("SPEECH_ENDPOINT_URL must be https outside dev");
+    await expect(
+      load("federal-civilian", endpoint, { SPEECH_ENDPOINT_URL: "wss://other.agency.gov/v1" }),
+    ).rejects.toThrow("does not list endpoint at other.agency.gov");
   });
 });

@@ -23,6 +23,7 @@ const adapterNames = {
   logs: ["stdout", "otel"],
   chat: ["teams", "slack"],
   timestamps: ["none", "rfc3161"],
+  transcription: ["none", "fixture", "device", "google-stt", "endpoint"],
 } as const;
 
 /**
@@ -40,6 +41,7 @@ const slackHosts = ["slack.com", "slack-gov.com", "local"] as const;
 type ModelDecisions = (typeof adapterNames.model_decisions)[number];
 type IdentityExternal = (typeof adapterNames.identity_external)[number];
 type AuditFilings = (typeof adapterNames.audit_filings)[number];
+type Transcription = (typeof adapterNames.transcription)[number];
 
 /**
  * Per shape: the typed-decision adapters a profile may select, its `checks_ceiling` when the file
@@ -143,6 +145,20 @@ const auditFilingsShapes: Record<Shape, readonly AuditFilings[]> = {
   il5: ["file", "none"],
 };
 
+/**
+ * Per shape, the transcription adapters a profile may select (docs/deployment-profiles.md, Ports and
+ * adapters): SaaS relays to Speech-to-Text or takes a device's text; a boundary takes a device's
+ * text, its agency's own endpoint, or Speech-to-Text only once the agency's authorization lists it,
+ * which the profile then lists too (question 38).
+ */
+const transcriptionShapes: Record<Shape, readonly Transcription[]> = {
+  dev: adapterNames.transcription,
+  saas: ["google-stt", "device", "none"],
+  "state-local": ["device", "endpoint", "google-stt", "none"],
+  "federal-civilian": ["device", "endpoint", "google-stt", "none"],
+  il5: ["device", "endpoint", "google-stt", "none"],
+};
+
 /** The adapters that call a provider the profile must list (ADR 0009, ADR 0010), and their ports. */
 const listed: readonly string[] = ["jev", "claude", "fac"];
 type Listing = "model_decisions" | "audit_filings";
@@ -159,6 +175,20 @@ const provider = {
   region: z.enum(["us"]),
 };
 const registryService = z.strictObject({ adapter: z.literal("fac"), host: provider.host });
+/**
+ * Where a transcription adapter that calls out may call (ADR 0009, section 4): Speech-to-Text's
+ * regional host with the pinned model and region, or the agency's own endpoint's host.
+ */
+const speechService = z.discriminatedUnion("adapter", [
+  z.strictObject({
+    adapter: z.literal("google-stt"),
+    ...provider,
+    // Google names its models with an underscore, as `chirp_3`.
+    model: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/),
+  }),
+  z.strictObject({ adapter: z.literal("endpoint"), host: provider.host }),
+]);
+type SpeechService = z.infer<typeof speechService>;
 /** Whether every PEM block is a certificate Node reads, and there is at least one. */
 function certificatesIn(text: string): boolean {
   const certificates = fromPem("CERTIFICATE", text);
@@ -229,6 +259,8 @@ const profileFileSchema = z
       chat: z.array(z.enum(adapterNames.chat)).default([]),
       /** A trusted timestamp authority for the Audit package's seal (wave 5); every shape may name one, or none. */
       timestamps: z.enum(adapterNames.timestamps).default("none"),
+      /** Speech to text for meeting capture (wave 6); none leaves capture unavailable. */
+      transcription: z.enum(adapterNames.transcription).default("none"),
     }),
     /**
      * Each selected platform's place: Teams' cloud, and Slack's host; and for a deployment the
@@ -275,13 +307,21 @@ const profileFileSchema = z
           .array(z.strictObject({ host: provider.host, purpose: z.string().min(1) }))
           .default([]),
         timestamps: z.array(timestampService).max(1).default([]),
+        transcription: z.array(speechService).max(1).default([]),
       })
-      .default({ model_decisions: [], audit_filings: [], webhooks: [], timestamps: [] }),
+      .default({
+        model_decisions: [],
+        audit_filings: [],
+        webhooks: [],
+        timestamps: [],
+        transcription: [],
+      }),
   })
   .superRefine((file, ctx) => {
     const refuse = (path: (string | number)[], message: string) =>
       ctx.addIssue({ code: "custom", path, message: `Profile ${file.profile} ${message}` });
     for (const [path, problem] of chatProblems(file)) refuse(path, problem);
+    for (const [path, problem] of transcriptionProblems(file)) refuse(path, problem);
     const authorities = file.allowed_services.timestamps;
     if (file.adapters.timestamps === "rfc3161" && authorities.length === 0)
       refuse(
@@ -418,6 +458,49 @@ export function allowedModelService(spec: ProfileFile, used: Omit<AllowedService
   throw new Error(
     `Profile ${spec.profile} does not list ${adapter} at ${host} with model ${model} in region ${region}.`,
   );
+}
+
+/** Why the file's transcription selection or listing does not hold; empty when it does. */
+function transcriptionProblems(file: {
+  shape: Shape;
+  adapters: { transcription: Transcription };
+  allowed_services: { transcription: SpeechService[] };
+}): Problem[] {
+  const selected = file.adapters.transcription;
+  const allowed = transcriptionShapes[file.shape];
+  const [entry] = file.allowed_services.transcription;
+  if (!allowed.includes(selected))
+    return [
+      [
+        ["adapters", "transcription"],
+        `is a ${file.shape} profile, which allows ${allowed.join(", ")} for transcription.`,
+      ],
+    ];
+  const calls = selected === "google-stt" || selected === "endpoint";
+  if (calls && entry?.adapter !== selected)
+    return [
+      [
+        ["allowed_services", "transcription"],
+        `selects ${selected} but does not list where it may call.`,
+      ],
+    ];
+  if (!calls && entry)
+    return [
+      [["allowed_services", "transcription"], `lists ${entry.adapter}, which it does not select.`],
+    ];
+  return [];
+}
+
+/** The listed host of the transcription adapter that calls out, with Speech-to-Text's model and region. */
+export function allowedSpeechService(spec: ProfileFile, used: SpeechService): SpeechService {
+  const same = (e: SpeechService) =>
+    e.adapter === used.adapter &&
+    e.host === used.host &&
+    (e.adapter === "endpoint" ||
+      (used.adapter === "google-stt" && e.model === used.model && e.region === used.region));
+  const entry = spec.allowed_services.transcription.find(same);
+  if (entry) return entry;
+  throw new Error(`Profile ${spec.profile} does not list ${used.adapter} at ${used.host}.`);
 }
 
 /** The timestamp authority the profile lists, which the `rfc3161` adapter alone may call. */

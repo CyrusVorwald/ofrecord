@@ -11,6 +11,7 @@ import type { ModelPort } from "./model.ts";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
 import type { TimestampPort } from "./timestamps.ts";
+import type { TranscriptionPort } from "./transcription.ts";
 
 export { isReservedAddress, reservedRefusingLookup } from "./addresses.ts";
 export * from "./audit-filings.ts";
@@ -91,6 +92,7 @@ export {
   timestampRequest,
   tokenInfo,
 } from "./timestamps.ts";
+export * from "./transcription.ts";
 export { certificateParts, OID, readCertificate, selfSignedCertificate } from "./x509.ts";
 
 export interface Ports {
@@ -116,4 +118,14 @@ export interface Ports {
    * none. A deployment may serve both, each Organization on its own.
    */
   chat?: ChatPorts;
+  /**
+   * Speech to text for a meeting's capture (ADR 0009, section 4; ADR 0018, section 3); absent when
+   * the profile selects none, and capture then says it is unavailable in this deployment.
+   */
+  transcription?: TranscriptionPort;
+  /**
+   * Fetched and uploaded transcripts turned into segments, each segment naming the platform (the
+   * `platform` adapter); every profile has it, since it calls nothing.
+   */
+  transcripts?: (platform: string) => TranscriptionPort;
 }
