@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 import { LOOPBACK_REDIRECT } from "./testing/mcp-client.ts";
+import { undefinedClasses } from "./testing/page-classes.ts";
 
 /**
  * The authorization endpoint before anything is trusted (docs/security.md, MCP clients; RFC 9700,
@@ -111,6 +112,21 @@ describe.skipIf(!hasDatabase())("the authorization endpoint", () => {
     expect(await consent.text()).toContain("Connect Document client to OfRecord");
     const elsewhere = await get(fieldsFor(clientId, "https://client.invalid/other"), { cookie });
     expect(elsewhere.status).toBe(400);
+  });
+
+  it("draws the consent and refusal pages only with classes the pages' stylesheet defines", async () => {
+    // A second organization, so the consent page draws its chooser too.
+    const { createHarness } = await import("@ofrecord/service/testing");
+    const other = await createHarness({ publicUrl: t.profile.publicUrl });
+    const consentId = await register("Styled", LOOPBACK_REDIRECT);
+    await t.harness.run("allow-oauth-client", "admin", { client_id: consentId });
+    const unlisted = await register("Unstyled", LOOPBACK_REDIRECT);
+    for (const id of [consentId, unlisted]) {
+      const page = await (await get(fieldsFor(id, LOOPBACK_REDIRECT), { cookie })).text();
+      expect(undefinedClasses(page), id).toEqual([]);
+      if (id === consentId) expect(page).toContain("Or connect it to another organization.");
+    }
+    await other.close();
   });
 
   it("refuses a request that names a parameter twice, on a page", async () => {

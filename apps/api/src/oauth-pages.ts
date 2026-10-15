@@ -44,8 +44,8 @@ export interface ConsentView {
  */
 const chooser = (view: ConsentView) =>
   view.organizations
-    ? html`<div class="flex flex-col gap-1 text-sm"><p class="text-pretty text-muted-foreground">Connect it to another organization instead. You sign in to it first.</p>
-<ul class="flex flex-col">${view.organizations.map(
+    ? html`<div class="flex flex-col gap-1 text-sm"><p class="text-pretty text-muted-foreground">Or connect it to another organization. You sign in to it first.</p>
+<ul class="flex flex-wrap gap-x-4">${view.organizations.map(
         (o) =>
           html`<li class="flex items-center gap-2"><a href="${o.href}" class="${textLink}">${o.name}</a>${o.last ? html`<span class="text-muted-foreground">Last used</span>` : ""}</li>`,
       )}</ul></div>`
@@ -78,6 +78,7 @@ export function consentPage(c: Context, view: ConsentView) {
 ${lead(
   title,
   html`<p class="text-pretty">${view.client.name} will act as you in ${view.organization}.</p>
+${chooser(view)}
 ${whoItIs(view.client)}
 <p class="text-pretty">It can:</p>
 <ul class="list-disc space-y-1 pl-5">${scopes.map((line) => html`<li class="text-pretty">${line}</li>`)}</ul>
@@ -87,8 +88,7 @@ ${whoItIs(view.client)}
 ${hidden}
 <button type="submit" name="decision" value="allow" class="${ui.button}">Connect</button>
 <button type="submit" name="decision" value="deny" class="${ui.buttonOutline}">Cancel</button>
-</form>
-${chooser(view)}`,
+</form>`,
 )}`,
     { csp: consentPolicy(view.redirectUri) },
   );
