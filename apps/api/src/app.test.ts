@@ -112,13 +112,36 @@ describe("api", async () => {
     expect(await response.json()).toMatchObject({ openapi: "3.1.0" });
   });
 
-  it("answers an unknown path under /api, or a method no operation binds, with the JSON error envelope", async () => {
+  // RFC 9110, 15.5.6: a method the path does not take is 405 with the methods it does in `Allow`.
+  it("answers a method no operation binds on a known path with 405 and the methods it takes", async () => {
+    const origin = new URL(profile.publicUrl).origin;
+    for (const [method, path, allow] of [
+      ["DELETE", "/api/v1/whoami", "GET, HEAD"],
+      ["PATCH", "/api/v1/whoami", "GET, HEAD"],
+      ["PUT", "/api/v1/comments", "GET, HEAD, POST"],
+      ["PUT", `/api/v1/projects/${"0".repeat(8)}/cases`, "GET, HEAD, POST"],
+    ] as const) {
+      const response = await app.request(path, {
+        method,
+        headers: { origin, "content-type": "application/json" },
+      });
+      expect(response.status, `${method} ${path}`).toBe(405);
+      expect(response.headers.get("allow"), `${method} ${path}`).toBe(allow);
+      const body = (await response.json()) as { error: Record<string, unknown> };
+      expect(body.error).toMatchObject({
+        code: "method_not_allowed",
+        message: `This address takes ${allow.replace(/, ([^,]+)$/, ", or $1")}.`,
+      });
+    }
+  });
+
+  it("answers an unknown path under /api with the JSON error envelope", async () => {
     const origin = new URL(profile.publicUrl).origin;
     for (const [method, path] of [
       ["GET", "/api/nope"],
       ["POST", "/api/v1/nope"],
       ["GET", "/api"],
-      ["DELETE", "/api/v1/whoami"],
+      ["PATCH", "/api/v1/nope"],
     ] as const) {
       const response = await app.request(path, {
         method,

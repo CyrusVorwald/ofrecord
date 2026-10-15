@@ -6,6 +6,7 @@ import {
   ConflictError,
   Drafted,
   ErrorBody,
+  fieldSets,
   InvalidError,
   Meta,
   newestApiVersion,
@@ -165,7 +166,7 @@ function requestOf(op: OperationDefinition) {
       ? {
           body: {
             required: Object.values(rest).some((v) => !v.safeParse(undefined).success),
-            content: { "application/json": { schema: z.strictObject(rest) } },
+            content: { "application/json": { schema: bodyOf(op, rest) } },
           },
         }
       : {}),
@@ -174,6 +175,28 @@ function requestOf(op: OperationDefinition) {
       ...(op.kind !== "read" ? { "Idempotency-Key": z.string().optional() } : {}),
     }),
   };
+}
+
+/**
+ * The field sets an input names exactly one of (`fieldSets`), as JSON Schema says it: each set
+ * required and none of the others' fields present.
+ */
+function exactlyOneOf(sets: readonly (readonly string[])[]) {
+  const all = [...new Set(sets.flat())];
+  return sets.map((set) => {
+    const others = all.filter((f) => !set.includes(f));
+    return {
+      required: [...set],
+      ...(others.length ? { not: { anyOf: others.map((f) => ({ required: [f] })) } } : {}),
+    };
+  });
+}
+
+/** A body's schema, saying which fields it names exactly one of; the input's own stays plain for MCP. */
+function bodyOf(op: OperationDefinition, fields: Record<string, z.ZodType>) {
+  const sets = fieldSets.get(op.input)?.sets;
+  const body = z.strictObject(fields);
+  return sets ? body.meta({ oneOf: exactlyOneOf(sets) }) : body;
 }
 
 const responseOf = ({ description, body }: ErrorResponse) => ({
@@ -195,6 +218,12 @@ function registerComponents(app: OpenAPIHono) {
       content: { "application/json": { schema: { $ref: `#/components/schemas/${id}` } } },
     });
   }
+  // Node's HTTP server answers this itself, with no body, before the app reads the request: a request
+  // line and headers over its 16 KB limit, such as a list of ids too long for a query string.
+  app.openAPIRegistry.registerComponent("responses", "HeadersTooLarge", {
+    description:
+      "The request line and headers are larger than 16 KB, such as a query string naming too many ids; the server answers before reading it, with no body. Send fewer at a time.",
+  });
   for (const [name, description] of Object.entries(headerComponents)) {
     app.openAPIRegistry.registerComponent("headers", name, {
       description,
@@ -286,18 +315,24 @@ const extensionsOf = (op: OperationDefinition) => ({
   ...(op.idempotent ? { "x-ofrecord-idempotent": true } : {}),
   // What the assistant and an outside client may do with it by themselves (ADR 0013, section 3).
   "x-ofrecord-assistant": assistantOf(op),
+  // A query cannot say in OpenAPI which of its parameters go together, so a read says it here.
+  ...(op.method === "GET" && fieldSets.get(op.input)
+    ? { "x-ofrecord-one-of": fieldSets.get(op.input)?.sets }
+    : {}),
   ...(op.errors?.length ? { "x-ofrecord-refusals": op.errors } : {}),
   ...(op.confirmation ? { "x-ofrecord-confirmation": op.confirmation } : {}),
 });
 
-/** An operation's error answers: a shared one by reference, its own in full. */
-const errorsOf = (op: OperationDefinition) =>
-  Object.fromEntries(
+/** An operation's error answers: a shared one by reference, its own in full, and the server's 431. */
+const errorsOf = (op: OperationDefinition) => ({
+  ...Object.fromEntries(
     Object.entries(errorResponsesFor(op)).map(([status, response]) => {
       const shared = sharedName.get(response);
       return [status, shared ? { $ref: `#/components/responses/${shared}` } : responseOf(response)];
     }),
-  );
+  ),
+  431: { $ref: "#/components/responses/HeadersTooLarge" },
+});
 
 export const documentInfo = {
   openapi: "3.1.0",

@@ -96,6 +96,20 @@ export const dayOf = (error: string) =>
   z.iso.date({ error }).refine(fromYearOne, "Enter a date from year 1.");
 export const isoDate = dayOf("Enter a date.");
 
+/**
+ * The field sets an input names exactly one of, beside the refinement that holds it, so OpenAPI can
+ * say it (`oneOf` on a body, `x-ofrecord-one-of` on a read's query) and a generated client or a
+ * fuzzer stays inside it. Kept apart from the schema's own metadata, which MCP's tool schemas carry,
+ * since a model provider refuses `oneOf` at the top of a tool's input.
+ */
+export const fieldSets = z.registry<{ sets: readonly (readonly string[])[] }>();
+
+/** Records that `schema` names exactly one of `sets`, as its refinement checks. */
+export const oneFieldSet = <T extends z.ZodType>(schema: T, ...sets: (readonly string[])[]): T => {
+  fieldSets.add(schema, { sets });
+  return schema;
+};
+
 /** An ISO 4217 currency code. */
 const notCurrency = "A currency is three capital letters, such as USD.";
 export const currencyCode = z.string({ error: notCurrency }).regex(/^[A-Z]{3}$/, notCurrency);

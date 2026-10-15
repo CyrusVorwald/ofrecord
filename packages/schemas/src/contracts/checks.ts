@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { optionalInstant, rowId, written } from "../inputs.ts";
+import { oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
 import {
   checkOverrideReasonKinds,
@@ -163,22 +163,25 @@ export const runChecks = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/check-runs",
-  input: z
-    .strictObject({
-      project_id: rowId,
-      process_id: rowId.optional(),
-      /** The slug of a Form the Process's checks are attached to. */
-      form: z.string().min(1).optional(),
-      /** The draft values, keyed by field slug, as a response would hold them. */
-      values: z.record(z.string(), z.unknown()).optional(),
-      case_id: rowId.optional(),
-      requirement_id: z.string().min(1).optional(),
-      document_version_id: rowId.optional(),
-    })
-    .refine(
-      oneBody,
-      "Name a process, a form, and its values; a case and a requirement; or a document version.",
-    ),
+  input: oneFieldSet(
+    z
+      .strictObject({
+        project_id: rowId,
+        process_id: rowId.optional(),
+        /** The slug of a Form the Process's checks are attached to. */
+        form: z.string().min(1).optional(),
+        /** The draft values, keyed by field slug, as a response would hold them. */
+        values: z.record(z.string(), z.unknown()).optional(),
+        case_id: rowId.optional(),
+        requirement_id: z.string().min(1).optional(),
+        document_version_id: rowId.optional(),
+      })
+      .refine(
+        oneBody,
+        "Name a process, a form, and its values; a case and a requirement; or a document version.",
+      ),
+    ...bodies.map((fields) => fields.split(",")),
+  ),
   output: z.object({
     items: z.array(CheckRunView),
     /** The engine's sentence above the submit button. */

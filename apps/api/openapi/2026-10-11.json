@@ -67,6 +67,9 @@
           }
         }
       },
+      "HeadersTooLarge": {
+        "description": "The request line and headers are larger than 16 KB, such as a query string naming too many ids; the server answers before reading it, with no body. Send fewer at a time."
+      },
       "Invalid": {
         "content": {
           "application/json": {
@@ -437,6 +440,28 @@
           "scopes": {
             "items": {
               "additionalProperties": false,
+              "oneOf": [
+                {
+                  "not": {
+                    "required": [
+                      "group"
+                    ]
+                  },
+                  "required": [
+                    "operation"
+                  ]
+                },
+                {
+                  "not": {
+                    "required": [
+                      "operation"
+                    ]
+                  },
+                  "required": [
+                    "group"
+                  ]
+                }
+              ],
               "properties": {
                 "group": {
                   "maxLength": 100,
@@ -3749,6 +3774,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -4950,6 +4976,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -7782,6 +7809,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -10035,6 +10063,7 @@
                   "forbidden",
                   "not_permitted",
                   "not_found",
+                  "method_not_allowed",
                   "conflict",
                   "in_flight",
                   "idempotency_mismatch",
@@ -13514,27 +13543,1317 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "nullable component references described as anyOf with null",
+      "reason": "the api's contract states what it held already: 405 method_not_allowed with Allow, 431 from the server, one-of rules, the cursor's alphabet, an empty version header refused",
       "date": "2026-10-15",
       "allowed_breaking": {
-        "reason": "pre-release; the server always sent null for returned_asks and an audit package's file, and the old allOf described a value null could never meet, so the document is corrected, not the behaviour",
+        "reason": "pre-release; every enum is open to clients, so the new error code adds a value they already handle as unknown, and the cursor pattern states the alphabet the server already required",
         "changes": [
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed"
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "request-parameter-pattern-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added"
         ]
       }
     }
@@ -13575,6 +14894,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -13664,6 +14984,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -13786,6 +15109,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -13892,6 +15216,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14078,6 +15405,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14133,6 +15463,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -14243,6 +15574,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14255,6 +15589,18 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "object_id"
+          ],
+          [
+            "process_id"
+          ],
+          [
+            "object_id",
+            "process_id"
+          ]
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
@@ -14286,6 +15632,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "object_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "object_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "process_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "config": {
                     "additionalProperties": {},
@@ -14479,6 +15855,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14690,6 +16069,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14873,6 +16255,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -14942,6 +16327,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -15052,6 +16438,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15230,6 +16619,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15344,6 +16736,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15532,6 +16927,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15726,6 +17124,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -15851,6 +17252,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16053,6 +17457,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -16249,6 +17656,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16324,6 +17734,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -16441,6 +17852,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16453,6 +17867,14 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "case_id"
+          ],
+          [
+            "record_id"
+          ]
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
@@ -16484,6 +17906,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "record_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "body": {
                     "maxLength": 10000,
@@ -16645,6 +18097,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -16848,6 +18303,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17030,6 +18488,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17090,6 +18551,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -17200,6 +18662,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17255,6 +18720,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -17365,6 +18831,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17465,6 +18934,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17651,6 +19123,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17700,6 +19175,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -17789,6 +19265,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -17986,6 +19465,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -18028,6 +19510,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -18117,6 +19600,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18311,6 +19797,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18451,6 +19940,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18615,6 +20107,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18680,6 +20175,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -18790,6 +20286,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -18989,6 +20488,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19124,6 +20626,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19321,6 +20826,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19504,6 +21012,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19555,6 +21066,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -19665,6 +21177,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -19904,6 +21419,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20116,6 +21634,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20333,6 +21854,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -20464,6 +21988,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20562,6 +22089,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -20766,6 +22296,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21176,6 +22709,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21372,6 +22908,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21588,6 +23127,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21708,6 +23250,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21827,6 +23372,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -21876,6 +23424,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -21986,6 +23535,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22222,6 +23774,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22357,6 +23912,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22560,6 +24118,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22610,6 +24171,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -22720,6 +24282,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -22942,6 +24507,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23070,6 +24638,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -23166,6 +24735,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23263,6 +24835,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23471,6 +25046,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23652,6 +25230,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -23861,6 +25442,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24059,6 +25643,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24269,6 +25856,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24490,6 +26080,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24694,6 +26287,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -24899,6 +26495,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25008,6 +26607,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25213,6 +26815,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25312,6 +26917,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25525,6 +27133,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25704,6 +27315,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25904,6 +27518,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -25942,6 +27559,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -26031,6 +27649,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26252,6 +27873,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26431,6 +28055,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26522,6 +28149,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26612,6 +28242,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26837,6 +28470,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -26938,6 +28574,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27134,6 +28773,9 @@
               }
             }
           },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -27315,6 +28957,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27367,6 +29012,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -27477,6 +29123,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27684,6 +29333,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -27889,6 +29541,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28075,6 +29730,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28165,6 +29823,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28364,6 +30025,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28547,6 +30211,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28779,6 +30446,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -28888,6 +30558,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29148,6 +30821,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29373,6 +31049,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29551,6 +31230,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29602,6 +31284,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -29712,6 +31395,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -29918,6 +31604,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30069,6 +31758,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30283,6 +31975,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30332,6 +32027,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -30421,6 +32117,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30614,6 +32313,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30734,6 +32436,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -30931,6 +32636,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31111,6 +32819,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31184,6 +32895,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -31294,6 +33006,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31346,6 +33061,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "filter"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_ids"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_ids"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "filter"
+                    ]
+                  }
+                ],
                 "properties": {
                   "as_of": {
                     "format": "date-time",
@@ -31694,6 +33439,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -31972,6 +33720,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -32186,6 +33937,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -32422,6 +34176,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -32565,6 +34320,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -32859,6 +34617,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -33003,6 +34764,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -33254,6 +35018,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -33953,6 +35720,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -34277,6 +36047,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -34497,6 +36270,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -34731,6 +36507,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35019,6 +36798,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35261,6 +37043,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35320,6 +37105,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -35430,6 +37216,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35633,6 +37422,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35820,6 +37612,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -35885,6 +37680,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -35995,6 +37791,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36213,6 +38012,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36440,6 +38242,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36663,6 +38468,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36890,6 +38698,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -36946,6 +38757,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -37068,6 +38880,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -37296,6 +39111,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -37531,6 +39349,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -37774,6 +39595,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38007,6 +39831,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38237,6 +40064,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38505,6 +40335,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38739,6 +40572,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -38934,6 +40770,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39158,6 +40997,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39254,6 +41096,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -39368,6 +41211,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39420,6 +41266,128 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "requirement_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "document_version_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "process_id",
+                      "form",
+                      "values"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "values"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "document_version_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id",
+                      "requirement_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "values"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "requirement_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "document_version_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "values"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "requirement_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id",
+                      "document_version_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "case_id": {
                     "format": "uuid",
@@ -39596,6 +41564,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39740,6 +41711,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -39964,6 +41938,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -40156,6 +42133,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -40383,6 +42363,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41226,6 +43209,9 @@
           },
           "415": {
             "$ref": "#/components/responses/NotJson"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41354,6 +43340,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41408,6 +43397,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -41518,6 +43508,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41726,6 +43719,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -41900,6 +43896,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -42177,6 +44176,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -42677,6 +44679,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -42732,6 +44737,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -42842,6 +44848,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -43704,6 +45713,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -43889,6 +45901,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44130,6 +46145,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44192,6 +46210,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -44302,6 +46321,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44515,6 +46537,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44718,6 +46743,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -44846,6 +46874,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45066,6 +47097,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45146,6 +47180,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -45256,6 +47291,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45448,6 +47486,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45608,6 +47649,9 @@
           },
           "415": {
             "$ref": "#/components/responses/NotJson"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45806,6 +47850,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -45856,6 +47903,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -46003,6 +48051,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46058,6 +48109,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -46168,6 +48220,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46373,6 +48428,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46429,6 +48487,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -46518,6 +48577,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46718,6 +48780,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46897,6 +48962,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -46939,6 +49007,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -47028,6 +49097,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47169,6 +49241,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47299,6 +49374,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47344,6 +49422,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -47440,6 +49519,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47558,6 +49640,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47570,6 +49655,14 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "case_id"
+          ],
+          [
+            "record_id"
+          ]
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
@@ -47601,6 +49694,36 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "case_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "record_id"
+                    ]
+                  }
+                ],
                 "properties": {
                   "body": {
                     "maxLength": 20000,
@@ -47761,6 +49884,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -47861,6 +49987,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48107,6 +50236,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48286,6 +50418,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48385,6 +50520,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48643,6 +50781,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -48690,6 +50831,7 @@
             "name": "cursor",
             "required": false,
             "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -48779,6 +50921,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -49060,6 +51205,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -49257,6 +51405,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [
@@ -49347,6 +51498,9 @@
           },
           "410": {
             "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
           }
         },
         "security": [

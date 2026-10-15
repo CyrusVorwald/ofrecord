@@ -42,6 +42,13 @@ const ScopeRequest = z
   })
   .refine((s) => (s.operation === undefined) !== (s.group === undefined), {
     message: "Name an operation or a group, not both.",
+  })
+  // Nested, so a tool's input may carry it too: only the top of a tool's input refuses `oneOf`.
+  .meta({
+    oneOf: [
+      { required: ["operation"], not: { required: ["group"] } },
+      { required: ["group"], not: { required: ["operation"] } },
+    ],
   });
 
 /** A public key the App signs its token requests with, as a JSON Web Key (RFC 7517). */

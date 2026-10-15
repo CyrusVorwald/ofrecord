@@ -191,15 +191,26 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   app.get(`${API_BASE}/openapi.json`, (c) =>
     c.json(nullableReferences(openResponseEnums(app.getOpenAPI31Document(documentInfo)))),
   );
-  // Anything else under /api, an unknown path or a method no operation binds on a known one, answers
-  // the error shape; it never falls through to the web app's HTML (docs/api-surface.md).
-  app.all("/api/*", (c) =>
-    errorResponse(c, {
+  // Anything else under /api answers the error shape; it never falls through to the web app's HTML
+  // (docs/api-surface.md): a method no route binds on a known path is 405 with the methods it takes
+  // in `Allow` (RFC 9110, 15.5.6), and an unknown path 404.
+  const allowedOn = methodsByPath(app.routes);
+  app.all("/api/*", (c) => {
+    const allow = allowedOn(c.req.path);
+    if (allow.length) {
+      c.header("Allow", allow.join(", "));
+      return errorResponse(c, {
+        status: 405,
+        code: "method_not_allowed",
+        message: `This address takes ${listed(allow)}.`,
+      });
+    }
+    return errorResponse(c, {
       status: 404,
       code: "not_found",
       message: "There is nothing at this address.",
-    }),
-  );
+    });
+  });
 
   return {
     app,
@@ -211,3 +222,27 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     },
   };
 }
+
+/**
+ * The methods each path under `/api` takes, from the routes bound so far, HEAD beside GET as Hono
+ * answers it; a path parameter matches one segment.
+ */
+function methodsByPath(routes: readonly { method: string; path: string }[]) {
+  const bound = routes
+    .filter((r) => r.path.startsWith("/api/") && r.method !== "ALL" && !r.path.includes("*"))
+    .map((r) => ({
+      method: r.method,
+      pattern: new RegExp(`^${r.path.replace(/:[^/]+/g, "[^/]+")}$`),
+    }));
+  return (path: string): string[] => {
+    const methods = new Set(bound.filter((r) => r.pattern.test(path)).map((r) => r.method));
+    if (methods.has("GET")) methods.add("HEAD");
+    return [...methods].sort();
+  };
+}
+
+/** "GET, HEAD, or POST". */
+const listed = (methods: readonly string[]) =>
+  methods.length > 1
+    ? `${methods.slice(0, -1).join(", ")}, or ${methods.at(-1)}`
+    : (methods[0] ?? "");

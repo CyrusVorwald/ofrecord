@@ -44,6 +44,14 @@ describe("resolveApiVersion", () => {
       message:
         "2026-12-01 is not an API version. This deployment serves API versions 2026-10-11 to 2027-03-31.",
     });
+    // A header sent empty names nothing, so it is refused rather than read as absent.
+    expect(resolveApiVersion({ requested: " ", pinned: "2026-10-11" }, known)).toEqual({
+      ok: false,
+      status: 400,
+      code: "unsupported_api_version",
+      message:
+        "The OfRecord-Api-Version header is empty. This deployment serves API versions 2026-10-11 to 2027-03-31.",
+    });
     expect(resolveApiVersion({ pinned: "2025-09-30" }, known)).toEqual({
       ok: false,
       status: 410,
