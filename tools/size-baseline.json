@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6275,
-      "reason": "wave 5 fix slice F6: 405 with Allow, 431 and one-of rules in the OpenAPI document, nullable references, sign-out form-action and secure headers"
+      "lines": 6279,
+      "reason": "wave 5 fix slice F6: open response enums marked for the API check"
     },
     "@ofrecord/db": {
       "lines": 3816,
@@ -48,8 +48,8 @@
       "reason": "wave 5 fix slice F6: a store rechecks only on the reader's own access change"
     },
     "tools": {
-      "lines": 2119,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 2171,
+      "reason": "wave 5 fix slice F6: api:compat judges a value added to a response enum by its open mark, with tests both ways"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

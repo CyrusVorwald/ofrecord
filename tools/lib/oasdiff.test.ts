@@ -78,6 +78,52 @@ describe("oasdiff at its pinned release", () => {
     );
   });
 
+  // A response enum is open (ADR 0015, section 7), so oasdiff's rule for a value added to one is
+  // lowered and the walker judges it (openapi-diff.ts); a request enum still may not narrow.
+  it("takes a value added to a response enum as no break, and one removed from a request enum as one", async () => {
+    const answer = (values: string[]) => {
+      const d = doc(["id"]);
+      const schema = d.paths["/things"].get.responses["200"].content["application/json"].schema;
+      Object.assign(schema.properties, { state: { type: "string", enum: values } });
+      return d;
+    };
+    const was = write("answer-was.json", answer(["a", "b", "unknown"]));
+    assert.deepEqual(
+      await breakingChanges(was, write("answer-grew.json", answer(["a", "b", "c", "unknown"]))),
+      [],
+    );
+    const asking = (values: string[]) => ({
+      ...doc(["id"]),
+      paths: {
+        "/things": {
+          post: {
+            operationId: "make-thing",
+            requestBody: {
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: { kind: { type: "string", enum: values } },
+                    required: ["kind"],
+                  },
+                },
+              },
+            },
+            responses: { "200": { description: "ok" } },
+          },
+        },
+      },
+    });
+    const narrowed = await breakingChanges(
+      write("ask-was.json", asking(["a", "b"])),
+      write("ask-narrowed.json", asking(["a"])),
+    );
+    assert.deepEqual(
+      narrowed.map((c) => [c.level, c.id]),
+      [["error", "request-property-enum-value-removed"]],
+    );
+  });
+
   it("refuses a cached archive that is not the pinned one", async () => {
     const cache = join(dir, "cache");
     mkdirSync(cache);
@@ -132,5 +178,45 @@ describe("api:compat --update", () => {
       changes: ["response-required-property-removed"],
     });
     assert.equal(run().status, 0);
+  });
+});
+
+/** The whole check: a value added to a response enum passes when the enum is open, and fails when not. */
+describe("api:compat and a response enum", () => {
+  const script = resolve("tools/api-compat.ts");
+  let root: string;
+  const answer = (values: string[], open: boolean, since: Record<string, string> = {}) => {
+    const d = doc(["id"]);
+    const schema = d.paths["/things"].get.responses["200"].content["application/json"].schema;
+    const state = {
+      type: "string",
+      enum: values,
+      ...(open ? { "x-ofrecord-open-enum": true } : {}),
+      ...(Object.keys(since).length ? { "x-ofrecord-enum-since": since } : {}),
+    };
+    Object.assign(schema.properties, { state });
+    return d;
+  };
+  before(() => {
+    root = mkdtempSync(join(tmpdir(), "ofrecord-api-compat-enum-"));
+    mkdirSync(join(root, "apps/api/openapi"), { recursive: true });
+  });
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const check = (was: unknown, now: unknown) => {
+    writeFileSync(join(root, `apps/api/openapi/${V}.json`), JSON.stringify(was));
+    writeFileSync(join(root, "apps/api/openapi.json"), JSON.stringify(now));
+    return spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8" });
+  };
+
+  it("passes a value added to an open enum, marked with the API version it arrives in", () => {
+    const grew = answer(["a", "b", "c", "unknown"], true, { c: "2027-03-31" });
+    const run = check(answer(["a", "b", "unknown"], true), grew);
+    assert.equal(run.status, 0, run.stderr);
+  });
+
+  it("fails a value added to a closed enum", () => {
+    const run = check(answer(["a", "b"], false), answer(["a", "b", "c"], false));
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /response-closed-enum-value-added/);
   });
 });

@@ -6,6 +6,9 @@
  * stored value outside them still fails the read. A request never lists `unknown`, since the server
  * refuses it there: a component a request and a response share is copied for the response side as
  * `<Name>Read`. An enum of one value is a literal, such as a union member's `kind`, and stays closed.
+ * An opened enum says so (`x-ofrecord-open-enum`), as Zalando's `x-extensible-enum` and Stripe's
+ * open enums do, so the API check (`pnpm api:compat`) takes a value added to it as the addition it
+ * is, and still fails one added to an enum that stayed closed.
  */
 type Json = unknown;
 interface Document {
@@ -19,6 +22,7 @@ interface Operation {
 }
 
 const UNKNOWN = "unknown";
+const OPEN_ENUM = "x-ofrecord-open-enum";
 const REF = "#/components/schemas/";
 
 const isObject = (v: Json): v is Record<string, Json> =>
@@ -113,7 +117,10 @@ export function openResponseEnums<D extends object>(given: D): D {
     const name = refName(node);
     if (name) return needs.has(name) ? { ...node, $ref: `${REF}${openComponent(name)}` } : node;
     const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, open(v)]));
-    if (openable(node.enum)) out.enum = [...node.enum, UNKNOWN];
+    if (openable(node.enum)) {
+      out.enum = [...node.enum, UNKNOWN];
+      out[OPEN_ENUM] = true;
+    }
     return out;
   };
 
