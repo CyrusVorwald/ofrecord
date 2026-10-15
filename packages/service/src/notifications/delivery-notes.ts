@@ -12,14 +12,29 @@ interface RaisedFailure {
   requirement_id: string;
   person: string | null;
   address: string | null;
+  /** The address still stands bounced or blocked, so the notice may not go to it unchanged. */
+  address_failing: boolean;
 }
+
+/** Whether the address a person's notices go to still stands bounced or blocked (`addresses.ts`). */
+const failingAddress = (address: ReturnType<typeof sql>) =>
+  sql`EXISTS (SELECT 1 FROM email_addresses e WHERE e.address = lower(${address})
+                 AND e.cleared_at IS NULL AND e.state IN ('bounced', 'blocked'))`;
+
+/**
+ * How a bounce or block may go again (`deliveryFailure.next`): only to a corrected address while
+ * the person's still fails, a party's (`correct`), or for a member, whose address comes from their
+ * invitation, not at all until it changes (`invite`); as it is otherwise.
+ */
+const resendOf = (f: { participant: boolean; address_failing: boolean }) =>
+  !f.address_failing ? "again" : f.participant ? "correct" : "invite";
 
 /** The failures behind the Case's raised acknowledgements, oldest first. */
 const raisedFailures = (tx: Tx, caseId: string) =>
   rows<RaisedFailure>(
     tx,
     sql`SELECT df.id, ep.actor_id IS NOT NULL AS participant, df.raised_requirement_id, df.failure, cr.requirement_id, ac.display_name AS person,
-               COALESCE(m.email, ep.email) AS address
+               COALESCE(m.email, ep.email) AS address, ${failingAddress(sql`COALESCE(m.email, ep.email)`)} AS address_failing
           FROM delivery_failures df
           JOIN assignments a ON a.id = df.assignment_id
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
@@ -38,6 +53,7 @@ interface DeliveryNote {
   delivery_failure_id: string;
   may_send_again: boolean;
   address_correctable: boolean;
+  address_failing: boolean;
 }
 
 /**
@@ -63,8 +79,14 @@ export async function deliveryNotes(
       f.person ?? "Someone",
       address ?? undefined,
     );
-    const next = deliveryFailure.next(f.failure, failed?.name ?? f.requirement_id, mayReassign);
-    const mayResend = mayReassign && f.failure !== "complained";
+    const resend = resendOf(f);
+    const next = deliveryFailure.next(
+      f.failure,
+      failed?.name ?? f.requirement_id,
+      mayReassign,
+      resend,
+    );
+    const mayResend = mayReassign && f.failure !== "complained" && resend !== "invite";
     notes[f.raised_requirement_id] = {
       sentence: `${happened} ${next} ${deliveryFailure.acknowledge}`,
       address,
@@ -72,6 +94,7 @@ export async function deliveryNotes(
       delivery_failure_id: f.id,
       may_send_again: mayResend,
       address_correctable: mayResend && f.participant,
+      address_failing: mayResend && f.address_failing,
     };
   }
   return notes;
@@ -90,14 +113,28 @@ export async function deliveryNext(
     mayReassign: boolean;
   },
 ): Promise<string | null> {
-  const [f] = await rows<{ failure: DeliveryFailureKind; requirement_id: string }>(
+  const [f] = await rows<{
+    failure: DeliveryFailureKind;
+    requirement_id: string;
+    participant: boolean;
+    address_failing: boolean;
+  }>(
     tx,
-    sql`SELECT df.failure, cr.requirement_id FROM delivery_failures df
+    sql`SELECT df.failure, cr.requirement_id, ep.actor_id IS NOT NULL AS participant,
+               ${failingAddress(sql`COALESCE(m.email, ep.email)`)} AS address_failing
+          FROM delivery_failures df
           JOIN assignments a ON a.id = df.assignment_id
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
+          LEFT JOIN members m ON m.actor_id = df.actor_id
+          LEFT JOIN external_participants ep ON ep.actor_id = df.actor_id
          WHERE df.raised_requirement_id = ${input.raisedRequirementId}`,
   );
   return f
-    ? deliveryFailure.next(f.failure, input.requirementName(f.requirement_id), input.mayReassign)
+    ? deliveryFailure.next(
+        f.failure,
+        input.requirementName(f.requirement_id),
+        input.mayReassign,
+        resendOf(f),
+      )
     : null;
 }

@@ -24,16 +24,16 @@
       "reason": "wave 5 fixes: the pool's limits and readiness, the clock that follows the database's, the access log, and the dev clock control"
     },
     "@ofrecord/engine": {
-      "lines": 8046,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 8063,
+      "reason": "wave 5 fixes: Send again never goes to an address that still bounces unchanged, and Reassign stays beside it (P-D2)"
     },
     "@ofrecord/ports": {
       "lines": 1615,
       "reason": "wave 5 fixes: the seal is PAdES B-LT, with checked OCSP responses or CRLs for both chains in a Document Security Store"
     },
     "@ofrecord/schemas": {
-      "lines": 8922,
-      "reason": "wave 5 merge follow-up: the operation table marks send-notice-again, the chat workspace operations and disconnect-connection sensitive"
+      "lines": 8923,
+      "reason": "wave 5 fixes: Send again never goes to an address that still bounces unchanged, and Reassign stays beside it (P-D2)"
     },
     "@ofrecord/service": {
       "lines": 32548,
@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 31966,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 31982,
+      "reason": "wave 5 fixes: Send again never goes to an address that still bounces unchanged, and Reassign stays beside it (P-D2)"
     },
     "tools": {
       "lines": 2119,

@@ -1352,6 +1352,9 @@
                 "address_correctable": {
                   "type": "boolean"
                 },
+                "address_failing": {
+                  "type": "boolean"
+                },
                 "delivery_failure_id": {
                   "type": "string"
                 },
@@ -1374,7 +1377,8 @@
                 "reassign_requirement_id",
                 "delivery_failure_id",
                 "may_send_again",
-                "address_correctable"
+                "address_correctable",
+                "address_failing"
               ],
               "type": "object"
             },
@@ -3193,6 +3197,9 @@
                 "address_correctable": {
                   "type": "boolean"
                 },
+                "address_failing": {
+                  "type": "boolean"
+                },
                 "delivery_failure_id": {
                   "type": "string"
                 },
@@ -3215,7 +3222,8 @@
                 "reassign_requirement_id",
                 "delivery_failure_id",
                 "may_send_again",
-                "address_correctable"
+                "address_correctable",
+                "address_failing"
               ],
               "type": "object"
             },

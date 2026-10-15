@@ -368,8 +368,20 @@ describe.skipIf(!hasDatabase())("sending a participant's notice again", () => {
       await h.run<CaseDetail>("get-case", "admin", { project_id: f.projectId, case_id: c.id })
     ).delivery_failures;
     expect(Object.values(note)).toContainEqual(
-      expect.objectContaining({ delivery_failure_id: failed.id, address_correctable: true }),
+      expect.objectContaining({
+        delivery_failure_id: failed.id,
+        address_correctable: true,
+        // The address still bounces, so it goes again only once corrected (P-D2).
+        address_failing: true,
+        sentence: expect.stringContaining(
+          "Check the address with them, correct it, and send it again",
+        ),
+      }),
     );
+    await expect(h.run("send-notice-again", "admin", at)).rejects.toMatchObject({
+      status: 409,
+      message: "Their address still bounces. Check it with them and correct it, or reassign.",
+    });
     // An address another person holds is refused.
     await expect(
       h.run("send-notice-again", "admin", { ...at, email: h.people.reviewer.email }),

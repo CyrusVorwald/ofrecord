@@ -349,9 +349,19 @@ export const deliveryFailure = {
   /**
    * What to do: check the address and send it again (wave 5, as DocuSign corrects and resends),
    * remind them another way, or ask another way after a complaint, then reassign; one who may not
-   * reassign asks an admin, who may do both.
+   * reassign asks an admin, who may do both. `resend` says how a bounce or block may go again: as it
+   * is (`again`), only to a corrected address, a party's (`correct`), or not at all until a member
+   * is invited at the right one (`invite`), since an address that still bounces is not sent to
+   * unchanged (wave 5 fix phase).
    */
-  next(failure: DeliveryFailureKind, requirement: string, mayReassign: boolean): string {
+  next(
+    failure: DeliveryFailureKind,
+    requirement: string,
+    mayReassign: boolean,
+    resend: "again" | "correct" | "invite" = "again",
+  ): string {
+    const address = failure === "bounced" || failure === "blocked";
+    const how = address ? resend : "again";
     if (!mayReassign) {
       const ask: Record<DeliveryFailureKind, string> = {
         bounced: "Check the address with them",
@@ -359,12 +369,22 @@ export const deliveryFailure = {
         complained: "Ask them another way",
         unopened: "Remind them another way",
       };
-      const again = failure === "complained" ? "" : "send it again or ";
+      const again =
+        failure === "complained" || how === "invite"
+          ? ""
+          : how === "correct"
+            ? "correct it and send it again or "
+            : "send it again or ";
       return `${ask[failure]}, or ask an admin to ${again}reassign ${requirement}.`;
     }
+    const checked = {
+      again: "Check the address with them and send it again",
+      correct: "Check the address with them, correct it, and send it again",
+      invite: "Check the address with them and invite them at the right one",
+    }[how];
     const act: Record<DeliveryFailureKind, string> = {
-      bounced: "Check the address with them and send it again",
-      blocked: "Check the address with them and send it again",
+      bounced: checked,
+      blocked: checked,
       complained: "Ask them another way",
       unopened: "Remind them another way, send it again",
     };

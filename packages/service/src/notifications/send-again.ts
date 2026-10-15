@@ -15,7 +15,8 @@ import { createNotice } from "./index.ts";
  * to a corrected address that replaces theirs. It clears the address's standing failure, so its
  * reminders resume, and is audited; the acknowledgement the failure raised stays for the person
  * to tick once it is sorted out. A Member's address comes from their invitation, so it is not
- * changed here; a person who marked the notice as spam is asked another way first.
+ * changed here, and one that still bounces is not sent to again; a person who marked the notice as
+ * spam is asked another way first.
  */
 
 interface FailureRow {
@@ -28,6 +29,8 @@ interface FailureRow {
   disabled: boolean;
   member_email: string | null;
   participant_email: string | null;
+  /** The person's address still stands bounced or blocked (`addresses.ts`). */
+  address_failing: boolean;
 }
 
 const loadFailure = (
@@ -37,7 +40,9 @@ const loadFailure = (
   one<FailureRow>(
     ctx.tx,
     sql`SELECT df.id, df.assignment_id, df.actor_id, df.failure, a.status, ac.kind, ac.disabled_at IS NOT NULL AS disabled,
-               m.email AS member_email, ep.email AS participant_email
+               m.email AS member_email, ep.email AS participant_email,
+               EXISTS (SELECT 1 FROM email_addresses e WHERE e.address = lower(COALESCE(ep.email, m.email))
+                          AND e.cleared_at IS NULL AND e.state IN ('bounced', 'blocked')) AS address_failing
           FROM delivery_failures df
           JOIN assignments a ON a.id = df.assignment_id
           JOIN actors ac ON ac.id = df.actor_id
@@ -46,14 +51,29 @@ const loadFailure = (
          WHERE df.id = ${input.delivery_failure_id} AND df.case_id = ${input.case_id}`,
   );
 
-/** Why a failure's notice may not go again, in the words the person is told; null when it may. */
-function refusalOf(f: FailureRow): string | null {
+/**
+ * Why a failure's notice may not go again, in the words the person is told; null when it may. Each
+ * is the state of things, not the request's shape, so it is a conflict (409). An address that still
+ * bounces or is blocked is never sent to unchanged, as AWS asks of a sender after a hard bounce: a
+ * party's is corrected first, and a Member's, which comes from their invitation, waits for that.
+ */
+function refusalOf(f: FailureRow, correcting: boolean): string | null {
   if (f.failure === "complained")
     return "They marked the notice as spam. Ask them another way before sending it again.";
   if (f.status !== "open") return "This assignment is closed, so there is nothing to send again.";
   if (f.disabled) return "This person is disabled, so nothing can be sent to them.";
+  if (f.address_failing && !correcting)
+    return f.participant_email === null
+      ? "Their address still bounces. Check it with them, then invite them at the right one, or reassign."
+      : "Their address still bounces. Check it with them and correct it, or reassign.";
   return null;
 }
+
+/** Whether the request gives an address other than the one the person has. */
+const correcting = (f: FailureRow, given: string | undefined) => {
+  const wanted = given?.trim().toLowerCase();
+  return Boolean(wanted) && wanted !== (f.participant_email ?? f.member_email ?? "").toLowerCase();
+};
 
 /** The address it goes to, correcting an External Participant's when another is given. */
 async function addressOf(
@@ -94,8 +114,8 @@ const sendNoticeAgain = implement(contracts.sendNoticeAgain, {
   async handler(ctx, input) {
     const f = await loadFailure(ctx, input);
     if (!f) throw notFound("That delivery failure was not found.");
-    const refusal = refusalOf(f);
-    if (refusal) throw invalid(refusal);
+    const refusal = refusalOf(f, correcting(f, input.email));
+    if (refusal) throw new ServiceError("conflict", refusal);
     const { address, changed } = await addressOf(ctx, f, input.email);
     await clearAddress(ctx, address);
     const notificationId = await createNotice(ctx.tx, scopeOf(ctx), {

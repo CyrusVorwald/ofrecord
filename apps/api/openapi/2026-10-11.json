@@ -1352,6 +1352,9 @@
                 "address_correctable": {
                   "type": "boolean"
                 },
+                "address_failing": {
+                  "type": "boolean"
+                },
                 "delivery_failure_id": {
                   "type": "string"
                 },
@@ -1374,7 +1377,8 @@
                 "reassign_requirement_id",
                 "delivery_failure_id",
                 "may_send_again",
-                "address_correctable"
+                "address_correctable",
+                "address_failing"
               ],
               "type": "object"
             },
@@ -3193,6 +3197,9 @@
                 "address_correctable": {
                   "type": "boolean"
                 },
+                "address_failing": {
+                  "type": "boolean"
+                },
                 "delivery_failure_id": {
                   "type": "string"
                 },
@@ -3215,7 +3222,8 @@
                 "reassign_requirement_id",
                 "delivery_failure_id",
                 "may_send_again",
-                "address_correctable"
+                "address_correctable",
+                "address_failing"
               ],
               "type": "object"
             },
@@ -13514,8 +13522,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 5 slice A: drafts, permission rules and modes, and connections beside slices B, C and D",
-      "date": "2026-10-14"
+      "reason": "wave 5 fixes: delivery_failures names address_failing, so a still-bouncing address goes again only corrected (P-D2)",
+      "date": "2026-10-15"
     }
   },
   "openapi": "3.1.0",

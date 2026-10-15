@@ -531,7 +531,7 @@ export const ConditionsAboveTheDecision: Story = {
 };
 
 /** An acknowledgement a delivery failure raised, led by the failure, worded for the reader. */
-const deliveryFailed = (reassign: string | null, correctable = false): Story => ({
+const deliveryFailed = (reassign: string | null, correctable = false, failing = false): Story => ({
   args: {
     detail: {
       ...detail,
@@ -543,6 +543,7 @@ const deliveryFailed = (reassign: string | null, correctable = false): Story => 
           delivery_failure_id: "0190a000-0000-7000-8000-0000000df001",
           may_send_again: reassign !== null,
           address_correctable: correctable,
+          address_failing: failing,
         },
       },
     },
@@ -582,6 +583,8 @@ export const DeliveryFailedSendAgain: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
+    // Reassign stays beside the open confirmation, the other way out.
+    await expect(canvas.getByRole("button", { name: "Reassign" })).toBeVisible();
     const email = canvas.getByLabelText("Email");
     await expect(email).toHaveValue("ada@example.com");
     await userEvent.clear(email);
@@ -594,6 +597,32 @@ export const DeliveryFailedSendAgain: Story = {
     await expect(
       await canvas.findByText("Sent again to ada@example.org, with a new link."),
     ).toBeVisible();
+  },
+};
+
+/**
+ * The address still bounces, so the notice goes again only to a corrected one, as AWS asks of a
+ * sender after a hard bounce: Send again waits, saying why, with Reassign beside it.
+ */
+export const DeliveryFailedStillBounces: Story = {
+  name: "Delivery failed, address still bounces",
+  ...deliveryFailed("approval", true, true),
+  beforeEach: () => mockApi([previews]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
+    await expect(
+      canvas.getByText(
+        "This address still bounces. Correct it to send again. It replaces their address.",
+      ),
+    ).toBeVisible();
+    const group = canvas.getByRole("group", { name: "Send again" });
+    const act = within(group).getByRole("button", { name: "Send again" });
+    // Focusable while disabled, so it says why (`aria-describedby`).
+    await expect(act).toHaveAttribute("aria-disabled", "true");
+    await expect(within(group).getByRole("button", { name: "Reassign" })).toBeVisible();
+    await userEvent.clear(canvas.getByLabelText("Email"));
+    await userEvent.type(canvas.getByLabelText("Email"), "ada@example.org");
+    await expect(act).toHaveAttribute("aria-disabled", "false");
   },
 };
 

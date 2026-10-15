@@ -286,6 +286,12 @@ export const CaseDetail = z
          */
         may_send_again: z.boolean(),
         address_correctable: z.boolean(),
+        /**
+         * Whether the address still bounces or is blocked, so the notice goes again only to a
+         * corrected one (wave 5 fix phase); a Member's is not sent to at all until it changes, so
+         * `may_send_again` is false for them.
+         */
+        address_failing: z.boolean(),
       }),
     ),
     /**
