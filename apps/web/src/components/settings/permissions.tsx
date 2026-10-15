@@ -13,6 +13,7 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
+import { ActionsMenu } from "@/components/actions-menu";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
@@ -445,7 +446,7 @@ function RuleRow({
     </>
   );
   return (
-    <ListRow layout="plain" render={<li />} className="flex-col items-stretch gap-2">
+    <ListRow layout="plain" render={<li />} className="group/rule flex-col items-stretch gap-2">
       <div className="flex w-full items-center gap-3">
         {editable ? (
           <button
@@ -460,17 +461,14 @@ function RuleRow({
           <span className="min-w-0 flex-1">{lines}</span>
         )}
         {editable && !confirming && (
-          <Button
-            variant="ghost"
-            size="xs"
-            touch
-            className="text-muted-foreground"
-            aria-label={`Remove ${rule.name}`}
-            aria-describedby={offline}
-            onClick={() => setConfirming(true)}
-          >
-            Remove
-          </Button>
+          <ActionsMenu
+            label={`Actions for ${rule.name}`}
+            className="md:opacity-0 md:group-hover/rule:opacity-100 md:group-focus-within/rule:opacity-100 md:data-popup-open:opacity-100"
+            actions={[
+              { label: "Edit", run: () => setEditing(true), opens: true },
+              { label: "Remove", run: () => setConfirming(true), opens: true, destructive: true },
+            ]}
+          />
         )}
       </div>
       {confirming && (

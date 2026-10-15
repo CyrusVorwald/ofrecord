@@ -157,6 +157,26 @@ type Story = StoryObj<typeof meta>;
  * rules as sentences, each naming its client and its Project by name; and the check, in the first
  * Project, naming the rule that decides.
  */
+/**
+ * A rule's row has no control at rest, as Linear's settings rows: pressing it edits it, and its
+ * menu, under the pointer or with focus, offers Edit and Remove, which confirms in place.
+ */
+export const RuleMenu: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const list = canvas.getByRole("list", { name: "Rules" });
+    await expect(within(list).queryByRole("button", { name: /^Remove/ })).toBeNull();
+    const menu = within(list).getByRole("button", { name: "Actions for Sentinel rule 1" });
+    await expect(getComputedStyle(menu).opacity).toBe("0");
+    menu.focus();
+    await waitFor(() => expect(getComputedStyle(menu).opacity).toBe("1"));
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove" }));
+    await expect(
+      within(list).getByText("Remove Sentinel rule 1. Acts it decided keep naming this version."),
+    ).toBeVisible();
+  },
+};
+
 export const Rules: Story = {
   play: async ({ canvas }) => {
     const modes = canvas.getByRole("list", { name: "Modes" });
@@ -331,10 +351,12 @@ export const ProjectAdministrator: Story = {
     await expect(canvas.queryByRole("combobox", { name: "Modes for" })).toBeNull();
     await expect(canvas.getByRole("combobox", { name: "Mode for MCP clients" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /Edit Sentinel rule 1/ })).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Remove Sentinel rule 1" })).toBeNull();
     await expect(
-      canvas.getByRole("button", { name: "Remove Sentinel comments are drafted" }),
-    ).toBeVisible();
+      canvas.queryByRole("button", { name: "Actions for Sentinel rule 1" }),
+    ).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: "Actions for Sentinel comments are drafted" }),
+    ).toBeInTheDocument();
   },
 };
 
@@ -343,7 +365,9 @@ export const Phone: Story = {
   globals: phone,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("list", { name: "Rules" })).toBeVisible();
-    const remove = canvas.getByRole("button", { name: "Remove Sentinel rule 1" });
-    await expect(remove.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    // No hover on a phone: the row's menu shows at rest, at the touch size.
+    const menu = canvas.getByRole("button", { name: "Actions for Sentinel rule 1" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   },
 };

@@ -45,7 +45,8 @@ test("an administrator adds a permission rule, checks an operation against it, a
     );
     await axe(page);
 
-    await rules.getByRole("button", { name: `Remove ${name}` }).click();
+    await rules.getByRole("button", { name: `Actions for ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
     await rules.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(rules.getByText(name)).toHaveCount(0);
   } finally {
