@@ -144,7 +144,6 @@ export async function createNotices(
         RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped, kind, actor_id, project_id, case_id`,
     ),
   );
-  await announce(tx, scope, inserted);
   const sent = inserted.filter((n) => !n.held && !n.dropped);
   const sendAfter = new Map(sent.map((n) => [n.id, n.send_after]));
   await sendNotification.enqueueAll(
@@ -153,6 +152,9 @@ export async function createNotices(
     sent.map((n) => ({ notification_id: n.id })),
     { runAt: (p) => sendAfter.get(p.notification_id) },
   );
+  // Last: outside an operation it writes its events now, under the Organization's events lock,
+  // which is held until commit and so must be the transaction's last statement (writeEvents).
+  await announce(tx, scope, inserted);
   return inserted.map((n) => n.id);
 }
 

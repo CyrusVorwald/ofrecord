@@ -36,8 +36,8 @@
       "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "@ofrecord/service": {
-      "lines": 41135,
-      "reason": "wave 6: the assistant finds cases through the case query"
+      "lines": 41144,
+      "reason": "wave 6 merge: a command's settle queues its events before they are written"
     },
     "@ofrecord/ui": {
       "lines": 3951,
