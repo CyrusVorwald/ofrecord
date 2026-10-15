@@ -16,36 +16,36 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6108,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 6109,
+      "reason": "wave 5 fixes (F2): the demo's return asks reworded"
     },
     "@ofrecord/db": {
       "lines": 3813,
       "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
     },
     "@ofrecord/engine": {
-      "lines": 8046,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 8062,
+      "reason": "wave 5 fixes (F2): due_on on an ask, and a fact deadline names the fact's own day"
     },
     "@ofrecord/ports": {
       "lines": 961,
       "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
     },
     "@ofrecord/schemas": {
-      "lines": 8922,
-      "reason": "wave 5 merge follow-up: the operation table marks send-notice-again, the chat workspace operations and disconnect-connection sensitive"
+      "lines": 8934,
+      "reason": "wave 5 fixes (F2): draft subject and audience, draft.changed, due_on, recompute-deadlines dry_run"
     },
     "@ofrecord/service": {
-      "lines": 32399,
-      "reason": "wave 5 merge follow-up: apps are refused the later slices' access operations and every draft operation, and the gateway's reasons name webhooks and sending again as reaching outside"
+      "lines": 32683,
+      "reason": "wave 5 fixes (F2): a draft's subject and audience, my work's batched case reads, and the recompute-deadlines dry run"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 31966,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 33617,
+      "reason": "wave 5 fixes (F2): drafts in the case's decision panel, the draft page's review and audience, the permissions page's rule editor and project and personal modes, allowed clients, webhook event groups, and the lost-race and press-again lines"
     },
     "tools": {
       "lines": 2119,
