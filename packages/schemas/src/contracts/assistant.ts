@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { rowId } from "../inputs.ts";
+import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { MAX_SLUG_LENGTH } from "../slug.ts";
@@ -24,26 +25,18 @@ const Scope = z
   ])
   .meta({ id: "AssistantScope" });
 
-/** What a citation names: a row the turn read, by its id and the version it read. */
-export const citedKinds = [
-  "case",
-  "requirement",
-  "decision",
-  "evidence",
-  "document_version",
-  "comment",
-  "history",
-  "policy_version",
-  "record",
-  "page_block",
-] as const;
-
+/**
+ * What a citation names: a row the turn read, cited as every reference is (slice A's `CiteTarget`,
+ * ADR 0016, section 2), whole, with the hash of the text read.
+ */
 const CitedSource = z
   .object({
-    kind: z.enum(citedKinds),
-    id: z.string(),
-    /** The version read, where the row has versions: a Case's, a Document's, a Comment's, a Policy's. */
-    version: z.int().nullable(),
+    target_kind: z.enum(referenceTargetKinds),
+    target_id: z.string(),
+    /** The version read, where the target is versioned: a Policy's or a Document's. */
+    target_version: z.int().nullable(),
+    /** The cited block, for a frozen page's (`page_block`) only. */
+    target_block_id: z.string().nullable(),
     /** SHA-256 of the text the turn read from it, so a later reader can tell it changed. */
     hash: z.string(),
     /** Its name as the turn read it: "Desk quote, version 2", "Comment by Dana Reyes". */

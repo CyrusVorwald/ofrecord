@@ -118,17 +118,18 @@ export function workedFor(ms: number): string {
 }
 
 /** What a citation's source is, in the words its card shows. */
-export const sourceKinds: Record<CitedSource["kind"], string> = {
+export const sourceKinds: Record<CitedSource["target_kind"], string> = {
   case: "Case",
-  requirement: "Requirement",
+  case_requirement: "Requirement",
   decision: "Decision",
   evidence: "Evidence",
   document_version: "Document version",
   comment: "Comment",
-  history: "History entry",
+  case_history: "History entry",
   policy_version: "Policy version",
   record: "Record",
   page_block: "Page",
+  transcript_segment: "Transcript",
 };
 
 /**
@@ -137,8 +138,9 @@ export const sourceKinds: Record<CitedSource["kind"], string> = {
  */
 export function sourceSearch(source: CitedSource): { tab?: "evidence" | "history" } | null {
   if (!source.case_id) return null;
-  if (source.kind === "history") return { tab: "history" };
-  if (source.kind === "evidence" || source.kind === "document_version") return { tab: "evidence" };
+  if (source.target_kind === "case_history") return { tab: "history" };
+  if (source.target_kind === "evidence" || source.target_kind === "document_version")
+    return { tab: "evidence" };
   return {};
 }
 

@@ -52,7 +52,7 @@ function logged(run: TurnRun, entry: WorkEntry): void {
 }
 
 /** Keeps the sources, and marks the turn as having read outside text when any of them is. */
-export function keep(run: TurnRun, found: Source[]): Source[] {
+function keep(run: TurnRun, found: Source[]): Source[] {
   for (const s of found) {
     run.sources.set(s.key, s);
     if (s.outsideAuthor) run.caller.turn.readOutsideText = true;

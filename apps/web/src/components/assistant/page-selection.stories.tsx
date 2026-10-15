@@ -155,9 +155,10 @@ export const Answered: Story = {
             end: 14,
             sources: [
               {
-                kind: "evidence",
-                id: "0190a000-0000-7000-8000-00000000f001",
-                version: 2,
+                target_kind: "evidence",
+                target_id: "0190a000-0000-7000-8000-00000000f001",
+                target_version: null,
+                target_block_id: null,
                 hash: "0".repeat(64),
                 label: "Desk quote, version 2",
                 case_id: CASE_ID,

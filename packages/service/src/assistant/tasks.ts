@@ -1,5 +1,4 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { CompletionMessage } from "@ofrecord/ports";
 import type { PageDoc } from "@ofrecord/schemas";
 import { ServiceError } from "../errors.ts";
 import {
@@ -9,8 +8,7 @@ import {
   type SelectionAction,
   sectionEdit,
 } from "./page-edits.ts";
-import { call, keep } from "./reads.ts";
-import { forModel, source } from "./sources.ts";
+import { call } from "./reads.ts";
 import type { Task } from "./turn.ts";
 
 /**
@@ -70,7 +68,7 @@ type PageRead = {
 
 /**
  * A selection action on one block of a page (ADR 0016, section 3): the page read as the person,
- * the block handed to the model as a source of its own, and the answer proposed as a section
+ * the block handed to the model as the passage asked about, and the answer proposed as a section
  * operation, a `save-page-revision` the gateway holds as the person's suggestion Draft. Finding
  * citations proposes nothing: its answer is the cited list.
  */
@@ -94,35 +92,9 @@ export function pageSelection(
       const passage = page?.head ? blockText(page.head.content, blockId) : null;
       if (!page?.head || passage === null)
         throw new ServiceError("not_found", "That part of the page could not be read.");
-      const read = keep(run, [
-        source("page_block", {
-          id: `${pageId}/${blockId}`,
-          version: page.head.number,
-          label: `${page.title}, revision ${page.head.number}`,
-          text: passage,
-          caseId: at.caseId,
-          projectId: at.projectId,
-          outsideAuthor: null,
-        }),
-      ]);
-      const getPage: CompletionMessage[] = [
-        {
-          role: "assistant",
-          text: "",
-          toolCalls: [
-            {
-              id: "page",
-              name: "get-case",
-              input: { project_id: at.projectId, case_id: at.caseId },
-            },
-          ],
-        },
-        {
-          role: "tool",
-          results: [{ callId: "page", summary: "The passage.", sources: read.map(forModel) }],
-        },
-      ];
-      return { text: `${actionAsks[action]}\n${text}`, read: getPage };
+      // The passage is the person's own page, not a source: an answer cites the case's rows, which
+      // the turn reads with its scope, and a page is cited only frozen, as every reference is.
+      return { text: `${actionAsks[action]}\n\nThe passage:\n${passage}\n\n${text}`, read: [] };
     },
     async finish(run, answer) {
       const head = page?.head;

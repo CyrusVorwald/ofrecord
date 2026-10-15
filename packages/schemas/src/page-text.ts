@@ -9,7 +9,11 @@
 export const pageKinds = ["minutes", "determination", "memo", "analysis"] as const;
 export type PageKind = (typeof pageKinds)[number];
 
-/** What a Reference may point to (ADR 0016, section 2), and where one may be written. */
+/**
+ * What a Reference may point to (ADR 0016, section 2), and where one may be written. An Evidence
+ * item, a Comment, and a history entry are cited by the assistant's answers (wave 6), which resolve
+ * through the same reader as a page's references.
+ */
 export const referenceTargetKinds = [
   "policy_version",
   "document_version",
@@ -19,6 +23,9 @@ export const referenceTargetKinds = [
   "page_block",
   "record",
   "case",
+  "evidence",
+  "comment",
+  "case_history",
 ] as const;
 export type ReferenceTargetKind = (typeof referenceTargetKinds)[number];
 export const referenceSourceKinds = [
@@ -282,6 +289,9 @@ const kindWords: Record<ReferenceTargetKind, string> = {
   page_block: "Block of frozen page version",
   record: "Record",
   case: "Case",
+  evidence: "Evidence item",
+  comment: "Comment",
+  case_history: "History entry",
 };
 
 /**

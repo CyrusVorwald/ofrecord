@@ -3,6 +3,7 @@ import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound, notPermitted } from "../errors.ts";
+import { standingsOf, targetKey } from "../pages/targets.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import {
   type CallerContext,
@@ -11,10 +12,9 @@ import {
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { one, rows, withSession } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, uuidArray } from "../sql.ts";
 import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
 import type { Execute } from "./reads.ts";
-import { type Stood, standingsOf } from "./standing.ts";
 import { draftReason, pageSelection } from "./tasks.ts";
 import { runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
 
@@ -72,7 +72,9 @@ const conversationOf = (r: ConversationRow) => ({
   updated_at: r.updated_at.toISOString(),
 });
 
-const turnOf = (r: TurnRow, stood: Map<string, Stood>): Turn => ({
+type Stood = Awaited<ReturnType<typeof standingsOf>>;
+
+const turnOf = (r: TurnRow, stood: Stood): Turn => ({
   id: r.id,
   role: r.role,
   text: r.text,
@@ -80,7 +82,7 @@ const turnOf = (r: TurnRow, stood: Map<string, Stood>): Turn => ({
     ...c,
     sources: c.sources.map((s) => ({
       ...s,
-      ...(stood.get(`${s.kind}:${s.id}`) ?? {
+      ...(stood.get(targetKey(s)) ?? {
         standing: "unavailable" as const,
         newer_label: null,
       }),
@@ -98,6 +100,37 @@ const turnOf = (r: TurnRow, stood: Map<string, Stood>): Turn => ({
   worked_ms: r.usage?.worked_ms ?? 0,
   created_at: r.created_at.toISOString(),
 });
+
+/**
+ * Each Requirement an answer cites, named by its Case and its id in the definition while the turn
+ * worked, named by its row as every reference names one; one the reader cannot read is left out.
+ */
+async function requirementRows(
+  ctx: OperationContext,
+  citations: TurnOutcome["citations"],
+): Promise<StoredCitation[]> {
+  const named = citations
+    .flatMap((c) => c.sources)
+    .filter((s) => s.target_kind === "case_requirement");
+  const caseIds = [...new Set(named.map((s) => s.target_id.split("/")[0] ?? ""))];
+  const found = caseIds.length
+    ? await rows<{ id: string; case_id: string; requirement_id: string }>(
+        ctx.tx,
+        sql`SELECT DISTINCT ON (case_id, requirement_id) id, case_id, requirement_id
+              FROM case_requirements WHERE case_id = ANY(${uuidArray(caseIds)})
+             ORDER BY case_id, requirement_id, created_at DESC`,
+      )
+    : [];
+  const rowOf = new Map(found.map((r) => [`${r.case_id}/${r.requirement_id}`, r.id]));
+  return citations.map((c) => ({
+    ...c,
+    sources: c.sources.flatMap((s) => {
+      if (s.target_kind !== "case_requirement") return [s];
+      const id = rowOf.get(s.target_id);
+      return id ? [{ ...s, target_id: id }] : [];
+    }),
+  }));
+}
 
 /** The turns as the reader reads them now: each cited source with where it stands today. */
 async function shownTurns(ctx: OperationContext, turns: TurnRow[]): Promise<Turn[]> {
@@ -299,7 +332,7 @@ const askAssistant = implement(contracts.askAssistant, {
     const answered = await insertTurn(ctx, conversation.id, {
       role: "assistant",
       text: outcome.text,
-      citations: outcome.citations,
+      citations: await requirementRows(ctx, outcome.citations),
       coverage: {
         sentence: outcome.coverage.sentence,
         read: outcome.coverage.read,

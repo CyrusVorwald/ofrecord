@@ -1,5 +1,5 @@
 import type { CompletionSource } from "@ofrecord/ports";
-import type { citedKinds } from "@ofrecord/schemas";
+import type { ReferenceTargetKind } from "@ofrecord/schemas";
 import { sha256Hex } from "../hash.ts";
 
 /**
@@ -8,7 +8,17 @@ import { sha256Hex } from "../hash.ts";
  * version, and the hash of the text read). A citation is checked against this, never against the
  * answer's text, and nothing the assistant wrote is ever one.
  */
-export type CitedKind = (typeof citedKinds)[number];
+type CitedKind = "case" | "requirement" | "decision" | "evidence" | "history" | "comment";
+
+/** Each kind as every reference names it (slice A's target kinds, `@ofrecord/schemas` page-text). */
+const targetKinds: Record<CitedKind, ReferenceTargetKind> = {
+  case: "case",
+  requirement: "case_requirement",
+  decision: "decision",
+  evidence: "evidence",
+  history: "case_history",
+  comment: "comment",
+};
 
 export interface Source {
   /** The id the model cites: `<kind>:<id>`, with `@<version>` where the row has versions. */
@@ -37,7 +47,7 @@ const cut = (text: string) =>
     ? `${text.slice(0, SOURCE_TEXT_LIMIT - 30)}\n[The rest was not read.]`
     : text;
 
-export function source(
+function source(
   kind: CitedKind,
   row: Omit<Source, "key" | "kind" | "text"> & { text: string },
 ): Source {
@@ -53,11 +63,17 @@ export const forModel = (s: Source): CompletionSource => ({
   ...(s.outsideAuthor ? { outside: { author: s.outsideAuthor } } : {}),
 });
 
-/** As the record names it on the answer: by id and version, and the hash of the text read. */
+/**
+ * As the record names it on the answer: a reference's target, cited whole, unversioned (each kind
+ * the turn reads is a row that is replaced, not versioned in place), with the hash of the text read.
+ * A Requirement is named by its Case and its id in the definition until the answer is stored, when
+ * its row's id replaces it (`requirementRows`, operations.ts).
+ */
 export const asCited = (s: Source) => ({
-  kind: s.kind,
-  id: s.id,
-  version: s.version,
+  target_kind: targetKinds[s.kind],
+  target_id: s.id,
+  target_version: null,
+  target_block_id: null,
   hash: sha256Hex(s.text),
   label: s.label,
   case_id: s.caseId,

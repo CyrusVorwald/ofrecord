@@ -3914,26 +3914,6 @@
           "hash": {
             "type": "string"
           },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "case",
-              "requirement",
-              "decision",
-              "evidence",
-              "document_version",
-              "comment",
-              "history",
-              "policy_version",
-              "record",
-              "page_block",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
-          },
           "label": {
             "type": "string"
           },
@@ -3965,7 +3945,34 @@
             "type": "string",
             "x-ofrecord-open-enum": true
           },
-          "version": {
+          "target_block_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "target_kind": {
+            "enum": [
+              "policy_version",
+              "document_version",
+              "decision",
+              "case_requirement",
+              "transcript_segment",
+              "page_block",
+              "record",
+              "case",
+              "evidence",
+              "comment",
+              "case_history",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "target_version": {
             "type": [
               "integer",
               "null"
@@ -3973,9 +3980,10 @@
           }
         },
         "required": [
-          "kind",
-          "id",
-          "version",
+          "target_kind",
+          "target_id",
+          "target_version",
+          "target_block_id",
           "hash",
           "label",
           "case_id",
@@ -13863,7 +13871,10 @@
               "transcript_segment",
               "page_block",
               "record",
-              "case"
+              "case",
+              "evidence",
+              "comment",
+              "case_history"
             ],
             "type": "string"
           },
@@ -13948,6 +13959,9 @@
               "page_block",
               "record",
               "case",
+              "evidence",
+              "comment",
+              "case_history",
               "unknown"
             ],
             "type": "string",
@@ -14018,6 +14032,9 @@
               "page_block",
               "record",
               "case",
+              "evidence",
+              "comment",
+              "case_history",
               "unknown"
             ],
             "type": "string",
@@ -20904,7 +20921,10 @@
                 "transcript_segment",
                 "page_block",
                 "record",
-                "case"
+                "case",
+                "evidence",
+                "comment",
+                "case_history"
               ],
               "type": "string"
             }
@@ -45687,7 +45707,10 @@
                 "transcript_segment",
                 "page_block",
                 "record",
-                "case"
+                "case",
+                "evidence",
+                "comment",
+                "case_history"
               ],
               "type": "string"
             }
@@ -45847,7 +45870,10 @@
                 "transcript_segment",
                 "page_block",
                 "record",
-                "case"
+                "case",
+                "evidence",
+                "comment",
+                "case_history"
               ],
               "type": "string"
             }
@@ -45911,6 +45937,9 @@
                             "page_block",
                             "record",
                             "case",
+                            "evidence",
+                            "comment",
+                            "case_history",
                             "unknown"
                           ],
                           "type": "string",

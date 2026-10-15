@@ -9,9 +9,10 @@ import { Conversation } from "./conversation";
 
 const scope = { kind: "case" as const, project_id: PROJECT_ID, case_id: CASE_ID };
 const evidenceSource = {
-  kind: "evidence" as const,
-  id: "0190a000-0000-7000-8000-00000000e001",
-  version: 2,
+  target_kind: "evidence" as const,
+  target_id: "0190a000-0000-7000-8000-00000000e001",
+  target_version: null,
+  target_block_id: null,
   hash: "a".repeat(64),
   label: "Desk quote, version 2",
   case_id: CASE_ID,
@@ -34,9 +35,8 @@ const answer = (fields: Partial<Turn> = {}): Turn => ({
       sources: [
         {
           ...evidenceSource,
-          kind: "requirement",
-          id: `${CASE_ID}/approval`,
-          version: 12,
+          target_kind: "case_requirement",
+          target_id: "0190a000-0000-7000-8000-00000000b001",
           label: "Approval on case 35",
         },
       ],
@@ -392,7 +392,7 @@ export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
           {
             start: 0,
             end: 26,
-            sources: [{ ...evidenceSource, kind: "policy_version", case_id: null }],
+            sources: [{ ...evidenceSource, target_kind: "policy_version", case_id: null }],
           },
         ],
       })}
@@ -421,7 +421,7 @@ export const StaleSources: StoryObj<typeof AssistantAnswer> = {
           {
             start: 27,
             end: 54,
-            sources: [{ ...evidenceSource, kind: "comment", standing: "unavailable" }],
+            sources: [{ ...evidenceSource, target_kind: "comment", standing: "unavailable" }],
           },
         ],
       })}

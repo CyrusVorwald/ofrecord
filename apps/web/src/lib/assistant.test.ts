@@ -41,10 +41,11 @@ describe("the folded work log", () => {
 });
 
 describe("where a source opens", () => {
-  const source = (kind: CitedSource["kind"], case_id: string | null): CitedSource => ({
-    kind,
-    id: "x",
-    version: null,
+  const source = (kind: CitedSource["target_kind"], case_id: string | null): CitedSource => ({
+    target_kind: kind,
+    target_id: "x",
+    target_version: null,
+    target_block_id: null,
     hash: "0".repeat(64),
     label: "x",
     case_id,
@@ -54,7 +55,7 @@ describe("where a source opens", () => {
     newer_label: null,
   });
   it("opens history and evidence on their tabs, the rest on the case, and nothing of no case", () => {
-    expect(sourceSearch(source("history", "c"))).toEqual({ tab: "history" });
+    expect(sourceSearch(source("case_history", "c"))).toEqual({ tab: "history" });
     expect(sourceSearch(source("evidence", "c"))).toEqual({ tab: "evidence" });
     expect(sourceSearch(source("decision", "c"))).toEqual({});
     expect(sourceSearch(source("policy_version", null))).toBeNull();

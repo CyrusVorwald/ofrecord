@@ -57,7 +57,7 @@ export function AssistantAnswer({
               <span className="flex flex-col">
                 {c.sources.map((s) => (
                   <SourceLine
-                    key={`${s.kind}-${s.id}`}
+                    key={`${s.target_kind}-${s.target_id}`}
                     source={s}
                     scope={scope}
                     projectSlug={projectSlug}
@@ -110,7 +110,7 @@ function SourceLine({
 }) {
   const search = sourceSearch(source);
   const here = scope.kind === "case" ? source.project_id === scope.project_id : true;
-  const name = `${sourceKinds[source.kind]}: ${source.label}`;
+  const name = `${sourceKinds[source.target_kind]}: ${source.label}`;
   const outside = source.outside_author
     ? `, written outside your organization by ${source.outside_author}`
     : "";

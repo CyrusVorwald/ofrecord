@@ -1,4 +1,4 @@
-import { formatOffset } from "@ofrecord/engine";
+import { formatOffset, type Standing, standingOf } from "@ofrecord/engine";
 import {
   blockTexts,
   type CiteTarget,
@@ -7,6 +7,7 @@ import {
   type ReferenceTargetKind,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { sha256Hex } from "../hash.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -28,6 +29,10 @@ export interface ResolvedTarget {
   /** The text a span is counted in; null when it has none to quote. */
   text: string | null;
   caseId: string | null;
+  /** What replaced it since, in words, as an answer's citation names it; null while it stands. */
+  newer: string | null;
+  /** Its text is edited in place (a Comment), so an answer compares the text it read. */
+  editable: boolean;
 }
 
 /** The key a target is resolved under: kind, id, and block. */
@@ -53,6 +58,8 @@ const textTarget =
     detail: null,
     text: r.text,
     caseId: null,
+    newer: null,
+    editable: false,
   });
 
 async function policyVersions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
@@ -88,9 +95,11 @@ async function decisions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     number: number;
     case_id: string;
     rationale: string | null;
+    superseded: boolean;
   }>(
     tx,
-    sql`SELECT d.id, d.outcome, d.requirement_name_snapshot, c.number, d.case_id, d.rationale
+    sql`SELECT d.id, d.outcome, d.requirement_name_snapshot, c.number, d.case_id, d.rationale,
+               d.superseded_by_history_id IS NOT NULL AS superseded
           FROM decisions d JOIN cases c ON c.id = d.case_id WHERE d.id = ANY(${uuidArray(ids)})`,
   );
   return found.map((r) => ({
@@ -102,6 +111,8 @@ async function decisions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     detail: `Case ${r.number}`,
     text: null,
     caseId: r.case_id,
+    newer: r.superseded ? "Decided again since" : null,
+    editable: false,
   }));
 }
 
@@ -125,6 +136,8 @@ async function requirements(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     detail: `Case ${r.number}`,
     text: null,
     caseId: r.case_id,
+    newer: null,
+    editable: false,
   }));
 }
 
@@ -172,6 +185,8 @@ async function pageBlocks(
         detail: text.slice(0, 120),
         text,
         caseId: v.case_id,
+        newer: null,
+        editable: false,
       },
     ];
   });
@@ -193,6 +208,8 @@ async function records(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     detail: r.object,
     text: null,
     caseId: null,
+    newer: null,
+    editable: false,
   }));
 }
 
@@ -211,6 +228,8 @@ async function cases(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     detail: c.title,
     text: null,
     caseId: c.id,
+    newer: null,
+    editable: false,
   }));
 }
 
@@ -243,6 +262,86 @@ async function transcriptSegments(tx: Tx, ids: string[]): Promise<ResolvedTarget
     detail: r.speaker_label ? `${r.speaker_label}: ${r.text.slice(0, 120)}` : r.text.slice(0, 120),
     text: r.text,
     caseId: r.case_id,
+    newer: null,
+    editable: false,
+  }));
+}
+
+/** An Evidence item by its Document's name and version or its Form, and the item that replaced it. */
+async function evidenceItems(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+  const found = await rows<{ id: string; case_id: string; label: string; newer: string | null }>(
+    tx,
+    sql`SELECT e.id, e.case_id,
+               COALESCE(d.name || ', version ' || dv.version_number, f.name, 'Form response') AS label,
+               (SELECT COALESCE(nd.name || ', version ' || ndv.version_number, 'a newer item')
+                  FROM evidence n
+                  LEFT JOIN document_versions ndv ON ndv.id = n.document_version_id
+                  LEFT JOIN documents nd ON nd.id = ndv.document_id
+                 WHERE n.supersedes_evidence_id = e.id LIMIT 1) AS newer
+          FROM evidence e
+          LEFT JOIN document_versions dv ON dv.id = e.document_version_id
+          LEFT JOIN documents d ON d.id = dv.document_id
+          LEFT JOIN form_responses fr ON fr.id = e.form_response_id
+          LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
+          LEFT JOIN forms f ON f.id = fv.form_id
+         WHERE e.id = ANY(${uuidArray(ids)})`,
+  );
+  return found.map((r) => ({
+    kind: "evidence",
+    id: r.id,
+    version: null,
+    blockId: null,
+    label: r.label,
+    detail: null,
+    text: null,
+    caseId: r.case_id,
+    newer: r.newer,
+    editable: false,
+  }));
+}
+
+/** A Comment by its author, its text its newest body; a deleted one is gone. */
+async function comments(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+  const found = await rows<{ id: string; case_id: string | null; author: string; body: string }>(
+    tx,
+    sql`SELECT c.id, c.case_id, a.display_name AS author,
+               COALESCE((SELECT v.body FROM comment_versions v WHERE v.comment_id = c.id
+                          ORDER BY v.created_at DESC, v.id DESC LIMIT 1), c.body) AS body
+          FROM comments c JOIN actors a ON a.id = c.author_actor_id
+         WHERE c.id = ANY(${uuidArray(ids)}) AND c.deleted_at IS NULL`,
+  );
+  return found.map((r) => ({
+    kind: "comment",
+    id: r.id,
+    version: null,
+    blockId: null,
+    label: `Comment by ${r.author}`,
+    detail: r.body.slice(0, 120),
+    text: r.body,
+    caseId: r.case_id,
+    newer: null,
+    editable: true,
+  }));
+}
+
+/** A history entry by its place in its Case's history; never changed once written. */
+async function historyEntries(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+  const found = await rows<{ id: string; case_id: string; sequence: number; number: number }>(
+    tx,
+    sql`SELECT h.id, h.case_id, h.sequence, c.number
+          FROM case_history h JOIN cases c ON c.id = h.case_id WHERE h.id = ANY(${uuidArray(ids)})`,
+  );
+  return found.map((r) => ({
+    kind: "case_history",
+    id: r.id,
+    version: null,
+    blockId: null,
+    label: `History entry ${r.sequence} of case ${r.number}`,
+    detail: null,
+    text: null,
+    caseId: r.case_id,
+    newer: null,
+    editable: false,
   }));
 }
 
@@ -263,6 +362,9 @@ export async function resolveTargets(
     ["record", records],
     ["case", cases],
     ["transcript_segment", transcriptSegments],
+    ["evidence", evidenceItems],
+    ["comment", comments],
+    ["case_history", historyEntries],
   ];
   for (const [kind, reader] of read) {
     const wanted = ids(kind);
@@ -343,4 +445,25 @@ export async function caseTargets(
 /** One target with its text, as the picker reads it to choose a quote. */
 export function targetWithText(r: ResolvedTarget) {
   return { ...asTarget(r), text: r.text };
+}
+
+/** A whole source an answer cites, with the hash of the text the turn read from it. */
+export type CitedWhole = Pick<
+  CiteTarget,
+  "target_kind" | "target_id" | "target_version" | "target_block_id"
+> & { hash: string };
+
+/**
+ * Where each source an answer cites stands now, read as the reader by the same reader as every
+ * reference (ADR 0013, section 8): gone or unreadable, replaced, edited since, or as cited. Keyed by
+ * `targetKey`.
+ */
+export async function standingsOf(
+  tx: Tx,
+  cited: readonly CitedWhole[],
+): Promise<Map<string, { standing: Standing; newer_label: string | null }>> {
+  const found = await resolveTargets(tx, cited);
+  return new Map(
+    cited.map((c) => [targetKey(c), standingOf(c, found.get(targetKey(c)), sha256Hex)]),
+  );
 }

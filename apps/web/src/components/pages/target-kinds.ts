@@ -10,4 +10,7 @@ export const targetKindLabels: Record<ReferenceTargetKind, string> = {
   transcript_segment: "Transcripts",
   record: "Parties",
   case: "Cases",
+  evidence: "Evidence items",
+  comment: "Comments",
+  case_history: "History",
 };

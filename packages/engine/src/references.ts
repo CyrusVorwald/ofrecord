@@ -49,3 +49,32 @@ export function resolutionOf(
 /** Whether a quote equals the span it cites, compared by hash as the record keeps it. */
 export const quoteHolds = (quoteHash: string | null, resolution: Resolution): boolean =>
   resolution.resolves && quoteHash !== null && quoteHash === resolution.spanHash;
+
+/** Where a cited source stands now, as an answer shows it (ADR 0013, section 8). */
+export type Standing = "current" | "superseded" | "unavailable";
+
+/** A target as read now, with what replaced it and whether its text is changed in place. */
+export interface StandingTarget extends Target {
+  /** What replaced it, in words ("Desk quote, version 3", "Decided again since"), or null. */
+  newer: string | null;
+  /** Its text is edited in place (a Comment), so a changed text is a newer one. */
+  editable: boolean;
+}
+
+/**
+ * A citation of a whole source, as the assistant's answers cite (the hash of the text read, no
+ * span), against what its target reads now: gone, unreadable, or not at its version, unavailable;
+ * replaced, superseded with what replaced it; edited in place since the text read, "Edited since".
+ */
+export function standingOf(
+  cite: Pick<CiteTarget, "target_version"> & { hash: string },
+  target: StandingTarget | undefined,
+  hash: (text: string) => string,
+): { standing: Standing; newer_label: string | null } {
+  if (!target || !resolvesAt(target, cite.target_version))
+    return { standing: "unavailable", newer_label: null };
+  if (target.newer !== null) return { standing: "superseded", newer_label: target.newer };
+  if (target.editable && target.text !== null && hash(target.text) !== cite.hash)
+    return { standing: "superseded", newer_label: "Edited since" };
+  return { standing: "current", newer_label: null };
+}

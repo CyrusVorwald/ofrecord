@@ -27,11 +27,13 @@ type Turn = {
     start: number;
     end: number;
     sources: {
-      kind: string;
-      id: string;
-      version: number | null;
+      target_kind: string;
+      target_id: string;
+      target_version: number | null;
       hash: string;
       case_id: string | null;
+      standing: string;
+      newer_label: string | null;
     }[];
   }[];
   coverage: { sentence: string; read: { kind: string; count: number }[] } | null;
@@ -285,7 +287,8 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     });
     const { conversation, turns } = await ask("approver", { text: "When is delivery?" });
     expect(turns[1].citations[0]?.sources[0]).toMatchObject({
-      kind: "comment",
+      target_kind: "comment",
+      target_id: commentId,
       standing: "current",
     });
     const shown = async () =>
@@ -412,7 +415,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       text: "Keep it short.",
     });
     const answer = turns[1];
-    expect(answer.citations[0]?.sources[0]?.kind).toBe("evidence");
+    expect(answer.citations[0]?.sources[0]?.target_kind).toBe("evidence");
     expect(answer.drafts.map((d) => d.operation)).toEqual(["decide"]);
     const [draft] = await h.sql("approver", (tx) =>
       rows<{ input: { outcome: string; rationale: string } }>(
@@ -423,6 +426,89 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(draft?.input).toMatchObject({
       outcome: "Approve",
       rationale: "The quote and the justification support approving it.",
+    });
+  });
+
+  it("cites as every reference does, and names what replaced a cited item or decision since", async () => {
+    const fresh = await h.purchaseToApproval({ vendor: "Replaced vendor" });
+    const on = {
+      project_id: (fresh.case as { project_id: string }).project_id,
+      case_id: (fresh.case as { id: string }).id,
+    };
+    const detail = await h.run<{
+      evidence: { id: string; document_version_id: string | null; requirement_id: string | null }[];
+      decisions: { id: string; requirement_id: string }[];
+    }>("get-case", "requester", on);
+    const quote = detail.evidence.find(
+      (e) => e.document_version_id && e.requirement_id === "documents",
+    );
+    const submitted = detail.decisions.find((d) => d.requirement_id === "budget");
+    script((input) => {
+      const cited = sourcesIn(input).filter(
+        (x) =>
+          x.id.startsWith(`evidence:${quote?.id}`) ||
+          x.id === `decision:${submitted?.id}` ||
+          x.id.startsWith(`requirement:${on.case_id}/documents`),
+      );
+      return {
+        text: "Rests on these.",
+        cite: [{ start: 0, end: 15, sourceIds: cited.map((c) => c.id) }],
+      };
+    });
+    const { conversation, turns } = await ask("requester", {
+      ...on,
+      text: "What does it rest on?",
+    });
+    const sources = turns[1].citations[0]?.sources ?? [];
+    expect(sources.map((x) => [x.target_kind, x.standing])).toEqual(
+      expect.arrayContaining([
+        ["evidence", "current"],
+        ["decision", "current"],
+        ["case_requirement", "current"],
+      ]),
+    );
+    // A Requirement is named by its row, as a page's reference names one.
+    expect(sources.find((x) => x.target_kind === "case_requirement")?.target_id).toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
+    // A newer version of the quote replaces it, and the budget review is reopened: decided again.
+    await h.run("reopen-requirement", "admin", {
+      ...on,
+      requirement_id: "budget",
+      reason: "The budget changed.",
+    });
+    const [cited] = await h.sql("requester", (tx) =>
+      rows<{ document_id: string; name: string }>(
+        tx,
+        sql`SELECT d.id AS document_id, d.name FROM document_versions dv JOIN documents d ON d.id = dv.document_id
+             WHERE dv.id = ${quote?.document_version_id ?? null}`,
+      ),
+    );
+    const next = await h.seedDocument({
+      name: cited?.name ?? "",
+      typeSlug: "quote",
+      projectId: on.project_id,
+      documentId: cited?.document_id as string,
+    });
+    const newer = [{ id: next.versionIds.at(-1), name: cited?.name }];
+    await h.run("add-evidence", "requester", {
+      ...on,
+      kind: "document",
+      document_version_id: newer[0]?.id,
+      requirement_id: "documents",
+    });
+    const shown = (
+      await h.run<{ turns: Turn[] }>("get-conversation", web("requester"), {
+        conversation_id: conversation.id,
+      })
+    ).turns[1]?.citations[0]?.sources;
+    expect(shown?.find((x) => x.target_kind === "evidence")).toMatchObject({
+      standing: "superseded",
+      newer_label: `${newer[0]?.name}, version 2`,
+    });
+    expect(shown?.find((x) => x.target_kind === "decision")).toMatchObject({
+      standing: "superseded",
+      newer_label: "Decided again since",
     });
   });
 
@@ -445,7 +531,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     );
     let shown = "";
     script((input) => {
-      shown = sourcesIn(input).find((s) => s.id.startsWith("page_block:"))?.text ?? "";
+      shown = JSON.stringify(input.messages);
       return { text: "The quote and the vendor are fine." };
     });
     const { turns } = await ask("approver", {
@@ -455,7 +541,8 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       action: "shorten",
       text: "Shorten this part of the page.",
     });
-    expect(shown).toBe(passage);
+    // The passage is asked about in the request; the page is not a source until frozen.
+    expect(shown).toContain(passage);
     expect(turns[1].drafts.map((d) => d.operation)).toEqual(["save-page-revision"]);
     const [draft] = await h.sql("approver", (tx) =>
       rows<{

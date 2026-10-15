@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { quoteHolds, resolutionOf, resolvesAt, spanOf } from "./references.ts";
+import { quoteHolds, resolutionOf, resolvesAt, spanOf, standingOf } from "./references.ts";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const policy = {
@@ -88,5 +88,53 @@ describe("reference resolution, at its edges", () => {
     expect(quoteHolds(null, resolved)).toBe(false);
     expect(quoteHolds(null, resolutionOf(cite(null, null), policy, hashOf))).toBe(false);
     expect(quoteHolds("h:Two", { resolves: false, label: null })).toBe(false);
+  });
+});
+
+describe("where a cited source stands now", () => {
+  const read = "The vendor confirmed delivery by Friday.";
+  const target = (over: Partial<Parameters<typeof standingOf>[1] & object> = {}) => ({
+    label: "Comment by Dana Reyes",
+    version: null,
+    text: read,
+    newer: null,
+    editable: false,
+    ...over,
+  });
+  const cited = { target_version: null, hash: sha(read) };
+
+  it("is unavailable when gone or unreadable, or no longer at the version cited", () => {
+    expect(standingOf(cited, undefined, sha)).toEqual({
+      standing: "unavailable",
+      newer_label: null,
+    });
+    expect(standingOf({ target_version: 2, hash: sha(read) }, target({ version: 3 }), sha)).toEqual(
+      { standing: "unavailable", newer_label: null },
+    );
+  });
+
+  it("names what replaced it: a newer version, or a decision made again", () => {
+    expect(standingOf(cited, target({ newer: "Desk quote, version 3" }), sha)).toEqual({
+      standing: "superseded",
+      newer_label: "Desk quote, version 3",
+    });
+    expect(standingOf(cited, target({ newer: "Decided again since" }), sha)).toEqual({
+      standing: "superseded",
+      newer_label: "Decided again since",
+    });
+  });
+
+  it("says edited since only for text changed in place, and current otherwise", () => {
+    const edited = target({ editable: true, text: "The vendor now says Monday." });
+    expect(standingOf(cited, edited, sha)).toEqual({
+      standing: "superseded",
+      newer_label: "Edited since",
+    });
+    expect(standingOf(cited, target({ editable: true }), sha)).toEqual({
+      standing: "current",
+      newer_label: null,
+    });
+    // A text read some other way (a case's summary) is not compared unless edited in place.
+    expect(standingOf(cited, target({ text: "Another rendering." }), sha).standing).toBe("current");
   });
 });
