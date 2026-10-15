@@ -112,7 +112,7 @@ describe("deadlines from a fact", () => {
       expect(parseDay(value)).toBeUndefined();
     const r = of(submitted(), at(2));
     expect(r?.dueOn).toBe("2026-09-30");
-    expect(r?.dueSentence).toBe("It is due on 30 September 2026, 6 months after Audit accepted.");
+    expect(r?.dueSentence).toBe("It is due on 30 September 2026, 6 months after Audit accepted (31 March 2026).");
   });
 
   it("a 30 June year end is due 31 March, and 31 May is due 28 February", () => {
@@ -139,7 +139,7 @@ describe("deadlines from a fact", () => {
     );
     expect([r?.dueOn, r?.dueSentence]).toEqual([
       "2027-03-31",
-      "It is due on 31 March 2027, 9 months after Audit accepted.",
+      "It is due on 31 March 2027, 9 months after Audit accepted (30 June 2026).",
     ]);
     expect(definitionSentences(yearEnd, refs).requirements.budget).toContain(
       "due 9 months after Audit accepted, from month end to month end.",
@@ -153,7 +153,7 @@ describe("deadlines from a fact", () => {
     const late = of(s, new Date("2026-10-01T00:00:00.001Z"));
     expect(late?.overdue).toBe(true);
     expect(late?.dueSentence).toBe(
-      "It was due on 30 September 2026, 6 months after Audit accepted.",
+      "It was due on 30 September 2026, 6 months after Audit accepted (31 March 2026).",
     );
     expect(dueText(new Date("2026-10-01T00:00:00.000Z"), true)).toBe("Due 30 September 2026");
   });
@@ -620,7 +620,7 @@ describe("an opening day (2)", () => {
     expect(assignments(s, at(10)).filter((a) => a.requirementId === "budget")).toEqual([]);
     // Its deadline from the fact reads while it waits.
     expect(of(s, at(10))?.dueSentence).toBe(
-      "It is due on 30 June 2026, 3 months after Audit accepted.",
+      "It is due on 30 June 2026, 3 months after Audit accepted (31 March 2026).",
     );
     const unset = waiting({ facts: { amount: 30000, accepted: null } });
     // A fact not set holds nothing back, so the requirement opens at once.

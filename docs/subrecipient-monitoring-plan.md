@@ -118,8 +118,8 @@ One Policy per paragraph a Requirement rests on, its name the citation, its text
 Sentences the engine renders, each a test in T3 (checked against "How the product writes"); the names are the seed's:
 
 - Definition: "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not set to no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), due 6 months after Audit accepted, mandatory."
-- Deadline: "It is due on 20 November 2026, 6 months after Audit accepted."; before the FAC accepts, "It has no deadline until Audit accepted is set."; once passed, "It was due on 20 November 2026, 6 months after Audit accepted."
-- Single audit: "It is due on 30 September 2026, 9 months after Fiscal year end."; definition "escalated to anyone with the Finance director role 30 days after it is overdue" (T3); notice lead "Single audit obtained is overdue and was escalated to you."
+- Deadline: "It is due on 20 November 2026, 6 months after Audit accepted (20 May 2026)."; before the FAC accepts, "It has no deadline until Audit accepted is set."; once passed, "It was due on 20 November 2026, 6 months after Audit accepted (20 May 2026)."
+- Single audit: "It is due on 30 September 2026, 9 months after Fiscal year end (31 December 2025)."; definition "escalated to anyone with the Finance director role 30 days after it is overdue" (T3); notice lead "Single audit obtained is overdue and was escalated to you."
 - Why it applies: "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold."
 - Moved deadline: "Management decision is now due on 20 November 2026, not 15 November 2026." when Audit accepted is corrected.
 - Condition: "Ada Approver set a condition on Management decision on 3 November 2026: Carry out the corrective action for finding 2026-002. It blocks the end of the case until it is met."
