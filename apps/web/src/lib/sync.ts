@@ -11,12 +11,25 @@ export const laterOrSame = (a: string, b: string): boolean =>
 
 type Delta = Output<"get-sync-delta">;
 
+type DeltaEvent = Delta["events"][number];
+
 /**
- * Events after which a client checks every row it holds again: they change who may read what. A
- * delegation does not (its delegate already reads every case, docs/tenancy-and-authorization.md),
- * so `delegation.changed` reads only the lists it changes (`invalidationsFor`).
+ * Whether an event changes what this reader may read, so the client checks every row it holds
+ * again: a grant or a membership change of the reader's own (or one that names no one, from before
+ * events named their Member), and a Project archived or restored. Another Member's grant changes
+ * only the settings' lists (`invalidationsFor`), as Linear tells a client of its own sync groups
+ * alone; reading every list again on every grant in the Organization made each open client read
+ * all of them at each one. A delegation changes no one's reads (its delegate already reads every
+ * case, docs/tenancy-and-authorization.md), so `delegation.changed` reads only the lists it changes.
  */
-const rechecking = new Set<EventType>(["role_grant.changed", "member.changed", "project.changed"]);
+function changesReads(event: DeltaEvent, reader: string | undefined): boolean {
+  const targeted: EventType[] = ["role_grant.changed", "member.changed"];
+  if (targeted.includes(event.type)) {
+    const actor = event.payload.actor_id;
+    return typeof actor !== "string" || reader === undefined || actor === reader;
+  }
+  return event.type === "project.changed" && "archived" in event.payload;
+}
 
 /** A read held from before the cursor asks for the events between this long after. */
 export const PULL_MS = 50;
@@ -33,8 +46,10 @@ export interface SyncDeps {
   delta: (after: string) => Promise<Delta>;
   /** Applies a delta to the store. */
   apply: (delta: Delta) => void;
-  /** Checks every row held again, since who may read what changed. */
+  /** Checks every row held again, since what this reader may read changed. */
   recheck: () => void;
+  /** The reader's own Actor, once the session is read. */
+  reader: () => string | undefined;
   /** The feed cannot answer after the cursor: everything is read again. */
   reset: () => void;
 }
@@ -73,7 +88,7 @@ export function createSync(deps: SyncDeps) {
     if (cursor !== from) return true;
     deps.apply(delta);
     cursor = delta.sync_id;
-    if (delta.events.some((event) => rechecking.has(event.type))) deps.recheck();
+    if (delta.events.some((event) => changesReads(event, deps.reader()))) deps.recheck();
     settleWaiters();
     return delta.has_more;
   }

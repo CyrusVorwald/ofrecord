@@ -41,14 +41,48 @@ const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
     table,
   );
 
+type AdministrationSubject = "member" | "role_grant" | "project" | "organization";
+
+/**
+ * What an administration event says, so a reader checks again only what it changes for them
+ * (apps/web/src/lib/sync.ts), as Linear tells a client of its own sync groups alone: a Member's
+ * change names the Member's Actor, a grant's names its Member's Actor and Project, both at the
+ * Organization level, so the Member hears of it even once the change hides the Project from them; a
+ * Project's is the Project's own, read by whoever sees it, and says `archived` when it was archived
+ * or restored; the Organization's names nothing.
+ */
+async function eventOf(
+  tx: Tx,
+  subjectKind: AdministrationSubject,
+  subjectId: string,
+  detail: Record<string, unknown>,
+): Promise<{ projectId: string | null; payload: Record<string, unknown> }> {
+  if (subjectKind === "project") {
+    const payload = "archived" in detail ? { archived: detail.archived } : {};
+    return { projectId: subjectId, payload };
+  }
+  if (subjectKind === "organization") return { projectId: null, payload: {} };
+  const memberId = subjectKind === "member" ? subjectId : String(detail.member_id);
+  const member = await exactlyOne<{ actor_id: string }>(
+    tx,
+    sql`SELECT actor_id FROM members WHERE id = ${memberId}`,
+    "member",
+  );
+  const payload =
+    subjectKind === "member"
+      ? { actor_id: member.actor_id }
+      : { actor_id: member.actor_id, project_id: detail.project_id ?? null };
+  return { projectId: null, payload };
+}
+
 /**
  * The audit entry of an administration write (docs/security.md, Application audit log), and its
- * event, Organization-level with no payload, which the settings and every process read again.
+ * event (`eventOf`), which the settings and the reader it names read again.
  */
 export async function record(
   ctx: OperationContext,
   kind: AuditKind,
-  subjectKind: "member" | "role_grant" | "project" | "organization",
+  subjectKind: AdministrationSubject,
   subjectId: string,
   detail: Record<string, unknown>,
 ) {
@@ -61,7 +95,8 @@ export async function record(
     subjectId,
     detail,
   });
-  ctx.emit([{ type: `${subjectKind}.changed`, subjectId, projectId: null, payload: {} }]);
+  const event = await eventOf(ctx.tx, subjectKind, subjectId, detail);
+  ctx.emit([{ type: `${subjectKind}.changed`, subjectId, ...event }]);
   return entry;
 }
 
