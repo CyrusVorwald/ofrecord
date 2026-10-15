@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -665,9 +666,14 @@ export const jobs = pgTable(
     organizationId: organizationId(),
     kind: text("kind").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
-    /** Unique per Organization while the job is not completed. */
+    /**
+     * Unique per Organization while the job is not completed; a job of a kind whose key merges only
+     * waiting work loses its key when a newer one is queued behind it as it runs.
+     */
     key: text("key"),
     runAt: timestamptz("run_at").notNull().defaultNow(),
+    /** Claimed lowest first among due jobs, then by `run_at`: 0 for work a person waits on, 1 for background repair. */
+    priority: smallint("priority").notNull().default(0),
     lockedAt: timestamptz("locked_at"),
     lockedBy: text("locked_by"),
     attempts: integer("attempts").notNull().default(0),

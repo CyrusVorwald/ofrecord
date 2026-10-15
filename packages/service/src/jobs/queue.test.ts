@@ -83,6 +83,44 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(third).toBeTruthy();
   });
 
+  // graphile-worker's `replace` key mode: a job that has started read the world before this change,
+  // so it must not swallow it; one that has not will read it when it runs.
+  it("merges work under a key while it waits, and queues it again behind one already running", async () => {
+    const pending = { key: "repair:1", keyMode: "waiting" as const };
+    const add2 = (n: number) =>
+      h.sql("admin", (tx) =>
+        enqueue(tx, scope(), { kind: "test-merged", payload: { n }, ...pending }),
+      );
+    const first = await add2(1);
+    expect(await add2(2)).toBeNull();
+    const claimed = await withSession(h.db, workerSession, (tx) =>
+      claim(tx, { workerId: "w", now: h.clock.now(), limit: 50, kinds: ["test-merged"] }),
+    );
+    expect(claimed.map((j) => j.id)).toEqual([first]);
+    const again = await add2(3);
+    expect(again).toBeTruthy();
+    expect(await add2(4)).toBeNull();
+    const running = await h.sql("admin", (tx) => jobById(tx, first as string));
+    expect(running?.key).toBeNull();
+    expect(running?.locked_by).toBe("w");
+  });
+
+  it("claims due work by priority first, then by time", async () => {
+    const earlier = new Date(h.clock.now().getTime() - 60_000);
+    const background = await h.sql("admin", (tx) =>
+      enqueue(tx, scope(), { kind: "test-ranked", payload: {}, runAt: earlier, priority: 1 }),
+    );
+    const waitedOn = await add("test-ranked");
+    const [next] = await withSession(h.db, workerSession, (tx) =>
+      claim(tx, { workerId: "w", now: h.clock.now(), limit: 1, kinds: ["test-ranked"] }),
+    );
+    expect(next?.id).toBe(waitedOn);
+    const [then] = await withSession(h.db, workerSession, (tx) =>
+      claim(tx, { workerId: "w", now: h.clock.now(), limit: 1, kinds: ["test-ranked"] }),
+    );
+    expect(then?.id).toBe(background);
+  });
+
   it("never lets two workers claim the same job", async () => {
     const ids = await Promise.all(Array.from({ length: 12 }, (_, i) => add("test-race", { i })));
     const [a, b, c] = await Promise.all(

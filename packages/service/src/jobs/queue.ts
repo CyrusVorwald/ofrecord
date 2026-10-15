@@ -17,7 +17,19 @@ export interface JobSpec {
   runAt?: Date;
   /** Dedupes identical pending work per Organization. */
   key?: string;
+  /**
+   * What the key merges (graphile-worker's job key modes): `unfinished`, the default, any job with it
+   * that has not completed; `waiting`, only one not yet claimed, for work that reads the world when it
+   * runs, so a job already running, which read it before this change, loses its key and this one
+   * queues behind it.
+   */
+  keyMode?: "unfinished" | "waiting";
+  /** Claimed lowest first among due jobs: `PRIORITY.person` when absent. */
+  priority?: number;
 }
+
+/** Due work a person waits on is claimed before background repair, whatever their times. */
+export const PRIORITY = { person: 0, background: 1 } as const;
 
 export interface ClaimedJob {
   id: string;
@@ -44,24 +56,35 @@ export async function enqueueAll(
   jobs: readonly JobSpec[],
 ): Promise<string[]> {
   if (jobs.length === 0) return [];
-  const each = jobs.map((j) => ({
+  const each = jobs.map(({ keyMode: _, ...j }) => ({
     ...j,
     id: uuidv7(),
     key: j.key ?? null,
     runAt: j.runAt ?? scope.now,
+    priority: j.priority ?? PRIORITY.person,
   }));
+  const merging = jobs.flatMap((j) => (j.keyMode === "waiting" && j.key ? [j.key] : []));
+  if (merging.length)
+    await tx.execute(
+      sql`UPDATE jobs SET key = NULL
+           WHERE organization_id = ${scope.organizationId} AND key = ANY(${textArray(merging)})
+             AND completed_at IS NULL AND locked_at IS NOT NULL`,
+    );
   const inserted = await rows<{ id: string }>(
     tx,
-    sql`INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id)
-        SELECT j.id, ${scope.organizationId}::uuid, j.kind, j.payload, j.key, j."runAt", ${scope.actorId}::uuid
-          FROM jsonb_to_recordset(${jsonb(each)}) AS j(id uuid, kind text, payload jsonb, key text, "runAt" timestamptz)
+    sql`INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, priority, created_by_actor_id)
+        SELECT j.id, ${scope.organizationId}::uuid, j.kind, j.payload, j.key, j."runAt", j.priority, ${scope.actorId}::uuid
+          FROM jsonb_to_recordset(${jsonb(each)}) AS j(id uuid, kind text, payload jsonb, key text, "runAt" timestamptz, priority smallint)
         ON CONFLICT (organization_id, key) WHERE completed_at IS NULL AND key IS NOT NULL DO NOTHING
         RETURNING id`,
   );
   return inserted.map((r) => r.id);
 }
 
-/** Claims up to `limit` due jobs for `workerId` under a worker session. `now` comes from the clock port. */
+/**
+ * Claims up to `limit` due jobs for `workerId` under a worker session, by priority, then by time, as
+ * graphile-worker's `getJobs` orders them. `now` comes from the clock port.
+ */
 export async function claim(
   tx: Tx,
   input: {
@@ -82,7 +105,7 @@ export async function claim(
     sql`WITH next AS (
           SELECT id FROM jobs
            WHERE completed_at IS NULL AND locked_at IS NULL AND run_at <= ${input.now} ${kindFilter} ${organizationFilter}
-           ORDER BY run_at
+           ORDER BY priority, run_at
            LIMIT ${input.limit ?? 1}
            FOR UPDATE SKIP LOCKED
         )

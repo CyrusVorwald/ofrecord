@@ -236,7 +236,7 @@ export const tableGrants = {
   events: { policy: "nullable_project", update: [], delete: false },
   jobs: {
     policy: "jobs",
-    update: ["run_at", "locked_at", "locked_by", "attempts", "last_error", "completed_at"],
+    update: ["run_at", "locked_at", "locked_by", "attempts", "last_error", "completed_at", "key"],
     delete: true,
     freeze: [],
   },
