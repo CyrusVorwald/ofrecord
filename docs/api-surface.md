@@ -353,6 +353,28 @@ Meaning in [ADR 0014](adr/0014-integrations-and-the-extension-platform.md). `ins
 
 **Connecting a chat account (wave 5 fixes, static review C-2).** A Connect button's link (`GET /chat/connect/{token}`) names an account but proves nothing about who opens it, so it connects nothing alone. Signed in, the page names the account and its workspace and asks to continue (`POST /chat/connect/{token}`): for Slack, the browser goes to Sign in with Slack, and the return connects only when Slack signed in the user and workspace the link named ("You signed in to Slack as Rowan Reviewer, but this connect link is for Ada Approver. Nothing was connected."); for Teams, OfRecord posts "Your OfRecord code is 123 456" to the account's own conversation and the page asks for the code (`POST /chat/connect/{token}/code`), which `connect-chat-identity` checks as `code`. `connect-chat-identity` takes only a token the platform proved to the caller. Disconnecting, removing the workspace or the Member, or an Entra sign-in that takes the account back closes the account's open copies ("This Teams account is no longer connected. Open it in OfRecord to decide."). A press whose Outcome the card did not offer decides nothing, and a press another person's decision beat says so ("Your Approve was not recorded. Ada Approver chose Approve on 11 October 2026.").
 
+### Workspace and meetings (wave 6)
+
+Operations of [ADR 0016](adr/0016-the-workspace.md) and [ADR 0018](adr/0018-meetings.md). Names are the plan's; a slice that builds one may rename it before it ships, and this table moves with it.
+
+| Operation | Tier | Phase |
+|---|---|---|
+| `list-pages`, `get-page`, `list-page-revisions`, `get-page-revision` | 1 | wave 6 |
+| `create-page`, `save-page-revision` (with its base revision, blocks, spans, and references), `take-page-writer`, `restore-page-revision` | 2 / 2 / 2 / 2 | wave 6 |
+| `freeze-page` (a Version of the page's Document, never optimistic; adding it to a Requirement is `add-evidence`) | 2 | wave 6 |
+| `list-cited-by` (a Policy version, Evidence Version, Decision, or segment) | 1 | wave 6 |
+| `list-meetings`, `get-meeting`, `list-transcript-segments` | 1 | wave 6 |
+| `create-meeting` (sends the invitation with its notice: `sensitive` `outside`), `link-meeting` (a platform's join link), `upload-transcript` | 2 / 2 / 2 | wave 6 |
+| `start-capture`, `pause-capture`, `resume-capture`, `stop-capture`, `record-consent`, `confirm-speaker` | 2, OfRecord's own pages only | wave 6 |
+| `get-personal-notes`, `save-personal-notes` | 1 / 1, the writer's own session only | wave 6 |
+| `add-meeting-material` (a transcript, notes, or minutes as a Version; `sensitive` `irreversible`, since it enters the record) | 2 | wave 6 |
+| `list-conversations`, `get-conversation`, `ask-assistant` | 1, OfRecord's own pages only | wave 6 |
+| `connect-calendar`, `disconnect-calendar`, `list-calendar-events` | 1, the person's own session only | wave 6 |
+| `list-devices`, `remove-device` | 1 / 2 (`sensitive` `removes`) | wave 6 |
+| `list-legal-holds`, `place-legal-hold`, `release-legal-hold`, `export-held-material` | 1 / 2 / 2 / 2, records officers, OfRecord's own pages only for the export | wave 6 |
+
+`text`, `meeting`, and `page` reads are also MCP resources under the same row rules, each read recorded ([ADR 0018](adr/0018-meetings.md), section 11). The transcription stream is not a registry operation: the browser and the desktop app open `GET /api/v1/meetings/{meeting_id}/capture` as a WebSocket with a short-lived token `start-capture` answers, send audio or final text, and hear back final segments; the API relays to the profile's transcription adapter and writes segments in batches and on stop. Events: `page.changed`, `meeting.changed`, `transcript.changed` (a batch of segments), `legal_hold.changed`, each naming its rows as every event does ([ADR 0011](adr/0011-events-are-the-replication-log.md)); `personal_notes` and conversations emit only to their owner, as an inbox event does. Errors in the product's words: "This page changed since you opened it.", "Rowan Reviewer is editing this page.", "This reference no longer matches its source.", "Capture is off for this process.", "A legal hold covers this.", "Teams did not make a transcript of this meeting.", "Your organization's Teams policy blocks transcripts."
+
 ### Automation and Agents (Phase 3)
 
 `list-automations`, `get-automation`, `trigger-automation` (2), `list-agents`, `get-agent`, `run-agent` (2; result lands as Evidence at a Review gate), `list-runs`, `get-run`.
