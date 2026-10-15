@@ -1602,7 +1602,7 @@ async function seedProject(
     api_version: "2026-10-11",
     ...orgBase,
   });
-  await s.insert("oauth_grants", {
+  const oauthGrantId = await s.insert("oauth_grants", {
     id: uuidv7(),
     oauth_client_id: oauthClientId,
     actor_id: adminActorId,
@@ -1617,6 +1617,12 @@ async function seedProject(
     access_expires_at: new Date(Date.now() + 3_600_000),
     refresh_hash: `refresh-${projectId}`,
     refresh_expires_at: new Date(Date.now() + 86_400_000),
+    ...orgBase,
+  });
+  await s.insert("oauth_retired_tokens", {
+    id: uuidv7(),
+    oauth_grant_id: oauthGrantId,
+    token_hash: `retired-${projectId}`,
     ...orgBase,
   });
   // An App installed in the Project, its token, its webhook, and a callback on the Case (ADR 0014).

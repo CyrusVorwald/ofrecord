@@ -221,6 +221,81 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     expect(kinds.map((r) => r.kind)).toContain("oauth.replayed");
   });
 
+  const refresh = (token: string) =>
+    h.service.oauth.refresh({ refreshToken: token, clientId, resource: undefined });
+  const replays = async () =>
+    (
+      await h.sql("admin", (tx) =>
+        rows<{ kind: string }>(
+          tx,
+          sql`SELECT kind FROM audit_events WHERE kind = 'oauth.replayed'`,
+        ),
+      )
+    ).length;
+
+  it("exchanges a code once even when two exchanges race, and ends the connection (RFC 9700, section 4.14)", async () => {
+    const before = await replays();
+    const c = await code();
+    const [a, b] = await Promise.all([exchange(c), exchange(c)]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    const won = a.ok ? a : b.ok ? b : null;
+    if (!won) throw new Error("neither exchange succeeded");
+    // The loser could be the thief: the tokens the winner got stop too.
+    expect(await h.service.oauth.resolve(won.tokens.access_token)).toBeNull();
+    expect(await replays()).toBe(before + 1);
+  });
+
+  it("refreshes once when one refresh token is raced twice, and ends the connection", async () => {
+    const first = await exchange(await code());
+    if (!first.ok) throw new Error(first.description);
+    const [a, b] = await Promise.all([
+      refresh(first.tokens.refresh_token),
+      refresh(first.tokens.refresh_token),
+    ]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    const won = a.ok ? a : b.ok ? b : null;
+    if (!won) throw new Error("neither refresh succeeded");
+    expect(await h.service.oauth.resolve(won.tokens.access_token)).toBeNull();
+    expect(await refresh(won.tokens.refresh_token)).toMatchObject({ ok: false });
+  });
+
+  it("ends the connection when any earlier refresh token of it comes back, not only the last one replaced", async () => {
+    const first = await exchange(await code());
+    if (!first.ok) throw new Error(first.description);
+    const second = await refresh(first.tokens.refresh_token);
+    if (!second.ok) throw new Error(second.description);
+    const third = await refresh(second.tokens.refresh_token);
+    if (!third.ok) throw new Error(third.description);
+    // The first one is two generations back.
+    expect(await refresh(first.tokens.refresh_token)).toMatchObject({
+      ok: false,
+      error: "invalid_grant",
+      description: "That refresh token was already used. Sign in again.",
+    });
+    expect(await h.service.oauth.resolve(third.tokens.access_token)).toBeNull();
+    expect(await refresh(third.tokens.refresh_token)).toMatchObject({ ok: false });
+  });
+
+  it("refreshes for at most 90 days from the sign-in, however often it renews", async () => {
+    const started = h.clock.now();
+    try {
+      let current = await exchange(await code());
+      for (let day = 25; day < 90; day += 25) {
+        if (!current.ok) throw new Error(current.description);
+        h.clock.set(new Date(started.getTime() + day * 86_400_000));
+        current = await refresh(current.tokens.refresh_token);
+      }
+      if (!current.ok) throw new Error(current.description);
+      h.clock.set(new Date(started.getTime() + 90 * 86_400_000 + 1000));
+      expect(await refresh(current.tokens.refresh_token)).toMatchObject({
+        ok: false,
+        error: "invalid_grant",
+      });
+    } finally {
+      h.clock.set(started);
+    }
+  });
+
   it("lists a person's own connections, one per client, and disconnects one at once", async () => {
     const answered = await exchange(await code());
     if (!answered.ok) throw new Error(answered.description);
