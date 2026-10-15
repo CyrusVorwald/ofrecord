@@ -24,8 +24,8 @@
       "reason": "wave 5 fixes: the seal is PAdES B-LTA, its archive timestamp renewed before its certificate ends"
     },
     "@ofrecord/engine": {
-      "lines": 8074,
-      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
+      "lines": 8084,
+      "reason": "wave 5 fixes: the two churn hotspots split into small functions and held to complexity 12 (S5)"
     },
     "@ofrecord/ports": {
       "lines": 1627,
@@ -36,8 +36,8 @@
       "reason": "wave 5 fixes: the seal is PAdES B-LTA, its archive timestamp renewed before its certificate ends"
     },
     "@ofrecord/service": {
-      "lines": 32982,
-      "reason": "wave 5 fixes: the seal is PAdES B-LTA, its archive timestamp renewed before its certificate ends"
+      "lines": 32991,
+      "reason": "wave 5 fixes: the two churn hotspots split into small functions and held to complexity 12 (S5)"
     },
     "@ofrecord/ui": {
       "lines": 3951,

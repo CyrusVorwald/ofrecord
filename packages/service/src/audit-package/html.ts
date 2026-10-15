@@ -715,25 +715,40 @@ ${migrationLines.length ? `<h3>Migrations</h3>${migrationLines.join("\n")}` : "<
 </section>`;
 }
 
+type PrintedComment = AuditCase["comments"][number];
+
+/** A deleted comment's line: who deleted it, when the deleter was not its author, and when. */
+const deletedText = (x: PrintedComment, reply: string, actorName: (id: string) => string) => {
+  const by =
+    x.deleted_by_actor_id && x.deleted_by_actor_id !== x.author_actor_id
+      ? `by ${actorName(x.deleted_by_actor_id)} `
+      : "";
+  return e(`${reply}[deleted ${by}at ${when(x.deleted_at)}]`);
+};
+
+/** An edited comment's note and its earlier bodies; the oldest is the row's own time, unsaid. */
+const editedHtml = (x: PrintedComment, html: (body: string) => string) => {
+  if (!x.edited_at) return "";
+  const earlier = (x.versions ?? []).map(
+    (v, i) =>
+      `<blockquote>${i ? `<p>${e(`Earlier, at ${when(v.created_at)}:`)}</p>` : ""}${html(v.body)}</blockquote>`,
+  );
+  return `<p class="muted">${e(`Edited at ${when(x.edited_at)}.`)}</p>${earlier.join("")}`;
+};
+
+/** One comment's row: when, who, and its words as printed, a deleted one said so. */
+function commentRow(x: PrintedComment, actorName: (id: string) => string): string {
+  const reply = x.parent_comment_id ? "Reply. " : "";
+  const html = (body: string) => commentHtml(body, { names: actorName, printed: true });
+  const text =
+    x.body === null
+      ? deletedText(x, reply, actorName)
+      : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${html(x.body)}${editedHtml(x, html)}`;
+  return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), text]);
+}
+
 function collaborationSection({ c, actorName, asOf }: CaseView): string {
-  const commentLine = (x: AuditCase["comments"][number]): string => {
-    const reply = x.parent_comment_id ? "Reply. " : "";
-    const by =
-      x.deleted_by_actor_id && x.deleted_by_actor_id !== x.author_actor_id
-        ? `by ${actorName(x.deleted_by_actor_id)} `
-        : "";
-    const html = (body: string) => commentHtml(body, { names: actorName, printed: true });
-    // The oldest body is the row's own time, so only a later one says when it was written.
-    const earlier = (x.versions ?? []).map(
-      (v, i) =>
-        `<blockquote>${i ? `<p>${e(`Earlier, at ${when(v.created_at)}:`)}</p>` : ""}${html(v.body)}</blockquote>`,
-    );
-    const text =
-      x.body === null
-        ? e(`${reply}[deleted ${by}at ${when(x.deleted_at)}]`)
-        : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${html(x.body)}${x.edited_at ? `<p class="muted">${e(`Edited at ${when(x.edited_at)}.`)}</p>${earlier.join("")}` : ""}`;
-    return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), text]);
-  };
+  const commentLine = (x: PrintedComment) => commentRow(x, actorName);
   return `<section>
 <h2>10. Shares and comments</h2>
 <h3>Shares</h3>

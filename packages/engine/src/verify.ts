@@ -412,30 +412,44 @@ function conditionFindings(
   n: Normalized,
   references: References,
 ): Finding[] {
-  return r.outcomes.flatMap((o) => {
-    if (o.effect !== "satisfies_with_condition")
-      return o.condition ? [findings.conditionUnused(o.name, r.name, r.id)] : [];
-    const c = o.condition;
-    if (!c) return [findings.conditionMissing(o.name, r.name, r.id)];
-    const miss = (name: string) => findings.unknownReference(r.name, name, r.id);
-    // The owner's Requirement escalates as an authored one does, named by the Outcome that sets it.
-    const owner = {
-      id: r.id,
-      name: `The condition of ${o.name} on ${r.name}`,
-      satisfiedBy: { any: true as const },
-      assignment: c.owner,
-      ...(c.deadlineDays ? { deadlineHours: c.deadlineDays * 24 } : {}),
-      ...(c.escalation ? { escalation: c.escalation } : {}),
-    };
-    return [
-      ...("milestone" in c.blocks && !n.milestones.has(c.blocks.milestone)
-        ? [miss(c.blocks.milestone)]
-        : []),
-      ...[c.owner, c.verifier].flatMap((p) => unknownNamed(p, references).map(miss)),
-      ...escalationFindings(owner, references),
-    ];
-  });
+  return r.outcomes.flatMap((o) => outcomeConditionFindings(o, r, n, references));
 }
+
+type NormalizedOutcome = NormalizedRequirement["outcomes"][number];
+
+/** One Outcome's: a condition only where it sets one, and what that condition names exists. */
+function outcomeConditionFindings(
+  o: NormalizedOutcome,
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+): Finding[] {
+  if (o.effect !== "satisfies_with_condition")
+    return o.condition ? [findings.conditionUnused(o.name, r.name, r.id)] : [];
+  const c = o.condition;
+  if (!c) return [findings.conditionMissing(o.name, r.name, r.id)];
+  const miss = (name: string) => findings.unknownReference(r.name, name, r.id);
+  const blocked = "milestone" in c.blocks && !n.milestones.has(c.blocks.milestone);
+  return [
+    ...(blocked && "milestone" in c.blocks ? [miss(c.blocks.milestone)] : []),
+    ...[c.owner, c.verifier].flatMap((p) => unknownNamed(p, references).map(miss)),
+    ...escalationFindings(conditionOwner(o, r, c), references),
+  ];
+}
+
+/** The owner's Requirement, which escalates as an authored one does, named by the Outcome that sets it. */
+const conditionOwner = (
+  o: NormalizedOutcome,
+  r: NormalizedRequirement,
+  c: NonNullable<NormalizedOutcome["condition"]>,
+) => ({
+  id: r.id,
+  name: `The condition of ${o.name} on ${r.name}`,
+  satisfiedBy: { any: true as const },
+  assignment: c.owner,
+  ...(c.deadlineDays ? { deadlineHours: c.deadlineDays * 24 } : {}),
+  ...(c.escalation ? { escalation: c.escalation } : {}),
+});
 
 /**
  * The Role or the Members an assignment policy names that do not exist; a Party's Attribute is
