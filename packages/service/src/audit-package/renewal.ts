@@ -4,11 +4,13 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { jobFailure } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { audit } from "../audit/log.ts";
 import { reservePendingUpload } from "../documents/files.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { enqueueAll } from "../jobs/queue.ts";
 import type { WorkerView } from "../jobs/worker.ts";
 import type { OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { one, rows, withSession } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { readAll } from "./files.ts";
@@ -136,6 +138,22 @@ async function renew(worker: WorkerView, payload: { audit_package_id: string; se
       sequence: payload.sequence + 1,
       fileId: file.id,
       archive,
+    });
+    const detail = {
+      audit_package_id: payload.audit_package_id,
+      sequence: payload.sequence + 1,
+      file_id: file.id,
+      file_sha256: file.sha256,
+      timestamped_at: archive.at.toISOString(),
+      authority: archive.authority,
+    };
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "audit_package.renewed",
+      actorId: null,
+      channel: "system",
+      subjectKind: "audit_package",
+      subjectId: payload.audit_package_id,
+      detail,
     });
   });
 }

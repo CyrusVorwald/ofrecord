@@ -942,6 +942,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(added).toMatch(/\/Type \/DSS \/Certs \[[^\]]+\] \/OCSPs \[[^\]]+\]/);
     expect(added).toContain("/T (Archive timestamp 2)");
     expect(added).toContain("/Type /DocTimeStamp");
+    expect(await h.auditDetails("audit_package.renewed", asked.id)).toEqual([
+      expect.objectContaining({ sequence: 1, file_id: renewed?.file_id, authority: "timestamp.test" }),
+    ]);
     // The package's reader is offered the renewed copy.
     expect((await get(asked.id)).archive).toMatchObject({
       renewals: 1,

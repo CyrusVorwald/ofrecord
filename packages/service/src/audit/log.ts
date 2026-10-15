@@ -24,6 +24,8 @@ export const auditKinds = [
   "after_commit_failed",
   "rollback_failed",
   "audit_package.generated",
+  /** A package's archive timestamp renewed before its certificate ended (wave 5 fix phase). */
+  "audit_package.renewed",
   "member.invited",
   "member.removed",
   "external_participant.invited",

@@ -13,6 +13,8 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0011).
  */
 const emitsNothing: Record<string, string> = {
+  "job:renew-audit-package":
+    "audited as audit_package.renewed; a renewal comes half a year before a certificate ends, and the package's page reads its archive when it opens, so nothing open waits on one",
   "operation:allow-oauth-client":
     "The organization's list of MCP clients is read through list-oauth-clients alone; no client store holds it, and the audit log records the change.",
   "operation:revoke-oauth-client":
