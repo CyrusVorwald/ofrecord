@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6754,
-      "reason": "wave 6 slice A: pages, revisions, typed references, Cited by, and Freeze (ADR 0016, sections 2, 4, 5): tables and their policies, the pure page and reference rules, the content schema and contracts with the regenerated operation table, the handlers, the page editor, history, picker, and Cited by"
+      "lines": 6859,
+      "reason": "wave 6 slice A: the demo case's determination page, frozen into evidence (demo-pages.ts)"
     },
     "@ofrecord/db": {
       "lines": 4217,
