@@ -1,18 +1,22 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import type { OperationDefinition } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notPermitted } from "../errors.ts";
 import type { AppCaller, OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { isSensitive, neverForApps, OWN_VERSION, refusedForApps } from "./manifest.ts";
+import { one, type Tx } from "../session/index.ts";
+import { textArray } from "../sql.ts";
+import { neverForApps, OWN_VERSION, refusedForApps } from "./manifest.ts";
 
 /**
- * The registry's gate for an App's call (ADR 0014, section 1; docs/api-surface.md, Apps and chat
- * surfaces), before anything is read: no App changes access, settings, or Installations, but to
- * submit its own next version; none takes an act only a person may, or one a person's call would
- * draft, which an App's is refused, since a Draft needs a person to send it; and each acts only
- * within the operations its Installation was granted, a sensitive one only when ticked by name.
- * `decide` and `reconfirm` pass to the engine, which refuses an App a review or approval and any
- * Requirement the Process does not name it on.
+ * The registry's hard floor for an App's call (ADR 0014, section 1; docs/api-surface.md, Apps and
+ * chat surfaces), before its input is read: no App changes access, settings, or Installations, but
+ * to submit its own next version; none takes an act only a person may; and none calls an operation
+ * its token does not hold, its Installation's grant or fewer. Everything else, the Organization's
+ * rules and modes and the findings about the input, the gateway decides as it does for every
+ * outside caller (drafts/gateway.ts). `decide` and `reconfirm` pass to the engine, which refuses an
+ * App a review or approval and any Requirement the Process does not name it on.
  */
 function appRefusal(op: OperationDefinition, app: AppCaller): string | null {
   if (op.name === OWN_VERSION) return null;
@@ -32,21 +36,69 @@ export function gateApp(op: OperationDefinition, app: AppCaller | undefined): vo
   if (refused) throw notPermitted(refused);
 }
 
+/** The newest version of the rule that is an Installation's grants, if it has one. */
+const grantRuleOf = (tx: Tx, installationId: string) =>
+  one<{
+    rule_id: string;
+    version: number;
+    operations: string[];
+    channels: string[];
+    removed: boolean;
+  }>(
+    tx,
+    sql`SELECT rule_id, version, operations, channels, removed FROM permission_rules
+         WHERE installation_id = ${installationId} ORDER BY version DESC LIMIT 1`,
+  );
+
 /**
- * Records the rule that let a sensitive act through: the Scope the administrator ticked by name at
- * install (ADR 0014, section 1), in the act's own transaction.
+ * The operations an Installation was granted, as its rule holds them: the one store the gateway,
+ * a token, and its narrowing read (ADR 0014, section 1). None when it has no live rule.
  */
-export async function recordSensitiveAct(
+export async function grantOf(tx: Tx, installationId: string): Promise<string[]> {
+  const rule = await grantRuleOf(tx, installationId);
+  return rule && !rule.removed ? rule.operations : [];
+}
+
+/**
+ * Writes an Installation's grants as an Organization permission rule on the App's own channel
+ * (ADR 0014, section 1): `act` on each granted operation, a new version only when they change, or
+ * a removal when none are left, so one rule engine answers every caller and the record names the
+ * version an act went through under.
+ */
+export async function writeGrantRule(
   ctx: OperationContext,
-  op: OperationDefinition,
+  installation: { id: string; slug: string; name: string },
+  operations: readonly string[],
 ): Promise<void> {
-  if (!ctx.app || !isSensitive(op) || op.name === OWN_VERSION) return;
+  const before = await grantRuleOf(ctx.tx, installation.id);
+  const channels = [`app:${installation.slug}`];
+  const sorted = [...new Set(operations)].sort();
+  const removed = sorted.length === 0;
+  if (
+    before &&
+    before.removed === removed &&
+    (removed ||
+      (before.operations.join(" ") === sorted.join(" ") &&
+        before.channels.join(" ") === channels.join(" ")))
+  )
+    return;
+  if (!before && removed) return;
+  const ruleId = before?.rule_id ?? uuidv7();
+  const version = (before?.version ?? 0) + 1;
+  await ctx.tx.execute(
+    sql`INSERT INTO permission_rules (id, organization_id, rule_id, version, layer, project_id, owner_actor_id, effect, name,
+          operations, channels, processes, fields, judge_required, examples, removed, installation_id, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ruleId}, ${version}, 'organization', NULL, NULL, 'act',
+          ${`What ${installation.name} was granted`}, ${textArray(removed ? (before?.operations ?? ["*"]) : sorted)},
+          ${textArray(channels)}, ${textArray([])}, ${textArray([])}, false, '[]'::jsonb, ${removed}, ${installation.id},
+          ${ctx.actor.id})`,
+  );
   await audit(ctx.tx, scopeOf(ctx), {
-    kind: "installation.scope_used",
+    kind: removed ? "permission_rule.removed" : "permission_rule.saved",
     actorId: ctx.actor.id,
     channel: ctx.channel,
-    subjectKind: "installation",
-    subjectId: ctx.app.installationId,
-    detail: { operation: op.name, rule: "ticked_at_install" },
+    subjectKind: "permission_rule",
+    subjectId: ruleId,
+    detail: { version, layer: "organization", effect: "act", installation_id: installation.id },
   });
 }

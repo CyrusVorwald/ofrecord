@@ -8978,6 +8978,7 @@
               "assistant",
               "mcp",
               "api",
+              "app",
               "unknown"
             ],
             "type": "string"
@@ -9060,6 +9061,12 @@
             },
             "type": "array"
           },
+          "installation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "judge_required": {
             "type": "boolean"
           },
@@ -9124,6 +9131,7 @@
           "judge_required",
           "examples",
           "removed",
+          "installation_id",
           "created_at",
           "created_by_actor_id"
         ],
@@ -9133,7 +9141,7 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
             "type": "string"
           },
           "expect": {
@@ -9176,7 +9184,7 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
             "type": "string"
           },
           "expect": {
@@ -28577,7 +28585,8 @@
                     "enum": [
                       "assistant",
                       "mcp",
-                      "api"
+                      "api",
+                      "app"
                     ],
                     "type": "string"
                   },
@@ -28912,7 +28921,7 @@
                 "properties": {
                   "channels": {
                     "items": {
-                      "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+                      "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
                       "type": "string"
                     },
                     "maxItems": 20,
@@ -29162,7 +29171,7 @@
             "name": "channel",
             "required": true,
             "schema": {
-              "pattern": "^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$",
+              "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
               "type": "string"
             }
           },

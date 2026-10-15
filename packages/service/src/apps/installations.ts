@@ -13,6 +13,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { newSigningSecret, storeSecret } from "../webhooks/signing.ts";
+import { writeGrantRule } from "./gate.ts";
 import {
   checkRequirements,
   grantedOperations,
@@ -234,17 +235,22 @@ async function regrant(
   }
 }
 
-/** The grants an Installation's manifest, ticks, and Projects give its App Actor. */
-const grantsFor = (
+/**
+ * The grants an Installation's manifest, ticks, and Projects give: the operations it may call, as
+ * its permission rule on its own channel, resolved now so a later release adding an operation to a
+ * group widens nothing, and its App Actor's permissions in those Projects.
+ */
+async function grantsFor(
   ctx: OperationContext,
-  row: Pick<InstallationDbRow, "actor_id" | "manifest" | "sensitive" | "project_ids">,
-) =>
-  regrant(
-    ctx,
-    row.actor_id,
-    row.project_ids,
-    impliedPermissions(grantedOperations(resolveScopes(row.manifest), row.sensitive)),
-  );
+  row: Pick<
+    InstallationDbRow,
+    "id" | "slug" | "name" | "actor_id" | "manifest" | "sensitive" | "project_ids"
+  >,
+): Promise<void> {
+  const operations = grantedOperations(resolveScopes(row.manifest), row.sensitive);
+  await writeGrantRule(ctx, row, operations);
+  await regrant(ctx, row.actor_id, row.project_ids, impliedPermissions(operations));
+}
 
 const changed = (ctx: OperationContext, installationId: string) =>
   ctx.emit([
@@ -316,10 +322,13 @@ const installApp = implement(contracts.installApp, {
       sql`INSERT INTO actors (id, organization_id, kind, display_name, created_at, created_by_actor_id)
           VALUES (${actorId}, ${ctx.session.organizationId}, 'app', ${manifest.name}, ${ctx.now}, ${ctx.actor.id})`,
     );
-    const id = uuidv7();
     const clientId = `app_${newSecret().slice(0, 24)}`;
     const clientSecret = `appsecret_${newSecret()}`;
+    const id = uuidv7();
     const row = {
+      id,
+      slug: manifest.slug,
+      name: manifest.name,
       actor_id: actorId,
       manifest,
       sensitive: ticked,
@@ -397,7 +406,8 @@ const updateInstallation = implement(contracts.updateInstallation, {
            WHERE id = ${row.id}`,
     );
     await grantsFor(ctx, {
-      actor_id: row.actor_id,
+      ...row,
+      name: input.approve_pending ? manifest.name : row.name,
       manifest,
       sensitive: ticked,
       project_ids: projects,
@@ -449,7 +459,7 @@ const submitAppVersion = implement(contracts.submitAppVersion, {
               api_version = ${manifest.api_version}, version = version + 1, pending_manifest = NULL, pending_at = NULL
              WHERE id = ${row.id}`,
       );
-      await grantsFor(ctx, { ...row, manifest });
+      await grantsFor(ctx, { ...row, name: manifest.name, manifest });
     }
     await recorded(ctx, "installation.version_submitted", row, {
       version: row.version + 1,
@@ -467,6 +477,7 @@ const uninstallApp = implement(contracts.uninstallApp, {
     if (!row) throw notFound("That app was not found.");
     if (row.uninstalled_at) return installationRow(ctx, row);
     const ended = await endInstallation(ctx, row);
+    await writeGrantRule(ctx, row, []);
     await recorded(ctx, "installation.uninstalled", row, ended);
     changed(ctx, row.id);
     return installationRow(ctx, (await installationById(ctx.tx, row.id)) as InstallationDbRow);

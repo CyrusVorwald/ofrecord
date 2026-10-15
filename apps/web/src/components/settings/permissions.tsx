@@ -31,6 +31,7 @@ const channelWords: Record<ChannelKind, string> = {
   assistant: "The assistant",
   mcp: "MCP clients",
   api: "REST OAuth clients",
+  app: "Apps",
 };
 const modeWords: Record<ChannelMode, string> = {
   read_only: "Read only",

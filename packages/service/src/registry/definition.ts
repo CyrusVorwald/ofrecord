@@ -4,8 +4,10 @@ import type {
   ActorKind,
   Channel,
   ChecksCeiling,
+  Drafted,
   HistoryDetail,
   OperationDefinition,
+  RuleRef,
 } from "@ofrecord/schemas";
 import type { z } from "zod";
 import type { OutboundEvent } from "../events.ts";
@@ -218,4 +220,74 @@ export function implement<C extends OperationDefinition, P = unknown>(
   implementation: Implementation<C, P>,
 ): Operation<C["input"], C["output"]> {
   return { ...contract, ...(implementation as Operation<C["input"], C["output"]>) };
+}
+
+/** What one registry call answers (`execute`). */
+export interface Executed {
+  status: number;
+  body: unknown;
+  /** The stored answer of an earlier request with the same key. */
+  replayed: boolean;
+  /**
+   * The response's `meta.sync_id` (ADR 0011): the last event sequence the operation wrote, or the
+   * Organization's newest when it wrote none; a replay answers the first request's.
+   */
+  syncId: number;
+}
+
+/**
+ * What a rehearsal found: the operation's output, whether it (or a re-evaluation it queued)
+ * supersedes a Decision or sends one back, and whether it asks someone outside the Organization.
+ */
+export interface Rehearsal {
+  body: unknown;
+  superseded: boolean;
+  outside: boolean;
+}
+
+/** What the gateway needs of the executor: the operation's own checks, run and rolled back. */
+export interface GatewayDeps extends ServiceDeps {
+  /** Runs the operation as the caller and rolls it back; answers what it found. */
+  rehearse(
+    op: Operation,
+    caller: CallerContext,
+    input: Record<string, unknown>,
+  ): Promise<Rehearsal>;
+  /** A command's preview, through the registry. */
+  preview(op: Operation, caller: CallerContext, input: Record<string, unknown>): Promise<unknown>;
+  /** An operation of the registry by name. */
+  operation(name: string): Operation | undefined;
+}
+
+/** What the gateway decided: a Draft to answer with, or the rule an act goes ahead under. */
+export type Gated =
+  | { drafted: Drafted }
+  | { permission: { rule: RuleRef; matched: RuleRef[] } }
+  | Record<string, never>;
+
+/**
+ * The boundary every call crosses beside its own checks (ADR 0013; ADR 0014, section 1): an App's
+ * floor, the gateway for outside callers, sending a Draft, what a rehearsal caused, and what the
+ * record keeps of a gated or sent act. Implemented by drafts/boundary.ts and given to the
+ * executor by `createService`, so the registry imports no feature module (static review S1).
+ */
+export interface Boundary {
+  /** Refuses an App's call outside its floor, before its input is read. */
+  floor(op: Operation, app: AppCaller | undefined): void;
+  gate(
+    deps: GatewayDeps,
+    op: Operation,
+    caller: CallerContext,
+    input: Record<string, unknown>,
+  ): Promise<Gated>;
+  send(
+    deps: GatewayDeps,
+    caller: CallerContext,
+    input: Record<string, unknown>,
+    run: (name: string, caller: CallerContext, input: unknown) => Promise<Executed>,
+  ): Promise<Executed>;
+  /** What the rehearsal's transaction so far caused, read before it rolls back. */
+  found(ctx: OperationContext): Promise<Omit<Rehearsal, "body">>;
+  /** What the record keeps of an act the gateway let through or a sent Draft ran, in its transaction. */
+  settle(ctx: OperationContext, operation: string, body: unknown): Promise<void>;
 }

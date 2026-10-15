@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
-import { runAs } from "../registry/execute.ts";
+import { runAs } from "../registry/context.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,

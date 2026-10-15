@@ -5,8 +5,13 @@ import { changesSince } from "../cases/history-names.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { notFound, notPermitted, ServiceError } from "../errors.ts";
 import { runInContext } from "../registry/context.ts";
-import type { CallerContext, Operation, OperationContext } from "../registry/definition.ts";
-import type { GatewayDeps } from "./gateway.ts";
+import type {
+  CallerContext,
+  Executed,
+  GatewayDeps,
+  Operation,
+  OperationContext,
+} from "../registry/definition.ts";
 import {
   caseVersionOf,
   type DraftRow,
@@ -26,13 +31,6 @@ import {
 
 export const STALE = "This case changed since the draft was made. Review it again.";
 export const ONLY_YOU = "Only you can send this draft, from OfRecord.";
-
-interface Executed {
-  status: number;
-  body: unknown;
-  replayed: boolean;
-  syncId: number;
-}
 
 type Run = (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;
 

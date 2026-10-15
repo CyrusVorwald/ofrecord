@@ -12,10 +12,13 @@ import { contract } from "../registry.ts";
  * saved. `explain-permission` answers what the write path would decide, by the same code.
  */
 
-/** A channel a rule or an explanation names: a kind, or one client's channel. */
+/** A channel a rule or an explanation names: a kind, or one client's or one App's channel. */
 const channel = z
   .string()
-  .regex(/^(assistant|mcp|api|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48})$/, "That is not a channel.");
+  .regex(
+    /^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$/,
+    "That is not a channel.",
+  );
 
 /** An operation a rule names: a registry name, `group:<group>`, or `*` for every operation. */
 const operationName = z
@@ -53,6 +56,8 @@ const PermissionRule = z
     judge_required: z.boolean(),
     examples: z.array(RuleExample),
     removed: z.boolean(),
+    /** Set on the rule that is an App's Installation's grants, which only its Installation changes. */
+    installation_id: z.string().nullable(),
     created_at: z.string(),
     created_by_actor_id: z.string(),
   })

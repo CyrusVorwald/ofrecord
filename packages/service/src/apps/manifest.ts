@@ -74,7 +74,7 @@ export function refusedForApps(op: OperationDefinition): string | null {
 }
 
 /** Whether `op` is sensitive (tier 2b): granted to an App only when ticked by name. */
-export const isSensitive = (op: OperationDefinition): boolean =>
+const isSensitive = (op: OperationDefinition): boolean =>
   op.tier === 2 && assistantOf(op) === "draft";
 
 /** One Scope as resolved: what it asked, the operations it grants, and whether it is sensitive. */

@@ -109,6 +109,7 @@ const asRule = (r: RuleRow) => ({
   judge_required: r.judge_required,
   examples: (Array.isArray(r.examples) ? r.examples : []) as never[],
   removed: r.removed,
+  installation_id: r.installation_id,
   created_at: r.created_at.toISOString(),
   created_by_actor_id: r.created_by_actor_id,
 });
@@ -156,6 +157,7 @@ const savePermissionRule = implement(contracts.savePermissionRule, {
       ]);
     const previous = input.rule_id ? await newestOf(ctx.tx, input.rule_id) : null;
     if (input.rule_id && !previous) throw notFound("That rule was not found.");
+    if (previous) refuseInstallationRule(previous);
     if (previous && (previous.layer !== input.layer || previous.project_id !== place.projectId))
       throw invalid("A rule stays at its layer. Save a new one instead.");
     const named = input.operations
@@ -236,7 +238,7 @@ const newestOf = (tx: Tx, ruleId: string) =>
   one<RuleRow>(
     tx,
     sql`SELECT rule_id, version, layer, project_id, owner_actor_id, effect, name, operations, channels, processes, fields,
-               judge_required, examples, removed, created_at, created_by_actor_id
+               judge_required, examples, removed, installation_id, created_at, created_by_actor_id
           FROM permission_rules WHERE rule_id = ${ruleId} ORDER BY version DESC LIMIT 1`,
   );
 
@@ -246,11 +248,18 @@ async function mustNewest(tx: Tx, ruleId: string): Promise<RuleRow> {
   return found;
 }
 
+/** An Installation's grant changes only with its Installation (ADR 0014, section 1). */
+function refuseInstallationRule(rule: RuleRow): void {
+  if (rule.installation_id)
+    throw invalid("This rule is what an app was granted. Change it on the app's page.");
+}
+
 const removePermissionRule = implement(contracts.removePermissionRule, {
   scope: "handler",
   async handler(ctx, input) {
     const previous = await mustNewest(ctx.tx, input.rule_id);
     if (previous.removed) return asRule(previous);
+    refuseInstallationRule(previous);
     placeFor(ctx, {
       layer: previous.layer as RuleLayer,
       project_id: previous.project_id ?? undefined,
@@ -286,6 +295,12 @@ const setPermissionMode = implement(contracts.setPermissionMode, {
   async handler(ctx, input) {
     const place = placeFor(ctx, input);
     const modes = [...new Set(input.modes)];
+    // An App has no person to send a Draft, so drafting its every write means refusing them: it is
+    // read only, which says so (ADR 0014, section 1).
+    if (input.channel_kind === "app" && modes.includes("draft_all"))
+      throw invalid("An app cannot draft. Choose read only to stop its writes.", [
+        { path: ["modes"], message: "An app cannot draft. Choose read only to stop its writes." },
+      ]);
     if (input.layer !== "organization" && modes.length > 1)
       throw invalid("Choose one mode.", [{ path: ["modes"], message: "Choose one mode." }]);
     if (input.layer !== "organization" && modes[0]) {

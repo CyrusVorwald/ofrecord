@@ -6,7 +6,9 @@
  *    file holds exactly what exists.
  * 2. Each function over Biome's cognitive complexity limit carries a `biome-ignore` comment, and
  *    the sites, each a file and the line the comment suppresses, are exactly those
- *    `tools/quality-baseline.json` lists: one added fails, even beside one removed.
+ *    `tools/quality-baseline.json` lists: one added fails, even beside one removed. Each site's
+ *    score, its complexity as Biome counts it with the comment taken away, is recorded beside it,
+ *    and one that rose fails: a grandfathered function may only shrink (wave 5 static review S3).
  * 3. Each module in `packages/ui/src/{components,hooks,lib,classes,testing}` is imported from
  *    outside itself (packages/ui/README.md, "Delete a component nothing imports"). knip cannot
  *    check this: every path ui's `exports` wildcards match is an entry to it.
@@ -16,7 +18,7 @@
  * reason, which it records with the date.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 
 const JSCPD_BASELINE = "tools/jscpd-baseline.json";
@@ -92,7 +94,52 @@ const clonesBefore = baselined();
 const sites = sourceFiles
   .flatMap((f) => [...readFileSync(f, "utf8").matchAll(SUPPRESSION)].map((m) => `${f}: ${m[1]}`))
   .sort();
-const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as { complexitySuppressions: string[] };
+const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as {
+  complexitySuppressions: string[];
+  scores?: Record<string, number>;
+};
+
+/**
+ * Each suppression site's score: every suppressed file copied with its comments blanked (lines
+ * kept) into an ignored scratch folder, Biome's own rule run over the copies, and each diagnostic
+ * given to the nearest suppression above it.
+ */
+function scoresOf(files: readonly string[]): Record<string, number> {
+  const scratch = ".quality-scores";
+  rmSync(scratch, { recursive: true, force: true });
+  const comment = /\/\/ biome-ignore lint\/complexity\/noExcessiveCognitiveComplexity:.*/g;
+  for (const file of files) {
+    mkdirSync(dirname(join(scratch, file)), { recursive: true });
+    writeFileSync(join(scratch, file), readFileSync(file, "utf8").replace(comment, "//"));
+  }
+  const args = ["exec", "biome", "lint", "--vcs-use-ignore-file=false", "--reporter=json"];
+  const only = "--only=complexity/noExcessiveCognitiveComplexity";
+  const linted = run(() => execFileSync("pnpm", [...args, only, scratch], options)).output;
+  rmSync(scratch, { recursive: true, force: true });
+  const json = linted.split("\n").find((line) => line.startsWith('{"summary"')) ?? "{}";
+  const report = JSON.parse(json) as {
+    diagnostics?: { message: string; location: { path: string; start: { line: number } } }[];
+  };
+  const scores: Record<string, number> = {};
+  for (const d of report.diagnostics ?? []) {
+    const file = d.location.path.slice(scratch.length + 1);
+    const lines = readFileSync(file, "utf8").split("\n");
+    let at = d.location.start.line - 1;
+    while (
+      at >= 0 &&
+      !lines[at]?.includes("biome-ignore lint/complexity/noExcessiveCognitiveComplexity")
+    )
+      at--;
+    const site = `${file}: ${lines[at + 1]?.trim() ?? ""}`;
+    const score = Number(/complexity of (\d+)/.exec(d.message)?.[1] ?? 0);
+    if (at >= 0) scores[site] = Math.max(scores[site] ?? 0, score);
+  }
+  return scores;
+}
+const scores = scoresOf([...new Set(sites.map((site) => site.slice(0, site.indexOf(": "))))]);
+const grown = sites.filter(
+  (site) => (scores[site] ?? 0) > (baseline.scores?.[site] ?? Number.POSITIVE_INFINITY),
+);
 /** The members of `a` beyond those of `b`, counting repeats. */
 const beyond = (a: string[], b: string[]) => {
   const left = [...b];
@@ -133,19 +180,20 @@ if (update) {
   const known = Object.keys(fingerprints());
   jscpd(["--update-baseline"]);
   const newClones = Object.keys(fingerprints()).filter((f) => !known.includes(f));
-  if ((newClones.length || added.length) && !growthReason) {
+  if ((newClones.length || added.length || grown.length) && !growthReason) {
     writeFileSync(JSCPD_BASELINE, before);
     console.error(
-      `A clone or suppression site the baselines do not hold needs --accept-growth "<reason>":\n  ${[...newClones.map((f) => `clone ${f}`), ...added].join("\n  ")}`,
+      `A clone or suppression site the baselines do not hold, or a suppressed function that grew, needs --accept-growth "<reason>":\n  ${[...newClones.map((f) => `clone ${f}`), ...added, ...grown].join("\n  ")}`,
     );
     process.exit(1);
   }
-  if (newClones.length || added.length || removed.length || found !== clonesBefore) {
+  const rescored = sites.some((site) => scores[site] !== baseline.scores?.[site]);
+  if (newClones.length || added.length || removed.length || rescored || found !== clonesBefore) {
     const date = new Date().toISOString().slice(0, 10);
     const reason = growthReason ?? "lowered";
     writeFileSync(
       BASELINE,
-      `${JSON.stringify({ date, reason, complexitySuppressions: sites }, null, 2)}\n`,
+      `${JSON.stringify({ date, reason, complexitySuppressions: sites, scores }, null, 2)}\n`,
     );
   }
   console.log(
@@ -161,6 +209,10 @@ if (update) {
   if (added.length)
     failures.push(
       `Complexity suppressions ${BASELINE} does not hold; bring each function under Biome's limit of 15:\n  ${added.join("\n  ")}`,
+    );
+  else if (grown.length)
+    failures.push(
+      `Suppressed functions grew past their baselined score; bring them back down:\n  ${grown.map((site) => `${site} (${baseline.scores?.[site]} to ${scores[site]})`).join("\n  ")}`,
     );
   else if (removed.length)
     failures.push(

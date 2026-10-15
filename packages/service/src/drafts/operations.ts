@@ -22,6 +22,7 @@ import {
   recordEvent,
   summaryOf,
 } from "./store.ts";
+import { isGatedChannel } from "./tiers.ts";
 
 /**
  * A person's own Drafts (ADR 0013, sections 4 and 5): listed, read, edited, and discarded by their
@@ -122,10 +123,26 @@ const updateDraft = implement(contracts.updateDraft, {
   },
 });
 
+/**
+ * Whether the caller may withdraw the Draft (wave 5 exploratory X-S6): its person always; an
+ * outside client only a Draft it made itself, on its own channel, and never a judgement's, which is
+ * held "until that person sends or discards it" (ADR 0013, section 4).
+ */
+function mayDiscard(ctx: OperationContext, row: DraftRow): boolean {
+  if (!isGatedChannel(ctx.channel)) return true;
+  return row.drafted_via === ctx.channel && !row.why.includes("judgement");
+}
+
 const discardDraft = implement(contracts.discardDraft, {
   scope: "handler",
   async handler(ctx, input) {
     const row = await readDraft(ctx.tx, input.draft_id, true);
+    if (!mayDiscard(ctx, row))
+      throw notPermitted(
+        row.why.includes("judgement")
+          ? "Only you can discard a review or approval waiting for you, in OfRecord."
+          : "Only you can discard a draft another client made, in OfRecord.",
+      );
     if (row.status === "open") {
       await ctx.tx.execute(
         sql`UPDATE drafts SET status = 'discarded', discard_reason = ${input.reason ?? null},
@@ -139,7 +156,11 @@ const discardDraft = implement(contracts.discardDraft, {
         channel: ctx.channel,
         subjectKind: "draft",
         subjectId: row.id,
-        detail: { operation: row.operation, reason_given: input.reason !== undefined },
+        detail: {
+          operation: row.operation,
+          reason_given: input.reason !== undefined,
+          ...(ctx.permission ? { rule: ctx.permission.rule } : {}),
+        },
       });
     } else if (row.status !== "discarded") {
       throw new ServiceError("conflict", "This draft was already sent.");

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { installations } from "./apps.ts";
 import { cases } from "./cases.ts";
 import {
   createdAt,
@@ -17,7 +18,7 @@ export const draftEventKinds = ["made", "edited", "reviewed_again", "sent", "dis
 export const permissionEffects = ["act", "draft", "deny"] as const;
 export const ruleLayers = ["organization", "project", "person"] as const;
 export const channelModes = ["read_only", "draft_all", "default"] as const;
-export const channelKinds = ["assistant", "mcp", "api"] as const;
+export const channelKinds = ["assistant", "mcp", "api", "app"] as const;
 
 /**
  * A Draft (ADR 0013, section 4; docs/data-model.md, Drafts): an operation and its input that the
@@ -137,7 +138,7 @@ export const permissionRules = pgTable(
     name: text("name").notNull(),
     /** Registry names, `group:<group>`, or `*` for every operation. */
     operations: text("operations").array().notNull(),
-    /** `assistant`, `mcp`, `api`, or one client's channel `mcp:<slug>`; empty for every channel. */
+    /** A kind (`assistant`, `mcp`, `api`, `app`) or one client's or App's channel; empty for every channel. */
     channels: text("channels").array().notNull().default(emptyTextArray),
     /** Process slugs; empty for every Process. */
     processes: text("processes").array().notNull().default(emptyTextArray),
@@ -148,6 +149,11 @@ export const permissionRules = pgTable(
     /** `[{ operation, channel, project_id?, process?, fields?, expect }]`, checked on save. */
     examples: jsonb("examples").notNull(),
     removed: boolean("removed").notNull().default(false),
+    /**
+     * Set on the rule that is an Installation's grants (ADR 0014, section 1): the operations it may
+     * call, on its own channel, written by installing, approving, and updating it, never by a person.
+     */
+    installationId: uuid("installation_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -163,6 +169,12 @@ export const permissionRules = pgTable(
       c.check("operations", sql`cardinality(${t.operations}) > 0`),
       c.check("version", sql`${t.version} > 0`),
       c.check("name", sql`length(${t.name}) between 1 and 200`),
+      c.ref(t.installationId, (): Scoped => installations, { name: "installation_id" }),
+      c.index(t.installationId),
+      c.check(
+        "installation",
+        sql`${t.installationId} is null or (${t.layer} = 'organization' and ${t.effect} = 'act')`,
+      ),
       unique("permission_rules_rule_version_unique").on(t.organizationId, t.ruleId, t.version),
     ];
   },

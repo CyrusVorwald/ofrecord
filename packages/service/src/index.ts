@@ -44,6 +44,7 @@ import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
 import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
+import { boundary } from "./drafts/boundary.ts";
 import { draftOperations } from "./drafts/operations.ts";
 import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
 import { emailComment } from "./email/comment.ts";
@@ -156,7 +157,7 @@ const defaultRegistry = new Registry(operations);
 /** The clock is the ports' own, so the service and its adapters read one time. */
 export function createService(given: Omit<ServiceDeps, "clock">) {
   const options: ServiceDeps = { ...given, clock: given.ports.clock };
-  const executor = { ...options, registry: defaultRegistry };
+  const executor = { ...options, registry: defaultRegistry, boundary };
   const chatDeps = {
     ...options,
     execute: (name: string, caller: CallerContext, input: unknown) =>

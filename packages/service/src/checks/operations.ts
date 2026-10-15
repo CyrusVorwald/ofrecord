@@ -15,13 +15,13 @@ import { notFound, refused } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
+import { runAs } from "../registry/context.ts";
 import {
   type CallerContext,
   implement,
   type OperationContext,
   type ServiceDeps,
 } from "../registry/definition.ts";
-import { runAs } from "../registry/execute.ts";
 import { one, type Tx } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
 import { getCheckAccuracy, provingChecks } from "./accuracy.ts";

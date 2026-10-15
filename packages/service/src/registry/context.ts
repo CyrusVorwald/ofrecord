@@ -215,3 +215,30 @@ export function translateDatabaseError(error: unknown): unknown {
   }
   return error;
 }
+
+/**
+ * Runs `fn` in one transaction as the caller, as `runInContext` does, with a unique violation
+ * translated to a conflict and a ServiceError's own after-rollback work run. `execute` runs every
+ * registry operation through it, and a service method outside the registry, such as adding a
+ * file from the emailed page, runs its transactions through it too.
+ */
+export function runAs<T>(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  operation: string,
+  fn: (ctx: OperationContext) => Promise<T>,
+  now: Date = deps.clock.now(),
+  settle?: (ctx: OperationContext, result: T, lastSequence: number | null) => Promise<void>,
+): Promise<T> {
+  return runInContext(
+    deps,
+    caller,
+    {
+      auditSubject: { kind: "operation", detail: { operation } },
+      asRequest: true,
+      now,
+      ...(settle ? { settle } : {}),
+    },
+    fn,
+  );
+}

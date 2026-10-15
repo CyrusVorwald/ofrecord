@@ -29,11 +29,37 @@ export async function reevaluateCase(
   const loaded = await loadCase(ctx, { caseId, forUpdate: true });
   const retitled = await retitleCases(ctx.tx, loaded.row.record_id, sql`id = ${caseId}`);
   ctx.emit(caseUpdated(retitled, ["title"]));
-  if (loaded.row.final_state !== null) return;
+  const planned = await plan(ctx, loaded, changed);
+  if (!planned) return;
+  const { result, relevant, now } = planned;
+  if (!result.changed) {
+    if (asksPartyOf(loaded, relevant)) await repairProjections(ctx, scopeOf(ctx), caseId);
+    return;
+  }
+  await persistResult({
+    ctx,
+    loaded,
+    result,
+    historyId: uuidv7(),
+    processVersionId: loaded.row.process_version_id,
+    command: historyCommand("reevaluate"),
+    now,
+  });
+}
+
+type Loaded = Awaited<ReturnType<typeof loadCase>>;
+
+/** The engine's re-evaluation of a loaded Case, or null when there is none to make. */
+async function plan(
+  ctx: OperationContext,
+  loaded: Loaded,
+  changed: readonly [attribute: string, previous: Fact][],
+) {
+  if (loaded.row.final_state !== null) return null;
   const previous = Object.fromEntries(changed);
   const relevant = changed.map(([s]) => s).filter((s) => s in loaded.state.facts);
-  if (changed.length > 0 && relevant.length === 0) return;
-  const now = await entryInstant(ctx.tx, caseId, ctx.clock.now());
+  if (changed.length > 0 && relevant.length === 0) return null;
+  const now = await entryInstant(ctx.tx, loaded.row.id, ctx.clock.now());
   const before = {
     ...loaded.state,
     facts: {
@@ -48,21 +74,38 @@ export async function reevaluateCase(
     now,
   );
   if (!result.ok) throw new Error(`The re-evaluation was refused: ${result.refusal.message}`);
-  if (!result.changed) {
-    const asksParty = RequirementCatalog.of(loaded.definition, loaded.state.changes)
-      .all()
-      .flatMap((r) => [r.assignment, ...(r.escalation ? [r.escalation.to] : [])])
-      .some((p) => "partyAttribute" in p && relevant.includes(p.partyAttribute));
-    if (asksParty) await repairProjections(ctx, scopeOf(ctx), caseId);
-    return;
-  }
-  await persistResult({
-    ctx,
-    loaded,
-    result,
-    historyId: uuidv7(),
-    processVersionId: loaded.row.process_version_id,
-    command: historyCommand("reevaluate"),
-    now,
-  });
+  return { result, relevant, now };
+}
+
+/** Whether a changed Attribute is one a Party assignment reads, which asks the new Party's people. */
+const asksPartyOf = (loaded: Loaded, relevant: readonly string[]) =>
+  RequirementCatalog.of(loaded.definition, loaded.state.changes)
+    .all()
+    .flatMap((r) => [r.assignment, ...(r.escalation ? [r.escalation.to] : [])])
+    .some((p) => "partyAttribute" in p && relevant.includes(p.partyAttribute));
+
+/**
+ * What a queued re-evaluation would do, run by the engine and written nowhere (wave 5 static review
+ * A3 and A4): whether it supersedes a Decision or sends one back for reconfirmation, which no undo
+ * brings back, and whether it asks a Party's people, who may be outside the Organization. Read as
+ * the caller's transaction reads, by the gateway's rehearsal before it rolls back.
+ */
+export async function previewReevaluation(
+  ctx: OperationContext,
+  caseId: string,
+  changed: readonly [attribute: string, previous: Fact][],
+): Promise<{ undoes: boolean; asksParty: boolean }> {
+  const loaded = await loadCase(ctx, { caseId });
+  const planned = await plan(ctx, loaded, changed);
+  if (!planned) return { undoes: false, asksParty: false };
+  const { result, relevant } = planned;
+  const reconfirming = (e: typeof result.after) =>
+    e.requirements.filter((r) => r.status === "needs_reconfirmation").length;
+  return {
+    undoes:
+      result.changed &&
+      (result.supersededDecisionIds.length > 0 ||
+        reconfirming(result.after) > reconfirming(result.before)),
+    asksParty: asksPartyOf(loaded, relevant),
+  };
 }
