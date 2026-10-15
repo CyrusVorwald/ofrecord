@@ -36,16 +36,16 @@
       "reason": "wave 5 fixes: the seal is PAdES B-LTA, its archive timestamp renewed before its certificate ends"
     },
     "@ofrecord/service": {
-      "lines": 32991,
-      "reason": "wave 5 fixes: the two churn hotspots split into small functions and held to complexity 12 (S5)"
+      "lines": 33010,
+      "reason": "wave 5 fixes: a renewed archive timestamp is audited"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 32018,
-      "reason": "wave 5 fixes: hard and soft bounces told apart as SES's suppression list does (P-D2)"
+      "lines": 32023,
+      "reason": "wave 5 fixes: Send again and Reassign keep 44px targets on phones"
     },
     "tools": {
       "lines": 2119,
