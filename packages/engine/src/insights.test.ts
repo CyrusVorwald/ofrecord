@@ -98,6 +98,76 @@ describe("insights", () => {
     expect(burnUp([{ opened: "2000-01-01", closed: null }], "day", "2026-10-19")).toHaveLength(400);
   });
 
+  it("names every month as the axis writes it", () => {
+    const names = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sept",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
+    names.forEach((name, i) => {
+      expect(bucketLabel(`2026-${String(i + 1).padStart(2, "0")}-01`, "month")).toBe(
+        `${name} 2026`,
+      );
+    });
+  });
+
+  it("counts a count's groups with no percentiles, and over the highest of three", () => {
+    const items = [5, 1, 9, 3].map((v, i) => ({
+      id: String(i),
+      groups: ["g"],
+      segment: null,
+      value: v,
+    }));
+    const [bars] = groupItems(items, []);
+    expect(bars).toMatchObject({ count: 4, percentiles: [], under: [], over: 0 });
+    const [three] = groupItems(items, [25, 50, 75]);
+    expect(three?.percentiles).toEqual([
+      { p: 25, value: 1 },
+      { p: 50, value: 3 },
+      { p: 75, value: 5 },
+    ]);
+    expect(three?.over).toBe(1);
+  });
+
+  it("takes the overall lines from every timed row, in order, leaving out the untimed", () => {
+    const items = [9, null, 1, 5].map((v, i) => ({
+      id: String(i),
+      groups: ["g"],
+      segment: null,
+      value: v,
+    }));
+    expect(overall(items, [50, 90])).toEqual([
+      { p: 50, value: 5 },
+      { p: 90, value: 9 },
+    ]);
+  });
+
+  it("draws no burn-up for rows that never opened or closed, and skips a row's missing end", () => {
+    expect(burnUp([{ opened: null, closed: null }], "week", "2026-10-19")).toEqual([]);
+    expect(
+      burnUp(
+        [
+          { opened: null, closed: "2026-10-12" },
+          { opened: "2026-10-05", closed: null },
+        ],
+        "week",
+        "2026-10-12",
+      ),
+    ).toEqual([
+      { key: "2026-10-05", opened: 1, closed: 0 },
+      { key: "2026-10-12", opened: 1, closed: 1 },
+    ]);
+  });
+
   it("holds each row in each of its groups once, and every timed row at or under the top line or over it", async () => {
     const item = fc.record({
       id: fc.uuid(),
