@@ -18,6 +18,7 @@ import { cached, remember } from "./cache.ts";
 import { type Computed, computeInsight, type InsightInput, readsOwnOnly } from "./compute.ts";
 import { listDecisions } from "./decisions.ts";
 import { readable, replaySentence, rowNoun } from "./replay.ts";
+import { requirementListOperations } from "./requirements.ts";
 
 /**
  * Insights and Query runs (docs/api-surface.md, Insights; wave 6, slice V2). A reading is computed
@@ -220,6 +221,7 @@ const replayQueryRun = implement(contracts.replayQueryRun, {
 export const insightOperations = [
   getInsight,
   listDecisions,
+  ...requirementListOperations,
   keepQueryRun,
   getQueryRun,
   replayQueryRun,

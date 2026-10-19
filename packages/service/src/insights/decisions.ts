@@ -4,11 +4,8 @@ import type { z } from "zod";
 import { actorNames } from "../members.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { namesDocument } from "../query/evidence.ts";
-import { coverageOf, queryWhere } from "../query/index.ts";
-import { filterSentence } from "../query/words.ts";
 import { implement } from "../registry/definition.ts";
-import { exactlyOne } from "../session/index.ts";
-import { readsOwnOnly } from "./compute.ts";
+import { subjectList } from "./lists.ts";
 import { subjectFrom } from "./rows.ts";
 
 /**
@@ -37,14 +34,7 @@ const opened = sql`(SELECT count(DISTINCT e.id)::int FROM evidence e JOIN case_o
 export const listDecisions = implement(contracts.listDecisions, {
   scope: "project",
   async handler(ctx, input) {
-    const asOf = input.as_of ?? null;
-    const query = await queryWhere(ctx, {
-      subject: "decisions",
-      place: { projectId: input.project_id },
-      filters: input.filter ? [{ filter: input.filter, path: ["filter"] }] : [],
-      asOf,
-    });
-    const where = sql`c.project_id = ${input.project_id} AND ${query.where}`;
+    const { where, head } = await subjectList(ctx, "decisions", input);
     const found = await pagedRowsBy<Found>(
       ctx.tx,
       input,
@@ -64,34 +54,9 @@ export const listDecisions = implement(contracts.listDecisions, {
       ...new Set(found.items.flatMap((r) => [r.actor_id, r.on_behalf_of_actor_id ?? []].flat())),
     ]);
     const person = (id: string) => ({ id, name: names[id] ?? "Someone" });
-    const total =
-      input.cursor === undefined
-        ? (
-            await exactlyOne<{ n: number }>(
-              ctx.tx,
-              sql`SELECT count(*)::int AS n FROM ${subjectFrom("decisions")} WHERE ${where}`,
-              "count",
-            )
-          ).n
-        : null;
-    const words =
-      input.cursor === undefined && query.filters[0]
-        ? await filterSentence(ctx, query.filters[0], query.catalog, "decisions")
-        : null;
     return {
       next_cursor: found.next_cursor,
-      total,
-      filter_words: words,
-      coverage:
-        total === null
-          ? null
-          : coverageOf(
-              "decisions",
-              total,
-              asOf,
-              query.env.timeZone,
-              readsOwnOnly(ctx, input.project_id),
-            ),
+      ...head,
       items: found.items.map(({ actor_id, on_behalf_of_actor_id, ...row }) => ({
         ...row,
         decided_by: person(actor_id),

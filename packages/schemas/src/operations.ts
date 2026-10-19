@@ -1477,6 +1477,12 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.read"],
   },
+  "list-requirements": {
+    method: "GET",
+    path: "/projects/{project_id}/requirements",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
   "keep-query-run": {
     method: "POST",
     path: "/projects/{project_id}/query-runs",

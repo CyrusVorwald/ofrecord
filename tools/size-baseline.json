@@ -32,12 +32,12 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/schemas": {
-      "lines": 12873,
-      "reason": "wave 6 slice V2: a replay says which rows are no longer readable and which no longer match"
+      "lines": 12922,
+      "reason": "wave 6 slice V2: the requirements list, a log scale in the insight setting, and segment none"
     },
     "@ofrecord/service": {
-      "lines": 42454,
-      "reason": "wave 6 slice V2: a replay says which rows are no longer readable and which no longer match"
+      "lines": 42528,
+      "reason": "wave 6 slice V2: the requirements list, a log scale in the insight setting, and segment none"
     },
     "@ofrecord/ui": {
       "lines": 3969,

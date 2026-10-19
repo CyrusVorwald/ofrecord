@@ -9063,6 +9063,9 @@
             ],
             "type": "string"
           },
+          "log": {
+            "type": "boolean"
+          },
           "measure": {
             "enum": [
               "cases",
@@ -9130,6 +9133,9 @@
             ],
             "type": "string",
             "x-ofrecord-open-enum": true
+          },
+          "log": {
+            "type": "boolean"
           },
           "measure": {
             "enum": [
@@ -16382,6 +16388,81 @@
         ],
         "type": "object"
       },
+      "RequirementListItem": {
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "case_number": {
+            "type": "integer"
+          },
+          "case_title": {
+            "type": "string"
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_id": {
+            "type": "string"
+          },
+          "requirement_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "timeliness": {
+            "enum": [
+              "on_time",
+              "late",
+              "overdue",
+              "due_within_day",
+              "due_within_week",
+              "not_due",
+              "no_due",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "case_number",
+          "case_title",
+          "requirement_id",
+          "requirement_name",
+          "kind",
+          "status",
+          "opened_at",
+          "due_at",
+          "closed_at",
+          "timeliness"
+        ],
+        "type": "object"
+      },
       "ReturnAskAbout": {
         "anyOf": [
           {
@@ -19561,7 +19642,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 slice V2: a replay names the rows no longer readable and no longer matching",
+      "reason": "wave 6 slice V2: the requirements list, and a log scale in the insight setting",
       "date": "2026-10-19"
     }
   },
@@ -58490,6 +58571,253 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/requirements": {
+      "get": {
+        "description": "The case requirements a filter keeps, in the order they were added to their cases, each with its case, name, kind, status, when it opened, was due, and closed, and how it stands against its due time, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
+        "operationId": "list-requirements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "and": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "and"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "or": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "or"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "not": {
+                      "$ref": "#/components/schemas/QueryFilter"
+                    }
+                  },
+                  "required": [
+                    "not"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/components/schemas/QueryCondition"
+                },
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "coverage": {
+                          "$ref": "#/components/schemas/QueryCoverage"
+                        },
+                        "filter_words": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/RequirementListItem"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "total": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor",
+                        "total",
+                        "coverage",
+                        "filter_words"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "insights"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       }

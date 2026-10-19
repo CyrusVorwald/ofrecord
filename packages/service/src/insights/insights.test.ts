@@ -3,6 +3,7 @@ import type {
   getInsight,
   getQueryRun,
   listDecisions,
+  listRequirements,
   replayQueryRun,
 } from "@ofrecord/schemas/contracts/insights";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
@@ -152,6 +153,9 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(open.total).toBe(3);
     expect(open.groups[0]?.name).toBe("All");
     expect(Math.max(...open.points.map((p) => p.value ?? 0))).toBe(90);
+    // `none` reads every row as one segment, as it reads one group for the slice.
+    const unsplit = await read("admin", at({ measure: "requirements", segment: "none" }));
+    expect(unsplit.segment).toBeNull();
     const timely = await read("admin", at({ measure: "requirements" }));
     expect(timely.segment).toEqual({ key: "timeliness", name: "Timeliness" });
     const budget = timely.groups.find((g) => g.key === "budget");
@@ -312,6 +316,31 @@ describe.skipIf(!hasDatabase())("insights", () => {
       { channel: "web" },
     );
     expect(row.insight).toEqual({ measure: "time_to_decide", display: "table" });
+  });
+
+  it("lists the requirements a drill on requirements lands on, each as the filter judged it", async () => {
+    const insight = await read("admin", at({ measure: "requirements" }));
+    const budget = insight.groups.find((g) => g.key === "budget");
+    const overdue = budget?.segments.find((s) => s.key === "overdue")?.count ?? 0;
+    const list = await h.run<z.output<typeof listRequirements.output>>(
+      "list-requirements",
+      "admin",
+      {
+        project_id: projectId,
+        as_of: end.toISOString(),
+        filter: {
+          and: [
+            { field: "requirement", op: "any_of", value: ["budget"] },
+            { field: "timeliness", op: "any_of", value: ["overdue"] },
+          ],
+        },
+      },
+    );
+    expect(list.total).toBe(overdue);
+    expect(
+      list.items.every((r) => r.timeliness === "overdue" && r.requirement_name === "Budget review"),
+    ).toBe(true);
+    expect(list.filter_words).toContain("Timeliness");
   });
 
   // Last, since it takes the reviewer's read_all away.

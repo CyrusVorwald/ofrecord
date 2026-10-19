@@ -226,9 +226,13 @@ export const NO_SLICE = "none";
 export const sliceOf = (spec: InsightSpec): string | null =>
   spec.slice === NO_SLICE ? null : (spec.slice ?? measures[spec.measure].slice);
 
-/** The segment a spec reads: its own, else, while it keeps its measure's slice, the measure's. */
+/** The segment a spec reads (null for `none`): its own, else, while it keeps its measure's slice, the measure's. */
 export const segmentOf = (spec: InsightSpec): string | null =>
-  spec.segment ?? (spec.slice === undefined ? measures[spec.measure].segment : undefined) ?? null;
+  spec.segment === NO_SLICE
+    ? null
+    : (spec.segment ??
+      (spec.slice === undefined ? measures[spec.measure].segment : undefined) ??
+      null);
 
 type FieldOf = (key: string) => QueryField | undefined;
 

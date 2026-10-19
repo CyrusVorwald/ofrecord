@@ -83,6 +83,8 @@ export const InsightSetting = z
       .max(insightPercentiles.length)
       .optional(),
     display: z.enum(insightDisplays).optional(),
+    /** Whether a duration's hours are drawn on a log scale, as Linear's "Use log scale". */
+    log: z.boolean().optional(),
   })
   .meta({ id: "InsightSetting" });
 export type InsightSetting = z.infer<typeof InsightSetting>;

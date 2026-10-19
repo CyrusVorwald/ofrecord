@@ -11,6 +11,7 @@ import {
 } from "../insights.ts";
 import { identificationMethods } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
+import { timelinessValues } from "../query.ts";
 import { contract } from "../registry.ts";
 import { InsightSetting } from "../views.ts";
 import { caseListFilter } from "./cases.ts";
@@ -30,7 +31,12 @@ const percentileValue = z.coerce
   });
 
 /** A reading of the list (design 3.6, `InsightSpec`): measure, slice, segment, bucket, percentiles, window. */
-const { display: _display, percentiles: _percentiles, ...reading } = InsightSetting.shape;
+const {
+  display: _display,
+  percentiles: _percentiles,
+  log: _log,
+  ...reading
+} = InsightSetting.shape;
 const insightSpec = {
   ...reading,
   /** The percentiles a duration reads, as a query string carries them; the median and the 90th unless named. */
@@ -154,15 +160,37 @@ export const getInsight = contract({
   description: `A reading of the cases a list's filters keep: a measure (cases; requirements by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (${defaultPercentiles.join(" and ")} unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time. Read by anyone but a person on OfRecord's pages, it is kept as a query run that can be replayed.`,
 });
 
+/** A list of a subject's rows: the case query over it (a list's Cases as `{field: "case", op: "matches", value}`), an instant, and a page. */
+const subjectListInput = (subject: "decisions" | "requirements") =>
+  z.strictObject({
+    project_id: rowId,
+    filter: filterFor(subject).optional(),
+    as_of: optionalInstant,
+    ...pageInput,
+  });
+
+/** A page of a subject's rows; on the first, the count, the coverage, and the filter in words, each id named. */
+const subjectListOutput = <T extends z.ZodType>(item: T) =>
+  page(item).extend({
+    total: z.int().nullable(),
+    coverage: QueryCoverage.nullable(),
+    filter_words: z.string().nullable(),
+  });
+
+/** A row about one Requirement of a Case: its id, its Case's number and title, and the Requirement's name. */
+const onACase = {
+  id: z.string(),
+  case_id: z.string(),
+  case_number: z.int(),
+  case_title: z.string(),
+  requirement_id: z.string(),
+  requirement_name: z.string(),
+};
+
 /** One Decision as the Decisions list shows it. */
 export const DecisionListItem = z
   .object({
-    id: z.string(),
-    case_id: z.string(),
-    case_number: z.int(),
-    case_title: z.string(),
-    requirement_id: z.string(),
-    requirement_name: z.string(),
+    ...onACase,
     outcome: z.string(),
     effect: z.string(),
     decided_by: z.object({ id: z.string(), name: z.string() }),
@@ -185,22 +213,39 @@ export const listDecisions = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/decisions",
-  input: z.strictObject({
-    project_id: rowId,
-    /** The case query over Decisions; a list's Cases as `{field: "case", op: "matches", value}`. */
-    filter: filterFor("decisions").optional(),
-    as_of: optionalInstant,
-    ...pageInput,
-  }),
-  output: page(DecisionListItem).extend({
-    total: z.int().nullable(),
-    coverage: QueryCoverage.nullable(),
-    /** On the first page, the filter in words, each id named as the reader knows it; null with none. */
-    filter_words: z.string().nullable(),
-  }),
+  input: subjectListInput("decisions"),
+  output: subjectListOutput(DecisionListItem),
   permissions: ["project.read"],
   description:
     "The decisions on a project's cases that a filter keeps, newest first, each with its case, requirement, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
+});
+
+/** One case Requirement as the Requirements list shows it. */
+export const RequirementListItem = z
+  .object({
+    ...onACase,
+    kind: z.string(),
+    /** Its status at the list's instant. */
+    status: z.string(),
+    opened_at: z.string().nullable(),
+    due_at: z.string().nullable(),
+    closed_at: z.string().nullable(),
+    timeliness: z.enum(timelinessValues),
+  })
+  .meta({ id: "RequirementListItem" });
+
+export const listRequirements = contract({
+  name: "list-requirements",
+  group: "insights",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/requirements",
+  input: subjectListInput("requirements"),
+  output: subjectListOutput(RequirementListItem),
+  permissions: ["project.read"],
+  description:
+    "The case requirements a filter keeps, in the order they were added to their cases, each with its case, name, kind, status, when it opened, was due, and closed, and how it stands against its due time, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
 });
 
 /** Why a run was kept: a number left the screen (owner, 2026-10-15). */
@@ -304,6 +349,7 @@ export const replayQueryRun = contract({
 export const insightContracts = [
   getInsight,
   listDecisions,
+  listRequirements,
   keepQueryRun,
   getQueryRun,
   replayQueryRun,
