@@ -1,0 +1,393 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, type Mock } from "storybook/test";
+import type { Insight } from "@/lib/insights";
+import { keys } from "@/lib/keys";
+import { BarChart } from "./bar-chart";
+import { BurnUp } from "./burn-up";
+import { DotChart } from "./dot-chart";
+import { DrillList } from "./drill-list";
+import { InsightTable } from "./insight-table";
+import { InsightsPane } from "./insights-pane";
+import { KeptRun } from "./kept-run";
+
+const base: Pick<
+  Insight,
+  | "bucket"
+  | "segments"
+  | "lines"
+  | "series"
+  | "points_truncated"
+  | "note"
+  | "as_of"
+  | "computed_at"
+  | "query_hash"
+  | "result_hash"
+  | "query_run_id"
+  | "coverage"
+> = {
+  bucket: null,
+  segments: [],
+  lines: [],
+  series: [],
+  points_truncated: false,
+  note: null,
+  as_of: "2026-10-15T14:02:00Z",
+  computed_at: "2026-10-15T14:02:00Z",
+  query_hash: "q",
+  result_hash: "r",
+  query_run_id: null,
+  coverage: {
+    counted: 39,
+    as_of: null,
+    time_zone: "UTC",
+    note: "Counted over 39 decisions you can read now.",
+  },
+};
+
+const point = (id: number, group: string, value: number | null, segment: string | null = null) => ({
+  id: `p${id}`,
+  case_id: `c${id}`,
+  case_number: id,
+  case_title: `Vendor ${id}`,
+  requirement: group,
+  groups: [group],
+  segment,
+  value,
+  at: "2026-10-10T00:00:00Z",
+});
+
+/** Time to decide by requirement: a dot per decision, the median and the 90th. */
+const durations: Insight = {
+  ...base,
+  measure: "time_to_decide",
+  subject: "decisions",
+  chart: "dots",
+  slice: { key: "requirement", name: "Requirement" },
+  segment: null,
+  percentiles: [50, 90],
+  groups: [
+    {
+      key: "budget",
+      name: "Budget review",
+      count: 4,
+      segments: [],
+      percentiles: [
+        { p: 50, value: 3 },
+        { p: 90, value: 11 },
+      ],
+      under: [
+        { p: 50, count: 2 },
+        { p: 90, count: 4 },
+      ],
+      over: 0,
+    },
+    {
+      key: "legal",
+      name: "Legal review",
+      count: 2,
+      segments: [],
+      percentiles: [
+        { p: 50, value: 9 },
+        { p: 90, value: 14 },
+      ],
+      under: [
+        { p: 50, count: 1 },
+        { p: 90, count: 2 },
+      ],
+      over: 0,
+    },
+  ],
+  lines: [
+    { p: 50, value: 5 },
+    { p: 90, value: 14 },
+  ],
+  points: [
+    point(1, "budget", 2),
+    point(2, "budget", 3),
+    point(3, "budget", 5),
+    point(4, "budget", 11),
+    point(5, "legal", 9),
+    point(6, "legal", 14),
+  ],
+  total: 6,
+  number: 5,
+};
+
+/** Requirements by timeliness: bars split in its fixed colours. */
+const counts: Insight = {
+  ...base,
+  measure: "requirements",
+  subject: "requirements",
+  chart: "bars",
+  slice: { key: "requirement", name: "Requirement" },
+  segment: { key: "timeliness", name: "Timeliness" },
+  percentiles: [],
+  segments: [
+    { key: "on_time", name: "Decided on time" },
+    { key: "late", name: "Decided late" },
+    { key: "overdue", name: "Overdue" },
+  ],
+  groups: [
+    {
+      key: "budget",
+      name: "Budget review",
+      count: 5,
+      segments: [
+        { key: "on_time", name: "Decided on time", count: 3 },
+        { key: "late", name: "Decided late", count: 1 },
+        { key: "overdue", name: "Overdue", count: 1 },
+      ],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+    {
+      key: "legal",
+      name: "Legal review",
+      count: 2,
+      segments: [{ key: "on_time", name: "Decided on time", count: 2 }],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+  ],
+  points: [
+    point(1, "budget", null, "on_time"),
+    point(2, "budget", null, "on_time"),
+    point(3, "budget", null, "on_time"),
+    point(4, "budget", null, "late"),
+    point(5, "budget", null, "overdue"),
+    point(6, "legal", null, "on_time"),
+    point(7, "legal", null, "on_time"),
+  ],
+  total: 7,
+  number: 7,
+  coverage: { ...base.coverage, note: "Counted over 7 requirements you can read now." },
+};
+
+const history: Insight = {
+  ...counts,
+  measure: "opened_and_decided",
+  chart: "burn_up",
+  slice: null,
+  segment: null,
+  segments: [],
+  groups: [],
+  points: [],
+  bucket: "week",
+  series: [
+    { key: "2026-09-28", name: "Week of 28 Sept", opened: 4, closed: 1 },
+    { key: "2026-10-05", name: "Week of 5 Oct", opened: 9, closed: 5 },
+    { key: "2026-10-12", name: "Week of 12 Oct", opened: 12, closed: 9 },
+  ],
+};
+
+interface Args {
+  onMark: Mock;
+  onOpen: Mock;
+  onOpenList: Mock;
+  onClear: Mock;
+  onReplay: Mock;
+  onReading: Mock;
+  onClose: Mock;
+}
+
+const meta: Meta<Args> = {
+  title: "Insights",
+  args: {
+    onMark: fn(),
+    onOpen: fn(),
+    onOpenList: fn(),
+    onClear: fn(),
+    onReplay: fn(),
+    onReading: fn(),
+    onClose: fn(),
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex w-105 flex-col gap-4 border p-4">
+        <Story />
+      </div>
+    ),
+  ],
+};
+export default meta;
+type Story = StoryObj<Args>;
+
+/** A dot per decision, each lane's name a button that drills into its rows. */
+export const Durations: Story = {
+  render: (args) => (
+    <DotChart insight={durations} selected={null} onMark={args.onMark} onOpen={args.onOpen} />
+  ),
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByText("Median")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Budget review/ }));
+    await expect(args.onMark).toHaveBeenCalledWith({ group: "budget" });
+  },
+};
+
+/** Bars split by timeliness in their fixed colours, the table naming each. */
+export const Counts: Story = {
+  render: (args) => (
+    <>
+      <BarChart insight={counts} selected={null} onMark={args.onMark} />
+      <InsightTable insight={counts} selected={null} onMark={args.onMark} />
+    </>
+  ),
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByRole("columnheader", { name: "Overdue" })).toBeVisible();
+    await userEvent.click(canvas.getAllByRole("button", { name: "1" })[1] as HTMLElement);
+    await expect(args.onMark).toHaveBeenCalledWith({ group: "budget", segment: "overdue" });
+  },
+};
+
+/** A duration as a table: each percentile, and how many lie over the highest. */
+export const DurationTable: Story = {
+  render: (args) => <InsightTable insight={durations} selected={null} onMark={args.onMark} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("columnheader", { name: "Over 90th" })).toBeVisible();
+    await expect(canvas.getByText("11 h")).toBeVisible();
+  },
+};
+
+/** Opened and closed, counted from the start, every week drawn. */
+export const History: Story = {
+  render: () => (
+    <>
+      <BurnUp insight={history} />
+      <InsightTable insight={history} selected={null} onMark={fn()} />
+    </>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("img", { name: /Opened 12 and closed 9/ })).toBeVisible();
+  },
+};
+
+/** The rows behind a mark, each a link to its case, and the way to the list they make. */
+export const Drilled: Story = {
+  render: (args) => (
+    <DrillList
+      insight={counts}
+      mark={{ group: "budget", segment: "on_time" }}
+      projectSlug="purchasing"
+      onOpenList={args.onOpenList}
+      onClear={args.onClear}
+    />
+  ),
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByText("Budget review · Decided on time: 3 requirements")).toBeVisible();
+    await expect(canvas.getAllByRole("link")).toHaveLength(3);
+    await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
+    await expect(args.onClear).toHaveBeenCalled();
+  },
+};
+
+/** A kept run: who computed it, over how many rows, and Replay, with the replay's sentence. */
+export const Kept: Story = {
+  render: (args) => (
+    <KeptRun
+      insight={durations}
+      run={{
+        kept: {
+          id: "run",
+          project_id: "p",
+          actor: { id: "a", name: "Avery Admin" },
+          channel: "web",
+          why: "kept",
+          spec: {},
+          spec_hash: "s",
+          filter_words: "every row",
+          as_of: durations.as_of,
+          basis: { permissions: ["project.read"], read: "all", actor_id: "a" },
+          permission: null,
+          row_ids: ["p1", "p2"],
+          result: durations,
+          result_hash: "r",
+          code_version: "development",
+          replays_run_id: null,
+          computed_at: durations.computed_at,
+        },
+        replayed: "Replayed: same 2 rows, same numbers.",
+        replaying: false,
+        onReplay: args.onReplay,
+      }}
+    />
+  ),
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByText(/by Avery Admin over 2 rows/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Replay" }));
+    await expect(args.onReplay).toHaveBeenCalled();
+  },
+};
+
+const input = { project_id: "p", measure: "time_to_decide" } as const;
+
+/** The pane: three choices, the display, the reading, its table, and one coverage line. */
+export const Pane: Story = {
+  parameters: { queries: [[keys.insight("p", input), durations]] },
+  render: (args) => (
+    <InsightsPane
+      projectSlug="purchasing"
+      reading={{ measure: "time_to_decide" }}
+      onReading={args.onReading}
+      input={() => input}
+      attributes={[]}
+      menu={[{ label: "Keep this run", run: fn() }]}
+      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
+      onOpenCase={fn()}
+      onOpenList={fn()}
+      onClose={args.onClose}
+    />
+  ),
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByLabelText("Measure")).toHaveValue("time_to_decide");
+    await expect(canvas.getByText("Counted over 39 decisions you can read now.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Table" }));
+    await expect(args.onReading).toHaveBeenCalledWith({
+      measure: "time_to_decide",
+      display: "table",
+    });
+    await userEvent.click(canvas.getByRole("button", { name: "Close insights" }));
+    await expect(args.onClose).toHaveBeenCalled();
+  },
+};
+
+/** A measure that reads nothing yet says why. */
+export const Later: Story = {
+  parameters: {
+    queries: [
+      [
+        keys.insight("p", { project_id: "p", measure: "sampled_disagreed" }),
+        {
+          ...counts,
+          measure: "sampled_disagreed",
+          subject: "decisions",
+          groups: [],
+          segments: [],
+          segment: null,
+          points: [],
+          total: 0,
+          number: 0,
+          note: "No agent decision has been sampled yet; sampling comes with agents.",
+        },
+      ],
+    ],
+  },
+  render: (args) => (
+    <InsightsPane
+      projectSlug="purchasing"
+      reading={{ measure: "sampled_disagreed" }}
+      onReading={args.onReading}
+      input={() => ({ project_id: "p", measure: "sampled_disagreed" })}
+      attributes={[]}
+      menu={[]}
+      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
+      onOpenCase={fn()}
+      onOpenList={fn()}
+      onClose={fn()}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/sampling comes with agents/)).toBeVisible();
+  },
+};

@@ -110,6 +110,10 @@ const pairs: Pair[] = [
   { on: "sidebar-ring", under: "sidebar", min: NON_TEXT },
   // The command palette marks its highlighted item with a bar in `--ring`.
   { on: "ring", under: "popover", min: NON_TEXT },
+  // An Insight's bars, dots, and lines are graphics on the page (wave 6).
+  ...["chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "chart-caution"].flatMap((c) =>
+    ["background", "card"].map((under) => ({ on: c, under, min: NON_TEXT })),
+  ),
 ];
 
 describe.each([":root", ".dark"])("the palette in %s", (selector) => {

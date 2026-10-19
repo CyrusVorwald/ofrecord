@@ -1,11 +1,11 @@
-import { Button, buttonVariants } from "@ofrecord/ui/components/button";
+import { Button } from "@ofrecord/ui/components/button";
 import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { CaseList, type ListPlaces } from "@/components/cases/case-list";
 import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
@@ -16,8 +16,8 @@ import { ViewsBar } from "@/components/cases/views-bar";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
+import { InsightsBeside, InsightsToggle } from "@/components/insights/list-insights";
 import { PageLoading } from "@/components/page-loading";
-import { DECISIONS_ANCHOR } from "@/components/process/decision-measures";
 import { PageHeader } from "@/components/shell/page-header";
 import type { Output } from "@/lib/api";
 import {
@@ -174,84 +174,92 @@ function CasesPage() {
       total={
         isPlaceholderData || typeof first?.total !== "number" ? undefined : first.total - hidden
       }
-      processId={search.process_id}
+      insights={search.insights !== undefined}
+      onInsights={(open) => {
+        const { insights: _closed, ...rest } = search;
+        go(open ? { ...rest, insights: "open" } : rest);
+      }}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
-        <ViewsBar projectId={project.id} search={search} go={go} display={display} />
-        <QueryWhenContext value={when}>
-          <FilterBar
-            projectId={project.id}
-            search={search}
-            cleared={unfiltered}
-            go={go}
-            display={displayProps}
-            fields={fields}
-          />
-        </QueryWhenContext>
-        {search.as_of && (
-          <AsOf
-            at={search.as_of}
-            note={first?.coverage?.note}
-            onNow={() => {
-              const { as_of: _now, ...rest } = search;
-              go(rest);
-            }}
-          />
-        )}
-      </div>
-      <div
-        aria-busy={isPlaceholderData || undefined}
-        className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
-      >
-        {rows.length > 0 && filter && (
-          <div className="border-b px-4 py-2 empty:hidden">
-            <CasesAuditPackage
-              key={JSON.stringify(filter)}
+      <InsightsBeside view={view} search={search} display={display} fields={fields} go={go}>
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
+          <ViewsBar projectId={project.id} search={search} go={go} display={display} />
+          <QueryWhenContext value={when}>
+            <FilterBar
               projectId={project.id}
-              filter={filter}
+              search={search}
+              cleared={unfiltered}
+              go={go}
+              display={displayProps}
+              fields={fields}
             />
-          </div>
-        )}
-        {rows.length > 0 ? (
-          <>
-            <CaseList
-              rows={rows}
-              list={JSON.stringify(input)}
-              pending={isPlaceholderData}
-              projectSlug={project.slug}
-              display={display}
-              places={placesOf(data.pages)}
-              columnNames={Object.fromEntries(fields.map((f) => [f.key, f.name]))}
-              more={isPlaceholderData ? undefined : query}
-            />
-            <HiddenByFilters
-              count={hidesRows}
-              noun={["case", "cases"]}
-              onClear={() => {
-                go(unfiltered);
-                focusFilter();
+          </QueryWhenContext>
+          {search.as_of && (
+            <AsOf
+              at={search.as_of}
+              note={first?.coverage?.note}
+              onNow={() => {
+                const { as_of: _now, ...rest } = search;
+                go(rest);
               }}
             />
-          </>
-        ) : (
-          <div className="flex flex-1 p-6">{empty()}</div>
-        )}
-      </div>
+          )}
+        </div>
+        <div
+          aria-busy={isPlaceholderData || undefined}
+          className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
+        >
+          {rows.length > 0 && filter && (
+            <div className="border-b px-4 py-2 empty:hidden">
+              <CasesAuditPackage
+                key={JSON.stringify(filter)}
+                projectId={project.id}
+                filter={filter}
+              />
+            </div>
+          )}
+          {rows.length > 0 ? (
+            <>
+              <CaseList
+                rows={rows}
+                list={JSON.stringify(input)}
+                pending={isPlaceholderData}
+                projectSlug={project.slug}
+                display={display}
+                places={placesOf(data.pages)}
+                columnNames={Object.fromEntries(fields.map((f) => [f.key, f.name]))}
+                more={isPlaceholderData ? undefined : query}
+              />
+              <HiddenByFilters
+                count={hidesRows}
+                noun={["case", "cases"]}
+                onClear={() => {
+                  go(unfiltered);
+                  focusFilter();
+                }}
+              />
+            </>
+          ) : (
+            <div className="flex flex-1 p-6">{empty()}</div>
+          )}
+        </div>
+      </InsightsBeside>
     </Page>
   );
 }
 
 /**
- * The header names the list and how many cases match, offers a new case to a reader who may, and,
- * while the list is one process's, the way to how its decisions are going (wave 6).
+ * The header names the list and how many cases match, offers a new case to a reader who may, and
+ * the Insights pane beside the list (wave 6), as Linear's details pane toggles at the header's end.
  */
 function Page({
   total,
-  processId,
+  insights,
+  onInsights,
   children,
 }: {
   total?: number | undefined;
-  processId?: string | undefined;
+  insights?: boolean;
+  onInsights?: (open: boolean) => void;
   children: ReactNode;
 }) {
   const project = useProject();
@@ -262,7 +270,7 @@ function Page({
         crumbs={[{ label: project.name }, { label: "Cases" }]}
         actions={
           <>
-            {processId && <InsightsLink processId={processId} />}
+            {onInsights && <InsightsToggle open={insights === true} onOpen={onInsights} />}
             {mayStart && <NewCaseLink projectSlug={project.slug} header />}
           </>
         }
@@ -277,24 +285,6 @@ function Page({
       <h1 className="sr-only">Cases</h1>
       {children}
     </>
-  );
-}
-
-/** To the process page's "How decisions are going", for a reader who may read it. */
-function InsightsLink({ processId }: { processId: string }) {
-  const project = useProject();
-  const session = useSession();
-  const process = useQuery(processList(project.id)).data?.items.find((p) => p.id === processId);
-  if (!process || !mayRun(session, "get-process-health", project.id)) return null;
-  return (
-    <Link
-      to="/projects/$projectSlug/processes/$processSlug"
-      params={{ projectSlug: project.slug, processSlug: process.slug }}
-      hash={DECISIONS_ANCHOR}
-      className={buttonVariants({ variant: "ghost", touch: true })}
-    >
-      Insights
-    </Link>
   );
 }
 

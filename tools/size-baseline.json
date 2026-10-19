@@ -40,12 +40,12 @@
       "reason": "wave 6 slice V2: insights over the case query, the decisions list, and query runs"
     },
     "@ofrecord/ui": {
-      "lines": 3951,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 3969,
+      "reason": "wave 6 slice V2: the insights pane, its charts and chart tokens, and the decisions list"
     },
     "@ofrecord/web": {
-      "lines": 40651,
-      "reason": "wave 6 merge: Ask as its icon alone on a phone"
+      "lines": 42111,
+      "reason": "wave 6 slice V2: the insights pane, its charts and chart tokens, and the decisions list"
     },
     "tools": {
       "lines": 2288,
