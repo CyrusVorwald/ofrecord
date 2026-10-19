@@ -45,6 +45,8 @@ export const tableGrants = {
       "meeting_notice_text",
       "meeting_acknowledgement",
       "assistant_enabled",
+      "calendar_reading",
+      "teams_tenant_id",
     ],
     delete: false,
   },
@@ -461,6 +463,7 @@ export const tableGrants = {
     policy: "project",
     update: [
       "title",
+      "source",
       "starts_at",
       "ends_at",
       "platform_meeting",
@@ -495,6 +498,31 @@ export const tableGrants = {
    * (wave 6, slice F) are the owner's.
    */
   transcript_segments: { policy: "project", update: [], delete: false, freeze: [] },
+  /**
+   * Your notes (ADR 0018, section 4): their writer's alone; the document and its save instant
+   * change, the Version they were added as and their deletion are set once.
+   */
+  personal_notes: {
+    policy: "project",
+    update: ["content", "client_at", "added_document_version_id", "deleted_at"],
+    delete: false,
+    freeze: [],
+  },
+  /** A platform's own AI summary as fetched; append-only, a newer fetch a new row. */
+  platform_summaries: { policy: "project", update: [], delete: false },
+  /** A person's own calendar: its token and scopes as a reconnect says them, and its removal. */
+  calendar_connections: {
+    policy: "home",
+    update: ["account", "token_sealed", "scopes", "revoked_at"],
+    delete: false,
+  },
+  /** A Graph subscription: its renewals and its end. */
+  platform_subscriptions: {
+    policy: "project",
+    update: ["expires_at", "renewed_at", "ended_at"],
+    delete: false,
+    freeze: [],
+  },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],

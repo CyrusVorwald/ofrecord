@@ -37,24 +37,28 @@ declare module "hono" {
   }
 }
 
-/** The browser features every response grants: none of the device, payment, or tracking ones. */
+/**
+ * The browser features every response grants: none of the device, payment, or tracking ones, but
+ * the microphone and a tab's audio to OfRecord's own pages, where a person captures a meeting
+ * (wave 6, slice C; ADR 0018), each still asked of the person by the browser; never to a frame.
+ */
 export const PERMISSIONS_POLICY = [
-  "accelerometer",
-  "browsing-topics",
-  "camera",
-  "display-capture",
-  "geolocation",
-  "gyroscope",
-  "hid",
-  "magnetometer",
-  "microphone",
-  "midi",
-  "payment",
-  "serial",
-  "usb",
-]
-  .map((feature) => `${feature}=()`)
-  .join(", ");
+  ...[
+    "accelerometer",
+    "browsing-topics",
+    "camera",
+    "geolocation",
+    "gyroscope",
+    "hid",
+    "magnetometer",
+    "midi",
+    "payment",
+    "serial",
+    "usb",
+  ].map((feature) => `${feature}=()`),
+  "display-capture=(self)",
+  "microphone=(self)",
+].join(", ");
 
 /** What the server's own pages and redirects add to every response's headers: never stored or indexed. */
 export async function pageHeaders(c: Context, next: () => Promise<void>): Promise<void> {

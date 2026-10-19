@@ -24,6 +24,8 @@ const adapterNames = {
   chat: ["teams", "slack"],
   timestamps: ["none", "rfc3161"],
   transcription: ["none", "fixture", "device", "google-stt", "endpoint"],
+  meeting_platforms: ["teams"],
+  calendars: ["microsoft", "google"],
 } as const;
 
 /**
@@ -276,7 +278,20 @@ const profileFileSchema = z
       timestamps: z.enum(adapterNames.timestamps).default("none"),
       /** Speech to text for meeting capture (wave 6); none leaves capture unavailable. */
       transcription: z.enum(adapterNames.transcription).default("none"),
+      /** Platforms whose transcripts a Meeting may take after it ends (wave 6, slice C). */
+      meeting_platforms: z.array(z.enum(adapterNames.meeting_platforms)).default([]),
+      /** Calendars a person may connect, read only (wave 6, slice C). */
+      calendars: z.array(z.enum(adapterNames.calendars)).default([]),
     }),
+    /**
+     * Where each meeting platform is: Teams' cloud, Microsoft's (commercial and GCC on one app
+     * registration, GCC High and DoD on Azure Government) or `local`, the dev profile's fake.
+     */
+    meeting_platforms: z
+      .strictObject({
+        teams: z.strictObject({ cloud: z.enum(chatClouds) }).optional(),
+      })
+      .default({}),
     /**
      * Each selected platform's place: Teams' cloud, and Slack's host; and for a deployment the
      * customer runs, whether the agency authorized the one inbound path the platform posts presses
@@ -340,6 +355,7 @@ const profileFileSchema = z
       ctx.addIssue({ code: "custom", path, message: `Profile ${file.profile} ${message}` });
     for (const [path, problem] of chatProblems(file)) refuse(path, problem);
     for (const [path, problem] of transcriptionProblems(file)) refuse(path, problem);
+    for (const [path, problem] of meetingPlatformProblems(file)) refuse(path, problem);
     const authorities = file.allowed_services.timestamps;
     if (file.adapters.timestamps === "rfc3161" && authorities.length === 0)
       refuse(
@@ -463,6 +479,48 @@ function chatProblems(file: {
       .map((p): Problem => [["chat", p], `says where ${p} is but does not select it.`]),
   ];
 }
+
+/**
+ * What is wrong with a file's meeting platforms and calendars (wave 6, slice C): Teams needs its
+ * cloud, the local fake is dev's alone, and Google Calendar is a public service a boundary does not
+ * call; an Outlook calendar is Graph in the profile's own cloud.
+ */
+function meetingPlatformProblems(file: {
+  shape: Shape;
+  adapters: { meeting_platforms: readonly string[]; calendars: readonly string[] };
+  meeting_platforms: { teams?: { cloud: string } | undefined };
+  chat: { teams?: ChatPlace | undefined };
+}): Problem[] {
+  const out: Problem[] = [];
+  const teams = file.meeting_platforms.teams ?? file.chat.teams;
+  const needsTeams =
+    file.adapters.meeting_platforms.includes("teams") ||
+    file.adapters.calendars.includes("microsoft");
+  if (needsTeams && !teams)
+    out.push([["meeting_platforms", "teams"], "selects Teams meetings but names no cloud."]);
+  if (teams?.cloud === "local" && file.shape !== "dev" && needsTeams)
+    out.push([
+      ["meeting_platforms", "teams"],
+      "uses the local fake Teams, which only the dev profile may.",
+    ]);
+  if (file.adapters.calendars.includes("google") && boundaryShapes.includes(file.shape))
+    out.push([
+      ["adapters", "calendars"],
+      `is a ${file.shape} profile, which calls no public Google service; connect Outlook calendars through Graph instead.`,
+    ]);
+  return out;
+}
+
+/** Whether people may connect a calendar where the Organization sets nothing: dev and SaaS. */
+export const calendarReadingDefault = (spec: ProfileFile) =>
+  spec.shape === "dev" || spec.shape === "saas";
+
+/**
+ * Whether a meeting platform may tell the deployment a transcript is ready: dev and SaaS. A
+ * boundary takes nothing inbound and asks after the meeting ends (ADR 0005).
+ */
+export const platformNotifications = (spec: ProfileFile) =>
+  spec.shape === "dev" || spec.shape === "saas";
 
 /**
  * Refuses a provider call the profile does not list: one entry must name the adapter, host, model,

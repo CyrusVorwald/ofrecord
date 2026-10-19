@@ -64,6 +64,16 @@ export interface ServiceDefaults {
    * `transcript` in dev and SaaS, `off` in every boundary shape until an administrator turns it on.
    */
   meeting_capture: "off" | "notes" | "transcript";
+  /**
+   * Whether people may connect their own calendar where the Organization sets nothing (wave 6,
+   * slice C; ADR 0018, section 9): on in dev and SaaS, off in every boundary shape.
+   */
+  calendar_reading: boolean;
+  /**
+   * Whether a platform may tell OfRecord a transcript is ready (ADR 0018, section 2): dev and SaaS
+   * subscribe; a boundary takes nothing inbound and asks after the meeting ends (ADR 0005).
+   */
+  platform_notifications: boolean;
 }
 
 /** What a webhook's or a callback's address must be, by the profile's shape. */

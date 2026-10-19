@@ -49,6 +49,17 @@ type ChatErrorCode =
 
 /** As the model's: a stalled or failing provider, or an input outside the port's limits. */
 type TranscriptionErrorCode = "timeout" | "provider_error" | "invalid_input";
+/**
+ * A meeting platform's (meeting-platform.ts): its tenant's policy withholding transcripts, the app
+ * not consented there, a meeting or transcript not found; a calendar's grant ended
+ * (`access_revoked`).
+ */
+type MeetingPlatformErrorCode =
+  | "blocked_by_policy"
+  | "not_consented"
+  | "not_found"
+  | "access_revoked"
+  | "rate_limited";
 
 export type PortErrorCode =
   | IdentityErrorCode
@@ -61,7 +72,8 @@ export type PortErrorCode =
   | ModelErrorCode
   | AuditFilingsErrorCode
   | ChatErrorCode
-  | TranscriptionErrorCode;
+  | TranscriptionErrorCode
+  | MeetingPlatformErrorCode;
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;

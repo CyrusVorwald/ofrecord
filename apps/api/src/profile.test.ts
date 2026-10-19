@@ -38,7 +38,8 @@ async function readDev() {
   const { model_text: _listed, ...services } = dev.allowed_services ?? {};
   return {
     ...dev,
-    adapters: { ...dev.adapters, model_text: "none" },
+    // Meeting platforms and calendars have their own test, below.
+    adapters: { ...dev.adapters, model_text: "none", meeting_platforms: [], calendars: [] },
     allowed_services: services,
   };
 }
@@ -175,10 +176,13 @@ describe("profile loader", () => {
       oauth_metadata_documents: true,
       webhook_destinations: { hosts: null, private_addresses: true, http: true },
       meeting_capture: "transcript",
+      calendar_reading: true,
+      platform_notifications: true,
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
       "auditFilings",
+      "calendars",
       "chat",
       "clock",
       "documentProcessing",
@@ -186,6 +190,7 @@ describe("profile loader", () => {
       "email",
       "identity",
       "kms",
+      "meetingPlatforms",
       "model",
       "pdfRenderer",
       "storage",
@@ -193,6 +198,13 @@ describe("profile loader", () => {
       "transcription",
       "transcripts",
     ]);
+    expect(Object.keys(profile.ports.calendars ?? {})).toEqual(["microsoft", "google"]);
+    expect(profile.ports.meetingPlatforms?.teams?.describe()).toEqual({
+      platform: "teams",
+      cloud: "local",
+      summaryProduct: "Microsoft 365 Copilot",
+      homeTenant: "00000000-0000-4000-8000-0000000000bb",
+    });
     // No key in dev: the committed replies serve text completion (ADR 0009, section 2).
     expect(profile.ports.text?.describe().adapter).toBe("fixture");
     expect(profile.ports.transcription?.describe().adapter).toBe("fixture");
@@ -200,7 +212,12 @@ describe("profile loader", () => {
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
     expect(profile.ports.documentSources.local?.provider).toBe("local");
     // The local fakes of Teams and Slack the dev profile's chat adapters talk to (ADR 0014).
-    expect(profile.http.map((s) => s.path)).toEqual(["/storage", "/fake-teams", "/fake-slack"]);
+    expect(profile.http.map((s) => s.path)).toEqual([
+      "/storage",
+      "/fake-teams",
+      "/fake-slack",
+      "/fake-google",
+    ]);
     expect(profile.ports.chat?.teams?.platform).toBe("teams");
     expect(profile.ports.chat?.slack?.platform).toBe("slack");
     expect(profile.publicUrl).toBe("http://localhost:3000");
@@ -240,6 +257,56 @@ describe("profile loader", () => {
       ttlSeconds: 1,
     });
     expect(upload.url.startsWith("http://localhost:3100/storage/o/f?")).toBe(true);
+  });
+
+  it("reads Teams meetings and Outlook calendars in the profile's Teams cloud, the fake in dev alone, and Google calendars outside a boundary (wave 6, slice C)", async () => {
+    const dev = await readDev();
+    const { chat: _chat, ...devFile } = dev;
+    const problems = (shape: string, extra: Record<string, unknown>) => {
+      try {
+        parseProfileFile(
+          JSON.stringify({
+            ...devFile,
+            profile: shape,
+            shape,
+            adapters: {
+              ...dev.adapters,
+              model_decisions: "none",
+              audit_filings: "none",
+              chat: [],
+              transcription: "none",
+              ...(extra.adapters as object),
+            },
+            ...(extra.meeting_platforms ? { meeting_platforms: extra.meeting_platforms } : {}),
+          }),
+          `${shape}.json`,
+        );
+        return "";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(problems("saas", { adapters: { meeting_platforms: ["teams"] } })).toContain(
+      "selects Teams meetings but names no cloud",
+    );
+    expect(
+      problems("saas", {
+        adapters: { meeting_platforms: ["teams"], calendars: ["microsoft", "google"] },
+        meeting_platforms: { teams: { cloud: "commercial" } },
+      }),
+    ).toBe("");
+    expect(
+      problems("federal-civilian", {
+        adapters: { meeting_platforms: ["teams"], calendars: ["google"] },
+        meeting_platforms: { teams: { cloud: "gcc-high" } },
+      }),
+    ).toContain("calls no public Google service");
+    expect(
+      problems("il5", {
+        adapters: { meeting_platforms: ["teams"] },
+        meeting_platforms: { teams: { cloud: "local" } },
+      }),
+    ).toContain("uses the local fake Teams");
   });
 
   it("lets External Participants act by link in each shape as its default says, or as the file sets (2)", async () => {

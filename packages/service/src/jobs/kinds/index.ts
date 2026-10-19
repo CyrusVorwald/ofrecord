@@ -8,6 +8,7 @@ import { versionChecks } from "../../checks/upload-job.ts";
 import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
+import { teamsJobKinds } from "../../meetings/teams.ts";
 import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/delivery.ts";
 import { sendDigests } from "../../notifications/digest.ts";
 import { sendNotification } from "../../notifications/index.ts";
@@ -56,5 +57,6 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     deliver,
     uninstalledRepair,
     ...chatWorkspaceJobKinds,
+    ...teamsJobKinds,
   ].map((kind) => [kind.name, kind]),
 );

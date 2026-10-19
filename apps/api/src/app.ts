@@ -20,6 +20,7 @@ import { bindDevClock, DEV_CLOCK_PATH } from "./dev-clock.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
 import { bindMcp } from "./mcp/http.ts";
+import { bindMeetingPlatforms } from "./meeting-platforms.ts";
 import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
@@ -138,6 +139,8 @@ export function createApp(options: AppOptions): App {
   // A chat platform's endpoint is proven by the adapter's signature or token check, and limits its own size.
   const own = [
     ...profile.http.map((surface) => `${surface.path}/*`),
+    // Graph's notifications are proven by the secret each carries back, and limit their own size.
+    "/platforms/teams/*",
     "/email/*",
     DELIVERY_REPORTS_PATH,
     SLACK_ACTIONS_PATH,
@@ -211,6 +214,7 @@ export function createApp(options: AppOptions): App {
     publicUrl: profile.publicUrl,
   });
   bindDeliveryReports(app, { service, email: profile.ports.email });
+  bindMeetingPlatforms(app, { service });
   bindVerify(app, { service });
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
   bindAssistantStream(app, service);

@@ -161,6 +161,8 @@ const meetingColumns = {
   capture_rules: "meeting_capture_rules",
   notice_text: "meeting_notice_text",
   acknowledgement: "meeting_acknowledgement",
+  calendar_reading: "calendar_reading",
+  teams_tenant_id: "teams_tenant_id",
 } as const;
 
 /**

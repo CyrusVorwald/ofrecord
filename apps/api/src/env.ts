@@ -93,6 +93,12 @@ export const envSchema = z.object({
    * the KMS port.
    */
   SLACK_APP_ID: z.string().min(1).optional(),
+  /**
+   * The Google OAuth client people connect their Google calendar through, read only (wave 6,
+   * slice C); read only when the profile selects the `google` calendar. Its secret is
+   * `google-calendar-client-secret`, through the KMS port.
+   */
+  GOOGLE_CALENDAR_CLIENT_ID: z.string().min(1).optional(),
   SLACK_CLIENT_ID: z.string().min(1).optional(),
   EMAIL_FROM: z
     .string()

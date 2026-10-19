@@ -1,0 +1,51 @@
+{
+  "kind": "calendar#events",
+  "summary": "reviewer@example.com",
+  "timeZone": "UTC",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "id": "4m2c1q0f9vfernclif0",
+      "status": "confirmed",
+      "summary": "Case 35 budget follow-up",
+      "start": { "dateTime": "2026-10-16T16:00:00Z" },
+      "end": { "dateTime": "2026-10-16T16:30:00Z" },
+      "hangoutLink": "https://meet.google.com/abc-defg-hij",
+      "conferenceData": {
+        "entryPoints": [
+          { "entryPointType": "video", "uri": "https://meet.google.com/abc-defg-hij" }
+        ]
+      },
+      "attendees": [
+        { "email": "reviewer@example.com", "self": true, "responseStatus": "accepted" },
+        { "email": "approver@example.com", "displayName": "Ada Approver" }
+      ]
+    },
+    {
+      "kind": "calendar#event",
+      "id": "8q3r2s1t0teamslink",
+      "status": "confirmed",
+      "summary": "Risk review with Ferncliff",
+      "location": "Microsoft Teams Meeting",
+      "description": "Join: https://teams.microsoft.com/l/meetup-join/19%3ameeting_RmVybmNsaWZmUmlza1Jldmlldw%40thread.v2/0?context=%7b%22Tid%22%3a%2200000000-0000-4000-8000-0000000000bb%22%2c%22Oid%22%3a%221f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5%22%7d",
+      "start": { "dateTime": "2026-10-16T14:00:00Z" },
+      "end": { "dateTime": "2026-10-16T14:30:00Z" }
+    },
+    {
+      "kind": "calendar#event",
+      "id": "cancelled0001",
+      "status": "cancelled",
+      "summary": "Old sync",
+      "start": { "dateTime": "2026-10-18T10:00:00Z" },
+      "end": { "dateTime": "2026-10-18T10:30:00Z" }
+    },
+    {
+      "kind": "calendar#event",
+      "id": "allday0001",
+      "status": "confirmed",
+      "summary": "Site visit",
+      "start": { "date": "2026-10-21" },
+      "end": { "date": "2026-10-22" }
+    }
+  ]
+}

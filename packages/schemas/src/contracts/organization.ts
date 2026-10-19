@@ -487,6 +487,18 @@ const MeetingSettings = z
       .nullable(),
     notice_text: z.string().trim().min(1).max(2000).nullable(),
     acknowledgement: z.enum(meetingAcknowledgements).nullable(),
+    /** Whether people may connect their own calendar, read only (wave 6, slice C). */
+    calendar_reading: z.boolean().nullable(),
+    /** The Microsoft tenant whose Teams meetings may be linked, once consented there. */
+    teams_tenant_id: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+        "Enter the tenant id, such as 72f988bf-86f1-41af-91ab-2d7cd011db47.",
+      )
+      .nullable(),
   })
   .meta({ id: "MeetingSettings" });
 
@@ -498,6 +510,8 @@ const MeetingSettingsDefault = z
     capture_rules: z.array(CaptureRule),
     notice_text: z.string(),
     acknowledgement: z.enum(meetingAcknowledgements),
+    calendar_reading: z.boolean(),
+    teams_tenant_id: z.string().nullable(),
   })
   .meta({ id: "MeetingSettingsDefault" });
 

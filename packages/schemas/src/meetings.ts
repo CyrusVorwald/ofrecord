@@ -97,3 +97,12 @@ export const ProcessMeetingSettings = z
   })
   .meta({ id: "ProcessMeetingSettings" });
 export type ProcessMeetingSettings = z.infer<typeof ProcessMeetingSettings>;
+
+/** Where a platform's transcript stands, and the calendars a person may connect (wave 6, slice C). */
+export const platformStates = [
+  "waiting",
+  "fetched",
+  "blocked_by_policy",
+  "not_transcribed",
+] as const;
+export const calendarProviders = ["microsoft", "google"] as const;

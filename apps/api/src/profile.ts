@@ -3,6 +3,7 @@ import { basename, resolve } from "node:path";
 import { chromiumPdfRenderer } from "@ofrecord/adapter-chromium";
 import { CLAUDE, CLAUDE_TEXT, claudeModel, claudeText } from "@ofrecord/adapter-claude";
 import { endpointModel, endpointTranscription } from "@ofrecord/adapter-endpoint";
+import { fakeGoogle, googleCalendar } from "@ofrecord/adapter-google-calendar";
 import { CHIRP, googleTranscription } from "@ofrecord/adapter-google-stt";
 import { JEV, jevModel } from "@ofrecord/adapter-jev";
 import {
@@ -23,7 +24,15 @@ import {
   fixtureTranscription,
   platformTranscription,
 } from "@ofrecord/adapter-speech";
-import { clouds, fakeTeams, teamsChat, teamsTab } from "@ofrecord/adapter-teams";
+import {
+  clouds,
+  type FakeTeams,
+  fakeTeams,
+  graphMeetings,
+  microsoftCalendar,
+  teamsChat,
+  teamsTab,
+} from "@ofrecord/adapter-teams";
 import { rfc3161Timestamps } from "@ofrecord/adapter-tsa";
 import type { Db } from "@ofrecord/db";
 import {
@@ -46,10 +55,12 @@ import {
   allowedModelService,
   allowedRegistryService,
   allowedSpeechService,
+  calendarReadingDefault,
   meetingCaptureDefault,
   type ProfileFile,
   parseProfileFile,
   participantLinks,
+  platformNotifications,
   shapes,
   teamsSurface,
   timestampAnchors,
@@ -110,6 +121,7 @@ const devSecrets: Record<string, string> = {
   "teams-app-secret": "ofrecord-dev-teams-secret",
   "slack-client-secret": "ofrecord-dev-slack-client-secret",
   "slack-signing-secret": "ofrecord-dev-slack-signing-secret",
+  "google-calendar-client-secret": "ofrecord-dev-google-calendar-secret",
 };
 
 /** The bot's application id the local fake Teams signs for, when the dev profile names none. */
@@ -133,6 +145,8 @@ interface Loading {
   env: Record<string, string | undefined>;
   dev: boolean;
   clock: Clock;
+  /** The dev profile's fakes, built once and shared by every adapter that talks to them. */
+  fakes: { teams?: FakeTeams; google?: ReturnType<typeof fakeGoogle> };
 }
 
 /** Builds the adapter the profile names for `port`, or refuses to start when this build lacks it. */
@@ -417,19 +431,7 @@ async function buildTeams(
   const appSecret = await kms.getSecret("teams-app-secret");
   const publicUrl = l.settings.OFRECORD_PUBLIC_URL;
   const tab = teamsSurface(l.spec.shape, place) === "tab";
-  const local = place.cloud === "local";
-  const fake = local
-    ? fakeTeams({
-        publicUrl: new URL(publicUrl).origin,
-        appId: l.settings.TEAMS_APP_ID ?? DEV_TEAMS_APP_ID,
-        botEndpoint: `${new URL(publicUrl).origin}${TEAMS_MESSAGES_PATH}`,
-      })
-    : undefined;
-  const appId = l.settings.TEAMS_APP_ID ?? (local ? DEV_TEAMS_APP_ID : undefined);
-  const tenantId = l.settings.TEAMS_TENANT_ID ?? (local ? DEV_TEAMS_TENANT : undefined);
-  if (!(appId && tenantId))
-    throw new Error("The teams adapter needs TEAMS_APP_ID and TEAMS_TENANT_ID.");
-  const cloud = fake?.cloud ?? clouds[place.cloud as Exclude<typeof place.cloud, "local">];
+  const { cloud, appId, tenantId } = teamsRegistration(l, place.cloud);
   const options = { cloud, appId, tenantId, appSecret, clock: l.clock, publicUrl };
   const port = tab ? teamsTab(options) : teamsChat(options);
   const teamsApp: TeamsApp = {
@@ -437,7 +439,75 @@ async function buildTeams(
     surface: tab ? "tab" : "bot",
     frameAncestors: cloud.frameAncestors,
   };
-  return { port, surfaces: fake ? [fake.surface] : [], teamsApp };
+  return { port, surfaces: [], teamsApp };
+}
+
+/** The dev profile's fake Teams, made once whichever adapter asks first. */
+function localTeams(l: Loading): FakeTeams {
+  const origin = new URL(l.settings.OFRECORD_PUBLIC_URL).origin;
+  l.fakes.teams ??= fakeTeams({
+    publicUrl: origin,
+    appId: l.settings.TEAMS_APP_ID ?? DEV_TEAMS_APP_ID,
+    botEndpoint: `${origin}${TEAMS_MESSAGES_PATH}`,
+  });
+  return l.fakes.teams;
+}
+
+/**
+ * Teams' app registration in a cloud (ADR 0014; docs/deployment-profiles.md, Teams transcripts):
+ * one for the commercial cloud and GCC, one in Azure Government for GCC High and DoD, named by
+ * TEAMS_APP_ID and TEAMS_TENANT_ID; the local fake's in dev.
+ */
+function teamsRegistration(l: Loading, cloudName: string) {
+  const local = cloudName === "local";
+  const appId = l.settings.TEAMS_APP_ID ?? (local ? DEV_TEAMS_APP_ID : undefined);
+  const tenantId = l.settings.TEAMS_TENANT_ID ?? (local ? DEV_TEAMS_TENANT : undefined);
+  if (!(appId && tenantId))
+    throw new Error("The teams adapter needs TEAMS_APP_ID and TEAMS_TENANT_ID.");
+  const cloud = local
+    ? localTeams(l).cloud
+    : clouds[cloudName as Exclude<typeof cloudName, "local"> & keyof typeof clouds];
+  return { cloud, appId, tenantId };
+}
+
+/**
+ * Teams transcripts through Graph and Outlook calendars (wave 6, slice C) on the Teams app's
+ * registration in the profile's cloud. In SaaS the app serves every customer's tenant, each named by
+ * its administrator; a deployment the customer runs reads its own tenant, TEAMS_TENANT_ID.
+ */
+async function buildMeetingPlatforms(l: Loading, kms: KmsPort) {
+  const place = l.spec.meeting_platforms.teams ?? l.spec.chat.teams;
+  const wantsTeams = l.spec.adapters.meeting_platforms.includes("teams");
+  const wantsOutlook = l.spec.adapters.calendars.includes("microsoft");
+  if (!(place && (wantsTeams || wantsOutlook))) return {};
+  const { cloud, appId, tenantId } = teamsRegistration(l, place.cloud);
+  const appSecret = await kms.getSecret("teams-app-secret");
+  const shared = l.spec.shape === "saas";
+  return {
+    ...(wantsTeams && {
+      teams: graphMeetings({
+        cloud,
+        cloudName: place.cloud,
+        appId,
+        appSecret,
+        clock: l.clock,
+        ...(shared ? {} : { homeTenant: tenantId }),
+      }),
+    }),
+    ...(wantsOutlook && { microsoft: microsoftCalendar({ cloud, appId, appSecret }) }),
+  };
+}
+
+/** People's Google calendars, read only, on the OAuth client the environment names; the fake's in dev. */
+async function buildGoogleCalendar(l: Loading, kms: KmsPort) {
+  if (!l.spec.adapters.calendars.includes("google")) return undefined;
+  const clientId = l.settings.GOOGLE_CALENDAR_CLIENT_ID ?? (l.dev ? "ofrecord-dev" : undefined);
+  if (!clientId) throw new Error("The google calendar needs GOOGLE_CALENDAR_CLIENT_ID.");
+  const clientSecret = await kms.getSecret("google-calendar-client-secret");
+  if (!l.dev || l.settings.GOOGLE_CALENDAR_CLIENT_ID)
+    return googleCalendar({ clientId, clientSecret });
+  l.fakes.google ??= fakeGoogle(l.settings.OFRECORD_PUBLIC_URL);
+  return googleCalendar({ clientId, clientSecret, hosts: l.fakes.google.hosts });
 }
 
 /**
@@ -588,7 +658,7 @@ export async function loadProfile({
   const settings = parseEnv(env, { dev });
   // A port for testability; the server's follows the database's time (clock.ts).
   const clock = processClock(startingShift(settings.OFRECORD_DEV_CLOCK_SHIFT, dev));
-  const l: Loading = { spec, settings, env, dev, clock };
+  const l: Loading = { spec, settings, env, dev, clock, fakes: {} };
   checkSettings(l);
 
   // Keys and secrets first: the other adapters take their secrets from there.
@@ -605,6 +675,9 @@ export async function loadProfile({
   const timestamps = buildTimestamps(l);
   const chat = await buildChat(l, kms);
   const transcription = await buildTranscription(l, kms);
+  const { teams: meetingTeams, microsoft } = await buildMeetingPlatforms(l, kms);
+  const google = await buildGoogleCalendar(l, kms);
+  const calendars = { ...(microsoft && { microsoft }), ...(google && { google }) };
   // identity_external, email_in, and logs select no adapter yet: magic links are built in the
   // service, and identity_external only turns External Participants' links on or off
   // (`external_participant_links`); inbound mail is Phase 2, and logs go to stdout. Every
@@ -629,6 +702,8 @@ export async function loadProfile({
     ...(chat.ports && { chat: chat.ports }),
     ...(transcription && { transcription }),
     transcripts: (platform) => platformTranscription({ platform }),
+    ...(meetingTeams && { meetingPlatforms: { teams: meetingTeams } }),
+    ...(Object.keys(calendars).length && { calendars }),
   };
   const shape = shapes[spec.shape];
   return {
@@ -642,6 +717,8 @@ export async function loadProfile({
       oauth_metadata_documents: shape.mcp,
       webhook_destinations: webhookDestinations(spec),
       meeting_capture: meetingCaptureDefault(spec),
+      calendar_reading: calendarReadingDefault(spec),
+      platform_notifications: platformNotifications(spec),
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     release: l.settings.OFRECORD_RELEASE,
@@ -651,7 +728,9 @@ export async function loadProfile({
     devClock: dev,
     defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,
     ports,
-    http: [storage.http, ...chat.surfaces].filter((s): s is HttpSurface => s !== undefined),
+    http: [storage.http, l.fakes.teams?.surface, ...chat.surfaces, l.fakes.google?.surface].filter(
+      (s): s is HttpSurface => s !== undefined,
+    ),
     ...(chat.teamsApp ? { teamsApp: chat.teamsApp } : {}),
   };
 }

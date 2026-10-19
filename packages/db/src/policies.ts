@@ -182,6 +182,8 @@ const OF_MEETING = "meeting_id IN (SELECT id FROM meetings)";
 const MEMBER_ATTENDEE = `meeting_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = ${ACTOR} AND kind = 'member')`;
 /** A segment is written by the person whose capture runs, through the relay. */
 const CAPTURER = `meeting_id IN (SELECT id FROM meetings WHERE capture_actor_id = ${ACTOR})`;
+/** The System Actor, on a Meeting whose transcript is a platform's, which it fetches. */
+const PLATFORM_FETCH = `${SYSTEM_ACTOR} AND meeting_id IN (SELECT id FROM meetings WHERE source = 'teams')`;
 
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
@@ -285,10 +287,42 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`${OF_MEETING} AND (${PROJECTS})`),
     insert: write(`actor_id = ${ACTOR} AND ${OF_MEETING} AND (${PROJECTS})`),
   },
+  /**
+   * A transcript is read by the Meeting's Member attendees and written by the capturing person, the
+   * uploader included (wave 6, slice C); a platform's is also read and written by the System Actor,
+   * which fetches it from Graph after the meeting.
+   */
   transcript_segments: {
-    select: read(`${MEMBER_ATTENDEE} AND ${OF_MEETING} AND (${PROJECTS})`),
-    insert: write(`${CAPTURER} AND (${PROJECTS})`),
+    select: read(`(${MEMBER_ATTENDEE} OR (${PLATFORM_FETCH})) AND ${OF_MEETING} AND (${PROJECTS})`),
+    insert: write(`(${CAPTURER} OR (${PLATFORM_FETCH})) AND (${PROJECTS})`),
   },
+  /** A platform's summary: read as the transcript, written by the System's fetch alone. */
+  platform_summaries: {
+    select: read(`(${MEMBER_ATTENDEE} OR (${PLATFORM_FETCH})) AND ${OF_MEETING} AND (${PROJECTS})`),
+    insert: write(`${PLATFORM_FETCH} AND (${PROJECTS})`),
+  },
+  /** Your notes are their writer's alone: no administrator, no System (ADR 0018, section 7). */
+  personal_notes: {
+    select: read(`${OWNER} AND (${PROJECTS})`),
+    insert: write(`${OWNER} AND ${OF_MEETING} AND (${PROJECTS})`),
+    update: both(`${OWNER} AND (${PROJECTS})`),
+  },
+  /** A person's own calendar, theirs alone. */
+  calendar_connections: {
+    select: read(OWN_KEY),
+    insert: write(OWN_KEY),
+    update: both(OWN_KEY),
+  },
+  /**
+   * Graph subscriptions are the System's: it makes, renews, and ends them; an administrator reads
+   * and may end them, to see why a Teams Meeting heard nothing.
+   */
+  platform_subscriptions: {
+    select: read(`((${SYSTEM_ACTOR}) OR (${ADMINISTERS} AND ${HOME})) AND (${PROJECTS})`),
+    insert: write(`(${SYSTEM_ACTOR}) AND ${OF_MEETING} AND (${PROJECTS})`),
+    update: both(`((${SYSTEM_ACTOR}) OR (${ADMINISTERS} AND ${HOME})) AND (${PROJECTS})`),
+  },
+
   /**
    * Only an External Participant is updated, in its home Organization, to disable it or bring it
    * back (2), and an App Actor, disabled when its App is uninstalled (ADR 0014).
@@ -899,6 +933,9 @@ export const ownerScopes: Partial<
   meeting_attendees: [["meeting_id", "meetings", "meeting"]],
   meeting_consent_events: [["meeting_id", "meetings", "meeting"]],
   transcript_segments: [["meeting_id", "meetings", "meeting"]],
+  personal_notes: [["meeting_id", "meetings", "meeting"]],
+  platform_summaries: [["meeting_id", "meetings", "meeting"]],
+  platform_subscriptions: [["meeting_id", "meetings", "meeting"]],
 };
 
 /**

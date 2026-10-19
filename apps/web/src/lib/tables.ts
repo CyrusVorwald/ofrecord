@@ -118,7 +118,8 @@ const readUnder = <N extends OperationName>(
   paging: "all" | "pages" = "all",
 ) =>
   queryOptions({
-    queryKey: keys.list(table, params, paging),
+    // Every read's input is an object; TypeScript stops resolving that across so many operations.
+    queryKey: keys.list(table, params as Record<string, unknown>, paging),
     queryFn: ({ signal }) => apiFetch(operation, params, { signal }),
   });
 /**

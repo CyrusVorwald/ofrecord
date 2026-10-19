@@ -23,11 +23,15 @@ export interface MeetingSettingsSet {
   capture_rules: CaptureRule[] | null;
   notice_text: string | null;
   acknowledgement: MeetingAcknowledgement | null;
+  /** Whether people may connect their own calendar (ADR 0018, section 9). */
+  calendar_reading: boolean | null;
+  /** The Microsoft tenant whose Teams meetings may be linked, once an administrator consented there. */
+  teams_tenant_id: string | null;
 }
 
 export type MeetingSettingsDefault = {
-  [K in keyof MeetingSettingsSet]: NonNullable<MeetingSettingsSet[K]>;
-};
+  [K in Exclude<keyof MeetingSettingsSet, "teams_tenant_id">]: NonNullable<MeetingSettingsSet[K]>;
+} & { teams_tenant_id: string | null };
 
 /** In force for one Meeting: the rules the Organization's, then the Process's. */
 export type MeetingSettingsInForce = Omit<MeetingSettingsDefault, "capture_rules"> & {
@@ -66,6 +70,8 @@ export function meetingDefaults(defaults: ServiceDefaults, ports: Ports): Meetin
     capture_rules: [OUTSIDE_CONFIRM],
     notice_text: defaultNotice(ports.transcription?.describe().adapter),
     acknowledgement: "members_click",
+    calendar_reading: defaults.calendar_reading,
+    teams_tenant_id: ports.meetingPlatforms?.teams?.describe().homeTenant ?? null,
   };
 }
 
@@ -80,9 +86,12 @@ export async function meetingSettingsOf(
     meeting_capture_rules: unknown;
     meeting_notice_text: string | null;
     meeting_acknowledgement: MeetingAcknowledgement | null;
+    calendar_reading: boolean | null;
+    teams_tenant_id: string | null;
   }>(
     tx,
-    sql`SELECT meeting_capture, meeting_ai, meeting_capture_rules, meeting_notice_text, meeting_acknowledgement
+    sql`SELECT meeting_capture, meeting_ai, meeting_capture_rules, meeting_notice_text, meeting_acknowledgement,
+               calendar_reading, teams_tenant_id
           FROM organization_settings WHERE organization_id = ${organizationId}`,
   );
   const rules = row?.meeting_capture_rules;
@@ -92,6 +101,8 @@ export async function meetingSettingsOf(
     capture_rules: Array.isArray(rules) ? rules.map((r) => CaptureRuleSchema.parse(r)) : null,
     notice_text: row?.meeting_notice_text ?? null,
     acknowledgement: row?.meeting_acknowledgement ?? null,
+    calendar_reading: row?.calendar_reading ?? null,
+    teams_tenant_id: row?.teams_tenant_id ?? null,
   };
 }
 
@@ -119,6 +130,8 @@ export function settingsInForce(
     ],
     notice_text: set.notice_text ?? defaults.notice_text,
     acknowledgement: set.acknowledgement ?? defaults.acknowledgement,
+    calendar_reading: set.calendar_reading ?? defaults.calendar_reading,
+    teams_tenant_id: set.teams_tenant_id ?? defaults.teams_tenant_id,
     capture_off_by: offBy,
   };
 }

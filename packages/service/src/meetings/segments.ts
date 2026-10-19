@@ -24,6 +24,12 @@ export interface SegmentTarget {
    * label. Absent for a platform's transcript, whose labels are the platform's.
    */
   channelSpeaker?: { actorId: string; name: string };
+  /**
+   * A platform's speakers by the name it gives them, to the Member each is (wave 6, slice C): a
+   * Teams transcript's voice tags are the attendees' signed-in names, so the speaker is known by the
+   * platform's identity, never by their voice.
+   */
+  platformSpeakers?: ReadonlyMap<string, string>;
 }
 
 export interface WrittenSegment {
@@ -70,6 +76,7 @@ async function insertSegment(
   sequence: number,
 ): Promise<string | null> {
   const you = s.channel === 0 && !s.excludedId ? to.channelSpeaker : undefined;
+  const named = s.speakerLabel ? (to.platformSpeakers?.get(s.speakerLabel) ?? null) : null;
   const [row] = await rows<{ id: string }>(
     ctx.tx,
     sql`INSERT INTO transcript_segments
@@ -79,7 +86,7 @@ async function insertSegment(
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${to.projectId}, ${to.meetingId}, ${sequence},
            ${s.startsMs}, ${s.endsMs}, ${s.text}, ${s.channel},
            ${you ? you.name : s.speakerLabel}, ${s.speakerSource},
-           ${you ? you.actorId : null}, ${to.adapter}, ${s.model.name}, ${s.model.version},
+           ${you ? you.actorId : named}, ${to.adapter}, ${s.model.name}, ${s.model.version},
            ${s.excludedId}, ${ctx.actor.id})
         ON CONFLICT (meeting_id, channel, starts_ms) DO NOTHING
         RETURNING id`,

@@ -3,6 +3,7 @@ import { emailAddress, instant, rowId } from "../inputs.ts";
 import {
   attendeeKinds,
   CaptureRuleRef,
+  calendarProviders,
   captureRuleActions,
   captureStates,
   consentEventKinds,
@@ -10,6 +11,7 @@ import {
   meetingAiSettings,
   meetingCaptureSettings,
   meetingSources,
+  platformStates,
   speakerSources,
 } from "../meetings.ts";
 import { contract } from "../registry.ts";
@@ -68,6 +70,11 @@ const Meeting = z
     starts_at: z.string(),
     ends_at: z.string().nullable(),
     source: z.enum(meetingSources),
+    /**
+     * Where a platform's transcript stands: waiting for it, fetched, blocked by the tenant's policy,
+     * or not made; null unless a platform is the source (wave 6, slice C).
+     */
+    platform_state: z.enum(platformStates).nullable(),
     capture_state: z.enum(captureStates),
     capture_actor_id: z.string().nullable(),
     /** Since when audio has arrived with nothing transcribed; null while transcription keeps up. */
@@ -151,13 +158,18 @@ export const createMeeting = contract({
     ends_at: instant.optional(),
     /** Who else is invited; the caller is always an attendee. */
     attendees: z.array(AttendeeInput).max(100).optional(),
+    /**
+     * Whether the members invited are sent the invitation with the notice line (ADR 0018, section
+     * 6, layer 1); true when absent.
+     */
+    send_invitation: z.boolean().optional(),
   }),
   output: Meeting,
   permissions: ["project.write"],
   confirmation: "Add the meeting {title} to this case.",
   errors: ["project-archived"],
   description:
-    "Adds a meeting about one case the caller can read, with its time and who is invited, the caller among them. Its transcript is OfRecord's own capture. Nothing on the case changes.",
+    "Adds a meeting about one case the caller can read, with its time and who is invited, the caller among them. Its transcript is OfRecord's own capture. Each member invited is sent the invitation, which carries the notice that the meeting may be transcribed and how to object, recorded as the meeting's first consent event; people outside the organization are listed for the caller to tell. Nothing on the case changes.",
 });
 
 export const getMeeting = contract({
@@ -298,6 +310,282 @@ export const recordConsent = contract({
     "Records one layer of notice or consent: the spoken notice at the start or repeated for someone late, a member's own acknowledgement, an attendee notified by the announcement, an objection, which pauses capture, or a speaker left out. The first spoken notice turns a starting capture to capturing.",
 });
 
+// ---------------------------------------------------------------------------------------------
+// Slice C: the case's meetings, a platform's meeting, an uploaded transcript, Your notes, a
+// platform's own summary, and a person's calendar.
+
+const inCase = { project_id: rowId, case_id: rowId };
+
+/** A meeting as the case's list shows it. */
+const MeetingRow = Meeting.pick({
+  id: true,
+  title: true,
+  starts_at: true,
+  ends_at: true,
+  source: true,
+  platform_state: true,
+  capture_state: true,
+})
+  .extend({
+    attendees: z.int(),
+    /** Whether the reader may read a transcript of it, and one is there. */
+    has_transcript: z.boolean(),
+    /** Who added it or linked it. */
+    created_by_actor_id: z.string(),
+  })
+  .meta({ id: "MeetingRow" });
+
+export const listMeetings = contract({
+  name: "list-meetings",
+  group: "meetings",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/cases/{case_id}/meetings",
+  input: z.strictObject(inCase),
+  output: z.object({ items: z.array(MeetingRow) }),
+  permissions: ["project.read"],
+  description:
+    "A case's meetings the caller reads, upcoming first by start and then the past, newest first: each its time, title, transcript source, where a platform's transcript stands, and whether the caller may read a transcript of it.",
+});
+
+export const linkMeeting = contract({
+  name: "link-meeting",
+  group: "meetings",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  status: 201,
+  path: "/projects/{project_id}/cases/{case_id}/meetings/link",
+  input: z.strictObject({
+    ...inCase,
+    /** The meeting's Teams join link, as its invitation carries it. */
+    join_url: z.string().trim().min(1).max(2000),
+  }),
+  output: Meeting,
+  permissions: ["project.write"],
+  confirmation: "Link this Teams meeting to the case.",
+  errors: [
+    "project-archived",
+    "platform-unavailable",
+    "teams-other-tenant",
+    "teams-meeting-not-found",
+    "teams-not-consented",
+    "teams-blocked-by-policy",
+  ],
+  description:
+    "Links a Microsoft Teams meeting to a case by its join link: the meeting's title, time, and who was invited come from Teams, the members among them its attendees, and its transcript is fetched from Teams once the meeting ends. Only a meeting in the organization's own Microsoft tenant may be linked. A link already on the case answers that meeting.",
+});
+
+export const uploadTranscript = contract({
+  name: "upload-transcript",
+  group: "meetings",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: `${meetingPath}/transcript`,
+  input: z.strictObject({
+    ...inMeeting,
+    format: z.literal("webvtt"),
+    /** The transcript file's text, as WebVTT. */
+    body: z.string().min(1).max(3_000_000, "The transcript is larger than 3 MB."),
+  }),
+  output: Meeting,
+  permissions: ["project.write"],
+  confirmation: "Add this transcript to the meeting.",
+  errors: ["project-archived", "not-attendee", "transcript-present"],
+  description:
+    "Takes a meeting's transcript from a WebVTT file uploaded by a member who attends it: its cues become the meeting's segments, each speaker as the file names them, not confirmed, and the meeting's source becomes the upload, by the caller. A meeting that has a transcript is refused. A file that is not WebVTT is refused whole.",
+});
+
+const PersonalNotes = z
+  .object({
+    /** The notepad's document, as the editor saves it; null before the first save. */
+    content: z.record(z.string(), z.unknown()).nullable(),
+    client_at: z.string().nullable(),
+    updated_at: z.string().nullable(),
+  })
+  .meta({ id: "PersonalNotes" });
+
+export const getPersonalNotes = contract({
+  name: "get-personal-notes",
+  group: "meetings",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: `${meetingPath}/notes`,
+  input: z.strictObject(inMeeting),
+  output: PersonalNotes,
+  permissions: ["project.read"],
+  ownPagesOnly: true,
+  description:
+    "The caller's own notes for a meeting, which no one else reads, not an administrator; empty before the first save.",
+});
+
+export const savePersonalNotes = contract({
+  name: "save-personal-notes",
+  group: "meetings",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: `${meetingPath}/notes`,
+  input: z.strictObject({
+    ...inMeeting,
+    content: z
+      .record(z.string(), z.unknown())
+      .refine((c) => JSON.stringify(c).length <= 500_000, "Your notes are too long."),
+    /** When the caller's device saved them; a save older than the one stored is ignored. */
+    client_at: instant,
+  }),
+  output: PersonalNotes,
+  permissions: ["project.read"],
+  ownPagesOnly: true,
+  idempotent: true,
+  archived: "allowed",
+  description:
+    "Saves the caller's own notes for a meeting they read, kept from everyone else. A save made on the device before the one stored is ignored and answers the stored notes.",
+});
+
+const PlatformSummary = z
+  .object({
+    id: z.string(),
+    platform: z.enum(meetingSources),
+    /** The product that wrote it, such as Microsoft 365 Copilot. */
+    product: z.string(),
+    /** "Written by Microsoft 365 Copilot. Not reviewed in OfRecord." */
+    label: z.string(),
+    notes: z.array(
+      z.object({
+        title: z.string(),
+        text: z.string(),
+        points: z.array(z.object({ title: z.string(), text: z.string() })),
+      }),
+    ),
+    action_items: z.array(
+      z.object({ title: z.string(), text: z.string(), owner: z.string().nullable() }),
+    ),
+    fetched_at: z.string(),
+  })
+  .meta({ id: "PlatformSummary" });
+
+export const listPlatformSummaries = contract({
+  name: "list-platform-summaries",
+  group: "meetings",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: `${meetingPath}/platform-summaries`,
+  input: z.strictObject(inMeeting),
+  output: z.object({ items: z.array(PlatformSummary) }),
+  permissions: ["project.read"],
+  description:
+    "A meeting platform's own AI summaries of the meeting, newest first, for those who read its transcript: kept apart from the transcript and OfRecord's notes, each labelled as the platform's and not reviewed in OfRecord.",
+});
+
+const CalendarConnection = z
+  .object({
+    provider: z.enum(calendarProviders),
+    /** Whether the deployment can connect this provider. */
+    available: z.boolean(),
+    /** The connected account, null when not connected. */
+    account: z.string().nullable(),
+    connected_at: z.string().nullable(),
+  })
+  .meta({ id: "CalendarConnection" });
+
+export const listCalendarConnections = contract({
+  name: "list-calendar-connections",
+  group: "meetings",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/calendar/connections",
+  input: z.strictObject({}),
+  output: z.object({
+    /** Whether the organization lets people connect a calendar. */
+    allowed: z.boolean(),
+    items: z.array(CalendarConnection),
+  }),
+  permissions: [],
+  ownPagesOnly: true,
+  description:
+    "The caller's own calendar connections, one per provider the deployment offers, and whether the organization lets people connect one.",
+});
+
+export const connectCalendar = contract({
+  name: "connect-calendar",
+  group: "meetings",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/calendar/connect",
+  input: z.strictObject({ provider: z.enum(calendarProviders) }),
+  output: z.object({
+    /** Where the browser goes to grant read-only access; it returns to OfRecord. */
+    authorize_url: z.string(),
+  }),
+  permissions: [],
+  ownPagesOnly: true,
+  // No project is named.
+  archived: "allowed",
+  errors: ["calendar-off", "calendar-unavailable"],
+  description:
+    "Starts connecting the caller's own calendar, read only: answers the provider's address the browser goes to, which returns to OfRecord to finish. OfRecord reads only events the caller links to a case.",
+});
+
+export const disconnectCalendar = contract({
+  name: "disconnect-calendar",
+  group: "meetings",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/calendar/{provider}/disconnect",
+  input: z.strictObject({ provider: z.enum(calendarProviders) }),
+  output: CalendarConnection,
+  permissions: [],
+  ownPagesOnly: true,
+  idempotent: true,
+  destructive: true,
+  archived: "allowed",
+  description: "Disconnects the caller's own calendar and forgets its grant.",
+});
+
+const CalendarEvent = z
+  .object({
+    provider: z.enum(calendarProviders),
+    id: z.string(),
+    title: z.string(),
+    starts_at: z.string(),
+    ends_at: z.string(),
+    join_url: z.string().nullable(),
+    /** Whether the link is a Teams meeting whose transcript OfRecord can fetch. */
+    teams: z.boolean(),
+    /** Why the event is about the case, or null. */
+    match: z.enum(["linked", "case_number", "record_name"]).nullable(),
+    /** The meeting on the case it is already, when linked. */
+    meeting_id: z.string().nullable(),
+  })
+  .meta({ id: "CalendarEvent" });
+
+export const listCalendarEvents = contract({
+  name: "list-calendar-events",
+  group: "meetings",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/cases/{case_id}/calendar-events",
+  input: z.strictObject(inCase),
+  output: z.object({
+    items: z.array(CalendarEvent),
+    unreachable: z.array(z.enum(calendarProviders)),
+  }),
+  permissions: ["project.read"],
+  ownPagesOnly: true,
+  errors: ["calendar-off"],
+  description:
+    "The caller's own calendar events of the next 14 days, read now and kept nowhere, those about the case first: a meeting already linked, the case's number, or its party's name in the title. A provider that could not be read is named in unreachable.",
+});
+
 export const meetingContracts = [
   createMeeting,
   getMeeting,
@@ -307,4 +595,14 @@ export const meetingContracts = [
   pauseCapture,
   stopCapture,
   recordConsent,
+  listMeetings,
+  linkMeeting,
+  uploadTranscript,
+  getPersonalNotes,
+  savePersonalNotes,
+  listPlatformSummaries,
+  listCalendarConnections,
+  connectCalendar,
+  disconnectCalendar,
+  listCalendarEvents,
 ];

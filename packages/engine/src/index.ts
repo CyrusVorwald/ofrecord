@@ -52,6 +52,20 @@ export {
 } from "./evaluate/names.ts";
 export { dueAtOf, endOf } from "./evaluate/requirements.ts";
 export * from "./history-sentence.ts";
+export {
+  type CalendarEventIn,
+  type CaseNames,
+  type EventMatch,
+  eventsForCase,
+  type PlatformState,
+  platformStateAfter,
+  renewalDue,
+  subscriptionExpiry,
+  type TeamsJoinLink,
+  type TeamsLinkCloud,
+  TRANSCRIPT_FIRST_ASK_MS,
+  teamsJoinLink,
+} from "./meeting-sources.ts";
 export * from "./notices.ts";
 export * from "./pages.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";

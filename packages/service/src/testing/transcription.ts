@@ -4,6 +4,7 @@ import {
   type DeviceSegment,
   eventStream,
   PortError,
+  readWebVtt,
   refuseInput,
   type TranscriptionEvent,
   type TranscriptionPort,
@@ -83,4 +84,49 @@ export function scriptedSpeech(
     },
   };
   return { port, stats };
+}
+
+/**
+ * Fetched and uploaded transcripts for the service's tests, as the `platform` adapter reads them:
+ * each WebVTT cue a final segment, its voice tag the speaker as the platform names them; a file that
+ * is not WebVTT is refused whole when written.
+ */
+export function webVttTranscripts(platform: string): TranscriptionPort {
+  const model = { name: platform, version: "webvtt" };
+  return {
+    describe: () => ({ adapter: "platform", model, takes: "transcript" }),
+    open() {
+      const events = eventStream<TranscriptionEvent>();
+      let open = true;
+      return {
+        events,
+        async write(input) {
+          if (!open) throw new PortError("invalid_input", "The session has ended.");
+          refuseInput(transcriptionInputProblems("transcript", input));
+          if (input.kind !== "transcript") return;
+          for (const cue of readWebVtt(input.body))
+            events.push({
+              kind: "final",
+              segment: {
+                startsMs: cue.startsMs,
+                endsMs: cue.endsMs,
+                text: cue.text,
+                channel: null,
+                speakerLabel: cue.voice,
+                speakerSource: "platform",
+                model,
+              },
+            });
+        },
+        async end() {
+          open = false;
+          events.close();
+        },
+        abort() {
+          open = false;
+          events.drop();
+        },
+      };
+    },
+  };
 }

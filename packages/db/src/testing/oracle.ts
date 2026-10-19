@@ -219,7 +219,12 @@ export function expectedVisible(
       case "meeting_attendees":
       case "meeting_consent_events":
       case "transcript_segments":
+      case "platform_summaries":
         return meetingRow(r);
+      case "personal_notes":
+      case "calendar_connections":
+      case "platform_subscriptions":
+        return ownMeetingMaterial(r);
       case "audit_package_cases":
       case "audit_package_renewals":
         return inProject(r) && named("audit_packages", "id", value(r, "audit_package_id"));
@@ -277,7 +282,27 @@ export function expectedVisible(
       );
     const meeting = value(r, "meeting_id");
     if (!named("meetings", "id", meeting)) return false;
-    return r.table !== "transcript_segments" || memberAttendee(meeting);
+    if (r.table !== "transcript_segments" && r.table !== "platform_summaries") return true;
+    return memberAttendee(meeting) || platformFetch(r, meeting);
+  }
+
+  /**
+   * Your notes are their writer's alone and a calendar its owner's (ADR 0018, sections 4 and 9);
+   * Graph subscriptions are the System's, and an administrator's to read (wave 6, slice C).
+   */
+  function ownMeetingMaterial(r: SeededRow): boolean {
+    if (r.table === "personal_notes") return inProject(r) && value(r, "owner_actor_id") === me;
+    if (r.table === "calendar_connections") return home(r) && value(r, "actor_id") === me;
+    return home(r) && inProject(r) && holdsOrganization("org.manage");
+  }
+
+  /** The System Actor fetches a platform's transcript, so it reads it (wave 6, slice C). */
+  function platformFetch(r: SeededRow, meetingId: unknown): boolean {
+    return (
+      home(r) &&
+      me === systemActorId &&
+      of("meetings").some((m) => m.id === meetingId && value(m, "source") === "teams")
+    );
   }
 
   /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0012). */

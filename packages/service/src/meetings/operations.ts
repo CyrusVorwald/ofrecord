@@ -9,6 +9,7 @@ import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
 import { type AuditKind, audit } from "../audit/log.ts";
 import { invalid, notFound, refused, ServiceError } from "../errors.ts";
+import { createNotices, noticeKey } from "../notifications/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
@@ -26,13 +27,14 @@ import {
  * meetings). Every write is soft: a Meeting decides nothing and takes no Case lock. Each layer of
  * notice and consent is a `meeting_consent_events` row and an audit entry, written together.
  */
-interface MeetingRow {
+export interface MeetingRow {
   id: string;
   project_id: string;
   title: string;
   starts_at: Date;
   ends_at: Date | null;
   source: "ofrecord" | "teams" | "upload";
+  platform_state: "waiting" | "fetched" | "blocked_by_policy" | "not_transcribed" | null;
   capture_state: "scheduled" | "starting" | "capturing" | "paused" | "ended";
   capture_actor_id: string | null;
   capture_degraded_at: Date | null;
@@ -52,11 +54,11 @@ type Ctx = OperationContext;
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /** The Meeting as the caller reads it, every Case it is about readable; locked when `lock`. */
-async function meetingOf(ctx: Ctx, projectId: string, meetingId: string, lock = false) {
+export async function meetingOf(ctx: Ctx, projectId: string, meetingId: string, lock = false) {
   const [row] = await rows<MeetingRow>(
     ctx.tx,
-    sql`SELECT id, project_id, title, starts_at, ends_at, source, capture_state, capture_actor_id,
-               capture_degraded_at
+    sql`SELECT id, project_id, title, starts_at, ends_at, source, platform_state, capture_state,
+               capture_actor_id, capture_degraded_at
           FROM meetings WHERE id = ${meetingId} AND project_id = ${projectId} AND archived_at IS NULL
           ${lock ? sql`FOR UPDATE` : sql``}`,
   );
@@ -96,7 +98,7 @@ async function inForceFor(ctx: Ctx, process: ProcessMeetingSettings | undefined)
 }
 
 /** The Meeting as `get-meeting` answers it. */
-async function shown(ctx: Ctx, row: MeetingRow) {
+export async function shown(ctx: Ctx, row: MeetingRow) {
   const cases = await casesOf(ctx, row.id);
   const inForce = await inForceFor(ctx, cases[0]?.meetings);
   const attendees = await attendeesOf(ctx, row.id);
@@ -121,6 +123,7 @@ async function shown(ctx: Ctx, row: MeetingRow) {
     starts_at: row.starts_at.toISOString(),
     ends_at: iso(row.ends_at),
     source: row.source,
+    platform_state: row.platform_state,
     capture_state: row.capture_state,
     capture_actor_id: row.capture_actor_id,
     capture_degraded_since: iso(row.capture_degraded_at),
@@ -171,7 +174,7 @@ async function consent(
   changed(ctx, row, { consent: kind });
 }
 
-const changed = (ctx: Ctx, row: MeetingRow, payload: Record<string, unknown>) =>
+export const changed = (ctx: Ctx, row: MeetingRow, payload: Record<string, unknown>) =>
   ctx.emit([{ type: "meeting.changed", subjectId: row.id, projectId: row.project_id, payload }]);
 
 async function setState(ctx: Ctx, row: MeetingRow, state: MeetingRow["capture_state"]) {
@@ -184,7 +187,7 @@ async function setState(ctx: Ctx, row: MeetingRow, state: MeetingRow["capture_st
 }
 
 /** The caller's own attendee row as a Member, or a refusal. */
-async function ownAttendance(ctx: Ctx, meetingId: string) {
+export async function ownAttendance(ctx: Ctx, meetingId: string) {
   const [mine] = await rows<AttendeeRow>(
     ctx.tx,
     sql`SELECT id, actor_id, name, email, kind, attended FROM meeting_attendees
@@ -203,10 +206,10 @@ const notRunning = (message: string) => refused({ code: "capture-not-running", m
 // ---------------------------------------------------------------------------------------------
 // create-meeting
 
-type AttendeeInput = { actor_id: string } | { name: string; email?: string | undefined };
+export type AttendeeInput = { actor_id: string } | { name: string; email?: string | undefined };
 
 /** Who an invited attendee is: a Member or External Participant by id or address, or someone outside. */
-async function attendeeOf(ctx: Ctx, given: AttendeeInput) {
+export async function attendeeOf(ctx: Ctx, given: AttendeeInput) {
   const [known] = await rows<{ id: string; kind: string; name: string; email: string | null }>(
     ctx.tx,
     "actor_id" in given
@@ -224,14 +227,20 @@ async function attendeeOf(ctx: Ctx, given: AttendeeInput) {
   return { actorId: null, name: given.name, email: given.email ?? null, kind: "outside" as const };
 }
 
+/** The Case a meeting is about, read as the caller reads it, or not found. */
+export async function requireCase(ctx: Ctx, input: { project_id: string; case_id: string }) {
+  const [found] = await rows<{ id: string; number: number; title: string | null }>(
+    ctx.tx,
+    sql`SELECT id, number, title FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
+  );
+  if (!found) throw notFound("That case was not found.");
+  return found;
+}
+
 const createMeeting = implement(contracts.createMeeting, {
   scope: "project",
   async handler(ctx, input) {
-    const [found] = await rows<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-    );
-    if (!found) throw notFound("That case was not found.");
+    await requireCase(ctx, input);
     const startsAt = new Date(input.starts_at);
     const endsAt = input.ends_at ? new Date(input.ends_at) : null;
     if (endsAt && endsAt < startsAt) throw invalid("A meeting ends after it starts.");
@@ -267,9 +276,43 @@ const createMeeting = implement(contracts.createMeeting, {
       detail: { case_id: input.case_id, attendees: seen.size },
     });
     changed(ctx, row, { created: true });
+    if (input.send_invitation !== false) await invite(ctx, row, input.case_id);
     return shown(ctx, row);
   },
 });
+
+/**
+ * The invitation with its notice line (ADR 0018, section 6, layer 1): a notice to each Member
+ * invited, the caller aside, and one `notice_sent` event naming who was sent it and who the caller
+ * must tell, since OfRecord emails only the people it knows. The notice is the one in force now.
+ */
+async function invite(ctx: Ctx, row: MeetingRow, caseId: string) {
+  const others = (await attendeesOf(ctx, row.id)).filter((a) => a.actor_id !== ctx.actor.id);
+  if (others.length === 0) return;
+  const cases = await casesOf(ctx, row.id);
+  const notice = (await inForceFor(ctx, cases[0]?.meetings)).notice_text;
+  const sent = others.filter((a) => a.kind === "member" && a.actor_id);
+  await createNotices(
+    ctx.tx,
+    scopeOf(ctx),
+    sent.map((a) => ({
+      kind: "meeting_invited" as const,
+      key: noticeKey.of("meeting_invited", row.id, a.actor_id as string),
+      actorId: a.actor_id as string,
+      projectId: row.project_id,
+      caseId,
+      assignmentId: null,
+      detail: { meeting_id: row.id, by_actor_id: ctx.actor.id, notice_text: notice },
+    })),
+  );
+  await consent(ctx, row, "notice_sent", {
+    detail: {
+      sent_to: sent.map((a) => a.id),
+      tell_yourself: others.filter((a) => !sent.includes(a)).map((a) => a.id),
+      notice_text: notice,
+    },
+  });
+}
 
 const getMeeting = implement(contracts.getMeeting, {
   scope: "project",

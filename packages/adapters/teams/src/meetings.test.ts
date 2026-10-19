@@ -1,0 +1,195 @@
+import { createHash } from "node:crypto";
+import type { Server } from "node:http";
+import { PortError } from "@ofrecord/ports";
+import { calendarContract, meetingPlatformContract, serve } from "@ofrecord/ports/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { microsoftCalendar } from "./calendar.ts";
+import { clouds } from "./cloud.ts";
+import { FAKE_TEAMS_PATH, fakeTeams } from "./fake.ts";
+import { REVOKED_REFRESH_TOKEN } from "./fake-graph.ts";
+import { graphMeetings, graphNotifications, graphRefusal } from "./meetings.ts";
+
+/**
+ * The Graph meetings adapter and the Outlook calendar against the fake Teams, which answers from
+ * the recorded Graph responses in `recorded-graph/`; no tenant is signed in to and no meeting is
+ * recorded.
+ */
+const APP_ID = "00000000-0000-4000-8000-0000000000aa";
+const clock = { now: () => new Date() };
+
+let server: Server;
+let origin = "";
+let fake: ReturnType<typeof fakeTeams>;
+/** Answers Graph's validation challenge, as OfRecord's notification address does. */
+let receiver: Awaited<ReturnType<typeof serve>>;
+
+beforeAll(async () => {
+  receiver = await serve(async (request) => {
+    const token = new URL(request.url).searchParams.get("validationToken");
+    return new Response(token ?? "", { status: token === null ? 202 : 200 });
+  });
+  let handle: (r: Request) => Promise<Response> = async () => new Response(null, { status: 503 });
+  const served = await serve((request) => handle(request));
+  server = served.server;
+  origin = served.origin;
+  fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
+  handle = (request) => fake.surface.fetch(request);
+});
+afterAll(async () => {
+  for (const s of [server, receiver.server])
+    await new Promise<void>((done) => s.close(() => done()));
+});
+
+const port = () =>
+  graphMeetings({
+    cloud: fake.cloud,
+    cloudName: "local",
+    appId: APP_ID,
+    appSecret: "secret",
+    clock,
+  });
+
+meetingPlatformContract("graph meetings on the recording", () => ({
+  port: port(),
+  meetings: {
+    transcribed: fake.graph.joinUrl("transcribed"),
+    untranscribed: fake.graph.joinUrl("untranscribed"),
+    withheld: fake.graph.joinUrl("withheld"),
+    blocked: fake.graph.joinUrl("blocked"),
+    unknown: {
+      ...fake.graph.joinUrl("transcribed"),
+      organizerId: "0f0f0f0f-0000-4000-8000-000000000404",
+    },
+  },
+  receiver: {
+    notificationUrl: `${receiver.origin}/notify`,
+    lifecycleUrl: `${receiver.origin}/lifecycle`,
+  },
+  notificationRequest: (body, query) =>
+    new Request(
+      `https://ofrecord.test/platforms/teams/notifications/o${query ? `?${query}` : ""}`,
+      {
+        method: "POST",
+        body,
+      },
+    ),
+}));
+
+const verifier = "a-verifier-of-at-least-forty-three-characters-long-xyz";
+const challenge = createHash("sha256").update(verifier).digest("base64url");
+
+calendarContract("outlook calendar on the recording", async () => {
+  const calendar = microsoftCalendar({ cloud: fake.cloud, appId: APP_ID, appSecret: "secret" });
+  const redirectUri = `${origin}/api/v1/calendar/callback`;
+  // The fake's sign-in page passes a work account at once, as a signed-in browser would.
+  const signedIn = await fetch(calendar.authorizeUrl({ state: "s", challenge, redirectUri }), {
+    redirect: "manual",
+  });
+  const code = new URL(signedIn.headers.get("location") ?? "").searchParams.get("code") ?? "";
+  return {
+    port: calendar,
+    code,
+    verifier,
+    redirectUri,
+    revokedRefreshToken: REVOKED_REFRESH_TOKEN,
+  };
+});
+
+describe("graph meetings", () => {
+  it("finds a meeting by the link as pasted, whatever the case of its escapes", async () => {
+    const link = fake.graph.joinUrl("transcribed");
+    const upper = {
+      ...link,
+      joinUrl: link.joinUrl.replace(/%[0-9a-f]{2}/g, (e) => e.toUpperCase()),
+    };
+    const m = await port().resolve(upper);
+    expect(m.title).toBe("Risk review with Ferncliff");
+    expect(m.participants.map((p) => [p.name, p.email, p.organizer])).toEqual([
+      ["Rowan Reviewer", "reviewer@example.com", true],
+      ["Ada Approver", "approver@example.com", false],
+    ]);
+  });
+
+  it("reads Copilot's notes and action items apart from the transcript", async () => {
+    const graph = port();
+    const m = await graph.resolve(fake.graph.joinUrl("transcribed"));
+    const summary = await graph.summary?.(m);
+    expect(summary).toMatchObject({
+      id: "aiinsight-ferncliff-1",
+      notes: [{ title: "Budget and second quote", points: [{ title: "Policy" }] }],
+      actionItems: [{ title: "Send second quote", owner: "Ada Approver" }],
+    });
+    const none = await graph.resolve(fake.graph.joinUrl("untranscribed"));
+    expect(await graph.summary?.(none)).toBeNull();
+  });
+
+  it("has no summary in GCC High and DoD, where Copilot's insights are not served", () => {
+    for (const cloudName of ["gcc-high", "dod"]) {
+      const at = graphMeetings({
+        cloud: clouds[cloudName as "dod"],
+        cloudName,
+        appId: APP_ID,
+        appSecret: "x",
+        clock,
+      });
+      expect(at.summary).toBeUndefined();
+      expect(at.describe().summaryProduct).toBeNull();
+    }
+    expect(port().describe()).toEqual({
+      platform: "teams",
+      cloud: "local",
+      summaryProduct: "Microsoft 365 Copilot",
+      homeTenant: null,
+    });
+  });
+
+  it("is told of a transcript made later, with the secret it subscribed with", async () => {
+    const graph = port();
+    const m = await graph.resolve(fake.graph.joinUrl("untranscribed"));
+    const heard: string[] = [];
+    let listen: (r: Request) => Promise<Response> = async () => new Response();
+    const listener = await serve((r) => listen(r));
+    listen = async (request) => {
+      const read = await graph.notifications(request);
+      if ("validation" in read) return new Response(read.validation);
+      for (const n of read.items) heard.push(`${n.event}:${n.clientState}`);
+      return new Response(null, { status: 202 });
+    };
+    try {
+      await graph.subscribe(m, {
+        notificationUrl: `${listener.origin}/notify`,
+        lifecycleUrl: `${listener.origin}/lifecycle`,
+        clientState: "state-1",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+      const made = await fetch(`${origin}${FAKE_TEAMS_PATH}/graph-control/transcribe`, {
+        method: "POST",
+        body: JSON.stringify({ meeting: "untranscribed" }),
+      });
+      expect(((await made.json()) as { told: number[] }).told).toEqual([202]);
+      expect(heard).toEqual(["created:state-1"]);
+      expect(await graph.transcripts(m)).toHaveLength(1);
+    } finally {
+      await new Promise<void>((done) => listener.server.close(() => done()));
+    }
+  });
+
+  it("tells Graph's refusals apart by status and the tenant's switch, never by its words", () => {
+    const code = (status: number, body = "") => graphRefusal({ status, body }).code;
+    expect(code(403, '{"error":{"innerError":{"code":"GraphAccessToTranscriptsDisabled"}}}')).toBe(
+      "blocked_by_policy",
+    );
+    expect(code(403, "No application access policy")).toBe("not_consented");
+    expect(code(401)).toBe("not_consented");
+    expect(code(404)).toBe("not_found");
+    expect(code(429)).toBe("rate_limited");
+    expect(code(500)).toBe("provider_error");
+    expect(graphRefusal({ status: 403, body: "secret words" }).message).toBe(
+      "Microsoft Graph answered 403.",
+    );
+  });
+
+  it("refuses a notification that names no subscription", () => {
+    expect(() => graphNotifications('{"value":[{"clientState":"x"}]}')).toThrow(PortError);
+  });
+});

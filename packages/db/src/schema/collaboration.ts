@@ -358,6 +358,7 @@ export const notificationKinds = [
   "commented",
   "reminder",
   "due_soon",
+  "meeting_invited",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -471,7 +472,7 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'meeting_invited')) = (${t.assignmentId} is null)`,
       ),
       c.check(
         "held",

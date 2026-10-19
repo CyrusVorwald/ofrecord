@@ -1,5 +1,6 @@
 /** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0006. */
 import type { AuditFilingsPort } from "./audit-filings.ts";
+import type { CalendarPort } from "./calendar.ts";
 import type { ChatPorts } from "./chat.ts";
 import type { Clock } from "./clock.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
@@ -7,6 +8,7 @@ import type { DocumentSourcePort } from "./document-source.ts";
 import type { EmailPort } from "./email.ts";
 import type { IdentityPort } from "./identity.ts";
 import type { KmsPort } from "./kms.ts";
+import type { MeetingPlatformPort } from "./meeting-platform.ts";
 import type { ModelPort } from "./model.ts";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
@@ -16,6 +18,7 @@ import type { TranscriptionPort } from "./transcription.ts";
 
 export { isReservedAddress, reservedRefusingLookup } from "./addresses.ts";
 export * from "./audit-filings.ts";
+export * from "./calendar.ts";
 export type {
   ChatAccess,
   ChatAction,
@@ -76,7 +79,9 @@ export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export { isJsonObject, type JsonObject, jsonAt, textOf } from "./json.ts";
 export type { KmsPort, SigningKey } from "./kms.ts";
+export * from "./meeting-platform.ts";
 export * from "./model.ts";
+export { authorizationUrl, calendarRefusal, idTokenClaims, tokenGrant } from "./oauth.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
 export {
   checkCrl,
@@ -135,4 +140,11 @@ export interface Ports {
    * `platform` adapter); every profile has it, since it calls nothing.
    */
   transcripts?: (platform: string) => TranscriptionPort;
+  /**
+   * Meeting platforms whose transcripts a Meeting may take after it ends (ADR 0018, section 2), by
+   * platform; absent when the profile selects none, and linking a meeting then says so.
+   */
+  meetingPlatforms?: Partial<Record<string, MeetingPlatformPort>>;
+  /** People's own calendars, read only (ADR 0018, section 9), by provider; absent when none is set up. */
+  calendars?: Partial<Record<string, CalendarPort>>;
 }

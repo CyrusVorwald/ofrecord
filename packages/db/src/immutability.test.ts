@@ -45,6 +45,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "meeting_cases",
     "meeting_consent_events",
     "transcript_segments",
+    "platform_summaries",
   ]);
 });
 

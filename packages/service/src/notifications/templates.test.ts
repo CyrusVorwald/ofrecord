@@ -218,6 +218,19 @@ const notices: Record<string, NoticeContent> = {
   ]),
   commented: comment("commented", ["The vendor confirmed the delivery date for 12 June."]),
   decided: decision(),
+  meeting_invited: {
+    kind: "meeting_invited",
+    ...addressed,
+    case: onCase,
+    byName: "Rowan Reviewer",
+    title: "Risk review with Ferncliff",
+    when: "20 October 2026, 14:00:00 UTC",
+    notice:
+      "This meeting is transcribed by OfRecord for the case record, with speech to text by Google Cloud Speech-to-Text. The transcript is kept with the case under its records schedule and is never used to train a model. If you object, say so now and capture stops.",
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2F0190a000-0000-7000-8000-000000000001%2Fmeetings%2F0190a000-0000-7000-8000-0000000000m1",
+    },
+  },
   "decided-untitled": decision({ case: untitled, outcome: "Approve with conditions" }),
   digest: digest(),
   "digest-one-case": digest({ cases: digest().cases.slice(0, 1), ceilings: [] }),
@@ -247,7 +260,7 @@ const notices: Record<string, NoticeContent> = {
     ceilings: [],
   }),
 };
-/** The eight distinct shapes of the HTML; every kind's text is committed. */
+/** The distinct shapes of the HTML; every kind's text is committed. */
 const htmlShapes = new Set([
   "participant-first",
   "digest",
@@ -258,6 +271,7 @@ const htmlShapes = new Set([
   "checks_ceiling_raised",
   "mentioned",
   "decided",
+  "meeting_invited",
 ]);
 
 const entities: Record<string, string> = {

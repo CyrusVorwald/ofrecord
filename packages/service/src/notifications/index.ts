@@ -1,7 +1,13 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
-import { type CaseState, commentNotice, evaluate, inboxReason } from "@ofrecord/engine";
+import {
+  type CaseState,
+  commentNotice,
+  evaluate,
+  formatInstant,
+  inboxReason,
+} from "@ofrecord/engine";
 import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -42,6 +48,7 @@ import {
   type DecisionNotice,
   type DigestNotice,
   type InvitationNotice,
+  type MeetingInvitationNotice,
   type NoticeCase,
   type NoticeContent,
   type ParticipantNotice,
@@ -701,6 +708,24 @@ export const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
     : undefined;
 
 /**
+ * A meeting's invitation no longer applies once the meeting is archived or the recipient no longer
+ * attends it, and is not sent to one who can no longer read its Case.
+ */
+const meetingDrop = async (ctx: OperationContext, notice: NoticeRow) => {
+  if (notice.kind !== "meeting_invited") return undefined;
+  const attends = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT a.id FROM meeting_attendees a JOIN meetings m ON m.id = a.meeting_id
+         WHERE a.meeting_id = ${String(notice.detail.meeting_id)} AND a.actor_id = ${notice.actor_id}
+           AND m.archived_at IS NULL`,
+  );
+  if (!attends) return { drop: "closed" as const };
+  return (await mayRead(ctx.tx, notice.case_id as string, notice.actor_id))
+    ? undefined
+    : { drop: "not_eligible" as const };
+};
+
+/**
  * A notice to an Organization's Member about no Case, which opens through sign-in: an invitation,
  * from whoever sent it; or the raised check ceiling, opening the Organization's settings (A).
  */
@@ -709,7 +734,9 @@ async function organizationContent(
   notice: NoticeRow,
   recipient: Recipient,
   addressed: Addressed,
-): Promise<InvitationNotice | CeilingNotice | undefined> {
+): Promise<InvitationNotice | CeilingNotice | MeetingInvitationNotice | undefined> {
+  if (notice.kind === "meeting_invited")
+    return meetingInvitationContent(ctx, notice, recipient, addressed);
   if (notice.kind === "checks_ceiling_raised") {
     const { from, to } = notice.detail as Pick<CeilingNotice, "from" | "to">;
     const url = signInLink(ctx.publicUrl, recipient, "/settings/organization");
@@ -722,6 +749,34 @@ async function organizationContent(
     ...addressed,
     inviterName: by ? await nameOf(ctx.tx, by) : null,
     link: { url: signInLink(ctx.publicUrl, recipient) },
+  };
+}
+
+/**
+ * A meeting's invitation as it is sent: the meeting as it stands, unless it was archived, through
+ * sign-in to its page, with the notice that was in force when the invitation was made.
+ */
+async function meetingInvitationContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  recipient: Recipient,
+  addressed: Addressed,
+): Promise<MeetingInvitationNotice> {
+  const meetingId = String(notice.detail.meeting_id);
+  const meeting = await one<{ title: string; starts_at: Date }>(
+    ctx.tx,
+    sql`SELECT title, starts_at FROM meetings WHERE id = ${meetingId}`,
+  );
+  const { heading, path } = await casePage(ctx.tx, notice.case_id as string);
+  return {
+    kind: "meeting_invited",
+    ...addressed,
+    case: heading,
+    byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
+    title: meeting?.title ?? "",
+    when: meeting ? formatInstant(meeting.starts_at) : "",
+    notice: String(notice.detail.notice_text ?? ""),
+    link: { url: signInLink(ctx.publicUrl, recipient, `${path}/meetings/${meetingId}`) },
   };
 }
 
@@ -1054,7 +1109,10 @@ async function toMember(ctx: OperationContext, notice: NoticeRow, ready: Applies
 async function stillApplies(ctx: OperationContext, notice: NoticeRow) {
   const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
   if (checked && "drop" in checked) return { drop: checked.drop };
-  const commented = (await caseNoticeContent(ctx, notice)) ?? (await managerDrop(ctx, notice));
+  const commented =
+    (await caseNoticeContent(ctx, notice)) ??
+    (await managerDrop(ctx, notice)) ??
+    (await meetingDrop(ctx, notice));
   if (commented && "drop" in commented) return { drop: commented.drop };
   const [recipient] = await recipientsIn(
     ctx.tx,

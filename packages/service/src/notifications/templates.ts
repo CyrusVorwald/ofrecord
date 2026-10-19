@@ -6,6 +6,7 @@ import {
   deliveryFailure,
   inboxReason,
   jobFailure,
+  meetingInvitation,
   noticeLead,
   participantNotice,
 } from "@ofrecord/engine";
@@ -40,6 +41,7 @@ export interface AssignmentNotice extends Addressed {
     | "digest"
     | "decided"
     | "commented"
+    | "meeting_invited"
   >;
   case: NoticeCase;
   requirement: {
@@ -158,7 +160,23 @@ export interface DigestNotice extends Addressed {
   link: { url: string };
 }
 
+/**
+ * An invitation to a meeting about a Case (ADR 0018, section 6, layer 1): who invited the recipient
+ * to what and when, the notice line in force when it was sent, quoted whole, and a link to the
+ * meeting through sign-in.
+ */
+export interface MeetingInvitationNotice extends Addressed {
+  kind: "meeting_invited";
+  case: CaseHeading;
+  byName: string;
+  title: string;
+  when: string;
+  notice: string;
+  link: { url: string };
+}
+
 export type NoticeContent =
+  | MeetingInvitationNotice
   | AssignmentNotice
   | ParticipantNotice
   | FailureNotice
@@ -360,6 +378,20 @@ const decisionParts = (c: DecisionNotice, footer: string[]): NoticeParts => ({
 });
 
 /**
+ * A meeting's invitation: under the case, the engine's sentence, then the notice quoted as it will
+ * be spoken, and a button to the meeting.
+ */
+const meetingParts = (c: MeetingInvitationNotice, footer: string[]): NoticeParts => ({
+  subject: subjectOf(c.case),
+  lead: [meetingInvitation(c.byName, c.title, c.when, c.case.number)],
+  quote: { lines: [c.notice] },
+  heading: headingOf(c.case),
+  facts: [],
+  action: { label: "Open the meeting", url: c.link.url },
+  footer,
+});
+
+/**
  * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
  * so a mail client threads them and no text a person typed reaches a header.
  */
@@ -381,6 +413,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
     };
   }
   if (c.kind === "decided") return decisionParts(c, footer);
+  if (c.kind === "meeting_invited") return meetingParts(c, footer);
   if ("quote" in c) {
     return {
       subject: subjectOf(c.case),
