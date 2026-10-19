@@ -38,7 +38,7 @@ test("the pane reads the list's own cases: time to decide by requirement, a dril
   await page.getByRole("menuitem", { name: "Keep this run" }).click();
   await expect(insights.getByText(/Kept · computed .* over 2 rows/)).toBeVisible();
   await insights.getByRole("button", { name: "Replay" }).click();
-  await expect(insights.getByText("Replayed: same 2 rows, same numbers.")).toBeVisible();
+  await expect(insights.getByText("Replayed: same 2 decisions, same numbers.")).toBeVisible();
 });
 
 test("a count's bar drills into the list as one more filter, and Escape closes the pane", async ({

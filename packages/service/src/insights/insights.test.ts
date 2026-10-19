@@ -266,7 +266,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(replayed).toMatchObject({
       same_rows: true,
       same_numbers: true,
-      sentence: "Replayed: same 2 rows, same numbers.",
+      sentence: "Replayed: same 2 decisions, same numbers.",
       run: { replays_run_id: kept.id },
     });
     await expect(
@@ -312,5 +312,47 @@ describe.skipIf(!hasDatabase())("insights", () => {
       { channel: "web" },
     );
     expect(row.insight).toEqual({ measure: "time_to_decide", display: "table" });
+  });
+
+  // Last, since it takes the reviewer's read_all away.
+  it("replays with the runner's access now, telling rows no longer readable from rows no longer matching", async () => {
+    const shown = await read("reviewer", at({ measure: "cases", slice: "none" }));
+    expect(shown.total).toBe(3);
+    const kept = await h.run<Run>(
+      "keep-query-run",
+      "reviewer",
+      { project_id: projectId, measure: "cases", slice: "none", as_of: shown.as_of },
+      { channel: "web" },
+    );
+    // Every grant that reads all cases goes: the reviewer keeps only the cases they took part in.
+    const grants = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT rg.id FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id
+             WHERE m.actor_id = ${h.people.reviewer.id} AND rg.revoked_at IS NULL
+               AND 'project.cases.read_all' = ANY(r.permissions)`,
+      ),
+    );
+    for (const g of grants) await h.run("revoke-role", "admin", { role_grant_id: g.id });
+    const replayed = await h.run<Replayed>(
+      "replay-query-run",
+      "admin",
+      { project_id: projectId, query_run_id: kept.id },
+      { channel: "web" },
+    );
+    expect(replayed.same_rows).toBe(false);
+    expect(replayed.unreadable.length).toBeGreaterThan(0);
+    expect([...replayed.unreadable, ...replayed.no_longer_match].sort()).toEqual(
+      [...replayed.removed].sort(),
+    );
+    expect(replayed.sentence).toMatch(
+      /^Replayed: \d+ cases? counted then (is|are) not readable now/,
+    );
+    // The stored run is unchanged: it stays the proof.
+    const again = await h.run<Run>("get-query-run", "admin", {
+      project_id: projectId,
+      query_run_id: kept.id,
+    });
+    expect(again.row_ids).toEqual(kept.row_ids);
   });
 });

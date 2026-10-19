@@ -19561,7 +19561,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 slice V2: insights, the decisions list, query runs, and the insight setting on views and preferences",
+      "reason": "wave 6 slice V2: a replay names the rows no longer readable and no longer matching",
       "date": "2026-10-19"
     }
   },
@@ -58258,7 +58258,7 @@
     },
     "/api/v1/projects/{project_id}/query-runs/{query_run_id}/replay": {
       "post": {
-        "description": "Replays a stored query run: reads its query again at its instant, with the access its runner holds now, keeps the replay as a new run naming the one it replays, and says whether the rows and the numbers are the same.",
+        "description": "Replays a stored query run: reads its query again at its instant, with the access its runner holds now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the runner can no longer read, those that no longer match, those that match now, and whether the numbers are the same.",
         "operationId": "replay-query-run",
         "parameters": [
           {
@@ -58312,6 +58312,12 @@
                           },
                           "type": "array"
                         },
+                        "no_longer_match": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
                         "removed": {
                           "items": {
                             "type": "string"
@@ -58329,6 +58335,12 @@
                         },
                         "sentence": {
                           "type": "string"
+                        },
+                        "unreadable": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
                         }
                       },
                       "required": [
@@ -58337,6 +58349,8 @@
                         "same_numbers",
                         "added",
                         "removed",
+                        "unreadable",
+                        "no_longer_match",
                         "sentence"
                       ],
                       "type": "object"

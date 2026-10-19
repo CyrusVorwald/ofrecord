@@ -289,13 +289,16 @@ export const replayQueryRun = contract({
     /** The rows counted by one run and not the other. */
     added: z.array(z.string()),
     removed: z.array(z.string()),
-    /** "Replayed: same 47 cases, same numbers." or what differs. */
+    /** Of the removed, those the runner can no longer read, and those they read that no longer match. */
+    unreadable: z.array(z.string()),
+    no_longer_match: z.array(z.string()),
+    /** "Replayed: same 47 cases, same numbers." or what changed: "2 cases counted then are not readable now". */
     sentence: z.string(),
   }),
   permissions: ["project.read"],
   archived: "allowed",
   description:
-    "Replays a stored query run: reads its query again at its instant, with the access its runner holds now, keeps the replay as a new run naming the one it replays, and says whether the rows and the numbers are the same.",
+    "Replays a stored query run: reads its query again at its instant, with the access its runner holds now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the runner can no longer read, those that no longer match, those that match now, and whether the numbers are the same.",
 });
 
 export const insightContracts = [

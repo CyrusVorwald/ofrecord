@@ -307,7 +307,7 @@ export const Kept: Story = {
           replays_run_id: null,
           computed_at: durations.computed_at,
         },
-        replayed: "Replayed: same 2 rows, same numbers.",
+        replayed: "Replayed: same 2 decisions, same numbers.",
         replaying: false,
         onReplay: args.onReplay,
       }}

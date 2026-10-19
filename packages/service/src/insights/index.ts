@@ -17,6 +17,7 @@ import { jsonb, uuidArray } from "../sql.ts";
 import { cached, remember } from "./cache.ts";
 import { type Computed, computeInsight, type InsightInput, readsOwnOnly } from "./compute.ts";
 import { listDecisions } from "./decisions.ts";
+import { readable, replaySentence, rowNoun } from "./replay.ts";
 
 /**
  * Insights and Query runs (docs/api-surface.md, Insights; wave 6, slice V2). A reading is computed
@@ -175,18 +176,6 @@ function queryOfSpec(spec: Record<string, unknown>, asOf: Date): InsightInput {
   } as InsightInput;
 }
 
-/** "Replayed: same 47 cases, same numbers." or what differs. */
-function replaySentence(
-  same: { rows: boolean; numbers: boolean },
-  counted: number,
-  differ: number,
-) {
-  if (same.rows && same.numbers) return `Replayed: same ${counted} rows, same numbers.`;
-  if (same.rows)
-    return "Replayed: the same rows, but the numbers differ, so how they are counted has changed.";
-  return `Replayed: ${differ} ${differ === 1 ? "row differs" : "rows differ"}.`;
-}
-
 const replayQueryRun = implement(contracts.replayQueryRun, {
   scope: "project",
   async handler(ctx, input) {
@@ -195,31 +184,35 @@ const replayQueryRun = implement(contracts.replayQueryRun, {
     const query = queryOfSpec(original.spec, asOf);
     // Read again as the original runner, with the access they hold now (design 6.3).
     const runner = original.basis.actor_id;
-    const { computed, basis } = await asActor(ctx.tx, runner, async (tx) => {
+    const removed = (computed: Computed) =>
+      original.row_ids.filter((r) => !computed.rowIds.includes(r));
+    const { computed, basis, stillRead } = await asActor(ctx.tx, runner, async (tx) => {
       const permissions = await effectivePermissions(tx, runner);
       const as = { ...ctx, tx, permissions, actor: { ...ctx.actor, id: runner } };
+      const again = await computeInsight(as, query, asOf);
       return {
-        computed: await computeInsight(as, query, asOf),
+        computed: again,
         basis: basisOf(as, input.project_id),
+        // Of the rows counted then and not now, those the runner still reads no longer match.
+        stillRead: await readable(tx, query.measure, removed(again)),
       };
     });
     const hash = await queryHash(ctx, query);
     const id = await keep(ctx, { computed, hash, why: original.why, basis, replays: original.id });
     const before = new Set(original.row_ids);
-    const after = new Set(computed.rowIds);
-    const added = computed.rowIds.filter((r) => !before.has(r));
-    const removed = original.row_ids.filter((r) => !after.has(r));
-    const same = {
-      rows: !added.length && !removed.length,
-      numbers: computed.insight.result_hash === original.result_hash,
+    const gone = removed(computed);
+    const comparison = {
+      added: computed.rowIds.filter((r) => !before.has(r)),
+      unreadable: gone.filter((r) => !stillRead.has(r)),
+      no_longer_match: gone.filter((r) => stillRead.has(r)),
+      same_numbers: computed.insight.result_hash === original.result_hash,
     };
     return {
       run: await runOf(ctx, input.project_id, id),
-      same_rows: same.rows,
-      same_numbers: same.numbers,
-      added,
-      removed,
-      sentence: replaySentence(same, computed.rowIds.length, added.length + removed.length),
+      same_rows: gone.length === 0 && comparison.added.length === 0,
+      ...comparison,
+      removed: gone,
+      sentence: replaySentence(comparison, computed.rowIds.length, rowNoun(query.measure)),
     };
   },
 });
