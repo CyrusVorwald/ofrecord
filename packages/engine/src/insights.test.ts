@@ -98,14 +98,14 @@ describe("insights", () => {
     expect(burnUp([{ opened: "2000-01-01", closed: null }], "day", "2026-10-19")).toHaveLength(400);
   });
 
-  it("holds each row in each of its groups once, and every timed row at or under the top line or over it", () => {
+  it("holds each row in each of its groups once, and every timed row at or under the top line or over it", async () => {
     const item = fc.record({
       id: fc.uuid(),
-      groups: fc.array(fc.constantFrom("a", "b", "c"), { minLength: 1, maxLength: 3 }),
+      groups: fc.array(fc.constantFrom<string>("a", "b", "c"), { minLength: 1, maxLength: 3 }),
       segment: fc.option(fc.constantFrom("x", "y"), { nil: null }),
       value: fc.option(fc.double({ min: 0, max: 1000, noNaN: true }), { nil: null }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(item, { maxLength: 60 }), (items) => {
         const groups = groupItems(items, [50, 90]);
         for (const g of groups) {

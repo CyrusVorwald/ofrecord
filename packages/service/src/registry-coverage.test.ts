@@ -57,9 +57,17 @@ const emitsNothing: Record<string, string> = {
   "operation:update-notification-preferences":
     "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
   "operation:set-view-preference":
-    "A reader's display of a list is their own, and the answer carries it; no other reader holds it, and their other pages read it when a list opens (wave 6).",
+    "A reader's display of a list is their own, and the answer carries it; no other reader holds it, and their own other pages hear of it as `view_preference.changed`, which is no row of events (wave 6).",
   "operation:reset-view-preference":
     "A reader's display of a list is their own, and the answer says it was reset; no other reader holds it (wave 6).",
+  "operation:favourite-view":
+    "A reader's favourite Views are their own, and the answer carries the row; no other reader holds them, and the sidebar reads them again (wave 6).",
+  "operation:unfavourite-view":
+    "A reader's favourite Views are their own; the View itself is unchanged (wave 6).",
+  "operation:subscribe-view":
+    "A reader's subscription is their own, and the answer carries it; what it tells reaches them as notices (wave 6).",
+  "operation:unsubscribe-view":
+    "A reader's subscription is their own; the View itself is unchanged (wave 6).",
   "operation:pin-view":
     "A page's tabs are read whole when the page opens, and the answer carries the tab; no client holds them as rows (wave 6).",
   "operation:move-view-tab":

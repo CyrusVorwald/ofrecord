@@ -76,7 +76,13 @@ export function expectedVisible(
   const caseOrRecord = (r: SeededRow) =>
     ownCase(r) || (value(r, "record_id") != null && named("records", "id", value(r, "record_id")));
 
-  const displayTables = new Set(["view_preferences", "view_tabs", "query_runs"]);
+  const displayTables = new Set([
+    "view_preferences",
+    "view_tabs",
+    "view_favourites",
+    "view_subscriptions",
+    "query_runs",
+  ]);
 
   function visible(r: SeededRow): boolean {
     const cached = memo.get(r);
@@ -100,15 +106,17 @@ export function expectedVisible(
   }
 
   /**
-   * A reader's own display of a list is theirs; a pinned View's tab is read with its View, each in a
-   * Project the session reads (wave 6).
+   * A reader's own display of a list, favourite View, and subscription are theirs; a pinned View's
+   * tab is read with its View, each in a Project the session reads (wave 6).
    */
   function listDisplay(r: SeededRow): boolean {
-    // A query run: its runner's, and whoever reads every Case of its Project (wave 6).
+    if (r.table === "view_tabs") return named("views", "id", value(r, "view_id"));
+    // A query run: its runner's, and whoever reads every Case of its Project (wave 6, slice V2).
     if (r.table === "query_runs") return value(r, "actor_id") === me || readAll(r);
-    return r.table === "view_preferences"
-      ? value(r, "actor_id") === me
-      : named("views", "id", value(r, "view_id"));
+    // A favourite and a subscription are read by the System Actor too, which judges each change
+    // against a subscription and removes both from a View its readers lose.
+    const system = r.table !== "view_preferences" && me === systemActorId;
+    return value(r, "actor_id") === me || system;
   }
 
   /** A chat account: its owner's, and an administrator's and the System's (wave 5 fixes). */

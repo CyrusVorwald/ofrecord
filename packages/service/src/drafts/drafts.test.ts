@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runInContext } from "../registry/context.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { ONLY_YOU, STALE } from "./send.ts";
@@ -192,6 +193,62 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
       channel: "web",
       detail: { draft: { id: body.draft.id, drafted_via: "mcp:claude-code" } },
     });
+  });
+
+  it("tells the owner's open pages, in the same transaction, when a Draft is sent or superseded", async () => {
+    const changes = (draftId: string) =>
+      h
+        // The owner reads their Draft's events; row-level security shows them no one else.
+        .sql("approver", (tx) =>
+          rows<{ change: string }>(
+            tx,
+            sql`SELECT payload->>'change' AS change FROM events
+                 WHERE type = 'draft.changed' AND subject_id = ${draftId} ORDER BY sequence`,
+          ),
+        )
+        .then((found) => found.map((r) => r.change));
+    // Sent from the owner's page: the event announcing it is written with the send.
+    const c = await h.purchaseToApproval();
+    const said = comment(c.case.id, "Sent as drafted.");
+    const { body } = await h.runFull<Drafted>("create-comment", "approver", said, mcp);
+    const { base_version } = await h.run<Detail>("get-draft", "approver", {
+      draft_id: body.draft.id,
+    });
+    await h.run(
+      "send-draft",
+      "approver",
+      { draft_id: body.draft.id, input: said, base_version },
+      web,
+    );
+    expect(await changes(body.draft.id)).toEqual(["made", "sent"]);
+    // Decided by the person directly: their open Draft of the same decision is superseded, and said so.
+    const other = await h.purchaseToApproval();
+    const decide = {
+      project_id: h.organization.projectId,
+      case_id: other.case.id,
+      requirement_id: "approval",
+      outcome: "Approve",
+    };
+    const drafted = await h.runFull<Drafted>("decide", "approver", decide, mcp);
+    await h.run("decide", "approver", decide, web);
+    expect(await changes(drafted.body.draft.id)).toEqual(["made", "superseded"]);
+  });
+
+  it("refuses an event queued after the transaction's events were written, rather than lose it", async () => {
+    const late = runInContext(
+      h.deps,
+      h.caller("approver"),
+      {
+        auditSubject: { kind: "operation", detail: {} },
+        settle: async (ctx) => {
+          ctx.emit([{ type: "draft.changed", subjectId: "x", projectId: null, payload: {} }]);
+        },
+      },
+      async () => null,
+    );
+    await expect(late).rejects.toThrow(
+      "An event was queued after the transaction's events were written.",
+    );
   });
 
   it("keeps the person's edits apart from the drafter's text, from their own session only", async () => {

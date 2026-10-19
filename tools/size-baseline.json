@@ -20,32 +20,32 @@
       "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
     },
     "@ofrecord/db": {
-      "lines": 4746,
-      "reason": "wave 6 slice V2: insights over the case query, the decisions list, and query runs"
+      "lines": 4812,
+      "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
     },
     "@ofrecord/engine": {
-      "lines": 8620,
-      "reason": "wave 6 slice V2: insights over the case query, the decisions list, and query runs"
+      "lines": 8622,
+      "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
     },
     "@ofrecord/ports": {
       "lines": 2079,
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/schemas": {
-      "lines": 12708,
-      "reason": "wave 6 slice V2: insights over the case query, the decisions list, and query runs"
+      "lines": 12871,
+      "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
     },
     "@ofrecord/service": {
-      "lines": 41985,
-      "reason": "wave 6 slice V2: insights over the case query, the decisions list, and query runs"
+      "lines": 42396,
+      "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
     },
     "@ofrecord/ui": {
       "lines": 3969,
-      "reason": "wave 6 slice V2: the insights pane, its charts and chart tokens, and the decisions list"
+      "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
     },
     "@ofrecord/web": {
-      "lines": 42111,
-      "reason": "wave 6 slice V2: the insights pane, its charts and chart tokens, and the decisions list"
+      "lines": 42369,
+      "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
     },
     "tools": {
       "lines": 2288,

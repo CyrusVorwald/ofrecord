@@ -18,6 +18,11 @@ export async function loadObject(queryClient: QueryClient, projectId: string, sl
 
 /** An object's page at `tab`, as its route loads and shows it: not found for a slug no object has. */
 export const objectRoute = (tab: "records" | "attributes") => ({
+  // A favourite View of Records opens its list (`view`), as the sidebar links it.
+  validateSearch: (search: Record<string, unknown>): { view?: string } =>
+    typeof search.view === "string" && /^[0-9a-f-]{36}$/i.test(search.view)
+      ? { view: search.view }
+      : {},
   loader: (match: {
     context: { queryClient: QueryClient; project: Project };
     params: { objectSlug: string };

@@ -1,7 +1,7 @@
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AddButton } from "@/components/card-stack";
 import { Pending } from "@/components/error-message";
 import { Facts } from "@/components/facts";
@@ -12,7 +12,7 @@ import { inGroup, useActions } from "@/lib/actions";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { type DataObject, type Project, recordName, records } from "@/lib/tables";
 import { RecordForm } from "./record-form";
-import { type RecordListState, RecordViewsBar } from "./record-views";
+import { type RecordListState, RecordViewsBar, recordViews } from "./record-views";
 
 const NEW = "new-record";
 export const RECORD_HEADING = "record-heading";
@@ -28,6 +28,7 @@ export function RecordList({
 }) {
   const navigate = useNavigate();
   const [shown, setShown] = useState<RecordListState>({ viewId: null, filter: undefined });
+  useOpenedView(project.id, object.id, shown, setShown);
   const query = useInfiniteQuery(
     records.infiniteListOptions({
       object_id: object.id,
@@ -127,4 +128,23 @@ export function RecordList({
       <ShowMore pages={query} onMore={focusFirstLoaded} />
     </div>
   );
+}
+
+/** The View an address names (a favourite's link), opened once its row is read. */
+function useOpenedView(
+  projectId: string,
+  objectId: string,
+  shown: RecordListState,
+  setShown: (state: RecordListState) => void,
+) {
+  const wanted = useSearch({ strict: false, select: (s: { view?: string }) => s.view });
+  const row = useQuery({ ...recordViews(projectId, objectId), enabled: !!wanted }).data?.items.find(
+    (v) => v.id === wanted,
+  );
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!row || opened.current === row.id) return;
+    opened.current = row.id;
+    if (shown.viewId !== row.id) setShown({ viewId: row.id, filter: row.definition.filter });
+  }, [row, shown.viewId, setShown]);
 }

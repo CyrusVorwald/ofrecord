@@ -7,24 +7,38 @@ import { browserTimeZone, kindsFor, reportTimeZone, summaryLine, timeZones } fro
 
 describe("notification settings", () => {
   it("offers Check ceiling only to whoever manages the whole organization, whom it is sent to", () => {
-    expect(kindsFor(session())).toEqual(["mentioned", "replied", "decided", "commented"]);
+    expect(kindsFor(session())).toEqual([
+      "mentioned",
+      "replied",
+      "decided",
+      "commented",
+      "view_matched",
+    ]);
     expect(kindsFor(projectAdministrator())).toEqual([
       "mentioned",
       "replied",
       "decided",
       "commented",
+      "view_matched",
     ]);
     const definitions = session(undefined, {
       organization: ["org.definitions.manage", "org.members.manage"],
       projects: {},
     });
-    expect(kindsFor(definitions)).toEqual(["mentioned", "replied", "decided", "commented"]);
+    expect(kindsFor(definitions)).toEqual([
+      "mentioned",
+      "replied",
+      "decided",
+      "commented",
+      "view_matched",
+    ]);
     expect(kindsFor(administrator())).toEqual([
       "mentioned",
       "replied",
       "decided",
       "commented",
       "checks_ceiling_raised",
+      "view_matched",
     ]);
   });
 
@@ -55,6 +69,7 @@ describe("notification settings", () => {
       decided: "off",
       commented: "off",
       checks_ceiling_raised: "daily",
+      view_matched: "off",
       always_at_once: ["assigned"],
       time_zone: browserTimeZone(),
       summary_hour: 8,

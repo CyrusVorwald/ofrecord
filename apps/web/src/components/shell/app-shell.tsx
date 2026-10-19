@@ -48,6 +48,7 @@ import { focusShown } from "@/lib/focus";
 import { type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
+import { FavouriteViews } from "./favourite-views";
 import { GlobalKeys } from "./shortcut-help";
 
 /**
@@ -132,6 +133,7 @@ export function AppShell({
                   <NavItem to="/work" label="My work" icon={ListChecksIcon} />
                 </SidebarMenu>
               </SidebarGroup>
+              <FavouriteViews projectCount={projects.length} />
               {project && <ProjectNav projects={projects} project={project} />}
               {seesSettings(session) && (
                 <SidebarGroup>

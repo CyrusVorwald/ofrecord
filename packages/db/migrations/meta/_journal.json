@@ -740,8 +740,15 @@
     {
       "idx": 105,
       "version": "7",
-      "when": 1792102078287,
-      "tag": "0105_query_runs",
+      "when": 1792097878712,
+      "tag": "0105_view_favourites_and_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1792433647540,
+      "tag": "0106_query_runs",
       "breakpoints": true
     }
   ]

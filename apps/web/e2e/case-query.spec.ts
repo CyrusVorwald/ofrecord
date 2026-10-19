@@ -290,3 +290,109 @@ test("follows a reader's display from another of their open pages at once", asyn
     await other.close();
   }
 });
+
+test("Shift V shows the display options, as Linear's does", async ({ page, signedIn }) => {
+  test.skip(phone(page), "A phone has no keyboard; its display is the sheet's.");
+  await signedIn("approver");
+  await page.goto(`${list}?q=${marker()}`);
+  await page.getByRole("searchbox", { name: "Search cases" }).blur();
+  await page.keyboard.press("Shift+V");
+  await expect(page.getByRole("dialog", { name: "Display" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Display" })).toHaveCount(0);
+});
+
+test("shows a case in each group of a field of several values, and says so in the headings", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  test.skip(phone(page), "The grouping is read through the address on both; one width is enough.");
+  const run = marker();
+  const requester = await person("requester");
+  const started = await startPurchase({ requester: requester.ctx, marker: run });
+  const admin = await signedIn("admin");
+  const calls = api(admin.ctx);
+  const project = (await projectId(admin.ctx, "purchasing")) as string;
+  const objects = await calls.get<{ items: { id: string; slug: string }[] }>(
+    `/api/v1/objects?project_id=${project}&limit=200`,
+  );
+  const object = objects.items.find((o) => o.slug === "purchase-request") as { id: string };
+  const areas = await calls.post<{ id: string; slug: string }>("/api/v1/attributes", {
+    object_id: object.id,
+    name: `Areas ${run}`,
+    slug: `areas_${run}`,
+    type: "multi_select",
+    config: {
+      options: [
+        { id: "north", label: "North" },
+        { id: "south", label: "South" },
+      ],
+    },
+  });
+  const detail = await calls.get<{ case: { record_id: string } }>(started.casePath);
+  await calls.patch(`/api/v1/records/${detail.case.record_id}`, {
+    values: { [areas.slug]: [{ option_id: "north" }, { option_id: "south" }] },
+  });
+  await page.goto(
+    `${list}?q=${run}&group=attribute&group_attribute=${encodeURIComponent(`attribute:${areas.id}`)}`,
+  );
+  for (const area of ["North", "South"]) {
+    await expect(
+      page.getByRole("heading", { name: `${area} 1 · 1 also in another group` }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("list", { name: area })
+        .getByRole("link", { name: new RegExp(`Case ${started.caseNumber}\\b`) }),
+    ).toBeVisible();
+  }
+});
+
+test("keeps a favourite View in the sidebar, and a subscription tells the Inbox of a newly matching case", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  test.skip(phone(page), "The sidebar and the View's menu are the desktop's here.");
+  const run = marker();
+  const admin = await signedIn("admin");
+  const project = (await projectId(admin.ctx, "purchasing")) as string;
+  const view = await api(admin.ctx).post<{ id: string }>(`/api/v1/projects/${project}/views`, {
+    name: `Watched ${run}`,
+    is_shared: true,
+    definition: {
+      filters: {},
+      filter: { field: "title", op: "contains", value: run },
+      sort: "updated",
+      direction: "desc",
+      group: "none",
+    },
+  });
+  try {
+    await page.goto(`${list}?view=${view.id}`);
+    await page.getByRole("button", { name: `Actions for Watched ${run}` }).click();
+    const menu = page.getByRole("menu");
+    await menu.getByRole("menuitemcheckbox", { name: "Favorite" }).click();
+    await menu.getByRole("menuitemcheckbox", { name: "Subscribe to new matches" }).click();
+    await page.keyboard.press("Escape");
+    const favorite = page.getByRole("list", { name: "Favorites" }).getByRole("link", {
+      name: `Watched ${run}`,
+    });
+    await expect(favorite).toBeVisible();
+    // A case that newly matches the View reaches the Inbox.
+    const requester = await person("requester");
+    const started = await startPurchase({ requester: requester.ctx, marker: run });
+    await expect(async () => {
+      await page.goto("/inbox");
+      await expect(page.getByText(`Now matches Watched ${run}.`)).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByText(`Case ${started.caseNumber}`).first()).toBeVisible();
+    await favorite.click();
+    await expect(page).toHaveURL(new RegExp(`view=${view.id}`));
+  } finally {
+    await admin.ctx.delete(`/api/v1/projects/${project}/views/${view.id}`, {
+      headers: { "content-type": "application/json" },
+    });
+  }
+});

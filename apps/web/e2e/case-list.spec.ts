@@ -209,7 +209,11 @@ test("a shared View appears for another member and they cannot change it", async
       await openView(other, `Team ${run}`);
     }
     await expect(other).toHaveURL(/overdue=true/);
-    await expect(other.getByRole("button", { name: `Actions for Team ${run}` })).toHaveCount(0);
+    // Another reader may keep it as a favourite or subscribe to it, but not share or delete it.
+    await other.getByRole("button", { name: `Actions for Team ${run}` }).click();
+    await expect(other.getByRole("menuitemcheckbox", { name: "Favorite" })).toBeVisible();
+    await expect(other.getByRole("menuitem", { name: "Delete view" })).toHaveCount(0);
+    await other.keyboard.press("Escape");
     await other.goto(`${other.url()}&assignee_actor_id=me`);
     await expect(other.getByRole("button", { name: "Save as new view" })).toBeVisible();
     await expect(other.getByRole("button", { name: "Save changes" })).toHaveCount(0);

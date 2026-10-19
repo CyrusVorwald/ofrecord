@@ -101,6 +101,7 @@ import { Registry } from "./registry/index.ts";
 import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
 import { unsentOperations } from "./unsent/index.ts";
+import { viewFollowOperations } from "./views/follows.ts";
 import { viewOperations } from "./views/index.ts";
 import { viewPreferenceOperations } from "./views/preferences.ts";
 import { viewTabOperations } from "./views/tabs.ts";
@@ -170,6 +171,7 @@ export const operations = [
   ...viewOperations,
   ...viewPreferenceOperations,
   ...viewTabOperations,
+  ...viewFollowOperations,
   ...inboxOperations,
   ...unsentOperations,
   ...auditOperations,

@@ -28,8 +28,55 @@ export interface ListPlaces {
   /** Each row's group and sub-group by its id, from every page read. */
   groupKeys: Record<string, string>;
   subGroupKeys: Record<string, string>;
+  /**
+   * Where a grouping by a field of several values places each row, from every page read: a Case
+   * in each of its groups; null for a grouping of one value.
+   */
+  placements: NonNullable<Listed["placements"]> | null;
   columnValues: Record<string, Record<string, string>>;
 }
+
+/** A row in its place: the Case, its group and sub-group, and an id for the place alone. */
+interface Placed {
+  id: string;
+  row: CaseListItem;
+  group: string;
+  sub: string;
+}
+
+/** The list's rows in their places: each Case once, or once in each of its groups. */
+function placedRows(
+  rows: CaseListItem[],
+  places: Pick<ListPlaces, "placements" | "subGroupKeys">,
+  groupOfRow: (row: CaseListItem) => string,
+): Placed[] {
+  if (!places.placements)
+    return rows.map((row) => ({
+      id: row.id,
+      row,
+      group: groupOfRow(row),
+      sub: places.subGroupKeys[row.id] ?? "",
+    }));
+  // A row the store says left the list leaves each of its places.
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return places.placements.flatMap((p) => {
+    const row = byId.get(p.id);
+    return row
+      ? [
+          {
+            id: `${p.id}~${p.group_key}~${p.sub_group_key}`,
+            row,
+            group: p.group_key,
+            sub: p.sub_group_key,
+          },
+        ]
+      : [];
+  });
+}
+
+/** "1 also in another group": how many of a group's cases also show in another, said beside its count. */
+const sharedNote = (shared: number | undefined) =>
+  shared ? `${shared} also in another group` : undefined;
 
 /**
  * The group a row is in: by its own Process or state, so a row the store changes moves at once;
@@ -51,6 +98,7 @@ const groupOf =
  */
 function caseActions(
   row: CaseListItem,
+  placeId: string,
   href: string,
   projectSlug: string,
   navigate: UseNavigateResult<string>,
@@ -82,7 +130,7 @@ function caseActions(
           },
         }),
       ),
-    selectAction(row.id, picked),
+    selectAction(placeId, picked),
     copyLinkAction(href),
   ];
 }
@@ -119,19 +167,18 @@ export function CaseList({
 }) {
   const group = display.group;
   const keyOf = groupOf(group, places.groupKeys);
-  const subOf = (row: CaseListItem) => places.subGroupKeys[row.id] ?? "";
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
-  const shown = useSteadyOrder(rows, list, {
-    groupOf: group === "none" ? undefined : keyOf,
+  const shown = useSteadyOrder(placedRows(rows, places, keyOf), list, {
+    groupOf: group === "none" ? undefined : (p: Placed) => p.group,
     pending,
     memory: `cases@${entry}`,
   });
   const {
     itemProps,
     focusFirstLoaded,
-    selection: picked,
+    selection: placesPicked,
   } = useListNavigation(
-    shown.map((row) => row.id),
+    shown.map((p) => p.id),
     undefined,
     more?.isFetchingNextPage,
     {
@@ -139,6 +186,10 @@ export function CaseList({
       selectable: true,
     },
   );
+  // A Case is picked when any of its places is.
+  const pickedCases = new Set(shown.filter((p) => placesPicked.ids.has(p.id)).map((p) => p.row.id));
+  const picked: RowSelection = { ...placesPicked, ids: pickedCases };
+  const uniqueRows = [...new Map(shown.map((p) => [p.row.id, p.row])).values()];
   const showProcess =
     display.columns.includes("process") &&
     group !== "process" &&
@@ -153,16 +204,17 @@ export function CaseList({
 
   return (
     <>
-      {groupRuns(shown, keyOf).map((section) => {
+      {groupRuns(shown, (p: Placed) => p.group).map((section) => {
         const totals = places.groupTotals?.find((g) => g.key === section.key);
+        const note = sharedNote(totals?.shared);
         const name = group === "none" ? "Cases" : groupName(group, totals?.name);
         const count = totals?.total ?? section.rows.length;
-        const rowsOf = (rows: CaseListItem[]) =>
-          rows.map((row) => (
+        const rowsOf = (placed: Placed[]) =>
+          placed.map(({ id, row }) => (
             <RowMenu
-              key={row.id}
+              key={id}
               label={`Case ${row.number}`}
-              actions={caseActions(row, hrefOf(row), projectSlug, navigate, picked)}
+              actions={caseActions(row, id, hrefOf(row), projectSlug, navigate, placesPicked)}
               render={<li className="group/row relative flex items-stretch" />}
             >
               <CaseRow
@@ -173,29 +225,35 @@ export function CaseList({
                 values={places.columnValues[row.id]}
                 columnNames={columnNames}
                 selectable
-                {...itemProps(row.id)}
+                {...itemProps(id)}
               />
               <RowCheckbox
                 label={`Select Case ${row.number}`}
-                checked={picked.ids.has(row.id)}
-                selecting={picked.ids.size > 0}
-                tabIndex={itemProps(row.id).tabIndex}
-                onToggle={(range) => picked.toggle(row.id, range)}
+                checked={placesPicked.ids.has(id)}
+                selecting={placesPicked.ids.size > 0}
+                tabIndex={itemProps(id).tabIndex}
+                onToggle={(range) => placesPicked.toggle(id, range)}
                 className="max-md:order-first md:absolute md:inset-y-0 md:left-1 md:z-10 md:w-6"
               />
             </RowMenu>
           ));
         if (!display.sub_group || group === "none") {
           return (
-            <ListGroup key={section.key} name={name} titled={group !== "none"} count={count}>
+            <ListGroup
+              key={section.key}
+              name={name}
+              titled={group !== "none"}
+              count={count}
+              note={note}
+            >
               {rowsOf(section.rows)}
             </ListGroup>
           );
         }
         return (
           <Fragment key={section.key}>
-            <GroupHeading name={name} count={count} />
-            {groupRuns(section.rows, subOf).map((sub) => {
+            <GroupHeading name={name} count={count} note={note} />
+            {groupRuns(section.rows, (p: Placed) => p.sub).map((sub) => {
               const subTotals = places.subGroupTotals?.find(
                 (g) => g.group_key === section.key && g.key === sub.key,
               );
@@ -207,6 +265,7 @@ export function CaseList({
                   titled
                   level={3}
                   count={subTotals?.total ?? sub.rows.length}
+                  note={sharedNote(subTotals?.shared)}
                 >
                   {rowsOf(sub.rows)}
                 </ListGroup>
@@ -216,7 +275,7 @@ export function CaseList({
         );
       })}
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
-      <CaseSelection rows={shown} selection={picked} hrefOf={hrefOf} />
+      <CaseSelection rows={uniqueRows} selection={picked} hrefOf={hrefOf} />
     </>
   );
 }

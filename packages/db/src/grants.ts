@@ -226,6 +226,8 @@ export const tableGrants = {
   view_preferences: { policy: "home", update: ["display", "filter", "insight"], delete: true },
   /** `position`: a pinned View's tab moves; unpinning deletes it (wave 6). */
   view_tabs: { policy: "project", update: ["position"], delete: true },
+  view_favourites: { policy: "home", update: ["position"], delete: true },
+  view_subscriptions: { policy: "home", update: [], delete: true },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],
