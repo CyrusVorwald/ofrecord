@@ -110,7 +110,7 @@ const isRequirementAct = (act: Act | undefined) =>
  * evidence item whose document is open, and the form open that changes the case's route.
  */
 export interface CaseSearch {
-  tab?: "evidence" | "pages" | "history";
+  tab?: "evidence" | "pages" | "meetings" | "history";
   requirement?: string;
   file?: string;
   act?: Act;
@@ -119,6 +119,11 @@ export interface CaseSearch {
   /** The Teams or Slack card, or Teams tab, whose link opened the case, which its first open records. */
   via?: "teams" | "slack";
 }
+
+/** The tabs besides the requirements, which `tab` absent shows. */
+export const caseTabs = ["evidence", "pages", "meetings", "history"] as const;
+export const isCaseTab = (value: unknown): value is NonNullable<CaseSearch["tab"]> =>
+  caseTabs.includes(value as (typeof caseTabs)[number]);
 
 /**
  * Reads the case page's search, each field falling back to its absence on a value it cannot read;
@@ -130,7 +135,7 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
   const named = typeof requirement === "string" && requirement !== "";
   const caseAct = isAct(act) && !isRequirementAct(act);
   return {
-    ...(tab === "evidence" || tab === "pages" || tab === "history" ? { tab } : {}),
+    ...(isCaseTab(tab) ? { tab } : {}),
     ...(named && !caseAct ? { requirement } : {}),
     ...(named && !caseAct && typeof draft === "string" && draft ? { draft } : {}),
     ...(typeof file === "string" && file ? { file } : {}),

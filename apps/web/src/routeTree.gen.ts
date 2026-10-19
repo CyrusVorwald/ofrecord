@@ -18,6 +18,7 @@ import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppDraftsDraftIdRouteImport } from './routes/_app.drafts.$draftId'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
+import { Route as AppSettingsCalendarRouteImport } from './routes/_app.settings.calendar'
 import { Route as AppSettingsConnectionsRouteImport } from './routes/_app.settings.connections'
 import { Route as AppSettingsDelegationsRouteImport } from './routes/_app.settings.delegations'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.members'
@@ -41,6 +42,7 @@ import { Route as AppProjectsProjectSlugPoliciesPolicySlugIndexRouteImport } fro
 import { Route as AppProjectsProjectSlugPoliciesPolicySlugEditRouteImport } from './routes/_app.projects.$projectSlug.policies.$policySlug.edit'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugIndexRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.index'
 import { Route as AppProjectsProjectSlugProcessesProcessSlugEditRouteImport } from './routes/_app.projects.$projectSlug.processes.$processSlug.edit'
+import { Route as AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId_.meetings.$meetingId'
 import { Route as AppProjectsProjectSlugCasesCaseIdPagesPageIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId_.pages.$pageId'
 import { Route as AppProjectsProjectSlugFormsFormSlugVersionsNumberRouteImport } from './routes/_app.projects.$projectSlug.forms.$formSlug.versions.$number'
 import { Route as AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.records.$recordId'
@@ -89,6 +91,11 @@ const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsCalendarRoute = AppSettingsCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsConnectionsRoute = AppSettingsConnectionsRouteImport.update({
@@ -222,6 +229,12 @@ const AppProjectsProjectSlugProcessesProcessSlugEditRoute =
     path: '/processes/$processSlug/edit',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
+const AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute =
+  AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRouteImport.update({
+    id: '/cases/$caseId_/meetings/$meetingId',
+    path: '/cases/$caseId/meetings/$meetingId',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 const AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute =
   AppProjectsProjectSlugCasesCaseIdPagesPageIdRouteImport.update({
     id: '/cases/$caseId_/pages/$pageId',
@@ -261,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/work': typeof AppWorkRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
@@ -285,6 +299,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/objects/$objectSlug/': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/projects/$projectSlug/policies/$policySlug/': typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/projects/$projectSlug/cases/$caseId/meetings/$meetingId': typeof AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute
   '/projects/$projectSlug/cases/$caseId/pages/$pageId': typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   '/projects/$projectSlug/forms/$formSlug/versions/$number': typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   '/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
@@ -298,6 +313,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
@@ -322,6 +338,7 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug/objects/$objectSlug': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/projects/$projectSlug/policies/$policySlug': typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   '/projects/$projectSlug/processes/$processSlug': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/projects/$projectSlug/cases/$caseId/meetings/$meetingId': typeof AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute
   '/projects/$projectSlug/cases/$caseId/pages/$pageId': typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   '/projects/$projectSlug/forms/$formSlug/versions/$number': typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   '/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
@@ -338,6 +355,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/_app/settings/calendar': typeof AppSettingsCalendarRoute
   '/_app/settings/connections': typeof AppSettingsConnectionsRoute
   '/_app/settings/delegations': typeof AppSettingsDelegationsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
@@ -362,6 +380,7 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug/objects/$objectSlug/': typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   '/_app/projects/$projectSlug/policies/$policySlug/': typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   '/_app/projects/$projectSlug/processes/$processSlug/': typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  '/_app/projects/$projectSlug/cases/$caseId_/meetings/$meetingId': typeof AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute
   '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId': typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   '/_app/projects/$projectSlug/forms/$formSlug/versions/$number': typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId': typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
@@ -378,6 +397,7 @@ export interface FileRouteTypes {
     | '/work'
     | '/drafts/$draftId'
     | '/projects/$projectSlug'
+    | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
     | '/settings/members'
@@ -402,6 +422,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/objects/$objectSlug/'
     | '/projects/$projectSlug/policies/$policySlug/'
     | '/projects/$projectSlug/processes/$processSlug/'
+    | '/projects/$projectSlug/cases/$caseId/meetings/$meetingId'
     | '/projects/$projectSlug/cases/$caseId/pages/$pageId'
     | '/projects/$projectSlug/forms/$formSlug/versions/$number'
     | '/projects/$projectSlug/objects/$objectSlug/records/$recordId'
@@ -415,6 +436,7 @@ export interface FileRouteTypes {
     | '/'
     | '/drafts/$draftId'
     | '/projects/$projectSlug'
+    | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
     | '/settings/members'
@@ -439,6 +461,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/objects/$objectSlug'
     | '/projects/$projectSlug/policies/$policySlug'
     | '/projects/$projectSlug/processes/$processSlug'
+    | '/projects/$projectSlug/cases/$caseId/meetings/$meetingId'
     | '/projects/$projectSlug/cases/$caseId/pages/$pageId'
     | '/projects/$projectSlug/forms/$formSlug/versions/$number'
     | '/projects/$projectSlug/objects/$objectSlug/records/$recordId'
@@ -454,6 +477,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/drafts/$draftId'
     | '/_app/projects/$projectSlug'
+    | '/_app/settings/calendar'
     | '/_app/settings/connections'
     | '/_app/settings/delegations'
     | '/_app/settings/members'
@@ -478,6 +502,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug/objects/$objectSlug/'
     | '/_app/projects/$projectSlug/policies/$policySlug/'
     | '/_app/projects/$projectSlug/processes/$processSlug/'
+    | '/_app/projects/$projectSlug/cases/$caseId_/meetings/$meetingId'
     | '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId'
     | '/_app/projects/$projectSlug/forms/$formSlug/versions/$number'
     | '/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId'
@@ -553,6 +578,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/calendar': {
+      id: '/_app/settings/calendar'
+      path: '/calendar'
+      fullPath: '/settings/calendar'
+      preLoaderRoute: typeof AppSettingsCalendarRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/connections': {
@@ -716,6 +748,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectSlugProcessesProcessSlugEditRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
+    '/_app/projects/$projectSlug/cases/$caseId_/meetings/$meetingId': {
+      id: '/_app/projects/$projectSlug/cases/$caseId_/meetings/$meetingId'
+      path: '/cases/$caseId/meetings/$meetingId'
+      fullPath: '/projects/$projectSlug/cases/$caseId/meetings/$meetingId'
+      preLoaderRoute: typeof AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
     '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId': {
       id: '/_app/projects/$projectSlug/cases/$caseId_/pages/$pageId'
       path: '/cases/$caseId/pages/$pageId'
@@ -755,6 +794,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsRouteChildren {
+  AppSettingsCalendarRoute: typeof AppSettingsCalendarRoute
   AppSettingsConnectionsRoute: typeof AppSettingsConnectionsRoute
   AppSettingsDelegationsRoute: typeof AppSettingsDelegationsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
@@ -771,6 +811,7 @@ interface AppSettingsRouteChildren {
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsCalendarRoute: AppSettingsCalendarRoute,
   AppSettingsConnectionsRoute: AppSettingsConnectionsRoute,
   AppSettingsDelegationsRoute: AppSettingsDelegationsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
@@ -802,6 +843,7 @@ interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugObjectsObjectSlugIndexRoute: typeof AppProjectsProjectSlugObjectsObjectSlugIndexRoute
   AppProjectsProjectSlugPoliciesPolicySlugIndexRoute: typeof AppProjectsProjectSlugPoliciesPolicySlugIndexRoute
   AppProjectsProjectSlugProcessesProcessSlugIndexRoute: typeof AppProjectsProjectSlugProcessesProcessSlugIndexRoute
+  AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute: typeof AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute
   AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute: typeof AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute
   AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute: typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute
   AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute: typeof AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRoute
@@ -832,6 +874,8 @@ const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
       AppProjectsProjectSlugPoliciesPolicySlugIndexRoute,
     AppProjectsProjectSlugProcessesProcessSlugIndexRoute:
       AppProjectsProjectSlugProcessesProcessSlugIndexRoute,
+    AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute:
+      AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRoute,
     AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute:
       AppProjectsProjectSlugCasesCaseIdPagesPageIdRoute,
     AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute:
@@ -876,12 +920,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

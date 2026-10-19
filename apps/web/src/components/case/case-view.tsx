@@ -14,17 +14,19 @@ import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
+import { MeetingsList } from "@/components/meetings/meetings-list";
 import { CitedBy } from "@/components/pages/cited-by";
 import { PagesList } from "@/components/pages/pages-list";
 import { Section } from "@/components/section";
 import { CaseStateBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import { type Action, inGroup, useActions } from "@/lib/actions";
-import { type CaseSearch, openAct, submitting } from "@/lib/case";
+import { type CaseSearch, isCaseTab, openAct, submitting } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
+import { meetingList } from "@/lib/meetings";
 import { pageList } from "@/lib/pages";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
@@ -52,9 +54,7 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
   navigate({
     to: ".",
     search: ({ tab: _tab, act: _act, ...prev }: CaseSearch): CaseSearch =>
-      value === "evidence" || value === "pages" || value === "history"
-        ? { ...prev, tab: value }
-        : prev,
+      isCaseTab(value) ? { ...prev, tab: value } : prev,
   });
 
 /** The case's History, from a requirement open, over any document or form. */
@@ -98,6 +98,7 @@ function caseActions(
     { value: "requirements", label: "Show requirements" },
     { value: "evidence", label: "Show evidence" },
     { value: "pages", label: "Show pages" },
+    { value: "meetings", label: "Show meetings" },
     { value: "history", label: "Show history" },
   ] as const;
   const onHistory = (then: () => void) => async () => {
@@ -292,6 +293,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 <span className="text-muted-foreground tabular-nums">{detail.evidence.length}</span>
               </TabsTrigger>
               <PagesTrigger detail={detail} />
+              <MeetingsTrigger detail={detail} />
               <TabsTrigger value="history" className="max-md:h-11">
                 History
                 {comments ? (
@@ -327,6 +329,13 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             <TabsContent value="pages" className={panel}>
               <h2 className="sr-only">Pages</h2>
               <PagesList at={{ project_id: detail.case.project_id, case_id: detail.case.id }} />
+            </TabsContent>
+            <TabsContent value="meetings" className={panel}>
+              <h2 className="sr-only">Meetings</h2>
+              <MeetingsList
+                at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+                caseNumber={detail.case.number}
+              />
             </TabsContent>
             <TabsContent value="history" className={panel}>
               <h2 className="sr-only">History</h2>
@@ -620,6 +629,19 @@ function PagesTrigger({ detail }: { detail: CaseDetail }) {
   return (
     <TabsTrigger value="pages" className="max-md:h-11">
       Pages
+      {count ? <span className="text-muted-foreground tabular-nums">{count}</span> : null}
+    </TabsTrigger>
+  );
+}
+
+/** The Meetings tab, with how many meetings the case has once read (ADR 0018). */
+function MeetingsTrigger({ detail }: { detail: CaseDetail }) {
+  const count = useQuery(
+    meetingList({ project_id: detail.case.project_id, case_id: detail.case.id }),
+  ).data?.items.length;
+  return (
+    <TabsTrigger value="meetings" className="max-md:h-11">
+      Meetings
       {count ? <span className="text-muted-foreground tabular-nums">{count}</span> : null}
     </TabsTrigger>
   );

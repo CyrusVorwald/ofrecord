@@ -16,6 +16,7 @@ import { organizationSettingsOptions } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { AssistantSection } from "./assistant-setting";
 import { CalendarSection } from "./calendar";
+import { MeetingPlatformSection } from "./meeting-platform-settings";
 import { RemindersSection } from "./reminders";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 import { SlackWorkspacesSection } from "./slack-workspaces";
@@ -52,6 +53,7 @@ export function OrganizationPage() {
         {manages && <CeilingForm settings={settings} />}
       </Section>
       <AssistantSection settings={settings} manages={manages} />
+      <MeetingPlatformSection settings={settings} manages={manages} />
       <SlackWorkspacesSection />
     </SettingsLayout>
   );

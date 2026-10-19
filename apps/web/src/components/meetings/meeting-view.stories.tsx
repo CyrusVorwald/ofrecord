@@ -1,0 +1,125 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { MEETING_ID, meeting, segment } from "@/testing/meetings";
+import { caseQueries, PROJECT_ID, page, people, session, wide } from "@/testing/stories";
+import { MeetingView } from "./meeting-view";
+
+const at = { project_id: PROJECT_ID, meeting_id: MEETING_ID };
+const writer = session(people.ada, {
+  organization: [],
+  projects: { [PROJECT_ID]: ["project.read", "project.write"] },
+});
+const notes = { content: null, client_at: null, updated_at: null };
+const queries = (m = meeting(), extra: unknown[][] = []) => [
+  ...caseQueries(),
+  [keys.session(), writer],
+  [keys.meeting(MEETING_ID), m],
+  [keys.transcript(MEETING_ID), page([])],
+  [keys.personalNotes(MEETING_ID), notes],
+  [keys.platformSummaries(MEETING_ID), page([])],
+  ...extra,
+];
+
+const meta = {
+  title: "Meetings/Meeting",
+  component: MeetingView,
+  args: { at },
+  globals: wide,
+  parameters: { layout: "fullscreen", queries: queries() },
+} satisfies Meta<typeof MeetingView>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Before it starts: Your notes, private; Capture; and Upload transcript. */
+export const Scheduled: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Sentinel risk review" }),
+    ).toBeVisible();
+    await expect(canvas.getByText("Only you can see your notes.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Capture" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Upload transcript" })).toBeVisible();
+  },
+};
+
+/** Where capture is off or unavailable, the bar says so, and upload still works. */
+export const Unavailable: Story = {
+  parameters: {
+    queries: queries(meeting({ capture_unavailable: "Capture is off for this process." })),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Capture is off for this process.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Capture" })).toBeNull();
+  },
+};
+
+/** Someone else captures: the indicator by their name, Pause and Stop, and Acknowledge. */
+export const CapturedByAnother: Story = {
+  parameters: {
+    queries: queries(meeting({ capture_state: "capturing", capture_actor_id: people.rowan.id }), [
+      [keys.transcript(MEETING_ID), page([segment(1), segment(2)])],
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const bar = within(await canvas.findByRole("status"));
+    await expect(bar.getByText("Capturing")).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Pause" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Acknowledge" })).toBeVisible();
+  },
+};
+
+/** The reader's capture in another tab: Reconnect, and nothing streams from here. */
+export const MineElsewhere: Story = {
+  parameters: {
+    queries: queries(meeting({ capture_state: "paused", capture_actor_id: people.ada.id })),
+  },
+  play: async ({ canvas }) => {
+    const bar = within(await canvas.findByRole("status"));
+    await expect(bar.getByText("Paused")).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Reconnect" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Resume" })).toBeVisible();
+  },
+};
+
+/** A Teams meeting: where its transcript stands, and Copilot's summary apart, labelled. */
+export const FromTeams: Story = {
+  parameters: {
+    queries: queries(meeting({ source: "teams", platform_state: "fetched" }), [
+      [
+        keys.platformSummaries(MEETING_ID),
+        page([
+          {
+            id: "s1",
+            platform: "teams",
+            product: "Microsoft 365 Copilot",
+            label: "Written by Microsoft 365 Copilot. Not reviewed in OfRecord.",
+            notes: [{ title: "Sentinel budget", text: "One quote so far.", points: [] }],
+            action_items: [{ title: "Quote", text: "Send the second quote.", owner: "Ana Ruiz" }],
+            fetched_at: "2026-10-16T15:00:00.000Z",
+          },
+        ]),
+      ],
+    ]),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/Transcript from Microsoft Teams/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("tab", { name: "Microsoft 365 Copilot" }));
+    await expect(
+      canvas.getByText("Written by Microsoft 365 Copilot. Not reviewed in OfRecord."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Capture" })).toBeNull();
+  },
+};
+
+/** Teams blocked by the tenant's policy: said plainly in the transcript's place. */
+export const BlockedByPolicy: Story = {
+  parameters: {
+    queries: queries(meeting({ source: "teams", platform_state: "blocked_by_policy" })),
+  },
+  play: async ({ canvas }) => {
+    const said = await canvas.findAllByText("Your organization's Teams policy blocks transcripts");
+    await expect(said.length).toBeGreaterThan(0);
+  },
+};
