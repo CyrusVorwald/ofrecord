@@ -1,5 +1,5 @@
 {
-  "id": "7f32e82e-03a1-46b7-a08c-df810645faeb",
+  "id": "ef040b11-d3e1-4578-8dca-02fe363bcea6",
   "prevId": "fe4437b7-c0af-48b3-b748-bbe3020d376f",
   "version": "7",
   "dialect": "postgresql",
@@ -9013,7 +9013,7 @@
       "checkConstraints": {
         "notification_preferences_kind_check": {
           "name": "notification_preferences_kind_check",
-          "value": "\"notification_preferences\".\"kind\" in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised')"
+          "value": "\"notification_preferences\".\"kind\" in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised', 'view_matched')"
         },
         "notification_preferences_mode_check": {
           "name": "notification_preferences_mode_check",
@@ -9288,7 +9288,7 @@
       "checkConstraints": {
         "notifications_kind_check": {
           "name": "notifications_kind_check",
-          "value": "\"notifications\".\"kind\" in ('assigned', 'reassigned', 'returned', 'overdue', 'resent', 'job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'reminder', 'due_soon', 'meeting_invited')"
+          "value": "\"notifications\".\"kind\" in ('assigned', 'reassigned', 'returned', 'overdue', 'resent', 'job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'reminder', 'due_soon', 'view_matched')"
         },
         "notifications_drop_reason_check": {
           "name": "notifications_drop_reason_check",
@@ -9312,11 +9312,11 @@
         },
         "notifications_subject_check": {
           "name": "notifications_subject_check",
-          "value": "(\"notifications\".\"kind\" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'meeting_invited')) = (\"notifications\".\"assignment_id\" is null)"
+          "value": "(\"notifications\".\"kind\" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched')) = (\"notifications\".\"assignment_id\" is null)"
         },
         "notifications_held_check": {
           "name": "notifications_held_check",
-          "value": "not \"notifications\".\"held\" or \"notifications\".\"kind\" in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised')"
+          "value": "not \"notifications\".\"held\" or \"notifications\".\"kind\" in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised', 'view_matched')"
         },
         "notifications_comment_check": {
           "name": "notifications_comment_check",
@@ -9678,399 +9678,6 @@
         "unsent_texts_body_check": {
           "name": "unsent_texts_body_check",
           "value": "length(\"unsent_texts\".\"body\") between 0 and 20000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.view_preferences": {
-      "name": "view_preferences",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "view_key": {
-          "name": "view_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "display": {
-          "name": "display",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "filter": {
-          "name": "filter",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "insight": {
-          "name": "insight",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by_actor_id": {
-          "name": "created_by_actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "view_preferences_project_id_idx": {
-          "name": "view_preferences_project_id_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "view_preferences_organization_id_organizations_id_fk": {
-          "name": "view_preferences_organization_id_organizations_id_fk",
-          "tableFrom": "view_preferences",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_preferences_created_by_actor_id_fk": {
-          "name": "view_preferences_created_by_actor_id_fk",
-          "tableFrom": "view_preferences",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "created_by_actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_preferences_project_fk": {
-          "name": "view_preferences_project_fk",
-          "tableFrom": "view_preferences",
-          "tableTo": "projects",
-          "columnsFrom": ["organization_id", "project_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_preferences_actor_id_fk": {
-          "name": "view_preferences_actor_id_fk",
-          "tableFrom": "view_preferences",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "view_preferences_organization_id_id_unique": {
-          "name": "view_preferences_organization_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "id"]
-        },
-        "view_preferences_reader_list_unique": {
-          "name": "view_preferences_reader_list_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "actor_id", "project_id", "view_key"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "view_preferences_view_key_check": {
-          "name": "view_preferences_view_key_check",
-          "value": "\"view_preferences\".\"view_key\" ~ '^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.view_tabs": {
-      "name": "view_tabs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "view_id": {
-          "name": "view_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "process_id": {
-          "name": "process_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "record_id": {
-          "name": "record_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by_actor_id": {
-          "name": "created_by_actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "view_tabs_view_process_unique": {
-          "name": "view_tabs_view_process_unique",
-          "columns": [
-            {
-              "expression": "view_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "process_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"view_tabs\".\"process_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "view_tabs_view_record_unique": {
-          "name": "view_tabs_view_record_unique",
-          "columns": [
-            {
-              "expression": "view_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "record_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"view_tabs\".\"record_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "view_tabs_process_id_idx": {
-          "name": "view_tabs_process_id_idx",
-          "columns": [
-            {
-              "expression": "process_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "view_tabs_record_id_idx": {
-          "name": "view_tabs_record_id_idx",
-          "columns": [
-            {
-              "expression": "record_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "view_tabs_project_id_idx": {
-          "name": "view_tabs_project_id_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "view_tabs_organization_id_organizations_id_fk": {
-          "name": "view_tabs_organization_id_organizations_id_fk",
-          "tableFrom": "view_tabs",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_tabs_created_by_actor_id_fk": {
-          "name": "view_tabs_created_by_actor_id_fk",
-          "tableFrom": "view_tabs",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "created_by_actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_tabs_project_fk": {
-          "name": "view_tabs_project_fk",
-          "tableFrom": "view_tabs",
-          "tableTo": "projects",
-          "columnsFrom": ["organization_id", "project_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_tabs_view_id_fk": {
-          "name": "view_tabs_view_id_fk",
-          "tableFrom": "view_tabs",
-          "tableTo": "views",
-          "columnsFrom": ["organization_id", "view_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_tabs_process_id_fk": {
-          "name": "view_tabs_process_id_fk",
-          "tableFrom": "view_tabs",
-          "tableTo": "processes",
-          "columnsFrom": ["organization_id", "process_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "view_tabs_record_id_fk": {
-          "name": "view_tabs_record_id_fk",
-          "tableFrom": "view_tabs",
-          "tableTo": "records",
-          "columnsFrom": ["organization_id", "record_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "view_tabs_organization_id_id_unique": {
-          "name": "view_tabs_organization_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "view_tabs_source_check": {
-          "name": "view_tabs_source_check",
-          "value": "\"view_tabs\".\"source\" in ('process', 'record')"
-        },
-        "view_tabs_page_check": {
-          "name": "view_tabs_page_check",
-          "value": "(\"view_tabs\".\"source\" = 'process' and \"view_tabs\".\"process_id\" is not null and \"view_tabs\".\"record_id\" is null) or (\"view_tabs\".\"source\" = 'record' and \"view_tabs\".\"record_id\" is not null and \"view_tabs\".\"process_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -12554,178 +12161,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.calendar_connections": {
-      "name": "calendar_connections",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account": {
-          "name": "account",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_sealed": {
-          "name": "token_sealed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "scopes": {
-          "name": "scopes",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state_nonce": {
-          "name": "state_nonce",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by_actor_id": {
-          "name": "created_by_actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "calendar_connections_live_unique": {
-          "name": "calendar_connections_live_unique",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "actor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"calendar_connections\".\"revoked_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "calendar_connections_organization_id_organizations_id_fk": {
-          "name": "calendar_connections_organization_id_organizations_id_fk",
-          "tableFrom": "calendar_connections",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "calendar_connections_created_by_actor_id_fk": {
-          "name": "calendar_connections_created_by_actor_id_fk",
-          "tableFrom": "calendar_connections",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "created_by_actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "calendar_connections_actor_id_fk": {
-          "name": "calendar_connections_actor_id_fk",
-          "tableFrom": "calendar_connections",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "calendar_connections_organization_id_id_unique": {
-          "name": "calendar_connections_organization_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "id"]
-        },
-        "calendar_connections_state_nonce_unique": {
-          "name": "calendar_connections_state_nonce_unique",
-          "nullsNotDistinct": false,
-          "columns": ["state_nonce"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "calendar_connections_provider_check": {
-          "name": "calendar_connections_provider_check",
-          "value": "\"calendar_connections\".\"provider\" in ('microsoft', 'google')"
-        },
-        "calendar_connections_owner_check": {
-          "name": "calendar_connections_owner_check",
-          "value": "\"calendar_connections\".\"actor_id\" = \"calendar_connections\".\"created_by_actor_id\""
-        },
-        "calendar_connections_token_check": {
-          "name": "calendar_connections_token_check",
-          "value": "(\"calendar_connections\".\"revoked_at\" is null) = (\"calendar_connections\".\"token_sealed\" is not null)"
-        },
-        "calendar_connections_account_length_check": {
-          "name": "calendar_connections_account_length_check",
-          "value": "length(\"calendar_connections\".\"account\") between 1 and 320"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.meeting_attendees": {
       "name": "meeting_attendees",
       "schema": "",
@@ -13441,466 +12876,6 @@
         "meetings_capture_check": {
           "name": "meetings_capture_check",
           "value": "\"meetings\".\"capture_state\" = 'scheduled' or \"meetings\".\"capture_actor_id\" is not null"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.personal_notes": {
-      "name": "personal_notes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meeting_id": {
-          "name": "meeting_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner_actor_id": {
-          "name": "owner_actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content": {
-          "name": "content",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_at": {
-          "name": "client_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_document_version_id": {
-          "name": "added_document_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by_actor_id": {
-          "name": "created_by_actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "personal_notes_organization_id_organizations_id_fk": {
-          "name": "personal_notes_organization_id_organizations_id_fk",
-          "tableFrom": "personal_notes",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "personal_notes_created_by_actor_id_fk": {
-          "name": "personal_notes_created_by_actor_id_fk",
-          "tableFrom": "personal_notes",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "created_by_actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "personal_notes_project_fk": {
-          "name": "personal_notes_project_fk",
-          "tableFrom": "personal_notes",
-          "tableTo": "projects",
-          "columnsFrom": ["organization_id", "project_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "personal_notes_meeting_id_fk": {
-          "name": "personal_notes_meeting_id_fk",
-          "tableFrom": "personal_notes",
-          "tableTo": "meetings",
-          "columnsFrom": ["organization_id", "meeting_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "personal_notes_owner_actor_id_fk": {
-          "name": "personal_notes_owner_actor_id_fk",
-          "tableFrom": "personal_notes",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "owner_actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "personal_notes_organization_id_id_unique": {
-          "name": "personal_notes_organization_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "id"]
-        },
-        "personal_notes_meeting_id_owner_actor_id_unique": {
-          "name": "personal_notes_meeting_id_owner_actor_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["meeting_id", "owner_actor_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "personal_notes_owner_check": {
-          "name": "personal_notes_owner_check",
-          "value": "\"personal_notes\".\"owner_actor_id\" = \"personal_notes\".\"created_by_actor_id\""
-        },
-        "personal_notes_size_check": {
-          "name": "personal_notes_size_check",
-          "value": "length(\"personal_notes\".\"content\"::text) <= 500000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.platform_subscriptions": {
-      "name": "platform_subscriptions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meeting_id": {
-          "name": "meeting_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subscription_id": {
-          "name": "subscription_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resource": {
-          "name": "resource",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "renewed_at": {
-          "name": "renewed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_state_hash": {
-          "name": "client_state_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by_actor_id": {
-          "name": "created_by_actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "platform_subscriptions_meeting_id_idx": {
-          "name": "platform_subscriptions_meeting_id_idx",
-          "columns": [
-            {
-              "expression": "meeting_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "platform_subscriptions_organization_id_organizations_id_fk": {
-          "name": "platform_subscriptions_organization_id_organizations_id_fk",
-          "tableFrom": "platform_subscriptions",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "platform_subscriptions_created_by_actor_id_fk": {
-          "name": "platform_subscriptions_created_by_actor_id_fk",
-          "tableFrom": "platform_subscriptions",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "created_by_actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "platform_subscriptions_project_fk": {
-          "name": "platform_subscriptions_project_fk",
-          "tableFrom": "platform_subscriptions",
-          "tableTo": "projects",
-          "columnsFrom": ["organization_id", "project_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "platform_subscriptions_meeting_id_fk": {
-          "name": "platform_subscriptions_meeting_id_fk",
-          "tableFrom": "platform_subscriptions",
-          "tableTo": "meetings",
-          "columnsFrom": ["organization_id", "meeting_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "platform_subscriptions_organization_id_id_unique": {
-          "name": "platform_subscriptions_organization_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "id"]
-        },
-        "platform_subscriptions_platform_subscription_id_unique": {
-          "name": "platform_subscriptions_platform_subscription_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["platform", "subscription_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "platform_subscriptions_platform_check": {
-          "name": "platform_subscriptions_platform_check",
-          "value": "\"platform_subscriptions\".\"platform\" in ('teams')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.platform_summaries": {
-      "name": "platform_summaries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meeting_id": {
-          "name": "meeting_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product": {
-          "name": "product",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_id": {
-          "name": "source_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content": {
-          "name": "content",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_hash": {
-          "name": "content_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fetched_at": {
-          "name": "fetched_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by_actor_id": {
-          "name": "created_by_actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "platform_summaries_organization_id_organizations_id_fk": {
-          "name": "platform_summaries_organization_id_organizations_id_fk",
-          "tableFrom": "platform_summaries",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "platform_summaries_created_by_actor_id_fk": {
-          "name": "platform_summaries_created_by_actor_id_fk",
-          "tableFrom": "platform_summaries",
-          "tableTo": "actors",
-          "columnsFrom": ["organization_id", "created_by_actor_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "platform_summaries_project_fk": {
-          "name": "platform_summaries_project_fk",
-          "tableFrom": "platform_summaries",
-          "tableTo": "projects",
-          "columnsFrom": ["organization_id", "project_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "platform_summaries_meeting_id_fk": {
-          "name": "platform_summaries_meeting_id_fk",
-          "tableFrom": "platform_summaries",
-          "tableTo": "meetings",
-          "columnsFrom": ["organization_id", "meeting_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "platform_summaries_organization_id_id_unique": {
-          "name": "platform_summaries_organization_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "id"]
-        },
-        "platform_summaries_meeting_id_source_id_content_hash_unique": {
-          "name": "platform_summaries_meeting_id_source_id_content_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["meeting_id", "source_id", "content_hash"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "platform_summaries_platform_check": {
-          "name": "platform_summaries_platform_check",
-          "value": "\"platform_summaries\".\"platform\" in ('teams')"
         }
       },
       "isRLSEnabled": false
@@ -16882,18 +15857,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "calendar_reading": {
-          "name": "calendar_reading",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "teams_tenant_id": {
-          "name": "teams_tenant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -16978,10 +15941,6 @@
         "organization_settings_meeting_notice_length_check": {
           "name": "organization_settings_meeting_notice_length_check",
           "value": "length(\"organization_settings\".\"meeting_notice_text\") <= 2000"
-        },
-        "organization_settings_teams_tenant_check": {
-          "name": "organization_settings_teams_tenant_check",
-          "value": "\"organization_settings\".\"teams_tenant_id\" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'"
         },
         "organization_settings_reminders_together": {
           "name": "organization_settings_reminders_together",
@@ -17397,6 +16356,708 @@
           "name": "roles_organization_id_name_unique",
           "nullsNotDistinct": false,
           "columns": ["organization_id", "name"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.view_preferences": {
+      "name": "view_preferences",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_key": {
+          "name": "view_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display": {
+          "name": "display",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "filter": {
+          "name": "filter",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "insight": {
+          "name": "insight",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_actor_id": {
+          "name": "created_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "view_preferences_project_id_idx": {
+          "name": "view_preferences_project_id_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "view_preferences_organization_id_organizations_id_fk": {
+          "name": "view_preferences_organization_id_organizations_id_fk",
+          "tableFrom": "view_preferences",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_preferences_created_by_actor_id_fk": {
+          "name": "view_preferences_created_by_actor_id_fk",
+          "tableFrom": "view_preferences",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_preferences_project_fk": {
+          "name": "view_preferences_project_fk",
+          "tableFrom": "view_preferences",
+          "tableTo": "projects",
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_preferences_actor_id_fk": {
+          "name": "view_preferences_actor_id_fk",
+          "tableFrom": "view_preferences",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "view_preferences_organization_id_id_unique": {
+          "name": "view_preferences_organization_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "id"]
+        },
+        "view_preferences_reader_list_unique": {
+          "name": "view_preferences_reader_list_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "actor_id", "project_id", "view_key"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "view_preferences_view_key_check": {
+          "name": "view_preferences_view_key_check",
+          "value": "\"view_preferences\".\"view_key\" ~ '^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.view_tabs": {
+      "name": "view_tabs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_id": {
+          "name": "view_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "process_id": {
+          "name": "process_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_actor_id": {
+          "name": "created_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "view_tabs_view_process_unique": {
+          "name": "view_tabs_view_process_unique",
+          "columns": [
+            {
+              "expression": "view_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "process_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"view_tabs\".\"process_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "view_tabs_view_record_unique": {
+          "name": "view_tabs_view_record_unique",
+          "columns": [
+            {
+              "expression": "view_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"view_tabs\".\"record_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "view_tabs_process_id_idx": {
+          "name": "view_tabs_process_id_idx",
+          "columns": [
+            {
+              "expression": "process_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "view_tabs_record_id_idx": {
+          "name": "view_tabs_record_id_idx",
+          "columns": [
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "view_tabs_project_id_idx": {
+          "name": "view_tabs_project_id_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "view_tabs_organization_id_organizations_id_fk": {
+          "name": "view_tabs_organization_id_organizations_id_fk",
+          "tableFrom": "view_tabs",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_tabs_created_by_actor_id_fk": {
+          "name": "view_tabs_created_by_actor_id_fk",
+          "tableFrom": "view_tabs",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_tabs_project_fk": {
+          "name": "view_tabs_project_fk",
+          "tableFrom": "view_tabs",
+          "tableTo": "projects",
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_tabs_view_id_fk": {
+          "name": "view_tabs_view_id_fk",
+          "tableFrom": "view_tabs",
+          "tableTo": "views",
+          "columnsFrom": ["organization_id", "view_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_tabs_process_id_fk": {
+          "name": "view_tabs_process_id_fk",
+          "tableFrom": "view_tabs",
+          "tableTo": "processes",
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_tabs_record_id_fk": {
+          "name": "view_tabs_record_id_fk",
+          "tableFrom": "view_tabs",
+          "tableTo": "records",
+          "columnsFrom": ["organization_id", "record_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "view_tabs_organization_id_id_unique": {
+          "name": "view_tabs_organization_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "view_tabs_source_check": {
+          "name": "view_tabs_source_check",
+          "value": "\"view_tabs\".\"source\" in ('process', 'record')"
+        },
+        "view_tabs_page_check": {
+          "name": "view_tabs_page_check",
+          "value": "(\"view_tabs\".\"source\" = 'process' and \"view_tabs\".\"process_id\" is not null and \"view_tabs\".\"record_id\" is null) or (\"view_tabs\".\"source\" = 'record' and \"view_tabs\".\"record_id\" is not null and \"view_tabs\".\"process_id\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.view_favourites": {
+      "name": "view_favourites",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_id": {
+          "name": "view_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_actor_id": {
+          "name": "created_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "view_favourites_view_id_idx": {
+          "name": "view_favourites_view_id_idx",
+          "columns": [
+            {
+              "expression": "view_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "view_favourites_project_id_idx": {
+          "name": "view_favourites_project_id_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "view_favourites_organization_id_organizations_id_fk": {
+          "name": "view_favourites_organization_id_organizations_id_fk",
+          "tableFrom": "view_favourites",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_favourites_created_by_actor_id_fk": {
+          "name": "view_favourites_created_by_actor_id_fk",
+          "tableFrom": "view_favourites",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_favourites_project_fk": {
+          "name": "view_favourites_project_fk",
+          "tableFrom": "view_favourites",
+          "tableTo": "projects",
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_favourites_view_id_fk": {
+          "name": "view_favourites_view_id_fk",
+          "tableFrom": "view_favourites",
+          "tableTo": "views",
+          "columnsFrom": ["organization_id", "view_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_favourites_actor_id_fk": {
+          "name": "view_favourites_actor_id_fk",
+          "tableFrom": "view_favourites",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "view_favourites_organization_id_id_unique": {
+          "name": "view_favourites_organization_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "id"]
+        },
+        "view_favourites_reader_view_unique": {
+          "name": "view_favourites_reader_view_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "actor_id", "view_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.view_subscriptions": {
+      "name": "view_subscriptions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_id": {
+          "name": "view_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_actor_id": {
+          "name": "created_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "view_subscriptions_view_id_idx": {
+          "name": "view_subscriptions_view_id_idx",
+          "columns": [
+            {
+              "expression": "view_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "view_subscriptions_project_id_idx": {
+          "name": "view_subscriptions_project_id_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "view_subscriptions_organization_id_organizations_id_fk": {
+          "name": "view_subscriptions_organization_id_organizations_id_fk",
+          "tableFrom": "view_subscriptions",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_subscriptions_created_by_actor_id_fk": {
+          "name": "view_subscriptions_created_by_actor_id_fk",
+          "tableFrom": "view_subscriptions",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_subscriptions_project_fk": {
+          "name": "view_subscriptions_project_fk",
+          "tableFrom": "view_subscriptions",
+          "tableTo": "projects",
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_subscriptions_view_id_fk": {
+          "name": "view_subscriptions_view_id_fk",
+          "tableFrom": "view_subscriptions",
+          "tableTo": "views",
+          "columnsFrom": ["organization_id", "view_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "view_subscriptions_actor_id_fk": {
+          "name": "view_subscriptions_actor_id_fk",
+          "tableFrom": "view_subscriptions",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "view_subscriptions_organization_id_id_unique": {
+          "name": "view_subscriptions_organization_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "id"]
+        },
+        "view_subscriptions_reader_view_unique": {
+          "name": "view_subscriptions_reader_view_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "actor_id", "view_id"]
         }
       },
       "policies": {},

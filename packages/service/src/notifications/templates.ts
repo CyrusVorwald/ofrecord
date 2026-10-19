@@ -42,6 +42,7 @@ export interface AssignmentNotice extends Addressed {
     | "decided"
     | "commented"
     | "meeting_invited"
+    | "view_matched"
   >;
   case: NoticeCase;
   requirement: {
@@ -133,6 +134,17 @@ export interface DecisionNotice extends Addressed {
 }
 
 /**
+ * A case newly matching a View the recipient subscribes to (wave 6), as Linear's "issue added to
+ * view": the engine's sentence under the case, with a link through sign-in to the case.
+ */
+export interface ViewMatchedNotice extends Addressed {
+  kind: "view_matched";
+  case: CaseHeading;
+  view: string;
+  link: { url: string };
+}
+
+/**
  * The deployment's check ceiling rose (A; docs/assisted-submission.md, Privacy and data handling):
  * what the Organization allowed before and allows now, with a link to its settings through
  * sign-in, told to each administrator as it takes effect.
@@ -153,8 +165,8 @@ export interface CeilingNotice extends Addressed {
 export interface DigestNotice extends Addressed {
   kind: "digest";
   cases: { case: CaseHeading; lines: string[]; link: { url: string } }[];
-  /** What its cases' lines tell of, for the subject: comments, decisions, or both. */
-  news: ("comments" | "decisions")[];
+  /** What its cases' lines tell of, for the subject: comments, decisions, view matches. */
+  news: ("comments" | "decisions" | "view matches")[];
   /** Each raise of the check ceiling it holds, to an administrator, with a link to the settings. */
   ceilings: (Pick<CeilingNotice, "from" | "to"> & { link: { url: string } })[];
   link: { url: string };
@@ -183,6 +195,7 @@ export type NoticeContent =
   | InvitationNotice
   | CommentNotice
   | DecisionNotice
+  | ViewMatchedNotice
   | CeilingNotice
   | DigestNotice;
 
@@ -377,6 +390,16 @@ const decisionParts = (c: DecisionNotice, footer: string[]): NoticeParts => ({
   footer,
 });
 
+/** A view match's parts: the engine's sentence under the case, and a button to the case. */
+const viewMatchedParts = (c: ViewMatchedNotice, footer: string[]): NoticeParts => ({
+  subject: subjectOf(c.case),
+  lead: [inboxReason("view_matched", { what: c.view })],
+  heading: headingOf(c.case),
+  facts: [],
+  action: { label: `Open ${caseLabel(c.case.number)}`, url: c.link.url },
+  footer,
+});
+
 /**
  * A meeting's invitation: under the case, the engine's sentence, then the notice quoted as it will
  * be spoken, and a button to the meeting.
@@ -414,6 +437,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
   }
   if (c.kind === "decided") return decisionParts(c, footer);
   if (c.kind === "meeting_invited") return meetingParts(c, footer);
+  if (c.kind === "view_matched") return viewMatchedParts(c, footer);
   if ("quote" in c) {
     return {
       subject: subjectOf(c.case),

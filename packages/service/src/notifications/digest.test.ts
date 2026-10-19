@@ -99,6 +99,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
       decided: "off",
       commented: "off",
       checks_ceiling_raised: "daily",
+      view_matched: "off",
       always_at_once: [
         "assigned",
         "reassigned",

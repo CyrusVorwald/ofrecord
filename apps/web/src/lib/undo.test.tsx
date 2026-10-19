@@ -77,6 +77,7 @@ const preferences = {
   decided: "off",
   commented: "off",
   checks_ceiling_raised: "daily",
+  view_matched: "off",
   always_at_once: [],
   time_zone: null,
   summary_hour: 8,

@@ -213,9 +213,9 @@ export const caseListRows = (
              ${env.asOf ? sql`0` : unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments
         FROM cases c
         JOIN processes pr ON pr.id = c.process_id
-        ${joins}
         ${lastEntryJoin(env)}
         ${activeStages(env)}
+        ${joins}
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles)) AS open_requirements
             FROM (
@@ -346,11 +346,13 @@ const groupName = (grouping: string, key: string, name: string) =>
       ? (timelinessNames[key as (typeof caseTimeliness)[number]] ?? name)
       : name;
 
-type GroupCount = { key: string; name: string; sub_key: string; sub_name: string; total: number };
+type GroupCount = { key: string; name: string; total: number; shared: number };
+type SubGroupCount = GroupCount & { sub_key: string; sub_name: string };
 
 /**
- * How many Cases each group, and each sub-group within it, holds, in the list's group order; read
- * on the first page alone.
+ * How many Cases each group, and each sub-group within it, holds, in the list's group order, with
+ * how many of them also show in another group (a grouping by a field of several values places a
+ * Case in each), and how many Cases the list holds, each once; read on the first page alone.
  */
 async function groupCounts(
   ctx: OperationContext,
@@ -360,48 +362,70 @@ async function groupCounts(
 ) {
   const { group, subGroup } = display;
   // Each heading's order keys selected once, so grouping and ordering read the same columns.
-  const ranks = [...(group?.keys ?? []), ...(subGroup?.keys ?? [])].map((k) => k.column);
+  const groupRanks = (group?.keys ?? []).map((k) => k.column);
+  const subRanks = (subGroup?.keys ?? []).map((k) => k.column);
+  const ranks = [...groupRanks, ...subRanks];
   const named = ranks.map((_, i) => sql.raw(`r${i}`));
   const rankColumns = ranks.map((rank, i) => sql`, ${rank} AS ${named[i]}`);
-  return rows<GroupCount>(
-    ctx.tx,
-    sql`SELECT key, name, sub_key, sub_name, count(*)::int AS total FROM (
-          SELECT ${group?.key ?? sql`''`} AS key, ${group?.name ?? sql`''`} AS name,
+  const placed = sql`WITH p AS (
+          SELECT c.id AS case_id, ${group?.key ?? sql`''`} AS key, ${group?.name ?? sql`''`} AS name,
                  ${subGroup?.key ?? sql`''`} AS sub_key, ${subGroup?.name ?? sql`''`} AS sub_name${sql.join(rankColumns, sql``)}
-            FROM cases c JOIN processes pr ON pr.id = c.process_id ${lastEntryJoin(env)}
-           WHERE ${where}
-        ) g
-        GROUP BY key, name, sub_key, sub_name${sql.join(
-          named.map((n) => sql`, ${n}`),
-          sql``,
-        )}
-        ORDER BY ${named.length ? sql.join(named, sql`, `) : sql`1`}`,
+            FROM cases c JOIN processes pr ON pr.id = c.process_id ${lastEntryJoin(env)} ${display.joins}
+           WHERE ${where}),
+        n AS (SELECT case_id, count(DISTINCT key) AS groups FROM p GROUP BY case_id),
+        m AS (SELECT case_id, key, count(DISTINCT sub_key) AS subs FROM p GROUP BY case_id, key)`;
+  const by = (list: SQL[]) =>
+    sql.join(
+      list.map((n) => sql`, ${n}`),
+      sql``,
+    );
+  const order = (list: SQL[]) => (list.length ? sql.join(list, sql`, `) : sql`1`);
+  const groupNamed = named.slice(0, groupRanks.length);
+  const groups = await rows<GroupCount>(
+    ctx.tx,
+    sql`${placed}
+        SELECT key, name, count(DISTINCT p.case_id)::int AS total,
+               count(DISTINCT p.case_id) FILTER (WHERE n.groups > 1)::int AS shared
+          FROM p JOIN n USING (case_id)
+         GROUP BY key, name${by(groupNamed)} ORDER BY ${order(groupNamed)}`,
   );
+  const subs = subGroup
+    ? await rows<SubGroupCount>(
+        ctx.tx,
+        sql`${placed}
+            SELECT key, name, sub_key, sub_name, count(DISTINCT p.case_id)::int AS total,
+                   count(DISTINCT p.case_id) FILTER (WHERE m.subs > 1)::int AS shared
+              FROM p JOIN m USING (case_id, key)
+             GROUP BY key, name, sub_key, sub_name${by(named)} ORDER BY ${order(named)}`,
+      )
+    : null;
+  const [counted] = await rows<{ total: number }>(
+    ctx.tx,
+    sql`${placed} SELECT count(DISTINCT case_id)::int AS total FROM p`,
+  );
+  return { groups, subs, total: counted?.total ?? 0 };
 }
 
 /** The group totals a grouped list answers, each group once, and its sub-groups, in order. */
-function totalsOf(input: { group: string; sub_group?: string | undefined }, counts: GroupCount[]) {
-  const groups = new Map<string, { key: string; name: string; total: number }>();
-  for (const c of counts) {
-    const g = groups.get(c.key) ?? {
-      key: c.key,
-      name: groupName(input.group, c.key, c.name),
-      total: 0,
-    };
-    g.total += c.total;
-    groups.set(c.key, g);
-  }
+function totalsOf(
+  input: { group: string; sub_group?: string | undefined },
+  counts: Awaited<ReturnType<typeof groupCounts>>,
+) {
   const sub = input.sub_group;
   return {
-    group_totals: input.group === "none" ? null : [...groups.values()],
-    sub_group_totals:
-      sub === undefined || input.group === "none"
+    group_totals:
+      input.group === "none"
         ? null
-        : counts.map((c) => ({
+        : counts.groups.map((g) => ({ ...g, name: groupName(input.group, g.key, g.name) })),
+    sub_group_totals:
+      sub === undefined || input.group === "none" || !counts.subs
+        ? null
+        : counts.subs.map((c) => ({
             group_key: c.key,
             key: c.sub_key,
             name: groupName(sub, c.sub_key, c.sub_name),
             total: c.total,
+            shared: c.shared,
           })),
   };
 }
@@ -420,10 +444,10 @@ const listCases = implement(contracts.listCases, {
       input,
       display.sort,
       (p) =>
-        sql`${caseListRows(ctx, sql`${p.keys}${groupColumns}`, sql``, env)} WHERE ${where} AND ${p.after} ${p.tail}`,
+        sql`${caseListRows(ctx, sql`${p.keys}${groupColumns}`, display.joins, env)} WHERE ${where} AND ${p.after} ${p.tail}`,
     );
     const counts = input.cursor === undefined ? await groupCounts(ctx, where, env, display) : null;
-    const total = counts ? counts.reduce((sum, g) => sum + g.total, 0) : null;
+    const total = counts ? counts.total : null;
     const items = await caseListItems(
       ctx,
       found.items.map(({ group_key: _g, sub_group_key: _s, ...row }) => row),
@@ -441,6 +465,14 @@ const listCases = implement(contracts.listCases, {
       ...(counts ? totalsOf(input, counts) : { group_totals: null, sub_group_totals: null }),
       group_keys: display.group ? keysBy("group_key") : null,
       sub_group_keys: display.subGroup ? keysBy("sub_group_key") : null,
+      // A Case is a row in each of its groups: each row's group, in the page's order.
+      placements: display.many
+        ? found.items.map((row) => ({
+            id: row.id,
+            group_key: row.group_key ?? "",
+            sub_group_key: row.sub_group_key ?? "",
+          }))
+        : null,
       column_values: columns,
       items,
     };

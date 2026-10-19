@@ -3,7 +3,9 @@ import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound, notPermitted } from "../errors.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 
 /**
@@ -128,5 +130,18 @@ const unpinView = implement(contracts.unpinView, {
 /** Removes a View's tabs, before it is made private or deleted, since only a shared View is pinned. */
 export const unpinAll = (ctx: OperationContext, viewId: string) =>
   ctx.tx.execute(sql`DELETE FROM view_tabs WHERE view_id = ${viewId}`);
+
+/**
+ * Removes the favourites and subscriptions of a View its readers lose: every one when it is
+ * deleted, everyone's but its owner's when it is made private. As the System, which may remove
+ * another reader's (wave 6).
+ */
+export const unfollowAll = (ctx: OperationContext, viewId: string, keep: string | null) =>
+  asSystem(ctx.tx, scopeOf(ctx), async (sys) => {
+    for (const table of [sql`view_favourites`, sql`view_subscriptions`])
+      await sys.execute(
+        sql`DELETE FROM ${table} WHERE view_id = ${viewId} AND (${keep}::uuid IS NULL OR actor_id <> ${keep}::uuid)`,
+      );
+  });
 
 export const viewTabOperations = [listViewTabs, pinView, moveViewTab, unpinView];

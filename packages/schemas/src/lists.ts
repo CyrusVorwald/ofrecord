@@ -240,8 +240,8 @@ export type NotificationMode = (typeof notificationModes)[number];
 /**
  * The kinds of notice a Member may hold for the daily summary or turn off, as Linear and GitHub let a
  * person choose for mentions, replies, and the activity on what they follow (docs/api-surface.md,
- * Notices): a mention, a reply, a decision or a comment on a case they follow, and a raised check
- * ceiling, in the order the settings list them.
+ * Notices): a mention, a reply, a decision or a comment on a case they follow, a raised check
+ * ceiling, and a case newly matching a View they subscribe to, in the order the settings list them.
  */
 export const heldNoticeKinds = [
   "mentioned",
@@ -249,6 +249,7 @@ export const heldNoticeKinds = [
   "decided",
   "commented",
   "checks_ceiling_raised",
+  "view_matched",
 ] as const;
 export type HeldNoticeKind = (typeof heldNoticeKinds)[number];
 /**
@@ -287,6 +288,7 @@ export const inboxNoticeKinds = [
   "decided",
   "job_failed",
   "checks_ceiling_raised",
+  "view_matched",
 ] as const;
 export type InboxNoticeKind = (typeof inboxNoticeKinds)[number];
 /**

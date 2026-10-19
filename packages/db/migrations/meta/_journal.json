@@ -740,8 +740,15 @@
     {
       "idx": 105,
       "version": "7",
-      "when": 1792101635530,
-      "tag": "0105_meetings_on_a_case",
+      "when": 1792097878712,
+      "tag": "0105_view_favourites_and_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1792433849624,
+      "tag": "0106_meetings_on_a_case",
       "breakpoints": true
     }
   ]

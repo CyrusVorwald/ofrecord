@@ -552,12 +552,12 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     };
     for (const group of ["process", "final_state"] as const) {
       const all = await list({ group, limit: 200 });
-      const expected: { key: string; name: string; total: number }[] = [];
+      const expected: { key: string; name: string; total: number; shared: number }[] = [];
       for (const c of all.items) {
         const { key, name } = keyOf[group](c);
         const last = expected.at(-1);
         if (last?.key === key) last.total++;
-        else expected.push({ key, name, total: 1 });
+        else expected.push({ key, name, total: 1, shared: 0 });
       }
       expect(all.group_totals, group).toEqual(expected);
       expect(all.total).toBe(all.items.length);

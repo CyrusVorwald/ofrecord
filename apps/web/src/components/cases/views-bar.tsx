@@ -35,6 +35,7 @@ import {
 } from "@/lib/case-list";
 import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { useFocusOn } from "@/lib/focus";
+import { useViewFollows } from "@/lib/follows";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
@@ -272,7 +273,7 @@ export function ViewsBar({
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        {(changed || mode !== "idle" || row?.may_change) && (
+        {(changed || mode !== "idle" || row) && (
           <div className="flex flex-wrap items-center gap-1 max-md:order-last max-md:w-full md:ml-auto">
             {offline && (
               <p id={offlineId} className="text-xs text-muted-foreground">
@@ -311,8 +312,9 @@ export function ViewsBar({
                     {action.label}
                   </Button>
                 ))}
-                {row?.may_change && (
+                {row && (
                   <ViewMenu
+                    projectId={projectId}
                     view={row}
                     onShare={(is_shared) => update(row, { is_shared })}
                     onDelete={() => remove(row)}
@@ -386,17 +388,25 @@ function MoreViews({
   );
 }
 
+/**
+ * A saved View's menu: to anyone who reads it, Favorite, which lists it in the sidebar, and Subscribe,
+ * which tells their Inbox of each case that newly matches, as Linear's view menu offers; to whoever
+ * may change it, sharing and deleting.
+ */
 function ViewMenu({
+  projectId,
   view,
   onShare,
   onDelete,
   unsent,
 }: {
+  projectId: string;
   view: ViewRow;
   onShare: (shared: boolean) => void;
   onDelete: () => void;
   unsent: object;
 }) {
+  const follows = useViewFollows(projectId, view.id);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -413,7 +423,21 @@ function ViewMenu({
         <EllipsisIcon aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
-        {view.may_share && (
+        <DropdownMenuCheckboxItem
+          checked={follows.favourite}
+          onCheckedChange={follows.toggleFavourite}
+        >
+          Favorite
+        </DropdownMenuCheckboxItem>
+        {view.target === "cases" && (
+          <DropdownMenuCheckboxItem
+            checked={follows.subscribed}
+            onCheckedChange={follows.toggleSubscription}
+          >
+            Subscribe to new matches
+          </DropdownMenuCheckboxItem>
+        )}
+        {view.may_change && view.may_share && (
           <DropdownMenuCheckboxItem
             checked={view.is_shared}
             onCheckedChange={(shared: boolean) => onShare(shared)}
@@ -421,9 +445,11 @@ function ViewMenu({
             Shared with the project
           </DropdownMenuCheckboxItem>
         )}
-        <DropdownMenuItem variant="destructive" onClick={onDelete}>
-          Delete view
-        </DropdownMenuItem>
+        {view.may_change && (
+          <DropdownMenuItem variant="destructive" onClick={onDelete}>
+            Delete view
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

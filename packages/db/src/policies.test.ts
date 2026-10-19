@@ -199,6 +199,14 @@ const reviewedWidenings: Record<string, string> = {
     "The home class deletes nothing; a person deletes their own unsent words, as sending or clearing them does (wave 4).",
   "view_preferences.delete":
     "The home class deletes nothing; a reader resets their own display of a list by deleting its row, under the condition they read it by (wave 6).",
+  "view_favourites.delete":
+    "The home class deletes nothing; a reader removes their own favourite View by deleting its row, and the System Actor removes every reader's of a View deleted or made private (wave 6).",
+  "view_subscriptions.delete":
+    "The home class deletes nothing; a reader unsubscribes from a View by deleting its row, and the System Actor removes every reader's of a View deleted or made private (wave 6).",
+  "view_favourites.select":
+    "The System Actor reads every reader's favourite of a View it removes, deleted or made private (wave 6).",
+  "view_subscriptions.select":
+    "The System Actor reads every subscription to a View, to judge each change against it (wave 6).",
   "view_tabs.delete":
     "The project class deletes nothing; unpinning a View deletes its tab, by whoever may share a View (wave 6).",
   "idempotency_keys.delete":

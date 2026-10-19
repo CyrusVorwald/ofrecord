@@ -53,6 +53,7 @@ import {
   type NoticeContent,
   type ParticipantNotice,
   renderNotice,
+  type ViewMatchedNotice,
 } from "./templates.ts";
 
 /**
@@ -151,7 +152,6 @@ export async function createNotices(
         RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped, kind, actor_id, project_id, case_id`,
     ),
   );
-  await announce(tx, scope, inserted);
   const sent = inserted.filter((n) => !n.held && !n.dropped);
   const sendAfter = new Map(sent.map((n) => [n.id, n.send_after]));
   await sendNotification.enqueueAll(
@@ -160,6 +160,9 @@ export async function createNotices(
     sent.map((n) => ({ notification_id: n.id })),
     { runAt: (p) => sendAfter.get(p.notification_id) },
   );
+  // Last: outside an operation it writes its events now, under the Organization's events lock,
+  // which is held until commit and so must be the transaction's last statement (writeEvents).
+  await announce(tx, scope, inserted);
   return inserted.map((n) => n.id);
 }
 
@@ -582,7 +585,8 @@ type CaseNoticeRead =
   | {
       content:
         | Omit<CommentNotice, keyof Addressed | "link">
-        | Omit<DecisionNotice, keyof Addressed | "link">;
+        | Omit<DecisionNotice, keyof Addressed | "link">
+        | Omit<ViewMatchedNotice, keyof Addressed | "link">;
       page: string;
     };
 
@@ -617,15 +621,28 @@ async function casePage(tx: Tx, caseId: string) {
 }
 
 /**
+ * The Case a notice tells of, while its recipient has not read it since and may still read it:
+ * its heading and page; else why the notice is dropped.
+ */
+async function unreadCase(
+  ctx: OperationContext,
+  notice: NoticeRow,
+): Promise<{ drop: DropReason } | Awaited<ReturnType<typeof casePage>>> {
+  const caseId = notice.case_id as string;
+  if (await readSince(ctx.tx, caseId, notice)) return { drop: "read" };
+  if (!(await mayRead(ctx.tx, caseId, notice.actor_id))) return { drop: "not_eligible" };
+  return casePage(ctx.tx, caseId);
+}
+
+/**
  * Why a decision's notice no longer applies at send time, or what it says and the Case page it
  * opens, at the Requirement decided: dropped once its recipient has read the Case since, and once
  * they can no longer read it; an ended Case still tells.
  */
 async function decisionContent(ctx: OperationContext, notice: NoticeRow): Promise<CaseNoticeRead> {
-  const caseId = notice.case_id as string;
-  if (await readSince(ctx.tx, caseId, notice)) return { drop: "read" };
-  if (!(await mayRead(ctx.tx, caseId, notice.actor_id))) return { drop: "not_eligible" };
-  const { heading, path } = await casePage(ctx.tx, caseId);
+  const shown = await unreadCase(ctx, notice);
+  if ("drop" in shown) return shown;
+  const { heading, path } = shown;
   const requirementId = String(notice.detail.requirement_id);
   return {
     content: {
@@ -639,16 +656,32 @@ async function decisionContent(ctx: OperationContext, notice: NoticeRow): Promis
   };
 }
 
-/** What a notice about a comment or a decision says, or why it is dropped; undefined for another kind. */
+/**
+ * Why a view match's notice no longer applies at send time, or what it says and the case page it
+ * opens: dropped once its recipient has read the case since, and once they can no longer read it.
+ */
+async function viewMatchedContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+): Promise<CaseNoticeRead> {
+  const shown = await unreadCase(ctx, notice);
+  if ("drop" in shown) return shown;
+  const { heading, path } = shown;
+  return {
+    content: { kind: "view_matched", case: heading, view: String(notice.detail.what ?? "a view") },
+    page: path,
+  };
+}
+
+/** What a notice about a comment, a decision, or a view match says, or why it is dropped; undefined for another kind. */
 export const caseNoticeContent = (
   ctx: OperationContext,
   notice: NoticeRow,
-): Promise<CaseNoticeRead> | undefined =>
-  aboutComment(notice.kind)
-    ? commentContent(ctx, notice)
-    : notice.kind === "decided"
-      ? decisionContent(ctx, notice)
-      : undefined;
+): Promise<CaseNoticeRead> | undefined => {
+  if (aboutComment(notice.kind)) return commentContent(ctx, notice);
+  if (notice.kind === "decided") return decisionContent(ctx, notice);
+  return notice.kind === "view_matched" ? viewMatchedContent(ctx, notice) : undefined;
+};
 
 /**
  * Why a notice about a Comment no longer applies at send time, or what it says and the Case page it
@@ -787,9 +820,16 @@ async function meetingInvitationContent(
 const digestLine = (c: Extract<CaseNoticeRead, { content: unknown }>["content"]) => {
   if (c.kind === "decided")
     return inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement });
+  if (c.kind === "view_matched") return inboxReason("view_matched", { what: c.view });
   const said = c.quote.join(" ");
   const words = said.length > 140 ? `${said.slice(0, 140).replace(/\s+\S*$/, "")}…` : said;
   return commentNotice.summaryLine(c.kind, c.byName, words);
+};
+
+/** What a summary's line tells of, for its subject. */
+const newsOf: Partial<Record<NoticeKind, DigestNotice["news"][number]>> = {
+  decided: "decisions",
+  view_matched: "view matches",
 };
 
 /**
@@ -836,7 +876,7 @@ async function digestContent(
       link: { url: signInLink(ctx.publicUrl, recipient, read.page) },
     };
     group.lines.push(digestLine(read.content));
-    news.add(read.content.kind === "decided" ? "decisions" : "comments");
+    news.add(newsOf[read.content.kind] ?? "comments");
     cases.set(key, group);
   }
   if (cases.size === 0 && ceilings.length === 0) return { drop: dropped };
@@ -846,7 +886,7 @@ async function digestContent(
       ...addressed,
       cases: [...cases.values()],
       // Comments first, whichever came first, so the subject reads the same each day.
-      news: (["comments", "decisions"] as const).filter((n) => news.has(n)),
+      news: (["comments", "decisions", "view matches"] as const).filter((n) => news.has(n)),
       ceilings,
       link: { url: signInLink(ctx.publicUrl, recipient, "/work") },
     },

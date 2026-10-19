@@ -20,7 +20,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
-import { unpinAll } from "./tabs.ts";
+import { unfollowAll, unpinAll } from "./tabs.ts";
 
 /**
  * Views (docs/api-surface.md, Collaboration; docs/data-model.md, views): a saved `list-cases`
@@ -53,7 +53,7 @@ function parsed(ctx: OperationContext, row: StoredView): z.input<typeof ViewRow>
   };
 }
 
-async function loadView(ctx: OperationContext, projectId: string, viewId: string) {
+export async function loadView(ctx: OperationContext, projectId: string, viewId: string) {
   const row = await one<StoredView>(
     ctx.tx,
     sql`SELECT ${columns} FROM views WHERE id = ${viewId} AND project_id = ${projectId}`,
@@ -306,7 +306,10 @@ const updateView = implement(contracts.updateView, {
         { path: ["process_id"], message: "is only for a view of cases" },
       ]);
     // Only a shared View is pinned as a tab, so one made private leaves its pages.
-    if (view.is_shared && input.is_shared === false) await unpinAll(ctx, view.id);
+    if (view.is_shared && input.is_shared === false) {
+      await unpinAll(ctx, view.id);
+      await unfollowAll(ctx, view.id, view.owner_actor_id);
+    }
     requireProcessFor(definition, processId);
     await requireProcess(ctx, input.project_id, processId);
     // A View is one person's intent, so a stale copy is refused rather than merged (DECISIONS.md).
@@ -386,6 +389,7 @@ const deleteView = implement(contracts.deleteView, {
   async handler(ctx, input) {
     const view = await changeableView(ctx, input.project_id, input.view_id, (v) => v.is_shared);
     await unpinAll(ctx, view.id);
+    await unfollowAll(ctx, view.id, null);
     const gone = await one(ctx.tx, sql`DELETE FROM views WHERE id = ${view.id} RETURNING id`);
     if (!gone) throw notFound("That view was not found.");
     viewEvent(ctx, "view.deleted", { ...view, shared: view.is_shared });

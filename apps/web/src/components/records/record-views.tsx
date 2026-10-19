@@ -9,6 +9,7 @@ import { ConditionChips } from "@/components/query/condition-chips";
 import { countedFieldsOf, FieldMenu, joined } from "@/components/query/field-menu";
 import { tabLink } from "@/components/tab-link";
 import { listDefaults } from "@/lib/case-list";
+import { useViewFollows } from "@/lib/follows";
 import { useRecordQueryFields } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { views } from "@/lib/tables";
@@ -21,7 +22,7 @@ export interface RecordListState {
   filter: QueryFilter | undefined;
 }
 
-const recordViews = (projectId: string, objectId: string) =>
+export const recordViews = (projectId: string, objectId: string) =>
   views.listOptions({ project_id: projectId, target: "records", object_id: objectId, limit: 200 });
 
 const same = (a: QueryFilter | undefined, b: QueryFilter | undefined) =>
@@ -96,6 +97,7 @@ export function RecordViewsBar({
             </button>
           ))}
         </nav>
+        {current && !changed && <FavouriteToggle projectId={projectId} view={current} />}
         {changed && (
           <div className="ml-auto flex items-center gap-1">
             {naming ? (
@@ -169,5 +171,21 @@ export function RecordViewsBar({
         <ErrorMessage error={writes.create.error ?? writes.update.error} />
       )}
     </div>
+  );
+}
+
+/** A saved View of Records kept in the sidebar's Favorites, or not, as Linear's star toggles it. */
+function FavouriteToggle({ projectId, view }: { projectId: string; view: ViewRow }) {
+  const follows = useViewFollows(projectId, view.id);
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      touch
+      onClick={follows.toggleFavourite}
+      className="ml-auto text-muted-foreground"
+    >
+      {follows.favourite ? "Remove from favorites" : "Add to favorites"}
+    </Button>
   );
 }

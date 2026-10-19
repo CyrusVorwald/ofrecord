@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { bind } from "@/lib/actions";
 import { type ListDisplay, orders, orderWords } from "@/lib/case-list";
 import type { ListField } from "@/lib/query-fields";
 
@@ -69,11 +70,9 @@ const columnNames: Record<(typeof caseColumns)[number], string> = {
   updated: "Last change",
 };
 
-/** Fields a list groups by: one value of a closed set. */
+/** Fields a list groups by: a closed set, one value or several, a Case shown in each of its groups. */
 const groupable = (f: ListField) =>
-  f.attribute !== undefined &&
-  !f.many &&
-  ["choice", "yes_no", "reference", "person"].includes(f.kind);
+  f.attribute !== undefined && ["choice", "yes_no", "reference", "person"].includes(f.kind);
 /** Fields a list orders by: one number, date, or time. */
 const orderable = (f: ListField) =>
   f.attribute !== undefined && !f.many && ["number", "date", "instant"].includes(f.kind);
@@ -338,13 +337,22 @@ function SetDefault({
   );
 }
 
+/** The key that shows and hides the display options, as Linear's Shift V does. */
+export const DISPLAY_KEY = bind("V", { shift: true });
+
 /** The Display button and its popover; its name says the order, and a dot says the display is the reader's own. */
-export function DisplayMenu(props: DisplayProps) {
+export function DisplayMenu({
+  open,
+  onOpenChange,
+  ...props
+}: DisplayProps & { open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const name = (key: string) => props.fields.find((f) => f.key === key)?.name ?? "Attribute";
   const words = orderWords(props.display, name);
   return (
-    <Popover>
+    <Popover {...(open === undefined ? {} : { open })} onOpenChange={onOpenChange}>
       <PopoverTrigger
+        id="display"
+        aria-keyshortcuts={DISPLAY_KEY.aria}
         render={
           <Button
             variant="ghost"

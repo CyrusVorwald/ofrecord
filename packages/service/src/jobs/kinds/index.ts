@@ -13,6 +13,7 @@ import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/de
 import { sendDigests } from "../../notifications/digest.ts";
 import { sendNotification } from "../../notifications/index.ts";
 import { auditWatchParty, auditWatchSweep } from "../../records/audit-watch.ts";
+import { judgeSubscriptions } from "../../views/judge.ts";
 import { deliver } from "../../webhooks/deliveries.ts";
 import { dispatch } from "../../webhooks/dispatch.ts";
 import type { JobKind } from "../kind.ts";
@@ -54,6 +55,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     auditWatchParty,
     ...chatJobKinds,
     dispatch,
+    judgeSubscriptions,
     deliver,
     uninstalledRepair,
     ...chatWorkspaceJobKinds,

@@ -13,6 +13,7 @@ import {
 import type { Scope } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
+import { queueJudgement } from "../views/judge-queue.ts";
 import { queueDispatch } from "../webhooks/dispatch-queue.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 
@@ -31,7 +32,8 @@ interface ContextOptions<T> {
   /**
    * The transaction's last work, after its events are written, with the handler's result and the
    * last event sequence it wrote (null when it wrote none): a request stores its answer here, so a
-   * replay carries the sync id the events gave it (ADR 0011).
+   * replay carries the sync id the events gave it (ADR 0011). It may queue no event: one would be
+   * written nowhere, so `emit` throws once the events are written.
    */
   settle?: (ctx: OperationContext, result: T, lastSequence: number | null) => Promise<void>;
 }
@@ -55,6 +57,7 @@ export async function runInContext<T>(
   const afterCommit: (() => Promise<void>)[] = [];
   const onRollback: (() => Promise<void>)[] = [];
   const events: OutboundEvent[] = [];
+  let written = false;
   let result: T;
   try {
     result = await withSession(deps.db, caller.session, async (tx) => {
@@ -77,9 +80,16 @@ export async function runInContext<T>(
         require: permissions.require,
         afterCommit: (work) => afterCommit.push(work),
         onRollback: (work) => onRollback.push(work),
-        emit: (queued) => events.push(...queued),
+        emit: (queued) => {
+          // Events are the transaction's last statement: one queued after they were written
+          // would be lost silently, so it is a fault of the code that queued it.
+          if (written)
+            throw new Error("An event was queued after the transaction's events were written.");
+          events.push(...queued);
+        },
       };
       const out = await fn(ctx);
+      written = true;
       const lastSequence = await writeEvents(
         tx,
         { organizationId: caller.session.organizationId, actorId: caller.actor.id, now },
@@ -148,6 +158,13 @@ export async function writeEvents(
   // A logged try at a delivery is sent to no webhook (webhooks/dispatch.ts), so it queues none.
   if (events.some((e) => !("delivery_id" in (e.payload ?? {}))))
     await queueDispatch(tx, scope, caseIds);
+  // A change to a Case or a Record may make a Case newly match a View someone subscribes to.
+  await queueJudgement(tx, scope, {
+    caseIds,
+    recordIds: [
+      ...new Set(events.flatMap((e) => (e.type.startsWith("record.") ? [e.subjectId] : []))),
+    ],
+  });
   await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {

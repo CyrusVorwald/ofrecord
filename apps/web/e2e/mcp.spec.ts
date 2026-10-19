@@ -168,9 +168,18 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     );
     const approve = page.getByRole("button", { name: "Approve", exact: true });
     await expect(approve).toHaveAccessibleDescription(/\S/);
+    // My work open in another tab hears the send from the Draft's own event, written with the send.
+    const other = await page.context().newPage();
+    await other.goto("/work");
+    const otherRow = other
+      .getByRole("list", { name: "Drafts" })
+      .locator(`a[href$="draft=${draft.id}"]`);
+    await expect(otherRow).toBeVisible();
     const sent = page.waitForResponse((r) => r.url().endsWith(`/drafts/${draft.id}/send`));
     await approve.click();
     expect((await sent).status()).toBe(200);
+    await expect(otherRow).toHaveCount(0, { timeout: 10_000 });
+    await other.close();
     await expect(page).not.toHaveURL(/draft=/);
     await expect
       .poll(async () => {

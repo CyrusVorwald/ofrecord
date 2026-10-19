@@ -1538,6 +1538,44 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await as(session).insert("view_tabs", pin(fx.B.projects[0].ownViewId))).toBe("23503");
     });
 
+    it("keeps a reader's favourite and subscribed Views their own, the System Actor reading every subscription (wave 6)", async () => {
+      const { session, actorId, projectId, other: kit } = lee();
+      const viewId = fx.B.projects[0].sharedViewId;
+      const row = (actor: string) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        actor_id: actor,
+        view_id: viewId,
+        created_by_actor_id: actorId,
+      });
+      for (const table of ["view_favourites", "view_subscriptions"] as const) {
+        expect(await as(session).insert(table, row(actorId))).toBeNull();
+        expect(await as(session).insert(table, row(kit.session.actorId))).toBe("42501");
+        // The Admin's own is neither read nor removed by them.
+        const theirs = fx.rows.find((r) => r.table === table && r.organizationId === fx.B.id)
+          ?.id as string;
+        expect(theirs).toBeDefined();
+        expect(await as(session).ids(table)).not.toContain(theirs);
+        const removed = await as(session).query(`DELETE FROM ${table} WHERE id = $1`, [theirs]);
+        expect(removed.rowCount).toBe(0);
+      }
+      // Another's private View is not found by the owner scope, before any policy is read.
+      expect(
+        await as(session).insert("view_favourites", {
+          ...row(actorId),
+          view_id: fx.B.projects[0].ownViewId,
+        }),
+      ).toBe("23503");
+      const subscription = fx.rows.find(
+        (r) => r.table === "view_subscriptions" && r.organizationId === fx.B.id,
+      )?.id;
+      expect(await as(fx.B.system).ids("view_subscriptions")).toContain(subscription);
+      expect(await as(fx.B.system).ids("view_favourites")).toContain(
+        fx.rows.find((r) => r.table === "view_favourites" && r.organizationId === fx.B.id)?.id,
+      );
+    });
+
     it("lets a Member's time zone change and nothing else of their membership but its standing", async () => {
       const { session } = lee();
       const member = fx.rows.find(

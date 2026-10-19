@@ -232,6 +232,13 @@ const notices: Record<string, NoticeContent> = {
     },
   },
   "decided-untitled": decision({ case: untitled, outcome: "Approve with conditions" }),
+  view_matched: {
+    kind: "view_matched",
+    ...addressed,
+    case: onCase,
+    view: "Large purchases",
+    link: { url: signIn("/projects/purchasing/cases/0190a000-0000-7000-8000-000000000001") },
+  },
   digest: digest(),
   "digest-one-case": digest({ cases: digest().cases.slice(0, 1), ceilings: [] }),
   "digest-mixed": digest({
@@ -257,6 +264,17 @@ const notices: Record<string, NoticeContent> = {
       },
     ],
     news: ["decisions"],
+    ceilings: [],
+  }),
+  "digest-view-matches": digest({
+    cases: [
+      {
+        case: onCase,
+        lines: ["Now matches Large purchases."],
+        link: { url: signIn("/projects/purchasing/cases/c1") },
+      },
+    ],
+    news: ["view matches"],
     ceilings: [],
   }),
 };
