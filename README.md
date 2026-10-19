@@ -2,6 +2,8 @@
 
 Where reviews and approvals get decided, and the system of record that proves how: any matter that must reach a decision under rules someone else wrote, with evidence attached, where someone will later need to prove how it was decided. People and Agents work the same Case; an Agent proposes and a person confirms, or the Agent acts within rules the Organization set, and the record shows who or what decided, under which rule, having read what.
 
+OfRecord connects to the apps people already use, such as Outlook, Teams, Slack, SharePoint, Drive, Box, and ServiceNow, and pulls the context that bears on a Case into it, to drive the decision and prove how it was reached. It does not rebuild those apps. A meeting, a mail thread, a chat thread, a document, or a request stays in its own app and arrives on the Case as a linked, labelled context item, with a link back, its author, its time, who may see it, and whether it was written outside the Organization. What OfRecord builds natively is what no other app can do for the decision: the Case and its Requirements, the Decision and its reason, the working text bound to it (pages with pinned references and Freeze), the record and the Audit package, and the assistant over the Case's context ([ADR 0016](docs/adr/0016-the-workspace.md), section 1).
+
 The test for every feature: does it help an organization reach better decisions, faster, that it can prove? If not, it does not belong. ([ADR 0017](docs/adr/0017-agents-decide-under-two-keys-and-a-judge.md))
 
 ## Who it is for, in order
@@ -14,7 +16,7 @@ The test for every feature: does it help an organization reach better decisions,
 
 ## What it is not
 
-Not a CRM, project management, chat, a general document editor or notes app, a general-purpose AI assistant, email ingestion, calendar ingestion, contact enrichment, or outbound email sequences. It holds what a Case's decision is made with: the working text it needs, such as a memorandum, a determination, or minutes; the meetings about it, with their notes and transcripts; and an assistant that answers over it. Nothing is written outside a Case, Record, or Policy, and a calendar is read only, by a person's choice, to link a meeting to a Case ([ADR 0018](docs/adr/0018-meetings.md)). Editing of files happens in SharePoint, Drive, or Box; the platform owns the submission boundary and the record.
+Not a CRM, project management, a mail client, a chat tool, a meeting scheduler or recorder, a general document editor or notes app, a general-purpose AI assistant, bulk email or calendar ingestion, contact enrichment, or outbound email sequences. It holds what a Case's decision is made with: the working text it needs, such as a memorandum, a determination, or minutes; the context linked to it from other apps, among it the meetings about it with their transcripts from Teams or an uploaded file; and an assistant that answers over it. Nothing is written outside a Case, Record, or Policy, and nothing is pulled in that is not linked to one, by a person, by a rule the Organization set, or as a suggestion a person confirms ([ADR 0014](docs/adr/0014-integrations-and-the-extension-platform.md), section 7). OfRecord's own meeting capture, scheduling, and calendar reading are built but paused, off by default, until a pilot shows demand ([ADR 0018](docs/adr/0018-meetings.md)). Editing of files happens in SharePoint, Drive, or Box, mail in Outlook, and conversation in Teams or Slack; the platform owns the decision, the submission boundary, and the record.
 
 ## How it works
 

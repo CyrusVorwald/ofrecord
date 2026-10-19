@@ -110,7 +110,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Review gate** | A review or approval Requirement where an Agent drafts and a person decides, because its Envelope or the permission rules do not let it act by itself (3). |
 | **Run** | One execution of an Automation or Agent on one Case, from waking to pausing. An Agent's Run names the Agent's version and counts against its budget, and every act it makes carries the Run. |
 | **Knowledge base** | Policies and Organization documents, indexed for cited answers. |
-| **Case mailbox** | A system-owned email address bound to a Case. |
+| **Case mailbox** | A system-owned email address bound to a Case. Mail it receives reaches the Case as Context items, through the Outlook Connector or the profile's inbound mail. |
 
 ## Reporting
 
@@ -144,7 +144,7 @@ Terms of [ADR 0014](adr/0014-integrations-and-the-extension-platform.md); Phase 
 
 | Term | Definition |
 |---|---|
-| **App** | An integration registered with OfRecord under a slug and a name: a connector OfRecord ships, a customer's own system, or later a partner's bundle. A private App, a customer's own system, is approved by the Organization's administrator; OfRecord reviews only Apps listed publicly. Not the web app, which the product calls OfRecord. |
+| **App** | An integration registered with OfRecord under a slug and a name: an integration OfRecord ships, a customer's own system, or later a partner's bundle. A private App, a customer's own system, is approved by the Organization's administrator; OfRecord reviews only Apps listed publicly. Not the web app, which the product calls OfRecord. |
 | **Installation** | One App installed in one Organization: the Projects chosen, the Scopes granted and who approved them, its credential (a client secret, or a key it signs its token requests with), and its signing secret. Uninstalling ends its access and cancels what waits on it, visibly. |
 | **App Actor** | The one Actor per Installation through which an App acts as itself, named as the App is, on channel `app:<slug>`. Never decides a review or approval; decides a submission or acknowledgement only where a Process names it; otherwise adds Evidence. |
 | **Scope** | One registry operation, or a group of them, granted to an Installation, with the purpose the App gives for it, shown at install. A sensitive Scope (tier 2b) is granted only when the administrator ticks it by name. A new version that asks for more waits for an administrator. |
@@ -172,8 +172,8 @@ Terms of [ADR 0016](adr/0016-the-workspace.md) and [ADR 0018](adr/0018-meetings.
 | **Outline** | A Page's skeleton for one kind (minutes, a determination, a memorandum), saved with the Process version: each section a heading and an instruction. A section with nothing to draw on reads "Nothing recorded". Named so because a Template is a starter Process. |
 | **Reference** | A link from a reason, a Comment, or a Page to what it cites, by id and version: a Policy version span, an Evidence Version span, a Decision, a Requirement, a transcript Segment, or a block of a frozen Page. Never matched text. Not an External reference, which is another system's id for a request. |
 | **Cited by** | The list, on a Policy version, an Evidence Version, a Decision, or a Segment, of everything that cites it, each with its citing sentence, counted over what the reader may read. |
-| **Meeting** | A meeting about a Case (later, several), with its time, attendees, transcript source, capture state, and consent events. Read by the members who can read every Case it is about. Soft data: it changes no Case until a person adds something from it. |
-| **Capture** | OfRecord transcribing a Meeting itself, from the person's own computer, with no bot in the call. Starts only once the server recorded the consent gate's answer; pauses and stops at one press; shows an indicator that cannot be hidden. |
+| **Meeting** | A meeting about a Case (later, several), with its time, attendees, transcript source, capture state, and consent events. A Context item, its transcript from Microsoft Teams or an uploaded file. Read by the members who can read every Case it is about. Soft data: it changes no Case until a person adds something from it. |
+| **Capture** | OfRecord transcribing a Meeting itself, from the person's own computer, with no bot in the call. Built and paused: off by default until a pilot shows demand ([ADR 0018](adr/0018-meetings.md), section 13). Starts only once the server recorded the consent gate's answer; pauses and stops at one press; shows an indicator that cannot be hidden. |
 | **Transcript** | A Meeting's machine text, as Segments, from one source: OfRecord's capture, a meeting platform such as Microsoft Teams, or a file a person uploaded. Labelled as machine text, and read by the attendees who are members who can read the Case. Added to a Case as Evidence only by a person; otherwise deleted on schedule after the minutes are sent, unless a Legal hold covers it. |
 | **Segment** | One stretch of a Transcript: its text, start, end, speaker, and Speaker source. Cited by id. |
 | **Speaker source** | How a Segment's speaker is known: by the channel (the capturing person's microphone is "you", the rest "others"), by the meeting platform's identity, or as confirmed by a named person. A name the assistant proposes is "not confirmed" until confirmed. Never by voiceprint. |
@@ -184,6 +184,9 @@ Terms of [ADR 0016](adr/0016-the-workspace.md) and [ADR 0018](adr/0018-meetings.
 | **Legal hold** | An order, placed by a Records officer, that stops every way material it covers could be deleted, on the server and on the desktop app, until it is released. Scoped by Case, Meeting, Custodian, and date range. A pending records request holds material the same way. |
 | **Custodian** | A person whose material a Legal hold covers. Their unadded notes stop being deletable, and no one reads them until a Records officer exports them under the hold, which the audit log records. |
 | **Records officer** | A member who may place and release Legal holds and export what a hold covers. Every such act is audited. |
+| **Context item** | Something from an app people already use that bears on a Case and is linked to it: a meeting, a mail thread, a chat thread, a document, or a request. Has the app it came from, the app's own id and a link back, its author, its time, its title and text, the Cases it belongs to, who may see it, and whether it was written outside the Organization. A Meeting, and Evidence from a document source, are context items too, read in the same shape from their own rows. Soft data: it reaches the record only when a person cites it, freezes a Page that cites it, or adds it as Evidence ([ADR 0016](adr/0016-the-workspace.md), section 1). The case page's Context tab lists them. |
+| **Context link** | One Context item's tie to one Case, and how it was made: by a person, by a rule the Organization set, or as a suggestion a person links or dismisses. A dismissed suggestion is not suggested again. Unlinking keeps the tie's record. |
+| **Connector** | The part of OfRecord that reads Context items from one app, such as Outlook, Microsoft Teams, Slack, SharePoint, Google Drive, Box, or ServiceNow: it recognizes a link a person pastes and reads the item behind it again to refresh it. It only reads, and acts as no one; the Deployment profile lists the Connectors a deployment has ([ADR 0014](adr/0014-integrations-and-the-extension-platform.md), section 7). Not an App, which acts in OfRecord as its own Actor. |
 
 ## Checks
 

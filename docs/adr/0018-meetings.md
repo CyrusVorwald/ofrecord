@@ -6,6 +6,8 @@ The owner's direction of 2026-10-15: a Case is the workspace where its decision 
 
 Until now the specifications ruled meetings out. The [README](../../README.md)'s "not" list named calendar ingestion; [API and MCP surface](../api-surface.md), Excluded, named meeting and call-recording tools; and [ADR 0014](0014-integrations-and-the-extension-platform.md), section 5, let Granola's notes in only as a Document a person chose, "not a meeting or call-recording tool". The meeting-notes study (`~/dev/research/platforms/meeting-notes.md`, owner decided 2026-10-14) gave the legal and records ground this record stands on; its build order, imports first, is superseded by the 2026-10-15 direction.
 
+The owner's refinement of 2026-10-19 narrows the build: OfRecord is an aggregator of a Case's context, not a rebuilder of the apps it comes from ([ADR 0016](0016-the-workspace.md), section 1). People already hold their meetings in Teams, Google Meet, and Zoom, and those platforms transcribe them. So a Meeting is a context item whose transcript comes from its platform or from a file a person uploads; OfRecord's own capture, scheduling with invitations, calendar reading, and the desktop app are paused (section 13), built but off by default, until a pilot shows demand.
+
 Four things are not in question:
 
 - **The record stays exact.** Everything a meeting produces is soft data until a person adds it as Evidence, freezes it into a Version, or cites it in a Decision ([ADR 0016](0016-the-workspace.md), section 4; [ADR 0003](0003-two-class-write-model.md), section 2).
@@ -26,13 +28,13 @@ Identifiers, settings, thresholds, and sentences are [DECISIONS.md](../../DECISI
 
 ### 1. A Meeting belongs to a Case
 
-A Meeting is a meeting about one Case, with its time, its attendees, its transcript source, its capture state, and its consent events. It is designed to span several Cases, which committee mode (quorum, recusals, and a vote rule in the engine, each needing its own record) brings in the next wave. A Meeting about no Case is not offered: nothing is written outside a Case, Record, or Policy ([ADR 0016](0016-the-workspace.md), section 1).
+A Meeting is a meeting about one Case, and one of its context items ([ADR 0016](0016-the-workspace.md), section 1): its row stays the truth, and the Case's context reads it in the shared shape, its platform's meeting id as the external id, with its time, its attendees, its transcript source, its capture state, and its consent events. It is designed to span several Cases, which committee mode (quorum, recusals, and a vote rule in the engine, each needing its own record) brings in the next wave. A Meeting about no Case is not offered: nothing is written outside a Case, Record, or Policy ([ADR 0016](0016-the-workspace.md), section 1).
 
 A Meeting is read by the Members who can read every Case it is about. It is soft data: scheduling, linking, and notes change no Case, need no Case lock, and enter the Case history only through what a person adds or freezes.
 
 ### 2. One Meeting, any transcript source
 
-A Meeting's transcript comes from one source, the person's choice: OfRecord's own capture, a meeting platform's transcript fetched after the meeting, or a transcript file a person uploads. Every source is turned into the same segments, each with its text, its start and end, its speaker, and how the speaker is known (section 5), before anything else reads it, so Enhanced notes, chat, "Why is this here", follow-ups, and the record work the same whatever the source. The record names the source in words: transcribed by OfRecord, from Microsoft Teams, or uploaded by a named person.
+A Meeting's transcript comes from one source, the person's choice: a meeting platform's transcript fetched after the meeting, or a transcript file a person uploads. OfRecord's own capture is a third source, built and paused (section 13). Every source is turned into the same segments, each with its text, its start and end, its speaker, and how the speaker is known (section 5), before anything else reads it, so Enhanced notes, chat, "Why is this here", follow-ups, and the record work the same whatever the source. The record names the source in words: transcribed by OfRecord, from Microsoft Teams, or uploaded by a named person.
 
 - **Platforms in order of the buyers.** Microsoft Teams first, through Microsoft Graph, since it is the one platform source that reaches GCC, GCC High, and DoD; then Google Meet and Zoom; Slack huddles, Webex, and a Granola import when a customer asks. A platform blocked by its tenant's policy is said plainly on the Meeting, never a silent failure.
 - **Inbound from a platform is verified**, as every call into OfRecord is ([ADR 0014](0014-integrations-and-the-extension-platform.md), section 3). A boundary install accepts no inbound notification it has not authorized, so there it asks the platform outbound, after the meeting, for what it would otherwise be told.
@@ -67,6 +69,8 @@ Each segment says how its speaker is known: by the channel (the capturing person
 No voiceprints, in any profile: OfRecord never builds a biometric model of a voice to tell speakers apart. Illinois' biometric privacy law, Canada, Quebec, and the EU make that a separate consent and liability, and channel and platform identity cover the need.
 
 ### 6. Consent before capture
+
+This section binds OfRecord's own capture, paused (section 13), whenever an Organization turns it on. A platform's transcript carries the platform's own notice, and an uploaded one the uploader's.
 
 Every captured meeting is treated as all-party, wherever its participants are. Botless capture triggers no platform notice, so OfRecord gives every notice itself, in layers, each logged as an audit event and printed with the Meeting in the Audit package:
 
@@ -105,9 +109,13 @@ An External Participant never reads a transcript, notes, or a Meeting, unless a 
 
 ### 9. Calendars, read only and by choice
 
+Paused (section 13): built, off by default. What follows holds when an Organization turns it on.
+
 A person may connect their own calendar, read only, so the Case can offer "an upcoming meeting on this Case" and a platform transcript can be matched to its meeting with no extra step. The calendar is the join key: a Teams meeting's join link resolves to the meeting whose transcript Graph serves. Each person opts in; an Organization setting allows it, on by default in SaaS and off in boundary profiles until an administrator turns it on. OfRecord reads only events the person links to a Case; it ingests no calendar, and holds no mailbox or contact scope.
 
 ### 10. The desktop app
+
+Paused (section 13), with OfRecord's own capture, which it exists for. What follows holds when it ships.
 
 Capture of a meeting's other side needs the computer's own audio, which a browser reaches only for a Chrome tab. So OfRecord has a desktop app for macOS and Windows: a Tauri shell around OfRecord's own web app, so the screens are the same code, with a small native capture helper per system that taps the meeting app's audio and the microphone without a virtual audio driver or administrator rights, and on-device transcription for boundaries and for Organizations that force it.
 
@@ -126,7 +134,13 @@ Meetings, transcripts, and pages join the MCP server as resources and read tools
 - [API and MCP surface](../api-surface.md), Excluded, no longer excludes meeting tools; it still excludes email and calendar tools and call recording by an outside client.
 - [ADR 0014](0014-integrations-and-the-extension-platform.md), section 5: a Granola import is one more transcript source, on demand, not the plan.
 
+### 13. Paused until a pilot shows demand
+
+OfRecord's own meeting capture (sections 3 and 6), scheduling a meeting from a Case with an invitation that carries the notice (section 6, layer 1), calendar reading (section 9), and the desktop app (section 10) are paused. Paused means built and tested, kept working by the suite, and off by default in every profile: `meeting_capture` defaults to `off`, `calendar_reading` to off, and the case page offers linking a platform meeting and uploading a transcript, not scheduling or capture. An Organization's administrator may turn capture and calendar reading on where the profile allows them, and the rules of this record then hold as written. A pilot that shows demand, measured as the wave's measures count it, reopens them; until then no new work goes into them beyond keeping them correct. Teams transcripts through Microsoft Graph and an uploaded transcript stay on and are the near-term path; Google Meet and Zoom follow as connectors under [ADR 0014](0014-integrations-and-the-extension-platform.md), section 7.
+
 ## Alternatives considered
+
+- **Building OfRecord's own capture, scheduling, and calendar sync now, paused (owner, 2026-10-19).** They rebuild what Teams, Outlook, and the platforms already do, and carry the largest legal surface of the wave (consent, holds over private notes, the desktop app), before any pilot asked for them.
 
 - **Import first, capture later, rejected (owner, 2026-10-15).** An import brings another tool's output with none of the Case's context, so its notes cannot say which Requirement a remark bears on. The loop is what helps a decision.
 - **Meeting bots, rejected.** Held in lobbies, a fee per hour, no federal authorization, and useless in a room.
