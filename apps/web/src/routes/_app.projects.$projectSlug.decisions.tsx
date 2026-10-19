@@ -1,23 +1,15 @@
 import { evidenceStates, evidenceWords, type QueryFilter } from "@ofrecord/schemas/query";
-import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import {
-  type InfiniteData,
-  keepPreviousData,
-  type UseInfiniteQueryResult,
-  useInfiniteQuery,
-} from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId } from "react";
-import { NotHere } from "@/components/empty-states";
-import { LoadError } from "@/components/error-message";
-import { PageLoading } from "@/components/page-loading";
-import { PageHeader } from "@/components/shell/page-header";
-import { ShowMore } from "@/components/show-more";
-import { apiFetch, type Output } from "@/lib/api";
-import { isFilter } from "@/lib/case-list";
-import { formatAge, readInstant } from "@/lib/format";
-import { keys } from "@/lib/keys";
+import {
+  readSubjectSearch,
+  rowClasses,
+  SubjectListPage,
+  useSubjectList,
+} from "@/components/insights/subject-list";
+import type { Output } from "@/lib/api";
+import { formatAge } from "@/lib/format";
 import { useProject } from "@/lib/tables";
 
 /**
@@ -25,23 +17,13 @@ import { useProject } from "@/lib/tables";
  * decisions lands, and how a supervisor reads how decisions were made. Its filter is the case
  * query over decisions, in the address; a list's cases come as `case matches` their filter.
  */
-interface DecisionsSearch {
-  filter?: QueryFilter | undefined;
-  as_of?: string | undefined;
-}
 
 export const Route = createFileRoute("/_app/projects/$projectSlug/decisions")({
-  validateSearch: (search: Record<string, unknown>): DecisionsSearch => ({
-    filter: isFilter(search.filter) ? search.filter : undefined,
-    as_of: readInstant(search.as_of),
-  }),
+  validateSearch: readSubjectSearch,
   component: DecisionsPage,
 });
 
 type Item = Output<"list-decisions">["items"][number];
-type DecisionsQuery = UseInfiniteQueryResult<InfiniteData<Output<"list-decisions">>>;
-
-const PAGE = 50;
 
 /** The conditions the page's own control sets: how evidence was opened. */
 const EVIDENCE = "evidence";
@@ -50,113 +32,24 @@ function DecisionsPage() {
   const project = useProject();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const input = {
-    project_id: project.id,
-    ...(search.filter ? { filter: search.filter } : {}),
-    ...(search.as_of ? { as_of: search.as_of } : {}),
-    limit: PAGE,
-  };
-  const query = useInfiniteQuery({
-    queryKey: keys.decisions(project.id, input),
-    queryFn: ({ pageParam, signal }) =>
-      apiFetch(
-        "list-decisions",
-        { ...input, ...(pageParam ? { cursor: pageParam } : {}) },
-        { signal },
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    placeholderData: keepPreviousData,
-  });
-  const first = query.data?.pages[0];
-  const evidence = evidenceOf(search.filter);
-  const setEvidence = (value: string) =>
-    void navigate({ search: { ...search, filter: withEvidence(search.filter, value) } });
+  const query = useSubjectList("list-decisions", search);
   return (
-    <>
-      <PageHeader crumbs={[{ label: project.name }, { label: "Decisions" }]}>
-        {typeof first?.total === "number" && (
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {first.total}
-            <span className="sr-only"> {first.total === 1 ? "decision" : "decisions"}</span>
-          </span>
-        )}
-      </PageHeader>
-      <h1 className="sr-only">Decisions</h1>
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
-        <EvidenceChoice value={evidence} onChange={setEvidence} />
-        {first?.filter_words && (
-          <p className="flex-1 text-muted-foreground">
-            <span className="sr-only">Filtered by </span>
-            {first.filter_words}
-          </p>
-        )}
-        {search.filter && (
-          <Button
-            variant="ghost"
-            size="sm"
-            touch
-            onClick={() => void navigate({ search: { as_of: search.as_of } })}
-          >
-            Clear filters
-          </Button>
-        )}
-      </div>
-      <DecisionsBody
-        query={query}
-        filtered={search.filter !== undefined}
-        projectSlug={project.slug}
-      />
-    </>
-  );
-}
-
-/** The list, its loading and its error, an empty list's sentence, more pages, and the coverage. */
-function DecisionsBody({
-  query,
-  filtered,
-  projectSlug,
-}: {
-  query: DecisionsQuery;
-  filtered: boolean;
-  projectSlug: string;
-}) {
-  const first = query.data?.pages[0];
-  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
-  return (
-    <div
-      aria-busy={query.isPlaceholderData || undefined}
-      className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
-    >
-      {!query.data ? (
-        query.error ? (
-          <LoadError what="The decisions" error={query.error} />
-        ) : (
-          <PageLoading />
-        )
-      ) : items.length === 0 ? (
-        <div className="flex flex-1 p-6">
-          <NotHere
-            title={filtered ? "No decisions match these filters" : "No decisions yet"}
-            level={2}
-          />
-        </div>
-      ) : (
-        <>
-          <ul>
-            {items.map((d) => (
-              <DecisionRow key={d.id} decision={d} projectSlug={projectSlug} />
-            ))}
-          </ul>
-          <div className="px-4 py-2 empty:hidden">
-            <ShowMore pages={query} />
-          </div>
-          {first?.coverage && (
-            <p className="px-4 py-3 text-xs text-muted-foreground">{first.coverage.note}</p>
-          )}
-        </>
-      )}
-    </div>
+    <SubjectListPage<Item>
+      title="Decisions"
+      noun={["decision", "decisions"]}
+      query={query}
+      filtered={search.filter !== undefined}
+      onClear={() => void navigate({ search: { as_of: search.as_of } })}
+      controls={
+        <EvidenceChoice
+          value={evidenceOf(search.filter)}
+          onChange={(value) =>
+            void navigate({ search: { ...search, filter: withEvidence(search.filter, value) } })
+          }
+        />
+      }
+      row={(d) => <DecisionRow key={d.id} decision={d} projectSlug={project.slug} />}
+    />
   );
 }
 
@@ -180,7 +73,7 @@ function DecisionRow({ decision: d, projectSlug }: { decision: Item; projectSlug
       <Link
         to="/projects/$projectSlug/cases/$caseId"
         params={{ projectSlug, caseId: d.case_id }}
-        className="flex min-h-11 flex-wrap items-center gap-x-2 px-4 py-2 text-row hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+        className={rowClasses}
       >
         <span className="text-muted-foreground tabular-nums">Case {d.case_number}</span>
         <span className="truncate font-medium">{d.case_title}</span>

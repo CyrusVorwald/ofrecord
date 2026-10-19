@@ -1,23 +1,26 @@
 import { allOf } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { Sheet, SheetContent } from "@ofrecord/ui/components/sheet";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import type { MenuAction } from "@/components/actions-menu";
+import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { type CasesSearch, type ListDisplay, treeOf, type View, withTree } from "@/lib/case-list";
 import { type Reading, useOwnReading } from "@/lib/display";
 import {
   csvOf,
-  decisionsOf,
   decodeReading,
   encodeReading,
   firstReading,
   type InsightInput,
   insightInput,
   percentilesOf,
+  searchCondition,
   useInsight,
+  withListCases,
 } from "@/lib/insights";
 import type { ListField } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
@@ -34,19 +37,23 @@ import type { QueryRun } from "./kept-run";
  * over the View's default; a change is the reader's own. A number that leaves the screen (a copied
  * link, an export, Keep this run) is kept as a query run first (owner, 2026-10-15).
  */
-export function ListInsights({
-  view,
-  search,
-  display,
-  fields,
-  go,
-}: {
+interface ListProps {
   view: View;
   search: CasesSearch;
   display: ListDisplay;
   fields: ListField[];
   go: (next: CasesSearch, options?: { replace?: boolean }) => void;
-}) {
+}
+
+function ListInsights({
+  view,
+  search,
+  display,
+  fields,
+  go,
+  fullscreen,
+  onFullscreen,
+}: ListProps & { fullscreen: boolean; onFullscreen: (full: boolean) => void }) {
   const project = useProject();
   const navigate = useNavigate();
   const own = useOwnReading(project.id, view, firstReading);
@@ -65,38 +72,106 @@ export function ListInsights({
     if (!at) return undefined;
     return runs.keep({ ...input(reading), as_of: at, why });
   };
-  const menu = useMenu({ view, reading, own, onReading, keepThen, shownCsv: shown.data });
+  const [confirming, setConfirming] = useState(false);
+  const menu = useMenu({
+    view,
+    reading,
+    own,
+    onReading,
+    keepThen,
+    shownCsv: shown.data,
+    onSetDefault: () => setConfirming(true),
+    fullscreen,
+    onFullscreen,
+  });
+  const writes = useViewWrites(project.id, useSession());
+  const row = view.row;
+  useActions([
+    {
+      id: "insights-fullscreen",
+      label: fullscreen ? "Exit fullscreen insights" : "Fullscreen insights",
+      group: "View",
+      key: FULLSCREEN_KEY,
+      scope: "page",
+      kind: "navigate",
+      run: () => onFullscreen(!fullscreen),
+    },
+    {
+      id: "insights-fullscreen-exit",
+      label: "Exit fullscreen insights",
+      key: bind("Escape"),
+      scope: "page",
+      kind: "navigate",
+      rank: ESCAPE_RANK.chosen,
+      enabled: fullscreen,
+      run: () => onFullscreen(false),
+    },
+  ]);
   return (
-    <InsightsPane
-      projectSlug={project.slug}
-      reading={reading}
-      onReading={onReading}
-      input={input}
-      attributes={fields.filter((f) => f.attribute)}
-      menu={menu}
-      run={runs.actions}
-      onOpenCase={(caseId) =>
-        void navigate({
-          to: "/projects/$projectSlug/cases/$caseId",
-          params: { projectSlug: project.slug, caseId },
-        })
-      }
-      onOpenList={(subject, drill) =>
-        subject === "cases"
-          ? go(withTree(search, allOf(treeOf(search), drill)))
-          : void navigate({
-              to: "/projects/$projectSlug/decisions",
-              params: { projectSlug: project.slug },
-              search: { filter: decisionsOf(treeOf(search), drill) },
-            })
-      }
-      onClose={() => {
-        const { insights: _closed, ...rest } = search;
-        go(rest);
-      }}
-    />
+    <>
+      <ConfirmDefault
+        open={confirming}
+        onOpenChange={setConfirming}
+        what="insight"
+        chose="The measure, slice, segment, and display you chose"
+        whom={
+          row && {
+            whom: row.is_shared
+              ? `everyone who opens ${row.name} in ${project.name}`
+              : `you alone, since ${row.name} is a private view`,
+            shared: row.is_shared,
+          }
+        }
+        onConfirm={() =>
+          row &&
+          writes.update.mutate({
+            project_id: project.id,
+            view_id: row.id,
+            expected_updated_at: row.updated_at,
+            definition: { ...row.definition, insight: reading },
+          })
+        }
+      />
+      <InsightsPane
+        fullscreen={fullscreen}
+        projectSlug={project.slug}
+        reading={reading}
+        onReading={onReading}
+        input={input}
+        attributes={fields.filter((f) => f.attribute)}
+        menu={menu}
+        run={runs.actions}
+        onOpenCase={(caseId) =>
+          void navigate({
+            to: "/projects/$projectSlug/cases/$caseId",
+            params: { projectSlug: project.slug, caseId },
+          })
+        }
+        onOpenList={(subject, drill) =>
+          subject === "cases"
+            ? go(withTree(search, allOf(treeOf(search), drill)))
+            : void navigate({
+                to:
+                  subject === "decisions"
+                    ? "/projects/$projectSlug/decisions"
+                    : "/projects/$projectSlug/requirements",
+                params: { projectSlug: project.slug },
+                search: {
+                  filter: withListCases(allOf(treeOf(search), searchCondition(search.q)), drill),
+                },
+              })
+        }
+        onClose={() => {
+          const { insights: _closed, ...rest } = search;
+          go(rest);
+        }}
+      />
+    </>
   );
 }
+
+/** ⌘⇧F (Ctrl Shift F off a Mac), beside ⌘⇧I; Linear uses ⌃⇧F, a Control the key registry does not hold apart on a Mac. */
+const FULLSCREEN_KEY = bind("f", { mod: true, shift: true });
 
 /** The address's word for an open pane showing the reader's own reading. */
 const OPEN = "open";
@@ -141,6 +216,9 @@ function useMenu({
   onReading,
   keepThen,
   shownCsv,
+  onSetDefault,
+  fullscreen,
+  onFullscreen,
 }: {
   view: View;
   reading: Reading;
@@ -148,10 +226,10 @@ function useMenu({
   onReading: (r: Reading) => void;
   keepThen: (why: "kept" | "copied" | "exported") => Promise<QueryRun | undefined>;
   shownCsv: Parameters<typeof csvOf>[0] | undefined;
+  onSetDefault: () => void;
+  fullscreen: boolean;
+  onFullscreen: (full: boolean) => void;
 }): MenuAction[] {
-  const project = useProject();
-  const writes = useViewWrites(project.id, useSession());
-  const row = view.row;
   const all = percentilesOf(reading).length > 2;
   const actions: MenuAction[] = [
     {
@@ -178,17 +256,16 @@ function useMenu({
       label: all ? "Show the median and 90th only" : "Show the 25th, 75th, and 95th too",
       run: () => onReading({ ...reading, percentiles: all ? [50, 90] : [25, 50, 75, 90, 95] }),
     });
-  if (row?.may_change)
+  if (reading.measure === "time_to_decide" || reading.measure === "time_open")
     actions.push({
-      label: "Set default for everyone",
-      run: () =>
-        writes.update.mutate({
-          project_id: project.id,
-          view_id: row.id,
-          expected_updated_at: row.updated_at,
-          definition: { ...row.definition, insight: reading },
-        }),
+      label: reading.log ? "Use a linear scale" : "Use a log scale",
+      run: () => onReading({ ...reading, log: !reading.log }),
     });
+  actions.push({
+    label: fullscreen ? "Exit fullscreen" : "Fullscreen",
+    run: () => onFullscreen(!fullscreen),
+  });
+  if (view.row?.may_change) actions.push({ label: "Set default for everyone", run: onSetDefault });
   if (own.differs) actions.push({ label: "Reset to default", run: own.reset });
   return actions;
 }
@@ -253,22 +330,31 @@ export function InsightsToggle({
  * The list beside its Insights pane: from 1280 px a column of its own at the list's right, as
  * Linear's details pane, about 420 px; narrower, a sheet from the bottom over the list, the whole width.
  */
-export function InsightsBeside({
-  children,
-  ...props
-}: Parameters<typeof ListInsights>[0] & { children: ReactNode }) {
+export function InsightsBeside({ children, ...props }: ListProps & { children: ReactNode }) {
   const wide = useWide();
   const open = props.search.insights !== undefined;
+  const [full, setFull] = useState(false);
+  const pane = <ListInsights {...props} fullscreen={full && open} onFullscreen={setFull} />;
   const close = () => {
     const { insights: _closed, ...rest } = props.search;
     props.go(rest);
   };
   return (
     <div className="flex flex-col md:min-h-0 md:flex-1 xl:flex-row">
-      <div className="flex min-w-0 flex-col md:min-h-0 md:flex-1">{children}</div>
+      <div
+        className={cn(
+          "flex min-w-0 flex-col md:min-h-0 md:flex-1",
+          full && open && wide && "hidden",
+        )}
+      >
+        {children}
+      </div>
       {open && wide && (
-        <aside aria-label="Insights" className="flex min-h-0 w-105 shrink-0 flex-col border-l">
-          <ListInsights {...props} />
+        <aside
+          aria-label="Insights"
+          className={cn("flex min-h-0 flex-col", full ? "flex-1" : "w-105 shrink-0 border-l")}
+        >
+          {pane}
         </aside>
       )}
       {!wide && (
@@ -277,9 +363,9 @@ export function InsightsBeside({
             side="bottom"
             showCloseButton={false}
             aria-labelledby="insights-title"
-            className="h-11/12 gap-0"
+            className={cn("gap-0", full ? "h-full" : "h-11/12")}
           >
-            {open && <ListInsights {...props} />}
+            {open && pane}
           </SheetContent>
         </Sheet>
       )}

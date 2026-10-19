@@ -40,14 +40,20 @@ export function DrillList({
           {[group, segment].filter(Boolean).join(" · ")}: {points.length}{" "}
           {points.length === 1 ? noun.slice(0, -1) : noun}
         </h3>
-        {drill && insight.subject !== "requirements" && (
+        {drill && (
           <Button
             variant="outline"
             size="sm"
             touch
             onClick={() => onOpenList(insight.subject, drill)}
           >
-            {insight.subject === "cases" ? "Show in the list" : "Open in decisions"}
+            {
+              {
+                cases: "Show in the list",
+                decisions: "Open in decisions",
+                requirements: "Open in requirements",
+              }[insight.subject]
+            }
           </Button>
         )}
         <Button variant="ghost" size="sm" touch onClick={onClear}>

@@ -3,6 +3,7 @@ import type { QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Toggle } from "@ofrecord/ui/components/toggle";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
@@ -50,6 +51,8 @@ export interface InsightsPaneProps {
   /** Where a mark's rows open as a list: the case list filtered, or the decisions list. */
   onOpenList: (subject: Insight["subject"], drill: QueryFilter) => void;
   onClose: () => void;
+  /** Whether the pane fills the page, its reading above the drilled rows (⌃⇧F, Linear's key). */
+  fullscreen?: boolean;
 }
 
 export function InsightsPane(props: InsightsPaneProps) {
@@ -78,7 +81,12 @@ export function InsightsPane(props: InsightsPaneProps) {
           <XIcon aria-hidden />
         </Button>
       </header>
-      <div className="flex flex-col gap-4 overflow-y-auto px-4 py-3">
+      <div
+        className={cn(
+          "flex flex-col gap-4 overflow-y-auto px-4 py-3",
+          props.fullscreen && "mx-auto w-full max-w-4xl px-8 py-6",
+        )}
+      >
         <Choices reading={reading} attributes={props.attributes} onChange={change} />
         <div
           aria-busy={query.isPlaceholderData || undefined}
@@ -88,6 +96,7 @@ export function InsightsPane(props: InsightsPaneProps) {
             <ReadingView
               insight={insight}
               display={reading.display ?? "graph"}
+              log={reading.log === true}
               mark={mark}
               onMark={(m) => setMark(same(mark, m) ? null : m)}
               onOpenCase={props.onOpenCase}
@@ -222,12 +231,14 @@ function Select({
 function ReadingView({
   insight,
   display,
+  log,
   mark,
   onMark,
   onOpenCase,
 }: {
   insight: Insight;
   display: NonNullable<Reading["display"]>;
+  log: boolean;
   mark: Mark | null;
   onMark: (mark: Mark) => void;
   onOpenCase: (caseId: string) => void;
@@ -268,7 +279,7 @@ function ReadingView({
     );
   const graph =
     insight.chart === "dots" ? (
-      <DotChart insight={insight} selected={mark} onMark={onMark} onOpen={onOpenCase} />
+      <DotChart insight={insight} selected={mark} onMark={onMark} onOpen={onOpenCase} log={log} />
     ) : insight.chart === "burn_up" ? (
       <BurnUp insight={insight} />
     ) : (

@@ -87,9 +87,9 @@ export const keys = {
    */
   insight: (projectId: string, input: Params) =>
     ["processes", { project_id: projectId }, "insight", input] as const,
-  /** The decisions a filter keeps (wave 6), under the same, for the same reason. */
-  decisions: (projectId: string, input: Params) =>
-    ["processes", { project_id: projectId }, "decisions", input] as const,
+  /** The decisions or requirements a filter keeps (wave 6), under the same, for the same reason. */
+  subjectList: (projectId: string, operation: string, input: Params) =>
+    ["processes", { project_id: projectId }, operation, input] as const,
   /** A stored query run, which never changes. */
   queryRun: (id: string) => ["query-run", id] as const,
   /** The reader's own display of a Project's lists, which only they read (wave 6). */

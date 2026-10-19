@@ -1,6 +1,13 @@
 import { cn } from "@ofrecord/ui/lib/utils";
 import { formatHours } from "@/lib/format";
-import { type Insight, type Mark, markTone, percentileName, scaleOf } from "@/lib/insights";
+import {
+  type Insight,
+  logScaleOf,
+  type Mark,
+  markTone,
+  percentileName,
+  scaleOf,
+} from "@/lib/insights";
 import { toneOf } from "./tones";
 
 /**
@@ -15,15 +22,19 @@ export function DotChart({
   selected,
   onMark,
   onOpen,
+  log = false,
 }: {
   insight: Insight;
+  /** Hours on a log scale, from the reading's own choice. */
+  log?: boolean;
   selected: Mark | null;
   onMark: (mark: Mark) => void;
   onOpen: (caseId: string) => void;
 }) {
   const values = insight.points.flatMap((p) => (p.value === null ? [] : [p.value]));
-  const scale = scaleOf(Math.max(0, ...values));
-  const at = (hours: number) => `${(hours / scale.max) * 100}%`;
+  const most = Math.max(0, ...values);
+  const scale = log ? logScaleOf(most) : scaleOf(most);
+  const at = (hours: number) => `${scale.at(hours) * 100}%`;
   const segmentKey = insight.segment?.key ?? null;
   const order = insight.segments.map((s) => s.key);
   const lines = insight.lines.filter((l) => l.value !== null);

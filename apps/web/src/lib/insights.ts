@@ -14,7 +14,7 @@ import {
 import { allOf, builtInFields, type QueryField, type QueryFilter } from "@ofrecord/schemas/query";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
-import { type CasesSearch, type ListDisplay, listInput } from "./case-list";
+import { type CasesSearch, caseQuery, type ListDisplay, listInput } from "./case-list";
 import type { Reading } from "./display";
 import { keys } from "./keys";
 
@@ -54,6 +54,7 @@ export function readReading(raw: unknown): Reading | undefined {
     bucket: oneOf(r.bucket, insightBuckets),
     percentiles: percentiles.length ? (percentiles as Reading["percentiles"]) : undefined,
     display: oneOf(r.display, insightDisplays),
+    log: r.log === true ? true : undefined,
   };
   return Object.fromEntries(Object.entries(parts).filter(([, v]) => v !== undefined)) as Reading;
 }
@@ -98,7 +99,7 @@ export function insightInput(
     limit: _l,
     ...list
   } = listInput(projectId, search, display) as Record<string, unknown>;
-  const { display: _shown, ...spec } = reading;
+  const { display: _shown, log: _log, ...spec } = reading;
   return { ...list, ...spec } as InsightInput;
 }
 
@@ -155,7 +156,11 @@ export const shownSegment = (reading: Reading) => segmentOf(reading) ?? NO_SLICE
  */
 export function changeReading(reading: Reading, change: Partial<Reading>): Reading {
   if (change.measure && change.measure !== reading.measure)
-    return { measure: change.measure, ...(reading.display ? { display: reading.display } : {}) };
+    return {
+      measure: change.measure,
+      ...(reading.display ? { display: reading.display } : {}),
+      ...(reading.log ? { log: true } : {}),
+    };
   const next = { ...reading, ...change };
   if (change.slice !== undefined) {
     next.bucket = undefined;
@@ -278,16 +283,52 @@ function niceStep(rough: number): number {
   return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
 }
 
+export interface Scale {
+  max: number;
+  ticks: number[];
+  /** Where a value falls, from 0 to 1 along the axis. */
+  at: (value: number) => number;
+}
+
+/**
+ * A log axis of hours (Linear's default for time since 2026-01): ten times each tick, from a
+ * tenth of an hour, so a few slow rows do not crush the many quick ones against the start.
+ */
+export function logScaleOf(most: number): Scale {
+  const top = 10 ** Math.max(0, Math.ceil(Math.log10(Math.max(most, 1))));
+  const ticks = [0.1];
+  while ((ticks.at(-1) as number) < top) ticks.push((ticks.at(-1) as number) * 10);
+  const span = Math.log10(top / 0.1);
+  return {
+    max: top,
+    ticks: ticks.map((t) => Math.round(t * 10) / 10),
+    at: (value) => Math.min(1, Math.max(0, Math.log10(Math.max(value, 0.1) / 0.1) / span)),
+  };
+}
+
 /** An axis from nothing past `most`: its top, a round number, and four steps to it at most. */
-export function scaleOf(most: number): { max: number; ticks: number[] } {
-  if (!(most > 0)) return { max: 1, ticks: [0, 1] };
+export function scaleOf(most: number): Scale {
+  const linear = (max: number) => (value: number) => Math.min(1, value / max);
+  if (!(most > 0)) return { max: 1, ticks: [0, 1], at: linear(1) };
   const step = niceStep(most / 4);
   const max = Math.ceil(most / step) * step;
   const ticks: number[] = [];
   for (let t = 0; t <= max + step / 2; t += step) ticks.push(Math.round(t * 1000) / 1000);
-  return { max, ticks };
+  return { max, ticks, at: linear(max) };
 }
 
-/** The decisions on the list's cases that a drill keeps: `case matches` the list's filter. */
-export const decisionsOf = (list: QueryFilter | undefined, drill: QueryFilter): QueryFilter =>
+/** The decisions or requirements on the list's cases that a drill keeps: `case matches` the list's filter. */
+export const withListCases = (list: QueryFilter | undefined, drill: QueryFilter): QueryFilter =>
   list ? allOf({ field: "case", op: "matches", value: list }, drill) : drill;
+
+/**
+ * The list's search as a condition of the case query, as `list-cases` reads it (a whole number is
+ * the case's number, anything else is in its title), so a drill into another list keeps it.
+ */
+export function searchCondition(q: string | undefined): QueryFilter | undefined {
+  if (!q) return undefined;
+  const text = caseQuery(q);
+  return /^\d{1,9}$/.test(text)
+    ? { field: "number", op: "is", value: Number(text) }
+    : { field: "title", op: "contains", value: text };
+}

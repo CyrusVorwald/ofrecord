@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, type Mock } from "storybook/test";
+import { expect, fn, type Mock, within } from "storybook/test";
+import { ConfirmDefault } from "@/components/views/confirm-default";
 import type { Insight } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { BarChart } from "./bar-chart";
@@ -223,6 +224,39 @@ export const Durations: Story = {
     await expect(canvas.getByText("Median")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: /Budget review/ }));
     await expect(args.onMark).toHaveBeenCalledWith({ group: "budget" });
+  },
+};
+
+/** The same durations on a log scale, a tenth of an hour to a hundred. */
+export const DurationsLog: Story = {
+  render: (args) => (
+    <DotChart insight={durations} selected={null} onMark={args.onMark} onOpen={args.onOpen} log />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("0.1 h")).toBeInTheDocument();
+    await expect(canvas.getByText("100 h")).toBeInTheDocument();
+  },
+};
+
+/** "Set default for everyone" asks first, naming whom it changes and that the log records it. */
+export const SetDefault: Story = {
+  args: { onReading: fn() },
+  render: (args) => (
+    <ConfirmDefault
+      open
+      onOpenChange={() => {}}
+      what="insight"
+      chose="The measure, slice, segment, and display you chose"
+      whom={{ whom: "everyone who opens Open purchases in Purchasing", shared: true }}
+      onConfirm={args.onReading}
+    />
+  ),
+  play: async ({ canvasElement, args, userEvent }) => {
+    const dialog = within(canvasElement.ownerDocument.body).getByRole("dialog");
+    await expect(dialog).toHaveTextContent("everyone who opens Open purchases in Purchasing");
+    await expect(dialog).toHaveTextContent("recorded in the audit log");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Set as default" }));
+    await expect(args.onReading).toHaveBeenCalled();
   },
 };
 

@@ -25,6 +25,7 @@ import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.sett
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app.settings.permissions'
 import { Route as AppProjectsProjectSlugDecisionsRouteImport } from './routes/_app.projects.$projectSlug.decisions'
+import { Route as AppProjectsProjectSlugRequirementsRouteImport } from './routes/_app.projects.$projectSlug.requirements'
 import { Route as AppSettingsAppsIndexRouteImport } from './routes/_app.settings.apps.index'
 import { Route as AppSettingsAppsInstallationIdRouteImport } from './routes/_app.settings.apps.$installationId'
 import { Route as AppSettingsProjectsIndexRouteImport } from './routes/_app.settings.projects.index'
@@ -127,6 +128,12 @@ const AppProjectsProjectSlugDecisionsRoute =
   AppProjectsProjectSlugDecisionsRouteImport.update({
     id: '/decisions',
     path: '/decisions',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
+const AppProjectsProjectSlugRequirementsRoute =
+  AppProjectsProjectSlugRequirementsRouteImport.update({
+    id: '/requirements',
+    path: '/requirements',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
 const AppSettingsAppsIndexRoute = AppSettingsAppsIndexRouteImport.update({
@@ -276,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
+  '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
   '/settings/apps/$installationId': typeof AppSettingsAppsInstallationIdRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/settings/webhooks/$webhookId': typeof AppSettingsWebhooksWebhookIdRoute
@@ -314,6 +322,7 @@ export interface FileRoutesByTo {
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings': typeof AppSettingsIndexRoute
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
+  '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
   '/settings/apps/$installationId': typeof AppSettingsAppsInstallationIdRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/settings/webhooks/$webhookId': typeof AppSettingsWebhooksWebhookIdRoute
@@ -355,6 +364,7 @@ export interface FileRoutesById {
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
+  '/_app/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
   '/_app/settings/apps/$installationId': typeof AppSettingsAppsInstallationIdRoute
   '/_app/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/_app/settings/webhooks/$webhookId': typeof AppSettingsWebhooksWebhookIdRoute
@@ -396,6 +406,7 @@ export interface FileRouteTypes {
     | '/settings/permissions'
     | '/settings/'
     | '/projects/$projectSlug/decisions'
+    | '/projects/$projectSlug/requirements'
     | '/settings/apps/$installationId'
     | '/settings/projects/$slug'
     | '/settings/webhooks/$webhookId'
@@ -434,6 +445,7 @@ export interface FileRouteTypes {
     | '/settings/permissions'
     | '/settings'
     | '/projects/$projectSlug/decisions'
+    | '/projects/$projectSlug/requirements'
     | '/settings/apps/$installationId'
     | '/settings/projects/$slug'
     | '/settings/webhooks/$webhookId'
@@ -474,6 +486,7 @@ export interface FileRouteTypes {
     | '/_app/settings/permissions'
     | '/_app/settings/'
     | '/_app/projects/$projectSlug/decisions'
+    | '/_app/projects/$projectSlug/requirements'
     | '/_app/settings/apps/$installationId'
     | '/_app/settings/projects/$slug'
     | '/_app/settings/webhooks/$webhookId'
@@ -615,6 +628,13 @@ declare module '@tanstack/react-router' {
       path: '/decisions'
       fullPath: '/projects/$projectSlug/decisions'
       preLoaderRoute: typeof AppProjectsProjectSlugDecisionsRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
+    '/_app/projects/$projectSlug/requirements': {
+      id: '/_app/projects/$projectSlug/requirements'
+      path: '/requirements'
+      fullPath: '/projects/$projectSlug/requirements'
+      preLoaderRoute: typeof AppProjectsProjectSlugRequirementsRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
     '/_app/settings/apps/': {
@@ -812,6 +832,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 
 interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugDecisionsRoute: typeof AppProjectsProjectSlugDecisionsRoute
+  AppProjectsProjectSlugRequirementsRoute: typeof AppProjectsProjectSlugRequirementsRoute
   AppProjectsProjectSlugCasesCaseIdRoute: typeof AppProjectsProjectSlugCasesCaseIdRoute
   AppProjectsProjectSlugCasesNewRoute: typeof AppProjectsProjectSlugCasesNewRoute
   AppProjectsProjectSlugCasesIndexRoute: typeof AppProjectsProjectSlugCasesIndexRoute
@@ -833,6 +854,8 @@ interface AppProjectsProjectSlugRouteChildren {
 const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
   {
     AppProjectsProjectSlugDecisionsRoute: AppProjectsProjectSlugDecisionsRoute,
+    AppProjectsProjectSlugRequirementsRoute:
+      AppProjectsProjectSlugRequirementsRoute,
     AppProjectsProjectSlugCasesCaseIdRoute:
       AppProjectsProjectSlugCasesCaseIdRoute,
     AppProjectsProjectSlugCasesNewRoute: AppProjectsProjectSlugCasesNewRoute,

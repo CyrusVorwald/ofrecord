@@ -44,8 +44,8 @@
       "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
     },
     "@ofrecord/web": {
-      "lines": 42369,
-      "reason": "wave 6 slice V2: insights, the decisions list, and query runs, merged onto wave-6"
+      "lines": 42617,
+      "reason": "wave 6 slice V2: fullscreen insights, a log scale, the requirements list, and a set-default that asks first"
     },
     "tools": {
       "lines": 2288,

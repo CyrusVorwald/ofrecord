@@ -3,17 +3,19 @@ import {
   changeReading,
   choicesOf,
   csvOf,
-  decisionsOf,
   decodeReading,
   drillOf,
   encodeReading,
   type Insight,
   insightInput,
   isDateSlice,
+  logScaleOf,
   markTone,
   pointsOf,
   readReading,
   scaleOf,
+  searchCondition,
+  withListCases,
 } from "./insights";
 
 const insight = (patch: Partial<Insight> = {}): Insight => ({
@@ -192,8 +194,8 @@ describe("insights in the browser", () => {
 
   it("reads the decisions on the list's cases that a drill keeps", () => {
     const drill = { field: "requirement", op: "any_of" as const, value: ["budget"] };
-    expect(decisionsOf(undefined, drill)).toEqual(drill);
-    expect(decisionsOf({ field: "state", op: "any_of", value: ["active"] }, drill)).toEqual({
+    expect(withListCases(undefined, drill)).toEqual(drill);
+    expect(withListCases({ field: "state", op: "any_of", value: ["active"] }, drill)).toEqual({
       and: [
         {
           field: "case",
@@ -213,8 +215,47 @@ describe("insights in the browser", () => {
   });
 
   it("rounds an axis to 1, 2, or 5 times a power of ten", () => {
-    expect(scaleOf(14.9)).toEqual({ max: 15, ticks: [0, 5, 10, 15] });
-    expect(scaleOf(0)).toEqual({ max: 1, ticks: [0, 1] });
-    expect(scaleOf(120)).toEqual({ max: 150, ticks: [0, 50, 100, 150] });
+    expect(scaleOf(14.9)).toMatchObject({ max: 15, ticks: [0, 5, 10, 15] });
+    expect(scaleOf(0)).toMatchObject({ max: 1, ticks: [0, 1] });
+    expect(scaleOf(120)).toMatchObject({ max: 150, ticks: [0, 50, 100, 150] });
+  });
+
+  it("puts hours on a log axis from a tenth of an hour, ten times each tick", () => {
+    const scale = logScaleOf(42);
+    expect(scale.ticks).toEqual([0.1, 1, 10, 100]);
+    expect(scale.at(0)).toBe(0);
+    expect(scale.at(0.1)).toBe(0);
+    expect(scale.at(1)).toBeCloseTo(1 / 3);
+    expect(scale.at(100)).toBe(1);
+    expect(logScaleOf(0).ticks).toEqual([0.1, 1]);
+    expect(scaleOf(10).at(5)).toBe(0.5);
+  });
+
+  it("keeps a reading's log scale through a new measure, and reads it from a link", () => {
+    expect(
+      changeReading({ measure: "time_to_decide", log: true }, { measure: "time_open" }),
+    ).toEqual({
+      measure: "time_open",
+      log: true,
+    });
+    expect(readReading({ measure: "time_open", log: "yes" })).toEqual({ measure: "time_open" });
+    expect(
+      insightInput(
+        "p",
+        {},
+        { sort: "created", direction: "asc", group: "none", columns: [], finished: "all" },
+        { measure: "time_open", log: true },
+      ),
+    ).toEqual({ project_id: "p", measure: "time_open" });
+  });
+
+  it("carries the list's search into another list as the case query reads it", () => {
+    expect(searchCondition(undefined)).toBeUndefined();
+    expect(searchCondition("Case 12")).toEqual({ field: "number", op: "is", value: 12 });
+    expect(searchCondition("laptops")).toEqual({
+      field: "title",
+      op: "contains",
+      value: "laptops",
+    });
   });
 });

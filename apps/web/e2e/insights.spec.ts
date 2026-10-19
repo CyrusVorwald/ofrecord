@@ -80,3 +80,29 @@ test("the Decisions list shows how each decision was made, filtered by evidence 
   await expect(page).toHaveURL(/evidence/);
   await axe(page);
 });
+
+test("a requirements bar opens the Requirements list, and the pane goes fullscreen and back", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(
+    `${list}?q=${atApproval.run}&insights=${reading({ measure: "requirements", slice: "requirement", segment: "none" })}`,
+  );
+  const insights = pane(page);
+  await insights.getByRole("button", { name: /^Budget review/ }).click();
+  await insights.getByRole("button", { name: "Open in requirements" }).click();
+  await expect(page).toHaveURL(/\/requirements\?/);
+  const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Budget review");
+  await axe(page);
+  if (phone(page)) return;
+  await page.goto(`${list}?q=${atApproval.run}&insights=${reading({ measure: "time_to_decide" })}`);
+  await pane(page).getByRole("button", { name: "Insights options" }).click();
+  await page.getByRole("menuitem", { name: "Fullscreen" }).click();
+  // Fullscreen hides the list; Escape brings it back before it closes the pane.
+  await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeVisible();
+  await expect(pane(page)).toBeVisible();
+});

@@ -251,7 +251,7 @@ export const sameList = (a: CasesSearch, b: CasesSearch) =>
   treeKey(treeOf(a)) === treeKey(treeOf(b));
 
 /** A search as `list-cases` reads it, where "Case 4", "case 4", and "#4" are the number 4. */
-const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
+export const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
 
 /**
  * The finished Cases a display keeps, as a condition joined to the list's filter: all of them, the
