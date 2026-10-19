@@ -13,6 +13,9 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0011).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:keep-query-run":
+    "A query run is read through get-query-run alone, by its runner or whoever reads every case; no client store holds it, and it changes no row a client holds.",
+  "operation:replay-query-run": "As keep-query-run: a replay is a new run, read the same way.",
   "operation:ask-assistant":
     "A conversation is its owner's alone and the answer carries both turns; no one else reads it, and every write the turn made emitted its own.",
   "operation:allow-oauth-client":

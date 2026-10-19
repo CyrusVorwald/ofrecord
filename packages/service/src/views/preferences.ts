@@ -97,12 +97,14 @@ const setViewPreference = implement(contracts.setViewPreference, {
       : input.filter;
     const row = await one<Row>(
       ctx.tx,
-      sql`INSERT INTO view_preferences (id, organization_id, project_id, actor_id, view_key, display, filter, created_at, updated_at, created_by_actor_id)
+      sql`INSERT INTO view_preferences (id, organization_id, project_id, actor_id, view_key, display, filter, insight, created_at, updated_at, created_by_actor_id)
           VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.project_id}, ${ctx.actor.id}, ${input.view_key},
-                  ${jsonb(display ?? {})}, ${filter ? jsonb(filter) : null}::jsonb, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
+                  ${jsonb(display ?? {})}, ${filter ? jsonb(filter) : null}::jsonb, ${input.insight ? jsonb(input.insight) : null}::jsonb,
+                  ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
           ON CONFLICT (organization_id, actor_id, project_id, view_key) DO UPDATE
             SET display = ${display === undefined ? sql`view_preferences.display` : sql`EXCLUDED.display`},
-                filter = ${filter === undefined ? sql`view_preferences.filter` : sql`EXCLUDED.filter`}
+                filter = ${filter === undefined ? sql`view_preferences.filter` : sql`EXCLUDED.filter`},
+                insight = ${input.insight === undefined ? sql`view_preferences.insight` : sql`EXCLUDED.insight`}
           RETURNING ${columns}`,
     );
     await tellReader(ctx, input.project_id, input.view_key);
@@ -116,9 +118,11 @@ const resetViewPreference = implement(contracts.resetViewPreference, {
     const mine = sql`project_id = ${input.project_id} AND actor_id = ${ctx.actor.id} AND view_key = ${input.view_key}`;
     // The display goes back to the View's; a remembered filter stays until the reader clears it.
     await ctx.tx.execute(
-      sql`UPDATE view_preferences SET display = '{}'::jsonb WHERE ${mine} AND filter IS NOT NULL`,
+      sql`UPDATE view_preferences SET display = '{}'::jsonb WHERE ${mine} AND (filter IS NOT NULL OR insight IS NOT NULL)`,
     );
-    await ctx.tx.execute(sql`DELETE FROM view_preferences WHERE ${mine} AND filter IS NULL`);
+    await ctx.tx.execute(
+      sql`DELETE FROM view_preferences WHERE ${mine} AND filter IS NULL AND insight IS NULL`,
+    );
     await tellReader(ctx, input.project_id, input.view_key);
     return { view_key: input.view_key, reset: true as const };
   },

@@ -1,11 +1,11 @@
-import { isPending, isPerson } from "@ofrecord/engine";
-import type { ProcessDefinition } from "@ofrecord/schemas";
+import { isPending, isPerson, percentile } from "@ofrecord/engine";
+import type { ProcessDefinition, RequirementStatus } from "@ofrecord/schemas";
 import type * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { returnedBy, type ScanEntry, type ScanVersion, time } from "./history-scan.ts";
+import { returnedBy, type Scan, type ScanEntry, type ScanVersion, time } from "./history-scan.ts";
 
 /**
  * The baseline measures of a Process (docs/assisted-submission.md, Process health, Measures): how
@@ -18,10 +18,6 @@ import { returnedBy, type ScanEntry, type ScanVersion, time } from "./history-sc
 type Measures = z.output<typeof contracts.getProcessHealth.output>["totals"]["measures"];
 
 export const hours = (ms: number) => Math.round(ms / 360_000) / 10;
-
-/** The nearest rank on the ascending list: the value at ⌈p × n⌉, null for none. */
-const percentile = (sorted: number[], p: number) =>
-  sorted.length ? (sorted[Math.ceil(p * sorted.length) - 1] as number) : null;
 
 export const spread = (list: number[]) => {
   const sorted = [...list].sort((a, b) => a - b);
@@ -47,6 +43,7 @@ export interface CaseRun {
 
 /** What became of a Draft on a Case, and when it was drafted and resolved, by the database's clock. */
 export interface DraftFate {
+  draft_id: string;
   case_id: string;
   outcome: "sent_as_is" | "sent_edited" | "discarded";
   drafted_at: Date;
@@ -90,11 +87,49 @@ function spansFor(entries: ScanEntry[], id: string): DecideSpan[] {
   return spans;
 }
 
+/** Statuses that drop an open span: it will never be satisfied as asked. */
+const dropped = (s: RequirementStatus | undefined) =>
+  s === "waived" || s === "withdrawn" || s === "not_applicable" || s === "vetoed" || s === "ended";
+
+/**
+ * A Requirement's spans on a Case, each from when it became open or awaiting reconfirmation with no
+ * span open to when it became satisfied, and when the one still open last opened.
+ */
+export function satisfySpans(entries: ScanEntry[], id: string) {
+  const closed: number[] = [];
+  let start: number | null = null;
+  let opened: number | null = null;
+  for (const e of entries) {
+    const before = e.requirement_statuses_before[id];
+    const after = e.requirement_statuses_after[id];
+    if (after === undefined || after === before) continue;
+    if (isPending(after)) {
+      const at = e.detail.opened?.find((o) => o.requirement_id === id)?.at;
+      opened = time(at ?? e.occurred_at);
+      start ??= opened;
+    } else if (after === "satisfied" && start !== null) {
+      closed.push(time(e.occurred_at) - start);
+      start = null;
+    } else if (dropped(after)) start = null;
+  }
+  const now = entries.at(-1)?.requirement_statuses_after[id];
+  const open = now !== undefined && isPending(now) ? opened : null;
+  return { closed, open };
+}
+
 /** Every Requirement's spans to decide on one Case. */
 export function decideSpans(entries: ScanEntry[]): DecideSpan[] {
   const ids = new Set(entries.flatMap((e) => Object.keys(e.requirement_statuses_after)));
   return [...ids].flatMap((id) => spansFor(entries, id));
 }
+
+/** Each Case of a scan, by Case, with the version in force at its last entry and its spans to decide. */
+export const runsOf = (scan: Scan): CaseRun[] =>
+  [...Map.groupBy(scan.entries, (e) => e.case_id).values()].map((entries) => ({
+    entries,
+    version: scan.versions.get(entries.at(-1)?.process_version_id ?? "") as ScanVersion,
+    spans: decideSpans(entries),
+  }));
 
 type RequirementKind = ProcessDefinition["requirements"][number]["kind"];
 
@@ -113,6 +148,14 @@ const isJudgement = (e: ScanEntry, kindOf: KindOf) => {
   return kind === "review" || kind === "approval";
 };
 
+/** Whether an entry is a judgement made in `w`: what each judgement measure counts, here and in Insights. */
+export const judgedIn = (kindOf: KindOf, w: Window) => (e: ScanEntry) =>
+  within(w, e.occurred_at) && isJudgement(e, kindOf);
+
+/** Whether a person's Return in `w` sent the Case back. */
+export const returnedIn = (c: CaseRun, w: Window) =>
+  c.entries.some((e) => within(w, e.occurred_at) && returnedBy(e, null));
+
 /**
  * The measures of `cases` over `w`, with what became of their Drafts in it. Hook for slice
  * A: once a reason cites by reference (`text_references` with `source_kind` `case_history`), the
@@ -124,13 +167,11 @@ export function measuresOf(
   at: { kindOf: KindOf; window: Window },
 ): Measures {
   const { kindOf, window: w } = at;
-  const judged = (e: ScanEntry) => within(w, e.occurred_at) && isJudgement(e, kindOf);
+  const judged = judgedIn(kindOf, w);
   const judgements = cases.flatMap((c) => c.entries.filter(judged));
   const spans = cases.flatMap((c) => c.spans.filter((s) => judged(s.entry)));
   const casesJudged = cases.filter((c) => c.entries.some(judged));
-  const returned = casesJudged.filter((c) =>
-    c.entries.some((e) => within(w, e.occurred_at) && returnedBy(e, null)),
-  ).length;
+  const returned = casesJudged.filter((c) => returnedIn(c, w)).length;
   const naming = judgements.filter((e) => e.names_document).length;
   const opened = judgements.filter((e) => e.opened_evidence).length;
   return {
@@ -168,7 +209,7 @@ export function draftFates(tx: Tx, caseIds: string[], asOf: Date): Promise<Draft
   if (!caseIds.length) return Promise.resolve([]);
   return rows<DraftFate>(
     tx,
-    sql`SELECT case_id, outcome, drafted_at, resolved_at FROM draft_outcomes
+    sql`SELECT draft_id, case_id, outcome, drafted_at, resolved_at FROM draft_outcomes
          WHERE case_id = ANY(${uuidArray(caseIds)}) AND resolved_at <= ${asOf}`,
   );
 }

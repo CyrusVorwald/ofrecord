@@ -1,0 +1,294 @@
+import {
+  evidenceStates,
+  evidenceWords,
+  type QueryField,
+  type QueryFilter,
+  type QuerySubject,
+  timelinessValues,
+} from "./query.ts";
+
+/**
+ * Insights (docs/api-surface.md, Insights; design `analytics-and-views.md`, section 3): a reading of
+ * the rows a list's case query keeps, as Linear's Insights reads the issues of the view it opens on.
+ * Three words make it: the Measure (what is counted or timed), the Slice (the x axis), and the
+ * Segment (the colour). A Slice and a Segment are fields of the case query, so the condition that
+ * drills into a bar is the field `is any of` its key. Plain data with no zod, so the browser holds
+ * the same measures, refusals, and words as the server; the zod form is in the contract.
+ */
+
+/** What a measure draws: counts as bars, durations as a dot per row with percentile lines, history as a burn-up. */
+export const chartKinds = ["bars", "dots", "burn_up"] as const;
+type ChartKind = (typeof chartKinds)[number];
+
+/** Every measure, as the wire names it. */
+export const insightMeasures = [
+  "cases",
+  "requirements",
+  "decisions",
+  "time_to_decide",
+  "time_open",
+  "returns",
+  "draft_outcomes",
+  "evidence_opened",
+  "decided_by_agent",
+  "sampled_disagreed",
+  "opened_and_decided",
+] as const;
+export type InsightMeasure = (typeof insightMeasures)[number];
+
+/**
+ * A segment the measure brings itself, whose values are not a field of its rows: whether a Case was
+ * returned, or what became of a Draft. Its bars stack by it, and a drill lists the rows behind it.
+ */
+export const fixedSegments = {
+  returned: { name: "Returned", values: ["returned", "not_returned"] },
+  draft_outcome: { name: "Draft outcome", values: ["sent_as_is", "sent_edited", "discarded"] },
+} as const;
+type FixedSegment = keyof typeof fixedSegments;
+
+const fixedSegmentWords: Record<string, string> = {
+  returned: "Returned",
+  not_returned: "Not returned",
+  sent_as_is: "Sent as is",
+  sent_edited: "Edited, then sent",
+  discarded: "Discarded",
+};
+
+export interface MeasureDefinition {
+  name: string;
+  /** Its one-line definition, the tooltip under its name (Linear's `getMeasureDescription`). */
+  description: string;
+  subject: Exclude<QuerySubject, "records">;
+  chart: ChartKind;
+  /** The rows it counts besides the list's: a condition of its subject (Linear's implied filter). */
+  implied?: QueryFilter;
+  /** The Slice it opens on. */
+  slice: string | null;
+  /** The Segment it opens on, a field of its subject or one it brings. */
+  segment?: string;
+  /** Its own segment, fixed. */
+  fixed?: FixedSegment;
+  /** Whether it reads only a person's review and approval Decisions (slice M's judgements). */
+  judgements?: boolean;
+  /** Why it reads nothing yet, said under its chart. */
+  later?: string;
+}
+
+/** The measures (design 3.2), their subject, chart, and the rows they imply. */
+export const measures: Record<InsightMeasure, MeasureDefinition> = {
+  cases: {
+    name: "Cases",
+    description: "Number of cases.",
+    subject: "cases",
+    chart: "bars",
+    slice: "state",
+  },
+  requirements: {
+    name: "Requirements by timeliness",
+    description: "Number of case requirements, by how each stands against its due time.",
+    subject: "requirements",
+    chart: "bars",
+    slice: "requirement",
+    segment: "timeliness",
+  },
+  decisions: {
+    name: "Decisions",
+    description: "Number of review and approval decisions made by people.",
+    subject: "decisions",
+    chart: "bars",
+    slice: "outcome",
+    judgements: true,
+  },
+  time_to_decide: {
+    name: "Time to decide",
+    description: "Hours from a requirement opening to a person's decision on it.",
+    subject: "decisions",
+    chart: "dots",
+    slice: "requirement",
+    judgements: true,
+  },
+  time_open: {
+    name: "Time open",
+    description: "Hours from a requirement opening to now, for requirements still open.",
+    subject: "requirements",
+    chart: "dots",
+    slice: "requirement",
+    implied: { field: "status", op: "any_of", value: ["open", "blocked", "needs_reconfirmation"] },
+  },
+  returns: {
+    name: "Returns",
+    description:
+      "Cases a person's return sent back, of the cases with a review or approval decision.",
+    subject: "cases",
+    chart: "bars",
+    slice: "process",
+    fixed: "returned",
+  },
+  draft_outcomes: {
+    name: "Draft outcomes",
+    description: "Drafts on these cases sent as is, edited and then sent, or discarded.",
+    subject: "cases",
+    chart: "bars",
+    slice: "process",
+    fixed: "draft_outcome",
+  },
+  evidence_opened: {
+    name: "Evidence opened before deciding",
+    description: "Review and approval decisions whose decider opened the evidence they name first.",
+    subject: "decisions",
+    chart: "bars",
+    slice: "requirement",
+    segment: "evidence",
+    judgements: true,
+  },
+  decided_by_agent: {
+    name: "Decided by an agent",
+    description: "Decisions an agent made under a permission rule.",
+    subject: "decisions",
+    chart: "bars",
+    slice: "requirement",
+    implied: { field: "how_identified", op: "any_of", value: ["agent"] },
+  },
+  sampled_disagreed: {
+    name: "Sampled and disagreed",
+    description: "Agent decisions a person reviewed in a sample and would have decided otherwise.",
+    subject: "decisions",
+    chart: "bars",
+    slice: "requirement",
+    later: "No agent decision has been sampled yet; sampling comes with agents.",
+  },
+  opened_and_decided: {
+    name: "Opened and closed",
+    description: "Requirements opened and closed over time, each counted from the start.",
+    subject: "requirements",
+    chart: "burn_up",
+    slice: null,
+  },
+};
+
+/** A date slice's bucket, Linear's set (Day only for short windows). */
+export const insightBuckets = ["day", "week", "month", "quarter", "year"] as const;
+export type InsightBucket = (typeof insightBuckets)[number];
+
+/** The percentiles a duration draws; the median and the 90th unless chosen (owner, 2026-10-15). */
+export const insightPercentiles = [25, 50, 75, 90, 95] as const;
+export type InsightPercentile = (typeof insightPercentiles)[number];
+export const defaultPercentiles: readonly InsightPercentile[] = [50, 90];
+
+/** How the answer shows: a graph, a table, or one number, all from the same query. */
+export const insightDisplays = ["graph", "table", "number"] as const;
+
+/** A reading: the measure, its slice and segment, a date slice's bucket, the percentiles, and a window's start. */
+export interface InsightSpec {
+  measure: InsightMeasure;
+  slice?: string | undefined;
+  segment?: string | undefined;
+  bucket?: InsightBucket | undefined;
+  percentiles?: readonly number[] | undefined;
+  since?: string | Date | undefined;
+}
+
+const dateKinds = new Set(["date", "instant"]);
+const sliceKinds = new Set(["choice", "person", "reference", "yes_no"]);
+
+/** Whether a field can slice: a closed set, a person, a Record, yes or no, or a date in buckets. */
+const slices = (f: Pick<QueryField, "kind">) => sliceKinds.has(f.kind) || dateKinds.has(f.kind);
+/**
+ * Whether a field can segment: as a slice, but never a date (Linear's `getSegmentsForDimension`),
+ * and one value per row, so each bar's parts add up to it.
+ */
+const segments = (f: Pick<QueryField, "kind" | "many">) => sliceKinds.has(f.kind) && !f.many;
+export const isDateField = (f: Pick<QueryField, "kind">) => dateKinds.has(f.kind);
+
+/**
+ * Fields of a subject no Insight slices by, though the filter takes them: what a person waits on
+ * and a Party are tested by their own SQL with no one value per row, and a Case's own Record is one
+ * per row. A Delivery failed is known only now.
+ */
+const unsliced = new Set(["waiting_on", "party", "record", "delivery_failed", "case"]);
+
+/** Whether a built-in or an Attribute field may be the slice or segment of a subject's measure. */
+export function sliceable(f: QueryField, as: "slice" | "segment") {
+  if (unsliced.has(f.key)) return false;
+  return as === "slice" ? slices(f) : segments(f);
+}
+
+/** A refusal of a spec, said as the sentence the pane shows, at the part it names. */
+export interface SpecRefusal {
+  path: "slice" | "segment" | "bucket" | "measure";
+  message: string;
+}
+
+/** A slice that reads every row as one group. */
+export const NO_SLICE = "none";
+
+/** The slice a spec reads (null for none): its own, else its measure's. */
+export const sliceOf = (spec: InsightSpec): string | null =>
+  spec.slice === NO_SLICE ? null : (spec.slice ?? measures[spec.measure].slice);
+
+/** The segment a spec reads: its own, else, while it keeps its measure's slice, the measure's. */
+export const segmentOf = (spec: InsightSpec): string | null =>
+  spec.segment ?? (spec.slice === undefined ? measures[spec.measure].segment : undefined) ?? null;
+
+type FieldOf = (key: string) => QueryField | undefined;
+
+function sliceRefusal(spec: InsightSpec, m: MeasureDefinition, fieldOf: FieldOf) {
+  const key = sliceOf(spec);
+  const slice = key === null ? undefined : fieldOf(key);
+  if (key !== null && (!slice || !sliceable(slice, "slice")))
+    return {
+      path: "slice" as const,
+      message: `${m.name} cannot be sliced by ${slice?.name ?? key}.`,
+    };
+  if (spec.bucket && !(slice && isDateField(slice)))
+    return {
+      path: "bucket" as const,
+      message: "Only a date slice is counted by day, week, month, quarter, or year.",
+    };
+  return null;
+}
+
+function segmentRefusal(spec: InsightSpec, m: MeasureDefinition, fieldOf: FieldOf) {
+  const key = segmentOf(spec);
+  if (key === null) return null;
+  if (m.fixed)
+    return {
+      path: "segment" as const,
+      message: `${m.name} is already split by ${fixedSegments[m.fixed].name.toLowerCase()}.`,
+    };
+  const segment = fieldOf(key);
+  if (!segment || !sliceable(segment, "segment"))
+    return {
+      path: "segment" as const,
+      message: `${m.name} cannot be split by ${segment?.name ?? key}.`,
+    };
+  if (key === sliceOf(spec))
+    return { path: "segment" as const, message: "Choose a segment other than the slice." };
+  return null;
+}
+
+/**
+ * Why a spec cannot be read, with the fields of its subject (`fieldOf`, Attributes by key), or
+ * null. A measure with a segment of its own takes no other; a date never segments; a slice never
+ * repeats as its segment; a burn-up has its own dates.
+ */
+export function specRefusal(spec: InsightSpec, fieldOf: FieldOf): SpecRefusal | null {
+  const m = measures[spec.measure];
+  if (m.chart !== "burn_up")
+    return sliceRefusal(spec, m, fieldOf) ?? segmentRefusal(spec, m, fieldOf);
+  return (spec.slice && spec.slice !== NO_SLICE) || spec.segment
+    ? { path: "slice", message: `${m.name} is drawn over time; it takes no slice or segment.` }
+    : null;
+}
+
+/** Values whose colours mean something, fixed in every chart (Linear's `dimensionsWithSemanticColors`). */
+export const semanticValues: Partial<Record<string, readonly string[]>> = {
+  timeliness: timelinessValues,
+  evidence: evidenceStates,
+  returned: fixedSegments.returned.values,
+  draft_outcome: fixedSegments.draft_outcome.values,
+};
+
+/** The words of a segment's fixed or semantic value. */
+export const fixedValueWords = (value: string) =>
+  fixedSegmentWords[value] ?? evidenceWords[value as keyof typeof evidenceWords];

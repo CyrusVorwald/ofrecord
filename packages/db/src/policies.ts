@@ -520,6 +520,14 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
   },
+  /**
+   * A query run is read by its runner, and by whoever reads every Case of its Project, in the home
+   * Organization; each person keeps only their own (wave 6, slice V2).
+   */
+  query_runs: {
+    select: read(owned(`actor_id = ${ACTOR} AND (${HOME})`)),
+    insert: write(`actor_id = ${ACTOR} AND (${HOME}) AND (${PROJECTS})`),
+  },
   /** A reader's own display of a list is theirs alone, in a Project they read (wave 6). */
   view_preferences: {
     select: read(OWN_IN_PROJECT),

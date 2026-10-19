@@ -66,6 +66,7 @@ import {
 import { eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { formOperations } from "./forms/index.ts";
 import { inboxOperations } from "./inbox/index.ts";
+import { insightOperations } from "./insights/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { meetingOperations } from "./meetings/operations.ts";
@@ -187,6 +188,7 @@ export const operations = [
   ...pageOperations,
   ...meetingOperations,
   ...assistantOperations,
+  ...insightOperations,
 ];
 
 const defaultRegistry = new Registry(operations);

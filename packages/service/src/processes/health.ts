@@ -1,10 +1,5 @@
-import { byCodeUnit, endOf, isPending, normalize } from "@ofrecord/engine";
-import type {
-  ProcessDefinition,
-  RequirementStatus,
-  ReturnAskAbout,
-  Stage,
-} from "@ofrecord/schemas";
+import { byCodeUnit, endOf, normalize } from "@ofrecord/engine";
+import type { ProcessDefinition, ReturnAskAbout, Stage } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -13,23 +8,17 @@ import { definitionChecks } from "../checks/sources.ts";
 import { invalid, notFound } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
-import {
-  asksFor,
-  returnedBy,
-  type ScanEntry,
-  type ScanVersion,
-  scanProcess,
-  time,
-} from "./history-scan.ts";
+import { asksFor, returnedBy, type ScanVersion, scanProcess } from "./history-scan.ts";
 import {
   type CaseRun,
   type DraftFate,
-  decideSpans,
   draftFates,
   hours,
   type KindOf,
   kindsOf,
   measuresOf,
+  runsOf,
+  satisfySpans,
   spread,
   type Window,
 } from "./measures.ts";
@@ -49,36 +38,6 @@ type LabelOf = (about: ReturnAskAbout) => string;
 
 /** Four weeks: "What changed" by default compares them with the four before. */
 const SINCE_MS = 28 * 24 * 3_600_000;
-
-/** Statuses that drop an open span: it will never be satisfied as asked. */
-const dropped = (s: RequirementStatus | undefined) =>
-  s === "waived" || s === "withdrawn" || s === "not_applicable" || s === "vetoed" || s === "ended";
-
-/**
- * A Requirement's spans on a Case, each from when it became open or awaiting reconfirmation with no
- * span open to when it became satisfied, and when the one still open last opened.
- */
-function spansOf(entries: ScanEntry[], id: string) {
-  const closed: number[] = [];
-  let start: number | null = null;
-  let opened: number | null = null;
-  for (const e of entries) {
-    const before = e.requirement_statuses_before[id];
-    const after = e.requirement_statuses_after[id];
-    if (after === undefined || after === before) continue;
-    if (isPending(after)) {
-      const at = e.detail.opened?.find((o) => o.requirement_id === id)?.at;
-      opened = time(at ?? e.occurred_at);
-      start ??= opened;
-    } else if (after === "satisfied" && start !== null) {
-      closed.push(time(e.occurred_at) - start);
-      start = null;
-    } else if (dropped(after)) start = null;
-  }
-  const now = entries.at(-1)?.requirement_statuses_after[id];
-  const open = now !== undefined && isPending(now) ? opened : null;
-  return { closed, open };
-}
 
 /** Each Requirement some Outcome returns, its default from `dependsOn` included, as the engine resolves it. */
 const returnable = (definition: ProcessDefinition) =>
@@ -151,7 +110,7 @@ function requirementHealth(
     labelOf: LabelOf;
   },
 ) {
-  const spans = cases.map((c) => ({ c, ...spansOf(c.entries, id) }));
+  const spans = cases.map((c) => ({ c, ...satisfySpans(c.entries, id) }));
   const satisfied = spans.flatMap((s) => s.closed.map(hours));
   const decided = cases.flatMap((c) =>
     c.spans.filter((s) => s.requirementId === id).map((s) => hours(s.ms)),
@@ -262,13 +221,7 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
       processId: input.process_id,
       asOf,
     });
-    const cases: CaseRun[] = [...Map.groupBy(scan.entries, (e) => e.case_id).values()].map(
-      (entries) => ({
-        entries,
-        version: scan.versions.get(entries.at(-1)?.process_version_id ?? "") as ScanVersion,
-        spans: decideSpans(entries),
-      }),
-    );
+    const cases = runsOf(scan);
     const kindOf = kindsOf(scan.versions);
     const oldestFirst = [...scan.versions.values()];
     const references = await resolveReferences(ctx.tx, {

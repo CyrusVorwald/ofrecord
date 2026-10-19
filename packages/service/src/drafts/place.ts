@@ -29,6 +29,7 @@ export const subjectTables: Readonly<Record<string, SQL>> = {
   evidence_id: sql.raw("evidence"),
   delivery_failure_id: sql.raw("delivery_failures"),
   meeting_id: sql.raw("meetings"),
+  query_run_id: sql.raw("query_runs"),
 };
 
 /**
@@ -73,6 +74,12 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "revision_id",
   "base_revision_id",
   "block_id",
+  // A list's filter values in a reading kept as a query run (wave 6): conditions, not its
+  // subject, which the `project_id` beside them places.
+  "assignee_actor_id",
+  "stage_id",
+  "milestone_id",
+  "party_record_id",
 ]);
 
 export interface Place {

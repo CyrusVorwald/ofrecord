@@ -160,6 +160,17 @@ export const timelinessWords: Record<(typeof timelinessValues)[number], string> 
   no_due: "No due time",
 };
 
+/**
+ * Whether a Decision's decider opened the Evidence it names before deciding (wave 6, Insights):
+ * opened one of the named documents, named documents but opened none, or named no document.
+ */
+export const evidenceStates = ["opened", "named_not_opened", "none_named"] as const;
+export const evidenceWords: Record<(typeof evidenceStates)[number], string> = {
+  opened: "Opened before deciding",
+  named_not_opened: "Named, not opened",
+  none_named: "No evidence named",
+};
+
 /** The fields every row of a subject has, beside its Attributes. */
 export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
   cases: [
@@ -208,6 +219,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("how_identified", "How identified", "choice", { values: identificationMethods }),
     field("channel", "Channel", "choice", { values: channels }),
     field("authority", "Authority", "choice"),
+    field("evidence", "Evidence", "choice", { values: evidenceStates }),
     field("case", "Case", "case"),
   ],
   records: [

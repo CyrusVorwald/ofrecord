@@ -76,7 +76,7 @@ export function expectedVisible(
   const caseOrRecord = (r: SeededRow) =>
     ownCase(r) || (value(r, "record_id") != null && named("records", "id", value(r, "record_id")));
 
-  const displayTables = new Set(["view_preferences", "view_tabs"]);
+  const displayTables = new Set(["view_preferences", "view_tabs", "query_runs"]);
 
   function visible(r: SeededRow): boolean {
     const cached = memo.get(r);
@@ -104,6 +104,8 @@ export function expectedVisible(
    * Project the session reads (wave 6).
    */
   function listDisplay(r: SeededRow): boolean {
+    // A query run: its runner's, and whoever reads every Case of its Project (wave 6).
+    if (r.table === "query_runs") return value(r, "actor_id") === me || readAll(r);
     return r.table === "view_preferences"
       ? value(r, "actor_id") === me
       : named("views", "id", value(r, "view_id"));

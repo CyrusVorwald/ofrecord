@@ -10,4 +10,10 @@ describe("what a query's answer covers", () => {
       coverageNote({ subject: "decisions", counted: 1, asOf: new Date("2026-10-01T17:00:00Z") }),
     ).toBe("Counted over 1 decision you can read now, as of 1 October 2026, 17:00:00 UTC.");
   });
+
+  it("says when only the reader's own cases are counted", () => {
+    expect(coverageNote({ subject: "decisions", counted: 3, asOf: null, own: true })).toBe(
+      "Counted over 3 decisions you can read now. Only your own cases are counted.",
+    );
+  });
 });

@@ -4,6 +4,7 @@ import { uuid, waitingOn } from "../cases/eligibility.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { assignmentOpenAt, caseFields, statusAt } from "./case-fields.ts";
 import type { QueryTime, SqlField } from "./compile.ts";
+import { evidenceState } from "./evidence.ts";
 
 /**
  * The built-in fields of Requirements, Decisions, and Records as SQL (docs/api-surface.md, The
@@ -67,6 +68,7 @@ const decisionSql: Record<string, FieldSql> = {
   how_identified: column(sql`d.identification_method`),
   channel: column(sql`d.channel`),
   authority: column(sql`d.authority`),
+  evidence: column(evidenceState()),
   case: { nested: "cases" },
 };
 
