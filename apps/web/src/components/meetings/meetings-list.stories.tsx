@@ -20,11 +20,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** No meetings yet: what a meeting does here, Schedule meeting, and Link meeting. */
+/** No meetings yet: what a meeting does here, Add meeting, and Link meeting. */
 export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/No meetings yet/)).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Schedule meeting" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Add meeting" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Link meeting" })).toBeVisible();
   },
 };
@@ -66,6 +66,6 @@ export const ReadOnly: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Sentinel meeting 1")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Schedule meeting" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Add meeting" })).toBeNull();
   },
 };

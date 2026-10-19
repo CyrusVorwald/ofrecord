@@ -8,7 +8,7 @@ import { type Channel, captureFrame, msOf, ReplayBuffer } from "./frames";
  * lid, a restarted API) is reconnected with a fresh token, the replay making it whole. Interim text
  * is shown and never kept. Granola's transcription session reconnects the same way.
  */
-export const CAPTURE_PROTOCOL = "ofrecord.capture.v1";
+const CAPTURE_PROTOCOL = "ofrecord.capture.v1";
 
 export type ServerMessage =
   | { type: "ready"; resume_from_ms: Partial<Record<Channel, number>> }

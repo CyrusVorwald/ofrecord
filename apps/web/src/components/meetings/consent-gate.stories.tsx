@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import { ConsentGate } from "./capture-bar";
 import type { Capture } from "./use-capture";
 
@@ -48,9 +48,11 @@ export const Override: Story = {
   args: { capture: asking("override") },
   play: async ({ args, userEvent }) => {
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await expect(
-      dialog.getByText("Your organization's rules say not to capture this meeting"),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        dialog.getByText("Your organization's rules say not to capture this meeting"),
+      ).toBeVisible(),
+    );
     await expect(
       dialog.getByText("Only continue if everyone in the meeting has agreed to be transcribed."),
     ).toBeVisible();

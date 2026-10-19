@@ -12,6 +12,7 @@ import {
   meetingWhen,
   sourceWords,
   summariesOptions,
+  useNativeMeetings,
 } from "@/lib/meetings";
 import { mayRun, useSession } from "@/lib/session";
 import { Acknowledge, CaptureBar, ConsentGate, NoticePrompt } from "./capture-bar";
@@ -40,8 +41,7 @@ export function MeetingView({ at }: { at: OnMeeting }) {
 /** What the transcript says while it has no line, by where the meeting's transcript comes from. */
 function emptyWords(m: Meeting): string {
   if (m.source === "teams") return sourceWords(m);
-  if (m.capture_state === "scheduled")
-    return "No transcript yet. Capture the meeting, or upload its transcript.";
+  if (m.capture_state === "scheduled") return "No transcript yet. Upload the meeting's transcript.";
   return "Listening…";
 }
 
@@ -49,6 +49,7 @@ function Loaded({ at, meeting }: { at: OnMeeting; meeting: Meeting }) {
   const session = useSession();
   const me = session.actor.id;
   const capture = useCapture(at, meeting);
+  const native = useNativeMeetings();
   const summaries = useQuery(summariesOptions(at)).data?.items ?? [];
   const [sheet, setSheet] = useState(false);
   const mine = meeting.attendees.find((a) => a.actor_id === me && a.kind === "member");
@@ -72,8 +73,8 @@ function Loaded({ at, meeting }: { at: OnMeeting; meeting: Meeting }) {
       <div className="flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto">
         <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
           <MeetingHead meeting={meeting} />
-          {capturing && <NoticePrompt meeting={meeting} capture={capture} />}
-          {live && mine && meeting.capture_actor_id !== me && !acknowledged && (
+          {native && capturing && <NoticePrompt meeting={meeting} capture={capture} />}
+          {native && live && mine && meeting.capture_actor_id !== me && !acknowledged && (
             <Acknowledge capture={capture} />
           )}
           <Tabs defaultValue="notes" className="gap-4">
@@ -103,6 +104,7 @@ function Loaded({ at, meeting }: { at: OnMeeting; meeting: Meeting }) {
             </Button>
           </div>
           <Foot
+            native={native}
             meeting={meeting}
             capture={capture}
             me={me}
@@ -126,7 +128,7 @@ function Loaded({ at, meeting }: { at: OnMeeting; meeting: Meeting }) {
           {transcript}
         </SheetContent>
       </Sheet>
-      <ConsentGate capture={capture} />
+      {native && <ConsentGate capture={capture} />}
     </div>
   );
 }
@@ -157,6 +159,7 @@ function MeetingHead({ meeting }: { meeting: Meeting }) {
 
 /** The foot: the capture bar, what it heard go wrong, and Upload when there is no transcript yet. */
 function Foot({
+  native,
   meeting,
   capture,
   me,
@@ -164,6 +167,7 @@ function Foot({
   mayWrite,
   at,
 }: {
+  native: boolean;
   meeting: Meeting;
   capture: Capture;
   me: string;
@@ -176,7 +180,7 @@ function Foot({
     attends && mayWrite && meeting.source === "ofrecord" && meeting.capture_state === "scheduled";
   return (
     <div className="sticky bottom-4 flex flex-col gap-2">
-      <CaptureBar meeting={meeting} capture={capture} me={me} attends={attends} />
+      {native && <CaptureBar meeting={meeting} capture={capture} me={me} attends={attends} />}
       {capture.degraded && <p className="text-sm text-destructive">{capture.degraded}</p>}
       {capture.note && <p className="text-sm text-muted-foreground">{capture.note}</p>}
       <ErrorMessage error={failed ? new Error(failed) : null} />

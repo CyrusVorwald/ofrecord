@@ -136,7 +136,7 @@ export async function shown(ctx: Ctx, row: MeetingRow) {
       acknowledgement: inForce.acknowledgement,
       notice_text: inForce.notice_text,
     },
-    capture_unavailable: captureUnavailable(inForce, ctx.ports)?.message ?? null,
+    capture_unavailable: captureUnavailable(inForce, ctx.ports, ctx.defaults)?.message ?? null,
   };
 }
 
@@ -276,7 +276,11 @@ const createMeeting = implement(contracts.createMeeting, {
       detail: { case_id: input.case_id, attendees: seen.size },
     });
     changed(ctx, row, { created: true });
-    if (input.send_invitation !== false) await invite(ctx, row, input.case_id);
+    // Invitations are OfRecord's own meetings, paused with capture (DECISIONS.md).
+    if (input.send_invitation === true && !ctx.defaults.native_meetings)
+      throw invalid("Invitations from OfRecord are paused. Invite people from your own calendar.");
+    if (input.send_invitation !== false && ctx.defaults.native_meetings)
+      await invite(ctx, row, input.case_id);
     return shown(ctx, row);
   },
 });
@@ -446,7 +450,7 @@ async function askToCapture(
   const step = captureStep(row, ctx.actor.id, mode);
   const cases = await casesOf(ctx, row.id);
   const inForce: MeetingSettingsInForce = await inForceFor(ctx, cases[0]?.meetings);
-  const unavailable = captureUnavailable(inForce, ctx.ports);
+  const unavailable = captureUnavailable(inForce, ctx.ports, ctx.defaults);
   if (unavailable) throw refused(unavailable);
   if (step === "reconnect") return tokenFor(ctx, row, inForce.notice_text);
   const attendees = await attendeesOf(ctx, row.id);

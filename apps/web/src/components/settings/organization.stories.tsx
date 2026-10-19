@@ -443,7 +443,7 @@ export const CalendarRecompute: Story = {
  */
 export const AssistantOff: Story = {
   play: async ({ canvas, userEvent }) => {
-    await expect(facts(canvas).slice(3)).toEqual([
+    await expect(facts(canvas).slice(3, 6)).toEqual([
       ["When not set", "On"],
       ["This deployment", "Serves the assistant"],
       ["In force", "On"],

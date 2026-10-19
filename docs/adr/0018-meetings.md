@@ -24,6 +24,10 @@ Some terms, in plain words:
 
 Identifiers, settings, thresholds, and sentences are [DECISIONS.md](../../DECISIONS.md)'s, the entry on Values the ADRs rely on, ADR 0018 group; tables are the [data model](../data-model.md)'s, The workspace and meetings; screens are [client architecture](../client-architecture.md)'s, Meetings.
 
+### 0. Paused: OfRecord's own capture, invitations, and calendars (owner, 2026-10-19)
+
+Transcripts come from where people already meet: Microsoft Teams through Graph and an uploaded file now, Zoom and Google Meet next. OfRecord's own capture (sections 3, 6, and 10: the browser, the desktop app, the capture bar and the consent gate), the invitations it sends (section 6, layer 1), and people's calendars (section 9) are paused until a pilot shows demand. Their code and tests stay, behind the profile's `native_meetings` default, off in every profile: while it is off there is no way in from any page, and their operations refuse in plain words ("Capturing a meeting in OfRecord is paused. Link the Teams meeting, or upload its transcript."). Turning it on later must also allow the microphone and a tab's audio (`Permissions-Policy`) on the capture pages alone; every response denies both while paused. The sections below stand as the design that waits; [DECISIONS.md](../../DECISIONS.md), the entry on Transcripts from where people already meet, says why.
+
 ### 1. A Meeting belongs to a Case
 
 A Meeting is a meeting about one Case, with its time, its attendees, its transcript source, its capture state, and its consent events. It is designed to span several Cases, which committee mode (quorum, recusals, and a vote rule in the engine, each needing its own record) brings in the next wave. A Meeting about no Case is not offered: nothing is written outside a Case, Record, or Policy ([ADR 0016](0016-the-workspace.md), section 1).

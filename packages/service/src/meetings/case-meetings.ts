@@ -157,6 +157,7 @@ const linkMeeting = implement(contracts.linkMeeting, {
       .catch(platformRefusal);
     const id = await insertLinked(ctx, input, meeting, hash, port.describe().cloud);
     const row = await meetingOf(ctx, input.project_id, id);
+    changed(ctx, row, { linked: true });
     await followTeamsMeeting(ctx, row);
     return shown(ctx, row);
   },

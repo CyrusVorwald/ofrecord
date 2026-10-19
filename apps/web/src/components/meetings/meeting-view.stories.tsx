@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { MEETING_ID, meeting, segment } from "@/testing/meetings";
+import { MEETING_ID, meeting, nativeMeta, segment } from "@/testing/meetings";
 import { caseQueries, PROJECT_ID, page, people, session, wide } from "@/testing/stories";
 import { MeetingView } from "./meeting-view";
 
@@ -31,22 +31,32 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Before it starts: Your notes, private; Capture; and Upload transcript. */
+/** Before a transcript: Your notes, private; Upload transcript; no capture, which is paused. */
 export const Scheduled: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole("heading", { name: "Sentinel risk review" }),
     ).toBeVisible();
     await expect(canvas.getByText("Only you can see your notes.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Capture" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Upload transcript" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Capture" })).toBeNull();
   },
 };
 
-/** Where capture is off or unavailable, the bar says so, and upload still works. */
+/** Where a deployment turns OfRecord's own capture on (paused by default): Capture. */
+export const CaptureOn: Story = {
+  parameters: { queries: queries(meeting(), [nativeMeta]) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Capture" })).toBeVisible();
+  },
+};
+
+/** Capture on, but off for this process: the bar says so, and upload still works. */
 export const Unavailable: Story = {
   parameters: {
-    queries: queries(meeting({ capture_unavailable: "Capture is off for this process." })),
+    queries: queries(meeting({ capture_unavailable: "Capture is off for this process." }), [
+      nativeMeta,
+    ]),
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Capture is off for this process.")).toBeVisible();
@@ -59,6 +69,7 @@ export const CapturedByAnother: Story = {
   parameters: {
     queries: queries(meeting({ capture_state: "capturing", capture_actor_id: people.rowan.id }), [
       [keys.transcript(MEETING_ID), page([segment(1), segment(2)])],
+      nativeMeta,
     ]),
   },
   play: async ({ canvas }) => {
@@ -73,7 +84,9 @@ export const CapturedByAnother: Story = {
 /** The reader's capture in another tab: Reconnect, and nothing streams from here. */
 export const MineElsewhere: Story = {
   parameters: {
-    queries: queries(meeting({ capture_state: "paused", capture_actor_id: people.ada.id })),
+    queries: queries(meeting({ capture_state: "paused", capture_actor_id: people.ada.id }), [
+      nativeMeta,
+    ]),
   },
   play: async ({ canvas }) => {
     const bar = within(await canvas.findByRole("status"));
@@ -104,7 +117,7 @@ export const FromTeams: Story = {
     ]),
   },
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText(/Transcript from Microsoft Teams/)).toBeVisible();
+    await expect((await canvas.findAllByText(/Transcript from Microsoft Teams/))[0]).toBeVisible();
     await userEvent.click(canvas.getByRole("tab", { name: "Microsoft 365 Copilot" }));
     await expect(
       canvas.getByText("Written by Microsoft 365 Copilot. Not reviewed in OfRecord."),

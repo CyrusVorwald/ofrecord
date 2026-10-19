@@ -39,23 +39,26 @@ interface OnCase {
  */
 export function ScheduleMeetingDialog({
   at,
+  invite,
   open,
   onOpenChange,
 }: {
   at: OnCase;
+  /** Whether OfRecord sends invitations here; paused, the dialog adds a meeting and its attendees. */
+  invite: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        {open && <ScheduleForm at={at} onDone={() => onOpenChange(false)} />}
+        {open && <ScheduleForm at={at} invite={invite} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ScheduleForm({ at, onDone }: { at: OnCase; onDone: () => void }) {
+function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onDone: () => void }) {
   const id = useId();
   const session = useSession();
   const navigate = useNavigate();
@@ -81,6 +84,7 @@ function ScheduleForm({ at, onDone }: { at: OnCase; onDone: () => void }) {
         title: value.title,
         starts_at: startsAt.toISOString(),
         ends_at: new Date(startsAt.getTime() + Number(value.minutes) * 60_000).toISOString(),
+        ...(invite ? {} : { send_invitation: false }),
         attendees: [
           ...value.invited.map((actor_id) => ({ actor_id })),
           ...emailsIn(value.others).map((email) => ({ name: email.split("@")[0] ?? email, email })),
@@ -103,7 +107,7 @@ function ScheduleForm({ at, onDone }: { at: OnCase; onDone: () => void }) {
       }}
     >
       <DialogHeader>
-        <DialogTitle>Schedule meeting</DialogTitle>
+        <DialogTitle>{invite ? "Schedule meeting" : "Add meeting"}</DialogTitle>
         <DialogDescription>
           A meeting about this case. Its notes and transcript stay with it.
         </DialogDescription>
@@ -152,7 +156,7 @@ function ScheduleForm({ at, onDone }: { at: OnCase; onDone: () => void }) {
         <form.Field name="invited">
           {(field) => (
             <FieldSet className="gap-1">
-              <FieldLegend variant="label">Invite</FieldLegend>
+              <FieldLegend variant="label">{invite ? "Invite" : "Attendees"}</FieldLegend>
               <div className="flex max-h-40 flex-col overflow-y-auto">
                 {members.map((m) => (
                   <Check
@@ -174,21 +178,23 @@ function ScheduleForm({ at, onDone }: { at: OnCase; onDone: () => void }) {
           )}
         </form.Field>
       )}
-      <form.Field name="others">
-        {(field) => (
-          <TextareaField
-            id={`${id}-others`}
-            label="People outside the organization"
-            rows={2}
-            placeholder="ana@ferncliff.org"
-            value={field.state.value}
-            onChange={(e) => field.handleChange(e.target.value)}
-            description="OfRecord does not email them. Tell them yourself, with the notice below. Capture stays off while anyone outside the organization is invited."
-            problem={problemAt(create.error, "attendees")}
-          />
-        )}
-      </form.Field>
-      {notice && (
+      {invite && (
+        <form.Field name="others">
+          {(field) => (
+            <TextareaField
+              id={`${id}-others`}
+              label="People outside the organization"
+              rows={2}
+              placeholder="ana@ferncliff.org"
+              value={field.state.value}
+              onChange={(e) => field.handleChange(e.target.value)}
+              description="OfRecord does not email them. Tell them yourself, with the notice below. Capture stays off while anyone outside the organization is invited."
+              problem={problemAt(create.error, "attendees")}
+            />
+          )}
+        </form.Field>
+      )}
+      {invite && notice && (
         <div className="flex flex-col gap-1 text-sm">
           <p className="text-muted-foreground">
             Members you invite get this notice with the invitation:
@@ -203,7 +209,7 @@ function ScheduleForm({ at, onDone }: { at: OnCase; onDone: () => void }) {
         <form.Subscribe selector={(s) => s.isSubmitting}>
           {(submitting) => (
             <Button type="submit" touch disabled={submitting}>
-              {submitting ? "Scheduling…" : "Schedule"}
+              {submitting ? "Adding…" : invite ? "Schedule" : "Add"}
             </Button>
           )}
         </form.Subscribe>

@@ -327,6 +327,8 @@ const profileFileSchema = z
       checks_ceiling: z.enum(checksCeilings).optional(),
       checks_timeout_ms: z.int().min(100).max(30_000).default(2000),
       checks_sample_rate: z.number().min(0).max(1).default(0.1),
+      /** OfRecord's own capture, invitations, and calendars, paused: off unless set (wave 6, slice C). */
+      native_meetings: z.boolean().default(false),
     }),
     allowed_services: z
       .strictObject({

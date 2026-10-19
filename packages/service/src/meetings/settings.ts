@@ -136,11 +136,17 @@ export function settingsInForce(
   };
 }
 
+/** What a meeting says while OfRecord's own capture is paused (DECISIONS.md). */
+const CAPTURE_PAUSED =
+  "Capturing a meeting in OfRecord is paused. Link the Teams meeting, or upload its transcript.";
+
 /** Why capture cannot be asked for, in the product's words; null when it can. */
 export function captureUnavailable(
   inForce: MeetingSettingsInForce,
   ports: Ports,
+  defaults: Pick<ServiceDefaults, "native_meetings">,
 ): { code: "capture-unavailable" | "capture-off"; message: string } | null {
+  if (!defaults.native_meetings) return { code: "capture-unavailable", message: CAPTURE_PAUSED };
   if (!ports.transcription)
     return { code: "capture-unavailable", message: "Capture is unavailable in this deployment." };
   if (inForce.capture_off_by === "organization")

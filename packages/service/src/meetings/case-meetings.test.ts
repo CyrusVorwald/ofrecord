@@ -205,6 +205,9 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
       isNotFound(e) ? null : Promise.reject(e),
     );
     expect(outsider?.items ?? []).toEqual([]);
+    expect(
+      (await h.run<{ items: unknown[] }>("list-platform-summaries", "requester", on(m))).items,
+    ).toEqual([]);
     expect(await h.auditDetails("meeting.transcript_fetched", m.id)).toEqual([
       expect.objectContaining({ segments: 2, speakers_withheld: false }),
     ]);
@@ -373,7 +376,7 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
     platform = platformFor(() => clockNow());
     h = await createHarness({
       meetingPlatforms: { teams: platform.port },
-      defaults: { platform_notifications: false, calendar_reading: false },
+      defaults: { platform_notifications: false, calendar_reading: false, native_meetings: false },
     });
     clockNow = () => h.clock.now();
     await h.installPurchaseRequest();

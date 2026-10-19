@@ -9945,6 +9945,9 @@
               "model_decisions": {
                 "type": "boolean"
               },
+              "native_meetings": {
+                "type": "boolean"
+              },
               "webhooks": {
                 "type": "boolean"
               }
@@ -9957,7 +9960,8 @@
               "mcp",
               "mcp_tier4_enabled",
               "chat_teams",
-              "chat_slack"
+              "chat_slack",
+              "native_meetings"
             ],
             "type": "object"
           },
@@ -19146,7 +19150,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6, slice C: meetings on a case, Teams transcripts, upload, Your notes, platform summaries",
+      "reason": "wave 6, slice C: meetings on a case, transcripts from Teams and upload, Your notes, platform summaries; native meetings paused",
       "date": "2026-10-19"
     }
   },

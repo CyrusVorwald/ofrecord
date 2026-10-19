@@ -20,6 +20,7 @@ import {
   calendarConnections,
   calendarEvents,
   meetingWhen,
+  useNativeMeetings,
 } from "@/lib/meetings";
 import { useWrite } from "@/lib/writes";
 
@@ -83,6 +84,7 @@ function LinkForm({
 }) {
   const id = useId();
   const openMeeting = useOpenMeeting(at);
+  const native = useNativeMeetings();
   const link = useWrite("link-meeting", { invalidates: [keys.meetingList(at.case_id)] });
   const form = useForm({
     defaultValues: { join_url: "" },
@@ -133,7 +135,7 @@ function LinkForm({
           </form.Subscribe>
         </DialogFooter>
       </form>
-      <FromCalendar at={at} onDone={onDone} />
+      {native && <FromCalendar at={at} onDone={onDone} />}
     </div>
   );
 }

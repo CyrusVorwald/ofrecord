@@ -44,6 +44,8 @@ export interface TestAppOptions extends Pick<AppOptions, "streamTiming"> {
   auditFilings?: string;
   /** Reads a client's metadata document in place of the network when an administrator allows one. */
   fetchClientMetadata?: (url: string) => Promise<string>;
+  /** OfRecord's own capture on, paused in every profile otherwise (wave 6, slice C). */
+  nativeMeetings?: true;
 }
 
 export async function testApp({
@@ -51,6 +53,7 @@ export async function testApp({
   realPdf,
   auditFilings,
   fetchClientMetadata,
+  nativeMeetings,
   ...options
 }: TestAppOptions = {}): Promise<TestApp> {
   const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-api-"));
@@ -78,6 +81,7 @@ export async function testApp({
   };
   const profile: Profile = {
     ...loaded,
+    ...(nativeMeetings ? { defaults: { ...loaded.defaults, native_meetings: true } } : {}),
     ports: { ...loaded.ports, kms, ...(harnessClock ? { clock: harness.clock } : {}) },
   };
   const url = databaseUrl();

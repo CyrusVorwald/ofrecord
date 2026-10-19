@@ -53,6 +53,11 @@ const MetaOutput = z
       chat_teams: z.boolean(),
       /** Approval cards reach people in Slack, in each organization that added a workspace (ADR 0014). */
       chat_slack: z.boolean(),
+      /**
+       * OfRecord's own meetings: capture, the invitations it sends, and people's calendars, paused
+       * in every deployment unless its profile turns them on (wave 6, slice C).
+       */
+      native_meetings: z.boolean(),
     }),
     toolsets: z.array(z.object({ name: z.string(), operations: z.array(z.string()) })),
   })

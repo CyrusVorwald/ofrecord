@@ -8,6 +8,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
+import { useNativeMeetings } from "@/lib/meetings";
 import { useOnline } from "@/lib/online";
 import {
   administers,
@@ -38,7 +39,8 @@ const sections = {
   Apps: { path: "/settings/apps", sees: (s: Session) => mayRun(s, "install-app") },
   Permissions: { path: "/settings/permissions", sees: setsPermissions },
   Notifications: { path: "/settings/notifications", sees: isMember, account: true },
-  Calendar: { path: "/settings/calendar", sees: isMember, account: true },
+  // OfRecord's own meetings are paused; the page shows only where a deployment turns them on.
+  Calendar: { path: "/settings/calendar", sees: isMember, account: true, native: true },
   Delegations: { path: "/settings/delegations", sees: mayDelegate, account: true },
   // A Member's own; an administrator reads every one there too (ADR 0014).
   Webhooks: { path: "/settings/webhooks", sees: isMember, account: true },
@@ -47,7 +49,8 @@ const sections = {
 type Section = keyof typeof sections;
 
 const all = Object.keys(sections) as Section[];
-const sectionsFor = (session: Session) => all.filter((s) => sections[s].sees(session));
+const sectionsFor = (session: Session, native = false) =>
+  all.filter((s) => sections[s].sees(session) && (native || !("native" in sections[s])));
 
 /** The first section the reader sees, which `/settings` opens. */
 export const firstSection = (session: Session) =>
@@ -126,7 +129,7 @@ export function SettingsLayout({
 }) {
   const to = sections[section].path;
   const offline = useOfflineReason();
-  const shown = sectionsFor(useSession());
+  const shown = sectionsFor(useSession(), useNativeMeetings());
   const strip = useCurrentInView(to);
   return (
     <>

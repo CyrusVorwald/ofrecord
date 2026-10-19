@@ -284,7 +284,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             onValueChange={(value: string) => void showTab(navigate, value)}
             className="gap-4"
           >
-            <TabsList variant="line" className="-ml-1.5">
+            <TabsList variant="line" className="-ml-1.5 max-w-full overflow-x-auto">
               <TabsTrigger value="requirements" className="max-md:h-11">
                 Requirements
               </TabsTrigger>

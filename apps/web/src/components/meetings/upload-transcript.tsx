@@ -36,6 +36,8 @@ export function UploadTranscript({ at }: { at: OnMeeting }) {
         id={id}
         type="file"
         accept=".vtt,text/vtt"
+        aria-label="Transcript file"
+        tabIndex={-1}
         className="sr-only"
         onChange={(e) => {
           const file = e.target.files?.[0];

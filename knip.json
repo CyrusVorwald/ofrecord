@@ -7,6 +7,9 @@
     },
     "packages/service": {
       "includeEntryExports": true
+    },
+    "apps/web": {
+      "ignore": ["public/capture-worklet.js"]
     }
   }
 }

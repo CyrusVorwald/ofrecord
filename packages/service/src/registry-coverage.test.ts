@@ -94,6 +94,16 @@ const emitsNothing: Record<string, string> = {
     "It queues another try at a delivery, whose log is read through list-webhook-deliveries; no client holds it as a row.",
   "operation:cancel-case-callback":
     "A callback is its App's and its waiting system's, which hear of it by a signed message; no client holds it as a row.",
+  "operation:save-personal-notes":
+    "Your notes are their writer's alone, and the answer carries them; no other reader holds them (wave 6).",
+  "operation:connect-calendar":
+    "It answers where the browser goes; the calendar is connected on the provider's return (wave 6).",
+  "operation:disconnect-calendar":
+    "A calendar is its owner's alone, and the answer carries it; no client holds it as a row (wave 6).",
+  "job:teams-subscribe":
+    "A Graph subscription is the System's; no client holds it as a row (wave 6).",
+  "job:teams-subscription-renew":
+    "It renews a Graph subscription, the System's; no client holds it as a row (wave 6).",
   "operation:send-notice-again":
     "A notice goes by email again; the case does not change, and the answer carries what was sent.",
 };

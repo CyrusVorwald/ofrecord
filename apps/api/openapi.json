@@ -9945,6 +9945,9 @@
               "model_decisions": {
                 "type": "boolean"
               },
+              "native_meetings": {
+                "type": "boolean"
+              },
               "webhooks": {
                 "type": "boolean"
               }
@@ -9957,7 +9960,8 @@
               "mcp",
               "mcp_tier4_enabled",
               "chat_teams",
-              "chat_slack"
+              "chat_slack",
+              "native_meetings"
             ],
             "type": "object"
           },

@@ -6,8 +6,6 @@
  */
 export const CAPTURE_RATE = 16_000;
 export const FRAME_HEADER_BYTES = 5;
-/** Two seconds of samples, the most one frame holds. */
-export const FRAME_MAX_SAMPLES = 32_000;
 export type Channel = 0 | 1;
 
 /**
@@ -49,7 +47,7 @@ export function captureFrame(
   const view = new DataView(out.buffer);
   out[0] = channel;
   view.setUint32(1, Math.max(0, Math.floor(offsetMs)));
-  pcm.forEach((sample, i) => view.setInt16(FRAME_HEADER_BYTES + i * 2, sample, true));
+  for (let i = 0; i < pcm.length; i++) view.setInt16(FRAME_HEADER_BYTES + i * 2, pcm[i] ?? 0, true);
   return out;
 }
 

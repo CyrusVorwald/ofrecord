@@ -64,6 +64,10 @@ describe("job kinds", () => {
       DISPATCH_JOB,
       // A judgement that fails is audited; the next change to the case judges it again (wave 6).
       JUDGE_SUBSCRIPTIONS_JOB,
+      // A Graph subscription that cannot be made or renewed loses nothing: the transcript is still
+      // asked for every quarter hour (wave 6, slice C).
+      "teams-subscribe",
+      "teams-subscription-renew",
     ];
     for (const [name, kind] of Object.entries(jobKinds)) {
       expect(typeof kind.failure === "function", name).toBe(!quiet.includes(name));

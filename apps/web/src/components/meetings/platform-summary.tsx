@@ -11,7 +11,7 @@ export function PlatformSummary({ summary }: { summary: Summary }) {
       <p className="text-xs text-muted-foreground">{summary.label}</p>
       {summary.notes.map((note) => (
         <section key={`${note.title}:${note.text}`} className="flex flex-col gap-1">
-          <h3 className="font-medium">{note.title}</h3>
+          <h2 className="font-medium">{note.title}</h2>
           <p>{note.text}</p>
           {note.points.length > 0 && (
             <ul className="list-disc pl-5 text-muted-foreground">
@@ -26,7 +26,7 @@ export function PlatformSummary({ summary }: { summary: Summary }) {
       ))}
       {summary.action_items.length > 0 && (
         <section className="flex flex-col gap-1">
-          <h3 className="font-medium">Action items</h3>
+          <h2 className="font-medium">Action items</h2>
           <ul className="list-disc pl-5">
             {summary.action_items.map((a) => (
               <li key={`${a.title}:${a.text}`}>

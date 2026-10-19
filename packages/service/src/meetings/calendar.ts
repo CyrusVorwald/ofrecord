@@ -71,6 +71,7 @@ async function unseal(kms: KmsPort, sealed: string, context: Record<string, stri
 
 /** Whether the Organization lets people connect a calendar, as set or by the deployment's default. */
 async function calendarAllowed(ctx: Ctx): Promise<boolean> {
+  if (!ctx.defaults.native_meetings) return false;
   const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
   return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), undefined).calendar_reading;
 }
@@ -125,7 +126,9 @@ const connectCalendar = implement(contracts.connectCalendar, {
     if (!(await calendarAllowed(ctx)))
       throw refused({
         code: "calendar-off",
-        message: "Your organization does not let people connect a calendar.",
+        message: ctx.defaults.native_meetings
+          ? "Your organization does not let people connect a calendar."
+          : "Connecting a calendar to OfRecord is paused.",
       });
     const port = portOf(ctx, input.provider);
     if (!port)
@@ -299,7 +302,9 @@ const listCalendarEvents = implement(contracts.listCalendarEvents, {
     if (!(await calendarAllowed(ctx)))
       throw refused({
         code: "calendar-off",
-        message: "Your organization does not let people connect a calendar.",
+        message: ctx.defaults.native_meetings
+          ? "Your organization does not let people connect a calendar."
+          : "Connecting a calendar to OfRecord is paused.",
       });
     const { found, byHash } = await caseNames(ctx, input);
     const from = ctx.now;

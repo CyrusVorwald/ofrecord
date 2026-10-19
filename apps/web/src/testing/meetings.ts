@@ -1,5 +1,18 @@
+import { keys } from "@/lib/keys";
 import type { Meeting, MeetingRow, Segment } from "@/lib/meetings";
 import { PROJECT_ID, people } from "./stories";
+
+/** `get-meta` where OfRecord's own meetings are on: capture, invitations, and calendars (paused by default). */
+export const nativeMeta = [
+  keys.meta(),
+  {
+    features: { native_meetings: true, assistant: false },
+    api_versions: {},
+    operations: [],
+    toolsets: [],
+    release: "dev",
+  },
+];
 
 // What the meeting stories share: a meeting, its rows, and its transcript, each a sentinel.
 

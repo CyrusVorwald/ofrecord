@@ -55,7 +55,7 @@ describe.skipIf(!hasDatabase())("the capture socket", () => {
   let base: string;
   let caseId: string;
   beforeAll(async () => {
-    t = await testApp();
+    t = await testApp({ nativeMeetings: true });
     await t.harness.installPurchaseRequest();
     caseId = (await t.harness.submittedPurchase()).id;
     capture = captureServer(t.service, new URL(t.profile.publicUrl).origin);

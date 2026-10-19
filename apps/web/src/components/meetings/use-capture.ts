@@ -72,21 +72,27 @@ export function useCapture(
 
   const heard = useCallback(
     (m: ServerMessage) => {
-      if (m.type === "ready") setPhase({ kind: "live" });
-      if (m.type === "interim" && m.channel !== null)
-        setInterim((i) => ({ ...i, [m.channel as Channel]: m.text }));
-      if (m.type === "final") {
-        if (m.channel !== null) setInterim((i) => ({ ...i, [m.channel as Channel]: "" }));
-        setFinals((f) => [...f, { channel: m.channel, starts_ms: m.starts_ms, text: m.text }]);
-      }
-      if (m.type === "saved") {
-        setFinals([]);
-        void queryClient.invalidateQueries({ queryKey: keys.transcript(at.meeting_id) });
-      }
-      if (m.type === "state") refresh();
-      if (m.type === "degraded") setDegraded(m.message);
-      if (m.type === "recovered") setDegraded(null);
-      if (m.type === "error") setNote(m.message);
+      const on: {
+        [K in ServerMessage["type"]]?: (m: Extract<ServerMessage, { type: K }>) => void;
+      } = {
+        ready: () => setPhase({ kind: "live" }),
+        interim: (x) => {
+          if (x.channel !== null) setInterim((i) => ({ ...i, [x.channel as Channel]: x.text }));
+        },
+        final: (x) => {
+          if (x.channel !== null) setInterim((i) => ({ ...i, [x.channel as Channel]: "" }));
+          setFinals((f) => [...f, { channel: x.channel, starts_ms: x.starts_ms, text: x.text }]);
+        },
+        saved: () => {
+          setFinals([]);
+          void queryClient.invalidateQueries({ queryKey: keys.transcript(at.meeting_id) });
+        },
+        state: refresh,
+        degraded: (x) => setDegraded(x.message),
+        recovered: () => setDegraded(null),
+        error: (x) => setNote(x.message),
+      };
+      (on[m.type] as ((m: ServerMessage) => void) | undefined)?.(m);
     },
     [queryClient, at.meeting_id, refresh],
   );

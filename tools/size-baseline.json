@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-15",
+  "date": "2026-10-19",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -16,40 +16,40 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7510,
-      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
+      "lines": 7658,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/db": {
-      "lines": 4767,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 4944,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/engine": {
-      "lines": 8474,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 8623,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/ports": {
-      "lines": 2079,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 2261,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/schemas": {
-      "lines": 12349,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 12693,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/service": {
-      "lines": 41546,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 42765,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 40909,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 43191,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "tools": {
-      "lines": 2288,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 2290,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,
@@ -64,8 +64,8 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 976,
-      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
+      "lines": 1674,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/adapter-ses": {
       "lines": 578,
@@ -86,6 +86,10 @@
     "@ofrecord/adapter-speech": {
       "lines": 169,
       "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+    },
+    "@ofrecord/adapter-google-calendar": {
+      "lines": 222,
+      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     }
   }
 }

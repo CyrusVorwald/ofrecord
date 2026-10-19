@@ -18,7 +18,7 @@ export type Scope =
   | { kind: "party"; record_id: string };
 
 /** Whether this deployment serves the assistant: a text completion adapter is selected. */
-const metaOptions = () =>
+export const metaOptions = () =>
   queryOptions({
     queryKey: keys.meta(),
     queryFn: ({ signal }) => apiFetch("get-meta", {}, { signal }),

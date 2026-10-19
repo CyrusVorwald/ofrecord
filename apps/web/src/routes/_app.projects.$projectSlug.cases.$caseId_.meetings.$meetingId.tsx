@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { CaseChildHeader, loadOrNotFound } from "@/components/case/case-child";
 import { LoadError } from "@/components/error-message";
 import { MeetingView } from "@/components/meetings/meeting-view";
 import { PageLoading } from "@/components/page-loading";
-import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
-import { ApiError } from "@/lib/api";
 import { caseOptions } from "@/lib/case";
 import { meetingOptions } from "@/lib/meetings";
 import { useProject } from "@/lib/tables";
@@ -18,19 +17,12 @@ export const Route = createFileRoute(
   "/_app/projects/$projectSlug/cases/$caseId_/meetings/$meetingId",
 )({
   loader: async ({ context: { queryClient, project }, params }) => {
-    try {
-      await Promise.all([
-        queryClient.ensureQueryData(caseOptions(project.id, params.caseId)),
-        queryClient.ensureQueryData(
-          meetingOptions({ project_id: project.id, meeting_id: params.meetingId }),
-        ),
-      ]);
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
-        throw notFound();
-      }
-      throw error;
-    }
+    await loadOrNotFound([
+      queryClient.ensureQueryData(caseOptions(project.id, params.caseId)),
+      queryClient.ensureQueryData(
+        meetingOptions({ project_id: project.id, meeting_id: params.meetingId }),
+      ),
+    ]);
   },
   pendingComponent: () => (
     <Frame>
@@ -64,29 +56,13 @@ export const Route = createFileRoute(
 function Frame({ children }: { children: ReactNode }) {
   const project = useProject();
   const { caseId, meetingId } = Route.useParams();
-  const number = useQuery({ ...caseOptions(project.id, caseId), enabled: false }).data?.case.number;
   const title = useQuery({
     ...meetingOptions({ project_id: project.id, meeting_id: meetingId }),
     enabled: false,
   }).data?.title;
   return (
     <>
-      <PageHeader
-        crumbs={[
-          ...casesCrumbs(project),
-          {
-            label: number === undefined ? "Case" : `Case ${number}`,
-            link: (
-              <Link
-                to="/projects/$projectSlug/cases/$caseId"
-                params={{ projectSlug: project.slug, caseId }}
-                search={{ tab: "meetings" }}
-              />
-            ),
-          },
-          { label: title ?? "Meeting" },
-        ]}
-      />
+      <CaseChildHeader caseId={caseId} tab="meetings" label={title ?? "Meeting"} />
       {children}
     </>
   );

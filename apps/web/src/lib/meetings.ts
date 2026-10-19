@@ -1,5 +1,6 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
+import { metaOptions } from "./assistant";
 import { keys } from "./keys";
 
 /**
@@ -20,6 +21,14 @@ interface OnMeeting {
   project_id: string;
   meeting_id: string;
 }
+
+/**
+ * Whether OfRecord's own meetings are on here: capture, the invitations it sends, and people's
+ * calendars, paused in every deployment unless its profile turns them on (DECISIONS.md). False
+ * until the deployment says.
+ */
+export const useNativeMeetings = () =>
+  useQuery({ ...metaOptions(), select: (m) => m.features.native_meetings }).data === true;
 
 export const meetingList = (at: OnCase) =>
   queryOptions({

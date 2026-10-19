@@ -3,7 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { CalendarClockIcon, LinkIcon, MicIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { type MeetingRow, meetingList, meetingWhen, sourceWords } from "@/lib/meetings";
+import {
+  type MeetingRow,
+  meetingList,
+  meetingWhen,
+  sourceWords,
+  useNativeMeetings,
+} from "@/lib/meetings";
 import { mayRun, useSession } from "@/lib/session";
 import { LinkMeetingDialog } from "./link-meeting";
 import { ScheduleMeetingDialog } from "./schedule-meeting";
@@ -16,8 +22,8 @@ interface OnCase {
 /**
  * A case's meetings (docs/client-architecture.md, Meetings), at the density of its other lists:
  * upcoming first, each its time, title, and where its transcript comes from in words ("Transcript
- * from Microsoft Teams", "Transcribed by OfRecord"). Schedule meeting sends an invitation with the
- * notice line; Link meeting takes a Teams link, or a meeting from the reader's own calendar.
+ * from Microsoft Teams", "Transcribed by OfRecord"). Add meeting (Schedule meeting, with an invitation
+ * carrying the notice, where OfRecord's own meetings are on); Link meeting takes a Teams link.
  */
 export function MeetingsList({ at, caseNumber }: { at: OnCase; caseNumber: number }) {
   const session = useSession();
@@ -25,13 +31,14 @@ export function MeetingsList({ at, caseNumber }: { at: OnCase; caseNumber: numbe
   const { projectSlug } = useParams({ strict: false });
   const [open, setOpen] = useState<"schedule" | "link" | null>(null);
   const mayAdd = mayRun(session, "create-meeting", at.project_id);
+  const native = useNativeMeetings();
   const now = new Date().toISOString();
   return (
     <div className="flex flex-col gap-3">
       {meetings && meetings.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No meetings yet. Schedule one about this case, or link a Teams meeting, and its transcript
-          joins the case.
+          No meetings yet. Link a Teams meeting, or add one and upload its transcript, and the
+          transcript joins the case.
         </p>
       )}
       {meetings && meetings.length > 0 && (
@@ -52,7 +59,7 @@ export function MeetingsList({ at, caseNumber }: { at: OnCase; caseNumber: numbe
         <div className="flex gap-1">
           <Button touch variant="ghost" size="sm" onClick={() => setOpen("schedule")}>
             <PlusIcon aria-hidden />
-            Schedule meeting
+            {native ? "Schedule meeting" : "Add meeting"}
           </Button>
           <Button touch variant="ghost" size="sm" onClick={() => setOpen("link")}>
             <LinkIcon aria-hidden />
@@ -62,6 +69,7 @@ export function MeetingsList({ at, caseNumber }: { at: OnCase; caseNumber: numbe
       )}
       <ScheduleMeetingDialog
         at={at}
+        invite={native}
         open={open === "schedule"}
         onOpenChange={(o) => setOpen(o ? "schedule" : null)}
       />

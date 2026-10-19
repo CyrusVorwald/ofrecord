@@ -7,6 +7,7 @@ import { problemAt, Select, TextField } from "@/components/fields";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { useNativeMeetings } from "@/lib/meetings";
 import { useWrite } from "@/lib/writes";
 import { useOfflineReason } from "./settings-layout";
 
@@ -31,25 +32,30 @@ export function MeetingPlatformSection({
   manages: boolean;
 }) {
   const { meetings, meetings_default: fallback } = settings;
+  const native = useNativeMeetings();
   return (
     <Section title="Meetings">
       <Facts
         facts={[
-          [
-            "Calendars",
-            (meetings.calendar_reading ?? fallback.calendar_reading)
-              ? "People may connect their own, read only"
-              : "Not allowed",
-          ],
+          ...(native
+            ? [
+                [
+                  "Calendars",
+                  (meetings.calendar_reading ?? fallback.calendar_reading)
+                    ? "People may connect their own, read only"
+                    : "Not allowed",
+                ] as [string, string],
+              ]
+            : []),
           ["Microsoft tenant", meetings.teams_tenant_id ?? fallback.teams_tenant_id ?? "Not set"],
         ]}
       />
-      {manages && <MeetingPlatformForm settings={settings} />}
+      {manages && <MeetingPlatformForm settings={settings} native={native} />}
     </Section>
   );
 }
 
-function MeetingPlatformForm({ settings }: { settings: Settings }) {
+function MeetingPlatformForm({ settings, native }: { settings: Settings; native: boolean }) {
   const offline = useOfflineReason();
   const save = useWrite("update-organization-settings", {
     invalidates: [keys.organizationSettings(), keys.calendarConnections()],
@@ -62,7 +68,9 @@ function MeetingPlatformForm({ settings }: { settings: Settings }) {
     onSubmit: async ({ value }) => {
       await save.mutateAsync({
         meetings: {
-          calendar_reading: value.calendar === "" ? null : value.calendar === "on",
+          ...(native
+            ? { calendar_reading: value.calendar === "" ? null : value.calendar === "on" }
+            : {}),
           teams_tenant_id: value.tenant.trim() || null,
         },
       });
@@ -78,22 +86,24 @@ function MeetingPlatformForm({ settings }: { settings: Settings }) {
         void form.handleSubmit();
       }}
     >
-      <form.Field name="calendar">
-        {(field) => (
-          <Select
-            id="calendar-reading"
-            label="People may connect a calendar"
-            value={field.state.value}
-            onChange={(v) => field.handleChange(v as Choice)}
-          >
-            {(Object.keys(choices) as Choice[]).map((c) => (
-              <NativeSelectOption key={c} value={c}>
-                {choices[c]}
-              </NativeSelectOption>
-            ))}
-          </Select>
-        )}
-      </form.Field>
+      {native && (
+        <form.Field name="calendar">
+          {(field) => (
+            <Select
+              id="calendar-reading"
+              label="People may connect a calendar"
+              value={field.state.value}
+              onChange={(v) => field.handleChange(v as Choice)}
+            >
+              {(Object.keys(choices) as Choice[]).map((c) => (
+                <NativeSelectOption key={c} value={c}>
+                  {choices[c]}
+                </NativeSelectOption>
+              ))}
+            </Select>
+          )}
+        </form.Field>
+      )}
       <form.Field name="tenant">
         {(field) => (
           <TextField

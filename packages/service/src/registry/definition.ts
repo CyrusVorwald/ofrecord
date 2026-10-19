@@ -74,6 +74,13 @@ export interface ServiceDefaults {
    * subscribe; a boundary takes nothing inbound and asks after the meeting ends (ADR 0005).
    */
   platform_notifications: boolean;
+  /**
+   * OfRecord's own meetings: capture from the browser or the desktop app, invitations it sends,
+   * and people's calendars (DECISIONS.md, the entry on Transcripts from where people already meet).
+   * Paused: off in every profile unless the file turns it on; transcripts come from Teams or an
+   * upload meanwhile.
+   */
+  native_meetings: boolean;
 }
 
 /** What a webhook's or a callback's address must be, by the profile's shape. */

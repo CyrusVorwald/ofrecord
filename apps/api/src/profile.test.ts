@@ -178,6 +178,7 @@ describe("profile loader", () => {
       meeting_capture: "transcript",
       calendar_reading: true,
       platform_notifications: true,
+      native_meetings: false,
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
