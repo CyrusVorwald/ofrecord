@@ -358,7 +358,9 @@ export const slugLacked = (object: string | undefined, slug: string): string =>
 export type DeliveryFailureKind = "bounced" | "blocked" | "complained" | "unopened";
 
 /**
- * A delivery failure as DocuSign names it. The acknowledgement it raises is named by `title`; its
+ * A delivery failure as DocuSign names it. The acknowledgement it raises is named by `title`, with
+ * whose notice it was, so a case with several reads "Notice not opened: Approval, Rowan Reviewer"
+ * beside "Notice not opened: Approval, Ana Ruiz", never the same words twice; its
  * reason and history entry record `sentence`, what happened: "Rowan Reviewer's notice bounced.",
  * with the address the notice went to for a reader who may see it. What to do is `next`, worded for
  * the reader, since only those who manage the Project's Assignments may reassign: "Check the
@@ -369,8 +371,8 @@ export type DeliveryFailureKind = "bounced" | "blocked" | "complained" | "unopen
 export const deliveryFailure = {
   /** The acknowledgement's description, after the sentence its reason gives. */
   acknowledge: "Acknowledge this once it is sorted out.",
-  title: (failure: DeliveryFailureKind, requirement: string): string =>
-    `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}`,
+  title: (failure: DeliveryFailureKind, requirement: string, person: string): string =>
+    `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}, ${person}`,
   /** `permanent` false is a soft bounce or a refusal of the message, which the address may yet take. */
   sentence(
     failure: DeliveryFailureKind,

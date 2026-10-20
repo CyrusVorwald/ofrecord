@@ -70,7 +70,7 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   // Acknowledged, it leaves the View; the record of the bounce stays on the case.
   const detail = await asRequester.get<CaseDetail>(driven.casePath);
   const raised = detail.evaluation.requirements.find((r) => r.id.startsWith("delivery-failed-"));
-  expect(raised?.name).toBe("Delivery failed: Approval");
+  expect(raised?.name).toMatch(/^Delivery failed: Approval, \S/);
   await asRequester.post(`${driven.casePath}/decide`, {
     requirement_id: raised?.id,
     outcome: "Acknowledge",
