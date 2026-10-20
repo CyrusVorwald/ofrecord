@@ -135,8 +135,7 @@ function requireProcessFor(definition: CaseViewDefinition, processId: string | n
 type ViewScope = { projectId: string; target: "cases" | "records"; objectId: string | null };
 
 /**
- * A definition as a View stores it (DECISIONS.md, The case query): flat filters moved into the
- * tree, the tree checked over the View's rows and its Attributes named by id, and a Cases View's
+ * A definition as a View stores it (DECISIONS.md, The case query): the tree checked over the View's rows and its Attributes named by id, and a Cases View's
  * order and groupings ones the list can keep, each refusal at its path under `definition`.
  */
 async function checkedDefinition(

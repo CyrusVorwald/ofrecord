@@ -283,6 +283,25 @@ export const QueryRun = z
   })
   .meta({ id: "QueryRun" });
 
+/**
+ * A query run's stored query (`query_runs.spec`), every part named, null where it was not given:
+ * read back through this, never cast, as a View's definition is read (`readViewDefinition`).
+ */
+export const StoredQuerySpec = z.strictObject({
+  project_id: z.string(),
+  /** The list's filter as one tree, an empty `and` for none. */
+  filter: QueryFilter,
+  q: z.string().nullable(),
+  measure: z.enum(insightMeasures),
+  slice: z.string().nullable(),
+  segment: z.string().nullable(),
+  bucket: z.enum(insightBuckets).nullable(),
+  percentiles: z.array(z.int()),
+  since: z.string().nullable(),
+  drill: QueryFilter.nullable(),
+});
+export type StoredQuerySpec = z.infer<typeof StoredQuerySpec>;
+
 export const keepQueryRun = contract({
   name: "keep-query-run",
   group: "insights",

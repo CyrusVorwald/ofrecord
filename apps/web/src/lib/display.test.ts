@@ -10,7 +10,7 @@ const saved: View = {
   name: "Mine",
   search: {},
   row: {
-    definition: { filters: {}, ...listDefaults, group: "process", sort: "created" },
+    definition: { ...listDefaults, group: "process", sort: "created" },
   } as unknown as ViewRow,
 };
 const preference = (display: Record<string, unknown>) => ({

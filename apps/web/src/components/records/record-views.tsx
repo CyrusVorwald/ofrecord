@@ -67,7 +67,6 @@ export function RecordViewsBar({
       target: "records",
       object_id: objectId,
       definition: {
-        filters: {},
         ...listDefaults,
         ...(state.filter ? { filter: state.filter } : {}),
       },

@@ -871,7 +871,6 @@ export function viewRow(fields: Partial<ViewRow> & Pick<ViewRow, "id" | "name">)
     process_id: null,
     object_id: null,
     definition: {
-      filters: {},
       filter: { field: "state", op: "any_of", value: ["active"] },
       sort: "updated",
       direction: "desc",

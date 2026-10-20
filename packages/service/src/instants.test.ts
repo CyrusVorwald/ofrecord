@@ -52,7 +52,7 @@ describe.skipIf(!hasDatabase())("an instant with an offset past fifteen hours", 
       project_id: h.organization.projectId,
       name: "Mine",
       is_shared: false,
-      definition: { sort: "created", direction: "desc", group: "none", filters: {} },
+      definition: { sort: "created", direction: "desc", group: "none" },
     });
     const updated = h.run("update-view", "approver", {
       project_id: h.organization.projectId,

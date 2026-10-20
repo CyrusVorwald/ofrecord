@@ -1,7 +1,9 @@
 {
-  "filters": {
-    "final_state": "active",
-    "assignee_actor_id": "me"
+  "filter": {
+    "and": [
+      { "field": "state", "op": "any_of", "value": ["active"] },
+      { "field": "waiting_on", "op": "any_of", "value": ["me"] }
+    ]
   },
   "sort": "updated",
   "direction": "desc",

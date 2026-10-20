@@ -18,7 +18,7 @@ type Delta = {
 };
 
 const definition = {
-  filters: { final_state: "active" },
+  filter: { field: "state", op: "any_of", value: ["active"] },
   sort: "updated",
   direction: "desc",
   group: "none",

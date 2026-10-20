@@ -333,7 +333,6 @@ export function viewOf(search: CasesSearch, display: ListDisplay = displayOf(sea
   return {
     process_id: (process_id as string | undefined) ?? null,
     definition: {
-      filters: {},
       ...(isAnd(filter) && filter.and.length === 0 ? {} : { filter }),
       ...display,
     } satisfies CaseViewDefinition,

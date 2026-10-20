@@ -12,7 +12,7 @@ import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing
 type Notice = { kind: string; reason: string };
 type Row = { case: { id: string } | null; main: Notice; others: Notice[] };
 
-const definition = { filters: {}, sort: "updated", direction: "desc", group: "none" };
+const definition = { sort: "updated", direction: "desc", group: "none" };
 
 describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
   let h: Harness;

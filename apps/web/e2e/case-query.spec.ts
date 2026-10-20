@@ -84,7 +84,7 @@ test("keeps a reader's display of a View their own, and the owner's default for 
   const view = await api(admin.ctx).post<{ id: string }>(`/api/v1/projects/${project}/views`, {
     name: `Display ${run}`,
     is_shared: true,
-    definition: { filters: {}, sort: "updated", direction: "desc", group: "none" },
+    definition: { sort: "updated", direction: "desc", group: "none" },
   });
   try {
     await page.goto(`${list}?view=${view.id}&q=${run}`);
@@ -132,7 +132,6 @@ test("pins a shared View as a tab on its Process's page", async ({ page, signedI
     name: `Pinned ${run}`,
     is_shared: true,
     definition: {
-      filters: {},
       filter: { field: "overdue", op: "is", value: true },
       sort: "updated",
       direction: "desc",
@@ -362,7 +361,6 @@ test("keeps a favourite View in the sidebar, and a subscription tells the Inbox 
     name: `Watched ${run}`,
     is_shared: true,
     definition: {
-      filters: {},
       filter: { field: "title", op: "contains", value: run },
       sort: "updated",
       direction: "desc",

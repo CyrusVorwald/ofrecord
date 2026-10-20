@@ -2,7 +2,6 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { canonical } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { NO_SLICE } from "@ofrecord/schemas/insights";
-import type { QueryFilter } from "@ofrecord/schemas/query";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound } from "../errors.ts";
@@ -132,7 +131,7 @@ async function runOf(
   );
   if (!row) throw notFound("That query run was not found.");
   const names = await actorNames(ctx.tx, [row.actor_id]);
-  const filter = row.spec.filter as QueryFilter;
+  const filter = contracts.StoredQuerySpec.parse(row.spec).filter;
   const catalog = await queryCatalog(ctx, { projectId });
   const { actor_id: actorId, ...rest } = row;
   return {
@@ -158,21 +157,24 @@ const getQueryRun = implement(contracts.getQueryRun, {
   handler: (ctx, input) => runOf(ctx, input.project_id, input.query_run_id),
 });
 
-/** The stored query as a reading's input again: every part named, so no default fills it differently. */
-function queryOfSpec(spec: Record<string, unknown>, asOf: Date): InsightInput {
-  const named = <T>(key: string) => (spec[key] === null ? undefined : (spec[key] as T));
-  const burnUp = spec.measure === "opened_and_decided";
+/**
+ * The stored query as a reading's input again, parsed (`StoredQuerySpec`), never cast: every part
+ * named, so no default fills it differently.
+ */
+function queryOfSpec(stored: Record<string, unknown>, asOf: Date): InsightInput {
+  const spec = contracts.StoredQuerySpec.parse(stored);
+  const given = <T>(value: T | null) => (value === null ? undefined : value);
   return {
-    project_id: spec.project_id as string,
-    filter: named<QueryFilter>("filter"),
-    q: named<string>("q"),
-    measure: spec.measure as InsightInput["measure"],
-    slice: burnUp ? undefined : (named<string>("slice") ?? NO_SLICE),
-    segment: named<string>("segment"),
-    bucket: named<InsightInput["bucket"]>("bucket"),
-    percentiles: (spec.percentiles as number[]).length ? (spec.percentiles as number[]) : undefined,
-    since: named<string>("since") === undefined ? undefined : new Date(spec.since as string),
-    drill: named<QueryFilter>("drill"),
+    project_id: spec.project_id,
+    filter: spec.filter,
+    q: given(spec.q),
+    measure: spec.measure,
+    slice: spec.measure === "opened_and_decided" ? undefined : (given(spec.slice) ?? NO_SLICE),
+    segment: given(spec.segment),
+    bucket: given(spec.bucket),
+    percentiles: spec.percentiles.length ? spec.percentiles : undefined,
+    since: spec.since === null ? undefined : new Date(spec.since),
+    drill: given(spec.drill),
     as_of: asOf,
   } as InsightInput;
 }
