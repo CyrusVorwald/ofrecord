@@ -24,6 +24,31 @@ const HEARTBEAT_MS = 10_000;
 /** The largest message: one audio frame's header and 64,000 bytes. */
 const MAX_PAYLOAD = 64_005;
 
+/**
+ * What a socket may send before the relay has its stream, held in order (static review
+ * N-capture-buffer): sixteen frames' worth, a second or two of audio; past it the client is sending
+ * faster than a stream opens, and the socket is closed rather than held without end.
+ */
+export const EARLY_BYTES = 16 * MAX_PAYLOAD;
+
+/** Frames that wait for the relay, in order, up to `limit` bytes; `push` is false past it. */
+export function earlyFrames(limit = EARLY_BYTES) {
+  const held: [Uint8Array, boolean][] = [];
+  let bytes = 0;
+  return {
+    push(frame: Uint8Array, binary: boolean): boolean {
+      if (bytes + frame.byteLength > limit) return false;
+      bytes += frame.byteLength;
+      held.push([frame, binary]);
+      return true;
+    },
+    take(): [Uint8Array, boolean][] {
+      bytes = 0;
+      return held.splice(0);
+    },
+  };
+}
+
 export interface CaptureServer {
   /** Takes an upgrade on the capture path; false for any other, which the caller refuses. */
   upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): boolean;
@@ -77,14 +102,14 @@ export function captureServer(service: Pick<Service, "capture">, origin: string)
   const serve = (ws: WebSocket, meetingId: string, token: string) => {
     alive.set(ws, true);
     ws.on("pong", () => alive.set(ws, true));
-    // What arrives before the relay has the stream waits for it, in order.
-    const early: [Uint8Array, boolean][] = [];
+    // What arrives before the relay has the stream waits for it, in order, up to a bound.
+    const early = earlyFrames();
     let connection: CaptureConnection | null = null;
     let gone = false;
     ws.on("message", (data: Buffer, binary: boolean) => {
       const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       if (connection) connection.receive(bytes, binary);
-      else early.push([bytes, binary]);
+      else if (!early.push(bytes, binary)) ws.close(1009, "Sent faster than the capture opens.");
     });
     ws.on("close", () => {
       gone = true;
@@ -93,7 +118,7 @@ export function captureServer(service: Pick<Service, "capture">, origin: string)
     void service.capture.connect(token, meetingId, relaySocket(ws)).then((c) => {
       connection = c;
       if (!c) return;
-      for (const [bytes, binary] of early.splice(0)) c.receive(bytes, binary);
+      for (const [bytes, binary] of early.take()) c.receive(bytes, binary);
       if (gone) void c.closed();
     });
   };
