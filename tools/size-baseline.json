@@ -32,8 +32,8 @@
       "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
-      "lines": 14402,
-      "reason": "wave 6 fixes: favourite folders"
+      "lines": 14403,
+      "reason": "wave 6 fixes: favourite folder writes declared for archived projects"
     },
     "@ofrecord/service": {
       "lines": 46912,

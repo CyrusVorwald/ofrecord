@@ -667,6 +667,7 @@ export const renameFavouriteFolder = contract({
   input: z.strictObject({ from: folderName, to: folderName }),
   output: z.object({ folder: z.string(), moved: z.int() }),
   permissions: [],
+  archived: "allowed",
   description:
     "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
 });
