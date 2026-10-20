@@ -100,20 +100,49 @@ async function actOf(
   };
 }
 
+const squeezed = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * The whole pieces of what the person typed, any of which a value may be to count as theirs: the
+ * whole of it, each line, each sentence, the words after a label (`Comment: Ship it Friday.`), and
+ * each quoted span. A fragment of a sentence never is, so the model cannot pass off a part that
+ * reverses what was meant ("approve it" out of "don't approve it") as the person's (static review A3).
+ */
+export function typedPieces(typed: string): Set<string> {
+  const pieces = new Set<string>();
+  const add = (piece: string) => {
+    const p = squeezed(piece);
+    if (p) pieces.add(p);
+  };
+  add(typed);
+  for (const line of typed.split(/\n+/)) {
+    add(line);
+    for (const sentence of line.match(/[^.!?]+[.!?]*/g) ?? []) {
+      add(sentence);
+      const labelled = /^[^:]{1,40}:\s*(.+)$/.exec(sentence.trim());
+      if (labelled?.[1]) add(labelled[1]);
+    }
+    const labelled = /^[^:]{1,40}:\s*(.+)$/.exec(line.trim());
+    if (labelled?.[1]) add(labelled[1]);
+  }
+  for (const quoted of typed.matchAll(/["\u201c]([^"\u201d]+)["\u201d]/g)) add(quoted[1] ?? "");
+  return pieces;
+}
+
 /**
  * The free-text values of an input the model wrote (ADR 0013, section 3): in the assistant, a value
- * equal to words the person typed in that turn is the person's; over MCP or REST the server cannot
- * see the person's words, so every free-text value counts.
+ * that is one whole piece of what the person typed in that turn (`typedPieces`) is the person's;
+ * over MCP or REST the server cannot see the person's words, so every free-text value counts.
  */
 export function modelTextPaths(
   op: Pick<Operation, "input">,
   input: Record<string, unknown>,
   turn: CallerContext["turn"],
 ): string[] {
-  const typed = turn?.personText ?? "";
+  const pieces = typedPieces(turn?.personText ?? "");
   return freeTextPaths(op.input, input).filter((field) => {
-    const value = String(valueAt(input, field) ?? "").trim();
-    return !(turn && value.length > 0 && typed.includes(value));
+    const value = squeezed(String(valueAt(input, field) ?? ""));
+    return !(turn && value.length > 0 && pieces.has(value));
   });
 }
 

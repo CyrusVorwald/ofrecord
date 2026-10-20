@@ -26,12 +26,12 @@ const looksWritten = (value: string): boolean =>
   !CURRENCY.test(value);
 
 /**
- * A field that names a row or a definition by its id or slug, or a choice from a closed list such
- * as a decision's Outcome, which no one writes as prose.
+ * A field that names a row or a definition by its id or slug (`attribute` names an Attribute by its
+ * slug), or a choice from a closed list such as a decision's Outcome, which no one writes as prose.
  */
 const names = (key: string) =>
   /(^|_)(id|ids|slug)$/.test(key) ||
-  /^(outcome|kind|status|layer|effect|mode|access|channel|scope)$/.test(key);
+  /^(attribute|outcome|kind|status|layer|effect|mode|access|channel|scope)$/.test(key);
 
 /** A string schema with no format and no pattern: a name, a title, a body, a reason. */
 const freeString = (schema: z.ZodType): boolean =>
