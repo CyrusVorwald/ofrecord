@@ -28,6 +28,7 @@ export const referenceTargetKinds = [
   "evidence",
   "comment",
   "case_history",
+  "context_item",
 ] as const;
 
 /**

@@ -17,7 +17,8 @@
     "audit_filings": "file",
     "logs": "stdout",
     "chat": ["teams", "slack"],
-    "transcription": "fixture"
+    "transcription": "fixture",
+    "context_sources": ["fixture"]
   },
   "chat": {
     "teams": {

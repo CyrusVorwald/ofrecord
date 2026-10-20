@@ -7,6 +7,7 @@ import { CHIRP, googleTranscription } from "@ofrecord/adapter-google-stt";
 import { JEV, jevModel } from "@ofrecord/adapter-jev";
 import {
   fileAuditFilings,
+  fixtureContextSource,
   fixtureModel,
   fixtureText,
   localDocumentProcessing,
@@ -14,6 +15,7 @@ import {
   localKms,
   localStorage,
   mailpitEmail,
+  readContextFixture,
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import { roleCredentials, sesEmail } from "@ofrecord/adapter-ses";
@@ -256,6 +258,20 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
     });
   }
   return sources;
+}
+
+/**
+ * The context connectors (ADR 0014, section 7), one port per app. `fixture` is the dev profile's
+ * pretend Teams, Outlook, and Slack, read from `dev/context-items.json`, calling nothing.
+ */
+async function buildContextSources(l: Loading): Promise<NonNullable<Ports["contextSources"]>> {
+  if (!l.spec.adapters.context_sources.includes("fixture")) return {};
+  const items = await readContextFixture(resolve(repoRoot, "dev/context-items.json"));
+  return {
+    teams: fixtureContextSource("teams", ["chat_thread"], items),
+    outlook: fixtureContextSource("outlook", ["mail_thread"], items),
+    slack: fixtureContextSource("slack", ["chat_thread"], items),
+  };
 }
 
 /** Each field of Claude's federation and the setting it is read from, every one of them needed. */
@@ -599,6 +615,7 @@ export async function loadProfile({
   const email = await buildEmail(l, kms);
   const storage = await buildStorage(l, kms);
   const documentSources = await buildDocumentSources(l);
+  const contextSources = await buildContextSources(l);
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
   const auditFilings = await buildAuditFilings(l);
@@ -620,6 +637,7 @@ export async function loadProfile({
     storage,
     kms,
     documentSources,
+    contextSources,
     documentProcessing,
     pdfRenderer,
     model,

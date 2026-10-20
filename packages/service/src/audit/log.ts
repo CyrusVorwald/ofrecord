@@ -103,6 +103,12 @@ export const auditKinds = [
   "meeting.objected",
   "meeting.speaker_excluded",
   "meeting.redacted",
+  /** A context item tied to a Case, suggested, confirmed, unlinked, or dismissed (wave 6, slice K1). */
+  "context.linked",
+  "context.suggested",
+  "context.confirmed",
+  "context.unlinked",
+  "context.dismissed",
   /** A shared View's default filter or display for everyone changed (wave 6). */
   "view.default_changed",
 ] as const;

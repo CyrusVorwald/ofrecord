@@ -1,5 +1,6 @@
 import type { CompletionSource } from "@ofrecord/ports";
 import type { ReferenceTargetKind } from "@ofrecord/schemas";
+import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sha256Hex } from "../hash.ts";
 
 /**
@@ -8,7 +9,14 @@ import { sha256Hex } from "../hash.ts";
  * version, and the hash of the text read). A citation is checked against this, never against the
  * answer's text, and nothing the assistant wrote is ever one.
  */
-type CitedKind = "case" | "requirement" | "decision" | "evidence" | "history" | "comment";
+type CitedKind =
+  | "case"
+  | "requirement"
+  | "decision"
+  | "evidence"
+  | "history"
+  | "comment"
+  | "context";
 
 /** Each kind as every reference names it (slice A's target kinds, `@ofrecord/schemas` page-text). */
 const targetKinds: Record<CitedKind, ReferenceTargetKind> = {
@@ -18,6 +26,7 @@ const targetKinds: Record<CitedKind, ReferenceTargetKind> = {
   evidence: "evidence",
   history: "case_history",
   comment: "comment",
+  context: "context_item",
 };
 
 export interface Source {
@@ -249,5 +258,23 @@ export function caseRowSource(row: Json): Source {
     caseId: str(row.id),
     projectId: str(row.project_id),
     outsideAuthor: null,
+  });
+}
+
+/**
+ * An item pulled in from another app (ADR 0014, section 7), titled by its app and author, its text
+ * as `get-context-item` gave it; outside text when its app or its author's address says so.
+ */
+export function contextSource(item: Json, ref: CaseRef, text: string | null): Source {
+  const author = (item.author ?? {}) as Json;
+  const app = contextSourceWords[str(item.source) as ContextSource] ?? str(item.source);
+  return source("context", {
+    id: str(item.id),
+    version: null,
+    label: `${app}: ${str(item.title)}, from ${str(author.name)}`,
+    text: text ?? str(item.excerpt) ?? "Only its title can be read.",
+    caseId: ref.caseId,
+    projectId: ref.projectId,
+    outsideAuthor: item.outside === true ? str(author.name) || "someone outside" : null,
   });
 }

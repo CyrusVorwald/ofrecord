@@ -86,6 +86,18 @@ const naming = (recordId: string, env: QueryEnv) => {
   return sql`(c.record_id = ${uuid(recordId)} OR c.id IN (SELECT v.case_id ${values}) OR c.record_id IN (SELECT v.record_id ${values}))`;
 };
 
+/**
+ * The Case's context linked at the query's instant (ADR 0014, section 7), read from `case_context`
+ * under the session's own row policies: what a person or a rule linked, or a suggestion a person
+ * took, and not unlinked by then.
+ */
+const linkedAt = (env: QueryTime) =>
+  sql`x.case_id = c.id AND (x.linked_by <> 'suggestion' OR x.confirmed_at IS NOT NULL)${
+    env.asOf
+      ? sql` AND COALESCE(x.confirmed_at, x.linked_at) <= ${at(env)} AND (x.unlinked_at IS NULL OR x.unlinked_at > ${at(env)})`
+      : sql` AND x.unlinked_at IS NULL`
+  }`;
+
 const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   process: { column: () => sql`c.process_id::text` },
   process_version: { column: (env) => sql`${versionAt(env)}::text` },
@@ -131,6 +143,20 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   delivery_failed: { custom: yesNo(() => caseDeliveryFailed) },
   record: { column: () => sql`c.record_id::text` },
   party: { custom: perValue(naming, () => sql`false`) },
+  context: {
+    valueSet: (env) => ({
+      from: sql`FROM case_context x WHERE ${linkedAt(env)}`,
+      value: sql`(x.source || '.' || x.kind)`,
+    }),
+  },
+  context_from: {
+    custom: perValue(
+      (party, env) =>
+        sql`EXISTS (SELECT 1 FROM case_context x WHERE ${linkedAt(env)} AND x.author_party_id = ${uuid(party)})`,
+      (env) =>
+        sql`NOT EXISTS (SELECT 1 FROM case_context x WHERE ${linkedAt(env)} AND x.author_party_id IS NOT NULL)`,
+    ),
+  },
   number: { column: () => sql`c.number` },
   title: { column: () => sql`c.title` },
   started: { column: () => sql`c.started_at` },

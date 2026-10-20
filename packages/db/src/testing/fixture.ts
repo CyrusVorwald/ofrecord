@@ -1994,6 +1994,33 @@ async function seedProject(
     model_version: "1",
     ...base,
   });
+  // A Teams thread the Admin linked to the Case (wave 6, slice K1; ADR 0014, section 7).
+  const contextItemId = await s.insert("context_items", {
+    id: uuidv7(),
+    source: "teams",
+    kind: "chat_thread",
+    external_id: `19:${projectId}@thread.v2`,
+    url: "https://teams.microsoft.com/l/message/19:x/1",
+    title: "Second quote",
+    excerpt: "Can we get a second quote?",
+    body: "Can we get a second quote?",
+    content_hash: "c".repeat(64),
+    author_name: "Admin",
+    occurred_at: new Date(),
+    outside: false,
+    connector: "fixture",
+    fetched_at: new Date(),
+    ...base,
+  });
+  await s.insert("context_links", {
+    id: uuidv7(),
+    context_item_id: contextItemId,
+    case_id: caseId,
+    linked_by: "person",
+    linked_by_actor_id: adminActorId,
+    linked_at: new Date(),
+    ...base,
+  });
   const org = { id: organizationId, adminActorId };
   const runIn = { id: projectId, processId, processVersionId };
   // Check runs by the Admin: one on the Case, one that joined no Case.

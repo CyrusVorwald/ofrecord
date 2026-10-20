@@ -1,3 +1,4 @@
+import { contextShapes } from "./context.ts";
 import { type AttributeTypeName, caseStates, channels, identificationMethods } from "./lists.ts";
 
 /**
@@ -174,6 +175,13 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("delivery_failed", "Delivery failed", "yes_no", { operators: ["is"], now_only: true }),
     field("record", "Record", "reference"),
     field("party", "Party", "reference", {
+      many: true,
+      operators: ["any_of", "none_of", "includes_all"],
+    }),
+    // What is connected from other apps (ADR 0014, section 7): `teams.chat_thread`, and the
+    // Parties whose people wrote it. Linked items only; a suggestion is not yet the Case's.
+    field("context", "Connected", "choice", { many: true, values: contextShapes }),
+    field("context_from", "Connected from", "reference", {
       many: true,
       operators: ["any_of", "none_of", "includes_all"],
     }),

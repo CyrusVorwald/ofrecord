@@ -13,6 +13,10 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0011).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:link-context":
+    "A case's context is read through list-case-context alone, which no client store replicates; the linker's own list is read again on the answer, and the audit log records the link (wave 6, slice K1).",
+  "operation:confirm-context": "As link-context.",
+  "operation:unlink-context": "As link-context.",
   "operation:ask-assistant":
     "A conversation is its owner's alone and the answer carries both turns; no one else reads it, and every write the turn made emitted its own.",
   "operation:allow-oauth-client":

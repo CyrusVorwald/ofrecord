@@ -44,3 +44,13 @@ describe("uuidv7", () => {
     expect(stamp(second)).toBe(t + 10);
   });
 });
+
+describe("uuidFromKey", () => {
+  it("gives the same version 8 id for the same key, and another for another", async () => {
+    const { uuidFromKey } = await import("./ids.ts");
+    const id = uuidFromKey("org\nproject\nteams\n19:a");
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(uuidFromKey("org\nproject\nteams\n19:a")).toBe(id);
+    expect(uuidFromKey("org\nproject\nteams\n19:b")).not.toBe(id);
+  });
+});

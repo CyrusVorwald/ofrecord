@@ -50,6 +50,9 @@ type ChatErrorCode =
 /** As the model's: a stalled or failing provider, or an input outside the port's limits. */
 type TranscriptionErrorCode = "timeout" | "provider_error" | "invalid_input";
 
+/** A context connector: the item is not there, or the account may not read it; the rest as a source's. */
+type ContextSourceErrorCode = "not_found" | "forbidden" | "provider_error";
+
 export type PortErrorCode =
   | IdentityErrorCode
   | EmailErrorCode
@@ -61,7 +64,8 @@ export type PortErrorCode =
   | ModelErrorCode
   | AuditFilingsErrorCode
   | ChatErrorCode
-  | TranscriptionErrorCode;
+  | TranscriptionErrorCode
+  | ContextSourceErrorCode;
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;

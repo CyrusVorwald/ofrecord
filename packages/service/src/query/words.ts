@@ -1,4 +1,5 @@
 import { joinNames } from "@ofrecord/engine";
+import { contextShapes, contextShapeWords } from "@ofrecord/schemas/context";
 import {
   conditionsOf,
   isAnd,
@@ -158,7 +159,10 @@ export async function filterSentence(
 ): Promise<string> {
   const names = await namesFor(ctx, filter, catalog, subject);
   const label = (v: string) =>
-    names.get(v) ?? stateWords[v] ?? timelinessWords[v as keyof typeof timelinessWords] ?? v;
+    names.get(v) ??
+    stateWords[v] ??
+    timelinessWords[v as keyof typeof timelinessWords] ??
+    (contextShapes.includes(v) ? contextShapeWords(v) : v);
   const when = { at: ctx.now, timeZone: await queryZone(ctx) };
   return new Sayer(catalog, label, when).say(filter, subject, false);
 }
