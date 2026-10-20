@@ -37,6 +37,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "draft_events",
     "draft_outcomes",
     "query_runs",
+    "case_briefs",
     "conversation_turns",
     "permission_rules",
     "case_opens",

@@ -503,6 +503,8 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       "audit-draft",
       "connect-calendar",
       "disconnect-calendar",
+      "draft-case-brief",
+      "get-case-brief",
       "get-conversation",
       "get-personal-notes",
       "list-calendar-connections",

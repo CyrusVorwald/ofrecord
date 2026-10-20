@@ -68,6 +68,8 @@ describe("job kinds", () => {
       // asked for every quarter hour (wave 6, slice C).
       "teams-subscribe",
       "teams-subscription-renew",
+      // A brief that cannot be made loses nothing: the person drafts it from the Brief tab (wave 6, E).
+      "case-brief-after-transcript",
     ];
     for (const [name, kind] of Object.entries(jobKinds)) {
       expect(typeof kind.failure === "function", name).toBe(!quiet.includes(name));

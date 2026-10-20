@@ -632,6 +632,14 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),
   },
+  /**
+   * A case brief is its owner's alone, as the Draft it holds is (ADR 0018, section 7): never an
+   * administrator's or the System's; the System's job writes it as the person it is for.
+   */
+  case_briefs: {
+    select: read(`owner_actor_id = ${ACTOR} AND (${HOME})`),
+    insert: write(`owner_actor_id = ${ACTOR} AND created_by_actor_id = ${ACTOR} AND (${HOME})`),
+  },
   /** Read and written with their conversation, by its owner alone. */
   conversation_turns: {
     select: read(`conversation_id IN (SELECT id FROM conversations) AND (${HOME})`),
@@ -940,6 +948,7 @@ export const ownerScopes: Partial<
   ],
   magic_links: [["assignment_id", "assignments", "assignment"]],
   drafts: [["case_id", "cases", "case"]],
+  case_briefs: [["case_id", "cases", "case"]],
   pages: [["case_id", "cases", "case"]],
   page_revisions: [["page_id", "pages", "page"]],
   text_references: [

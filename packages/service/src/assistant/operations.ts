@@ -12,9 +12,9 @@ import {
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { one, rows, withSession } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb } from "../sql.ts";
 import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
-import type { Execute } from "./reads.ts";
+import { type Execute, requirementRowsOf } from "./reads.ts";
 import { draftReason, pageSelection } from "./tasks.ts";
 import { runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
 
@@ -113,15 +113,7 @@ async function requirementRows(
     .flatMap((c) => c.sources)
     .filter((s) => s.target_kind === "case_requirement");
   const caseIds = [...new Set(named.map((s) => s.target_id.split("/")[0] ?? ""))];
-  const found = caseIds.length
-    ? await rows<{ id: string; case_id: string; requirement_id: string }>(
-        ctx.tx,
-        sql`SELECT DISTINCT ON (case_id, requirement_id) id, case_id, requirement_id
-              FROM case_requirements WHERE case_id = ANY(${uuidArray(caseIds)})
-             ORDER BY case_id, requirement_id, created_at DESC`,
-      )
-    : [];
-  const rowOf = new Map(found.map((r) => [`${r.case_id}/${r.requirement_id}`, r.id]));
+  const rowOf = await requirementRowsOf(ctx.tx, caseIds);
   return citations.map((c) => ({
     ...c,
     sources: c.sources.flatMap((s) => {

@@ -413,8 +413,7 @@ const Reminders = z
   .meta({ id: "Reminders" });
 
 /** The kinds of page an Outline is a skeleton for (ADR 0016, section 7). */
-export const outlineKinds = ["minutes", "determination", "memo"] as const;
-export type OutlineKind = (typeof outlineKinds)[number];
+const outlineKinds = ["minutes", "determination", "memo"] as const;
 
 /**
  * A page's skeleton for one kind, saved with the Process version (docs/process-definition.md,

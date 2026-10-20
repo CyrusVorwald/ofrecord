@@ -20,24 +20,24 @@
       "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/db": {
-      "lines": 5158,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 5213,
+      "reason": "wave 6 slice E: case_briefs, the case brief each person's alone, append-only"
     },
     "@ofrecord/engine": {
-      "lines": 8861,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 9038,
+      "reason": "wave 6 slice E: outlines verified on save and the case brief's pure rules (read the answer into cited lines, dates beside their phrase, the page with references)"
     },
     "@ofrecord/ports": {
       "lines": 2289,
       "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/schemas": {
-      "lines": 13552,
-      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
+      "lines": 13672,
+      "reason": "wave 6 slice E: the Outline in a process definition, the case brief contracts, create-page's outline and meeting"
     },
     "@ofrecord/service": {
-      "lines": 44365,
-      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
+      "lines": 45150,
+      "reason": "wave 6 slice E: the case brief task, its operations and job, transcripts read by every assistant turn, follow-ups held by the gateway, pages from an outline, minutes sent at freeze"
     },
     "@ofrecord/ui": {
       "lines": 3969,

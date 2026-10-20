@@ -1,6 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { builtinRoles } from "../permissions.ts";
 import type { Template } from "./index.ts";
+import { minutesOutline } from "./outlines.ts";
 import {
   advises,
   formOf,
@@ -110,17 +111,7 @@ const purchaseRequest: ProcessDefinition = {
         },
       ],
     },
-    {
-      id: "review-minutes",
-      kind: "minutes",
-      name: "Review meeting minutes",
-      sections: [
-        { heading: "Attendees", instruction: "Who attended, by name." },
-        { heading: "Discussed", instruction: "What was discussed, citing the transcript." },
-        { heading: "Decided", instruction: "What was decided, and by whom." },
-        { heading: "Actions", instruction: "What each person agreed to do, and by when." },
-      ],
-    },
+    minutesOutline("review-minutes", "Review meeting minutes"),
   ],
   forms: [
     {

@@ -196,6 +196,11 @@ interface TurnStream {
 interface AssistantTurn {
   personText: string;
   readOutsideText: boolean;
+  /**
+   * Set while the assistant proposes follow-ups (ADR 0018, section 4): every write it makes is the
+   * person's Draft, whatever its tier, finding, or a rule says, so a follow-up never acts.
+   */
+  proposeOnly?: boolean;
 }
 
 /** What an App's call carries into the registry's gate. */

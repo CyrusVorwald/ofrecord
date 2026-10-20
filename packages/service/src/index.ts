@@ -5,6 +5,7 @@ import {
   resolveInstallationToken,
   revokeInstallationToken,
 } from "./apps/tokens.ts";
+import { briefOperations } from "./assistant/brief-operations.ts";
 import { assistantOperations } from "./assistant/operations.ts";
 import { auditOperations } from "./audit/index.ts";
 import { audit } from "./audit/log.ts";
@@ -197,6 +198,7 @@ export const operations = [
   ...calendarOperations,
   ...contextOperations,
   ...assistantOperations,
+  ...briefOperations,
   ...insightOperations,
 ];
 

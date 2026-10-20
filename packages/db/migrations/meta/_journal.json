@@ -764,6 +764,13 @@
       "when": 1792500892970,
       "tag": "0108_meetings_on_a_case",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1792505999764,
+      "tag": "0109_case_briefs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { formatOffset } from "@ofrecord/engine";
 import type { CompletionSource } from "@ofrecord/ports";
 import type { ReferenceTargetKind } from "@ofrecord/schemas";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
@@ -16,7 +17,9 @@ type CitedKind =
   | "evidence"
   | "history"
   | "comment"
-  | "context";
+  | "context"
+  | "segment"
+  | "policy";
 
 /** Each kind as every reference names it (slice A's target kinds, `@ofrecord/schemas` page-text). */
 const targetKinds: Record<CitedKind, ReferenceTargetKind> = {
@@ -27,6 +30,8 @@ const targetKinds: Record<CitedKind, ReferenceTargetKind> = {
   history: "case_history",
   comment: "comment",
   context: "context_item",
+  segment: "transcript_segment",
+  policy: "policy_version",
 };
 
 export interface Source {
@@ -73,15 +78,17 @@ export const forModel = (s: Source): CompletionSource => ({
 });
 
 /**
- * As the record names it on the answer: a reference's target, cited whole, unversioned (each kind
- * the turn reads is a row that is replaced, not versioned in place), with the hash of the text read.
+ * As the record names it on the answer: a reference's target, cited whole, unversioned but for a
+ * Policy version (each other kind the turn reads is a row that is replaced, not versioned in place),
+ * with the hash of the text read.
  * A Requirement is named by its Case and its id in the definition until the answer is stored, when
  * its row's id replaces it (`requirementRows`, operations.ts).
  */
 export const asCited = (s: Source) => ({
   target_kind: targetKinds[s.kind],
   target_id: s.id,
-  target_version: null,
+  // A Policy version is cited at its number, as every reference to one is (slice A).
+  target_version: s.kind === "policy" ? s.version : null,
   target_block_id: null,
   hash: sha256Hex(s.text),
   label: s.label,
@@ -90,9 +97,10 @@ export const asCited = (s: Source) => ({
   outside_author: s.outsideAuthor,
 });
 
-type Json = Record<string, unknown>;
-const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : []);
-const str = (value: unknown): string => (typeof value === "string" ? value : "");
+export type Json = Record<string, unknown>;
+/** A registry answer's list, or none; its text, or empty: answers are read loosely, as a model's. */
+export const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : []);
+export const str = (value: unknown): string => (typeof value === "string" ? value : "");
 
 interface CaseRef {
   caseId: string;
@@ -120,6 +128,26 @@ function requirementText(r: Json): string {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** Each Policy version the Case's Decisions cite, once, at its number (ADR 0016, section 2). */
+function policySources(
+  decisions: Json[],
+  at: { caseId: string; projectId: string; outsideAuthor: null },
+): Source[] {
+  const seen = new Map<string, Json>();
+  for (const v of decisions.flatMap((d) => list(d.policy_versions)))
+    seen.set(str(v.policy_version_id), v);
+  return [...seen.values()].map((v) =>
+    source("policy", {
+      ...at,
+      caseId: null,
+      id: str(v.policy_version_id),
+      version: Number(v.version_number),
+      label: `${str(v.policy_name)}, version ${String(v.version_number)}`,
+      text: str(v.text),
+    }),
+  );
 }
 
 /** The Case as `get-case` answered it: the Case itself, its Requirements, Decisions, and Evidence. */
@@ -163,6 +191,7 @@ export function caseSources(detail: Json): { ref: CaseRef; version: number; sour
         text: requirementText(r),
       }),
     ),
+    ...policySources(list(detail.decisions), at),
     ...list(detail.decisions).map((d) =>
       source("decision", {
         ...at,
@@ -276,5 +305,32 @@ export function contextSource(item: Json, ref: CaseRef, text: string | null): So
     caseId: ref.caseId,
     projectId: ref.projectId,
     outsideAuthor: item.outside === true ? str(author.name) || "someone outside" : null,
+  });
+}
+
+/** A Meeting as the case's context names it: its title and when it took place. */
+interface MeetingRef {
+  id: string;
+  title: string;
+}
+
+/**
+ * One segment of a meeting's transcript, machine text from its source (ADR 0018, section 4), named
+ * by its meeting, moment, and speaker; written outside when its speaker is not known as a Member.
+ */
+export function segmentSource(
+  seg: Json,
+  meeting: MeetingRef,
+  ref: Pick<CaseRef, "caseId" | "projectId">,
+  speaker: { name: string; outside: boolean },
+): Source {
+  return source("segment", {
+    id: str(seg.id),
+    version: null,
+    label: `${meeting.title} at ${formatOffset(Number(seg.starts_ms))}, ${speaker.name}`,
+    text: str(seg.text),
+    caseId: ref.caseId,
+    projectId: ref.projectId,
+    outsideAuthor: speaker.outside ? speaker.name : null,
   });
 }

@@ -233,7 +233,11 @@ export interface TurnInput {
  */
 export interface Task {
   ask(run: TurnRun, text: string): Promise<{ text: string; read: CompletionMessage[] }>;
-  finish(run: TurnRun, answer: string): Promise<void>;
+  /** What it does with the answer: its text, and the spans citing what the turn read. */
+  finish(run: TurnRun, answer: string, citations: CompletionOutput["citations"]): Promise<void>;
+  /** Tools of its own the model may call, beside the reads; none by default. */
+  tools?: ToolSpec[];
+  runTool?(run: TurnRun, call: ToolCall): Promise<ToolResult>;
 }
 
 /** Ends the turn, storing nothing, once the person stopped following it. */
@@ -261,7 +265,7 @@ async function converse(
   const port = run.deps.ports.text;
   if (!port)
     throw new ServiceError("unavailable", "The assistant is unavailable in this deployment.");
-  const tools = toolsFor(input.task !== undefined);
+  const tools = [...toolsFor(input.task !== undefined), ...(input.task?.tools ?? [])];
   const offered = new Set(tools.map((t) => t.name));
   const follow = run.caller.stream;
   for (let round = 1; ; round++) {
@@ -290,7 +294,8 @@ async function converse(
     const results: ToolResult[] = [];
     for (const tc of out.toolCalls) {
       stopped(follow);
-      results.push(await runTool(run, tc, offered));
+      const own = input.task?.tools?.some((t) => t.name === tc.name) && input.task.runTool;
+      results.push(own ? await own(run, tc) : await runTool(run, tc, offered));
     }
     messages.push({ role: "tool", results });
   }
@@ -325,7 +330,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const usage = { inputUnits: 0, outputUnits: 0 };
   const output = await converse(run, input, messages, usage);
   const { kept, refused } = citationsOf(run, output);
-  await input.task?.finish(run, output.text);
+  await input.task?.finish(run, output.text, output.citations);
   const port = run.deps.ports.text;
   const described = port?.describe();
   const counts = [...run.ledger.counts.entries()].map(([kind, n]) => ({ kind, count: n }));

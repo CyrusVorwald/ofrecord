@@ -4,6 +4,7 @@ import { teamsJoinLink } from "@ofrecord/engine";
 import { isPortError, type PlatformMeeting } from "@ofrecord/ports";
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
+import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -269,6 +270,8 @@ const uploadTranscript = implement(contracts.uploadTranscript, {
       subjectId: row.id,
       detail: { segments: written.length, body_sha256: sha256(input.body) },
     });
+    // The uploader's brief of the case, made without asking past the threshold (ADR 0018, section 4).
+    await briefAfterTranscript(ctx, row.id, ctx.actor.id);
     changed(ctx, row, { transcript: "upload" });
     return shown(ctx, await meetingOf(ctx, input.project_id, row.id));
   },

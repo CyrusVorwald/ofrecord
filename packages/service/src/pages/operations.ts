@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { mergeBlocks } from "@ofrecord/engine";
-import type { PageDoc } from "@ofrecord/schemas";
+import type { Outline, PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/pages";
 import { sql } from "drizzle-orm";
 import { caseIn } from "../cases/rows.ts";
@@ -47,20 +47,65 @@ const CHANGED = "This page changed since you opened it. Read it again.";
 /** A new page's first content: one empty paragraph, as an editor opens on. */
 const blank = (): PageDoc => ({ type: "doc", content: [{ type: "paragraph", attrs: {} }] });
 
+/**
+ * The Outline a page starts from, of the Case's Process version (ADR 0016, section 7), and the
+ * Meeting minutes record, which must be the Case's; refused at the field otherwise.
+ */
+async function startOf(
+  ctx: OperationContext,
+  caseId: string,
+  input: { kind: string; outline_id?: string | undefined; meeting_id?: string | undefined },
+): Promise<Outline | null> {
+  if (input.meeting_id) {
+    const [on] = await rows<{ n: number }>(
+      ctx.tx,
+      sql`SELECT count(*)::int AS n FROM meeting_cases WHERE meeting_id = ${input.meeting_id} AND case_id = ${caseId}`,
+    );
+    if (!on?.n || input.kind !== "minutes")
+      throw invalidFields([
+        { path: ["meeting_id"], message: "Minutes name a meeting of this case." },
+      ]);
+  }
+  if (!input.outline_id) return null;
+  const [found] = await rows<{ outlines: Outline[] | null }>(
+    ctx.tx,
+    sql`SELECT pv.definition->'outlines' AS outlines FROM cases c
+          JOIN process_versions pv ON pv.id = c.process_version_id WHERE c.id = ${caseId}`,
+  );
+  const outline = found?.outlines?.find((o) => o.id === input.outline_id);
+  if (!outline || outline.kind !== input.kind)
+    throw invalidFields([
+      { path: ["outline_id"], message: "This case's process has no such outline of this kind." },
+    ]);
+  return outline;
+}
+
+/** A page started from an Outline: its sections' headings, each over an empty paragraph. */
+const skeleton = (outline: Outline): PageDoc => ({
+  type: "doc",
+  content: outline.sections.flatMap((s): PageDoc["content"] => [
+    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: s.heading }] },
+    { type: "paragraph", attrs: {} },
+  ]),
+});
+
 const createPage = implement(contracts.createPage, {
   scope: "project",
   async handler(ctx, input) {
     const c = await caseIn(ctx.tx, input);
+    const outline = await startOf(ctx, c.id, input);
     const id = input.id ?? uuidv7();
     const inserted = await rows<{ id: string }>(
       ctx.tx,
-      sql`INSERT INTO pages (id, organization_id, project_id, case_id, kind, title, created_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${c.id}, ${input.kind}, ${input.title}, ${ctx.now}, ${ctx.actor.id})
+      sql`INSERT INTO pages (id, organization_id, project_id, case_id, kind, title, outline_id, meeting_id, created_at, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${c.id}, ${input.kind}, ${input.title},
+            ${input.outline_id ?? null}, ${input.meeting_id ?? null}, ${ctx.now}, ${ctx.actor.id})
           ON CONFLICT DO NOTHING RETURNING id`,
     );
     if (inserted.length === 0) throw idTaken();
     const page = { id, project_id: input.project_id, case_id: c.id };
-    const content = await contentToKeep(ctx.tx, input.content ?? blank(), null);
+    const first = input.content ?? (outline ? skeleton(outline) : blank());
+    const content = await contentToKeep(ctx.tx, first, null);
     const head = await appendRevision(ctx, page, null, {
       content,
       author: await authorOf(ctx),

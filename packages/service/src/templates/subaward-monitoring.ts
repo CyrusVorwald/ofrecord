@@ -1,5 +1,6 @@
 import type { Outcome, ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schemas";
 import type { Template } from "./index.ts";
+import { minutesOutline } from "./outlines.ts";
 import {
   accept,
   advises,
@@ -404,17 +405,7 @@ const definition: ProcessDefinition = {
         },
       ],
     },
-    {
-      id: "risk-review-minutes",
-      kind: "minutes",
-      name: "Risk review minutes",
-      sections: [
-        { heading: "Attendees", instruction: "Who attended, by name." },
-        { heading: "Discussed", instruction: "What was discussed, citing the transcript." },
-        { heading: "Decided", instruction: "What was decided, and by whom." },
-        { heading: "Actions", instruction: "What each person agreed to do, and by when." },
-      ],
-    },
+    minutesOutline("risk-review-minutes", "Risk review minutes"),
   ],
   documentTypes: [
     {
