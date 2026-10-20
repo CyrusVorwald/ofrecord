@@ -18,6 +18,7 @@ import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppDraftsDraftIdRouteImport } from './routes/_app.drafts.$draftId'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
+import { Route as AppSettingsAccountsRouteImport } from './routes/_app.settings.accounts'
 import { Route as AppSettingsCalendarRouteImport } from './routes/_app.settings.calendar'
 import { Route as AppSettingsConnectionsRouteImport } from './routes/_app.settings.connections'
 import { Route as AppSettingsDelegationsRouteImport } from './routes/_app.settings.delegations'
@@ -93,6 +94,11 @@ const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsAccountsRoute = AppSettingsAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsCalendarRoute = AppSettingsCalendarRouteImport.update({
@@ -288,6 +294,7 @@ export interface FileRoutesByFullPath {
   '/work': typeof AppWorkRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/settings/accounts': typeof AppSettingsAccountsRoute
   '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
@@ -329,6 +336,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/settings/accounts': typeof AppSettingsAccountsRoute
   '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
@@ -373,6 +381,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/_app/settings/accounts': typeof AppSettingsAccountsRoute
   '/_app/settings/calendar': typeof AppSettingsCalendarRoute
   '/_app/settings/connections': typeof AppSettingsConnectionsRoute
   '/_app/settings/delegations': typeof AppSettingsDelegationsRoute
@@ -417,6 +426,7 @@ export interface FileRouteTypes {
     | '/work'
     | '/drafts/$draftId'
     | '/projects/$projectSlug'
+    | '/settings/accounts'
     | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
@@ -458,6 +468,7 @@ export interface FileRouteTypes {
     | '/'
     | '/drafts/$draftId'
     | '/projects/$projectSlug'
+    | '/settings/accounts'
     | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
@@ -501,6 +512,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/drafts/$draftId'
     | '/_app/projects/$projectSlug'
+    | '/_app/settings/accounts'
     | '/_app/settings/calendar'
     | '/_app/settings/connections'
     | '/_app/settings/delegations'
@@ -604,6 +616,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/accounts': {
+      id: '/_app/settings/accounts'
+      path: '/accounts'
+      fullPath: '/settings/accounts'
+      preLoaderRoute: typeof AppSettingsAccountsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/calendar': {
@@ -834,6 +853,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsRouteChildren {
+  AppSettingsAccountsRoute: typeof AppSettingsAccountsRoute
   AppSettingsCalendarRoute: typeof AppSettingsCalendarRoute
   AppSettingsConnectionsRoute: typeof AppSettingsConnectionsRoute
   AppSettingsDelegationsRoute: typeof AppSettingsDelegationsRoute
@@ -851,6 +871,7 @@ interface AppSettingsRouteChildren {
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsAccountsRoute: AppSettingsAccountsRoute,
   AppSettingsCalendarRoute: AppSettingsCalendarRoute,
   AppSettingsConnectionsRoute: AppSettingsConnectionsRoute,
   AppSettingsDelegationsRoute: AppSettingsDelegationsRoute,

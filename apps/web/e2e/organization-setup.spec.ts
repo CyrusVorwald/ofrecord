@@ -244,6 +244,7 @@ test("a member who administers nothing has only their own account's settings", a
     "Notifications",
     "Delegations",
     "Webhooks",
+    "Connected accounts",
     "Connected clients",
   ]);
   await page.goto("/settings/members");
@@ -281,6 +282,7 @@ test("a viewer, who may neither administer nor delegate, has their notifications
   await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText([
     "Notifications",
     "Webhooks",
+    "Connected accounts",
     "Connected clients",
   ]);
   await page.goto("/settings/delegations");

@@ -1,0 +1,26 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { LoadError } from "@/components/error-message";
+import { ConnectedAccountsPage, contextAccounts } from "@/components/settings/connected-accounts";
+import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
+import { isMember } from "@/lib/session";
+
+/**
+ * The reader's own connected accounts, searched and read as them (ADR 0014, section 7); a
+ * provider's return lands here with `account` saying how it went.
+ */
+export const Route = createFileRoute("/_app/settings/accounts")({
+  validateSearch: (search: Record<string, unknown>): { account?: string } =>
+    typeof search.account === "string" ? { account: search.account } : {},
+  loader: async ({ context: { queryClient, session } }) => {
+    if (isMember(session)) await queryClient.ensureQueryData(contextAccounts());
+  },
+  errorComponent: ({ error }) => (
+    <SettingsLayout section="Connected accounts">
+      <LoadError what="Your connected accounts" error={error} className="p-0 md:p-0" />
+    </SettingsLayout>
+  ),
+  pendingComponent: () => <SettingsLoading section="Connected accounts" />,
+  component: function AccountsRoute() {
+    return <ConnectedAccountsPage returned={Route.useSearch().account} />;
+  },
+});

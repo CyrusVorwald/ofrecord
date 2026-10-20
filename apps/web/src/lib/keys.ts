@@ -133,6 +133,7 @@ export const keys = {
   platformSummaries: (meetingId: string) => ["meetings", meetingId, "platform-summaries"] as const,
   /** The reader's own calendars, and their events for a case, read live. */
   calendarConnections: () => ["calendar-connections"] as const,
+  contextAccounts: () => ["context-accounts"] as const,
   calendarEvents: (caseId: string) => ["calendar-connections", "events", caseId] as const,
   /** A version's bytes and its extracted text, which never change, so no event makes them stale. */
   documentFile: (id: string) => ["document-file", id] as const,
