@@ -36,8 +36,8 @@
       "reason": "Wave 6 fix phase G2: leaving a speaker out removes their uploaded words; redaction as an operation with UI"
     },
     "@ofrecord/service": {
-      "lines": 47203,
-      "reason": "Wave 6 fix phase G2: one meaning for searching Cases"
+      "lines": 47251,
+      "reason": "Wave 6 fix phase G2: capture off stops a running capture; others' words wait for consent"
     },
     "@ofrecord/ui": {
       "lines": 3969,

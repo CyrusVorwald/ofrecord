@@ -8,6 +8,7 @@ import { recountOnCalendar } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { caseMailboxOf, mailboxReader, scheduleCaseMailbox } from "../context/mailbox.ts";
 import { refused } from "../errors.ts";
+import { pauseWhereCaptureOff } from "../meetings/operations.ts";
 import {
   type MeetingSettingsSet,
   meetingDefaults,
@@ -225,7 +226,11 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
     if (input.checks_ceiling !== undefined) await setCeiling(ctx, input.checks_ceiling);
     if (input.calendar) await setCalendar(ctx, input.calendar);
     if (input.reminders !== undefined) await setReminders(ctx, input.reminders);
-    if (input.meetings) await setMeetings(ctx, input.meetings);
+    if (input.meetings) {
+      await setMeetings(ctx, input.meetings);
+      // A capture the new settings no longer allow stops now, not at its next start (SA-6).
+      if (input.meetings.capture !== undefined) await pauseWhereCaptureOff(ctx);
+    }
     if (input.assistant_enabled !== undefined) await setAssistant(ctx, input.assistant_enabled);
     if (input.case_mailbox !== undefined) await setCaseMailbox(ctx, input.case_mailbox);
     return shown(ctx);

@@ -54,12 +54,14 @@ type Ctx = OperationContext;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
+const meetingColumns = sql`id, project_id, title, starts_at, ends_at, source, platform_state, capture_state,
+  capture_actor_id, capture_degraded_at`;
+
 /** The Meeting as the caller reads it, every Case it is about readable; locked when `lock`. */
 export async function meetingOf(ctx: Ctx, projectId: string, meetingId: string, lock = false) {
   const [row] = await rows<MeetingRow>(
     ctx.tx,
-    sql`SELECT id, project_id, title, starts_at, ends_at, source, platform_state, capture_state,
-               capture_actor_id, capture_degraded_at
+    sql`SELECT ${meetingColumns}
           FROM meetings WHERE id = ${meetingId} AND project_id = ${projectId} AND archived_at IS NULL
           ${lock ? sql`FOR UPDATE` : sql``}`,
   );
@@ -121,6 +123,33 @@ export async function meetingsWithAiOff(
       }
   }
   return off;
+}
+
+/** Why a Meeting cannot be captured now, in the product's words; null when it can (`captureUnavailable`). */
+export async function captureOffFor(ctx: SettingsRead, meetingId: string): Promise<string | null> {
+  const cases = await casesOf(ctx, meetingId);
+  const inForce = await inForceFor(ctx, cases[0]?.meetings);
+  return captureUnavailable(inForce, ctx.ports, ctx.defaults)?.message ?? null;
+}
+
+/**
+ * Pauses every running capture of the Organization that its settings no longer allow, as the
+ * administrator who changed them, each recorded and its relay told (static review SA-6): turning
+ * capture off stops a capture already running, not only the next one.
+ */
+export async function pauseWhereCaptureOff(ctx: Ctx): Promise<number> {
+  const running = await rows<MeetingRow>(
+    ctx.tx,
+    sql`SELECT ${meetingColumns} FROM meetings
+         WHERE capture_state IN ('starting', 'capturing') AND archived_at IS NULL FOR UPDATE`,
+  );
+  let paused = 0;
+  for (const row of running) {
+    if ((await captureOffFor(ctx, row.id)) === null) continue;
+    await pause(ctx, row, "paused");
+    paused += 1;
+  }
+  return paused;
 }
 
 /** The words a Meeting with AI off answers a model's use of it with. */
