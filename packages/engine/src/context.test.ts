@@ -9,6 +9,7 @@ import {
   casesAddressed,
   contextKey,
   excerptOf,
+  linkBack,
   linkStep,
   mergeCandidates,
   searchCoverage,
@@ -46,6 +47,22 @@ describe("contextKey", () => {
         );
       }),
     );
+  });
+});
+
+describe("a link back", () => {
+  it("is an https address alone (N-href)", () => {
+    expect(linkBack("https://outlook.office.com/mail/id/1")).toBe(
+      "https://outlook.office.com/mail/id/1",
+    );
+    for (const bad of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "http://a.example",
+      "not a url",
+      null,
+    ])
+      expect(linkBack(bad)).toBeNull();
   });
 });
 

@@ -52,6 +52,13 @@ const httpsUrl = (url: string) => {
   }
 };
 
+/**
+ * A link back an app gave, as OfRecord answers it to a browser: an https address, else none, so a
+ * `javascript:` or `data:` link never reaches an `href` (static review N-href).
+ */
+export const linkBack = (url: string | null | undefined): string | null =>
+  url && url.length <= CONTEXT_LIMITS.url && httpsUrl(url) ? url : null;
+
 const within = (value: string, max: number) => value.trim().length > 0 && value.length <= max;
 
 /** What is wrong with a candidate, as a connector gave it, for the kinds its app gives. */

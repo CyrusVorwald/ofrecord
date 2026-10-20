@@ -500,6 +500,34 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       );
     });
 
+    it("answers a lead's link back only when it is an https address (N-href)", async () => {
+      search.items.push({
+        ...thread("planted", {
+          title: "Quarterly planted link",
+          url: "javascript:alert(document.cookie)",
+        }),
+        source: "outlook",
+      });
+      const { authorize_url } = await h.run<{ authorize_url: string }>(
+        "connect-context-account",
+        "reviewer",
+        { provider: "microsoft" },
+      );
+      await h.service.contextAccounts.finish(h.caller("reviewer"), {
+        code: "reviewer@example.com",
+        state: new URL(authorize_url).searchParams.get("state") ?? "",
+      });
+      const found = await h.run<{ leads: { title: string; url: string | null }[] }>(
+        "search-context",
+        "reviewer",
+        { project_id: projectId, case_id: caseId, q: "quarterly planted", within: "connected" },
+      );
+      expect(found.leads).toEqual([
+        expect.objectContaining({ title: "Quarterly planted link", url: null }),
+      ]);
+      search.items.pop();
+    });
+
     it("searches the connected apps as the person, keeping no lead", async () => {
       // The memory provider takes one live grant, which its sign-in answers.
       const { authorize_url } = await h.run<{ authorize_url: string }>(

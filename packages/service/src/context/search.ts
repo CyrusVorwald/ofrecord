@@ -1,4 +1,4 @@
-import { searchCoverage } from "@ofrecord/engine";
+import { linkBack, searchCoverage } from "@ofrecord/engine";
 import {
   type ContextCandidate,
   type ContextLead,
@@ -199,7 +199,8 @@ const searchContext = implement(contracts.searchContext, {
           source: l.source,
           kind: l.kind,
           ref: l.ref,
-          url: l.url,
+          // A provider's link reaches a browser's href only as an https address (N-href).
+          url: linkBack(l.url),
           title: l.title,
           excerpt: l.excerpt,
           author: l.author,
