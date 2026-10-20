@@ -1,9 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { mergeBlocks } from "@ofrecord/engine";
+import { formatDateTime, mergeBlocks } from "@ofrecord/engine";
 import type { Outline, PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/pages";
 import { sql } from "drizzle-orm";
+import { loadCase } from "../cases/load-state.ts";
 import { caseIn } from "../cases/rows.ts";
+import { caseFacts } from "../cases/summary.ts";
 import { idTaken, invalidFields, refused, ServiceError } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -80,14 +82,66 @@ async function startOf(
   return outline;
 }
 
-/** A page started from an Outline: its sections' headings, each over an empty paragraph. */
-const skeleton = (outline: Outline): PageDoc => ({
-  type: "doc",
-  content: outline.sections.flatMap((s): PageDoc["content"] => [
-    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: s.heading }] },
-    { type: "paragraph", attrs: {} },
-  ]),
-});
+/**
+ * A page started from an Outline (ADR 0016, section 7): its facts block, each fact the Outline
+ * names as the Case holds it at the instant the page starts, then its sections' headings, each over
+ * an empty paragraph.
+ */
+const skeleton = (
+  outline: Outline,
+  facts: { slug: string; label: string; value: string }[],
+  at: Date,
+): PageDoc => {
+  const named = (outline.facts ?? []).flatMap((slug) => facts.filter((f) => f.slug === slug));
+  const block: PageDoc["content"] = named.length
+    ? [
+        {
+          type: "paragraph",
+          attrs: {},
+          content: [{ type: "text", text: `The case's facts as of ${formatDateTime(at)}:` }],
+        },
+        {
+          type: "bulletList",
+          attrs: {},
+          content: named.map((f) => ({
+            type: "listItem" as const,
+            attrs: {},
+            content: [
+              {
+                type: "paragraph" as const,
+                attrs: {},
+                content: [{ type: "text" as const, text: `${f.label}: ${f.value}` }],
+              },
+            ],
+          })),
+        },
+      ]
+    : [];
+  return {
+    type: "doc",
+    content: [
+      ...block,
+      ...outline.sections.flatMap((s): PageDoc["content"] => [
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: s.heading }] },
+        { type: "paragraph", attrs: {} },
+      ]),
+    ],
+  };
+};
+
+/** The Case's facts at `at`, as `get-case` names them, for an Outline's facts block. */
+async function factsAt(ctx: OperationContext, caseId: string, projectId: string, at: Date) {
+  const loaded = await loadCase(ctx, { caseId, projectId, asOf: at });
+  const facts = await caseFacts(ctx.tx, loaded, at);
+  // The value that titles the Case is left out of its facts; an Outline that names it still shows it.
+  const titling = loaded.attributes.flatMap((a) => {
+    const value = loaded.values[a.slug];
+    return facts.some((f) => f.slug === a.slug) || typeof value !== "string" || !value
+      ? []
+      : [{ slug: a.slug, label: a.name, value }];
+  });
+  return [...facts, ...titling];
+}
 
 const createPage = implement(contracts.createPage, {
   scope: "project",
@@ -104,7 +158,15 @@ const createPage = implement(contracts.createPage, {
     );
     if (inserted.length === 0) throw idTaken();
     const page = { id, project_id: input.project_id, case_id: c.id };
-    const first = input.content ?? (outline ? skeleton(outline) : blank());
+    const first =
+      input.content ??
+      (outline
+        ? skeleton(
+            outline,
+            outline.facts?.length ? await factsAt(ctx, c.id, input.project_id, ctx.now) : [],
+            ctx.now,
+          )
+        : blank());
     const content = await contentToKeep(ctx.tx, first, null);
     const head = await appendRevision(ctx, page, null, {
       content,

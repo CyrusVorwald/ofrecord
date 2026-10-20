@@ -511,6 +511,39 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     expect(sent?.minutes_sent_at).not.toBeNull();
   });
 
+  it("starts a page from an outline with its facts block as the case holds them now", async () => {
+    const page = await h.run<{ head: { content: { content: Block[] } } }>(
+      "create-page",
+      "reviewer",
+      {
+        ...at,
+        kind: "memo",
+        title: "Budget memo",
+        outline_id: "budget-memo",
+      },
+    );
+    const shown = texts(page.head.content.content);
+    expect(shown[0]).toMatch(/^The case's facts as of /);
+    expect(shown.slice(1, 3)).toEqual([
+      expect.stringMatching(/^Amount: /),
+      "Vendor: Cedar and Pike",
+    ]);
+    expect(shown.slice(3)).toEqual([
+      "What is being bought",
+      "Budget and quotes",
+      "Open questions",
+      "Recommendation",
+    ]);
+    await expect(
+      h.run("create-page", "reviewer", {
+        ...at,
+        kind: "minutes",
+        title: "x",
+        outline_id: "budget-memo",
+      }),
+    ).rejects.toThrow("This case's process has no such outline of this kind.");
+  });
+
   it("refuses an outside client, and says when no text adapter serves the deployment", async () => {
     script(() => null, brief);
     expect(
