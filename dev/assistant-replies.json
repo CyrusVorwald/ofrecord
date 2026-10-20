@@ -10,10 +10,9 @@
         {
           "name": "propose-follow-up",
           "input": {
-            "kind": "ask_document",
-            "requirement": "Budget review",
-            "document": "quote",
-            "text": "Add the Harbor Records quote to the case as the second quote."
+            "kind": "mention",
+            "person": "Riley Requester",
+            "text": "Please add the Harbor Records quote to the case as the second written quote; the approval waits for it."
           }
         },
         {
@@ -30,9 +29,9 @@
           "text": "## What each open requirement needs"
         },
         {
-          "text": "- Budget review needs a second written quote: the policy asks for two over 100,000, and only Cedar & Pike's 126,500 is on the case.",
+          "text": "- Approval waits on a second written quote: the policy asks for two over 100,000, and only Cedar & Pike's 126,500 is on the case.",
           "cite": "requirement:",
-          "with": "Budget review"
+          "with": "Approval"
         },
         {
           "text": "- Harbor Records quoted 118,900 for the same scope in the mail thread; it is not yet attached.",
