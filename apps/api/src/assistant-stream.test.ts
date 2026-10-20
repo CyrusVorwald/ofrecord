@@ -65,7 +65,9 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     expect(names[0]).toBe("turn");
     expect(names).toContain("text");
     expect(names.at(-1)).toBe("done");
-    expect((got.at(-1)?.data as { draft: { kind: string } }).draft.kind).toBe("analysis");
+    expect((got.at(-1)?.data as { draft?: { kind: string } } | undefined)?.draft?.kind).toBe(
+      "analysis",
+    );
   });
 
   it("answers an error event in the API's shape where the assistant is off, and 401 signed out", async () => {

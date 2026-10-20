@@ -16,8 +16,8 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7718,
-      "reason": "wave 6 slice E: the demo's scripted meeting on the Cedar & Pike case, whose transcript drafts the reviewer's brief"
+      "lines": 7740,
+      "reason": "wave 6 slice E finish: speaker and moment on a quoted segment, Your notes steering the brief, follow-ups sent in place, the brief streamed on B's turn hub, and an outline's facts block"
     },
     "@ofrecord/db": {
       "lines": 5213,
@@ -32,20 +32,20 @@
       "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/schemas": {
-      "lines": 13672,
-      "reason": "wave 6 slice E: the Outline in a process definition, the case brief contracts, create-page's outline and meeting"
+      "lines": 13675,
+      "reason": "wave 6 slice E finish: speaker and moment on a quoted segment, Your notes steering the brief, follow-ups sent in place, the brief streamed on B's turn hub, and an outline's facts block"
     },
     "@ofrecord/service": {
-      "lines": 45150,
-      "reason": "wave 6 slice E: the case brief task, its operations and job, transcripts read by every assistant turn, follow-ups held by the gateway, pages from an outline, minutes sent at freeze"
+      "lines": 45266,
+      "reason": "wave 6 slice E finish: speaker and moment on a quoted segment, Your notes steering the brief, follow-ups sent in place, the brief streamed on B's turn hub, and an outline's facts block"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 45603,
-      "reason": "wave 6 slice E: the Brief tab with Why is this here and follow-ups, outlines in New page, and Draft minutes on a meeting"
+      "lines": 45748,
+      "reason": "wave 6 slice E finish: speaker and moment on a quoted segment, Your notes steering the brief, follow-ups sent in place, the brief streamed on B's turn hub, and an outline's facts block"
     },
     "tools": {
       "lines": 2291,
