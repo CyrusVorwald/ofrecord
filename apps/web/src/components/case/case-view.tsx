@@ -86,6 +86,120 @@ const actKeywords = {
  * are missing. Each goes to its control and never sends. The audit package is offered when there
  * is a section to go to.
  */
+/** An action before its group: its scope and kind default to the page's and navigating. */
+type Item = Parameters<typeof inGroup>[1][number];
+
+const caseTabActions = [
+  { value: "requirements", label: "Show requirements" },
+  { value: "evidence", label: "Show evidence" },
+  { value: "brief", label: "Show the brief" },
+  { value: "pages", label: "Show pages" },
+  { value: "context", label: "Show context" },
+  { value: "history", label: "Show history" },
+] as const;
+
+/** What the reader may do to each requirement: take it, turn to it, or open one of its acts. */
+const requirementActions = (detail: CaseDetail, navigate: UseNavigateResult<string>): Item[] =>
+  detail.evaluation.requirements.flatMap((r) => [
+    ...claimTurns(detail.evaluation, r, navigate),
+    ...turnsTo(detail.evaluation, r, navigate),
+    ...offeredActs(detail, r.id).map((item) => ({
+      id: `${item.act}:${r.id}`,
+      label: `${"phrase" in item ? item.phrase : item.label} ${r.name}`,
+      keywords: actKeywords[item.act],
+      kind: "focus" as const,
+      run: () => openAct(navigate, item.act, r.id),
+    })),
+  ]);
+
+/** The case's own acts, as its actions menu offers them. */
+const caseActActions = (
+  detail: CaseDetail,
+  newer: VersionRef | undefined,
+  navigate: UseNavigateResult<string>,
+): Item[] =>
+  offeredCaseActs(detail, newer).map((item) => ({
+    id: `act:${item.act}`,
+    label: item.label,
+    keywords: actKeywords[item.act],
+    kind: "focus" as const,
+    run: () => openAct(navigate, item.act),
+  }));
+
+/** Each tab but the one shown, the Brief only where the assistant serves the reader. */
+const tabActions = (tab: string, brief: boolean, navigate: UseNavigateResult<string>): Item[] =>
+  caseTabActions
+    .filter((t) => t.value !== tab && (brief || t.value !== "brief"))
+    .map((t) => ({
+      id: `tab:${t.value}`,
+      label: t.label,
+      keywords: ["tab"],
+      run: async () => {
+        await showTab(navigate, t.value);
+        focusShown(document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
+      },
+    }));
+
+/** What opens on History: the audit package where it is offered, and a comment where allowed. */
+function historyActions(
+  navigate: UseNavigateResult<string>,
+  offer: boolean,
+  mayComment: boolean,
+): Item[] {
+  const onHistory = (then: () => void) => async () => {
+    await showTab(navigate, "history");
+    then();
+  };
+  const audit: Item = {
+    id: "audit-package",
+    label: "Audit package",
+    keywords: ["audit", "generate", "report", "pdf", "hash", "export", "zip", "history"],
+    run: onHistory(focusAuditPackage),
+  };
+  const comment: Item = {
+    id: "comment",
+    label: "Comment",
+    keywords: ["comment", "note", "discuss", "message", "reply"],
+    kind: "focus",
+    run: onHistory(focusComposer),
+  };
+  return [...(offer ? [audit] : []), ...(mayComment ? [comment] : [])];
+}
+
+/** Each requirement to open, but the one open. */
+const requirementOpeners = (
+  detail: CaseDetail,
+  search: CaseSearch,
+  navigate: UseNavigateResult<string>,
+): Item[] =>
+  detail.evaluation.requirements
+    .filter(
+      (r) => !((search.tab ?? "requirements") === "requirements" && r.id === search.requirement),
+    )
+    .map((r) => ({
+      id: `requirement:${r.id}`,
+      label: `Open ${r.name}`,
+      keywords: ["requirement"],
+      run: () => openRequirement(navigate, r.id),
+    }));
+
+/** Each document to open, but the one open. */
+const documentOpeners = (
+  detail: CaseDetail,
+  search: CaseSearch,
+  navigate: UseNavigateResult<string>,
+): Item[] =>
+  detail.evidence
+    .filter(canOpen)
+    .filter((item) => item.id !== search.file)
+    .map((item) => ({
+      id: `file:${item.id}`,
+      label: `Open ${item.document_name}`,
+      detail: item.file_text ?? undefined,
+      keywords: ["document", "file", "evidence"],
+      run: () => navigate({ to: ".", search: (prev: CaseSearch) => ({ ...prev, file: item.id }) }),
+    }));
+
 function caseActions(
   detail: CaseDetail,
   search: CaseSearch,
@@ -96,98 +210,15 @@ function caseActions(
   /** The Brief tab is shown only where the assistant serves the reader. */
   brief: boolean,
 ): Action[] {
-  const { requirements } = detail.evaluation;
-  const tab = search.tab ?? "requirements";
-  const tabs = [
-    { value: "requirements", label: "Show requirements" },
-    { value: "evidence", label: "Show evidence" },
-    { value: "brief", label: "Show the brief" },
-    { value: "pages", label: "Show pages" },
-    { value: "context", label: "Show context" },
-    { value: "history", label: "Show history" },
-  ] as const;
-  const onHistory = (then: () => void) => async () => {
-    await showTab(navigate, "history");
-    then();
-  };
   return [
     ...inGroup(`Case ${detail.case.number}`, [
-      ...requirements.flatMap((r) => [
-        ...claimTurns(detail.evaluation, r, navigate),
-        ...turnsTo(detail.evaluation, r, navigate),
-        ...offeredActs(detail, r.id).map((item) => ({
-          id: `${item.act}:${r.id}`,
-          label: `${"phrase" in item ? item.phrase : item.label} ${r.name}`,
-          keywords: actKeywords[item.act],
-          kind: "focus" as const,
-          run: () => openAct(navigate, item.act, r.id),
-        })),
-      ]),
-      ...offeredCaseActs(detail, newer).map((item) => ({
-        id: `act:${item.act}`,
-        label: item.label,
-        keywords: actKeywords[item.act],
-        kind: "focus" as const,
-        run: () => openAct(navigate, item.act),
-      })),
-      ...tabs
-        .filter((t) => t.value !== tab && (brief || t.value !== "brief"))
-        .map((t) => ({
-          id: `tab:${t.value}`,
-          label: t.label,
-          keywords: ["tab"],
-          run: async () => {
-            await showTab(navigate, t.value);
-            focusShown(document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
-          },
-        })),
-      ...(offer
-        ? [
-            {
-              id: "audit-package",
-              label: "Audit package",
-              keywords: ["audit", "generate", "report", "pdf", "hash", "export", "zip", "history"],
-              run: onHistory(focusAuditPackage),
-            },
-          ]
-        : []),
-      ...(mayComment
-        ? [
-            {
-              id: "comment",
-              label: "Comment",
-              keywords: ["comment", "note", "discuss", "message", "reply"],
-              kind: "focus" as const,
-              run: onHistory(focusComposer),
-            },
-          ]
-        : []),
+      ...requirementActions(detail, navigate),
+      ...caseActActions(detail, newer, navigate),
+      ...tabActions(search.tab ?? "requirements", brief, navigate),
+      ...historyActions(navigate, offer, mayComment),
     ]),
-    ...inGroup(
-      "Requirements",
-      requirements
-        .filter((r) => !(tab === "requirements" && r.id === search.requirement))
-        .map((r) => ({
-          id: `requirement:${r.id}`,
-          label: `Open ${r.name}`,
-          keywords: ["requirement"],
-          run: () => openRequirement(navigate, r.id),
-        })),
-    ),
-    ...inGroup(
-      "Documents",
-      detail.evidence
-        .filter(canOpen)
-        .filter((item) => item.id !== search.file)
-        .map((item) => ({
-          id: `file:${item.id}`,
-          label: `Open ${item.document_name}`,
-          detail: item.file_text ?? undefined,
-          keywords: ["document", "file", "evidence"],
-          run: () =>
-            navigate({ to: ".", search: (prev: CaseSearch) => ({ ...prev, file: item.id }) }),
-        })),
-    ),
+    ...inGroup("Requirements", requirementOpeners(detail, search, navigate)),
+    ...inGroup("Documents", documentOpeners(detail, search, navigate)),
   ];
 }
 
@@ -198,15 +229,12 @@ const noComments: Comment[] = [];
 
 const panel = "rounded-md focus-visible:ring-3 focus-visible:ring-ring/50";
 
-/**
- * The case below its header, in one layout whose parts keep their places at every width, so a
- * reason being typed, an open document, and its engine survive a resize and each other; the
- * stylesheet decides what shows.
- */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-export function CaseView({ detail }: { detail: CaseDetail }) {
-  const search: CaseSearch = useSearch({ strict: false });
-  const navigate = useNavigate();
+/** The case's actions in the command palette, and its lead key. */
+function useCasePalette(
+  detail: CaseDetail,
+  search: CaseSearch,
+  navigate: UseNavigateResult<string>,
+) {
   // The package list as already read; the palette never reads it.
   const read = useQuery({ ...packageList(detail.case.project_id, detail.case.id), enabled: false });
   const offer =
@@ -223,11 +251,27 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
   useActions(
     useMemo(() => leadKey(detail.evaluation, search, navigate), [detail, search, navigate]),
   );
-  const commentRows = useQuery(commentList({ case_id: detail.case.id })).data?.items;
+}
+
+/** How many comments the case has, as stored here, once read; undefined until then. */
+function useCommentCount(caseId: string): number | undefined {
+  const commentRows = useQuery(commentList({ case_id: caseId })).data?.items;
   const stored = useStoredRows("comment", commentRows ?? noComments, {
-    scope: scopeOf("comment", { case_id: detail.case.id }),
+    scope: scopeOf("comment", { case_id: caseId }),
   }).rows;
-  const comments = commentRows && stored.filter((c) => c.deleted_at === null).length;
+  return commentRows && stored.filter((c) => c.deleted_at === null).length;
+}
+
+/**
+ * The case below its header, in one layout whose parts keep their places at every width, so a
+ * reason being typed, an open document, and its engine survive a resize and each other; the
+ * stylesheet decides what shows.
+ */
+export function CaseView({ detail }: { detail: CaseDetail }) {
+  const search: CaseSearch = useSearch({ strict: false });
+  const navigate = useNavigate();
+  useCasePalette(detail, search, navigate);
+  const comments = useCommentCount(detail.case.id);
   // What the last of the case's forms changed, said once it is applied.
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const { evaluation } = detail;
@@ -274,100 +318,15 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
           >
             <CaseTitle detail={detail} headingId={CASE_HEADING} />
             <Standing detail={detail} />
-            {(search.act === "close" ||
-              search.act === "migrate" ||
-              search.act === "reopen-case") && (
-              <CaseCommand
-                key={`${detail.case.id}-${search.act}`}
-                detail={detail}
-                act={search.act}
-                onDone={(result) =>
-                  setAnnouncement(
-                    search.act === "migrate"
-                      ? result.difference.sentences
-                      : result.evaluation.blockers,
-                  )
-                }
-              />
-            )}
+            <CaseCommandOpen detail={detail} act={search.act} onAnnounce={setAnnouncement} />
             <Facts facts={facts.slice(0, HEADING_FACTS)} />
-            <Tabs
-              value={tab}
-              onValueChange={(value: string) => void showTab(navigate, value)}
-              className="gap-4"
-            >
-              <TabsList variant="line" className="-ml-1.5 max-w-full overflow-x-auto">
-                <TabsTrigger value="requirements" className="max-md:h-11">
-                  Requirements
-                </TabsTrigger>
-                <TabsTrigger value="evidence" className="max-md:h-11">
-                  Evidence
-                  <span className="text-muted-foreground tabular-nums">
-                    {detail.evidence.length}
-                  </span>
-                </TabsTrigger>
-                <BriefTrigger />
-                <PagesTrigger detail={detail} />
-                <ContextTrigger detail={detail} />
-                <TabsTrigger value="history" className="max-md:h-11">
-                  History
-                  {comments ? (
-                    <span className="text-muted-foreground tabular-nums">{comments}</span>
-                  ) : null}
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="requirements" className={panel}>
-                <h2 className="sr-only">Requirements</h2>
-                <div className="flex flex-col gap-4">
-                  <RequirementList detail={detail} />
-                  {search.act === "add" && (
-                    <AddRequirement key={detail.case.id} detail={detail} onDone={setAnnouncement} />
-                  )}
-                </div>
-              </TabsContent>
-              <TabsContent value="evidence" className={panel}>
-                <h2 className="sr-only">Evidence</h2>
-                {detail.evidence.length ? (
-                  <EvidenceList
-                    items={detail.evidence}
-                    requirements={evaluation.requirements}
-                    added
-                    advice={detail.check_advice}
-                    submitting={submitting(detail)}
-                  />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Nothing has been added to this case yet.
-                  </p>
-                )}
-              </TabsContent>
-              <TabsContent value="brief" className={panel}>
-                <h2 className="sr-only">Brief</h2>
-                <BriefTab detail={detail} />
-              </TabsContent>
-              <TabsContent value="pages" className={panel}>
-                <h2 className="sr-only">Pages</h2>
-                <PagesList
-                  at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
-                  processVersionId={detail.case.process_version_id}
-                />
-              </TabsContent>
-              <TabsContent value="context" className={panel}>
-                <h2 className="sr-only">Context</h2>
-                <ContextList
-                  at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
-                  caseNumber={detail.case.number}
-                />
-              </TabsContent>
-              <TabsContent value="history" className={panel}>
-                <h2 className="sr-only">History</h2>
-                <div className="flex flex-col gap-6">
-                  <AuditPackages detail={detail} />
-                  <h3 className="sr-only">Entries</h3>
-                  <HistoryList detail={detail} />
-                </div>
-              </TabsContent>
-            </Tabs>
+            <CaseTabs
+              detail={detail}
+              tab={tab}
+              adding={search.act === "add"}
+              comments={comments}
+              onAnnounce={setAnnouncement}
+            />
           </div>
         </div>
         <div
@@ -696,4 +655,116 @@ function ContextTrigger({ detail }: { detail: CaseDetail }) {
 /** Beside an open file, what cites its Version (ADR 0016, section 2). */
 function FileCitedBy({ versionId }: { versionId: string | null | undefined }) {
   return versionId ? <CitedBy kind="document_version" id={versionId} /> : null;
+}
+
+/** The case's tabs: requirements, evidence, the brief, pages, context, and history. */
+function CaseTabs({
+  detail,
+  tab,
+  adding,
+  comments,
+  onAnnounce,
+}: {
+  detail: CaseDetail;
+  tab: string;
+  /** The form that adds a requirement is open under the list. */
+  adding: boolean;
+  comments: number | undefined;
+  onAnnounce: (lines: string[]) => void;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Tabs
+      value={tab}
+      onValueChange={(value: string) => void showTab(navigate, value)}
+      className="gap-4"
+    >
+      <TabsList variant="line" className="-ml-1.5 max-w-full overflow-x-auto">
+        <TabsTrigger value="requirements" className="max-md:h-11">
+          Requirements
+        </TabsTrigger>
+        <TabsTrigger value="evidence" className="max-md:h-11">
+          Evidence
+          <span className="text-muted-foreground tabular-nums">{detail.evidence.length}</span>
+        </TabsTrigger>
+        <BriefTrigger />
+        <PagesTrigger detail={detail} />
+        <ContextTrigger detail={detail} />
+        <TabsTrigger value="history" className="max-md:h-11">
+          History
+          {comments ? <span className="text-muted-foreground tabular-nums">{comments}</span> : null}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="requirements" className={panel}>
+        <h2 className="sr-only">Requirements</h2>
+        <div className="flex flex-col gap-4">
+          <RequirementList detail={detail} />
+          {adding && <AddRequirement key={detail.case.id} detail={detail} onDone={onAnnounce} />}
+        </div>
+      </TabsContent>
+      <TabsContent value="evidence" className={panel}>
+        <h2 className="sr-only">Evidence</h2>
+        {detail.evidence.length ? (
+          <EvidenceList
+            items={detail.evidence}
+            requirements={detail.evaluation.requirements}
+            added
+            advice={detail.check_advice}
+            submitting={submitting(detail)}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">Nothing has been added to this case yet.</p>
+        )}
+      </TabsContent>
+      <TabsContent value="brief" className={panel}>
+        <h2 className="sr-only">Brief</h2>
+        <BriefTab detail={detail} />
+      </TabsContent>
+      <TabsContent value="pages" className={panel}>
+        <h2 className="sr-only">Pages</h2>
+        <PagesList
+          at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+          processVersionId={detail.case.process_version_id}
+        />
+      </TabsContent>
+      <TabsContent value="context" className={panel}>
+        <h2 className="sr-only">Context</h2>
+        <ContextList
+          at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+          caseNumber={detail.case.number}
+        />
+      </TabsContent>
+      <TabsContent value="history" className={panel}>
+        <h2 className="sr-only">History</h2>
+        <div className="flex flex-col gap-6">
+          <AuditPackages detail={detail} />
+          <h3 className="sr-only">Entries</h3>
+          <HistoryList detail={detail} />
+        </div>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/** The form of a command on the whole case the address opens, saying what it changed once done. */
+function CaseCommandOpen({
+  detail,
+  act,
+  onAnnounce,
+}: {
+  detail: CaseDetail;
+  act: CaseSearch["act"];
+  onAnnounce: (lines: string[]) => void;
+}) {
+  if (act !== "close" && act !== "migrate" && act !== "reopen-case") return null;
+  return (
+    <CaseCommand
+      key={`${detail.case.id}-${act}`}
+      detail={detail}
+      act={act}
+      onDone={(result) =>
+        onAnnounce(act === "migrate" ? result.difference.sentences : result.evaluation.blockers)
+      }
+    />
+  );
 }

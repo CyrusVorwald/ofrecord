@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-15",
+  "date": "2026-10-20",
   "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
@@ -7,7 +7,6 @@
     "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {",
     "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {",
     "apps/web/src/components/case/add-file.tsx: export function AddFile({",
-    "apps/web/src/components/case/case-view.tsx: export function CaseView({ detail }: { detail: CaseDetail }) {",
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({",
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({",
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({",
@@ -41,7 +40,6 @@
     "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {": 19,
     "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {": 28,
     "apps/web/src/components/case/add-file.tsx: export function AddFile({": 36,
-    "apps/web/src/components/case/case-view.tsx: export function CaseView({ detail }: { detail: CaseDetail }) {": 22,
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({": 24,
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({": 18,
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({": 17,
@@ -49,7 +47,7 @@
     "apps/web/src/components/process/editor.tsx: export function EditProcess({ project, slug }: { project: Project; slug: string }) {": 28,
     "apps/web/src/components/process/part-card.tsx: export function PartCard<S extends Part>({": 16,
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(": 18,
-    "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 32,
+    "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 19,
     "packages/adapters/local/src/folder-source.ts: async function locate(id: string | undefined, forFile: boolean) {": 21,
     "packages/adapters/local/src/storage.ts: async function handleUpload(request: Request, { key, expRaw, sig, url }: SignedRequest) {": 22,
     "packages/adapters/oidc/src/testing/fake-provider.ts: const server: Server = createServer(async (req, res) => {": 37,
