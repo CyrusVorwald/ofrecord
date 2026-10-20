@@ -16,28 +16,28 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7788,
-      "reason": "wave 6 K2: resource-specific consent for pasted Teams links"
+      "lines": 7794,
+      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
     },
     "@ofrecord/db": {
-      "lines": 5178,
-      "reason": "wave 6 K2: GIN indexes on generated search vectors"
+      "lines": 5392,
+      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
     },
     "@ofrecord/engine": {
-      "lines": 8905,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 8938,
+      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
     },
     "@ofrecord/ports": {
       "lines": 2416,
       "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
-      "lines": 13760,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 14077,
+      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
     },
     "@ofrecord/service": {
-      "lines": 45333,
-      "reason": "wave 6 K2: GIN indexes on generated search vectors"
+      "lines": 45854,
+      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
     },
     "@ofrecord/ui": {
       "lines": 3969,

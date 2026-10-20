@@ -8,9 +8,11 @@ import { loadProfile, serviceFor } from "./profile.ts";
  * exists before it (DECISIONS.md). The Admin is invited by email and becomes active on the first
  * sign-in that presents that email, so no identity provider subject needs to be known here. No
  * project is created unless `--project` names one: the Admin's first act is `create-project`.
+ * `--government` marks a government body at an assisted install, as an Admin at a .gov or .mil
+ * address does by itself: its capture waits on legal holds (wave 6, slice F).
  *
  *   node apps/api/src/create-organization.ts --name "Acme" --slug acme \
- *     --admin-email admin@acme.example --admin-name "Avery Admin" [--project Purchasing]
+ *     --admin-email admin@acme.example --admin-name "Avery Admin" [--project Purchasing] [--government]
  */
 export interface CreateOrganizationArgs {
   name: string;
@@ -19,6 +21,7 @@ export interface CreateOrganizationArgs {
   projectSlug?: string;
   adminEmail: string;
   adminName: string;
+  government?: boolean;
 }
 
 export async function createOrganizationCommand(
@@ -37,6 +40,7 @@ export async function createOrganizationCommand(
     slug: args.slug,
     ...(args.project ? { project: { name: args.project, slug: args.projectSlug } } : {}),
     admin: { email: args.adminEmail, displayName: args.adminName },
+    ...(args.government ? { governmentEntity: true } : {}),
   });
   return { created: true as const, ...created };
 }
@@ -50,6 +54,7 @@ if (import.meta.main) {
       "project-slug": { type: "string" },
       "admin-email": { type: "string" },
       "admin-name": { type: "string" },
+      government: { type: "boolean" },
     },
   });
   if (
@@ -60,7 +65,7 @@ if (import.meta.main) {
     (values["project-slug"] && !values.project)
   ) {
     console.error(
-      "usage: create-organization --name <name> --slug <slug> [--project <name> [--project-slug <slug>]] --admin-email <email> --admin-name <name>",
+      "usage: create-organization --name <name> --slug <slug> [--project <name> [--project-slug <slug>]] --admin-email <email> --admin-name <name> [--government]",
     );
     process.exit(2);
   }
@@ -74,6 +79,7 @@ if (import.meta.main) {
       ...(values["project-slug"] ? { projectSlug: values["project-slug"] } : {}),
       adminEmail: values["admin-email"],
       adminName: values["admin-name"],
+      ...(values.government ? { government: true } : {}),
     });
     console.log(
       result.created

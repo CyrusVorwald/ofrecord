@@ -279,6 +279,10 @@ REVOKE EXECUTE ON FUNCTION records_uuid() FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION records_sha256(content text) RETURNS text
   LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, public
   AS $fn$ BEGIN RETURN encode(sha256(convert_to(content, 'UTF8')), 'hex'); END $fn$;--> statement-breakpoint
+-- The words of an editor's document, every `text` in it, so a note's length is its words', not its markup's.
+CREATE FUNCTION records_words(doc jsonb) RETURNS text
+  LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, public
+  AS $fn$ BEGIN RETURN COALESCE((SELECT string_agg(t #>> '{}', ' ') FROM jsonb_path_query(doc, 'strict $.**.text') t), ''); END $fn$;--> statement-breakpoint
 -- Keeps earlier words a hold covers before they change: always for an item an app refreshed, and
 -- for words a person types once a sitting (the earlier save over ten minutes old) or when the new
 -- words are under half as long, so an autosave each second keeps no copy per keystroke and a
@@ -314,7 +318,7 @@ BEGIN
   END IF;
   IF NEW.content IS DISTINCT FROM OLD.content THEN
     PERFORM keep_held_copy('personal_notes', OLD.id, OLD.organization_id, OLD.content, OLD.updated_at,
-      length(OLD.content::text), length(NEW.content::text), false);
+      length(records_words(OLD.content)), length(records_words(NEW.content)), false);
   END IF;
   RETURN NEW;
 END
@@ -588,3 +592,48 @@ ALTER TABLE "roles" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "roles" SET permissions = array_append(permissions, 'org.records.manage')
  WHERE is_builtin AND name = 'Admin' AND NOT ('org.records.manage' = ANY(permissions));--> statement-breakpoint
 ALTER TABLE "roles" FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+-- What the Audit package prints of retention for a Case (docs/audit-package.md, Meetings and
+-- pages): the holds that named it or one of its Meetings by the instant, released by then or not,
+-- and its Meetings' transcripts the disposal job removed by then, each by id and SHA-256. Read
+-- whoever generates the package, once the caller's own row security shows them the Case.
+CREATE FUNCTION case_retention(p_case_id uuid, p_as_of timestamptz) RETURNS jsonb
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public
+  AS $fn$
+DECLARE
+  org uuid;
+  met uuid[];
+  result jsonb;
+  prev text;
+BEGIN
+  SELECT c.organization_id INTO org FROM cases c WHERE c.id = p_case_id;
+  IF org IS NULL THEN RETURN NULL; END IF;
+  prev := records_enter();
+  met := ARRAY(SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id = p_case_id);
+  SELECT jsonb_build_object(
+    'holds', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', h.id, 'name', h.name, 'kind', h.kind, 'reason', h.reason,
+               'placed_at', h.created_at, 'placed_by_actor_id', h.created_by_actor_id,
+               'released_at', CASE WHEN h.released_at <= p_as_of THEN h.released_at END,
+               'released_by_actor_id', CASE WHEN h.released_at <= p_as_of THEN h.released_by_actor_id END)
+             ORDER BY h.created_at, h.id)
+        FROM legal_holds h
+       WHERE h.organization_id = org AND h.created_at <= p_as_of
+         AND (p_case_id = ANY(h.case_ids) OR h.meeting_ids && met)), '[]'::jsonb),
+    'disposals', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', d.id, 'meeting_id', d.meeting_id, 'retention_class', d.retention_class,
+               'citation', d.citation, 'count', d.count, 'subject_ids', to_jsonb(d.subject_ids),
+               'hashes', to_jsonb(d.hashes), 'ran_at', d.created_at)
+             ORDER BY d.created_at, d.id)
+        FROM disposals d
+       WHERE d.organization_id = org AND d.subject_kind = 'transcript_segments'
+         AND d.meeting_id = ANY(met) AND d.created_at <= p_as_of), '[]'::jsonb))
+    INTO result;
+  PERFORM records_leave(prev);
+  RETURN result;
+END
+$fn$;--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION case_retention(uuid, timestamptz) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION case_retention(uuid, timestamptz) TO ofrecord_app;

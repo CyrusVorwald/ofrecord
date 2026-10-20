@@ -14,6 +14,7 @@ import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/de
 import { sendDigests } from "../../notifications/digest.ts";
 import { sendNotification } from "../../notifications/index.ts";
 import { auditWatchParty, auditWatchSweep } from "../../records/audit-watch.ts";
+import { disposeMaterial } from "../../retention/disposal.ts";
 import { judgeSubscriptions } from "../../views/judge.ts";
 import { deliver } from "../../webhooks/deliveries.ts";
 import { dispatch } from "../../webhooks/dispatch.ts";
@@ -55,6 +56,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     sendDigests,
     auditWatchSweep,
     auditWatchParty,
+    disposeMaterial,
     ...chatJobKinds,
     dispatch,
     judgeSubscriptions,

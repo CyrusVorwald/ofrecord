@@ -144,7 +144,6 @@ export function retentionRuleFor(
 
 /** A hold for litigation, an audit, or an investigation, or for a pending records request. */
 export const legalHoldKinds = ["litigation", "records_request"] as const;
-export type LegalHoldKind = (typeof legalHoldKinds)[number];
 
 /**
  * What a hold covers and an export reads, by kind. `held_copy` is earlier words a hold kept when
@@ -165,4 +164,3 @@ export const HOLD_RELEASE_DELAY_DAYS = 30;
 
 /** What the disposal job removes, by the kind its record names. */
 export const disposalKinds = ["transcript_segments", "personal_notes"] as const;
-export type DisposalKind = (typeof disposalKinds)[number];

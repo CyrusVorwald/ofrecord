@@ -505,6 +505,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       "connect-context-account",
       "disconnect-calendar",
       "disconnect-context-account",
+      "export-held-material",
       "get-conversation",
       "get-personal-notes",
       "list-calendar-connections",

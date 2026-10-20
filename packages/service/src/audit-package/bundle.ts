@@ -3,8 +3,10 @@ import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
   type AuditCase,
+  type AuditDisposal,
   type AuditEvidence,
   type AuditFilterTerm,
+  type AuditLegalHold,
   type AuditRequirement,
   type FinalState,
   type FormSchema,
@@ -780,6 +782,29 @@ async function bundleMeetings(tx: Tx, caseId: string, asOf: Date) {
   }));
 }
 
+const instantOf = (at: string | null) => (at === null ? null : new Date(at).toISOString());
+
+/**
+ * The legal holds that named the Case or its Meetings, and its Meetings' transcripts the disposal
+ * job removed, by the instant (wave 6, slice F), read through the owner's `case_retention`, so the
+ * package prints them whoever generates it.
+ */
+async function bundleRetention(tx: Tx, caseId: string, asOf: Date) {
+  const [found] = await rows<{
+    r: { holds: AuditLegalHold[]; disposals: AuditDisposal[] } | null;
+  }>(tx, sql`SELECT case_retention(${caseId}, ${asOf}) AS r`);
+  const holds = (found?.r?.holds ?? []).map((h) => ({
+    ...h,
+    placed_at: instantOf(h.placed_at) as string,
+    released_at: instantOf(h.released_at),
+  }));
+  const disposals = (found?.r?.disposals ?? []).map((d) => ({
+    ...d,
+    ran_at: instantOf(d.ran_at) as string,
+  }));
+  return { holds, disposals };
+}
+
 export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundle> {
   await lockForRead(tx, input);
 
@@ -863,7 +888,15 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     policyVersions,
   });
   const meetings = await bundleMeetings(tx, row.id, asOf);
-  const meetingActors = meetings.flatMap((m) => m.consent_events.map((e) => e.actor_id));
+  const retention = await bundleRetention(tx, row.id, asOf);
+  const meetingActors = [
+    ...meetings.flatMap((m) => m.consent_events.map((e) => e.actor_id)),
+    ...retention.holds.flatMap((h) =>
+      h.released_by_actor_id
+        ? [h.placed_by_actor_id, h.released_by_actor_id]
+        : [h.placed_by_actor_id],
+    ),
+  ];
   for (const id of [...checks.actorIds, ...opens.map((o) => o.actor_id), ...meetingActors])
     named.add(id);
   const actors = await bundleActors(tx, named, {
@@ -929,6 +962,8 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     ...(reopenings.length ? { reopenings } : {}),
     ...checks.added,
     ...(meetings.length ? { meetings } : {}),
+    ...(retention.holds.length ? { legal_holds: retention.holds } : {}),
+    ...(retention.disposals.length ? { disposals: retention.disposals } : {}),
   };
 
   const bundle = {

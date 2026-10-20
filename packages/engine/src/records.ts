@@ -21,11 +21,6 @@ export function transcriptDisposalAt(input: {
   return input.minutesSentAt ?? after(input.meetingAt, input.days);
 }
 
-/** When notes their writer deleted may go: `days` later; kept notes never. */
-export function notesDisposalAt(input: { deletedAt: Date | null; days: number }): Date | null {
-  return input.deletedAt ? after(input.deletedAt, input.days) : null;
-}
-
 /**
  * Where a hold stands. A released hold still protects what it covered for 30 days, as Microsoft
  * Purview's delay hold does, so a hold released by mistake can be placed again before anything goes.

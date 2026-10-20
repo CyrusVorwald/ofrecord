@@ -1,0 +1,337 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { caseLabel, holdStanding } from "@ofrecord/engine";
+import { type HeldMaterialKind, heldMaterialKinds, type LegalHold } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/holds";
+import { sql } from "drizzle-orm";
+import { audit } from "../audit/log.ts";
+import { storeReserved } from "../audit-package/stored.ts";
+import { writeZip } from "../audit-package/zip.ts";
+import { reservePendingUpload, signedFile } from "../documents/files.ts";
+import { databaseCode, invalid, notFound, refused } from "../errors.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
+import { one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+
+/**
+ * Legal holds (ADR 0018, section 8; docs/api-surface.md, Records): placed, listed, released, and
+ * exported by a records officer (`org.records.manage`, which the registry checks Organization-wide
+ * and row security again). Whether a hold covers any item is the database's one check
+ * (`hold_ids_covering`); nothing here decides it.
+ */
+
+interface HoldRow {
+  id: string;
+  name: string;
+  kind: LegalHold["kind"];
+  reason: string;
+  case_ids: string[];
+  meeting_ids: string[];
+  custodian_actor_ids: string[];
+  starts_on: string | null;
+  ends_on: string | null;
+  released_at: Date | null;
+  released_by_actor_id: string | null;
+  created_at: Date;
+  created_by_actor_id: string;
+}
+
+interface ExportRow {
+  id: string;
+  legal_hold_id: string;
+  counts: Record<string, number>;
+  file_id: string | null;
+  created_at: Date;
+  created_by_actor_id: string;
+}
+
+const holdColumns = sql`id, name, kind, reason, case_ids, meeting_ids, custodian_actor_ids,
+  starts_on::text AS starts_on, ends_on::text AS ends_on, released_at, released_by_actor_id,
+  created_at, created_by_actor_id`;
+
+type Labels = Map<string, string>;
+
+/** How the caller sees each Case, Meeting, and person a hold names; one it cannot read is absent. */
+async function labelsOf(ctx: OperationContext, holds: readonly HoldRow[]) {
+  const all = (pick: (h: HoldRow) => string[]) => uuidArray([...new Set(holds.flatMap(pick))]);
+  const [cases, meetings, people] = await Promise.all([
+    rows<{ id: string; number: number }>(
+      ctx.tx,
+      sql`SELECT id, number FROM cases WHERE id = ANY(${all((h) => h.case_ids)})`,
+    ),
+    rows<{ id: string; title: string }>(
+      ctx.tx,
+      sql`SELECT id, title FROM meetings WHERE id = ANY(${all((h) => h.meeting_ids)})`,
+    ),
+    rows<{ id: string; display_name: string }>(
+      ctx.tx,
+      sql`SELECT id, display_name FROM actors WHERE id = ANY(${all((h) => h.custodian_actor_ids)})`,
+    ),
+  ]);
+  return {
+    cases: new Map(cases.map((c) => [c.id, caseLabel(c.number)])) as Labels,
+    meetings: new Map(meetings.map((m) => [m.id, m.title])) as Labels,
+    people: new Map(people.map((p) => [p.id, p.display_name])) as Labels,
+  };
+}
+
+const named = (ids: string[], labels: Labels, unread: string) =>
+  ids.map((id) => {
+    const label = labels.get(id);
+    return { id, label: label ?? unread, readable: label !== undefined };
+  });
+
+function shown(
+  ctx: OperationContext,
+  h: HoldRow,
+  labels: Awaited<ReturnType<typeof labelsOf>>,
+  exports: readonly ExportRow[],
+): LegalHold {
+  const standing = holdStanding({ releasedAt: h.released_at, now: ctx.now });
+  return {
+    id: h.id,
+    name: h.name,
+    kind: h.kind,
+    reason: h.reason,
+    cases: named(h.case_ids, labels.cases, "A case you cannot read"),
+    meetings: named(h.meeting_ids, labels.meetings, "A meeting you cannot read"),
+    custodians: named(h.custodian_actor_ids, labels.people, "Someone you cannot see"),
+    starts_on: h.starts_on,
+    ends_on: h.ends_on,
+    state: standing.state,
+    placed_at: h.created_at.toISOString(),
+    placed_by_actor_id: h.created_by_actor_id,
+    released_at: h.released_at?.toISOString() ?? null,
+    released_by_actor_id: h.released_by_actor_id,
+    deletion_resumes_at: standing.deletionResumesAt?.toISOString() ?? null,
+    exports: exports
+      .filter((x) => x.legal_hold_id === h.id)
+      .map((x) => ({
+        id: x.id,
+        exported_at: x.created_at.toISOString(),
+        exported_by_actor_id: x.created_by_actor_id,
+        counts: x.counts,
+        file_id: x.file_id,
+      })),
+  };
+}
+
+/** The holds the caller reads, newest first, or the one named. */
+async function holdsOf(ctx: OperationContext, id?: string): Promise<LegalHold[]> {
+  const found = await rows<HoldRow>(
+    ctx.tx,
+    sql`SELECT ${holdColumns} FROM legal_holds ${id ? sql`WHERE id = ${id}` : sql``}
+         ORDER BY created_at DESC, id DESC`,
+  );
+  if (!found.length) return [];
+  const exports = await rows<ExportRow>(
+    ctx.tx,
+    sql`SELECT id, legal_hold_id, counts, file_id, created_at, created_by_actor_id FROM hold_exports
+         WHERE legal_hold_id = ANY(${uuidArray(found.map((h) => h.id))}) ORDER BY created_at DESC, id DESC`,
+  );
+  const labels = await labelsOf(ctx, found);
+  return found.map((h) => shown(ctx, h, labels, exports));
+}
+
+async function holdOf(ctx: OperationContext, id: string): Promise<LegalHold> {
+  const [hold] = await holdsOf(ctx, id);
+  if (!hold) throw notFound("That hold was not found.");
+  return hold;
+}
+
+/** Ids among `ids` the caller cannot read in `table`, each at its place in the input. */
+async function unreadable(
+  ctx: OperationContext,
+  table: "cases" | "meetings" | "actors",
+  field: string,
+  ids: readonly string[],
+) {
+  if (!ids.length) return [];
+  const found = new Set(
+    (
+      await rows<{ id: string }>(
+        ctx.tx,
+        sql`SELECT id FROM ${sql.identifier(table)} WHERE id = ANY(${uuidArray([...ids])})`,
+      )
+    ).map((r) => r.id),
+  );
+  return ids.flatMap((id, i) =>
+    found.has(id) ? [] : [{ path: [field, i], message: "That was not found." }],
+  );
+}
+
+const listLegalHolds = implement(contracts.listLegalHolds, {
+  scope: "organization",
+  async handler(ctx) {
+    return { items: await holdsOf(ctx) };
+  },
+});
+
+/**
+ * Places a hold over what the caller can read: a Case, a Meeting, or a person they cannot see is
+ * refused at its place. Takes the Organization's records lock first, so a removal running now
+ * either finishes before the hold exists or sees it.
+ */
+const placeLegalHold = implement(contracts.placeLegalHold, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const issues = [
+      ...(await unreadable(ctx, "cases", "case_ids", input.case_ids)),
+      ...(await unreadable(ctx, "meetings", "meeting_ids", input.meeting_ids)),
+      ...(await unreadable(ctx, "actors", "custodian_actor_ids", input.custodian_actor_ids)),
+    ];
+    if (issues.length) throw invalid("Some of what this hold names was not found.", issues);
+    await ctx.tx.execute(sql`SELECT records_lock(${ctx.session.organizationId})`);
+    const id = uuidv7();
+    await ctx.tx.execute(
+      sql`INSERT INTO legal_holds (id, organization_id, name, kind, reason, case_ids, meeting_ids,
+            custodian_actor_ids, starts_on, ends_on, created_at, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${input.name}, ${input.kind}, ${input.reason},
+            ${uuidArray([...new Set(input.case_ids)])}, ${uuidArray([...new Set(input.meeting_ids)])},
+            ${uuidArray([...new Set(input.custodian_actor_ids)])}, ${input.starts_on ?? null}::date,
+            ${input.ends_on ?? null}::date, ${ctx.now}, ${ctx.actor.id})`,
+    );
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "legal_hold.placed",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "legal_hold",
+      subjectId: id,
+      detail: {
+        name: input.name,
+        kind: input.kind,
+        case_ids: input.case_ids,
+        meeting_ids: input.meeting_ids,
+        custodian_actor_ids: input.custodian_actor_ids,
+        starts_on: input.starts_on ?? null,
+        ends_on: input.ends_on ?? null,
+      },
+    });
+    return holdOf(ctx, id);
+  },
+});
+
+/** Releases a hold once; a second release answers it as it stands. */
+const releaseLegalHold = implement(contracts.releaseLegalHold, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const released = await one<{ id: string }>(
+      ctx.tx,
+      sql`UPDATE legal_holds SET released_at = ${ctx.now}, released_by_actor_id = ${ctx.actor.id}
+           WHERE id = ${input.legal_hold_id} AND released_at IS NULL RETURNING id`,
+    );
+    if (released)
+      await audit(ctx.tx, scopeOf(ctx), {
+        kind: "legal_hold.released",
+        actorId: ctx.actor.id,
+        channel: ctx.channel,
+        subjectKind: "legal_hold",
+        subjectId: released.id,
+      });
+    return holdOf(ctx, input.legal_hold_id);
+  },
+});
+
+interface HeldItem {
+  kind: HeldMaterialKind;
+  id: string;
+  content: unknown;
+  sha256: string;
+}
+
+const encoder = new TextEncoder();
+const json = (value: unknown) => encoder.encode(`${JSON.stringify(value, null, 2)}\n`);
+
+/** Reads what the hold covers through the owner's export function, which records it first. */
+async function readHeld(ctx: OperationContext, holdId: string, exportId: string) {
+  try {
+    return await rows<HeldItem>(
+      ctx.tx,
+      sql`SELECT kind, id, content, sha256 FROM read_held_material(${holdId}, ${exportId})`,
+    );
+  } catch (error) {
+    if (databaseCode(error) === "OFRHR")
+      throw refused({
+        code: "hold-released",
+        message: "This hold was released, so it can no longer be exported.",
+      });
+    if (databaseCode(error) === "P0002") throw notFound("That hold was not found.");
+    throw error;
+  }
+}
+
+/**
+ * Exports what a hold covers, private notes included: the owner's function records every item's
+ * kind, id, and SHA-256 before it answers any, and the ZIP (a manifest, then each item) is stored
+ * as a File only the exporting records officer can download.
+ */
+const exportHeldMaterial = implement(contracts.exportHeldMaterial, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const hold = await holdOf(ctx, input.legal_hold_id);
+    const exportId = uuidv7();
+    const items = await readHeld(ctx, hold.id, exportId);
+    const counts = Object.fromEntries(
+      heldMaterialKinds.map((k) => [k, items.filter((i) => i.kind === k).length]),
+    ) as Record<HeldMaterialKind, number>;
+    const zip = writeZip(
+      [
+        {
+          path: "manifest.json",
+          data: json({
+            hold: { id: hold.id, name: hold.name, kind: hold.kind, reason: hold.reason },
+            export_id: exportId,
+            exported_at: ctx.now.toISOString(),
+            exported_by_actor_id: ctx.actor.id,
+            items: items.map(({ kind, id, sha256 }) => ({ kind, id, sha256 })),
+          }),
+        },
+        ...items.map((i) => ({ path: `items/${i.kind}/${i.id}.json`, data: json(i.content) })),
+      ],
+      { modifiedAt: ctx.now },
+    );
+    const reserved = await reservePendingUpload(ctx, {
+      documentId: null,
+      projectId: null,
+      contentType: "application/zip",
+      sizeBytes: zip.byteLength,
+    });
+    await ctx.ports.storage.put(reserved.key, zip, "application/zip");
+    const stored = await storeReserved(ctx, reserved, zip, {
+      contentType: "application/zip",
+      originalName: `legal-hold-${ctx.now.toISOString().slice(0, 10)}.zip`,
+    });
+    await ctx.tx.execute(
+      sql`UPDATE hold_exports SET file_id = ${stored.id} WHERE id = ${exportId}`,
+    );
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "legal_hold.exported",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "legal_hold",
+      subjectId: hold.id,
+      detail: { export_id: exportId, counts, file_id: stored.id, file_sha256: stored.sha256 },
+    });
+    const signed = await signedFile(ctx, stored.id);
+    if (!signed) throw notFound("The export could not be read back.");
+    return {
+      export: {
+        id: exportId,
+        exported_at: ctx.now.toISOString(),
+        exported_by_actor_id: ctx.actor.id,
+        counts,
+        file_id: stored.id,
+      },
+      counts,
+      download_url: signed.url,
+      download_url_expires_at: signed.expiresAt.toISOString(),
+    };
+  },
+});
+
+export const holdOperations = [
+  listLegalHolds,
+  placeLegalHold,
+  releaseLegalHold,
+  exportHeldMaterial,
+] as const;

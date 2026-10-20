@@ -1628,6 +1628,34 @@ export const operations = {
     pathFields: ["project_id", "query_run_id"],
     permissions: ["project.read"],
   },
+  "list-legal-holds": {
+    method: "GET",
+    path: "/legal-holds",
+    pathFields: [],
+    permissions: ["org.records.manage"],
+  },
+  "place-legal-hold": {
+    method: "POST",
+    path: "/legal-holds",
+    pathFields: [],
+    permissions: ["org.records.manage"],
+    confirmation: "Place the hold {name}.",
+  },
+  "release-legal-hold": {
+    method: "POST",
+    path: "/legal-holds/{legal_hold_id}/release",
+    pathFields: ["legal_hold_id"],
+    permissions: ["org.records.manage"],
+    confirmation: "Release this hold. What it covers may be deleted again in 30 days.",
+  },
+  "export-held-material": {
+    method: "POST",
+    path: "/legal-holds/{legal_hold_id}/export",
+    pathFields: ["legal_hold_id"],
+    permissions: ["org.records.manage"],
+    confirmation:
+      "Export what this hold covers, private notes included. The export and everything it reads are recorded.",
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

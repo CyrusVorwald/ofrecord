@@ -1,0 +1,171 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Every deletion path in the service, and what a legal hold does to it (ADR 0018, section 8;
+ * docs/security.md, Retention). A site is a statement that deletes rows, marks one deleted,
+ * overwrites a row's words, or removes stored bytes. Each file's sites are counted, so a new one
+ * fails here until it is classified: the material a hold covers goes only through the database's
+ * owner functions and triggers, which ask the one hold check (`hold_ids_covering`); everything else
+ * is said to be no such material, and why.
+ */
+type Verdict =
+  /** The owner's function or trigger refuses it under a hold. */
+  | "refused"
+  /** The hold check passes the row over, and the rest goes on. */
+  | "skipped"
+  /** The earlier words are kept unread first, in `held_copies`. */
+  | "kept"
+  /** Not material a hold covers; the reason says why. */
+  | "not material"
+  /** Nothing is destroyed: the row or every earlier version stays. */
+  | "nothing destroyed";
+
+interface Path {
+  sites: number;
+  verdict: Verdict;
+  why: string;
+  /** Where the verdict is proved, for the paths a hold reaches. */
+  proof?: string;
+}
+
+const register: Record<string, Path> = {
+  "sql.ts": {
+    sites: 4,
+    verdict: "skipped",
+    why: "The 30-day unsent purge: a held row is passed over by the trigger unsent_texts_hold_delete. The webhook delivery log (two) and expired tokens, links, and sessions are not material: ids and headers, never content, and what an event said stays in the change feed.",
+    proof: "holds.test.ts: passes a held unsent text over in the maintenance purge",
+  },
+  "unsent/index.ts": {
+    sites: 1,
+    verdict: "kept",
+    why: "A writer clearing or rewriting unsent words: the trigger unsent_texts_hold_update keeps the earlier words of held ones.",
+    proof: "holds.test.ts: keeps a held writer's cleared unsent words",
+  },
+  "meetings/case-meetings.ts": {
+    sites: 1,
+    verdict: "kept",
+    why: "A writer saving Your notes over earlier ones: the trigger personal_notes_hold_guard keeps the earlier words of held notes, and refuses their delete.",
+    proof: "holds.test.ts: keeps held notes' earlier words when a save removes most of them",
+  },
+  "context/store.ts": {
+    sites: 1,
+    verdict: "kept",
+    why: "A connector's refresh, the Case mailbox's merge of a thread included: the trigger context_items_hold_update keeps the earlier words of a held item at every change.",
+    proof:
+      "holds.test.ts: keeps a held context item's words when the Case mailbox's merge changes them",
+  },
+  "comments/index.ts": {
+    sites: 1,
+    verdict: "nothing destroyed",
+    why: "A Comment's delete marks it; every body it had stays in comment_versions.",
+  },
+  "webhooks/operations.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "A webhook's delete marks a subscription, not content.",
+  },
+  "apps/uninstall.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Uninstalling an App marks its webhooks deleted, not content.",
+  },
+  "records/display-name.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "A Case's title is derived from its Record's name, which history keeps.",
+  },
+  "organization/audit-watch.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Turning a Project's audit watch off deletes a setting.",
+  },
+  "permissions/operations.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Clearing a permission mode deletes a setting.",
+  },
+  "registry/idempotency.ts": {
+    sites: 2,
+    verdict: "not material",
+    why: "A request's in-flight key, never content.",
+  },
+  "jobs/queue.ts": { sites: 1, verdict: "not material", why: "Finished jobs." },
+  "jobs/worker.ts": { sites: 1, verdict: "not material", why: "Expired request keys." },
+  "views/preferences.ts": { sites: 1, verdict: "not material", why: "A reader's display." },
+  "views/index.ts": { sites: 1, verdict: "not material", why: "A View's definition." },
+  "views/tabs.ts": { sites: 3, verdict: "not material", why: "Pinned Views." },
+  "views/follows.ts": { sites: 2, verdict: "not material", why: "Favourites and subscriptions." },
+  "documents/files.ts": {
+    sites: 4,
+    verdict: "not material",
+    why: "Bytes never confirmed as a File (an abandoned upload), or a duplicate of bytes another File keeps.",
+  },
+  "documents/operations.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Bytes stored by a transaction that rolled back.",
+  },
+  "context/attachments.ts": {
+    sites: 2,
+    verdict: "not material",
+    why: "Bytes stored by a transaction that rolled back, or a duplicate of kept bytes.",
+  },
+  "pages/freeze.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Bytes stored by a Freeze that rolled back; revisions are append-only.",
+  },
+  "audit-package/stored.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Bytes stored by a package that rolled back.",
+  },
+  "email/add-evidence.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Bytes stored by an emailed upload that rolled back.",
+  },
+  "retention/disposal.ts": {
+    sites: 2,
+    verdict: "skipped",
+    why: "The disposal job calls dispose_transcript and dispose_deleted_notes, which remove nothing a hold covers.",
+    proof: "holds.test.ts: the disposal job",
+  },
+};
+
+/** What counts as a site: deleting rows or bytes, marking deleted, or overwriting words. */
+const SITE =
+  /DELETE FROM|storage\.delete\(|deleted_at = |SET (body|content|text|title) ?=|dispose_(transcript|deleted_notes)\(/g;
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return name === "testing" ? [] : sources(path);
+    return path.endsWith(".ts") && !path.endsWith(".test.ts") ? [path] : [];
+  });
+}
+
+describe("every deletion path, classified (ADR 0018, section 8)", () => {
+  const root = join(import.meta.dirname, "..");
+  const found = Object.fromEntries(
+    sources(root).flatMap((path) => {
+      const n = readFileSync(path, "utf8").match(SITE)?.length ?? 0;
+      return n ? [[relative(root, path), n]] : [];
+    }),
+  );
+
+  it("names each file that deletes, with as many sites as it has", () => {
+    expect(found).toEqual(
+      Object.fromEntries(Object.entries(register).map(([f, p]) => [f, p.sites])),
+    );
+  });
+
+  it("proves each path a hold reaches", () => {
+    const reached = Object.values(register).filter(
+      (p) => p.verdict !== "not material" && p.verdict !== "nothing destroyed",
+    );
+    expect(reached.every((p) => p.proof)).toBe(true);
+  });
+});

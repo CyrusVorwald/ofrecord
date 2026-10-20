@@ -3,7 +3,6 @@ import {
   captureNeedsHolds,
   holdStanding,
   isGovernmentAddress,
-  notesDisposalAt,
   transcriptDisposalAt,
 } from "./records.ts";
 
@@ -27,11 +26,6 @@ describe("when the disposal job may remove material (ADR 0018, section 8)", () =
     expect(
       transcriptDisposalAt({ minutesSentAt: null, meetingAt: day("2026-05-01"), days: 7 }),
     ).toEqual(day("2026-05-08"));
-  });
-
-  it("removes deleted notes 30 days after the writer deleted them, and kept notes never", () => {
-    expect(notesDisposalAt({ deletedAt: day("2026-05-01"), days: 30 })).toEqual(day("2026-05-31"));
-    expect(notesDisposalAt({ deletedAt: null, days: 30 })).toBeNull();
   });
 });
 
