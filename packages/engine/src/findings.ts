@@ -195,6 +195,21 @@ export const findings = {
   stageMembership: (requirement: string, id: string) =>
     blocking("stage-membership", `${requirement} is in more than one stage.`, id),
   /** `parts` as the list reads them: "requirements", "stages", or "milestones". */
+  /** An Outline with no section (ADR 0016, section 7). */
+  outlineEmpty: (outline: string) =>
+    blocking("outline-empty", `The outline ${outline} has no section. Add one.`),
+  /** An Outline whose sections share a heading. */
+  outlineDuplicateHeading: (outline: string, heading: string) =>
+    blocking(
+      "outline-duplicate-heading",
+      `The outline ${outline} has two sections headed ${heading}.`,
+    ),
+  /** An Outline's facts block naming something that is not an Attribute of the Object. */
+  outlineUnknownFact: (outline: string, slug: string) =>
+    blocking(
+      "outline-unknown-fact",
+      `The outline ${outline} fills the fact ${slug}, which is not an attribute of this object.`,
+    ),
   duplicateId: (parts: string, id: string) =>
     blocking("duplicate-id", `Two ${parts} share the id ${id}.`),
   /** A Requirement that takes an id a Condition's Requirements are given (2). */

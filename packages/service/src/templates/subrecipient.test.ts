@@ -40,10 +40,18 @@ const both: [string, Template, typeof subawardMonitoring, string[]][] = [
 ];
 
 it.each(both)("%s is the engine fixture with its Checks", (_, t, fixture, checks) => {
-  const { documentTypes, returnAsks, ...rest } = t.process.definition;
+  const { documentTypes, returnAsks, outlines: _outlines, ...rest } = t.process.definition;
   expect(rest).toEqual(fixture);
   expect(returnAsks).toEqual({ setting: "advise" });
   expect((documentTypes ?? []).flatMap((d) => d.checks.map((c) => c.id))).toEqual(checks);
+});
+
+it("subaward monitoring carries a risk determination and minutes as outlines, verified clean", () => {
+  const { outlines } = subawardMonitoringTemplate.process.definition;
+  expect(outlines?.map((o) => [o.kind, o.requirement ?? null])).toEqual([
+    ["determination", "risk"],
+    ["minutes", null],
+  ]);
 });
 
 it("both templates install the names the engine fixture resolves", () => {

@@ -377,6 +377,45 @@ const definition: ProcessDefinition = {
   ],
   tables: [monitoringLevel],
   returnAsks: { setting: "advise" },
+  // Page skeletons (ADR 0016, section 7): the risk determination 2 CFR 200.332(c) asks for, and minutes.
+  outlines: [
+    {
+      id: "risk-determination",
+      kind: "determination",
+      name: "Risk determination",
+      requirement: "risk",
+      sections: [
+        {
+          heading: "The subrecipient",
+          instruction: "Who they are and what the subaward funds, as the case's facts state.",
+        },
+        {
+          heading: "Risk factors",
+          instruction:
+            "Prior experience with similar subawards, audit results, new personnel or systems, and Federal monitoring, each citing what shows it.",
+        },
+        {
+          heading: "Determination",
+          instruction: "The risk level and the monitoring it calls for, with the reason.",
+        },
+        {
+          heading: "Specific conditions",
+          instruction: "Any specific conditions under 2 CFR 200.208, or none.",
+        },
+      ],
+    },
+    {
+      id: "risk-review-minutes",
+      kind: "minutes",
+      name: "Risk review minutes",
+      sections: [
+        { heading: "Attendees", instruction: "Who attended, by name." },
+        { heading: "Discussed", instruction: "What was discussed, citing the transcript." },
+        { heading: "Decided", instruction: "What was decided, and by whom." },
+        { heading: "Actions", instruction: "What each person agreed to do, and by when." },
+      ],
+    },
+  ],
   documentTypes: [
     {
       type: "subaward-agreement",
