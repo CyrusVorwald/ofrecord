@@ -212,8 +212,11 @@ function writeKept(name: string, kept: Kept | null) {
 /** How an event ends a turn, or null for one that does not. */
 function endOf(event: StreamEvent): Ended | null {
   if (event.name === "done") return { kind: "done", data: event.data };
-  if (event.name === "error")
-    return { kind: "error", error: new ApiError(400, event.data as never) };
+  // The server's error response, with its status, so a refusal reads as any other (A8).
+  if (event.name === "error") {
+    const failure = event.data as { status?: number } & ConstructorParameters<typeof ApiError>[1];
+    return { kind: "error", error: new ApiError(failure.status ?? 400, failure) };
+  }
   if (event.name === "stopped") return { kind: "stopped" };
   return null;
 }

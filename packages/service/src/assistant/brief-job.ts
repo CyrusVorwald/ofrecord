@@ -23,6 +23,9 @@ const BRIEF_AFTER_CHARACTERS = 2500;
 
 const NAME = "case-brief-after-transcript";
 
+/** The refusals that leave nothing to make, as distinct from a failure to try again. */
+const settledWithout = new Set(["not_found", "not_permitted", "refused"]);
+
 /**
  * Enqueues the brief of each Case of the meeting for `forActorId`, in the transaction that wrote
  * the transcript, once the meeting has ended and its words (never a left-out speaker's) pass the
@@ -96,9 +99,10 @@ export const caseBriefAfterTranscript = defineJobKind({
       );
       await whileBusy(() => worker.actingAs(actor, (ctx) => storeBrief(ctx, prepared)));
     } catch (error) {
-      // The assistant off, the case no longer readable, or the provider refusing: nothing to make,
-      // and the person can still ask on the Brief tab. A provider failure is tried again.
-      if (!isServiceError(error) || error.code === "unavailable") throw error;
+      // The assistant off, the case no longer readable, a meeting whose AI is off, or the person no
+      // longer allowed: nothing to make, and the person can still ask on the Brief tab. Anything
+      // else fails the job, so it is tried again and, at its last try, recorded (static review A8).
+      if (!(isServiceError(error) && settledWithout.has(error.code))) throw error;
     }
   },
 });
