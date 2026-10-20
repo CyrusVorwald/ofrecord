@@ -20,17 +20,20 @@ const viewSubscriptions = (projectId: string) =>
   });
 
 /**
- * Whether the reader keeps a View among their favourites and subscribes to it, and the writes that
- * change either.
+ * Whether the reader keeps a View among their favourites and subscribes to it, to new matches and
+ * to a matching case's state changing (Linear's "issue status changed"), and the writes that
+ * change each.
  */
 export function useViewFollows(projectId: string, viewId: string | undefined) {
   const favourite = !!useQuery({ ...favouriteViews, enabled: !!viewId }).data?.items.some(
     (f) => f.view_id === viewId,
   );
-  const subscribed = !!useQuery({
+  const subscription = useQuery({
     ...viewSubscriptions(projectId),
     enabled: !!viewId,
-  }).data?.items.some((s) => s.view_id === viewId);
+  }).data?.items.find((s) => s.view_id === viewId);
+  const subscribed = !!subscription;
+  const statusChanges = subscription?.status_changes ?? false;
   const favourites = { invalidates: [keys.favouriteViews()] };
   const subscriptions = { invalidates: [keys.viewSubscriptions(projectId)] };
   const add = useWrite("favourite-view", favourites);
@@ -41,8 +44,11 @@ export function useViewFollows(projectId: string, viewId: string | undefined) {
   return {
     favourite,
     subscribed,
+    statusChanges,
     toggleFavourite: () => (favourite ? remove : add).mutate(of),
     toggleSubscription: () => (subscribed ? unsubscribe : subscribe).mutate(of),
+    /** Status changes too, which subscribes; off again keeps the subscription to new matches. */
+    toggleStatusChanges: () => subscribe.mutate({ ...of, status_changes: !statusChanges }),
     error: add.error ?? remove.error ?? subscribe.error ?? unsubscribe.error,
   };
 }

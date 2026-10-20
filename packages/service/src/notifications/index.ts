@@ -668,7 +668,12 @@ async function viewMatchedContent(
   if ("drop" in shown) return shown;
   const { heading, path } = shown;
   return {
-    content: { kind: "view_matched", case: heading, view: String(notice.detail.what ?? "a view") },
+    content: {
+      kind: "view_matched",
+      case: heading,
+      view: String(notice.detail.what ?? "a view"),
+      ...(typeof notice.detail.status === "string" ? { status: notice.detail.status } : {}),
+    },
     page: path,
   };
 }
@@ -820,7 +825,8 @@ async function meetingInvitationContent(
 const digestLine = (c: Extract<CaseNoticeRead, { content: unknown }>["content"]) => {
   if (c.kind === "decided")
     return inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement });
-  if (c.kind === "view_matched") return inboxReason("view_matched", { what: c.view });
+  if (c.kind === "view_matched")
+    return inboxReason("view_matched", { what: c.view, status: c.status });
   const said = c.quote.join(" ");
   const words = said.length > 140 ? `${said.slice(0, 140).replace(/\s+\S*$/, "")}…` : said;
   return commentNotice.summaryLine(c.kind, c.byName, words);

@@ -20347,6 +20347,9 @@
           "project_id": {
             "type": "string"
           },
+          "status_changes": {
+            "type": "boolean"
+          },
           "view_id": {
             "type": "string"
           }
@@ -20354,6 +20357,7 @@
         "required": [
           "view_id",
           "project_id",
+          "status_changes",
           "created_at"
         ],
         "type": "object"
@@ -67206,7 +67210,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it. A view whose filter names a field known only now cannot be subscribed to.",
+        "description": "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it; with status_changes, so does each change of a matching case's state, ended as which or reopened. Subscribing again sets status_changes. A view whose filter names a field known only now cannot be subscribed to.",
         "operationId": "subscribe-view",
         "parameters": [
           {
@@ -67243,6 +67247,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "status_changes": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "view_id": {
                     "format": "uuid",
                     "type": "string"

@@ -70,7 +70,7 @@ const unfavouriteView = implement(contracts.unfavouriteView, {
 });
 
 type Subscription = z.input<typeof contracts.ViewSubscriptionRow>;
-const subscriptionColumns = sql`view_id, project_id, created_at`;
+const subscriptionColumns = sql`view_id, project_id, status_changes, created_at`;
 
 const listViewSubscriptions = implement(contracts.listViewSubscriptions, {
   scope: "project",
@@ -108,9 +108,11 @@ const subscribeView = implement(contracts.subscribeView, {
     const view = await loadView(ctx, input.project_id, input.view_id);
     await judgeable(ctx, input.project_id, view);
     await ctx.tx.execute(
-      sql`INSERT INTO view_subscriptions (id, organization_id, project_id, actor_id, view_id, created_by_actor_id)
-          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.project_id}, ${ctx.actor.id}, ${input.view_id}, ${ctx.actor.id})
-          ON CONFLICT (organization_id, actor_id, view_id) DO NOTHING`,
+      sql`INSERT INTO view_subscriptions (id, organization_id, project_id, actor_id, view_id, status_changes, created_by_actor_id)
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.project_id}, ${ctx.actor.id}, ${input.view_id}, ${input.status_changes}, ${ctx.actor.id})
+          ON CONFLICT (organization_id, actor_id, view_id)
+          DO UPDATE SET status_changes = EXCLUDED.status_changes
+          WHERE view_subscriptions.status_changes IS DISTINCT FROM EXCLUDED.status_changes`,
     );
     return (await one<Subscription>(
       ctx.tx,

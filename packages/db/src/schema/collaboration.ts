@@ -351,6 +351,8 @@ export const viewSubscriptions = pgTable(
     projectId: uuid("project_id").notNull(),
     actorId: uuid("actor_id").notNull(),
     viewId: uuid("view_id").notNull(),
+    /** Also tell the reader when a matching Case's state changes (Linear's "issue status changed"). */
+    statusChanges: boolean("status_changes").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),

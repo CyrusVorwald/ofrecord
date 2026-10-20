@@ -141,6 +141,8 @@ export interface ViewMatchedNotice extends Addressed {
   kind: "view_matched";
   case: CaseHeading;
   view: string;
+  /** How a matching Case's state changed, for a subscriber who asked to hear of it. */
+  status?: string | undefined;
   link: { url: string };
 }
 
@@ -393,7 +395,7 @@ const decisionParts = (c: DecisionNotice, footer: string[]): NoticeParts => ({
 /** A view match's parts: the engine's sentence under the case, and a button to the case. */
 const viewMatchedParts = (c: ViewMatchedNotice, footer: string[]): NoticeParts => ({
   subject: subjectOf(c.case),
-  lead: [inboxReason("view_matched", { what: c.view })],
+  lead: [inboxReason("view_matched", { what: c.view, status: c.status })],
   heading: headingOf(c.case),
   facts: [],
   action: { label: `Open ${caseLabel(c.case.number)}`, url: c.link.url },

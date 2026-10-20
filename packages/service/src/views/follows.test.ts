@@ -126,6 +126,48 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     expect((await matches("requester")).map(([id]) => id)).not.toContain(later.case.id);
   });
 
+  it("tells a subscriber who asked when a matching case's state changes, and no one else", async () => {
+    await h.run("subscribe-view", "admin", {
+      project_id: projectId,
+      view_id: large.id,
+      status_changes: true,
+    });
+    const listed = await h.run<{ items: { view_id: string; status_changes: boolean }[] }>(
+      "list-view-subscriptions",
+      "admin",
+      { project_id: projectId },
+    );
+    expect(listed.items.find((s) => s.view_id === large.id)?.status_changes).toBe(true);
+    const ending = await h.startPurchase({ amount: "60000", vendor: "Ending vendor", by: "admin" });
+    await h.drain();
+    h.clock.advance(60_000);
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: ending.case.id,
+      reason: "Not needed.",
+    });
+    await h.drain();
+    const told = (await matches("admin")).filter(([id]) => id === ending.case.id);
+    expect(told.map(([, reason]) => reason)).toEqual(
+      expect.arrayContaining([
+        "Now matches Large purchases.",
+        "Ended as closed in Large purchases.",
+      ]),
+    );
+    // Turned off again, a state change tells no one.
+    await h.run("subscribe-view", "admin", { project_id: projectId, view_id: large.id });
+    const quiet = await h.startPurchase({ amount: "61000", vendor: "Quiet vendor", by: "admin" });
+    await h.drain();
+    h.clock.advance(60_000);
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: quiet.case.id,
+      reason: "Not needed.",
+    });
+    await h.drain();
+    expect((await matches("admin")).filter(([id]) => id === quiet.case.id)).toHaveLength(1);
+  });
+
   it("removes others' favourites and subscriptions of a View made private, and every one of a View deleted", async () => {
     const watched = await h.run<ViewRow>("create-view", "admin", {
       project_id: projectId,

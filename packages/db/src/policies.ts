@@ -613,6 +613,8 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   view_subscriptions: {
     select: read(`(${OWN_IN_PROJECT}) OR (${SYSTEM_ACTOR})`),
     insert: write(OWN_IN_PROJECT),
+    // Its reader turns status changes on or off (`status_changes`).
+    update: both(OWN_IN_PROJECT),
     delete: read(`(${OWN_IN_PROJECT}) OR (${SYSTEM_ACTOR})`),
   },
   /** A pinned View's tab is read with its View; written as `TAB_CHANGE` says (wave 6). */

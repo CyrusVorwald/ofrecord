@@ -310,6 +310,8 @@ export function inboxReason(
     fallback?: boolean | undefined;
     what?: string | undefined;
     ceiling?: string | undefined;
+    /** For `view_matched`, how a matching Case's state changed (`caseStateChange`). */
+    status?: string | undefined;
   },
 ): string {
   const by = input.by ?? "Someone";
@@ -332,7 +334,11 @@ export function inboxReason(
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
     // A case that newly matches a View the reader subscribes to (wave 6), as Linear's
     // "issue added to view": `what` is the View's name.
-    view_matched: () => `Now matches ${input.what ?? "a view you subscribe to"}`,
+    // With `status`, a matching Case's state changed (Linear's "issue status changed").
+    view_matched: () =>
+      input.status
+        ? `${input.status} in ${input.what ?? "a view you subscribe to"}`
+        : `Now matches ${input.what ?? "a view you subscribe to"}`,
   };
   return line(reasons[kind]());
 }
@@ -440,3 +446,15 @@ export const deliveryFailure = {
     return `${act[failure]}, or reassign ${requirement}.`;
   },
 };
+
+/**
+ * How a Case's state changed, as a subscriber to a View it matches hears of it: "Ended as
+ * approved", "Reopened"; null for a change that leaves the state as it was.
+ */
+export function caseStateChange(
+  change: { kind: "ended"; state: string } | { kind: "case_reopened" } | { kind: string },
+): string | null {
+  if (change.kind === "case_reopened") return "Reopened";
+  if (change.kind === "ended" && "state" in change) return `Ended as ${change.state}`;
+  return null;
+}
