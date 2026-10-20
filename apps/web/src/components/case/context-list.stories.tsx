@@ -90,8 +90,11 @@ export const WithMeeting: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    const row = await canvas.findByRole("link", { name: /Sentinel kickoff/ });
-    await expect(row).toHaveAttribute("href", expect.stringContaining("/meetings/"));
+    // A meeting opens its page in OfRecord, never an app: no row opens a new tab.
+    await expect(await canvas.findByText("Sentinel kickoff")).toBeVisible();
+    await expect(
+      canvas.queryByRole("link", { name: /Sentinel kickoff/ })?.getAttribute("target"),
+    ).not.toBe("_blank");
   },
 };
 

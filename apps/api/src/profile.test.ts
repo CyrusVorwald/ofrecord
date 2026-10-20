@@ -277,6 +277,7 @@ describe("profile loader", () => {
               audit_filings: "none",
               chat: [],
               transcription: "none",
+              context_sources: [],
               ...(extra.adapters as object),
             },
             ...(extra.meeting_platforms ? { meeting_platforms: extra.meeting_platforms } : {}),

@@ -193,9 +193,9 @@ export const operations = [
   ...permissionOperations,
   ...pageOperations,
   ...meetingOperations,
-  ...contextOperations,
   ...caseMeetingOperations,
   ...calendarOperations,
+  ...contextOperations,
   ...assistantOperations,
   ...insightOperations,
 ];
