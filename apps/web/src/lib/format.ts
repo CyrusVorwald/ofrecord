@@ -167,7 +167,7 @@ export const formatTime = (instant: string): string => {
 };
 
 /** A UTC day as a list's group heading names it: "Today", "Yesterday", else its date. */
-export function dayHeading(instant: string, now: Date = new Date()): string {
+function dayHeading(instant: string, now: Date = new Date()): string {
   const day = instant.slice(0, 10);
   if (day === utcDay(now)) return "Today";
   if (day === utcDay(new Date(now.getTime() - 86_400_000))) return "Yesterday";
