@@ -1,4 +1,21 @@
-import { byCodeUnit, endOf, normalize } from "@ofrecord/engine";
+import {
+  byCodeUnit,
+  type CaseRun,
+  coverageNote,
+  type DraftFate,
+  endOf,
+  hours,
+  type KindOf,
+  kindsOf,
+  measuresOf,
+  normalize,
+  returnedBy,
+  runsOf,
+  type ScanVersion,
+  satisfySpans,
+  spread,
+  type Window,
+} from "@ofrecord/engine";
 import type { ProcessDefinition, ReturnAskAbout, Stage } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
@@ -8,21 +25,12 @@ import { definitionChecks } from "../checks/sources.ts";
 import { invalid, notFound } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
-import { asksFor, returnedBy, type ScanVersion, scanProcess } from "./history-scan.ts";
-import {
-  type CaseRun,
-  type DraftFate,
-  draftFates,
-  hours,
-  type KindOf,
-  kindsOf,
-  measuresOf,
-  runsOf,
-  satisfySpans,
-  spread,
-  type Window,
-} from "./measures.ts";
+import { asksFor, scanProcess } from "./history-scan.ts";
+import { draftFates } from "./measures.ts";
 import { resolveReferences } from "./references.ts";
+
+/** Whose Decisions the measures judge. */
+const JUDGED = "Decisions by people on review and approval requirements.";
 
 /**
  * Process health (docs/assisted-submission.md, Process health): how long each Requirement takes to
@@ -250,6 +258,8 @@ export const getProcessHealth = implement(contracts.getProcessHealth, {
       process_id: input.process_id,
       process_name: process.name,
       as_of: asOf.toISOString(),
+      // The one coverage sentence every case query answer carries (Insights words it the same).
+      coverage: `${coverageNote({ subject: "cases", counted: cases.length, asOf })} ${JUDGED}`,
       totals: healthOf(
         cases,
         inUse.map((v) => v.definition),

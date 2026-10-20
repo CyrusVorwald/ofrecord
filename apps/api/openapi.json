@@ -63103,6 +63103,9 @@
                           "type": "object",
                           "x-ofrecord-since": "2026-10-11"
                         },
+                        "coverage": {
+                          "type": "string"
+                        },
                         "process_id": {
                           "type": "string"
                         },
@@ -63417,7 +63420,8 @@
                         "as_of",
                         "totals",
                         "by_version",
-                        "changed"
+                        "changed",
+                        "coverage"
                       ],
                       "type": "object"
                     },

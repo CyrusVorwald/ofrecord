@@ -21106,7 +21106,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 fixes: a Draft field of kind page, for a page's content",
+      "reason": "wave 6 fixes: a process's measures carry their coverage sentence",
       "date": "2026-10-20"
     }
   },
@@ -63107,6 +63107,9 @@
                           "type": "object",
                           "x-ofrecord-since": "2026-10-11"
                         },
+                        "coverage": {
+                          "type": "string"
+                        },
                         "process_id": {
                           "type": "string"
                         },
@@ -63421,7 +63424,8 @@
                         "as_of",
                         "totals",
                         "by_version",
-                        "changed"
+                        "changed",
+                        "coverage"
                       ],
                       "type": "object"
                     },

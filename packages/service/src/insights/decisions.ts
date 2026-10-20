@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { actorNames } from "../members.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
-import { namesDocument } from "../query/evidence.ts";
+import { namesDocument, openedEvidenceCount } from "../query/evidence.ts";
 import { implement } from "../registry/definition.ts";
 import { subjectList } from "./lists.ts";
 import { subjectFrom } from "./rows.ts";
@@ -26,11 +26,6 @@ const sort = {
   keys: [instantKey(sql`d.occurred_at`), idKey(sql`d.id`)],
 };
 
-/** Documents a Decision names that its decider opened before deciding (case_opens, wave 4). */
-const opened = sql`(SELECT count(DISTINCT e.id)::int FROM evidence e JOIN case_opens o
-                      ON o.case_id = e.case_id AND o.document_version_id = e.document_version_id
-                     WHERE e.id = ANY(d.evidence_ids) AND o.actor_id = d.actor_id AND o.opened_at < d.occurred_at)`;
-
 export const listDecisions = implement(contracts.listDecisions, {
   scope: "project",
   async handler(ctx, input) {
@@ -44,7 +39,7 @@ export const listDecisions = implement(contracts.listDecisions, {
                    d.requirement_name_snapshot AS requirement_name, d.outcome, d.effect, d.actor_id, d.on_behalf_of_actor_id,
                    d.occurred_at AS decided_at, d.channel, d.identification_method AS how_identified,
                    (SELECT count(*)::int FROM evidence e WHERE e.id = ANY(d.evidence_ids) AND e.document_version_id IS NOT NULL) AS evidence_named,
-                   CASE WHEN ${namesDocument()} THEN ${opened} ELSE 0 END AS evidence_opened,
+                   CASE WHEN ${namesDocument()} THEN ${openedEvidenceCount()} ELSE 0 END AS evidence_opened,
                    (SELECT o.outcome FROM case_history h JOIN draft_outcomes o ON o.draft_id = (h.detail->'draft'->>'id')::uuid
                      WHERE h.id = d.history_id) AS draft${p.keys}
               FROM ${subjectFrom("decisions")}

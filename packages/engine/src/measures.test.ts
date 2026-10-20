@@ -1,7 +1,14 @@
 import type { ProcessDefinition, RequirementStatus } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import type { ScanEntry, ScanVersion } from "./history-scan.ts";
-import { type CaseRun, type DraftFate, decideSpans, kindsOf, measuresOf } from "./measures.ts";
+import {
+  type CaseRun,
+  type DraftFate,
+  decideSpans,
+  kindsOf,
+  measuresOf,
+  type ScanEntry,
+  type ScanVersion,
+} from "./measures.ts";
 
 /**
  * The baseline measures on fixed histories (docs/assisted-submission.md, Process health,

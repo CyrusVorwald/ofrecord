@@ -371,6 +371,11 @@ export const getProcessHealth = contract({
     by_version: z.array(Health.extend({ process_version_id: z.string(), version_number: z.int() })),
     /** The measures from `since` to `as_of`, beside those of as long a window just before. */
     changed: since(z.object({ since: z.string(), before: Window, after: Window }), "2026-10-11"),
+    /**
+     * What the measures cover, the case query's coverage sentence (`coverageNote`), then whose
+     * Decisions they judge: "Counted over 33 cases you can read now, as of …".
+     */
+    coverage: z.string(),
   }),
   permissions: ["project.read"],
   description:

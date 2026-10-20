@@ -4,7 +4,9 @@ import {
   canonical,
   groupItems,
   type InsightGroup,
+  kindsOf,
   overall,
+  runsOf,
 } from "@ofrecord/engine";
 import type { Insight, insightQuery } from "@ofrecord/schemas/contracts/insights";
 import {
@@ -26,7 +28,7 @@ import { invalid } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { readAllCases } from "../permissions.ts";
 import { scanProcess } from "../processes/history-scan.ts";
-import { draftFates, kindsOf, runsOf } from "../processes/measures.ts";
+import { draftFates } from "../processes/measures.ts";
 import type { SqlField } from "../query/compile.ts";
 import { coverageOf, queryWhere } from "../query/index.ts";
 import { valueNames } from "../query/words.ts";

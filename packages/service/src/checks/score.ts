@@ -1,18 +1,20 @@
-import { canonical, endOf, isPerson } from "@ofrecord/engine";
+import {
+  canonical,
+  endOf,
+  isPerson,
+  returnedBy,
+  type Scan,
+  type ScanEntry,
+  type ScanVersion,
+  time,
+} from "@ofrecord/engine";
 import type { Check, CheckRunResult, CheckRunView } from "@ofrecord/schemas";
 import {
   type CheckTally,
   type SubmissionOutcome,
   submissionOutcomes,
 } from "@ofrecord/schemas/contracts/checks";
-import {
-  asksFor,
-  returnedBy,
-  type Scan,
-  type ScanEntry,
-  type ScanVersion,
-  time,
-} from "../processes/history-scan.ts";
+import { asksFor } from "../processes/history-scan.ts";
 
 /** A run as scoring reads it. */
 export interface ScoredRun {

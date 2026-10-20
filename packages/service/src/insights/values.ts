@@ -1,16 +1,16 @@
-import type { InsightItem } from "@ofrecord/engine";
-import type { InsightMeasure } from "@ofrecord/schemas/insights";
-import { time } from "../processes/history-scan.ts";
 import {
   type CaseRun,
   type DraftFate,
   hours,
+  type InsightItem,
   judgedIn,
   type KindOf,
   returnedIn,
   satisfySpans,
+  time,
   type Window,
-} from "../processes/measures.ts";
+} from "@ofrecord/engine";
+import type { InsightMeasure } from "@ofrecord/schemas/insights";
 import type { InsightRow } from "./rows.ts";
 
 /**

@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Pending } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
-import { formatDateTime, formatShortDate } from "@/lib/format";
+import { formatShortDate } from "@/lib/format";
+import { encodeReading } from "@/lib/insights";
 import { measureRows, type Window } from "@/lib/measures";
 import { processHealth } from "@/lib/tables";
 import { Group } from "./definition-view";
@@ -62,7 +63,21 @@ export function DecisionMeasures({
                 {measureRows(data.changed.after, data.changed.before).map((r) => (
                   <tr key={r.label}>
                     <th scope="row" className={cn(cell, "text-left font-normal text-pretty")}>
-                      {r.label}
+                      {r.insight ? (
+                        <Link
+                          to="/projects/$projectSlug/cases"
+                          params={{ projectSlug }}
+                          search={{
+                            process_id: processId,
+                            insights: encodeReading({ measure: r.insight }),
+                          }}
+                          className={textLink}
+                        >
+                          {r.label}
+                        </Link>
+                      ) : (
+                        r.label
+                      )}
                     </th>
                     <td className={cell}>
                       {r.after}
@@ -79,17 +94,15 @@ export function DecisionMeasures({
               </tbody>
             </table>
             <p className="text-sm text-pretty text-muted-foreground">
-              Counted over{" "}
+              {data.coverage}{" "}
               <Link
                 to="/projects/$projectSlug/cases"
                 params={{ projectSlug }}
                 search={{ process_id: processId }}
                 className={textLink}
               >
-                {data.totals.cases} {data.totals.cases === 1 ? "case" : "cases"}
-              </Link>{" "}
-              you can read, as of {formatDateTime(data.as_of)}. Decisions by people on review and
-              approval requirements.
+                Show the cases
+              </Link>
             </p>
           </>
         )}

@@ -1695,6 +1695,7 @@ export const health = (
       before: { from, to: since, ...measures(changed.before) },
       after: { from: since, to, ...measures(changed.after) },
     },
+    coverage: `Counted over ${t.cases} ${t.cases === 1 ? "case" : "cases"} you can read now, as of 1 October 2026, 09:00:00 UTC. Decisions by people on review and approval requirements.`,
   };
 };
 
