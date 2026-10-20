@@ -319,12 +319,24 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
 
   // Last, since it adds a hundred cases.
   it("refuses a filter that matches more than 100 cases", async () => {
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO cases SELECT (jsonb_populate_record(NULL::cases, to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'number', 1000 + g))).*
-              FROM cases c, generate_series(1, 101) g WHERE c.id = ${theirs}`,
-      ),
-    );
+    await h.sql("admin", async (tx) => {
+      // Every column but the generated ones, which the database writes itself.
+      const columns = (
+        await rows<{ column_name: string }>(
+          tx,
+          sql`SELECT column_name FROM information_schema.columns
+               WHERE table_name = 'cases' AND is_generated = 'NEVER' ORDER BY ordinal_position`,
+        )
+      ).map((c) => `"${c.column_name}"`);
+      const list = sql.raw(columns.join(", "));
+      const from = sql.raw(columns.map((c) => `r.${c}`).join(", "));
+      await tx.execute(
+        sql`INSERT INTO cases (${list}) SELECT ${from}
+              FROM cases c, generate_series(1, 101) g,
+                   jsonb_populate_record(NULL::cases, to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'number', 1000 + g)) r
+             WHERE c.id = ${theirs}`,
+      );
+    });
     expect((await failure(ask({ filter: { process_id: processId } }, "admin"))).message).toBe(
       "A package covers at most 100 cases. Narrow the filter.",
     );
