@@ -2,6 +2,12 @@ import { z } from "zod";
 import { attributeKey, caseOrderAndGroups, QueryFilter } from "./case-query.ts";
 import { caseFilters } from "./contracts/cases.ts";
 import { instant } from "./inputs.ts";
+import {
+  insightBuckets,
+  insightDisplays,
+  insightMeasures,
+  insightPercentiles,
+} from "./insights.ts";
 import { caseColumns, finishedWindows, sortDirections } from "./lists.ts";
 import { allOf, conditionsOf, legacyCaseFilter } from "./query.ts";
 
@@ -57,6 +63,32 @@ const caseDisplay = {
 export const CaseDisplay = z.strictObject(caseDisplay).partial().meta({ id: "CaseDisplay" });
 export type CaseDisplay = z.infer<typeof CaseDisplay>;
 
+/**
+ * A list's Insights reading (docs/api-surface.md, Insights): the measure, slice, segment, bucket,
+ * percentiles, and whether it shows as a graph, a table, or a number. A reader's own is theirs; a
+ * View's definition holds everyone's default, as Linear's "Save current insight" does.
+ */
+export const InsightSetting = z
+  .strictObject({
+    measure: z.enum(insightMeasures),
+    /** A field of the measure's subject to slice by (`attribute:<id>` too), or `none`; the measure's own when absent. */
+    slice: z.string().min(1).max(60).optional(),
+    /** A field to split each bar by, never a date; the measure's own when absent. */
+    segment: z.string().min(1).max(60).optional(),
+    /** A date slice's bucket; a month unless named, a week for a burn-up. */
+    bucket: z.enum(insightBuckets).optional(),
+    percentiles: z
+      .array(z.literal(insightPercentiles))
+      .min(1)
+      .max(insightPercentiles.length)
+      .optional(),
+    display: z.enum(insightDisplays).optional(),
+    /** Whether a duration's hours are drawn on a log scale, as Linear's "Use log scale". */
+    log: z.boolean().optional(),
+  })
+  .meta({ id: "InsightSetting" });
+export type InsightSetting = z.infer<typeof InsightSetting>;
+
 const CaseViewDefinitionV1 = z.strictObject({
   filters: CaseViewFilters,
   sort: z.enum(["created", "updated"]),
@@ -72,6 +104,8 @@ export const CaseViewDefinition = z
     /** The case query's filter tree over Cases (docs/api-surface.md, The case query). */
     filter: QueryFilter.optional(),
     ...caseDisplay,
+    /** The Insights reading everyone sees first on the View (wave 6). */
+    insight: InsightSetting.optional(),
   })
   .meta({ id: "CaseViewDefinition" });
 export type CaseViewDefinition = z.infer<typeof CaseViewDefinition>;

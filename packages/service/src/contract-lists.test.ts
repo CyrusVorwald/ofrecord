@@ -134,6 +134,7 @@ const bindings: Record<string, () => void> = {
   pageKinds: same(schemas.pageKinds, stored.pageKinds),
   referenceSourceKinds: same(schemas.referenceSourceKinds, stored.referenceSourceKinds),
   referenceTargetKinds: same(schemas.referenceTargetKinds, stored.referenceTargetKinds),
+  queryRunReasons: same(schemas.queryRunReasons, stored.queryRunReasons),
 };
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
@@ -194,6 +195,13 @@ const schemasOwned: Record<string, string> = {
   timelinessValues:
     "A Requirement's timeliness, derived on read at a query's instant; nothing stores it.",
   staleReasons: "What the engine's evidence standing reports; nothing stores them.",
+  chartKinds: "What an Insight draws, which its measure fixes; nothing stores it.",
+  insightMeasures:
+    "An Insight's measures; a View and a reader's preference store one as JSON under InsightSetting, and a query run inside its spec.",
+  insightBuckets: "A date slice's buckets; stored only as JSON under InsightSetting.",
+  insightDisplays: "Graph, Table, or Number; stored only as JSON under InsightSetting.",
+  evidenceStates:
+    "Whether a Decision's decider opened the Evidence it names, derived on read from case_opens; nothing stores it.",
   submissionOutcomes:
     "What get-check-accuracy derives on read from the history; nothing stores them.",
 };

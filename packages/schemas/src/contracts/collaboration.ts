@@ -15,7 +15,7 @@ import { COMMENT_MAX } from "../limits.ts";
 import { atOnceNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { CaseDisplay, CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
+import { CaseDisplay, CaseViewDefinition, InsightSetting, ViewRow, viewTargets } from "../views.ts";
 
 /**
  * Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record, written in
@@ -487,6 +487,8 @@ export const setViewPreference = contract({
      * back to the View's filter. Left as it is when absent.
      */
     filter: QueryFilter.nullable().optional(),
+    /** The caller's own Insights reading of the list; null goes back to the View's. Left as it is when absent. */
+    insight: InsightSetting.nullable().optional(),
   }),
   output: ViewPreferenceRow,
   permissions: ["project.read"],

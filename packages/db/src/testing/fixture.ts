@@ -1884,6 +1884,23 @@ async function seedProject(
     resolved_at: new Date(),
     ...base,
   });
+  // The Admin's kept reading of the Project's cases (wave 6, slice V2).
+  await s.insert("query_runs", {
+    id: uuidv7(),
+    actor_id: adminActorId,
+    channel: "web",
+    why: "kept",
+    spec: { measure: "cases" },
+    spec_hash: "0".repeat(64),
+    as_of: new Date(),
+    basis: { permissions: ["project.read"], read: "all" },
+    row_ids: [caseId],
+    result: { total: 1 },
+    result_hash: "0".repeat(64),
+    code_version: "development",
+    computed_at: new Date(),
+    ...base,
+  });
   await s.insert("draft_events", {
     id: uuidv7(),
     draft_id: draftId,

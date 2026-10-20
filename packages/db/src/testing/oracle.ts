@@ -81,6 +81,7 @@ export function expectedVisible(
     "view_tabs",
     "view_favourites",
     "view_subscriptions",
+    "query_runs",
   ]);
 
   function visible(r: SeededRow): boolean {
@@ -110,6 +111,8 @@ export function expectedVisible(
    */
   function listDisplay(r: SeededRow): boolean {
     if (r.table === "view_tabs") return named("views", "id", value(r, "view_id"));
+    // A query run: its runner's, and whoever reads every Case of its Project (wave 6, slice V2).
+    if (r.table === "query_runs") return value(r, "actor_id") === me || readAll(r);
     // A favourite and a subscription are read by the System Actor too, which judges each change
     // against a subscription and removes both from a View its readers lose.
     const system = r.table !== "view_preferences" && me === systemActorId;

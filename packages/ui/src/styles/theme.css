@@ -39,6 +39,12 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-caution: var(--chart-caution);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -100,6 +106,15 @@
   --sidebar-accent-foreground: oklch(0.2 0.014 268);
   --sidebar-border: oklch(0.91 0.008 268);
   --sidebar-ring: oklch(0.56 0.16 268);
+  /* An Insight's marks (wave 6): a categorical series for segments that mean nothing by colour,
+     each at 3:1 on the page as a graphic must be; timeliness and evidence take the semantic
+     tokens, with caution for what is due within a week. */
+  --chart-1: oklch(0.51 0.2 268);
+  --chart-2: oklch(0.55 0.11 195);
+  --chart-3: oklch(0.6 0.14 55);
+  --chart-4: oklch(0.55 0.19 340);
+  --chart-5: oklch(0.55 0.025 268);
+  --chart-caution: oklch(0.6 0.12 95);
 }
 
 .dark {
@@ -136,6 +151,12 @@
   --sidebar-accent-foreground: oklch(0.96 0.004 268);
   --sidebar-border: oklch(0.24 0.01 268);
   --sidebar-ring: oklch(0.68 0.14 268);
+  --chart-1: oklch(0.7 0.15 268);
+  --chart-2: oklch(0.72 0.11 195);
+  --chart-3: oklch(0.75 0.13 60);
+  --chart-4: oklch(0.72 0.16 340);
+  --chart-5: oklch(0.65 0.02 268);
+  --chart-caution: oklch(0.82 0.13 95);
 }
 
 @layer base {

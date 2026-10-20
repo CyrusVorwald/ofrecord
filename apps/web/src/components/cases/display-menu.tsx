@@ -1,14 +1,5 @@
 import { caseColumns, finishedWindows } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
@@ -16,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { ConfirmDefault } from "@/components/views/confirm-default";
 import { bind } from "@/lib/actions";
 import { type ListDisplay, orders, orderWords } from "@/lib/case-list";
 import type { ListField } from "@/lib/query-fields";
@@ -309,30 +301,14 @@ function SetDefault({
       <Button variant="outline" size="sm" onClick={() => setOpen(true)} touch>
         Set default for everyone
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Set this display as the default?</DialogTitle>
-            <DialogDescription>
-              The order, grouping, columns, and finished cases you chose become the view's own for{" "}
-              {whom?.whom ?? "everyone who opens it"}. Anyone who changed theirs keeps their own.
-              {whom?.shared && " The change is recorded in the audit log."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button variant="ghost" touch />}>Cancel</DialogClose>
-            <Button
-              touch
-              onClick={() => {
-                setOpen(false);
-                onConfirm();
-              }}
-            >
-              Set as default
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDefault
+        open={open}
+        onOpenChange={setOpen}
+        what="display"
+        chose="The order, grouping, columns, and finished cases you chose"
+        whom={whom}
+        onConfirm={onConfirm}
+      />
     </>
   );
 }

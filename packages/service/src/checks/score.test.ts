@@ -19,6 +19,7 @@ const versions: Scan["versions"] = new Map([["v1", { id: "v1", version_number: 1
 /** One Case's history, its entries numbered in order and a second apart. */
 function history(...parts: Partial<ScanEntry>[]): ScanEntry[] {
   return parts.map((p, i) => ({
+    history_id: `h${i + 1}`,
     case_id: "c1",
     sequence: i + 1,
     occurred_at: new Date((i + 1) * 1000),

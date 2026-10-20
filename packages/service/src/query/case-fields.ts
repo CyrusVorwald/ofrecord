@@ -102,6 +102,8 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   process: { column: () => sql`c.process_id::text` },
   process_version: { column: (env) => sql`${versionAt(env)}::text` },
   state: {
+    // The value an Insight slices by (wave 6); a filter is answered by `custom`.
+    column: stateAt,
     custom: (op, value, env) => {
       if (op === "is_empty") return sql`false`;
       const list = value as string[];
@@ -139,7 +141,7 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
         sql`NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)})`,
     ),
   },
-  overdue: { custom: yesNo(overdueAt) },
+  overdue: { column: overdueAt, custom: yesNo(overdueAt) },
   delivery_failed: { custom: yesNo(() => caseDeliveryFailed) },
   record: { column: () => sql`c.record_id::text` },
   party: { custom: perValue(naming, () => sql`false`) },

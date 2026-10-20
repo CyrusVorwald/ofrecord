@@ -1,0 +1,108 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./support/fixtures.ts";
+import { axe, phone } from "./support/page.ts";
+
+// Insights beside the case list, and the Decisions list a drill lands on (wave 6), against the
+// running app. Each test reads only its own case by searching for its marker.
+
+const list = "/projects/purchasing/cases";
+const reading = (r: object) => Buffer.from(JSON.stringify(r)).toString("base64url");
+
+/** The pane: a column beside the list on a desktop, a sheet over it on a phone. */
+const pane = (page: Page) =>
+  phone(page) ? page.getByRole("dialog") : page.getByRole("complementary", { name: "Insights" });
+
+test("the pane reads the list's own cases: time to decide by requirement, a drill, and a kept run replayed", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(`${list}?q=${atApproval.run}&insights=${reading({ measure: "time_to_decide" })}`);
+  const insights = pane(page);
+  await expect(insights.getByRole("heading", { name: "Insights" })).toBeVisible();
+  await expect(insights.getByLabel("Measure")).toHaveValue("time_to_decide");
+  // The reviewer approved Budget review and Legal review on the one case the search keeps.
+  await expect(insights.getByText("Counted over 2 decisions you can read now.")).toBeVisible();
+  await expect(insights.getByRole("rowheader", { name: "Budget review" })).toBeVisible();
+  await expect(insights.getByRole("rowheader", { name: "Legal review" })).toBeVisible();
+  await axe(page);
+
+  // A lane drills into its decision, which links to its case.
+  await insights.getByRole("button", { name: /^Budget review/ }).click();
+  await expect(insights.getByText("Budget review: 1 decision")).toBeVisible();
+  await expect(
+    insights.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) }),
+  ).toBeVisible();
+
+  // Keep this run, then replay it: the same rows and numbers.
+  await insights.getByRole("button", { name: "Insights options" }).click();
+  await page.getByRole("menuitem", { name: "Keep this run" }).click();
+  await expect(insights.getByText(/Kept · computed .* over 2 rows/)).toBeVisible();
+  await insights.getByRole("button", { name: "Replay" }).click();
+  await expect(insights.getByText("Replayed: same 2 decisions, same numbers.")).toBeVisible();
+});
+
+test("a count's bar drills into the list as one more filter, and Escape closes the pane", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(
+    `${list}?q=${atApproval.run}&insights=${reading({ measure: "cases", slice: "process" })}`,
+  );
+  const insights = pane(page);
+  await insights.getByRole("button", { name: /^Purchase request/ }).click();
+  await insights.getByRole("button", { name: "Show in the list" }).click();
+  await expect(page).toHaveURL(/process_id=/);
+  if (!phone(page)) {
+    await page.keyboard.press("Escape");
+    await expect(pane(page)).toHaveCount(0);
+    await expect(page).not.toHaveURL(/insights=/);
+  }
+});
+
+test("the Decisions list shows how each decision was made, filtered by evidence opened", async ({
+  page,
+  atApproval,
+}) => {
+  const ofCase = encodeURIComponent(
+    JSON.stringify({
+      field: "case",
+      op: "matches",
+      value: { field: "title", op: "contains", value: atApproval.run },
+    }),
+  );
+  await page.goto(`/projects/purchasing/decisions?filter=${ofCase}`);
+  const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
+  // The requester's submission and the reviewer's two approvals.
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Budget review · Approve by Rowan Reviewer" })).toBeVisible();
+  await expect(page.getByText(/Counted over 3 decisions you can read now/)).toBeVisible();
+  await page.getByLabel("Evidence").selectOption({ label: "No evidence named" });
+  await expect(page).toHaveURL(/evidence/);
+  await axe(page);
+});
+
+test("a requirements bar opens the Requirements list, and the pane goes fullscreen and back", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(
+    `${list}?q=${atApproval.run}&insights=${reading({ measure: "requirements", slice: "requirement", segment: "none" })}`,
+  );
+  const insights = pane(page);
+  await insights.getByRole("button", { name: /^Budget review/ }).click();
+  await insights.getByRole("button", { name: "Open in requirements" }).click();
+  await expect(page).toHaveURL(/\/requirements\?/);
+  const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Budget review");
+  await axe(page);
+  if (phone(page)) return;
+  await page.goto(`${list}?q=${atApproval.run}&insights=${reading({ measure: "time_to_decide" })}`);
+  await pane(page).getByRole("button", { name: "Insights options" }).click();
+  await page.getByRole("menuitem", { name: "Fullscreen" }).click();
+  // Fullscreen hides the list; Escape brings it back before it closes the pane.
+  await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeVisible();
+  await expect(pane(page)).toBeVisible();
+});

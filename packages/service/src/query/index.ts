@@ -231,9 +231,10 @@ export const coverageOf = (
   counted: number,
   asOf: Date | null,
   timeZone: string,
+  own = false,
 ) => ({
   counted,
   as_of: asOf ? asOf.toISOString() : null,
   time_zone: timeZone,
-  note: coverageNote({ subject, counted, asOf }),
+  note: coverageNote({ subject, counted, asOf, own }),
 });

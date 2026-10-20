@@ -1550,6 +1550,47 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       );
     });
 
+    it("keeps a query run to its runner and to whoever reads every case, never changed (wave 6)", async () => {
+      const { session, actorId, projectId, other: kit } = lee();
+      const run = (actor: string) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        actor_id: actor,
+        channel: "web",
+        why: "kept",
+        spec: { measure: "cases" },
+        spec_hash: "1".repeat(64),
+        as_of: new Date(),
+        basis: { permissions: ["project.read"], read: "own" },
+        row_ids: [],
+        result: { total: 0 },
+        result_hash: "1".repeat(64),
+        code_version: "test",
+        computed_at: new Date(),
+        created_by_actor_id: actorId,
+      });
+      const mine = run(actorId);
+      expect(await as(session).insert("query_runs", mine)).toBeNull();
+      // No one keeps a run as someone else.
+      expect(await as(session).insert("query_runs", run(kit.session.actorId))).toBe("42501");
+      // The Admin's run is not read by a Member without read_all; their own is.
+      const theirs = fx.rows.find((r) => r.table === "query_runs" && r.organizationId === fx.B.id)
+        ?.id as string;
+      expect(theirs).toBeDefined();
+      const seen = await as(session).ids("query_runs");
+      expect(seen).toContain(mine.id);
+      expect(seen).not.toContain(theirs);
+      // Whoever reads every case of the Project reads both.
+      expect(await as(fx.B.admin).ids("query_runs")).toEqual(
+        expect.arrayContaining([mine.id, theirs]),
+      );
+      // Nothing changes a run once kept.
+      expect(
+        await as(session).state("UPDATE query_runs SET why = 'copied' WHERE id = $1", [mine.id]),
+      ).toBe("42501");
+    });
+
     it("lets a Member's time zone change and nothing else of their membership but its standing", async () => {
       const { session } = lee();
       const member = fx.rows.find(

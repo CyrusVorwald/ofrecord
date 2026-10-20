@@ -21,6 +21,8 @@ import { useWrite } from "./writes";
 type Preferences = Output<"list-view-preferences">;
 type Preference = Preferences["items"][number];
 type Display = NonNullable<Input<"set-view-preference">["display"]>;
+/** A list's Insights reading (wave 6): measure, slice, segment, bucket, percentiles, and display. */
+export type Reading = NonNullable<Input<"set-view-preference">["insight"]>;
 
 export const viewPreferences = (projectId: string) =>
   queryOptions({
@@ -73,7 +75,7 @@ function usePreference(projectId: string, view: View) {
  */
 function useStore(projectId: string, view: View) {
   const queryClient = useQueryClient();
-  return (change: { display?: Display; filter?: QueryFilter | null }) =>
+  return (change: { display?: Display; filter?: QueryFilter | null; insight?: Reading | null }) =>
     queryClient.setQueryData<Preferences>(keys.viewPreferences(projectId), (held) => {
       const key = viewKeyOf(view);
       const was = held?.items.find((p) => p.view_key === key);
@@ -82,7 +84,7 @@ function useStore(projectId: string, view: View) {
         view_key: key,
         display: change.display ?? was?.display ?? {},
         filter: change.filter === undefined ? (was?.filter ?? null) : change.filter,
-        insight: was?.insight ?? null,
+        insight: change.insight === undefined ? (was?.insight ?? null) : change.insight,
         updated_at: new Date().toISOString(),
       };
       const empty = Object.keys(row.display).length === 0 && row.filter === null;
@@ -137,6 +139,32 @@ export function useRememberedFilter(projectId: string, view: View) {
       store({ filter });
       save.mutate({ project_id: projectId, view_key: viewKeyOf(view), filter });
     },
+    error: save.error,
+  };
+}
+
+/**
+ * The reader's Insights reading of a list (wave 6): their own over the View's default for everyone
+ * over `fallback`, as Linear keeps `ViewPreferences.insights` per reader with an organization row
+ * for everyone's; `change` keeps theirs, `reset` drops it back to the View's.
+ */
+export function useOwnReading(projectId: string, view: View, fallback: Reading) {
+  const own = usePreference(projectId, view)?.insight as Reading | null | undefined;
+  const shared = view.row?.definition.insight;
+  const store = useStore(projectId, view);
+  const save = useWrite("set-view-preference", {
+    invalidates: [keys.viewPreferences(projectId)],
+  });
+  const write = (insight: Reading | null) => {
+    store({ insight });
+    save.mutate({ project_id: projectId, view_key: viewKeyOf(view), insight });
+  };
+  return {
+    reading: own ?? shared ?? fallback,
+    /** Whether the reader's own differs from everyone's. */
+    differs: own !== null && own !== undefined,
+    change: (reading: Reading) => write(reading),
+    reset: () => write(null),
     error: save.error,
   };
 }

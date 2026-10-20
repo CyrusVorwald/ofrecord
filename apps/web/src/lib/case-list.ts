@@ -80,6 +80,11 @@ export interface CasesSearch extends FlatKeys, LinkedDisplay {
   as_of?: string;
   q?: string;
   limit?: number;
+  /**
+   * The Insights pane, open (wave 6): `open` for the reader's own reading, or a reading a link
+   * carries (base64url JSON, `lib/insights.ts`), shown without being saved.
+   */
+  insights?: string;
 }
 
 /** The flat filters a control sets. */
@@ -133,7 +138,7 @@ const attribute = (value: unknown) =>
  * Whether a value has the case query's shape, as far as a browser can judge without the Project's
  * Attributes; the server refuses the rest with its sentence.
  */
-function isFilter(value: unknown, depth = 1): value is QueryFilter {
+export function isFilter(value: unknown, depth = 1): value is QueryFilter {
   if (depth > QUERY_LIMITS.depth || typeof value !== "object" || value === null) return false;
   const f = value as QueryFilter;
   if (isAnd(f)) return Array.isArray(f.and) && f.and.every((x) => isFilter(x, depth + 1));
@@ -169,6 +174,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     started_until: readInstant(search.started_until),
     filter: isFilter(search.filter) ? search.filter : undefined,
     as_of: readInstant(search.as_of),
+    insights: text(search.insights, 800),
     ...readLinkedDisplay(search),
     limit:
       typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE
@@ -245,7 +251,7 @@ export const sameList = (a: CasesSearch, b: CasesSearch) =>
   treeKey(treeOf(a)) === treeKey(treeOf(b));
 
 /** A search as `list-cases` reads it, where "Case 4", "case 4", and "#4" are the number 4. */
-const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
+export const caseQuery = (q: string) => q.trim().replace(/^(?:case\s*|#\s*)(\d+)$/i, "$1");
 
 /**
  * The finished Cases a display keeps, as a condition joined to the list's filter: all of them, the

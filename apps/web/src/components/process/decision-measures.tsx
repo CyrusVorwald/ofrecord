@@ -9,7 +9,7 @@ import { processHealth } from "@/lib/tables";
 import { Group } from "./definition-view";
 
 /** The anchor the case list's link opens the process page at. */
-export const DECISIONS_ANCHOR = "decisions";
+const DECISIONS_ANCHOR = "decisions";
 
 const span = (w: Window) => `${formatShortDate(w.from)} to ${formatShortDate(w.to)}`;
 

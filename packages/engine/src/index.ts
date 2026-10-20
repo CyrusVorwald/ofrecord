@@ -53,6 +53,7 @@ export {
 } from "./evaluate/names.ts";
 export { dueAtOf, endOf } from "./evaluate/requirements.ts";
 export * from "./history-sentence.ts";
+export * from "./insights.ts";
 export * from "./notices.ts";
 export * from "./pages.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";

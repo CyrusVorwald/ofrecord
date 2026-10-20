@@ -425,6 +425,8 @@ export const tableGrants = {
   draft_events: { policy: "home", update: [], delete: false },
   /** What became of a Draft on a Case, without its text, read as the Case; append-only (wave 6). */
   draft_outcomes: { policy: "case", update: [], delete: false },
+  /** A reading that left the screen, kept to be replayed; append-only (wave 6, slice V2). */
+  query_runs: { policy: "project", update: [], delete: false },
   /** The assistant's conversation (wave 6): its title and when it last moved change. */
   conversations: { policy: "home", update: ["title", "updated_at"], delete: false },
   /** A conversation's turns; append-only. */

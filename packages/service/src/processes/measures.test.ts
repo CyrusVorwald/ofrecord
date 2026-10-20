@@ -15,6 +15,7 @@ type Statuses = Record<string, RequirementStatus>;
 /** One entry `hours` in, moving statuses from `before` to `after`. */
 function entry(hours: number, before: Statuses, after: Statuses, patch: Partial<ScanEntry> = {}) {
   return {
+    history_id: `h${hours}`,
     case_id: "c1",
     sequence: 0,
     occurred_at: at(hours),
@@ -187,9 +188,27 @@ describe("measures", () => {
     ),
   ]);
   const drafts: DraftFate[] = [
-    { case_id: "c1", outcome: "sent_as_is", drafted_at: at(29), resolved_at: at(31) },
-    { case_id: "c1", outcome: "sent_edited", drafted_at: at(4), resolved_at: at(10) },
-    { case_id: "c2", outcome: "discarded", drafted_at: at(40), resolved_at: at(41) },
+    {
+      draft_id: "d1",
+      case_id: "c1",
+      outcome: "sent_as_is",
+      drafted_at: at(29),
+      resolved_at: at(31),
+    },
+    {
+      draft_id: "d2",
+      case_id: "c1",
+      outcome: "sent_edited",
+      drafted_at: at(4),
+      resolved_at: at(10),
+    },
+    {
+      draft_id: "d3",
+      case_id: "c2",
+      outcome: "discarded",
+      drafted_at: at(40),
+      resolved_at: at(41),
+    },
   ];
 
   it("count a person's decisions on reviews and approvals, never a submission", () => {

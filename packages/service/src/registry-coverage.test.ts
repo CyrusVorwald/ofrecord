@@ -17,6 +17,9 @@ const emitsNothing: Record<string, string> = {
     "A case's context is read through list-case-context alone, which no client store replicates; the linker's own list is read again on the answer, and the audit log records the link (wave 6, slice K1).",
   "operation:confirm-context": "As link-context.",
   "operation:unlink-context": "As link-context.",
+  "operation:keep-query-run":
+    "A query run is read through get-query-run alone, by its runner or whoever reads every case; no client store holds it, and it changes no row a client holds.",
+  "operation:replay-query-run": "As keep-query-run: a replay is a new run, read the same way.",
   "operation:ask-assistant":
     "A conversation is its owner's alone and the answer carries both turns; no one else reads it, and every write the turn made emitted its own.",
   "operation:allow-oauth-client":

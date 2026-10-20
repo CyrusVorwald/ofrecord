@@ -20,32 +20,32 @@
       "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/db": {
-      "lines": 4936,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 4981,
+      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/engine": {
-      "lines": 8564,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 8712,
+      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/ports": {
       "lines": 2107,
       "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/schemas": {
-      "lines": 12634,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 13207,
+      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/service": {
-      "lines": 42118,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 43097,
+      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/ui": {
-      "lines": 3951,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 3969,
+      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 41191,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 42899,
+      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "tools": {
       "lines": 2289,

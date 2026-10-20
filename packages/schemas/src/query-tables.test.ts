@@ -148,6 +148,7 @@ describe("the tables", () => {
         "how_identified:How identified:choice{11}",
         "channel:Channel:choice{10}",
         "authority:Authority:choice",
+        "evidence:Evidence:choice{3}",
         "case:Case:case",
       ],
       records: [

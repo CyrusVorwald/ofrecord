@@ -19,8 +19,11 @@ export function coverageNote(input: {
   subject: QuerySubject;
   counted: number;
   asOf: Date | null;
+  /** The reader reads only their own Cases, so two readers' numbers differ by design (design 6.2). */
+  own?: boolean;
 }): string {
   const [one, many] = nouns[input.subject];
   const counted = `Counted over ${groupDigits(String(input.counted))} ${input.counted === 1 ? one : many} you can read now`;
-  return input.asOf ? `${counted}, as of ${formatInstant(input.asOf)}.` : `${counted}.`;
+  const said = input.asOf ? `${counted}, as of ${formatInstant(input.asOf)}.` : `${counted}.`;
+  return input.own ? `${said} Only your own cases are counted.` : said;
 }

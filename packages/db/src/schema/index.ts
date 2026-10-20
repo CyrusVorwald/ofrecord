@@ -13,6 +13,7 @@ export * from "./context.ts";
 export * from "./documents.ts";
 export * from "./drafts.ts";
 export * from "./forms.ts";
+export * from "./insights.ts";
 export * from "./meetings.ts";
 export * from "./oauth.ts";
 export * from "./objects.ts";

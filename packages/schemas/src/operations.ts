@@ -1498,6 +1498,42 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "get-insight": {
+    method: "GET",
+    path: "/projects/{project_id}/insight",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "list-decisions": {
+    method: "GET",
+    path: "/projects/{project_id}/decisions",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "list-requirements": {
+    method: "GET",
+    path: "/projects/{project_id}/requirements",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "keep-query-run": {
+    method: "POST",
+    path: "/projects/{project_id}/query-runs",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "get-query-run": {
+    method: "GET",
+    path: "/projects/{project_id}/query-runs/{query_run_id}",
+    pathFields: ["project_id", "query_run_id"],
+    permissions: ["project.read"],
+  },
+  "replay-query-run": {
+    method: "POST",
+    path: "/projects/{project_id}/query-runs/{query_run_id}/replay",
+    pathFields: ["project_id", "query_run_id"],
+    permissions: ["project.read"],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

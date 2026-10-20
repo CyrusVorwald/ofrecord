@@ -2,6 +2,7 @@ import { joinNames } from "@ofrecord/engine";
 import { contextShapes, contextShapeWords } from "@ofrecord/schemas/context";
 import {
   conditionsOf,
+  evidenceWords,
   isAnd,
   isCondition,
   isNot,
@@ -96,14 +97,43 @@ async function namesFor(
   for (const id of ids.record) names.set(id, records.text(id) ?? "A record");
   const parts = await rows<{ id: string; name: string }>(
     ctx.tx,
+    // The current version's name, else the newest version that had the part: a Requirement since
+    // removed keeps the name it was decided under (wave 6, Insights).
     sql`SELECT DISTINCT ON (x->>'id') x->>'id' AS id, x->>'name' AS name
-          FROM processes p JOIN process_versions v ON v.id = p.current_version_id,
+          FROM processes p JOIN process_versions v ON v.process_id = p.id,
                jsonb_array_elements(COALESCE(v.definition->'stages', '[]') || COALESCE(v.definition->'requirements', '[]') || COALESCE(v.definition->'milestones', '[]')) x
-         WHERE x->>'id' = ANY(${textArray([...ids.part])}) ORDER BY x->>'id', p.id`,
+         WHERE x->>'id' = ANY(${textArray([...ids.part])})
+         ORDER BY x->>'id', (v.id = p.current_version_id) DESC, v.version_number DESC, p.id`,
   );
   for (const p of parts) names.set(p.id, p.name);
   for (const a of catalog.attributes) for (const o of optionsOf(a.config)) names.set(o.id, o.label);
   return names;
+}
+
+/** A value as a reader knows it: its name, a state's, a timeliness's, or an evidence state's words. */
+const labelOf = (names: Map<string, string>) => (v: string) =>
+  names.get(v) ??
+  stateWords[v] ??
+  timelinessWords[v as keyof typeof timelinessWords] ??
+  evidenceWords[v as keyof typeof evidenceWords] ??
+  (contextShapes.includes(v) ? contextShapeWords(v) : plainKey(v));
+
+/** A code's key in words where nothing names it: `signed_in` is "Signed in"; an id stays as it is. */
+const plainKey = (v: string) =>
+  /^[a-z][a-z_]*$/.test(v) ? `${v[0]?.toUpperCase()}${v.slice(1).replaceAll("_", " ")}` : v;
+
+/**
+ * Each value of a field by the name a reader knows it by, as a chip naming it would say it: what
+ * labels a slice or a segment of an Insight (wave 6), so a group and the condition that drills
+ * into it read the same.
+ */
+export async function valueNames(
+  ctx: OperationContext,
+  query: { subject: QuerySubject; field: string; values: string[]; catalog: QueryCatalog },
+): Promise<Map<string, string>> {
+  const filter: QueryFilter = { field: query.field, op: "any_of", value: query.values };
+  const label = labelOf(await namesFor(ctx, filter, query.catalog, query.subject));
+  return new Map(query.values.map((v) => [v, label(v)]));
 }
 
 /** A filter said with the names a reader knows. */
@@ -157,12 +187,7 @@ export async function filterSentence(
   catalog: QueryCatalog,
   subject: QuerySubject = "cases",
 ): Promise<string> {
-  const names = await namesFor(ctx, filter, catalog, subject);
-  const label = (v: string) =>
-    names.get(v) ??
-    stateWords[v] ??
-    timelinessWords[v as keyof typeof timelinessWords] ??
-    (contextShapes.includes(v) ? contextShapeWords(v) : v);
+  const label = labelOf(await namesFor(ctx, filter, catalog, subject));
   const when = { at: ctx.now, timeZone: await queryZone(ctx) };
   return new Sayer(catalog, label, when).say(filter, subject, false);
 }
