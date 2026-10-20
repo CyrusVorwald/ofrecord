@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { addToContext, axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // Meetings on a case against the running app (ADR 0018; wave 6, slice C): a Teams meeting linked by
@@ -36,7 +36,7 @@ async function onMeetings(
 
 /** Adds a meeting by its title, with the members ticked, and waits for its page. */
 async function addMeeting(page: Page, title: string, members: string[] = []) {
-  await page.getByRole("button", { name: "Add meeting" }).click();
+  await addToContext(page, "Add meeting");
   const dialog = page.getByRole("dialog", { name: "Add meeting" });
   await dialog.getByRole("textbox", { name: "Title" }).fill(title);
   for (const name of members) await dialog.getByRole("checkbox", { name }).check();
@@ -60,7 +60,7 @@ test("a Teams meeting linked to a case gets its transcript once Teams makes it a
 }) => {
   test.setTimeout(120_000);
   await onMeetings(page, await person("requester"));
-  await page.getByRole("button", { name: "Link meeting" }).click();
+  await addToContext(page, "Link meeting");
   const dialog = page.getByRole("dialog", { name: "Link meeting" });
   await dialog
     .getByRole("textbox", { name: "Teams meeting link" })

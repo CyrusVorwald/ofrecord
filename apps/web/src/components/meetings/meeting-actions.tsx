@@ -1,6 +1,3 @@
-import { Button } from "@ofrecord/ui/components/button";
-import { LinkIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
 import { useNativeMeetings } from "@/lib/meetings";
 import { mayRun, useSession } from "@/lib/session";
 import { LinkMeetingDialog } from "./link-meeting";
@@ -11,38 +8,50 @@ interface OnCase {
   case_id: string;
 }
 
+export type MeetingAct = "schedule" | "link";
+
 /**
- * What a person does to a case's meetings (docs/client-architecture.md, Context): the meetings
- * themselves are rows of the Context tab, the Meetings group. Add meeting (Schedule meeting, with
- * an invitation carrying the notice, where OfRecord's own meetings are on); Link meeting takes a
- * Teams link.
+ * What a person may do to a case's meetings (docs/client-architecture.md, Context), as the Context
+ * tab's "+" menu offers it: Add meeting (Schedule meeting, with an invitation carrying the notice,
+ * where OfRecord's own meetings are on), and Link meeting, which takes a Teams link. None for a
+ * reader who may not create one.
  */
-export function MeetingActions({ at, caseNumber }: { at: OnCase; caseNumber: number }) {
+export function useMeetingActs(projectId: string): { act: MeetingAct; label: string }[] {
   const session = useSession();
-  const [open, setOpen] = useState<"schedule" | "link" | null>(null);
   const native = useNativeMeetings();
-  if (!mayRun(session, "create-meeting", at.project_id)) return null;
+  if (!mayRun(session, "create-meeting", projectId)) return [];
+  return [
+    { act: "schedule", label: native ? "Schedule meeting" : "Add meeting" },
+    { act: "link", label: "Link meeting" },
+  ];
+}
+
+/** The dialog of the meeting act open, or none. */
+export function MeetingDialogs({
+  at,
+  caseNumber,
+  open,
+  onClose,
+}: {
+  at: OnCase;
+  caseNumber: number;
+  open: MeetingAct | null;
+  onClose: () => void;
+}) {
+  const native = useNativeMeetings();
   return (
     <>
-      <Button touch variant="ghost" size="sm" onClick={() => setOpen("schedule")}>
-        <PlusIcon aria-hidden />
-        {native ? "Schedule meeting" : "Add meeting"}
-      </Button>
-      <Button touch variant="ghost" size="sm" onClick={() => setOpen("link")}>
-        <LinkIcon aria-hidden />
-        Link meeting
-      </Button>
       <ScheduleMeetingDialog
         at={at}
         invite={native}
         open={open === "schedule"}
-        onOpenChange={(o) => setOpen(o ? "schedule" : null)}
+        onOpenChange={(o) => !o && onClose()}
       />
       <LinkMeetingDialog
         at={at}
         caseNumber={caseNumber}
         open={open === "link"}
-        onOpenChange={(o) => setOpen(o ? "link" : null)}
+        onOpenChange={(o) => !o && onClose()}
       />
     </>
   );

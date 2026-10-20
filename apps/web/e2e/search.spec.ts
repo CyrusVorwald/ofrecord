@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { addToContext, axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // Search for a case (ADR 0014, section 7), against the running app and the dev profile's fake
@@ -38,7 +38,7 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   await axe(page);
 
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await addToContext(page, "Search apps and OfRecord");
   await page
     .getByRole("searchbox", { name: "Search connected apps and OfRecord" })
     .fill("retention");

@@ -25,7 +25,9 @@ test("a records officer places a hold over a case, exports it, and releases it",
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await dialog.getByRole("textbox", { name: "Reason" }).fill("A notice of claim.");
   await dialog.getByRole("combobox", { name: "Cases" }).click();
-  await page.getByRole("option", { name: new RegExp(`^Case ${driven.caseNumber}:`) }).click();
+  await page
+    .getByRole("option", { name: new RegExp(`^Case ${driven.caseNumber}( in [^:]+)?:`) })
+    .click();
   await page.keyboard.press("Escape");
   await dialog.getByRole("button", { name: "Place hold" }).click();
   await expect(dialog).toBeHidden();

@@ -184,7 +184,9 @@ const searchContext = implement(contracts.searchContext, {
       target_id: r.id,
       target_block_id: null,
     });
-    // Each hit opens where every citation of it opens (`landingHref`).
+    // Each hit opens where every citation of it opens (`landingHref`): whatever kind it cites, a
+    // transcript line its meeting at that moment, a context item the Context tab, a frozen page's
+    // block its page, a Policy version its version, as `resolveTargets` resolves every kind.
     const landed = await resolveTargets(ctx.tx, records.map(citeOf));
     const [me] = await rows<{ display_name: string }>(
       ctx.tx,
