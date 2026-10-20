@@ -12,6 +12,7 @@ import {
   linkStep,
   mergeCandidates,
   outsideTextSentence,
+  rankLeads,
   searchCoverage,
 } from "./context.ts";
 
@@ -197,5 +198,38 @@ describe("the outside-text sentence", () => {
       "It read text written outside your organization, so what it proposes waits for you.",
     );
     expect(outsideTextSentence(false)).toBeNull();
+  });
+});
+
+describe("leads ranked across apps", () => {
+  const now = new Date("2026-10-20T00:00:00Z");
+  const lead = (title: string, excerpt: string | null, daysAgo: number, app: string) => ({
+    title,
+    excerpt,
+    occurredAt: new Date(now.getTime() - daysAgo * 86_400_000),
+    app,
+  });
+  it("puts the best match first whatever app it came from, then the newer", () => {
+    const ranked = rankLeads(
+      [
+        lead("Lunch plans", "the retention review is late", 2, "outlook"),
+        lead("Records retention review", null, 300, "outlook"),
+        lead("Retention review notes", "Cedar and Pike", 1, "teams"),
+        lead("Retention", null, 1, "sharepoint"),
+      ],
+      "retention review",
+      now,
+    );
+    expect(ranked.map((l) => [l.title, l.app])).toEqual([
+      ["Retention review notes", "teams"],
+      ["Records retention review", "outlook"],
+      ["Retention", "sharepoint"],
+      ["Lunch plans", "outlook"],
+    ]);
+  });
+
+  it("keeps the order the apps answered when nothing tells two apart", () => {
+    const same = [lead("A", null, 1, "outlook"), lead("B", null, 1, "teams")];
+    expect(rankLeads(same, "", now).map((l) => l.app)).toEqual(["outlook", "teams"]);
   });
 });

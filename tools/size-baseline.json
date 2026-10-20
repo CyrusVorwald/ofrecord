@@ -24,8 +24,8 @@
       "reason": "wave 6 fixes: views keep the filter tree alone; stored query runs parsed"
     },
     "@ofrecord/engine": {
-      "lines": 9310,
-      "reason": "wave 6 fixes: one outside-text sentence from the engine"
+      "lines": 9338,
+      "reason": "wave 6 fixes: leads ranked across apps"
     },
     "@ofrecord/ports": {
       "lines": 2416,

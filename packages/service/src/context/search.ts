@@ -1,4 +1,4 @@
-import { searchCoverage } from "@ofrecord/engine";
+import { rankLeads, searchCoverage } from "@ofrecord/engine";
 import {
   type ContextCandidate,
   type ContextLead,
@@ -203,19 +203,22 @@ const searchContext = implement(contracts.searchContext, {
       failed: fed.asked.flatMap((a) => a.failed),
     };
     return {
-      leads: fed.asked.flatMap((a) =>
-        a.leads.map((l) => ({
-          provider: a.provider,
-          source: l.source,
-          kind: l.kind,
-          ref: l.ref,
-          url: l.url,
-          title: l.title,
-          excerpt: l.excerpt,
-          author: l.author,
-          occurred_at: l.occurredAt.toISOString(),
-        })),
-      ),
+      // One order across the apps, best match first (`rankLeads`), not app by app.
+      leads: rankLeads(
+        fed.asked.flatMap((a) => a.leads.map((l) => ({ ...l, provider: a.provider }))),
+        input.q,
+        ctx.now,
+      ).map((l) => ({
+        provider: l.provider,
+        source: l.source,
+        kind: l.kind,
+        ref: l.ref,
+        url: l.url,
+        title: l.title,
+        excerpt: l.excerpt,
+        author: l.author,
+        occurred_at: l.occurredAt.toISOString(),
+      })),
       records: records.map((r) => ({
         kind: r.kind,
         id: r.id,
