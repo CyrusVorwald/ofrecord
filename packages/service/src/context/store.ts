@@ -1,12 +1,13 @@
 import { uuidFromKey, uuidv7 } from "@ofrecord/db/ids";
 import {
+  CONTEXT_LIMITS,
   candidateProblems,
   excerptOf,
   type LinkStep,
   linkStep,
   mergeCandidates,
 } from "@ofrecord/engine";
-import type { ContextCandidate } from "@ofrecord/ports";
+import { type ContextCandidate, mergeParts, threadParts, threadText } from "@ofrecord/ports";
 import type {
   ContextKind,
   ContextLinkMode,
@@ -127,18 +128,49 @@ async function insertItem(w: ContextWriter, t: ContextTarget, id: string, c: Con
           excerpt, body, content_hash, author_actor_id, author_name, author_address, author_party_id,
           occurred_at, outside, visibility, connector, source_account, fetched_at, created_at, created_by_actor_id)
         VALUES (${id}, ${w.session.organizationId}, ${t.projectId}, ${t.source}, ${c.kind}, ${c.externalId.trim()},
-          ${c.url}, ${c.title.trim()}, ${excerptOf(c.text)}, ${c.text}, ${hashOf(c)}, ${a.actorId},
+          ${c.url}, ${c.title.trim()}, ${excerptOf(excerptSource(c))}, ${c.text}, ${hashOf(c)}, ${a.actorId},
           ${c.author.name.trim()}, ${c.author.address}, ${a.partyId}, ${c.occurredAt}, ${a.outside},
           ${t.visibility ?? "case"}, ${t.connector}, ${t.account}, ${w.now}, ${w.now}, ${w.actor.id})
         ON CONFLICT DO NOTHING`,
   );
 }
 
+/** The words an item shows first: a thread's oldest message, else its text. */
+const excerptSource = (c: ContextCandidate) => {
+  const [first] = c.parts ? [...c.parts].sort((a, b) => a.at.localeCompare(b.at)) : [];
+  return first ? first.text : c.text;
+};
+
+/**
+ * A thread's messages merged with those the item holds, each once by its id (`mergeParts`), so a
+ * read that sees fewer, such as the Case mailbox's copy of a thread a person linked whole, never
+ * shortens it; its time is its newest message's.
+ */
+async function merged(
+  w: ContextWriter,
+  id: string,
+  c: ContextCandidate,
+): Promise<ContextCandidate> {
+  if (!c.parts) return c;
+  const [stored] = await rows<{ body: string | null }>(
+    w.tx,
+    sql`SELECT body FROM context_items WHERE id = ${id}`,
+  );
+  const parts = mergeParts(threadParts(stored?.body ?? null), c.parts);
+  const newest = parts.reduce((at, p) => (p.at > at ? p.at : at), "");
+  return {
+    ...c,
+    parts,
+    text: threadText(parts).slice(0, CONTEXT_LIMITS.text),
+    occurredAt: newest ? new Date(newest) : c.occurredAt,
+  };
+}
+
 /** Its words as its app has them now, written only when they changed. */
 async function refresh(w: ContextWriter, id: string, c: ContextCandidate) {
   const hash = hashOf(c);
   await w.tx.execute(
-    sql`UPDATE context_items SET title = ${c.title.trim()}, excerpt = ${excerptOf(c.text)}, body = ${c.text},
+    sql`UPDATE context_items SET title = ${c.title.trim()}, excerpt = ${excerptOf(excerptSource(c))}, body = ${c.text},
           url = ${c.url}, occurred_at = ${c.occurredAt}, content_hash = ${hash}, fetched_at = ${w.now}, gone_at = NULL
          WHERE id = ${id} AND (content_hash <> ${hash} OR gone_at IS NOT NULL)`,
   );
@@ -246,7 +278,7 @@ export async function recordContext(
     await insertItem(w, t, id, c);
     const steps = new Map<string, LinkStep>();
     for (const caseId of t.caseIds) steps.set(caseId, await tie(w, t, id, caseId));
-    await refresh(w, id, c);
+    await refresh(w, id, await merged(w, id, c));
     recorded.push({ id, steps });
   }
   return recorded;

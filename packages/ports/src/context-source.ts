@@ -34,6 +34,11 @@ export interface ContextCandidate {
   attachments?: ContextAttachment[];
   /** Every address the item was sent to, lowercase: how an inbox routes it to a Case. */
   addressedTo?: string[];
+  /**
+   * A thread's messages, each by its own id, when `text` is `threadText` of them: the writer then
+   * merges them with the messages it holds, so a read that sees fewer never shortens the item.
+   */
+  parts?: ContextPart[];
 }
 
 export interface ContextAttachment {
@@ -117,4 +122,49 @@ export interface ContextSourcePort {
     cursor: string | null;
     since: Date;
   }): Promise<ContextInboxRead>;
+}
+
+/**
+ * One message of a thread, as a connector reads it: the app's stable id for it (a mail's RFC
+ * Message-ID), when it was sent, and its words as shown (sender, time, and its own part).
+ */
+export interface ContextPart {
+  id: string;
+  at: string;
+  text: string;
+}
+
+/** Between two messages of a thread's text. */
+const PART_BREAK = "\n\n--- next message ---\n\n";
+const PART_ID = "Message-ID: ";
+
+/** A thread's text from its messages, oldest first, each headed by its id so it can be merged. */
+export function threadText(parts: readonly ContextPart[]): string {
+  return [...parts]
+    .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+    .map((p) => `${PART_ID}${p.id}\nAt: ${p.at}\n${p.text}`)
+    .join(PART_BREAK);
+}
+
+/** The messages a thread's text holds, as `threadText` wrote them; none for other text. */
+export function threadParts(text: string | null): ContextPart[] {
+  if (!text?.startsWith(PART_ID)) return [];
+  return text.split(PART_BREAK).flatMap((block) => {
+    const [head = "", at = "", ...rest] = block.split("\n");
+    if (!head.startsWith(PART_ID) || !at.startsWith("At: ")) return [];
+    return [{ id: head.slice(PART_ID.length), at: at.slice(4), text: rest.join("\n") }];
+  });
+}
+
+/**
+ * The messages of two reads of one thread, each once by its id, the newer read's words for a
+ * message both hold. A thread never loses a message one mailbox has and another lacks.
+ */
+export function mergeParts(
+  stored: readonly ContextPart[],
+  incoming: readonly ContextPart[],
+): ContextPart[] {
+  const by = new Map(stored.map((p) => [p.id, p]));
+  for (const p of incoming) by.set(p.id, p);
+  return [...by.values()];
 }

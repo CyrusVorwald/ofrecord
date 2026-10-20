@@ -8,6 +8,7 @@ import {
   jsonAt,
   PortError,
   textOf,
+  threadText,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
 import { type GraphToken, listOf, type MicrosoftContext, microsoftContext } from "./graph.ts";
@@ -142,13 +143,15 @@ function threadOf(
   const key = sorted.map(threadKey).find((k) => k !== null);
   if (!key) return null;
   const subject = textOf(root.subject) ?? "";
-  const text = sorted
-    .map((m) => {
-      const from = addressOf(m.from);
-      const body = (textOf(jsonAt(m, "uniqueBody", "content")) ?? "").trim();
-      return `From: ${from.name}${from.address ? ` <${from.address}>` : ""}\nSent: ${received(m)}\n\n${body}`;
-    })
-    .join("\n\n---\n\n");
+  const parts = sorted.map((m) => {
+    const from = addressOf(m.from);
+    const body = (textOf(jsonAt(m, "uniqueBody", "content")) ?? "").trim();
+    return {
+      id: textOf(m.internetMessageId) ?? String(m.id),
+      at: received(m),
+      text: `From: ${from.name}${from.address ? ` <${from.address}>` : ""}\n\n${body}`,
+    };
+  });
   const outside = sorted.some(
     (m) =>
       forwards(textOf(m.subject) ?? "") ||
@@ -159,7 +162,8 @@ function threadOf(
     externalId: key.slice(0, 500),
     url: textOf(last.webLink) ?? null,
     title: (subjectOf(subject) || "(no subject)").slice(0, TITLE_MAX),
-    text: text.slice(0, TEXT_MAX),
+    text: threadText(parts).slice(0, TEXT_MAX),
+    parts,
     author: addressOf(root.from),
     occurredAt: new Date(received(last)),
     outside,

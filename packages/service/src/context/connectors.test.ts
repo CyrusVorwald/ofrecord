@@ -4,13 +4,14 @@ import type {
   ContextFile,
   ContextSourcePort,
 } from "@ofrecord/ports";
-import { PortError } from "@ofrecord/ports";
+import { PortError, threadText } from "@ofrecord/ports";
 import { memoryContextSearch } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, refusedWith } from "../testing/harness.ts";
 import { CASE_MAILBOX_RULE } from "./mailbox.ts";
+import { recordContext } from "./store.ts";
 
 type Item = {
   id: string;
@@ -352,6 +353,51 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     const linked = await link("requester", "https://outlook.example/mail/id/member");
     expect(linked.author.actor_id).toBe(h.people.requester.id);
     expect(linked.outside).toBe(true);
+  });
+
+  it("never shortens a thread: a later read with fewer messages keeps every message it holds", async () => {
+    const part = (id: string, at: string, words: string) => ({
+      id,
+      at,
+      text: `From: Dana\n\n${words}`,
+    });
+    const whole = [
+      part("<first@x>", "2026-10-02T14:05:00Z", "Attached is our certificate."),
+      part("<reply@x>", "2026-10-02T16:30:00Z", "Thanks Dana, received."),
+    ];
+    const asRead = (parts: typeof whole) => thread("merge", { parts, text: threadText(parts) });
+    outlook.items.set("merge", asRead(whole));
+    await connect("requester");
+    const linked = await link("requester", "https://outlook.example/mail/id/merge");
+    // The Case mailbox received only the reply, copied to it.
+    await h.inContext("admin", (ctx) =>
+      recordContext(
+        ctx,
+        {
+          projectId,
+          caseIds: [caseId],
+          source: "outlook",
+          kinds: ["mail_thread"],
+          connector: "outlook",
+          account: "cases@example.com",
+          link: { by: "rule", rule: CASE_MAILBOX_RULE },
+          visibility: "case",
+        },
+        [
+          asRead([
+            part("<reply@x>", "2026-10-02T16:30:00Z", "Thanks Dana, received. Also a third line."),
+          ]),
+        ],
+      ),
+    );
+    const { text } = await h.run<{ text: string | null }>("get-context-item", "requester", {
+      project_id: projectId,
+      case_id: caseId,
+      context_item_id: linked.id,
+    });
+    expect(text).toContain("Attached is our certificate.");
+    expect(text).toContain("Also a third line.");
+    expect(text?.indexOf("Attached")).toBeLessThan(text?.indexOf("Also a third") ?? 0);
   });
 
   describe("federated search", () => {

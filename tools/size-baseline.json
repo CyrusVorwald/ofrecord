@@ -28,16 +28,16 @@
       "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/ports": {
-      "lines": 2386,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 2416,
+      "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
       "lines": 13760,
       "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/service": {
-      "lines": 45309,
-      "reason": "wave 6 K2: one lead per mail thread, and a grant that no longer unseals is ended"
+      "lines": 45333,
+      "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/ui": {
       "lines": 3969,
@@ -64,8 +64,8 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 2850,
-      "reason": "wave 6 K2: one lead per mail thread, and a grant that no longer unseals is ended"
+      "lines": 2854,
+      "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/adapter-ses": {
       "lines": 578,
