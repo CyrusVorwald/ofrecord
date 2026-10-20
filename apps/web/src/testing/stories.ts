@@ -20,6 +20,7 @@ import type { Decorator } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
 import { createElement } from "react";
 import { expect, screen, spyOn, waitFor, within } from "storybook/test";
+import { ENGINE_IDLE_MS, endPdfEngine } from "@/components/case/pdf-viewer";
 import { EditProcess } from "@/components/process/editor";
 import { CommandPalette } from "@/components/shell/command-palette";
 import type { Output } from "@/lib/api";
@@ -1199,6 +1200,12 @@ export const quotePdf = () => unmockedFetch(quoteUrl);
  * drop it. Returns the sets and the function that restores the page.
  */
 export function watchEngines(init?: (message: { wasmUrl: string }) => object | undefined) {
+  // An engine an earlier story left idle is ended first, so each one this story starts is seen;
+  // and the idle wait after the last document closes is 50 ms here, not `ENGINE_IDLE_MS`.
+  endPdfEngine();
+  const originalTimeout = window.setTimeout;
+  window.setTimeout = ((handler: TimerHandler, ms?: number, ...rest: unknown[]) =>
+    originalTimeout(handler, ms === ENGINE_IDLE_MS ? 50 : ms, ...rest)) as typeof setTimeout;
   const workers = new Set<Worker>();
   const blobs = new Set<string>();
   const Original = window.Worker;
@@ -1228,6 +1235,7 @@ export function watchEngines(init?: (message: { wasmUrl: string }) => object | u
     revokeObjectURL.call(URL, url);
   };
   const restore = () => {
+    window.setTimeout = originalTimeout;
     window.Worker = Original;
     Object.assign(URL, { createObjectURL, revokeObjectURL });
   };

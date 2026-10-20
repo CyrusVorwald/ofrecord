@@ -171,8 +171,8 @@ export function PageEditor({
       handleDOMEvents: {
         // A plain click on a reference opens what it cites, as a click on a Linear mention does.
         click: (_view, event) => {
-          const link = (event.target as Element | null)?.closest?.("a[data-reference]");
-          const href = link?.getAttribute("href");
+          const link = (event.target as Element | null)?.closest?.("a");
+          const href = link?.hasAttribute("data-reference") ? link.getAttribute("href") : null;
           if (!href || !followsInPlace(event)) return false;
           event.preventDefault();
           void router.navigate({ href });

@@ -64,6 +64,8 @@ const generating = [keys.session(), generator()] as const;
 
 const meta = {
   title: "Case/Case page",
+  // Run after every other story, alone (vitest.config.ts): they draw PDFs, which is CPU-bound.
+  tags: ["pdf"],
   component: CaseView,
   parameters: {
     layout: "fullscreen",
@@ -451,6 +453,9 @@ export const FromThePalette: Story = {
     await userEvent.keyboard("laptop quote");
     await waitFor(() => expect(options()[0]).toBe("Open Laptop quoteSentinel file 1."));
     await userEvent.keyboard("{Enter}");
+    // The viewer's own load (its code, PDFium's start, the file) is waited for as every story
+    // that opens a PDF waits for it, not within the default five seconds.
+    await drawn("Laptop quote");
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 2, name: "Laptop quote" })).toHaveFocus(),
     );
@@ -1639,9 +1644,10 @@ const countWorkers = () => {
 };
 
 /**
- * A PDF's engine lives as long as its document is open: ten opened and closed leave no worker
- * running and no blob URL held. Each opening reads the version's link again, so a link read
- * before is never reused.
+ * One PDFium serves every opening, compiled once, and ends once the last document has closed and
+ * its idle wait has passed: ten opened and closed start its workers once and leave none after,
+ * and no blob URL held. Each opening reads the version's link again, so a link read before is
+ * never reused.
  */
 export const TenOpenings: Story = {
   name: "Ten openings leave no worker",
@@ -1649,11 +1655,15 @@ export const TenOpenings: Story = {
   globals: wide,
   beforeEach: countWorkers,
   play: async ({ canvas, userEvent }) => {
+    let started = 0;
     for (let time = 0; time < 10; time++) {
       await userEvent.click(await canvas.findByRole("link", { name: "Laptop quote" }));
       await drawn("Laptop quote");
       await expect(reading.reads()).toBe(time + 1);
+      // The workers of the first opening's engine, and no more for each opening after it.
+      started ||= engines.workers.size;
       await expect(engines.workers.size).toBeGreaterThan(0);
+      await expect(engines.workers.size).toBe(started);
       await expect(engines.blobs.size).toBeGreaterThan(0);
       await userEvent.keyboard("{Escape}");
       await waitFor(() =>

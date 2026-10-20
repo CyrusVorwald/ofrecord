@@ -70,6 +70,8 @@ const couldNotShow = "This file could not be shown here. Download it to read it.
 
 const meta = {
   title: "Case/Document viewer",
+  // Run after every other story, alone (vitest.config.ts): they draw PDFs, which is CPU-bound.
+  tags: ["pdf"],
   component: DocumentViewer,
   parameters: { layout: "fullscreen", queries: caseQueries() },
   globals: wide,
