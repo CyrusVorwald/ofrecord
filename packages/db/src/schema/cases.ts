@@ -16,6 +16,7 @@ import {
   emptyTextArray,
   emptyUuidArray,
   id,
+  searchVector,
   timestamptz,
   updatedAt,
 } from "./columns.ts";
@@ -83,6 +84,8 @@ export const cases = pgTable(
      * separation of duties read one, and one who reads the Case. Null when a person started it.
      */
     requestedForActorId: uuid("requested_for_actor_id"),
+    /** Its title's words, for closed cases found as precedent (wave 6, slice K2). */
+    searchVector: searchVector(sql`title`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -106,6 +109,9 @@ export const cases = pgTable(
         .on(t.organizationId, sql`coalesce(${t.externalApp}, '')`, t.externalSource, t.externalId)
         .where(sql`${t.externalSource} is not null`),
       c.unique(t.projectId, t.number),
+      index("cases_search_vector_idx")
+        .using("gin", t.searchVector)
+        .where(sql`${t.finalState} is not null`),
       c.index(t.processId),
       c.index(t.recordId),
       c.index(t.intakeFormResponseId),

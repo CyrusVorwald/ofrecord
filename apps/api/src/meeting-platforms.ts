@@ -10,14 +10,17 @@ import { callerFrom } from "./caller.ts";
  * the adapter reads them, the service checks each one's secret and only then asks Graph itself, so
  * a forged post changes nothing. Graph validates the address by posting a `validationToken`, which
  * is echoed as plain text within its ten seconds. A deployment that takes no notifications (a
- * boundary) answers 404. A calendar provider sends the person's browser back to `/calendar/connected`
- * with a code and the state OfRecord sealed, under their own session cookie.
+ * boundary) answers 404. A calendar provider sends the person's browser back to `/calendar/connected`,
+ * and a context app's provider (a person's Outlook mail) to `/accounts/connected`, with a code and the
+ * state OfRecord sealed, under their own session cookie.
  */
 const TEAMS_NOTIFICATIONS_PATHS = [
   "/platforms/teams/notifications/:organization",
   "/platforms/teams/lifecycle/:organization",
 ] as const;
 const CALENDAR_RETURN_PATH = "/calendar/connected";
+const ACCOUNT_RETURN_PATH = "/accounts/connected";
+const ACCOUNT_SETTINGS = "/settings/accounts";
 
 /** A notification post holds a batch of small JSON objects; Graph batches at most a few hundred. */
 const NOTIFICATION_LIMIT = 1024 * 1024;
@@ -39,20 +42,40 @@ export function bindMeetingPlatforms(app: Hono<Env>, deps: { service: Service })
       },
     );
 
-  app.get(CALENDAR_RETURN_PATH, async (c) => {
-    const caller = await callerFrom(c, deps);
-    const code = c.req.query("code");
-    const state = c.req.query("state");
-    if (!caller)
-      return c.redirect(`/auth/sign-in?return_to=${encodeURIComponent(CALENDAR_SETTINGS)}`, 302);
-    // The provider sends an `error` instead of a code when the person cancelled.
-    if (!code || !state) return c.redirect(CALENDAR_SETTINGS, 302);
-    try {
-      await deps.service.calendar.finish(caller, { code, state });
-      return c.redirect(`${CALENDAR_SETTINGS}?calendar=connected`, 302);
-    } catch (error) {
-      if (!isServiceError(error) || error.status >= 500) throw error;
-      return c.redirect(`${CALENDAR_SETTINGS}?calendar=expired`, 302);
-    }
-  });
+  /**
+   * A provider's return to the person who began connecting: under their own session, the code
+   * and state handed to `finish`, and back to the settings page that began it, saying how it went.
+   */
+  const providerReturn = (
+    path: string,
+    settings: string,
+    param: string,
+    finish: (
+      caller: NonNullable<Awaited<ReturnType<typeof callerFrom>>>,
+      input: { code: string; state: string },
+    ) => Promise<unknown>,
+  ) =>
+    app.get(path, async (c) => {
+      const caller = await callerFrom(c, deps);
+      const code = c.req.query("code");
+      const state = c.req.query("state");
+      if (!caller)
+        return c.redirect(`/auth/sign-in?return_to=${encodeURIComponent(settings)}`, 302);
+      // The provider sends an `error` instead of a code when the person cancelled.
+      if (!code || !state) return c.redirect(settings, 302);
+      try {
+        await finish(caller, { code, state });
+        return c.redirect(`${settings}?${param}=connected`, 302);
+      } catch (error) {
+        if (!isServiceError(error) || error.status >= 500) throw error;
+        return c.redirect(`${settings}?${param}=expired`, 302);
+      }
+    });
+  providerReturn(CALENDAR_RETURN_PATH, CALENDAR_SETTINGS, "calendar", (caller, input) =>
+    deps.service.calendar.finish(caller, input),
+  );
+  // A person's own mailbox for context (wave 6, slice K2).
+  providerReturn(ACCOUNT_RETURN_PATH, ACCOUNT_SETTINGS, "account", (caller, input) =>
+    deps.service.contextAccounts.finish(caller, input),
+  );
 }

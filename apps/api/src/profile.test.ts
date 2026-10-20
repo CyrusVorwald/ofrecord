@@ -38,11 +38,35 @@ async function readDev() {
   const { model_text: _listed, ...services } = dev.allowed_services ?? {};
   return {
     ...dev,
-    // Meeting platforms and calendars have their own test, below.
-    adapters: { ...dev.adapters, model_text: "none", meeting_platforms: [], calendars: [] },
+    // Meeting platforms, calendars, and Microsoft 365 context have their own tests, below.
+    adapters: {
+      ...dev.adapters,
+      model_text: "none",
+      meeting_platforms: [],
+      calendars: [],
+      context_sources: [],
+      context_search: [],
+    },
     allowed_services: services,
   };
 }
+
+describe("Microsoft 365 context (wave 6, slice K2)", () => {
+  it("refuses Outlook, Teams, or Microsoft search without a Teams cloud, and the local fake outside dev", async () => {
+    const dev = await readDev();
+    const file = (over: Record<string, unknown>) => ({
+      ...dev,
+      adapters: { ...dev.adapters, ...over },
+    });
+    const withoutTeams = { ...file({ context_search: ["microsoft"] }), chat: {} };
+    expect(() => parseProfileFile(JSON.stringify(withoutTeams), "dev.json")).toThrow(
+      "reads Microsoft 365 but names no Teams cloud",
+    );
+    expect(() =>
+      parseProfileFile(JSON.stringify(file({ context_sources: ["outlook"] })), "dev.json"),
+    ).not.toThrow();
+  });
+});
 
 describe("profile loader", () => {
   it("builds Teams as a tab when the profile says so: nothing inbound, single sign-on, and a package with no bot (ADR 0014)", async () => {
@@ -181,11 +205,29 @@ describe("profile loader", () => {
       native_meetings: false,
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
+    // The fixture's pretend apps and Graph's Outlook and Teams, each keyed by adapter and naming its
+    // app, and Microsoft 365 search as the person (wave 6, slice K2).
+    expect(
+      Object.entries(profile.ports.contextSources ?? {}).map(([k, p]) => `${k}:${p.source}`),
+    ).toEqual([
+      "fixture.teams:teams",
+      "fixture.outlook:outlook",
+      "fixture.slack:slack",
+      "outlook:outlook",
+      "teams:teams",
+    ]);
+    expect(profile.ports.contextSearch?.microsoft?.covers).toEqual([
+      "outlook",
+      "teams",
+      "sharepoint",
+      "onedrive",
+    ]);
     expect(Object.keys(profile.ports).sort()).toEqual([
       "auditFilings",
       "calendars",
       "chat",
       "clock",
+      "contextSearch",
       "contextSources",
       "documentProcessing",
       "documentSources",

@@ -50,7 +50,7 @@ export type ContextVisibility = (typeof contextVisibilities)[number];
 /** Each app and the kinds it gives, so `<source>.<kind>` names one shape the case query filters on. */
 const kindsOf: Record<ContextSource, readonly ContextKind[]> = {
   teams: ["meeting", "chat_thread"],
-  outlook: ["mail_thread"],
+  outlook: ["mail_thread", "meeting"],
   slack: ["chat_thread"],
   sharepoint: ["document"],
   onedrive: ["document"],
@@ -82,6 +82,12 @@ export const contextSourceWords: Record<ContextSource, string> = {
   ofrecord: "OfRecord",
   local: "Local folder",
 };
+
+/** The accounts a person connects to search and read as themselves, by provider. */
+export const contextProviderWords = {
+  microsoft: "Microsoft 365",
+  google: "Google",
+} as const;
 
 const kindWords: Record<ContextKind, string> = {
   meeting: "meeting",

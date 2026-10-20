@@ -363,6 +363,7 @@ export const draftReasons = [
   "judge_escalated",
   "judge_unavailable",
   "suggestion",
+  "lead",
 ] as const;
 export type DraftReason = (typeof draftReasons)[number];
 
@@ -376,6 +377,7 @@ const sensitiveReasons = [
   "removes",
   "text",
   "irreversible",
+  "lead",
 ] as const satisfies readonly DraftReason[];
 export type SensitiveReason = (typeof sensitiveReasons)[number];
 
@@ -398,6 +400,7 @@ export const draftReasonSentences: Record<DraftReason, string> = {
   agent_value: "It rests on a value an agent wrote.",
   pre_act_check: "A check before the act did not pass.",
   judge_escalated: "The judge asked for a person.",
+  lead: "It puts something found in another app on the case.",
   judge_unavailable: "The judge could not review it.",
   suggestion: "Someone suggested it to a page you are writing.",
 };

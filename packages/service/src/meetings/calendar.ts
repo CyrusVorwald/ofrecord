@@ -1,73 +1,45 @@
-import { createHash, randomBytes } from "node:crypto";
-import { uuidv7 } from "@ofrecord/db/ids";
+import { createHash } from "node:crypto";
 import { eventsForCase, teamsJoinLink } from "@ofrecord/engine";
 import {
   CALENDAR_DAYS_AHEAD,
   type CalendarEvent,
   type CalendarPort,
   isPortError,
-  type KmsPort,
 } from "@ofrecord/ports";
 import { calendarProviders } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
-import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { invalid, refused } from "../errors.ts";
-import { runInContext } from "../registry/context.ts";
+import {
+  type ConnectionRow,
+  endConnection,
+  finishConnect,
+  keepRotated,
+  liveConnections,
+  refreshTokenOf,
+  startConnect,
+} from "../connections/grants.ts";
+import { refused } from "../errors.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one, rows } from "../session/index.ts";
-import { textArray } from "../sql.ts";
+import { rows } from "../session/index.ts";
 import { requireCase } from "./operations.ts";
 import { meetingDefaults, meetingSettingsOf, settingsInForce } from "./settings.ts";
 
 /**
  * A person's own calendar, read only and by their choice (ADR 0018, section 9; docs/api-surface.md,
- * Workspace and meetings): connecting signs them in to the provider with the authorization code
- * flow and PKCE, the state and verifier sealed through the KMS port and good for ten minutes, once;
- * the refresh token is kept sealed and read only to list the next two weeks' events for a Case,
+ * Workspace and meetings), one purpose of the grants in connections/grants.ts: the refresh token is
+ * kept sealed and read only to list the next two weeks' events for a Case,
  * read live and kept nowhere. An Organization allows it (`calendar_reading`), on in SaaS and off in
  * a boundary until an administrator turns it on.
  */
 type Ctx = OperationContext;
 type Provider = (typeof calendarProviders)[number];
 
-const STATE_MINUTES = 10;
-const STATE_PURPOSE = { purpose: "calendar-connect" };
-const tokenContext = (actorId: string, provider: string) => ({
-  purpose: "calendar-token",
-  actor_id: actorId,
-  provider,
-});
-
 /** Where the provider sends the browser back, on the API process. */
 const calendarReturn = (publicUrl: string) =>
   new URL("/calendar/connected", new URL(publicUrl).origin).toString();
-
-const ConnectState = z.object({
-  organization_id: z.string(),
-  actor_id: z.string(),
-  provider: z.enum(calendarProviders),
-  verifier: z.string(),
-  nonce: z.string(),
-  expires_at: z.number(),
-});
-type ConnectState = z.infer<typeof ConnectState>;
-
-const seal = async (kms: KmsPort, value: unknown, context: Record<string, string>) =>
-  Buffer.from(
-    await kms.encrypt({ plaintext: new TextEncoder().encode(JSON.stringify(value)), context }),
-  ).toString("base64url");
-
-async function unseal(kms: KmsPort, sealed: string, context: Record<string, string>) {
-  const plain = await kms.decrypt({
-    ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-    context,
-  });
-  return JSON.parse(new TextDecoder().decode(plain)) as unknown;
-}
 
 /** Whether the Organization lets people connect a calendar, as set or by the deployment's default. */
 async function calendarAllowed(ctx: Ctx): Promise<boolean> {
@@ -79,20 +51,7 @@ async function calendarAllowed(ctx: Ctx): Promise<boolean> {
 const portOf = (ctx: { ports: Ctx["ports"] }, provider: string): CalendarPort | undefined =>
   ctx.ports.calendars?.[provider];
 
-interface ConnectionRow {
-  id: string;
-  provider: Provider;
-  account: string;
-  token_sealed: string;
-  created_at: Date;
-}
-
-const liveConnections = (ctx: Ctx) =>
-  rows<ConnectionRow>(
-    ctx.tx,
-    sql`SELECT id, provider, account, token_sealed, created_at FROM calendar_connections
-         WHERE actor_id = ${ctx.actor.id} AND revoked_at IS NULL ORDER BY provider`,
-  );
+const liveCalendars = (ctx: Ctx) => liveConnections(ctx.tx, ctx.actor.id, "calendar");
 
 const connectionShown = (ctx: Ctx, provider: Provider, row: ConnectionRow | undefined) => ({
   provider,
@@ -104,7 +63,7 @@ const connectionShown = (ctx: Ctx, provider: Provider, row: ConnectionRow | unde
 const listCalendarConnections = implement(contracts.listCalendarConnections, {
   scope: "organization",
   async handler(ctx) {
-    const live = await liveConnections(ctx);
+    const live = await liveCalendars(ctx);
     return {
       allowed: await calendarAllowed(ctx),
       items: calendarProviders
@@ -136,111 +95,40 @@ const connectCalendar = implement(contracts.connectCalendar, {
         code: "calendar-unavailable",
         message: "This deployment cannot connect that calendar.",
       });
-    const verifier = randomBytes(32).toString("base64url");
-    const state: ConnectState = {
-      organization_id: ctx.session.organizationId,
-      actor_id: ctx.actor.id,
-      provider: input.provider,
-      verifier,
-      nonce: uuidv7(),
-      expires_at: ctx.now.getTime() + STATE_MINUTES * 60_000,
-    };
-    const [me] = await rows<{ email: string }>(
-      ctx.tx,
-      sql`SELECT email FROM members WHERE actor_id = ${ctx.actor.id}`,
-    );
     return {
-      authorize_url: port.authorizeUrl({
-        state: await seal(ctx.ports.kms, state, STATE_PURPOSE),
-        challenge: createHash("sha256").update(verifier).digest("base64url"),
+      authorize_url: await startConnect(ctx, {
+        purpose: "calendar",
+        signIn: port,
         redirectUri: calendarReturn(ctx.publicUrl),
-        ...(me?.email ? { loginHint: me.email } : {}),
       }),
     };
   },
 });
 
-/** Why a calendar's return does not connect. */
-const expired = "This calendar sign-in has expired or is not yours. Choose Connect again.";
-
 /**
- * The provider's return: the state checked against the signed-in caller, the code exchanged with
- * the verifier it sealed, and the refresh token kept sealed, replacing any live one for the same
- * provider; a state works once (its nonce is unique). Answers the provider connected.
+ * The provider's return: the refresh token kept sealed, replacing any live one for the same
+ * provider (connections/grants.ts). Answers the provider connected.
  */
 export async function finishCalendar(
   deps: ServiceDeps,
   caller: CallerContext,
   input: { code: string; state: string },
 ): Promise<Provider> {
-  const now = deps.clock.now();
-  const state = ConnectState.safeParse(
-    await unseal(deps.ports.kms, input.state, STATE_PURPOSE).catch(() => null),
-  ).data;
-  if (
-    !state ||
-    state.expires_at <= now.getTime() ||
-    state.actor_id !== caller.actor.id ||
-    state.organization_id !== caller.session.organizationId
-  )
-    throw invalid(expired);
-  const port = portOf(deps, state.provider);
-  if (!port) throw invalid(expired);
-  const grant = await port
-    .exchange({
-      code: input.code,
-      verifier: state.verifier,
-      redirectUri: calendarReturn(deps.publicUrl),
-    })
-    .catch((error: unknown) => {
-      if (isPortError(error, "invalid_input")) throw invalid(expired);
-      throw error;
-    });
-  const sealed = await seal(
-    deps.ports.kms,
-    grant.refreshToken,
-    tokenContext(caller.actor.id, state.provider),
-  );
-  await runInContext(
-    deps,
-    caller,
-    { auditSubject: { kind: "operation", detail: { operation: "calendar-connected" } } },
-    async (ctx) => {
-      // A state works once: its nonce names the connection it made.
-      const used = await one<{ id: string }>(
-        ctx.tx,
-        sql`SELECT id FROM calendar_connections WHERE state_nonce = ${state.nonce}`,
-      );
-      if (used) throw invalid(expired);
-      await ctx.tx.execute(
-        sql`UPDATE calendar_connections SET revoked_at = ${ctx.now}, token_sealed = NULL
-             WHERE actor_id = ${ctx.actor.id} AND provider = ${state.provider} AND revoked_at IS NULL`,
-      );
-      await ctx.tx.execute(
-        sql`INSERT INTO calendar_connections (id, organization_id, actor_id, provider, account,
-              token_sealed, scopes, state_nonce, created_by_actor_id)
-            VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${state.provider},
-              ${grant.account.slice(0, 320)}, ${sealed}, ${textArray(grant.scopes)}, ${state.nonce}, ${ctx.actor.id})`,
-      );
-      await audit(ctx.tx, scopeOf(ctx), {
-        kind: "calendar.connected",
-        actorId: ctx.actor.id,
-        channel: ctx.channel,
-        detail: { provider: state.provider, account: grant.account, scopes: grant.scopes },
-      });
-    },
-  );
-  return state.provider;
+  const { provider } = await finishConnect(deps, caller, input, {
+    purpose: "calendar",
+    signInOf: (state) => portOf(deps, state.provider),
+    redirectUri: calendarReturn(deps.publicUrl),
+    audit: "calendar.connected",
+  });
+  return provider as Provider;
 }
 
 const disconnectCalendar = implement(contracts.disconnectCalendar, {
   scope: "organization",
   async handler(ctx, input) {
-    const live = (await liveConnections(ctx)).find((c) => c.provider === input.provider);
+    const live = (await liveCalendars(ctx)).find((c) => c.provider === input.provider);
     if (live) {
-      await ctx.tx.execute(
-        sql`UPDATE calendar_connections SET revoked_at = ${ctx.now}, token_sealed = NULL WHERE id = ${live.id}`,
-      );
+      await endConnection(ctx.tx, live.id, ctx.now);
       await audit(ctx.tx, scopeOf(ctx), {
         kind: "calendar.disconnected",
         actorId: ctx.actor.id,
@@ -261,24 +149,18 @@ type Read =
 
 /** One connection's events, its rotated token kept, a grant that ended disconnected. */
 async function readConnection(ctx: Ctx, c: ConnectionRow, from: Date, to: Date): Promise<Read> {
-  const port = portOf(ctx, c.provider);
-  if (!port) return { provider: c.provider, unreachable: true };
-  const context = tokenContext(ctx.actor.id, c.provider);
+  const provider = c.provider as Provider;
+  const port = portOf(ctx, provider);
+  if (!port) return { provider, unreachable: true };
   try {
-    const refreshToken = String(await unseal(ctx.ports.kms, c.token_sealed, context));
+    const refreshToken = await refreshTokenOf(ctx.ports.kms, "calendar", ctx.actor.id, c);
     const read = await port.events({ refreshToken, from, to });
     if (read.refreshToken !== refreshToken)
-      await ctx.tx.execute(
-        sql`UPDATE calendar_connections SET token_sealed = ${await seal(ctx.ports.kms, read.refreshToken, context)}
-             WHERE id = ${c.id}`,
-      );
-    return { provider: c.provider, events: read.events };
+      await keepRotated(ctx.tx, ctx.ports.kms, "calendar", ctx.actor.id, c, read.refreshToken);
+    return { provider, events: read.events };
   } catch (error) {
-    if (isPortError(error, "access_revoked"))
-      await ctx.tx.execute(
-        sql`UPDATE calendar_connections SET revoked_at = ${ctx.now}, token_sealed = NULL WHERE id = ${c.id}`,
-      );
-    return { provider: c.provider, unreachable: true };
+    if (isPortError(error, "access_revoked")) await endConnection(ctx.tx, c.id, ctx.now);
+    return { provider, unreachable: true };
   }
 }
 
@@ -310,7 +192,7 @@ const listCalendarEvents = implement(contracts.listCalendarEvents, {
     const from = ctx.now;
     const to = new Date(from.getTime() + CALENDAR_DAYS_AHEAD * 86_400_000);
     const reads: Read[] = [];
-    for (const c of await liveConnections(ctx)) reads.push(await readConnection(ctx, c, from, to));
+    for (const c of await liveCalendars(ctx)) reads.push(await readConnection(ctx, c, from, to));
     const events = reads.flatMap((r) =>
       "events" in r
         ? r.events.map((e) => {

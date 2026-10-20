@@ -1692,10 +1692,11 @@ async function seedProject(
   });
   // The Admin's calendar, connected and then disconnected (wave 6, slice C): one per Project, so
   // none is live and the live one per person and provider stays free.
-  await s.insert("calendar_connections", {
+  await s.insert("account_connections", {
     id: uuidv7(),
     actor_id: adminActorId,
     provider: "microsoft",
+    purpose: "calendar",
     account: "admin@example.test",
     scopes: ["Calendars.Read"],
     state_nonce: `calendar-${projectId}`,

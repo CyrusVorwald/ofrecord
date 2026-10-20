@@ -117,7 +117,7 @@ describe("the tables", () => {
         "delivery_failed:Delivery failed:yes_no[is]!",
         "record:Record:reference",
         "party:Party:reference*[any_of,none_of,includes_all]",
-        "context:Connected:choice*{13}",
+        "context:Connected:choice*{14}",
         "context_from:Connected from:reference*[any_of,none_of,includes_all]",
         "number:Case number:number[is,is_not,less_than,more_than,between]",
         "title:Title:text[contains,not_contains]",

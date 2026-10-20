@@ -236,3 +236,89 @@ export const ReadOnly: Story = {
     await expect(canvas.queryByRole("button", { name: /Dismiss/ })).toBeNull();
   },
 };
+
+/** The case's own address at the Case mailbox, beside the ways to add context. */
+export const WithMailbox: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), writer],
+      [listKey, { ...listed([item(1)]), mailbox: "cases+purchasing-35@example.com" }],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("cases+purchasing-35@example.com")).toBeVisible();
+    await expect(canvas.getByText(/Forward or copy mail to/)).toBeVisible();
+  },
+};
+
+const found = {
+  leads: [
+    {
+      provider: "microsoft",
+      source: "outlook",
+      kind: "mail_thread",
+      ref: "message:AAMkAG1",
+      url: "https://outlook.example/1",
+      title: "Certificate of insurance for the retention review",
+      excerpt: "Attached is our certificate of insurance.",
+      author: { name: "Dana Pike", address: "dana@cedarpike.example" },
+      occurred_at: "2026-10-02T14:05:00.000Z",
+    },
+  ],
+  records: [
+    {
+      kind: "policy",
+      id: "0190a000-0000-7000-8000-00000000e001",
+      title: "Records retention",
+      excerpt: "Every retention review needs two written quotes over 100,000.",
+      project_id: PROJECT_ID,
+      case_id: null,
+      occurred_at: null,
+      cite: { target_kind: "policy_version", target_id: "0190a000-0000-7000-8000-00000000e001" },
+    },
+  ],
+  coverage: {
+    as: "Ada Approver",
+    searched: ["ofrecord", "outlook", "teams"],
+    not_connected: [],
+    not_allowed: ["sharepoint"],
+    failed: [],
+    sentence:
+      "Searched OfRecord, Outlook, and Microsoft Teams as Ada Approver; SharePoint not allowed.",
+  },
+};
+
+/**
+ * Search: leads from the connected apps, apart from what OfRecord holds, under the coverage note;
+ * Attach brings one onto the case.
+ */
+export const Search: Story = {
+  beforeEach: () =>
+    mockApi([
+      [/GET \/api\/v1\/projects\/.*\/cases\/.*\/context\/search\?/, () => json(200, found)],
+      [
+        /POST \/api\/v1\/projects\/.*\/cases\/.*\/context\/attach$/,
+        () => json(201, item(4, { source: "outlook", kind: "mail_thread", outside: true })),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Search" }));
+    await userEvent.type(
+      canvas.getByRole("searchbox", { name: "Search connected apps and OfRecord" }),
+      "retention",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Search" }));
+    await expect(await canvas.findByRole("status")).toHaveTextContent(
+      "Searched OfRecord, Outlook, and Microsoft Teams as Ada Approver; SharePoint not allowed.",
+    );
+    await expect(canvas.getByRole("region", { name: "In OfRecord" })).toHaveTextContent(
+      "Records retention",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Attach" }));
+    await expect(await canvas.findByRole("button", { name: "Attached" })).toBeDisabled();
+  },
+};
+
+/** On a phone the lead keeps its title, time, and Attach. */
+export const SearchPhone: Story = { ...Search, globals: phone };

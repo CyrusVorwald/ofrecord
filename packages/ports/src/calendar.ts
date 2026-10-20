@@ -8,8 +8,22 @@
  * consent withdrawn), `invalid_input` for a code or state the provider refuses, `rate_limited`,
  * `timeout`, and `provider_error`.
  */
-export interface CalendarPort {
-  /** `microsoft` or `google`, the value of `calendar_connections.provider`. */
+export interface CalendarPort extends DelegatedSignIn {
+  /** Events from `from` to `to`, by start; the refresh token the provider rotated to, when it did. */
+  events(input: {
+    refreshToken: string;
+    from: Date;
+    to: Date;
+  }): Promise<{ events: CalendarEvent[]; refreshToken: string }>;
+}
+
+/**
+ * A person's own read-only grant at a provider, by the authorization code flow with PKCE (RFC 6749,
+ * RFC 7636): their calendar (ADR 0018, section 9) or their mailbox for context (ADR 0014,
+ * section 7). The caller seals the refresh token and keeps nothing else.
+ */
+export interface DelegatedSignIn {
+  /** `microsoft` or `google`, the value of `account_connections.provider`. */
   provider: string;
   /** The read-only scopes it asks for. */
   scopes: readonly string[];
@@ -23,12 +37,6 @@ export interface CalendarPort {
   }): string;
   /** The grant the provider answered the browser's return with. */
   exchange(input: { code: string; verifier: string; redirectUri: string }): Promise<CalendarGrant>;
-  /** Events from `from` to `to`, by start; the refresh token the provider rotated to, when it did. */
-  events(input: {
-    refreshToken: string;
-    from: Date;
-    to: Date;
-  }): Promise<{ events: CalendarEvent[]; refreshToken: string }>;
 }
 
 export interface CalendarGrant {

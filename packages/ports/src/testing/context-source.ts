@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { ContextCandidate, ContextSourcePort } from "../context-source.ts";
+import type { ContextAccess, ContextCandidate, ContextSourcePort } from "../context-source.ts";
 import { isPortError } from "../errors.ts";
 
 export interface ContextSourceFixture {
   source: ContextSourcePort;
   account: string | null;
+  /** The access its reads use: a person's grant for a port with `signIn`, or the app's in a tenant. */
+  access?: ContextAccess;
   /** A link to an item the account reads, and that item's id. */
   item: { url: string; externalId: string };
   /** A link of this app to an item that is not there. */
@@ -42,34 +44,45 @@ export function contextSourceContract(name: string, make: () => Promise<ContextS
     });
 
     it("resolves its own link to a well-formed item, the same id each time", async () => {
-      const { source, account, item } = await make();
-      const first = await source.resolve({ account, url: item.url });
-      const again = await source.resolve({ account, url: item.url });
+      const { source, account, access, item } = await make();
+      const first = await source.resolve({ account, url: item.url, ...(access ? { access } : {}) });
+      const again = await source.resolve({ account, url: item.url, ...(access ? { access } : {}) });
       expect(first?.externalId).toBe(item.externalId);
       expect(again?.externalId).toBe(item.externalId);
       wellFormed(first as ContextCandidate, source);
     });
 
     it("answers null for a link that is not its app's", async () => {
-      const { source, account, foreignUrl } = await make();
-      expect(await source.resolve({ account, url: foreignUrl })).toBeNull();
-      expect(await source.resolve({ account, url: "not a link" })).toBeNull();
+      const { source, account, access, foreignUrl } = await make();
+      const a = access ? { access } : {};
+      expect(await source.resolve({ account, url: foreignUrl, ...a })).toBeNull();
+      expect(await source.resolve({ account, url: "not a link", ...a })).toBeNull();
+    });
+
+    it("refuses its own link without a person's grant when it reads only with one", async () => {
+      const { source, account, item } = await make();
+      if (!source.signIn) return;
+      await expect(source.resolve({ account, url: item.url })).rejects.toSatisfy((e) =>
+        isPortError(e, "not_consented"),
+      );
     });
 
     it("refuses a link of its app to an item that is not there", async () => {
-      const { source, account, missingUrl } = await make();
-      await expect(source.resolve({ account, url: missingUrl })).rejects.toSatisfy((e) =>
+      const { source, account, access, missingUrl } = await make();
+      const a = access ? { access } : {};
+      await expect(source.resolve({ account, url: missingUrl, ...a })).rejects.toSatisfy((e) =>
         isPortError(e, "not_found"),
       );
     });
 
     it("fetches the item by its id, and answers null once it is gone", async () => {
-      const { source, account, item, remove } = await make();
-      const fetched = await source.fetch({ account, externalId: item.externalId });
+      const { source, account, access, item, remove } = await make();
+      const a = access ? { access } : {};
+      const fetched = await source.fetch({ account, externalId: item.externalId, ...a });
       expect(fetched?.externalId).toBe(item.externalId);
       wellFormed(fetched as ContextCandidate, source);
       await remove();
-      expect(await source.fetch({ account, externalId: item.externalId })).toBeNull();
+      expect(await source.fetch({ account, externalId: item.externalId, ...a })).toBeNull();
     });
   });
 }

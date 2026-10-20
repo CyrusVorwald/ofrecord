@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { type AssistantSetting, assistantSetting } from "../assistant/enabled.ts";
 import { recountOnCalendar } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
+import { caseMailboxOf, mailboxReader, scheduleCaseMailbox } from "../context/mailbox.ts";
 import { refused } from "../errors.ts";
 import {
   type MeetingSettingsSet,
@@ -14,6 +15,7 @@ import {
 } from "../meetings/settings.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
@@ -38,7 +40,27 @@ async function shown(ctx: OperationContext) {
     meetings: await meetingSettingsOf(ctx.tx, organizationId),
     meetings_default: meetingDefaults(ctx.defaults, ctx.ports),
     ...assistantShown(await assistantSetting(ctx.tx, ctx, organizationId)),
+    case_mailbox: await caseMailboxOf(ctx.tx),
+    case_mailbox_available: mailboxReader(ctx.ports) !== undefined,
   };
+}
+
+/** Sets the Case mailbox, or with null removes it, audited when it changes. */
+async function setCaseMailbox(ctx: OperationContext, to: string | null): Promise<void> {
+  const organizationId = ctx.session.organizationId;
+  const from = await caseMailboxOf(ctx.tx);
+  if (from === to) return;
+  await ensureRow(ctx);
+  await ctx.tx.execute(
+    sql`UPDATE organization_settings SET case_mailbox = ${to} WHERE organization_id = ${organizationId}`,
+  );
+  await record(ctx, "settings.changed", "organization", organizationId, {
+    setting: "case_mailbox",
+    from,
+    to,
+  });
+  // Reading it starts now; it goes on while one is set.
+  if (to) await scheduleCaseMailbox(ctx.tx, scopeOf(ctx));
 }
 
 const assistantShown = (a: AssistantSetting) => ({
@@ -202,6 +224,7 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
     if (input.reminders !== undefined) await setReminders(ctx, input.reminders);
     if (input.meetings) await setMeetings(ctx, input.meetings);
     if (input.assistant_enabled !== undefined) await setAssistant(ctx, input.assistant_enabled);
+    if (input.case_mailbox !== undefined) await setCaseMailbox(ctx, input.case_mailbox);
     return shown(ctx);
   },
 });

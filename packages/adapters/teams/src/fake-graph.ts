@@ -38,6 +38,20 @@ const graphRecording = (): Recording =>
 
 const vtt = (file: string) => readFileSync(recorded(file), "utf8");
 
+interface MailRecording {
+  mailboxes: Record<string, { messages: Json[] }>;
+}
+interface TeamsRecording {
+  tenantId: string;
+  channels: { teamId: string; channelId: string; messages: (Json & { replies?: Json[] })[] }[];
+  chats: { chatId: string; messages: Json[] }[];
+  forbiddenTeams: string[];
+}
+interface SearchRecording {
+  accounts: Record<string, { forbidden: string[]; driveItems: Json[]; events: Json[] }>;
+}
+const readJson = <T>(file: string) => JSON.parse(readFileSync(recorded(file), "utf8")) as T;
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const error = (status: number, code: string) => json({ error: { code, message: code } }, status);
@@ -75,7 +89,15 @@ export function fakeGraph(options: FakeGraphOptions) {
   const appTokens = new Map<string, string>();
   const delegated = new Map<string, string>();
   const refreshes = new Map<string, string>();
-  const codes = new Map<string, { challenge: string; redirectUri: string; account: string }>();
+  const codes = new Map<
+    string,
+    { challenge: string; redirectUri: string; account: string; scope: string }
+  >();
+  const mail = readJson<MailRecording>("mail.json");
+  const teams = readJson<TeamsRecording>("teams-messages.json");
+  const search = readJson<SearchRecording>("search.json");
+  /** Scopes granted per refresh token, as Entra keeps them across a rotation. */
+  const grantedScopes = new Map<string, string>();
   const subscriptions = new Map<string, Json & { tenantId: string; clientState: string }>();
 
   const meetingByThread = (tenantId: string, organizerId: string, thread: string) =>
@@ -97,20 +119,30 @@ export function fakeGraph(options: FakeGraphOptions) {
       return json({ token_type: "Bearer", access_token: access, expires_in: 3600 });
     }
     if (tenant !== "organizations") return error(400, "unsupported_grant_type");
+    const scope = grantScope(form);
     const account = grantAccount(form);
     if (!account) return json({ error: "invalid_grant" }, 400);
     const access = `user-${randomUUID()}`;
     const refresh = `refresh-${randomUUID()}`;
     delegated.set(access, account);
     refreshes.set(refresh, account);
+    grantedScopes.set(refresh, scope);
     return json({
       token_type: "Bearer",
       access_token: access,
       refresh_token: refresh,
       expires_in: 3600,
-      scope: "openid email offline_access Calendars.Read",
-      id_token: idToken({ email: account, preferred_username: account }),
+      scope,
+      id_token: idToken({ email: account, preferred_username: account, tid: teams.tenantId }),
     });
+  }
+
+  /** The scopes a code or refresh grant carries: those the sign-in asked for. */
+  function grantScope(form: URLSearchParams): string {
+    const fallback = "openid email offline_access Calendars.Read";
+    if (form.get("grant_type") === "refresh_token")
+      return grantedScopes.get(form.get("refresh_token") ?? "") ?? fallback;
+    return codes.get(form.get("code") ?? "")?.scope ?? fallback;
   }
 
   /** The account a code or refresh grant is for, once; none when the fake did not issue it. */
@@ -139,6 +171,7 @@ export function fakeGraph(options: FakeGraphOptions) {
       challenge: asked.get("code_challenge") ?? "",
       redirectUri,
       account: asked.get("login_hint") || "reviewer@example.com",
+      scope: asked.get("scope") ?? "",
     });
     const back = new URL(redirectUri);
     back.searchParams.set("code", code);
@@ -257,19 +290,224 @@ export function fakeGraph(options: FakeGraphOptions) {
   async function graph(request: Request, parts: string[]): Promise<Response> {
     const path = parts.slice(2);
     if (path[0] === "me" && path[1] === "calendarView") return calendarView(request);
+    const account = delegated.get(bearer(request));
+    if (account) return delegatedRoute(account, request, path);
+    if (path[0] === "me") return error(401, "InvalidAuthenticationToken");
     const tenant = appTokens.get(bearer(request));
     if (!tenant) return error(401, "InvalidAuthenticationToken");
     return appRoute(tenant, request, path);
   }
 
   function appRoute(tenant: string, request: Request, path: string[]) {
-    if (path[0] === "users" && path[2] === "onlineMeetings")
-      return onlineMeetings(tenant, request, path);
+    if (path[0] === "users") return userRoute(tenant, request, path);
+    if (path[0] === "teams" || path[0] === "chats") return teamsRoute(tenant, path);
     if (path[0] === "copilot") return aiInsights(tenant, path.slice(1));
     if (path[0] !== "subscriptions") return error(404, "NotFound");
     if (request.method === "POST") return subscribe(tenant, request);
     return subscription(tenant, request, decodeURIComponent(path[1] ?? ""));
   }
+
+  /** `users/{id}/...`: an organizer's meetings, or a mailbox the app reads. */
+  function userRoute(tenant: string, request: Request, path: string[]) {
+    if (path[2] === "onlineMeetings") return onlineMeetings(tenant, request, path);
+    if (path[2] === "messages" || path[2] === "mailFolders")
+      return mailRoute(decodeURIComponent(path[1] ?? ""), request, path.slice(2));
+    return error(404, "NotFound");
+  }
+
+  const outlookBase = "https://outlook.ofrecord.test";
+  const shown = ({ attachments: _, ...m }: Json) =>
+    JSON.parse(JSON.stringify(m).replaceAll("{outlook}", outlookBase)) as Json;
+  const mailOf = (mailbox: string) => mail.mailboxes[mailbox.toLowerCase()]?.messages ?? [];
+
+  /** `$filter=<field> eq '<value>'` or `receivedDateTime ge <instant>`, as Graph reads them. */
+  function filtered(messages: Json[], request: Request): Json[] {
+    const filter = new URL(request.url).searchParams.get("$filter") ?? "";
+    const eq = /^(\w+) eq '(.*)'$/.exec(filter);
+    if (eq) {
+      const value = (eq[2] ?? "").replace(/''/g, "'");
+      return messages.filter((m) => m[eq[1] ?? ""] === value);
+    }
+    const ge = /^receivedDateTime ge (\S+)$/.exec(filter);
+    return ge ? messages.filter((m) => String(m.receivedDateTime) >= String(ge[1])) : messages;
+  }
+
+  /**
+   * A mailbox's messages, read with the person's own token (`me`) or the app's (`users/<mailbox>`):
+   * one, a filtered list, their attachments, and the inbox's changes since a delta token.
+   */
+  function mailRoute(mailbox: string, request: Request, path: string[]): Response {
+    const messages = mailOf(mailbox);
+    if (path[0] === "mailFolders") return inboxDelta(mailbox, messages, request);
+    const [, id, child, attachmentId] = path;
+    if (!id) return json({ value: filtered(messages, request).map(shown) });
+    const m = messages.find((x) => x.id === decodeURIComponent(id));
+    if (!m) return error(404, "ErrorItemNotFound");
+    return child === "attachments" ? attachmentRoute(m, attachmentId) : json(shown(m));
+  }
+
+  /** The inbox's messages since a delta token, or since the filter's instant at first. */
+  function inboxDelta(mailbox: string, messages: Json[], request: Request): Response {
+    const token = new URL(request.url).searchParams.get("$deltatoken");
+    const sorted = [...messages].sort((a, b) =>
+      String(a.receivedDateTime).localeCompare(String(b.receivedDateTime)),
+    );
+    const fresh = token === null ? filtered(sorted, request) : sorted.slice(Number(token));
+    return json({
+      value: fresh.map(shown),
+      "@odata.deltaLink": `${options.base}/graph/v1.0/users/${encodeURIComponent(mailbox)}/mailFolders/inbox/messages/delta?$deltatoken=${sorted.length}`,
+    });
+  }
+
+  /** A message's attachments without their bytes, or one with them. */
+  function attachmentRoute(m: Json, attachmentId: string | undefined): Response {
+    const attachments = (m.attachments as Json[] | undefined) ?? [];
+    if (!attachmentId) return json({ value: attachments.map(({ contentBytes: _, ...a }) => a) });
+    const a = attachments.find((x) => x.id === decodeURIComponent(attachmentId));
+    return a ? json(a) : error(404, "ErrorItemNotFound");
+  }
+
+  /** A channel's post, its replies, one reply, or a chat's message, read with the app's token. */
+  function teamsRoute(tenant: string, path: string[]): Response {
+    if (tenant !== teams.tenantId) return error(403, "Forbidden");
+    const ids = path.map((p) => decodeURIComponent(p));
+    if (ids[0] === "chats") {
+      const chat = teams.chats.find((c) => c.chatId === ids[1]);
+      const m = chat?.messages.find((x) => x.id === ids[3]);
+      return m ? json(m) : error(404, "NotFound");
+    }
+    return channelRoute(ids);
+  }
+
+  /** `teams/{team}/channels/{channel}/messages/{root}[/replies[/{reply}]]`. */
+  function channelRoute(ids: string[]): Response {
+    const [, teamId = "", , channelId, , rootId, replies, replyId] = ids;
+    if (teams.forbiddenTeams.includes(teamId)) return error(403, "Forbidden");
+    const channel = teams.channels.find((c) => c.teamId === teamId && c.channelId === channelId);
+    const root = channel?.messages.find((x) => x.id === rootId);
+    if (!root) return error(404, "NotFound");
+    const { replies: all = [], ...post } = root;
+    if (replies !== "replies") return json(post);
+    if (!replyId) return json({ value: all });
+    const reply = all.find((r) => r.id === replyId);
+    return reply ? json(reply) : error(404, "NotFound");
+  }
+
+  /** What a person's own token reads: their mailbox and events, search, Teams, and files. */
+  function delegatedRoute(account: string, request: Request, path: string[]) {
+    const recordedAs = (list: Json[] | undefined, id: string | undefined, code: string) => {
+      const found = list?.find((x) => x.id === decodeURIComponent(id ?? ""));
+      return found ? json(found) : error(404, code);
+    };
+    const mine = search.accounts[account];
+    if (path[0] === "me" && path[1] === "events")
+      return recordedAs(mine?.events, path[2], "ErrorItemNotFound");
+    if (path[0] === "me") return mailRoute(account, request, path.slice(1));
+    if (path[0] === "search") return searchQuery(account, request);
+    if (path[0] === "drives") return recordedAs(mine?.driveItems, path[3], "itemNotFound");
+    if (path[0] === "teams" || path[0] === "chats") return teamsRoute(teams.tenantId, path);
+    return error(404, "NotFound");
+  }
+
+  /** Every recorded chat message as a search hit's resource. */
+  const chatResources = (): Json[] => [
+    ...teams.channels.flatMap((c) =>
+      c.messages.flatMap(({ replies = [], ...m }) =>
+        [m, ...replies].map((x) => ({
+          ...x,
+          channelIdentity: { teamId: c.teamId, channelId: c.channelId },
+        })),
+      ),
+    ),
+    ...teams.chats.flatMap((c) => c.messages.map((m) => ({ ...m, chatId: c.chatId }))),
+  ];
+
+  /** The first words of a resource, as Graph's summary gives them when it has no highlight. */
+  const snippetOf = (r: Json) =>
+    String(
+      (r.uniqueBody as Json | undefined)?.content ??
+        (r.body as Json | undefined)?.content ??
+        r.bodyPreview ??
+        "",
+    ).slice(0, 120);
+
+  const bodyText = (r: Json) =>
+    JSON.stringify([
+      r.subject,
+      r.name,
+      (r.body as Json | undefined)?.content,
+      (r.uniqueBody as Json | undefined)?.content,
+      r.summary,
+      r.bodyPreview,
+    ]).toLowerCase();
+
+  /** `/search/query` as the person: their mailbox, the recorded files and events, and Teams. */
+  async function searchQuery(account: string, request: Request): Promise<Response> {
+    const asked = (await request.json()) as {
+      requests: { entityTypes: string[]; query: { queryString: string }; size?: number }[];
+    };
+    const [first] = asked.requests;
+    const type = first?.entityTypes[0] ?? "";
+    const mine = search.accounts[account] ?? { forbidden: [], driveItems: [], events: [] };
+    if (mine.forbidden.includes(type)) return error(403, "Forbidden");
+    const words = (first?.query.queryString ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const pools: Record<string, () => Json[]> = {
+      message: () => mailOf(account).map(shown),
+      chatMessage: chatResources,
+      driveItem: () => mine.driveItems,
+      event: () => mine.events,
+    };
+    const pool = pools[type]?.() ?? [];
+    const hits = pool
+      .filter((r) => words.every((w) => bodyText(r).includes(w)))
+      .slice(0, first?.size ?? 25)
+      .map((r, i) => {
+        const { summary, ...resource } = r;
+        return {
+          hitId: String(r.id),
+          rank: i + 1,
+          summary: summary ?? snippetOf(r),
+          resource: { "@odata.type": `#microsoft.graph.${type}`, ...resource },
+        };
+      });
+    return json({
+      value: [
+        {
+          searchTerms: words,
+          hitsContainers: [{ hits, total: hits.length, moreResultsAvailable: false }],
+        },
+      ],
+    });
+  }
+
+  /** A file is deleted. */
+  const removeDriveItem = (id: string) => {
+    for (const a of Object.values(search.accounts))
+      a.driveItems = a.driveItems.filter((d) => d.id !== id);
+  };
+
+  /** A message arrives in a mailbox, as a forward or a copy to it would. */
+  const deliverMail = (mailbox: string, message: Json) => {
+    const box = mail.mailboxes[mailbox.toLowerCase()] ?? { messages: [] };
+    mail.mailboxes[mailbox.toLowerCase()] = box;
+    box.messages.push(message);
+  };
+
+  /** A thread is deleted from a mailbox: every message whose root is `key`. */
+  const removeMail = (mailbox: string, key: string) => {
+    const box = mail.mailboxes[mailbox.toLowerCase()];
+    if (!box) return;
+    const inThread = (m: Json) =>
+      m.internetMessageId === key ||
+      JSON.stringify(m.internetMessageHeaders ?? []).includes(JSON.stringify(key).slice(1, -1));
+    box.messages = box.messages.filter((m) => !inThread(m));
+  };
+
+  /** A channel post or a chat message is deleted. */
+  const removeTeamsMessage = (id: string) => {
+    for (const c of teams.channels) c.messages = c.messages.filter((m) => m.id !== id);
+    for (const c of teams.chats) c.messages = c.messages.filter((m) => m.id !== id);
+  };
 
   /** Entra's endpoints under `/login/<tenant>/oauth2/v2.0/...`; null for another path. */
   async function login(request: Request, parts: string[]): Promise<Response | null> {
@@ -326,6 +564,11 @@ export function fakeGraph(options: FakeGraphOptions) {
     }
     if (request.method === "GET" && parts[1] === "subscriptions")
       return json([...subscriptions.values()].map(({ clientState: _, ...s }) => s));
+    if (request.method === "POST" && parts[1] === "mail") {
+      const asked = (await request.json()) as Json;
+      deliverMail(String(asked.mailbox), asked.message as Json);
+      return json({ delivered: true });
+    }
     return error(404, "NotFound");
   }
 
@@ -346,7 +589,34 @@ export function fakeGraph(options: FakeGraphOptions) {
   /** Whether the fake's sign-in issued `token` to an app, in any tenant. */
   const isAppToken = (token: string) => appTokens.has(token);
 
-  return { graph, login, control, joinUrl, isAppToken };
+  /** Where a recorded channel post is, and its link as Teams' "Copy link" writes it. */
+  const teamsLink = (messageId: string, replyTo?: string) => {
+    const channel = teams.channels.find((c) =>
+      c.messages.some((m) => m.id === (replyTo ?? messageId)),
+    );
+    if (channel) {
+      const q = `groupId=${channel.teamId}&tenantId=${teams.tenantId}&parentMessageId=${replyTo ?? messageId}`;
+      return `${options.base}/web/l/message/${encodeURIComponent(channel.channelId)}/${messageId}?${q}`;
+    }
+    const chat = teams.chats.find((c) => c.messages.some((m) => m.id === messageId));
+    if (!chat) throw new Error(`No recorded Teams message ${messageId}.`);
+    return `${options.base}/web/l/message/${encodeURIComponent(chat.chatId)}/${messageId}?tenantId=${teams.tenantId}`;
+  };
+
+  return {
+    graph,
+    login,
+    control,
+    joinUrl,
+    isAppToken,
+    deliverMail,
+    removeMail,
+    removeTeamsMessage,
+    removeDriveItem,
+    teamsLink,
+    teamsTenantId: teams.tenantId,
+    outlookLink: (id: string) => `${outlookBase}/mail/inbox/id/${encodeURIComponent(id)}`,
+  };
 }
 
 export type FakeGraph = ReturnType<typeof fakeGraph>;

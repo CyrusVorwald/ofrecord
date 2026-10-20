@@ -5048,6 +5048,42 @@
         ],
         "type": "object"
       },
+      "ContextAccount": {
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "connected_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "apps",
+          "available",
+          "account",
+          "connected_at"
+        ],
+        "type": "object"
+      },
       "ContextAuthor": {
         "properties": {
           "actor_id": {
@@ -5203,6 +5239,79 @@
           "gone_at",
           "linked",
           "cite"
+        ],
+        "type": "object"
+      },
+      "ContextLead": {
+        "properties": {
+          "author": {
+            "properties": {
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "address"
+            ],
+            "type": "object"
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "meeting",
+              "mail_thread",
+              "chat_thread",
+              "document",
+              "request",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "source",
+          "kind",
+          "ref",
+          "url",
+          "title",
+          "excerpt",
+          "author",
+          "occurred_at"
         ],
         "type": "object"
       },
@@ -6179,6 +6288,7 @@
                 "judge_escalated",
                 "judge_unavailable",
                 "suggestion",
+                "lead",
                 "unknown"
               ],
               "type": "string",
@@ -6492,6 +6602,7 @@
                 "judge_escalated",
                 "judge_unavailable",
                 "suggestion",
+                "lead",
                 "unknown"
               ],
               "type": "string",
@@ -6589,6 +6700,7 @@
                     "judge_escalated",
                     "judge_unavailable",
                     "suggestion",
+                    "lead",
                     "unknown"
                   ],
                   "type": "string",
@@ -11469,6 +11581,15 @@
           "calendar": {
             "$ref": "#/components/schemas/WorkingCalendarRead"
           },
+          "case_mailbox": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "case_mailbox_available": {
+            "type": "boolean"
+          },
           "checks_ceiling": {
             "enum": [
               "off",
@@ -11543,7 +11664,9 @@
           "assistant_enabled",
           "assistant_enabled_default",
           "assistant_available",
-          "assistant_in_force"
+          "assistant_in_force",
+          "case_mailbox",
+          "case_mailbox_available"
         ],
         "type": "object"
       },
@@ -13937,6 +14060,7 @@
                 "judge_escalated",
                 "judge_unavailable",
                 "suggestion",
+                "lead",
                 "unknown"
               ],
               "type": "string",
@@ -15572,6 +15696,85 @@
         ],
         "type": "object"
       },
+      "RecordHit": {
+        "properties": {
+          "case_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cite": {
+            "properties": {
+              "target_id": {
+                "type": "string"
+              },
+              "target_kind": {
+                "enum": [
+                  "policy_version",
+                  "decision",
+                  "evidence",
+                  "case",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              }
+            },
+            "required": [
+              "target_kind",
+              "target_id"
+            ],
+            "type": "object"
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "policy",
+              "decision",
+              "evidence",
+              "case",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "occurred_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "excerpt",
+          "project_id",
+          "case_id",
+          "occurred_at",
+          "cite"
+        ],
+        "type": "object"
+      },
       "RecordRow": {
         "properties": {
           "archived_at": {
@@ -15963,7 +16166,10 @@
               "condition-blocks-missing",
               "condition-required",
               "condition-unexpected",
+              "context-account-needed",
+              "context-account-unavailable",
               "context-already-linked",
+              "context-lead-gone",
               "context-link-unknown",
               "context-not-linked-here",
               "decision-superseded",
@@ -17800,6 +18006,49 @@
           "inputs",
           "output",
           "rules"
+        ],
+        "type": "object"
+      },
+      "SearchCoverage": {
+        "properties": {
+          "as": {
+            "type": "string"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "not_allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "not_connected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "searched": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sentence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "as",
+          "searched",
+          "not_connected",
+          "not_allowed",
+          "failed",
+          "sentence"
         ],
         "type": "object"
       },
@@ -20209,7 +20458,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6: K1 context items (list-case-context, get-context-item, link-context, confirm-context, unlink-context, the context_item reference target, the case query's context fields, the context.changed event), V2 insights (get-insight, list-decisions, list-requirements, keep-query-run, get-query-run, replay-query-run, the view insight field) and C meetings (list-meetings, link-meeting, upload-transcript, personal notes, platform summaries, calendar connections and events, create-meeting's invitation), all new in this unreleased wave",
+      "reason": "wave 6 K2: federated search, attaching leads, connected accounts, and the case mailbox",
       "date": "2026-10-20"
     }
   },
@@ -25172,6 +25421,495 @@
         "x-ofrecord-tier": 2
       }
     },
+    "/api/v1/context/accounts": {
+      "get": {
+        "description": "The caller's own accounts that OfRecord searches and reads as them, read only, such as their Microsoft 365 account for mail, Teams, SharePoint, and OneDrive, one per provider the deployment offers.",
+        "operationId": "list-context-accounts",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/ContextAccount"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "context"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Starts connecting the caller's own account, read only, such as Microsoft 365: answers the provider's address the browser goes to, which returns to OfRecord to finish. OfRecord then searches as the caller when they ask, and keeps only what they attach to a case.",
+        "operationId": "connect-context-account",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "provider": {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "authorize_url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "authorize_url"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "context"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "context-account-unavailable"
+        ],
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/context/accounts/{provider}": {
+      "delete": {
+        "description": "Disconnects the caller's own account and forgets its grant. What was attached stays on its cases.",
+        "operationId": "disconnect-context-account",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ContextAccount"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "context"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-destructive": true,
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "description": "The caller's own conversations with the assistant, newest first, about one case or a party's cases when asked.",
@@ -29128,6 +29866,7 @@
                               "judge_escalated",
                               "judge_unavailable",
                               "suggestion",
+                              "lead",
                               "unknown"
                             ],
                             "type": "string",
@@ -36460,7 +37199,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; and whether the assistant serves the organization, under the deployment's.",
+        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; and the Case mailbox mail forwarded to a case lands from.",
         "operationId": "update-organization-settings",
         "parameters": [
           {
@@ -36496,6 +37235,13 @@
                   },
                   "calendar": {
                     "$ref": "#/components/schemas/WorkingCalendar"
+                  },
+                  "case_mailbox": {
+                    "pattern": "^[a-z0-9._%-]{1,64}@[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "checks_ceiling": {
                     "enum": [
@@ -37702,6 +38448,7 @@
                               "judge_escalated",
                               "judge_unavailable",
                               "suggestion",
+                              "lead",
                               "unknown"
                             ],
                             "type": "string",
@@ -40084,6 +40831,7 @@
                                   "judge_escalated",
                                   "judge_unavailable",
                                   "suggestion",
+                                  "lead",
                                   "unknown"
                                 ],
                                 "type": "string",
@@ -43369,6 +44117,7 @@
                                   "judge_escalated",
                                   "judge_unavailable",
                                   "suggestion",
+                                  "lead",
                                   "unknown"
                                 ],
                                 "type": "string",
@@ -44216,6 +44965,12 @@
                           },
                           "type": "array"
                         },
+                        "mailbox": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "suggestions": {
                           "items": {
                             "$ref": "#/components/schemas/ContextItem"
@@ -44225,7 +44980,8 @@
                       },
                       "required": [
                         "items",
-                        "suggestions"
+                        "suggestions",
+                        "mailbox"
                       ],
                       "type": "object"
                     },
@@ -44317,7 +45073,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Brings an item from a connected app into a case by its link: the app is asked for it as the caller's connection reads it, and the case shows its title, author, time, and a link back. The same item linked again is one item. Nothing on the case changes.",
+        "description": "Brings an item from a connected app into a case by its link: the app is asked for it as the caller's connection reads it, and the case shows its title, author, time, and a link back. The same item linked again is one item. Mail from the caller's own mailbox shows others its subject, sender, and time alone unless the caller shares it whole, and its attachments are kept as documents a person may add as evidence. Nothing on the case changes.",
         "operationId": "link-context",
         "parameters": [
           {
@@ -44533,10 +45289,418 @@
         "x-ofrecord-refusals": [
           "context-link-unknown",
           "context-already-linked",
+          "context-account-needed",
           "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/context/attach": {
+      "post": {
+        "description": "Attaches a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now. Mail from the caller's own mailbox shows others its subject, sender, and time alone unless the caller shares it whole. Nothing on the case changes.",
+        "operationId": "attach-lead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "provider": {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "ref": {
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "visibility": {
+                    "enum": [
+                      "case",
+                      "title_only"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "ref"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ContextItem"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "context"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Attach this to the case.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "context-account-needed",
+          "context-lead-gone",
+          "context-already-linked",
+          "project-archived"
+        ],
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/context/search": {
+      "get": {
+        "description": "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, and closed cases. What it finds in other apps are leads, kept nowhere until the caller attaches one; it says what it searched and what it could not.",
+        "operationId": "search-context",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "within",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "connected",
+                "ofrecord"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "coverage": {
+                          "$ref": "#/components/schemas/SearchCoverage"
+                        },
+                        "leads": {
+                          "items": {
+                            "$ref": "#/components/schemas/ContextLead"
+                          },
+                          "type": "array"
+                        },
+                        "records": {
+                          "items": {
+                            "$ref": "#/components/schemas/RecordHit"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "leads",
+                        "records",
+                        "coverage"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "context"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/context/{context_item_id}": {
@@ -70350,6 +71514,7 @@
                                   "judge_escalated",
                                   "judge_unavailable",
                                   "suggestion",
+                                  "lead",
                                   "unknown"
                                 ],
                                 "type": "string",
@@ -70629,6 +71794,7 @@
                                   "judge_escalated",
                                   "judge_unavailable",
                                   "suggestion",
+                                  "lead",
                                   "unknown"
                                 ],
                                 "type": "string",

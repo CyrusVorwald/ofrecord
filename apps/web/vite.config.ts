@@ -29,6 +29,8 @@ export default defineConfig({
       "/email": api,
       "/storage": api,
       "/chat": api,
+      // A provider's return when a person connects their own mailbox (slice K2).
+      "/accounts": api,
       "/fake-teams": api,
       "/fake-slack": api,
       // The public check of an audit package's hash (apps/api/src/verify.ts).

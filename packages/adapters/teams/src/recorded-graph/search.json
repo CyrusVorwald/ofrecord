@@ -1,0 +1,67 @@
+{
+  "accounts": {
+    "reviewer@example.com": {
+      "forbidden": [],
+      "driveItems": [
+        {
+          "id": "01RETENTIONPOLICY",
+          "name": "Records retention policy 2026.docx",
+          "webUrl": "https://agency.sharepoint.com/sites/procurement/Shared%20Documents/Records%20retention%20policy%202026.docx",
+          "lastModifiedDateTime": "2026-09-30T12:00:00Z",
+          "lastModifiedBy": {
+            "user": {
+              "displayName": "Avery Admin",
+              "email": "admin@example.com"
+            }
+          },
+          "parentReference": {
+            "driveId": "b!procurement-drive",
+            "siteId": "agency.sharepoint.com,site-procurement"
+          },
+          "summary": "the <c0>retention</c0> review must follow the schedule in section 4<ddd/>"
+        },
+        {
+          "id": "01CEDARQUOTE",
+          "name": "Cedar & Pike quote.pdf",
+          "webUrl": "https://agency-my.sharepoint.com/personal/reviewer_example_com/Documents/Cedar%20%26%20Pike%20quote.pdf",
+          "lastModifiedDateTime": "2026-10-03T09:00:00Z",
+          "lastModifiedBy": {
+            "user": {
+              "displayName": "Dana Pike",
+              "email": "dana@cedarpike.example"
+            }
+          },
+          "parentReference": {
+            "driveId": "b!reviewer-onedrive"
+          },
+          "summary": "quote for the records <c0>retention</c0> review, 126,500"
+        }
+      ],
+      "events": [
+        {
+          "id": "AAMkAGevent-retention",
+          "iCalUId": "040000008200E00074C5B7101A82E008-retention",
+          "subject": "Retention review with Cedar & Pike",
+          "start": {
+            "dateTime": "2026-10-21T15:00:00.0000000",
+            "timeZone": "UTC"
+          },
+          "organizer": {
+            "emailAddress": {
+              "name": "Rowan Reviewer",
+              "address": "reviewer@example.com"
+            }
+          },
+          "webLink": "https://outlook.office365.com/owa/?itemid=AAMkAGevent-retention&exvsurl=1&path=/calendar/item",
+          "bodyPreview": "Walk through the retention review quote.",
+          "summary": "Walk through the <c0>retention</c0> review quote."
+        }
+      ]
+    },
+    "approver@example.com": {
+      "forbidden": ["driveItem"],
+      "driveItems": [],
+      "events": []
+    }
+  }
+}

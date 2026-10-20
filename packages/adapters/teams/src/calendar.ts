@@ -4,14 +4,11 @@ import {
   type CalendarEvent,
   type CalendarPort,
   calendarRefusal,
-  idTokenClaims,
   isJsonObject,
   jsonAt,
-  PortError,
   textOf,
-  tokenGrant,
 } from "@ofrecord/ports";
-import type { TeamsCloud } from "./cloud.ts";
+import { type MicrosoftSignInOptions, microsoftSignIn } from "./signin.ts";
 
 /**
  * A person's Outlook calendar through Microsoft Graph, read only (ADR 0018, section 9), on the same
@@ -19,14 +16,9 @@ import type { TeamsCloud } from "./cloud.ts";
  * sign-in host for any work account (`organizations`), delegated `Calendars.Read` and nothing that
  * writes, and `calendarView` between two instants in UTC.
  */
-export interface MicrosoftCalendarOptions {
-  cloud: TeamsCloud;
-  appId: string;
-  appSecret: string;
-}
+export type MicrosoftCalendarOptions = MicrosoftSignInOptions;
 
 const SCOPES = ["openid", "email", "offline_access", "Calendars.Read"] as const;
-const SIGN_IN = "Microsoft sign-in service";
 
 /** A Graph instant in UTC, as `Prefer: outlook.timezone="UTC"` answers it, to ISO 8601. */
 const utc = (v: unknown) => {
@@ -51,56 +43,13 @@ function eventOf(e: Record<string, unknown>): CalendarEvent {
 }
 
 export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPort {
-  const { cloud, appId, appSecret } = options;
-  const authority = `${cloud.loginEndpoint}/organizations/oauth2/v2.0`;
-  const scope = SCOPES.join(" ");
-  const client = { client_id: appId, client_secret: appSecret, scope };
-
+  const { cloud } = options;
+  const { refresh, ...signIn } = microsoftSignIn(options, SCOPES);
   return {
-    provider: "microsoft",
-    scopes: SCOPES,
-
-    authorizeUrl: ({ state, challenge, redirectUri, loginHint }) =>
-      authorizationUrl(`${authority}/authorize`, {
-        client_id: appId,
-        response_type: "code",
-        redirect_uri: redirectUri,
-        response_mode: "query",
-        scope,
-        state,
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-        login_hint: loginHint,
-      }),
-
-    async exchange({ code, verifier, redirectUri }) {
-      const answered = await tokenGrant(
-        `${authority}/token`,
-        {
-          ...client,
-          grant_type: "authorization_code",
-          code,
-          redirect_uri: redirectUri,
-          code_verifier: verifier,
-        },
-        SIGN_IN,
-        "code",
-      );
-      const claims = idTokenClaims(answered.id_token);
-      const account = textOf(claims.email) ?? textOf(claims.preferred_username);
-      const refreshToken = textOf(answered.refresh_token);
-      if (!(account && refreshToken))
-        throw new PortError("provider_error", "The Microsoft sign-in service answered no account.");
-      return { account, refreshToken, scopes: String(answered.scope ?? scope).split(" ") };
-    },
+    ...signIn,
 
     async events({ refreshToken, from, to }) {
-      const answered = await tokenGrant(
-        `${authority}/token`,
-        { ...client, grant_type: "refresh_token", refresh_token: refreshToken },
-        SIGN_IN,
-        "refresh",
-      );
+      const granted = await refresh(refreshToken);
       const view = authorizationUrl(`${cloud.graph}/v1.0/me/calendarView`, {
         startDateTime: from.toISOString(),
         endDateTime: to.toISOString(),
@@ -113,7 +62,7 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
           view,
           {
             headers: {
-              authorization: `Bearer ${String(answered.access_token)}`,
+              authorization: `Bearer ${granted.accessToken}`,
               prefer: 'outlook.timezone="UTC"',
             },
           },
@@ -127,7 +76,7 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
       const events = listOf(jsonAt(read, "value"))
         .map(eventOf)
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-      return { events, refreshToken: textOf(answered.refresh_token) ?? refreshToken };
+      return { events, refreshToken: granted.refreshToken };
     },
   };
 }

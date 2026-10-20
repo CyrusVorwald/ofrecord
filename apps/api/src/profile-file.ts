@@ -24,8 +24,13 @@ const adapterNames = {
   chat: ["teams", "slack"],
   timestamps: ["none", "rfc3161"],
   transcription: ["none", "fixture", "device", "google-stt", "endpoint"],
-  /** Context connectors (ADR 0014, section 7): `fixture`, the dev profile's pretend apps; Graph's come with slice K2. */
-  context_sources: ["fixture"],
+  /**
+   * Context connectors (ADR 0014, section 7): `fixture`, the dev profile's pretend apps; `outlook`
+   * and `teams`, Outlook mail and Teams messages through Graph on the Teams app's registration.
+   */
+  context_sources: ["fixture", "outlook", "teams"],
+  /** Federated search as the person (ADR 0014, section 7): `microsoft`, Graph's search. */
+  context_search: ["microsoft"],
   meeting_platforms: ["teams"],
   calendars: ["microsoft", "google"],
 } as const;
@@ -282,6 +287,8 @@ const profileFileSchema = z
       transcription: z.enum(adapterNames.transcription).default("none"),
       /** The apps context is pulled in from (wave 6); none leaves linking a pasted link unavailable. */
       context_sources: z.array(z.enum(adapterNames.context_sources)).default([]),
+      /** The providers a person may search as themselves (wave 6, slice K2); none, no search. */
+      context_search: z.array(z.enum(adapterNames.context_search)).default([]),
       /** Platforms whose transcripts a Meeting may take after it ends (wave 6, slice C). */
       meeting_platforms: z.array(z.enum(adapterNames.meeting_platforms)).default([]),
       /** Calendars a person may connect, read only (wave 6, slice C). */
@@ -361,8 +368,7 @@ const profileFileSchema = z
       ctx.addIssue({ code: "custom", path, message: `Profile ${file.profile} ${message}` });
     for (const [path, problem] of chatProblems(file)) refuse(path, problem);
     for (const [path, problem] of transcriptionProblems(file)) refuse(path, problem);
-    if (file.shape !== "dev" && file.adapters.context_sources.includes("fixture"))
-      refuse(["adapters", "context_sources"], "names fixture, which only the dev shape serves.");
+    for (const [path, problem] of contextProblems(file)) refuse(path, problem);
     for (const [path, problem] of meetingPlatformProblems(file)) refuse(path, problem);
     const authorities = file.allowed_services.timestamps;
     if (file.adapters.timestamps === "rfc3161" && authorities.length === 0)
@@ -486,6 +492,37 @@ function chatProblems(file: {
       .filter((p) => file.chat[p] && !selected.includes(p))
       .map((p): Problem => [["chat", p], `says where ${p} is but does not select it.`]),
   ];
+}
+
+/**
+ * What is wrong with a file's context connectors and search (wave 6): the fixture is the dev
+ * shape's alone; Outlook mail, Teams messages, and Microsoft search (slice K2) read Graph in the
+ * profile's Teams cloud, so they need one, and the local fake's only in dev.
+ */
+function contextProblems(file: {
+  shape: Shape;
+  adapters: { context_sources: readonly string[]; context_search: readonly string[] };
+  meeting_platforms: { teams?: { cloud: string } | undefined };
+  chat: { teams?: ChatPlace | undefined };
+}): [(string | number)[], string][] {
+  const out: [(string | number)[], string][] = [];
+  if (file.shape !== "dev" && file.adapters.context_sources.includes("fixture"))
+    out.push([["adapters", "context_sources"], "names fixture, which only the dev shape serves."]);
+  const wants =
+    file.adapters.context_sources.some((s) => s === "outlook" || s === "teams") ||
+    file.adapters.context_search.includes("microsoft");
+  if (!wants) return [];
+  const teams = file.meeting_platforms.teams ?? file.chat.teams;
+  if (!teams)
+    return [[["adapters", "context_sources"], "reads Microsoft 365 but names no Teams cloud."]];
+  if (teams.cloud === "local" && file.shape !== "dev")
+    return [
+      [
+        ["adapters", "context_sources"],
+        "uses the local fake Graph, which only the dev profile may.",
+      ],
+    ];
+  return [];
 }
 
 /**

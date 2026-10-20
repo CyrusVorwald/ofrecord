@@ -22,7 +22,8 @@ const choiceOf = (setting: boolean | null): Choice =>
  * connect their own calendar, read only, on in SaaS and off in a boundary until an administrator
  * turns it on; and the Microsoft tenant whose Teams meetings may be linked, recorded once an
  * administrator has granted OfRecord's app consent there (docs/deployment-profiles.md, Teams
- * transcripts and calendars). Read as text by anyone else.
+ * transcripts and calendars); and the Case mailbox in that tenant, which mail forwarded or copied to
+ * a case's plus address lands on that case from (wave 6, slice K2). Read as text by anyone else.
  */
 export function MeetingPlatformSection({
   settings,
@@ -48,6 +49,9 @@ export function MeetingPlatformSection({
               ]
             : []),
           ["Microsoft tenant", meetings.teams_tenant_id ?? fallback.teams_tenant_id ?? "Not set"],
+          ...(settings.case_mailbox_available
+            ? [["Case mailbox", settings.case_mailbox ?? "Not set"] as [string, string]]
+            : []),
         ]}
       />
       {manages && <MeetingPlatformForm settings={settings} native={native} />}
@@ -64,6 +68,7 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
     defaultValues: {
       calendar: choiceOf(settings.meetings.calendar_reading),
       tenant: settings.meetings.teams_tenant_id ?? "",
+      mailbox: settings.case_mailbox ?? "",
     },
     onSubmit: async ({ value }) => {
       await save.mutateAsync({
@@ -73,6 +78,7 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
             : {}),
           teams_tenant_id: value.tenant.trim() || null,
         },
+        ...(settings.case_mailbox_available ? { case_mailbox: value.mailbox.trim() || null } : {}),
       });
     },
   });
@@ -117,6 +123,21 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
           />
         )}
       </form.Field>
+      {settings.case_mailbox_available && (
+        <form.Field name="mailbox">
+          {(field) => (
+            <TextField
+              id="case-mailbox"
+              label="Case mailbox"
+              placeholder="cases@agency.gov"
+              value={field.state.value}
+              onChange={(e) => field.handleChange(e.target.value)}
+              description="A shared mailbox in this tenant. Mail forwarded or copied to cases+<project>-<number>@ its domain lands on that case."
+              problem={problemAt(save.error, "case_mailbox")}
+            />
+          )}
+        </form.Field>
+      )}
       <form.Subscribe selector={(s) => s.isSubmitting}>
         {(submitting) => (
           <CommandButton

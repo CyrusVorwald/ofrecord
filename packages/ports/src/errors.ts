@@ -61,8 +61,18 @@ type MeetingPlatformErrorCode =
   | "access_revoked"
   | "rate_limited";
 
-/** A context connector: the item is not there, or the account may not read it; the rest as a source's. */
-type ContextSourceErrorCode = "not_found" | "forbidden" | "provider_error";
+/**
+ * A context connector: the item is not there, or the account may not read it; a port that reads
+ * only with a person's grant was given none (`not_consented`) or one that ended (`access_revoked`);
+ * the app asks the caller to slow down; the rest as a source's.
+ */
+type ContextSourceErrorCode =
+  | "not_found"
+  | "forbidden"
+  | "not_consented"
+  | "access_revoked"
+  | "rate_limited"
+  | "provider_error";
 
 export type PortErrorCode =
   | IdentityErrorCode

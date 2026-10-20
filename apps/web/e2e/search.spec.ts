@@ -1,0 +1,62 @@
+import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
+import { startPurchase } from "./support/purchase.ts";
+
+// Search for a case (ADR 0014, section 7), against the running app and the dev profile's fake
+// Microsoft 365, which answers from recorded Graph responses and reads no one's mail: the reviewer
+// connects their Microsoft 365 account in Settings, Connected accounts, searches a case, sees leads
+// from their mail, Teams, and files under the coverage note, attaches a mail lead, and finds it on
+// the case's Context tab, marked as written outside.
+
+test("connects Microsoft 365, searches a case as the person, and attaches a lead", async ({
+  page,
+  person,
+}, testInfo) => {
+  // One reviewer's grant: the desktop run alone connects it, so two runs never race over it; the
+  // panel at phone width is its stories' (context-list.stories.tsx, SearchPhone).
+  test.skip(testInfo.project.name !== "desktop", "The reviewer's one grant is desktop's.");
+  test.setTimeout(120_000);
+  const requester = await person("requester");
+  const reviewer = await person("reviewer");
+  const driven = await startPurchase({ requester: requester.ctx, marker: marker() });
+  await page.context().addCookies((await reviewer.ctx.storageState()).cookies);
+
+  await page.goto("/settings/accounts");
+  const accounts = page.getByRole("list", { name: "Accounts" });
+  await expect(accounts).toContainText("Microsoft 365 account");
+  // An earlier run's grant is let go first, so this one connects afresh.
+  const connect = accounts.getByRole("button", { name: "Connect" });
+  if (!(await connect.isVisible())) {
+    await accounts.getByRole("button", { name: "Actions for Microsoft 365 account" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
+    await page.getByRole("button", { name: "Disconnect" }).click();
+  }
+  await connect.click();
+  // The fake's sign-in passes the work account at once and sends the browser back.
+  await expect(page.getByText("Your account is connected.")).toBeVisible();
+  await expect(accounts).toContainText("reviewer@example.com");
+  await axe(page);
+
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page
+    .getByRole("searchbox", { name: "Search connected apps and OfRecord" })
+    .fill("retention");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Searched" })).toContainText(
+    /Outlook, Microsoft Teams, SharePoint, and OneDrive as /,
+  );
+  const leads = page.getByRole("region", { name: "Leads" });
+  await expect(leads).toContainText("Records retention policy 2026.docx");
+  await axe(page);
+
+  const lead = leads
+    .getByRole("listitem")
+    .filter({ hasText: "Certificate of insurance for the retention review" });
+  await lead.getByRole("button", { name: "Attach" }).click();
+  await expect(lead.getByRole("button", { name: "Attached" })).toBeDisabled();
+  await page.getByRole("button", { name: "Close" }).click();
+  const outlook = page.getByRole("region", { name: "Outlook" });
+  await expect(outlook).toContainText("Certificate of insurance for the retention review");
+  await expect(outlook).toContainText(/outside/);
+});

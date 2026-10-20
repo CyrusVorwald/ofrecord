@@ -5,6 +5,7 @@ import { chatJobKinds } from "../../chat/jobs.ts";
 import { chatWorkspaceJobKinds } from "../../chat/workspaces.ts";
 import { decideChecks } from "../../checks/decide.ts";
 import { versionChecks } from "../../checks/upload-job.ts";
+import { readCaseMailbox } from "../../context/mailbox.ts";
 import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
@@ -43,6 +44,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     documentProcessing,
     renewAuditPackage,
     checkSourceVersions,
+    readCaseMailbox,
     generateAuditPackage,
     versionChecks,
     decideChecks,

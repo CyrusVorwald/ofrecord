@@ -21,6 +21,7 @@ import { formatAge, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
+import { ContextSearch } from "./context-search";
 
 interface OnCase {
   project_id: string;
@@ -74,8 +75,15 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
           </ul>
         </section>
       ))}
+      {listed.mailbox && (
+        <p className="px-2 text-xs text-muted-foreground">
+          Forward or copy mail to <span className="font-medium select-all">{listed.mailbox}</span>{" "}
+          to add it here.
+        </p>
+      )}
       <div className="flex flex-wrap gap-1">
         {mayLink && <LinkForm at={at} />}
+        {mayLink && <ContextSearch at={at} />}
         <MeetingActions at={at} caseNumber={caseNumber} />
       </div>
     </div>

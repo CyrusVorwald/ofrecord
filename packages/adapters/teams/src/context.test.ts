@@ -1,0 +1,344 @@
+import { createHash } from "node:crypto";
+import type { Server } from "node:http";
+import { type ContextAccess, isPortError } from "@ofrecord/ports";
+import { contextSourceContract, serve } from "@ofrecord/ports/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { clouds } from "./cloud.ts";
+import { fakeTeams } from "./fake.ts";
+import { graphOutlook, outlookItemId, subjectOf, threadKey } from "./outlook.ts";
+import { graphTeamsMessages, plainText, teamsKeyPlace, teamsLinkPlace } from "./teams-messages.ts";
+
+/**
+ * Outlook mail threads and Teams messages through Graph against the fake Teams, which answers from
+ * `recorded-graph/mail.json` and `teams-messages.json`; no tenant is signed in to and no one's mail
+ * is read.
+ */
+const APP_ID = "00000000-0000-4000-8000-0000000000aa";
+const clock = { now: () => new Date() };
+const ROOT = "<CAJ7cedar-coi-1@mail.cedarpike.example>";
+
+let server: Server;
+let origin = "";
+let fake: ReturnType<typeof fakeTeams>;
+
+beforeAll(async () => {
+  let handle: (r: Request) => Promise<Response> = async () => new Response(null, { status: 503 });
+  const served = await serve((request) => handle(request));
+  server = served.server;
+  origin = served.origin;
+  handle = (request) => fakeOf().surface.fetch(request);
+});
+afterAll(() => new Promise<void>((done) => server.close(() => done())));
+
+/** A fresh fake per test, so a removal in one is not seen by the next. */
+let current: ReturnType<typeof fakeTeams> | undefined;
+const fakeOf = () => {
+  current ??= fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
+  return current;
+};
+const fresh = () => {
+  current = undefined;
+  fake = fakeOf();
+  return fake;
+};
+
+const options = () => ({ cloud: fake.cloud, appId: APP_ID, appSecret: "secret", clock });
+
+const verifier = "a-verifier-of-at-least-forty-three-characters-long-xyz";
+
+/** A person's grant for `account`, through the fake's sign-in, keeping each rotated token. */
+async function grantFor(account: string) {
+  const outlook = graphOutlook(options());
+  const redirectUri = `${origin}/accounts/connected`;
+  const signIn = outlook.signIn;
+  if (!signIn) throw new Error("Outlook signs in.");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const back = await fetch(
+    signIn.authorizeUrl({ state: "s", challenge, redirectUri, loginHint: account }),
+    { redirect: "manual" },
+  );
+  const code = new URL(back.headers.get("location") ?? "").searchParams.get("code") ?? "";
+  const granted = await signIn.exchange({ code, verifier, redirectUri });
+  const grant = {
+    refreshToken: granted.refreshToken,
+    rotated(next: string) {
+      grant.refreshToken = next;
+    },
+  };
+  return { outlook, grant, granted };
+}
+
+contextSourceContract("outlook mail on the recording", async () => {
+  fresh();
+  const { outlook, grant } = await grantFor("reviewer@example.com");
+  return {
+    source: outlook,
+    account: null,
+    access: { grant },
+    item: { url: fake.graph.outlookLink("AAMkAGreviewer-cedar-1"), externalId: ROOT },
+    missingUrl: fake.graph.outlookLink("AAMkAGnot-there"),
+    foreignUrl: "https://example.com/mail/inbox/id/AAMkAGreviewer-cedar-1",
+    remove: async () => fake.graph.removeMail("reviewer@example.com", ROOT),
+  };
+});
+
+contextSourceContract("teams messages on the recording", async () => {
+  fresh();
+  return {
+    source: graphTeamsMessages(options()),
+    account: null,
+    access: { tenantId: fake.graph.teamsTenantId },
+    item: {
+      url: fake.graph.teamsLink("1760000000101"),
+      externalId: `thread/channel/6f3a2b1c-0d9e-4f8a-b7c6-5d4e3f2a1b0c/${encodeURIComponent("19:procurement@thread.tacv2")}/1760000000101`,
+    },
+    missingUrl: `${fake.cloud.teamsWeb}/l/message/${encodeURIComponent("19:procurement@thread.tacv2")}/1760000000999?groupId=6f3a2b1c-0d9e-4f8a-b7c6-5d4e3f2a1b0c`,
+    foreignUrl: "https://example.com/l/message/19%3Ax/1",
+    remove: async () => fake.graph.removeTeamsMessage("1760000000101"),
+  };
+});
+
+describe("outlook mail", () => {
+  it("asks for read scopes alone, the ones search needs too, so one connection serves both", () => {
+    fresh();
+    const scopes = graphOutlook(options()).signIn?.scopes ?? [];
+    expect(scopes).toContain("Mail.Read");
+    for (const s of scopes)
+      expect(s).toMatch(/^(openid|email|offline_access|[A-Za-z]+\.Read(\.All)?)$/);
+  });
+
+  it("reads the whole thread oldest first, its outside sender marking it outside text", async () => {
+    fresh();
+    const { outlook, grant, granted } = await grantFor("reviewer@example.com");
+    expect(granted.scopes).toContain("Mail.Read");
+    const thread = await outlook.resolve({
+      account: null,
+      url: fake.graph.outlookLink("AAMkAGreviewer-cedar-2"),
+      access: { grant },
+    });
+    expect(thread).toMatchObject({
+      kind: "mail_thread",
+      externalId: ROOT,
+      title: "Certificate of insurance for the retention review",
+      author: { name: "Dana Pike", address: "dana@cedarpike.example" },
+      outside: true,
+    });
+    expect(thread?.text?.indexOf("Hello Rowan")).toBeLessThan(
+      thread?.text?.indexOf("Thanks Dana") ?? 0,
+    );
+    expect(thread?.occurredAt.toISOString()).toBe("2026-10-02T16:30:00.000Z");
+    // The inline logo is the signature's, not a file anyone sent.
+    expect(thread?.attachments?.map((a) => a.name)).toEqual(["Cedar & Pike COI.pdf"]);
+  });
+
+  it("keeps the newest refresh token Entra rotated to", async () => {
+    fresh();
+    const { outlook, grant } = await grantFor("reviewer@example.com");
+    const first = grant.refreshToken;
+    await outlook.resolve({
+      account: null,
+      url: fake.graph.outlookLink("AAMkAGreviewer-budget-1"),
+      access: { grant },
+    });
+    expect(grant.refreshToken).not.toBe(first);
+  });
+
+  it("marks a thread among the domain's own people inside", async () => {
+    fresh();
+    const { outlook, grant } = await grantFor("reviewer@example.com");
+    const thread = await outlook.resolve({
+      account: null,
+      url: fake.graph.outlookLink("AAMkAGreviewer-budget-1"),
+      access: { grant },
+    });
+    expect(thread).toMatchObject({ outside: false, title: "Regional offices budget" });
+  });
+
+  it("refuses its own link without a grant, and a grant that ended", async () => {
+    fresh();
+    const outlook = graphOutlook(options());
+    const url = fake.graph.outlookLink("AAMkAGreviewer-budget-1");
+    await expect(outlook.resolve({ account: null, url })).rejects.toSatisfy((e) =>
+      isPortError(e, "not_consented"),
+    );
+    const ended: ContextAccess = { grant: { refreshToken: "revoked-refresh-token" } };
+    await expect(outlook.resolve({ account: null, url, access: ended })).rejects.toSatisfy((e) =>
+      isPortError(e, "access_revoked"),
+    );
+  });
+
+  it("reads an attachment's bytes", async () => {
+    fresh();
+    const { outlook, grant } = await grantFor("reviewer@example.com");
+    const thread = await outlook.resolve({
+      account: null,
+      url: fake.graph.outlookLink("AAMkAGreviewer-cedar-1"),
+      access: { grant },
+    });
+    const [coi] = thread?.attachments ?? [];
+    const file = await outlook.attachment?.({
+      access: { grant },
+      externalId: ROOT,
+      attachmentId: coi?.id ?? "",
+    });
+    expect(file?.name).toBe("Cedar & Pike COI.pdf");
+    expect(await new Response(file?.body).text()).toContain("Certificate of insurance");
+  });
+
+  it("reads the case mailbox's new mail with the app's own access, then only what is newer", async () => {
+    fresh();
+    const outlook = graphOutlook(options());
+    const access = { tenantId: fake.graph.teamsTenantId, mailbox: "cases@example.com" };
+    const first = await outlook.inbox?.({
+      access,
+      cursor: null,
+      since: new Date("2026-10-01T00:00:00Z"),
+    });
+    const byKey = new Map(first?.items.map((i) => [i.externalId, i]));
+    // A copy of a reply is the thread the person linked: the same root, the same item.
+    expect(byKey.get(ROOT)?.addressedTo).toContain("cases+purchasing-3@example.com");
+    // A forward's writer is unknown, so its words are outside text, whoever forwarded it.
+    expect(byKey.get("<fw-quote-1@example.com>")).toMatchObject({
+      outside: true,
+      title: "Quote from Cedar & Pike",
+      author: { address: "requester@example.com" },
+    });
+    expect(byKey.get("<fw-quote-1@example.com>")?.attachments?.map((a) => a.name)).toEqual([
+      "Quote.pdf",
+    ]);
+    const again = await outlook.inbox?.({
+      access,
+      cursor: first?.cursor ?? null,
+      since: new Date(),
+    });
+    expect(again?.items).toEqual([]);
+    fake.graph.deliverMail("cases@example.com", {
+      id: "AAMkAGcases-new-1",
+      conversationId: "AAQkAGcases-conv-new",
+      internetMessageId: "<new-1@example.com>",
+      subject: "New",
+      from: { emailAddress: { name: "Ada Approver", address: "approver@example.com" } },
+      toRecipients: [{ emailAddress: { address: "cases+purchasing-3@example.com" } }],
+      receivedDateTime: "2026-10-05T10:00:00Z",
+      uniqueBody: { contentType: "text", content: "One more." },
+    });
+    const later = await outlook.inbox?.({
+      access,
+      cursor: again?.cursor ?? null,
+      since: new Date(),
+    });
+    expect(later?.items.map((i) => i.externalId)).toEqual(["<new-1@example.com>"]);
+  });
+
+  it("recognizes Outlook's links in each cloud, and no other host's", () => {
+    const hosts = clouds.commercial.outlookWeb;
+    expect(
+      outlookItemId(
+        "https://outlook.office365.com/owa/?ItemID=AAMkAD%2Fab%2Bcd%3D&exvsurl=1&viewmodel=ReadMessageItem",
+        hosts,
+      ),
+    ).toBe("AAMkAD-ab_cd=");
+    expect(outlookItemId("https://outlook.office.com/mail/inbox/id/AAQkAGabcdef12", hosts)).toBe(
+      "AAQkAGabcdef12",
+    );
+    expect(
+      outlookItemId("https://outlook.office.com/mail/deeplink/read/AAMkAGx1y2z3w4", hosts),
+    ).toBe("AAMkAGx1y2z3w4");
+    expect(outlookItemId("https://outlook.office.com/mail/inbox", hosts)).toBeNull();
+    expect(
+      outlookItemId("https://outlook.office365.us/owa/?ItemID=AAMkAGabcdef12", hosts),
+    ).toBeNull();
+    expect(
+      outlookItemId(
+        "https://outlook.office365.us/owa/?ItemID=AAMkAGabcdef12",
+        clouds["gcc-high"].outlookWeb,
+      ),
+    ).toBe("AAMkAGabcdef12");
+    expect(outlookItemId("https://evil.example/owa/?ItemID=AAMkAGabcdef12", hosts)).toBeNull();
+  });
+
+  it("keys a thread by its root's Message-ID and titles it without prefixes", () => {
+    expect(
+      threadKey({
+        internetMessageId: "<c@x>",
+        internetMessageHeaders: [{ name: "References", value: "<a@x> <b@x>" }],
+      }),
+    ).toBe("<a@x>");
+    expect(
+      threadKey({
+        internetMessageId: "<c@x>",
+        internetMessageHeaders: [{ name: "In-Reply-To", value: "<b@x>" }],
+      }),
+    ).toBe("<b@x>");
+    expect(threadKey({ internetMessageId: "<c@x>" })).toBe("<c@x>");
+    expect(subjectOf("RE: Fw: RE:  Quote")).toBe("Quote");
+  });
+});
+
+describe("teams messages", () => {
+  it("reads a channel post and its replies, a guest's reply marking it outside text", async () => {
+    fresh();
+    const thread = await graphTeamsMessages(options()).resolve({
+      account: null,
+      url: fake.graph.teamsLink("1760000000102", "1760000000101"),
+      access: { tenantId: fake.graph.teamsTenantId },
+    });
+    expect(thread).toMatchObject({
+      kind: "chat_thread",
+      title: "Second quote for the records retention review",
+      author: { name: "Rowan Reviewer" },
+      outside: true,
+    });
+    expect(thread?.text).toContain("Cedar & Pike came in at 126,500.");
+    expect(thread?.text).toContain("Harbor Records (Guest)");
+  });
+
+  it("reads one message of a chat, titled by its first words", async () => {
+    fresh();
+    const m = await graphTeamsMessages(options()).resolve({
+      account: null,
+      url: fake.graph.teamsLink("1760000000201"),
+      access: { tenantId: fake.graph.teamsTenantId },
+    });
+    expect(m).toMatchObject({
+      title: "The regional offices line has 140,000 left this year.",
+      outside: false,
+    });
+  });
+
+  it("is forbidden a team that did not consent, and needs a tenant", async () => {
+    fresh();
+    const teams = graphTeamsMessages(options());
+    const url = `${fake.cloud.teamsWeb}/l/message/19%3Ax%40thread.tacv2/1?groupId=0badc0de-0000-4000-8000-000000000403`;
+    await expect(
+      teams.resolve({ account: null, url, access: { tenantId: fake.graph.teamsTenantId } }),
+    ).rejects.toSatisfy((e) => isPortError(e, "forbidden"));
+    await expect(teams.resolve({ account: null, url })).rejects.toSatisfy((e) =>
+      isPortError(e, "not_consented"),
+    );
+  });
+
+  it("parses links and keys both ways", () => {
+    const web = clouds.commercial.teamsWeb;
+    const place = teamsLinkPlace(
+      `${web}/l/message/19%3Aabc%40thread.tacv2/1700000000002?groupId=g1&parentMessageId=1700000000001`,
+      web,
+    );
+    expect(place).toEqual({
+      in: "channel",
+      teamId: "g1",
+      channelId: "19:abc@thread.tacv2",
+      rootId: "1700000000001",
+      messageId: "1700000000002",
+    });
+    expect(
+      teamsLinkPlace(`${web}/l/message/19%3Aabc/1?groupId=g`, "https://gov.teams.microsoft.us"),
+    ).toBeNull();
+    expect(teamsKeyPlace("message/chat/19%3Ac/5")).toEqual({
+      place: { in: "chat", chatId: "19:c", messageId: "5" },
+      thread: false,
+    });
+    expect(teamsKeyPlace("thread/chat/19%3Ac/5")).toBeNull();
+    expect(plainText("<p>A &amp; B<br>C</p>")).toBe("A & B\nC");
+  });
+});

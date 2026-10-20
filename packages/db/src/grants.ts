@@ -47,6 +47,7 @@ export const tableGrants = {
       "assistant_enabled",
       "calendar_reading",
       "teams_tenant_id",
+      "case_mailbox",
     ],
     delete: false,
   },
@@ -551,7 +552,7 @@ export const tableGrants = {
   /** A platform's own AI summary as fetched; append-only, a newer fetch a new row. */
   platform_summaries: { policy: "project", update: [], delete: false },
   /** A person's own calendar: its token and scopes as a reconnect says them, and its removal. */
-  calendar_connections: {
+  account_connections: {
     policy: "home",
     update: ["account", "token_sealed", "scopes", "revoked_at"],
     delete: false,

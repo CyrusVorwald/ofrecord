@@ -234,7 +234,7 @@ export function expectedVisible(
       case "context_items":
         return contextItemRow(r);
       case "personal_notes":
-      case "calendar_connections":
+      case "account_connections":
       case "platform_subscriptions":
         return ownMeetingMaterial(r);
       case "audit_package_cases":
@@ -304,7 +304,7 @@ export function expectedVisible(
    */
   function ownMeetingMaterial(r: SeededRow): boolean {
     if (r.table === "personal_notes") return inProject(r) && value(r, "owner_actor_id") === me;
-    if (r.table === "calendar_connections") return home(r) && value(r, "actor_id") === me;
+    if (r.table === "account_connections") return home(r) && value(r, "actor_id") === me;
     return home(r) && inProject(r) && holdsOrganization("org.manage");
   }
 

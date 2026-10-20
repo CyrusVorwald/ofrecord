@@ -217,6 +217,12 @@ export const organizationSettings = pgTable(
      * null, the profile's own tenant, or none.
      */
     teamsTenantId: text("teams_tenant_id"),
+    /**
+     * The Case mailbox (ADR 0014, section 7): a shared mailbox in the Organization's Microsoft
+     * tenant that people forward or copy mail to, `<local>+<project>-<number>@<domain>` naming a
+     * Case; null, none. The app reads it with access the tenant's administrator scoped to it.
+     */
+    caseMailbox: text("case_mailbox"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -233,6 +239,7 @@ export const organizationSettings = pgTable(
       c.oneOf(t.meetingAi, meetingAiSettings),
       c.oneOf(t.meetingAcknowledgement, meetingAcknowledgements),
       c.check("meeting_notice_length", sql`length(${t.meetingNoticeText}) <= 2000`),
+      c.check("case_mailbox", sql`${t.caseMailbox} ~ '^[a-z0-9._%-]{1,64}@[a-z0-9.-]{1,253}$'`),
       c.check(
         "teams_tenant",
         sql`${t.teamsTenantId} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,

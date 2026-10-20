@@ -205,6 +205,7 @@ export const InTheSettings: Story = {
     await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
       "Notifications",
       "Webhooks",
+      "Connected accounts",
       "Connected clients",
     ]);
     await expect(nav.getByText("Your account")).toBeVisible();

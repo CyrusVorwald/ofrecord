@@ -275,8 +275,9 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     const manifest = JSON.parse(text.slice(start, text.indexOf("\n}", start) + 2)) as {
       staticTabs: { entityId: string; contentUrl: string }[];
       webApplicationInfo: { resource: string };
-      bots?: unknown[];
+      bots?: { scopes: string[] }[];
       validDomains: string[];
+      authorization?: { permissions: { resourceSpecific: { name: string; type: string }[] } };
     };
     const host = new URL(t.profile.publicUrl).host;
     expect(manifest.staticTabs.map((s) => s.entityId)).toEqual(["work", "inbox"]);
@@ -284,6 +285,13 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     expect(manifest.webApplicationInfo.resource).toMatch(new RegExp(`^api://${host}/`));
     expect(manifest.validDomains).toEqual([host]);
     expect(manifest.bots).toHaveLength(1);
+    // The dev profile reads pasted Teams links: a team's or chat's owner grants read-only access
+    // to its messages by adding the app there, never a tenant-wide permission (slice K2).
+    expect(manifest.bots?.[0]?.scopes).toEqual(["personal", "team", "groupChat"]);
+    expect(manifest.authorization?.permissions.resourceSpecific).toEqual([
+      { name: "ChannelMessage.Read.Group", type: "Application" },
+      { name: "ChatMessage.Read.Chat", type: "Application" },
+    ]);
   });
 
   it("refuses a tab sign-in with no token, or one that is not a signed token", async () => {
