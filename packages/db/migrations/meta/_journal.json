@@ -799,6 +799,13 @@
       "when": 1792530068605,
       "tag": "0113_definer_search_path",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1792530403367,
+      "tag": "0114_records_role",
+      "breakpoints": true
     }
   ]
 }

@@ -326,7 +326,6 @@ export function createWorker(options: WorkerOptions): Worker {
       const magicLinks = await purgeExpired(tx, "magic_links");
       // An App's token a month after it expired, its last use long shown (static review B17).
       const appTokens = await purgeExpired(tx, "installation_tokens", 30);
-      const unsent = await purgeUnsent(tx);
       const deliveries = await purgeDeliveryLog(tx);
       const uploads = await purgeAbandonedUploads(tx, options.ports.storage);
       return {
@@ -336,7 +335,6 @@ export function createWorker(options: WorkerOptions): Worker {
         sessions,
         magicLinks,
         appTokens,
-        unsent,
         deliveries,
         uploads,
       };
@@ -346,6 +344,7 @@ export function createWorker(options: WorkerOptions): Worker {
     return (
       purged && {
         ...purged,
+        unsent: await purgeUnsent(options.db),
         ceilings: await noticeCeilingChanges(options, told),
         digests: await startDigests(options, options.clock.now(), started),
         renewals: await startRenewals(options.db, options.clock.now(), (error) =>

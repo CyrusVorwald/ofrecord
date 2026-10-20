@@ -170,11 +170,12 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     return id;
   }
 
-  /** What the owner's records functions see: the earlier words kept for `subjectId`. */
+  /** What the records functions see: the earlier words kept for `subjectId`. */
   async function copies(subjectId: string) {
     await client.query("BEGIN");
     try {
-      await client.query("SELECT set_config('app.records_function', 'on', true)");
+      await client.query("SET LOCAL ROLE ofrecord_records");
+      await applySession(client, fx.A.admin);
       const { rows } = await client.query<{ content: unknown }>(
         "SELECT content FROM held_copies WHERE subject_id = $1 ORDER BY created_at, id",
         [subjectId],
@@ -465,7 +466,14 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       const keep = await unsent({ caseId: project().caseId, old: true });
       const gone = await unsent({ recordId: project().recordId, old: true });
       const narrow = await hold({ case_ids: [project().caseId] });
-      const worker = as({ worker: true });
+      // An unbound worker's purge cannot judge a hold, so it passes every row over (fail closed).
+      const unbound = await as({ worker: true }).query(
+        "DELETE FROM unsent_texts WHERE id = ANY($1::uuid[]) AND updated_at < now() - interval '30 days'",
+        [[keep, gone]],
+      );
+      expect(unbound.rowCount).toBe(0);
+      // The purge runs per Organization, as its System Actor.
+      const worker = as({ ...fx.A.system, worker: true });
       const purged = await worker.query(
         "DELETE FROM unsent_texts WHERE id = ANY($1::uuid[]) AND updated_at < now() - interval '30 days'",
         [[keep, gone]],

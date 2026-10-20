@@ -186,15 +186,13 @@ class Seeder {
   }
 
   /**
-   * Runs `fn` as the owner's records functions run (wave 6, slice F): as the owner, with
-   * `app.records_function` on, the one session that writes disposals, held copies, and exports.
+   * Runs `fn` as the records functions run (wave 6, slice F): as `ofrecord_records`, bound to the
+   * session's Organization, the one role that writes disposals, held copies, and exports.
    */
   async asRecordsFunction<T>(fn: () => Promise<T>) {
-    await this.client.query("RESET ROLE");
-    await this.client.query("SELECT set_config('app.records_function', 'on', true)");
-    // A failure aborts the transaction, so only a success sets the session back.
+    await this.client.query("SET LOCAL ROLE ofrecord_records");
+    // A failure aborts the transaction, so only a success sets the role back.
     const result = await fn();
-    await this.client.query("SELECT set_config('app.records_function', '', true)");
     await this.client.query("SET LOCAL ROLE ofrecord_app");
     return result;
   }

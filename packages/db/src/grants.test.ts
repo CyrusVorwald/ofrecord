@@ -39,6 +39,21 @@ const reviewedDefiners: Record<string, string> = {
     "What the Audit package prints of a Case's holds and removed transcripts, for whoever row security shows the Case.",
 };
 
+/** What `ofrecord_records` owns: the one hold check and every function a deletion path goes through. */
+const recordsFunctions = [
+  ...Object.keys(reviewedDefiners),
+  "material_facets",
+  "hold_ids_covering",
+  "records_uuid",
+  "keep_held_copy",
+  "personal_notes_hold_guard",
+  "unsent_texts_hold_delete",
+  "unsent_texts_hold_update",
+  "context_items_hold_update",
+  "records_require_system",
+  "held_items",
+];
+
 describe.skipIf(!databaseUrl())("grants", () => {
   let client: Client;
   beforeAll(async () => {
@@ -57,12 +72,43 @@ describe.skipIf(!databaseUrl())("grants", () => {
 
   it("creates the roles without superuser or bypass rights", async () => {
     // LOGIN is granted out of band on a deployment, so it is not asserted on a shared cluster.
-    const r = await client.query<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }>(
-      "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN ('ofrecord_app', 'ofrecord_sql') ORDER BY rolname",
+    const r = await client.query<{
+      rolname: string;
+      rolsuper: boolean;
+      rolbypassrls: boolean;
+      rolcanlogin: boolean;
+      rolinherit: boolean;
+    }>(
+      "SELECT rolname, rolsuper, rolbypassrls, rolcanlogin, rolinherit FROM pg_roles WHERE rolname IN ('ofrecord_app', 'ofrecord_records', 'ofrecord_sql') ORDER BY rolname",
     );
-    expect(r.rows).toEqual([
+    expect(r.rows.map(({ rolcanlogin, rolinherit, ...rest }) => rest)).toEqual([
       { rolname: "ofrecord_app", rolsuper: false, rolbypassrls: false },
+      { rolname: "ofrecord_records", rolsuper: false, rolbypassrls: false },
       { rolname: "ofrecord_sql", rolsuper: false, rolbypassrls: false },
+    ]);
+    // The records role is never signed in as and inherits nothing (DB-2).
+    expect(r.rows.find((x) => x.rolname === "ofrecord_records")).toMatchObject({
+      rolcanlogin: false,
+      rolinherit: false,
+    });
+  });
+
+  it("gives the records role the records functions alone, and no table", async () => {
+    const owned = await client.query<{ proname: string }>(
+      "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.proowner = 'ofrecord_records'::regrole ORDER BY 1",
+    );
+    expect(owned.rows.map((f) => f.proname)).toEqual([...recordsFunctions].sort());
+    const tables = await client.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM pg_class WHERE relowner = 'ofrecord_records'::regrole",
+    );
+    expect(tables.rows[0]?.n).toBe(0);
+    // Every definer but the two older triggers' runs as it.
+    const definers = await client.query<{ proname: string; owner: string }>(
+      "SELECT p.proname, pg_get_userbyid(p.proowner) AS owner FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef AND p.proowner <> 'ofrecord_records'::regrole ORDER BY 1",
+    );
+    expect(definers.rows.map((f) => f.proname)).toEqual([
+      "attributes_apply_uniqueness",
+      "case_history_number",
     ]);
   });
 

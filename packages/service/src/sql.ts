@@ -1,5 +1,6 @@
 import { type SQL, sql } from "drizzle-orm";
-import type { Tx } from "./session/index.ts";
+import type { Db } from "@ofrecord/db";
+import { rows, type Tx, withSession } from "./session/index.ts";
 
 /** An array as one parameter; node-postgres sends a JS array as a Postgres array literal. */
 const array = (type: "text" | "uuid") => (values: readonly string[]) =>
@@ -42,19 +43,31 @@ export const lockTxShared = (tx: Tx, kind: string, id: string) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${`${kind}:${id}`}))`);
 
 /**
- * Removes rows a day past their expiry, for the worker's maintenance. The predicate reads the
- * database clock, as the policies that show the worker an expired row do, so the purge never asks
- * for a row the policy hides.
- */
-/**
  * Removes a person's unsent words 30 days after they last changed (docs/security.md, Data handling),
- * by the database clock, as the policy that shows the worker such a row reads it.
+ * by the database clock, as the policy that shows the worker such a row reads it. Each
+ * Organization's in its own session as its System Actor: the hold check that passes a held row
+ * over judges only in a session of the row's Organization, and an unbound purge removes nothing.
  */
-export async function purgeUnsent(tx: Tx): Promise<number> {
-  const deleted = await tx.execute(
-    sql`DELETE FROM unsent_texts WHERE updated_at < now() - interval '30 days'`,
+export async function purgeUnsent(db: Db): Promise<number> {
+  const due = await withSession(db, { worker: true }, (tx) =>
+    rows<{ id: string; system_actor_id: string }>(
+      tx,
+      sql`SELECT o.id, o.system_actor_id FROM organizations o
+           WHERE o.id IN (SELECT organization_id FROM unsent_texts WHERE updated_at < now() - interval '30 days')
+           ORDER BY o.id`,
+    ),
   );
-  return deleted.rowCount ?? 0;
+  let removed = 0;
+  for (const o of due) {
+    const session = { worker: true, organizationId: o.id, actorId: o.system_actor_id };
+    removed += await withSession(db, session, async (tx) => {
+      const deleted = await tx.execute(
+        sql`DELETE FROM unsent_texts WHERE updated_at < now() - interval '30 days'`,
+      );
+      return deleted.rowCount ?? 0;
+    });
+  }
+  return removed;
 }
 
 /**

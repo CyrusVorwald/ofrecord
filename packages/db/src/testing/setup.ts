@@ -35,12 +35,16 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
       `${OWNER_ROLE} LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`,
       "ofrecord_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
       "ofrecord_sql NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
+      "ofrecord_records NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
     ]) {
       await admin.query(
         `DO $do$ BEGIN CREATE ROLE ${spec}; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $do$`,
       );
     }
     await admin.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
+    // The owner gives the records functions to the records role, so it may become it, but never
+    // holds its policies itself (migration 0114).
+    await admin.query(`GRANT ofrecord_records TO ${OWNER_ROLE} WITH INHERIT FALSE, SET TRUE`);
     await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
     const { rows } = await admin.query<{ now: Date }>("SELECT now()");
     databaseNow = (rows[0] as { now: Date }).now.toISOString();
