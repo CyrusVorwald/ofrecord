@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { uuidv7 } from "./ids.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { actingAs, type Queryable, type Session } from "./testing/session.ts";
+import { actingAs, applySession, type Queryable, type Session } from "./testing/session.ts";
 
 /**
  * Legal holds in the database (wave 6, slice F; ADR 0018, section 8): the one hold check over each
@@ -186,6 +186,33 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
   }
 
   describe("the one hold check", () => {
+    it("is not fooled by temporary tables named as its own (static review DB-1)", async () => {
+      const m = await meeting();
+      await client.query("BEGIN");
+      try {
+        // As if the application role could make temporary tables, which it cannot.
+        await client.query(
+          `DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO ofrecord_app', current_database()); END $$`,
+        );
+        await client.query("SET LOCAL ROLE ofrecord_app");
+        await applySession(client, fx.A.admin);
+        await client.query(
+          "CREATE TEMP TABLE legal_holds (id uuid, organization_id uuid, released_at timestamptz, protection_ended_at timestamptz, whole_organization bool, case_ids uuid[], meeting_ids uuid[], custodian_actor_ids uuid[], starts_on date, ends_on date)",
+        );
+        await client.query(
+          "INSERT INTO pg_temp.legal_holds VALUES (gen_random_uuid(), $1, NULL, NULL, true, '{}', '{}', '{}', NULL, NULL)",
+          [fx.A.id],
+        );
+        const { rows } = await client.query<{ h: boolean }>(
+          "SELECT material_held('meeting', $1) AS h",
+          [m.id],
+        );
+        expect(rows[0]?.h).toBe(false);
+      } finally {
+        await client.query("ROLLBACK");
+      }
+    });
+
     it("covers a Meeting's transcript and notes by the Meeting, and no other Meeting's", async () => {
       const m = await meeting();
       const other = await meeting();

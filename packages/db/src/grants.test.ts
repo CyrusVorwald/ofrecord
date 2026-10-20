@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tableNames } from "./grants.ts";
-import { connectOwner, databaseUrl } from "./testing/connect.ts";
+import { connectOwner, databaseUrl, templateUrl } from "./testing/connect.ts";
 
 async function privilege(client: Client, role: string, table: string, priv: string) {
   const r = await client.query<{ ok: boolean }>("SELECT has_table_privilege($1, $2, $3) AS ok", [
@@ -77,6 +77,33 @@ describe.skipIf(!databaseUrl())("grants", () => {
         .map((f) => f.proname)
         .sort(),
     ).toEqual(Object.keys(reviewedDefiners).sort());
+  });
+
+  // A definer, or a policy function a definer calls, resolves names through its own path; Postgres
+  // searches the session's temporary schema first unless the path names it, so a temporary table
+  // named `legal_holds` would answer for the real one (static review DB-1).
+  it("ends every function's search path with pg_temp, so no temporary table shadows a table", async () => {
+    const r = await client.query<{ fn: string; path: string | null }>(
+      `SELECT p.oid::regprocedure::text AS fn,
+              (SELECT c FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%') AS path
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`,
+    );
+    expect(r.rows.length).toBeGreaterThan(0);
+    expect(r.rows.filter((f) => f.path !== "search_path=pg_catalog, public, pg_temp")).toEqual([]);
+  });
+
+  // Asked of the migrated template: a database made from a template does not copy its privileges.
+  it("lets no application role make a temporary table", async () => {
+    const r = await client.query<{ role: string; temp: boolean }>(
+      "SELECT r AS role, has_database_privilege(r, $1, 'TEMPORARY') AS temp FROM unnest(ARRAY['ofrecord_app', 'ofrecord_sql']) r ORDER BY r",
+      [new URL(templateUrl() as string).pathname.slice(1)],
+    );
+    expect(r.rows).toEqual([
+      { role: "ofrecord_app", temp: false },
+      { role: "ofrecord_sql", temp: false },
+    ]);
   });
 
   // A SQL function with a SET clause is planned again on every call; PL/pgSQL plans once per connection.
