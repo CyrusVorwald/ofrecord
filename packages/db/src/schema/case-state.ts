@@ -17,6 +17,7 @@ import {
   emptyUuidArray,
   id,
   nonEmptySubsetOf,
+  searchVector,
   timestamptz,
   updatedAt,
 } from "./columns.ts";
@@ -227,6 +228,10 @@ export const decisions = pgTable(
     /** Reserved for the high-assurance mode: the meaning the signature carries. Null today. */
     signatureMeaning: text("signature_meaning"),
     occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
+    /** Its Requirement, Outcome, and reason's words for search (wave 6, slice K2). */
+    searchVector: searchVector(
+      sql`requirement_name_snapshot || ' ' || outcome || ' ' || coalesce(rationale, '')`,
+    ),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -247,6 +252,7 @@ export const decisions = pgTable(
       c.oneOf(t.signInFactors, signInFactors),
       c.index(t.caseRequirementId),
       c.index(t.reconfirmsDecisionId),
+      index("decisions_search_vector_idx").using("gin", t.searchVector),
       c.index(t.caseId),
       c.unique(t.historyId),
       c.index(t.actorId),

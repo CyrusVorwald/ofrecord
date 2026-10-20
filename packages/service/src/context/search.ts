@@ -120,8 +120,9 @@ const unmarked = (s: string | null) =>
   s ? s.replace(/<<|>>/g, "").replace(/\s+/g, " ").trim().slice(0, 500) : null;
 
 /**
- * OfRecord's own decision-critical content, as the caller reads it (the row policies decide): the
- * current text of policies, Decisions with their Requirement, Outcome, and reason, the text of
+ * OfRecord's own decision-critical content, as the caller reads it (the row policies decide), each
+ * kind matched on its generated `search_vector` through its GIN index (packages/db, migration 0110):
+ * the current text of policies, Decisions with their Requirement, Outcome, and reason, the text of
  * Evidence, and closed cases as precedent, each kind's best matches by rank.
  */
 function searchRecords(ctx: Ctx, q: string): Promise<Hit[]> {
@@ -133,14 +134,14 @@ function searchRecords(ctx: Ctx, q: string): Promise<Hit[]> {
                ts_headline('english', v.text, ${query}, ${MARK}) AS excerpt,
                p.project_id, NULL::uuid AS case_id, v.effective_from::timestamptz AS occurred_at
           FROM policies p JOIN policy_versions v ON v.id = p.current_version_id
-         WHERE to_tsvector('english', p.name || ' ' || v.text) @@ ${query}
-         ORDER BY ts_rank(to_tsvector('english', p.name || ' ' || v.text), ${query}) DESC LIMIT ${per})
+         WHERE v.search_vector @@ ${query}
+         ORDER BY ts_rank(v.search_vector, ${query}) DESC LIMIT ${per})
         UNION ALL
         (SELECT 'decision', d.id, d.requirement_name_snapshot || ': ' || d.outcome,
                ts_headline('english', coalesce(d.rationale, d.outcome), ${query}, ${MARK}),
                d.project_id, d.case_id, d.created_at
           FROM decisions d
-         WHERE to_tsvector('english', d.requirement_name_snapshot || ' ' || d.outcome || ' ' || coalesce(d.rationale, '')) @@ ${query}
+         WHERE d.search_vector @@ ${query}
          ORDER BY d.created_at DESC LIMIT ${per})
         UNION ALL
         (SELECT 'evidence', e.id, doc.name,
@@ -148,14 +149,14 @@ function searchRecords(ctx: Ctx, q: string): Promise<Hit[]> {
                e.project_id, e.case_id, e.created_at
           FROM evidence e
           JOIN documents doc ON doc.id = e.document_id
-          JOIN renditions r ON r.document_version_id = e.document_version_id AND r.kind = 'text'
-         WHERE to_tsvector('english', left(r.content, 200000)) @@ ${query}
+          JOIN renditions r ON r.document_version_id = e.document_version_id
+         WHERE r.search_vector @@ ${query}
          ORDER BY e.created_at DESC LIMIT ${per})
         UNION ALL
         (SELECT 'case', c.id, 'Case ' || c.number || ': ' || c.title,
                c.final_state, c.project_id, c.id, c.ended_at
           FROM cases c
-         WHERE c.final_state IS NOT NULL AND to_tsvector('english', c.title) @@ ${query}
+         WHERE c.final_state IS NOT NULL AND c.search_vector @@ ${query}
          ORDER BY c.ended_at DESC LIMIT ${per})`,
   );
 }

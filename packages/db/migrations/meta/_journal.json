@@ -771,6 +771,13 @@
       "when": 1792506292156,
       "tag": "0109_account_connections_and_case_mailbox",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1792516217766,
+      "tag": "0110_search_vectors",
+      "breakpoints": true
     }
   ]
 }

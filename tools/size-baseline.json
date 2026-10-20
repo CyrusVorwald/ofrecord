@@ -20,8 +20,8 @@
       "reason": "wave 6 K2: resource-specific consent for pasted Teams links"
     },
     "@ofrecord/db": {
-      "lines": 5161,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 5178,
+      "reason": "wave 6 K2: GIN indexes on generated search vectors"
     },
     "@ofrecord/engine": {
       "lines": 8905,
@@ -37,7 +37,7 @@
     },
     "@ofrecord/service": {
       "lines": 45333,
-      "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
+      "reason": "wave 6 K2: GIN indexes on generated search vectors"
     },
     "@ofrecord/ui": {
       "lines": 3969,

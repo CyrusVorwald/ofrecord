@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, timestamp, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, customType, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** Column helpers shared by every table; conventions in docs/data-model.md. */
 export const id = () => uuid("id").primaryKey();
@@ -17,3 +17,12 @@ export const nonEmptySubsetOf = (column: AnyPgColumn, values: readonly string[])
 export const emptyTextArray = sql`'{}'::text[]`;
 export const emptyUuidArray = sql`'{}'::uuid[]`;
 export const emptyObject = sql`'{}'::jsonb`;
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+/**
+ * A row's words for OfRecord's own search (wave 6, slice K2): an English `tsvector` the database
+ * keeps from `source`, read by a GIN index, so search never computes it per row.
+ */
+export const searchVector = (source: ReturnType<typeof sql>) =>
+  tsvector("search_vector").generatedAlwaysAs(sql`to_tsvector('english'::regconfig, ${source})`);

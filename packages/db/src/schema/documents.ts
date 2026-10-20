@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
-import { archivedAt, createdAt, id, timestamptz, updatedAt } from "./columns.ts";
+import { archivedAt, createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const documentVersionStatuses = ["received", "processed", "ready", "failed"] as const;
@@ -142,6 +142,8 @@ export const renditions = pgTable(
     kind: text("kind", { enum: renditionKinds }).notNull(),
     fileId: uuid("file_id"),
     content: text("content"),
+    /** A text rendition's words for search, the first 200,000 characters (wave 6, slice K2). */
+    searchVector: searchVector(sql`left(coalesce(content, ''), 200000)`),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -155,6 +157,8 @@ export const renditions = pgTable(
       c.check("payload", sql`(${t.fileId} is not null) <> (${t.content} is not null)`),
       c.unique(t.documentVersionId, t.kind),
       c.index(t.fileId),
+      // Only a text rendition has words; the others' vectors are empty and never match.
+      index("renditions_search_vector_idx").using("gin", t.searchVector),
     ];
   },
 );

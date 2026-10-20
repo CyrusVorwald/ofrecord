@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { date, integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
-import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
+import { date, index, integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { archivedAt, createdAt, id, searchVector, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const policies = pgTable(
@@ -42,6 +42,8 @@ export const policyVersions = pgTable(
     effectiveFrom: date("effective_from").notNull(),
     effectiveUntil: date("effective_until"),
     sourceUrl: text("source_url"),
+    /** Its text's words for search (wave 6, slice K2). */
+    searchVector: searchVector(sql`text`),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -51,6 +53,7 @@ export const policyVersions = pgTable(
       ...c.scoped(),
       c.ref(t.policyId, (): Scoped => policies),
       c.unique(t.policyId, t.versionNumber),
+      index("policy_versions_search_vector_idx").using("gin", t.searchVector),
       c.check(
         "effective_range",
         sql`${t.effectiveUntil} is null or ${t.effectiveUntil} > ${t.effectiveFrom}`,
