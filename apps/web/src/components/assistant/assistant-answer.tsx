@@ -98,7 +98,10 @@ export function AssistantAnswer({
   );
 }
 
-/** A source by its kind and name, opening on its case where it has one, else "Source unavailable". */
+/**
+ * A source by its kind and name, opening on its case where it has one; one of no case, such as a
+ * Policy version, by its name alone; "Source unavailable" only when the reader can no longer read it.
+ */
 function SourceLine({
   source,
   scope,
@@ -114,12 +117,12 @@ function SourceLine({
   const outside = source.outside_author
     ? `, written outside your organization by ${source.outside_author}`
     : "";
-  if (!search || !source.case_id || source.standing === "unavailable")
-    return <span>Source unavailable</span>;
+  if (source.standing === "unavailable") return <span>Source unavailable</span>;
   // Replaced since the answer read it: what replaced it, as ADR 0013 asks, beside the name cited.
   const since =
     source.standing === "superseded" ? `. ${source.newer_label ?? "Changed since"}` : "";
-  if (!here) return <span>{`${name}${outside}${since}`}</span>;
+  // A Policy version or a Record is of no case: named where it stands, not unavailable (P2).
+  if (!here || !search || !source.case_id) return <span>{`${name}${outside}${since}`}</span>;
   return (
     <span>
       <Link

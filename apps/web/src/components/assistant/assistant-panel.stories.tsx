@@ -415,8 +415,12 @@ export const Sharing: StoryObj<typeof AssistantAnswer> = {
   },
 };
 
-/** A source of no case reads "Source unavailable", never a quote. */
-export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
+/**
+ * A Policy version a decision cites belongs to no case, and reads by its name and version where it
+ * stands, never "Source unavailable" (wave 6 fix phase, P2); only a source the reader can no longer
+ * read is unavailable.
+ */
+export const PolicySource: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
@@ -426,14 +430,24 @@ export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
           {
             start: 0,
             end: 26,
-            sources: [{ ...evidenceSource, target_kind: "policy_version", case_id: null }],
+            sources: [
+              {
+                ...evidenceSource,
+                target_kind: "policy_version",
+                label: "Purchasing policy, version 3",
+                case_id: null,
+              },
+              { ...evidenceSource, target_id: "gone", standing: "unavailable" },
+            ],
           },
         ],
       })}
     />
   ),
   play: async ({ canvasElement }) => {
-    await within(canvasElement).findByText("Source unavailable");
+    const canvas = within(canvasElement);
+    await canvas.findByText("Policy version: Purchasing policy, version 3");
+    expect(canvas.getAllByText("Source unavailable")).toHaveLength(1);
   },
 };
 

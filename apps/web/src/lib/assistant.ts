@@ -135,7 +135,7 @@ export const sourceKinds: Record<CitedSource["target_kind"], string> = {
 
 /**
  * Where a source opens on its case page: the history, the evidence, or the case itself, with the
- * tab that holds it; null when it is of no case, which reads "Source unavailable".
+ * tab that holds it; null when it is of no case, such as a Policy version, which is named unlinked.
  */
 export function sourceSearch(
   source: CitedSource,
