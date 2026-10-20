@@ -63,6 +63,8 @@ export const placelessFields: ReadonlySet<string> = new Set([
   // A Meeting's attendee and segment, placed by the Meeting the same input names (wave 6).
   "attendee_id",
   "segment_id",
+  // A context item, placed by the `case_id` every context write names (wave 6, slice K1).
+  "context_item_id",
   // A Requirement's id within its Case's definition, placed by the `case_id` beside it.
   "requirement_id",
   // The person's own conversation with the assistant (wave 6), which only their own page asks in.

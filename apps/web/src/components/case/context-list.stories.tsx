@@ -1,0 +1,206 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent } from "storybook/test";
+import type { ContextItem } from "@/lib/context";
+import { keys } from "@/lib/keys";
+import { json } from "@/testing/fixtures";
+import {
+  CASE_ID,
+  caseQueries,
+  mockApi,
+  PROJECT_ID,
+  people,
+  phone,
+  session,
+} from "@/testing/stories";
+import { ContextList } from "./context-list";
+
+const item = (n: number, fields: Partial<ContextItem> = {}): ContextItem => ({
+  id: `0190a000-0000-7000-8000-00000000d00${n}`,
+  origin: "context_item",
+  case_id: CASE_ID,
+  source: "teams",
+  kind: "chat_thread",
+  external_id: `19:thread-${n}`,
+  url: `https://teams.example/${n}`,
+  title: `Sentinel thread ${n}`,
+  excerpt: "Can we get a second quote before Friday?",
+  author: { actor_id: people.rowan.id, name: "Rowan Reviewer", address: null, party_id: null },
+  occurred_at: "2026-10-14T15:20:00.000Z",
+  outside: false,
+  visibility: "case",
+  gone_at: null,
+  linked: {
+    by: "person",
+    rule: null,
+    actor_id: people.rowan.id,
+    at: "2026-10-15T09:00:00.000Z",
+    confirmed_at: null,
+  },
+  cite: { target_kind: "context_item", target_id: `0190a000-0000-7000-8000-00000000d00${n}` },
+  ...fields,
+});
+
+const listKey = keys.context(CASE_ID);
+const writer = session(people.ada, {
+  organization: [],
+  projects: { [PROJECT_ID]: ["project.read", "project.write"] },
+});
+const listed = (items: ContextItem[], suggestions: ContextItem[] = []) => ({ items, suggestions });
+
+const meta = {
+  title: "Case/Context",
+  component: ContextList,
+  args: { at: { project_id: PROJECT_ID, case_id: CASE_ID } },
+  parameters: {
+    queries: [...caseQueries(), [keys.session(), writer], [listKey, listed([])]],
+  },
+} satisfies Meta<typeof ContextList>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Nothing connected yet: what the tab is for, and Link. */
+export const Empty: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/Nothing is connected yet/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Link" })).toBeVisible();
+  },
+};
+
+const grouped = listed([
+  item(1),
+  item(2, {
+    source: "outlook",
+    kind: "mail_thread",
+    title: "RE: Statement of work",
+    author: {
+      actor_id: null,
+      name: "Dana Pike",
+      address: "dana@cedarpike.example",
+      party_id: null,
+    },
+    outside: true,
+    occurred_at: "2026-10-15T18:42:00.000Z",
+  }),
+  item(3, {
+    origin: "meeting",
+    source: "teams",
+    kind: "meeting",
+    title: "Quote review",
+    url: null,
+    cite: null,
+  }),
+  item(4, {
+    origin: "evidence",
+    source: "sharepoint",
+    kind: "document",
+    title: "Statement of work",
+    url: null,
+    cite: { target_kind: "evidence", target_id: "e4" },
+  }),
+]);
+
+/** Grouped by app, newest first, a link back on each, and who wrote it outside the organization. */
+export const Grouped: Story = {
+  parameters: { queries: [...caseQueries(), [keys.session(), writer], [listKey, grouped]] },
+  play: async ({ canvas }) => {
+    const teams = await canvas.findByRole("region", { name: "Microsoft Teams" });
+    await expect(teams).toHaveTextContent("Sentinel thread 1");
+    await expect(teams).toHaveTextContent("Quote review");
+    await expect(canvas.getByRole("region", { name: "Outlook" })).toHaveTextContent(
+      /Dana Pike\s*· outside/,
+    );
+    await expect(canvas.getByRole("link", { name: /Sentinel thread 1/ })).toHaveAttribute(
+      "href",
+      "https://teams.example/1",
+    );
+    await expect(canvas.getByRole("region", { name: "SharePoint" })).toBeVisible();
+  },
+};
+
+/** The same on a phone: the author folds away, the time stays. */
+export const GroupedOnPhone: Story = {
+  ...Grouped,
+  globals: phone,
+};
+
+const suggested = item(5, {
+  title: "Harbor Records quote",
+  source: "outlook",
+  kind: "mail_thread",
+  linked: {
+    by: "suggestion",
+    rule: "The case number is in its subject.",
+    actor_id: people.rowan.id,
+    at: "2026-10-17T13:10:00.000Z",
+    confirmed_at: null,
+  },
+});
+
+/** A suggestion waits apart, with why it was suggested, Link, and Dismiss. */
+export const Suggested: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), writer],
+      [listKey, listed([item(1)], [suggested])],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const region = await canvas.findByRole("region", { name: "Suggested" });
+    await expect(region).toHaveTextContent("Harbor Records quote");
+    await expect(region).toHaveTextContent("The case number is in its subject.");
+    await expect(canvas.getByRole("button", { name: "Link Harbor Records quote" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Dismiss Harbor Records quote" }),
+    ).toBeVisible();
+  },
+};
+
+/** A pasted link no app recognizes: the server's sentence at the field. */
+export const LinkRefused: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/projects\/.*\/cases\/.*\/context$/,
+        () =>
+          json(422, {
+            error: {
+              code: "refused",
+              message: "No connected app recognizes that link.",
+              request_id: "req-1",
+            },
+            refusal: {
+              code: "context-link-unknown",
+              message: "No connected app recognizes that link.",
+            },
+          }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Link" }));
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Link to an item in a connected app" }),
+      "https://elsewhere.example/x",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Link" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "No connected app recognizes that link.",
+    );
+  },
+};
+
+/** A reader who may not write sees what is connected, and no Link or Dismiss. */
+export const ReadOnly: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), session()],
+      [listKey, listed([item(1)], [suggested])],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Sentinel thread 1")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Link" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Dismiss/ })).toBeNull();
+  },
+};

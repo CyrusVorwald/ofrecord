@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-15",
+  "date": "2026-10-20",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -8,48 +8,48 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-local": {
-      "lines": 1197,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 1268,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7510,
-      "reason": "merge of wave 6 slice V1 after A, D and B: each slice's recorded growth together (the case query, value counts, views at depth)"
+      "lines": 7550,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/db": {
-      "lines": 4767,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 4936,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/engine": {
-      "lines": 8474,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 8564,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/ports": {
-      "lines": 2079,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 2107,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/schemas": {
-      "lines": 12349,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 12634,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/service": {
-      "lines": 41546,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 42118,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 40909,
-      "reason": "merge of wave 6 V1 follow-up: favourite and subscribed views, placements"
+      "lines": 41191,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "tools": {
-      "lines": 2288,
-      "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
+      "lines": 2289,
+      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,

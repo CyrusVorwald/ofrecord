@@ -481,6 +481,42 @@ export const tableGrants = {
   page_revisions: { policy: "case", update: [], delete: false },
   /** A reference is written with its text and never changed (ADR 0016, section 2). */
   text_references: { policy: "nullable_project", update: [], delete: false },
+  /**
+   * A context item (wave 6, slice K1; ADR 0014, section 7): a refresh changes its words, link, time,
+   * and whether it is gone; its app, kind, id, author, and outside mark never do.
+   */
+  context_items: {
+    policy: "project",
+    update: [
+      "url",
+      "title",
+      "excerpt",
+      "body",
+      "content_hash",
+      "occurred_at",
+      "visibility",
+      "source_account",
+      "fetched_at",
+      "gone_at",
+    ],
+    delete: false,
+    freeze: [],
+  },
+  /** A context item's tie to a Case: raised, confirmed, unlinked, or revived; never deleted. */
+  context_links: {
+    policy: "project",
+    update: [
+      "linked_by",
+      "rule",
+      "linked_by_actor_id",
+      "linked_at",
+      "confirmed_at",
+      "unlinked_at",
+      "unlinked_by_actor_id",
+    ],
+    delete: false,
+    freeze: [],
+  },
   /** The Cases a Meeting is about; append-only. */
   meeting_cases: { policy: "project", update: [], delete: false },
   /** Only whether and when an attendee attended changes. */

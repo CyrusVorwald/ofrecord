@@ -7,6 +7,7 @@ import { chatContracts } from "./chat.ts";
 import { checkContracts } from "./checks.ts";
 import { collaborationContracts } from "./collaboration.ts";
 import { commandContracts } from "./commands.ts";
+import { contextContracts } from "./context.ts";
 import { dataContracts } from "./data.ts";
 import { documentContracts } from "./documents.ts";
 import { draftContracts } from "./drafts.ts";
@@ -34,6 +35,7 @@ export * from "./chat.ts";
 export * from "./checks.ts";
 export * from "./collaboration.ts";
 export * from "./commands.ts";
+export * from "./context.ts";
 export * from "./data.ts";
 export * from "./documents.ts";
 export * from "./drafts.ts";
@@ -82,5 +84,6 @@ export const contracts = [
   ...permissionContracts,
   ...pageContracts,
   ...meetingContracts,
+  ...contextContracts,
   ...assistantContracts,
 ] as const;

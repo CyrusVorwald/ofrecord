@@ -2,6 +2,7 @@ export * from "./audit-filings.ts";
 export * from "./bytes.ts";
 export * from "./chat.ts";
 export * from "./clock.ts";
+export * from "./context-source.ts";
 export * from "./document-processing.ts";
 export * from "./document-source.ts";
 export * from "./email.ts";

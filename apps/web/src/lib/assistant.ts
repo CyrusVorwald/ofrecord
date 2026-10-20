@@ -130,15 +130,19 @@ export const sourceKinds: Record<CitedSource["target_kind"], string> = {
   record: "Record",
   page_block: "Page",
   transcript_segment: "Transcript",
+  context_item: "Connected",
 };
 
 /**
  * Where a source opens on its case page: the history, the evidence, or the case itself, with the
  * tab that holds it; null when it is of no case, which reads "Source unavailable".
  */
-export function sourceSearch(source: CitedSource): { tab?: "evidence" | "history" } | null {
+export function sourceSearch(
+  source: CitedSource,
+): { tab?: "evidence" | "history" | "context" } | null {
   if (!source.case_id) return null;
   if (source.target_kind === "case_history") return { tab: "history" };
+  if (source.target_kind === "context_item") return { tab: "context" };
   if (source.target_kind === "evidence" || source.target_kind === "document_version")
     return { tab: "evidence" };
   return {};

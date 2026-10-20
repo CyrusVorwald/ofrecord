@@ -1,3 +1,4 @@
+import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sql } from "drizzle-orm";
 import { isServiceError } from "../errors.ts";
 import type { CallerContext, Executed, ServiceDeps } from "../registry/definition.ts";
@@ -8,6 +9,7 @@ import {
   caseRowSource,
   caseSources,
   commentSource,
+  contextSource,
   evidenceSource,
   historySource,
   type Source,
@@ -115,6 +117,8 @@ export async function call(
 /** The operations a turn calls that only read. */
 const readOperations = new Set([
   "get-case",
+  "list-case-context",
+  "get-context-item",
   "get-case-history",
   "list-comments",
   "get-rendition",
@@ -174,6 +178,42 @@ async function documentTexts(run: TurnRun, evidence: Json[]) {
   return texts;
 }
 
+/** The most context items' texts a turn reads from one Case. */
+const CONTEXT_PER_CASE = 8;
+
+/**
+ * The Case's context pulled in from other apps, as the person reads it (ADR 0014, section 7): the
+ * linked items, and the text of the newest few connectors' items. A Meeting and Evidence are read
+ * as themselves elsewhere, so only a connector's item becomes a source here.
+ */
+async function readContext(
+  run: TurnRun,
+  ref: { caseId: string; projectId: string; number: number; title: string },
+) {
+  const listed = await call(
+    run,
+    "list-case-context",
+    { project_id: ref.projectId, case_id: ref.caseId },
+    (b) => `Read ${list(b.items).length} items connected to case ${ref.number}`,
+  );
+  const items = list(listed?.items).filter((i) => i.origin === "context_item");
+  const read: Source[] = [];
+  for (const item of items.slice(0, CONTEXT_PER_CASE)) {
+    const got = await call(
+      run,
+      "get-context-item",
+      { project_id: ref.projectId, case_id: ref.caseId, context_item_id: item.id },
+      () =>
+        `Read ${String(item.title)} from ${contextSourceWords[String(item.source) as ContextSource] ?? String(item.source)}`,
+      () => [String(item.id)],
+    );
+    read.push(contextSource(got ?? item, ref, typeof got?.text === "string" ? got.text : null));
+  }
+  count(run.ledger, "context item", read.length);
+  if (!listed) run.ledger.notRead.push("connected items");
+  return read;
+}
+
 /**
  * Reads one Case whole, as the person: the Case and its evaluation, its history, its comments,
  * and the text of its documents. Answers what the model is told, and keeps the sources.
@@ -220,6 +260,7 @@ export async function readCase(
     (b) => `Read ${list(b.items).length} comments on case ${ref.number}`,
   );
   const texts = await documentTexts(run, evidence);
+  const context = await readContext(run, ref);
   const authorIds = [
     ...list(comments?.items).map((c) => String(c.author_actor_id)),
     ...list(history?.items).map((h) => String(h.actor_id)),
@@ -236,6 +277,7 @@ export async function readCase(
     ...evidence.map((e) =>
       evidenceSource(e, ref, texts.get(String(e.id)) ?? null, outsider(e.created_by_actor_id)),
     ),
+    ...context,
   ];
   count(run.ledger, "history entry", list(history?.items).length);
   count(run.ledger, "evidence item", evidence.length);

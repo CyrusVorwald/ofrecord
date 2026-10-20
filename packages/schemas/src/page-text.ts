@@ -26,6 +26,7 @@ export const referenceTargetKinds = [
   "evidence",
   "comment",
   "case_history",
+  "context_item",
 ] as const;
 export type ReferenceTargetKind = (typeof referenceTargetKinds)[number];
 export const referenceSourceKinds = [
@@ -292,6 +293,7 @@ const kindWords: Record<ReferenceTargetKind, string> = {
   evidence: "Evidence item",
   comment: "Comment",
   case_history: "History entry",
+  context_item: "Context item",
 };
 
 /**

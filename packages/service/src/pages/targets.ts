@@ -6,6 +6,7 @@ import {
   type ReferenceTarget,
   type ReferenceTargetKind,
 } from "@ofrecord/schemas";
+import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sql } from "drizzle-orm";
 import { sha256Hex } from "../hash.ts";
 import { displayNameOf } from "../records/display-name.ts";
@@ -345,6 +346,41 @@ async function historyEntries(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> 
   }));
 }
 
+/**
+ * A context item pulled in from another app (ADR 0014, section 7), by its app and title, its text
+ * as the reader may read it (none under `title_only` but its linker's), on a Case it is tied to.
+ * Unversioned: a refresh can change its words, so an answer compares the text it read.
+ */
+async function contextItems(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+  const found = await rows<{
+    id: string;
+    source: string;
+    title: string;
+    author_name: string;
+    text: string | null;
+    case_id: string | null;
+  }>(
+    tx,
+    sql`SELECT ci.id, ci.source, ci.title, ci.author_name,
+               CASE WHEN ci.visibility = 'title_only' AND ci.created_by_actor_id IS DISTINCT FROM (SELECT app_actor_id()) THEN NULL ELSE ci.body END AS text,
+               (SELECT cl.case_id FROM context_links cl WHERE cl.context_item_id = ci.id AND cl.unlinked_at IS NULL
+                   AND cl.case_id IN (SELECT id FROM cases) ORDER BY cl.linked_at, cl.id LIMIT 1) AS case_id
+          FROM context_items ci WHERE ci.id = ANY(${uuidArray(ids)})`,
+  );
+  return found.map((r) => ({
+    kind: "context_item",
+    id: r.id,
+    version: null,
+    blockId: null,
+    label: `${contextSourceWords[r.source as ContextSource] ?? r.source}: ${r.title}`,
+    detail: r.author_name,
+    text: r.text,
+    caseId: r.case_id,
+    newer: null,
+    editable: true,
+  }));
+}
+
 /** Each target the caller can read, by `targetKey`; one they cannot, or that is gone, is absent. */
 export async function resolveTargets(
   tx: Tx,
@@ -365,6 +401,7 @@ export async function resolveTargets(
     ["evidence", evidenceItems],
     ["comment", comments],
     ["case_history", historyEntries],
+    ["context_item", contextItems],
   ];
   for (const [kind, reader] of read) {
     const wanted = ids(kind);
@@ -425,7 +462,10 @@ export async function caseTargets(
          WHERE p.case_id = ${caseId}
         UNION SELECT 'transcript_segment', s.id, NULL
           FROM meeting_cases mc JOIN transcript_segments s ON s.meeting_id = mc.meeting_id
-         WHERE mc.case_id = ${caseId} AND s.excluded_attendee_id IS NULL AND s.redacted_at IS NULL AND s.text <> ''`,
+         WHERE mc.case_id = ${caseId} AND s.excluded_attendee_id IS NULL AND s.redacted_at IS NULL AND s.text <> ''
+        UNION SELECT 'context_item', x.id, NULL FROM case_context x
+         WHERE x.case_id = ${caseId} AND x.origin = 'context_item' AND x.unlinked_at IS NULL
+           AND (x.linked_by <> 'suggestion' OR x.confirmed_at IS NOT NULL)`,
   );
   const wanted = ids.filter((t) => !filter.kind || t.kind === filter.kind);
   const resolved = await resolveTargets(

@@ -227,6 +227,8 @@ export function expectedVisible(
       case "meeting_consent_events":
       case "transcript_segments":
         return meetingRow(r);
+      case "context_items":
+        return contextItemRow(r);
       case "audit_package_cases":
       case "audit_package_renewals":
         return inProject(r) && named("audit_packages", "id", value(r, "audit_package_id"));
@@ -285,6 +287,15 @@ export function expectedVisible(
     const meeting = value(r, "meeting_id");
     if (!named("meetings", "id", meeting)) return false;
     return r.table !== "transcript_segments" || memberAttendee(meeting);
+  }
+
+  /** A context item by its linker, or with a live tie to a Case the session reads (ADR 0014, 7). */
+  function contextItemRow(r: SeededRow): boolean {
+    const tied = (cl: SeededRow) =>
+      value(cl, "context_item_id") === r.id &&
+      value(cl, "unlinked_at") == null &&
+      named("cases", "id", value(cl, "case_id"));
+    return inProject(r) && (created(r) || of("context_links").some(tied));
   }
 
   /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0012). */

@@ -25,6 +25,7 @@ export { evaluateGate, type GateInput, type Matched as GateMatch } from "./captu
 export * from "./check-sentences.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
+export * from "./context.ts";
 export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize } from "./definition.ts";
 export { definitionChanges, separationTurnedOff } from "./definition-changes.ts";

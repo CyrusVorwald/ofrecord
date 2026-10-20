@@ -24,6 +24,8 @@ const adapterNames = {
   chat: ["teams", "slack"],
   timestamps: ["none", "rfc3161"],
   transcription: ["none", "fixture", "device", "google-stt", "endpoint"],
+  /** Context connectors (ADR 0014, section 7): `fixture`, the dev profile's pretend apps; Graph's come with slice K2. */
+  context_sources: ["fixture"],
 } as const;
 
 /**
@@ -276,6 +278,8 @@ const profileFileSchema = z
       timestamps: z.enum(adapterNames.timestamps).default("none"),
       /** Speech to text for meeting capture (wave 6); none leaves capture unavailable. */
       transcription: z.enum(adapterNames.transcription).default("none"),
+      /** The apps context is pulled in from (wave 6); none leaves linking a pasted link unavailable. */
+      context_sources: z.array(z.enum(adapterNames.context_sources)).default([]),
     }),
     /**
      * Each selected platform's place: Teams' cloud, and Slack's host; and for a deployment the
@@ -340,6 +344,8 @@ const profileFileSchema = z
       ctx.addIssue({ code: "custom", path, message: `Profile ${file.profile} ${message}` });
     for (const [path, problem] of chatProblems(file)) refuse(path, problem);
     for (const [path, problem] of transcriptionProblems(file)) refuse(path, problem);
+    if (file.shape !== "dev" && file.adapters.context_sources.includes("fixture"))
+      refuse(["adapters", "context_sources"], "names fixture, which only the dev shape serves.");
     const authorities = file.allowed_services.timestamps;
     if (file.adapters.timestamps === "rfc3161" && authorities.length === 0)
       refuse(

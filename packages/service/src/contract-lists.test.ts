@@ -3,6 +3,7 @@ import { join } from "node:path";
 import * as stored from "@ofrecord/db/schema";
 import * as ports from "@ofrecord/ports";
 import * as schemas from "@ofrecord/schemas";
+import * as context from "@ofrecord/schemas/context";
 import { describe, expect, it } from "vitest";
 import { builtinRoles } from "./permissions.ts";
 import { attributeTypeNames as ruledAttributeTypes } from "./records/values.ts";
@@ -65,6 +66,16 @@ const bindings: Record<string, () => void> = {
   meetingAiSettings: same(schemas.meetingAiSettings, stored.meetingAiSettings),
   meetingAcknowledgements: same(schemas.meetingAcknowledgements, stored.meetingAcknowledgements),
   viewTabSources: same(schemas.viewTabSources, stored.viewTabSources),
+  // Context items (wave 6, slice K1), each the column's list.
+  contextSources: same(context.contextSources, stored.contextSources),
+  contextKinds: () => {
+    same(context.contextKinds, stored.contextKinds)();
+    // The port's candidate kinds, typed apart since ports imports no workspace package.
+    const kinds: readonly ports.ContextCandidateKind[] = context.contextKinds;
+    expect(kinds).toHaveLength(stored.contextKinds.length);
+  },
+  contextLinkModes: same(context.contextLinkModes, stored.contextLinkModes),
+  contextVisibilities: same(context.contextVisibilities, stored.contextVisibilities),
   // The columns are free text; every channel the service and the API write is one of the list.
   channels: () => {
     const written = [
@@ -127,6 +138,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  contextOrigins:
+    "Where a row of the Case's context lives, written only by the view case_context in its SQL; no column lists it.",
   captureRuleActions:
     "A capture rule's action, held in the Organization's settings and a Process definition as JSON; no column lists it (ADR 0018).",
   recordedLayers:

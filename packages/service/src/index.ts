@@ -49,6 +49,7 @@ import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
+import { contextOperations } from "./context/operations.ts";
 import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { boundary } from "./drafts/boundary.ts";
@@ -188,6 +189,7 @@ export const operations = [
   ...permissionOperations,
   ...pageOperations,
   ...meetingOperations,
+  ...contextOperations,
   ...assistantOperations,
 ];
 

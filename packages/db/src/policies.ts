@@ -183,6 +183,14 @@ const MEMBER_ATTENDEE = `meeting_id IN (SELECT meeting_id FROM meeting_attendees
 /** A segment is written by the person whose capture runs, through the relay. */
 const CAPTURER = `meeting_id IN (SELECT id FROM meetings WHERE capture_actor_id = ${ACTOR})`;
 
+/**
+ * A context item the session reads (ADR 0014, section 7): one it linked, or one with a live tie to
+ * a Case it reads. A connector's item is something its linker could already read in its app, and
+ * linking it to a Case shares it with that Case's readers, as an attachment is read with its issue.
+ */
+const READABLE_CONTEXT = `(${CREATED} OR id IN (SELECT cl.context_item_id FROM context_links cl WHERE cl.unlinked_at IS NULL AND cl.case_id IN (SELECT id FROM cases)))`;
+const OF_READABLE_CASE = "case_id IN (SELECT id FROM cases)";
+
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
 
@@ -288,6 +296,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   transcript_segments: {
     select: read(`${MEMBER_ATTENDEE} AND ${OF_MEETING} AND (${PROJECTS})`),
     insert: write(`${CAPTURER} AND (${PROJECTS})`),
+  },
+  /** Context items and their ties to Cases (wave 6, slice K1). */
+  context_items: {
+    select: read(`${READABLE_CONTEXT} AND (${PROJECTS})`),
+    update: both(`${READABLE_CONTEXT} AND (${PROJECTS})`, PROJECTS),
+  },
+  context_links: {
+    insert: write(`${OF_READABLE_CASE} AND (${PROJECTS})`),
+    update: both(`${OF_READABLE_CASE} AND (${PROJECTS})`, PROJECTS),
   },
   /**
    * Only an External Participant is updated, in its home Organization, to disable it or bring it
@@ -917,6 +934,8 @@ export const ownerScopes: Partial<
     ["meeting_id", "meetings", "meeting"],
     ["case_id", "cases", "case"],
   ],
+  // Not the item: a second person's tie names an item they cannot read yet, whose id is its key's.
+  context_links: [["case_id", "cases", "case"]],
   meeting_attendees: [["meeting_id", "meetings", "meeting"]],
   meeting_consent_events: [["meeting_id", "meetings", "meeting"]],
   transcript_segments: [["meeting_id", "meetings", "meeting"]],

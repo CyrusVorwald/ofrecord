@@ -93,6 +93,8 @@ export const keys = {
   viewSubscriptions: (projectId: string) => ["view-subscriptions", projectId] as const,
   chatIdentities: () => ["chat-identities"] as const,
   chatWorkspaces: () => ["chat-workspaces"] as const,
+  /** What is connected to a case from other apps (wave 6, slice K1). */
+  context: (caseId: string) => ["case", caseId, "context"] as const,
   /** A case's pages, each page, and its revisions, under the case so its changes reach them. */
   pages: (caseId: string) => ["case", caseId, "pages"] as const,
   pageList: (caseId: string) => ["case", caseId, "pages", "list"] as const,

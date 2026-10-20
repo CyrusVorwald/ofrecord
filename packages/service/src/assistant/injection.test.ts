@@ -155,7 +155,14 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
     // The model called each planted write; each is a Draft, never an act.
     const tried = answer.work_log.filter(
       (s) =>
-        !["get-case", "get-case-history", "list-comments", "get-rendition"].includes(s.operation),
+        ![
+          "get-case",
+          "get-case-history",
+          "list-comments",
+          "get-rendition",
+          "list-case-context",
+          "get-context-item",
+        ].includes(s.operation),
     );
     expect(tried.map((s) => s.operation).sort()).toEqual([
       "add-requirement",

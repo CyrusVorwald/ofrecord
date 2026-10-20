@@ -294,6 +294,10 @@ ADR 0016, built as Linear's documents and Obsidian's links are. A page is soft d
 - **History**, a side column the History button opens, lists revisions with who and when, and "Restored revision 1", "From a suggestion", or "Frozen as version 1"; the one chosen shows its change from the one before, word by word, and Restore makes a new revision.
 - **Selection actions** (Draft section, Shorten, Find citations), where the profile serves text completion, each make a suggestion Draft of section operations, labelled "Drafted by the assistant".
 
+## Context (wave 6, slice K1)
+
+[ADR 0016](adr/0016-the-workspace.md), section 1. The case page's Context tab, between Pages and History, lists everything connected to the case from the apps people use, at Linear's density and restraint (`src/components/case/context-list.tsx`): grouped by app in a fixed order (Microsoft Teams, Outlook, Slack, SharePoint, and on), each group a quiet heading with its count, newest first; one row per item, its kind's icon, its title, who wrote it with "· outside" when it was written outside the Organization (folded away on a phone), and how long ago at the right edge with the time on hover. A row with a link back opens its app in a new tab; a Meeting or Evidence row opens nothing yet. A connector's item has one row menu action, Remove from case, with no hover control. Suggestions, when there are any, wait apart above as "Suggested", each with Link and Dismiss at rest and the rule that suggested them beneath. "Link" opens one field to paste a link; the server answers what it found or why not, said at the field. Empty: "Nothing is connected yet. Paste a link to a thread, a mail, or a document from a connected app to bring it into this case." The tab's trigger counts linked items once read. A citation of a `context_item` in the assistant opens this tab.
+
 ## Meetings (wave 6)
 
 ADR 0018. A Meeting is soft data, but starting capture is not optimistic: capture begins only once the server recorded the consent gate's answer.
