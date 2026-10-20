@@ -214,11 +214,11 @@ export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new 
   );
   // The case brief, written as it is drafted (wave 6, slice E), on the same turns as an answer.
   app.post(
-    `${API_BASE}/projects/:projectId/cases/:caseId/briefs/stream`,
+    `${API_BASE}/projects/:project_id/cases/:case_id/briefs/stream`,
     follow("draft-case-brief", (c, body) => ({
       ...body,
-      project_id: c.req.param("projectId"),
-      case_id: c.req.param("caseId"),
+      project_id: c.req.param("project_id"),
+      case_id: c.req.param("case_id"),
     })),
   );
 

@@ -58,7 +58,7 @@ describe("registry binding", async () => {
     }
   });
 
-  it("has no route outside the registry, other than the document, the event stream, and the assistant's followed turn", () => {
+  it("has no route outside the registry, other than the document, the event stream, and the assistant's followed turns", () => {
     const expected = new Set([
       ...operations.map((op) => `${op.method} ${honoPath(op.path)}`),
       "GET /api/v1/openapi.json",
@@ -68,6 +68,8 @@ describe("registry binding", async () => {
       // Coming back to a followed turn after a dropped connection, and stopping one on purpose.
       "GET /api/v1/conversations/turns/:turnId/stream",
       "POST /api/v1/conversations/turns/:turnId/stop",
+      // `draft-case-brief` followed the same way (wave 6, slice E).
+      "POST /api/v1/projects/:project_id/cases/:case_id/briefs/stream",
     ]);
     expect([...new Set(routes)].sort()).toEqual([...expected].sort());
   });
