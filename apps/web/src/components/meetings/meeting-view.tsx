@@ -1,10 +1,18 @@
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@ofrecord/ui/components/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { CaptionsIcon } from "lucide-react";
 import { useState } from "react";
+import { ErrorMessage } from "@/components/error-message";
+import { keys } from "@/lib/keys";
 import {
   type Meeting,
   meetingOptions,
@@ -14,6 +22,7 @@ import {
   useNativeMeetings,
 } from "@/lib/meetings";
 import { mayRun, useSession } from "@/lib/session";
+import { useWrite } from "@/lib/writes";
 import { Acknowledge, CaptureBar, ConsentGate, NoticePrompt } from "./capture-bar";
 import { DraftMinutes } from "./draft-minutes";
 import { NotesEditor } from "./notes-editor";
@@ -78,13 +87,14 @@ function Loaded({
       interim={capture.interim}
       empty={emptyWords(meeting)}
       focus={focus}
+      mayRemove={mine !== undefined || meeting.capture_actor_id === me}
     />
   );
   return (
     <div className="flex flex-col md:min-h-0 md:flex-1 xl:flex-row xl:overflow-hidden">
       <div className="flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto">
         <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
-          <MeetingHead meeting={meeting} />
+          <MeetingHead at={at} meeting={meeting} capturer={meeting.capture_actor_id === me} />
           {meeting.case_ids[0] && (
             <DraftMinutes
               projectId={at.project_id}
@@ -152,8 +162,27 @@ function Loaded({
   );
 }
 
-/** The meeting's head: when, where its transcript comes from, its title, and who attends. */
-function MeetingHead({ meeting }: { meeting: Meeting }) {
+/**
+ * The meeting's head: when, where its transcript comes from, its title, and who attends. To the
+ * person who captured or uploaded it, each attendee opens "Leave out of the transcript", which
+ * removes what they said and keeps out what they say next (ADR 0018, section 6; wave 6 fix phase,
+ * F5); one left out reads so.
+ */
+function MeetingHead({
+  at,
+  meeting,
+  capturer,
+}: {
+  at: OnMeeting;
+  meeting: Meeting;
+  capturer: boolean;
+}) {
+  const leaveOut = useWrite("record-consent", {
+    invalidates: [keys.meeting(at.meeting_id), keys.transcript(at.meeting_id)],
+  });
+  const left = new Set(
+    meeting.consent_events.filter((e) => e.kind === "speaker_excluded").map((e) => e.attendee_id),
+  );
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">
@@ -163,15 +192,44 @@ function MeetingHead({ meeting }: { meeting: Meeting }) {
         {meeting.title}
       </h1>
       <ul aria-label="Attendees" className="flex flex-wrap gap-1.5">
-        {meeting.attendees.map((a) => (
-          <li key={a.id}>
-            <Badge variant="outline" className="font-normal">
+        {meeting.attendees.map((a) => {
+          const badge = (
+            <>
               {a.name}
               {a.kind !== "member" && <span className="text-muted-foreground"> · outside</span>}
-            </Badge>
-          </li>
-        ))}
+              {left.has(a.id) && <span className="text-muted-foreground"> · left out</span>}
+            </>
+          );
+          return (
+            <li key={a.id}>
+              {capturer && !left.has(a.id) ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={<Badge variant="outline" className="cursor-default font-normal" />}
+                    nativeButton={false}
+                  >
+                    {badge}
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-auto">
+                    <DropdownMenuItem
+                      onClick={() =>
+                        leaveOut.mutate({ ...at, kind: "speaker_excluded", attendee_id: a.id })
+                      }
+                    >
+                      Leave out of the transcript
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <Badge variant="outline" className="font-normal">
+                  {badge}
+                </Badge>
+              )}
+            </li>
+          );
+        })}
       </ul>
+      {leaveOut.error && <ErrorMessage error={leaveOut.error} />}
     </div>
   );
 }

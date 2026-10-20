@@ -92,6 +92,7 @@ export const refusalCodes = [
   "teams-meeting-not-found",
   "teams-not-consented",
   "teams-other-tenant",
+  "transcript-held",
   "transcript-present",
   "type-not-needed",
   "unknown-attribute",

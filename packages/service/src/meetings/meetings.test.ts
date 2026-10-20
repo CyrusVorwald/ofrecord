@@ -341,4 +341,82 @@ describe.skipIf(!hasDatabase())("capture where the profile selects no transcript
       }),
     ).rejects.toSatisfy(refusedWith("capture-unavailable"));
   });
+
+  describe("an uploaded transcript's speaker left out, and a line removed", () => {
+    const VTT = `WEBVTT
+
+00:00:01.000 --> 00:00:04.000
+<v Rowan Reviewer>The second quote is late.</v>
+
+00:00:05.000 --> 00:00:08.000
+<v Ada Approver>I will not decide on this call.</v>
+`;
+    type Segment = { id: string; text: string; redacted: boolean; speaker_label: string | null };
+    const on = (m: Meeting) => ({ project_id: h.organization.projectId, meeting_id: m.id });
+    async function uploaded() {
+      const c = await h.submittedPurchase();
+      const m = await h.run<Meeting>("create-meeting", "requester", {
+        project_id: h.organization.projectId,
+        case_id: c.id,
+        title: "Exclusion check",
+        starts_at: h.clock.now().toISOString(),
+        attendees: [{ actor_id: h.people.approver.id }],
+        send_invitation: false,
+      });
+      await h.run("upload-transcript", "requester", { ...on(m), format: "webvtt", body: VTT });
+      const lines = async () =>
+        (await h.run<{ items: Segment[] }>("list-transcript-segments", "requester", on(m))).items;
+      return { caseId: c.id, m, lines };
+    }
+
+    it("removes what an excluded speaker already said in an uploaded transcript", async () => {
+      const { m, lines } = await uploaded();
+      const ada = m.attendees.find((a) => a.actor_id === h.people.approver.id);
+      await h.run("record-consent", "requester", {
+        ...on(m),
+        kind: "speaker_excluded",
+        attendee_id: ada?.id,
+      });
+      const after = await lines();
+      expect(after.some((s) => s.text.includes("I will not decide"))).toBe(false);
+      expect(after.find((s) => s.speaker_label === "Ada Approver")?.redacted).toBe(true);
+      expect(after.find((s) => s.speaker_label === "Rowan Reviewer")?.text).toBe(
+        "The second quote is late.",
+      );
+    });
+
+    it("removes one line's words for an attendee, records it, and refuses it under a legal hold", async () => {
+      const { caseId: held, m, lines } = await uploaded();
+      const [first, second] = await lines();
+      const removed = await h.run<Segment>("redact-transcript-segment", "approver", {
+        ...on(m),
+        segment_id: first?.id,
+      });
+      expect(removed).toMatchObject({ id: first?.id, text: "", redacted: true });
+      const meeting = await h.run<Meeting>("get-meeting", "requester", on(m));
+      expect(meeting.consent_events.map((e) => e.kind)).toContain("redacted");
+      // Someone who did not attend cannot.
+      await expect(
+        h.run("redact-transcript-segment", "reviewer", { ...on(m), segment_id: second?.id }),
+      ).rejects.toSatisfy(isNotFound);
+      await h.run("place-legal-hold", "admin", {
+        name: "Vendor claim",
+        kind: "litigation",
+        reason: "A notice of claim.",
+        case_ids: [held],
+      });
+      await expect(
+        h.run("redact-transcript-segment", "approver", { ...on(m), segment_id: second?.id }),
+      ).rejects.toSatisfy(refusedWith("transcript-held"));
+      const ada = m.attendees.find((a) => a.actor_id === h.people.approver.id);
+      await expect(
+        h.run("record-consent", "requester", {
+          ...on(m),
+          kind: "speaker_excluded",
+          attendee_id: ada?.id,
+        }),
+      ).rejects.toSatisfy(refusedWith("transcript-held"));
+      expect((await lines()).find((s) => s.id === second?.id)?.text).toContain("I will not decide");
+    });
+  });
 });

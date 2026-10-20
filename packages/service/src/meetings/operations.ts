@@ -14,6 +14,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
+import { redactSegment, storedLinesOf } from "./segments.ts";
 import {
   captureUnavailable,
   type MeetingSettingsInForce,
@@ -353,40 +354,43 @@ const getMeeting = implement(contracts.getMeeting, {
     shown(ctx, await meetingOf(ctx, input.project_id, input.meeting_id)),
 });
 
+interface SegmentRow {
+  id: string;
+  sequence: number;
+  starts_ms: number;
+  ends_ms: number;
+  text: string;
+  channel: number | null;
+  speaker_label: string | null;
+  speaker_source: "channel" | "platform" | "confirmed";
+  speaker_actor_id: string | null;
+  adapter: string;
+  model_name: string;
+  model_version: string;
+  redacted_at: Date | null;
+  excluded_attendee_id: string | null;
+}
+
+const segmentColumns = sql`id, sequence, starts_ms, ends_ms, text, channel, speaker_label, speaker_source,
+  speaker_actor_id, adapter, model_name, model_version, redacted_at, excluded_attendee_id`;
+
+const shownSegment = ({ redacted_at, excluded_attendee_id, ...s }: SegmentRow) => ({
+  ...s,
+  redacted: redacted_at !== null,
+  excluded: excluded_attendee_id !== null,
+});
+
 const listTranscriptSegments = implement(contracts.listTranscriptSegments, {
   scope: "project",
   async handler(ctx, input) {
     await meetingOf(ctx, input.project_id, input.meeting_id);
-    const items = await rows<{
-      id: string;
-      sequence: number;
-      starts_ms: number;
-      ends_ms: number;
-      text: string;
-      channel: number | null;
-      speaker_label: string | null;
-      speaker_source: "channel" | "platform" | "confirmed";
-      speaker_actor_id: string | null;
-      adapter: string;
-      model_name: string;
-      model_version: string;
-      redacted_at: Date | null;
-      excluded_attendee_id: string | null;
-    }>(
+    const items = await rows<SegmentRow>(
       ctx.tx,
-      sql`SELECT id, sequence, starts_ms, ends_ms, text, channel, speaker_label, speaker_source,
-                 speaker_actor_id, adapter, model_name, model_version, redacted_at, excluded_attendee_id
-            FROM transcript_segments
+      sql`SELECT ${segmentColumns} FROM transcript_segments
            WHERE meeting_id = ${input.meeting_id} AND sequence > ${input.after ?? 0}
            ORDER BY sequence LIMIT 1000`,
     );
-    return {
-      items: items.map(({ redacted_at, excluded_attendee_id, ...s }) => ({
-        ...s,
-        redacted: redacted_at !== null,
-        excluded: excluded_attendee_id !== null,
-      })),
-    };
+    return { items: items.map(shownSegment) };
   },
 });
 
@@ -639,7 +643,14 @@ const layers: Record<
   async speaker_excluded(ctx, row, input) {
     capturerOnly(ctx, row);
     const attendee = await attendeeIn(ctx, row.id, input.attendee_id);
-    await consent(ctx, row, "speaker_excluded", { attendeeId: attendee.id });
+    // What they said before is removed too, as an uploaded transcript's lines are already stored
+    // (wave 6 fix phase, F5); a legal hold over the transcript refuses the whole exclusion.
+    const said = await storedLinesOf(ctx, row.id, attendee.id);
+    for (const id of said) await redactSegment(ctx, id);
+    await consent(ctx, row, "speaker_excluded", {
+      attendeeId: attendee.id,
+      detail: { removed: said.length },
+    });
   },
 };
 
@@ -653,6 +664,36 @@ async function segmentIn(ctx: Ctx, row: MeetingRow, segmentId: string | undefine
   if (!found) throw invalid("That segment is not in this meeting's transcript.");
   return found.id;
 }
+
+/** The segment as `list-transcript-segments` answers it. */
+async function segmentOf(ctx: Ctx, meetingId: string, segmentId: string) {
+  const [s] = await rows<SegmentRow>(
+    ctx.tx,
+    sql`SELECT ${segmentColumns} FROM transcript_segments WHERE id = ${segmentId} AND meeting_id = ${meetingId}`,
+  );
+  if (!s) throw notFound("That segment was not found.");
+  return shownSegment(s);
+}
+
+const redactTranscriptSegment = implement(contracts.redactTranscriptSegment, {
+  scope: "project",
+  async handler(ctx, input) {
+    const row = await meetingOf(ctx, input.project_id, input.meeting_id);
+    await segmentOf(ctx, row.id, input.segment_id);
+    await lockTx(ctx.tx, "meeting", row.id);
+    const sha256 = await redactSegment(ctx, input.segment_id);
+    await consent(ctx, row, "redacted", { segmentId: input.segment_id, detail: { sha256 } });
+    ctx.emit([
+      {
+        type: "transcript.changed",
+        subjectId: row.id,
+        projectId: row.project_id,
+        payload: { redacted: input.segment_id },
+      },
+    ]);
+    return segmentOf(ctx, row.id, input.segment_id);
+  },
+});
 
 const recordConsent = implement(contracts.recordConsent, {
   scope: "project",
@@ -675,4 +716,5 @@ export const meetingOperations = [
   pauseCapture,
   stopCapture,
   recordConsent,
+  redactTranscriptSegment,
 ];

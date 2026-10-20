@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { type ExcludedAttendee, excludedSpeaker } from "@ofrecord/engine";
 import type { FinalSegment } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import { databaseCode, notFound, refused } from "../errors.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
@@ -126,4 +127,70 @@ export async function appendSegments(
       },
     ]);
   return written;
+}
+
+/**
+ * Removes one segment's words through the owner's function, the one redaction path (wave 6, slice
+ * F; `redact_transcript_segment`): only a Member who attended the Meeting or captured it may, and a
+ * legal hold that covers it refuses it. Answers the SHA-256 of the words removed, which the record
+ * keeps in their place.
+ */
+export async function redactSegment(ctx: OperationContext, segmentId: string): Promise<string> {
+  try {
+    const [row] = await rows<{ sha256: string }>(
+      ctx.tx,
+      sql`SELECT redact_transcript_segment(${segmentId}) AS sha256`,
+    );
+    return row?.sha256 ?? "";
+  } catch (error) {
+    if (databaseCode(error) === "OFRHD")
+      throw refused({
+        code: "transcript-held",
+        message: "A legal hold covers this transcript, so its words cannot be removed.",
+      });
+    if (databaseCode(error) === "P0002") throw notFound("That segment was not found.");
+    throw error;
+  }
+}
+
+/**
+ * The segments already stored that were heard from `attendeeId`, as `appendSegments` would have
+ * left them out had the attendee been excluded before (`excludedSpeaker`), or named as them by the
+ * platform; words not yet removed only.
+ */
+export async function storedLinesOf(
+  ctx: OperationContext,
+  meetingId: string,
+  attendeeId: string,
+): Promise<string[]> {
+  const [attendee] = await rows<ExcludedAttendee & { capturer: string | null }>(
+    ctx.tx,
+    sql`SELECT a.id, a.actor_id AS "actorId", a.name, a.platform_identity AS "platformIdentity",
+               m.capture_actor_id AS capturer
+          FROM meeting_attendees a JOIN meetings m ON m.id = a.meeting_id
+         WHERE a.id = ${attendeeId} AND a.meeting_id = ${meetingId}`,
+  );
+  if (!attendee) return [];
+  const stored = await rows<{
+    id: string;
+    channel: number | null;
+    speaker_label: string | null;
+    speaker_actor_id: string | null;
+  }>(
+    ctx.tx,
+    sql`SELECT id, channel, speaker_label, speaker_actor_id FROM transcript_segments
+         WHERE meeting_id = ${meetingId} AND redacted_at IS NULL AND excluded_attendee_id IS NULL
+           AND text <> '' ORDER BY sequence`,
+  );
+  return stored
+    .filter(
+      (g) =>
+        (attendee.actorId !== null && g.speaker_actor_id === attendee.actorId) ||
+        excludedSpeaker(
+          { channel: g.channel, speakerLabel: g.speaker_label },
+          [attendee],
+          attendee.capturer,
+        ) !== null,
+    )
+    .map((g) => g.id);
 }

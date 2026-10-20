@@ -32,20 +32,20 @@
       "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
-      "lines": 14287,
-      "reason": "Wave 6 fix phase G2: taint through search, meeting AI off, wider own search, brief job keyed per case, lease renewal"
+      "lines": 14313,
+      "reason": "Wave 6 fix phase G2: leaving a speaker out removes their uploaded words; redaction as an operation with UI"
     },
     "@ofrecord/service": {
-      "lines": 47114,
-      "reason": "Wave 6 fix phase G2: retry storing a finished answer while busy; recover a lost turn"
+      "lines": 47202,
+      "reason": "Wave 6 fix phase G2: leaving a speaker out removes their uploaded words; redaction as an operation with UI"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 46694,
-      "reason": "Wave 6 fix phase G2: retry storing a finished answer while busy; recover a lost turn"
+      "lines": 46818,
+      "reason": "Wave 6 fix phase G2: leaving a speaker out removes their uploaded words; redaction as an operation with UI"
     },
     "tools": {
       "lines": 2292,
