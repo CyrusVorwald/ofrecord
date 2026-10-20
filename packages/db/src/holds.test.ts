@@ -44,6 +44,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     case_ids?: string[];
     meeting_ids?: string[];
     custodian_actor_ids?: string[];
+    whole_organization?: boolean;
     starts_on?: string;
     ends_on?: string;
     released_at?: string;
@@ -242,6 +243,65 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       const after = await hold({ meeting_ids: [m.id], starts_on: "2026-03-16" });
       expect(await held("meeting", m.id)).toBe(false);
       await release(after);
+    });
+
+    it("covers everything of the Organization, every person's notes too, for a whole-organization hold", async () => {
+      const m = await meeting();
+      const n = await notes(m.id);
+      const u = await unsent({ recordId: project().recordId });
+      const h = await hold({ whole_organization: true });
+      expect(await held("personal_notes", n)).toBe(true);
+      expect(await held("unsent_text", u)).toBe(true);
+      expect(await held("transcript_segment", m.segments[0] as string)).toBe(true);
+      // B's material is another Organization's, which no hold of A's reaches.
+      await release(h);
+      expect(await held("personal_notes", n)).toBe(false);
+    });
+
+    it("protects no more once its 30 days are ended early, and again once reactivated", async () => {
+      const m = await meeting();
+      const h = await hold({ meeting_ids: [m.id], released_at: "now() - interval '1 day'" });
+      expect(await held("meeting", m.id)).toBe(true);
+      await ok(
+        admin().updater("legal_holds", h)(
+          "protection_ended_at = now(), protection_ended_by_actor_id = $2",
+          [fx.A.adminActorId],
+        ),
+      );
+      expect(await held("meeting", m.id)).toBe(false);
+      await ok(
+        admin().updater(
+          "legal_holds",
+          h,
+        )(
+          "released_at = NULL, released_by_actor_id = NULL, protection_ended_at = NULL, protection_ended_by_actor_id = NULL",
+        ),
+      );
+      expect(await held("meeting", m.id)).toBe(true);
+      await release(h);
+    });
+
+    it("refuses a whole-organization hold that names anything else, and an early end before release", async () => {
+      expect(
+        await admin().insert("legal_holds", {
+          id: uuidv7(),
+          name: "Hold",
+          kind: "litigation",
+          reason: "A notice.",
+          whole_organization: true,
+          case_ids: [project().caseId],
+          organization_id: fx.A.id,
+          created_by_actor_id: fx.A.adminActorId,
+        }),
+      ).toBe("23514");
+      const h = await hold({ case_ids: [project().caseId] });
+      expect(
+        await admin().updater("legal_holds", h)(
+          "protection_ended_at = now(), protection_ended_by_actor_id = $2",
+          [fx.A.adminActorId],
+        ),
+      ).toBe("23514");
+      await release(h);
     });
 
     it("still protects for 30 days after release, then no longer", async () => {

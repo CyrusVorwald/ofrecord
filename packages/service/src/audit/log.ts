@@ -128,12 +128,15 @@ export const auditKinds = [
   /** A shared View's default filter or display for everyone changed (wave 6). */
   "view.default_changed",
   /**
-   * A legal hold placed or released by a records officer, with its scope; an export under one,
+   * A legal hold placed, released, reactivated, or its protection after release ended early by a
+   * records officer, its placing with its scope; an export under one,
    * with what it read by kind and the export's hash; and what the disposal job removed, by class,
    * with the record of it (wave 6, slice F).
    */
   "legal_hold.placed",
   "legal_hold.released",
+  "legal_hold.reactivated",
+  "legal_hold.protection_ended",
   "legal_hold.exported",
   "retention.disposed",
 ] as const;

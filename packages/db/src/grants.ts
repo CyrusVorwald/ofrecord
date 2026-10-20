@@ -578,11 +578,17 @@ export const tableGrants = {
     freeze: [],
   },
   /**
-   * Legal holds (wave 6, slice F): placed by a records officer, released once; the scope is fixed.
+   * Legal holds (wave 6, slice F): placed by a records officer, released and reactivated, its 30
+   * days of protection after release ended early; the scope is fixed.
    */
   legal_holds: {
     policy: "home",
-    update: ["released_at", "released_by_actor_id"],
+    update: [
+      "released_at",
+      "released_by_actor_id",
+      "protection_ended_at",
+      "protection_ended_by_actor_id",
+    ],
     delete: false,
     freeze: [],
   },

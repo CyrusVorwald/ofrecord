@@ -19,7 +19,10 @@ function part(named: LegalHold["cases"], one: string, many: string): string | nu
 }
 
 /** "Case 35 and 2 people": what a hold names, each part by its one name or how many. */
-export function holdScope(hold: Pick<LegalHold, "cases" | "meetings" | "custodians">): string {
+export function holdScope(
+  hold: Pick<LegalHold, "whole_organization" | "cases" | "meetings" | "custodians">,
+): string {
+  if (hold.whole_organization) return "The whole organization";
   const parts = [
     part(hold.cases, "case", "cases"),
     part(hold.meetings, "meeting", "meetings"),
@@ -41,9 +44,23 @@ export function holdDays(hold: Pick<LegalHold, "starts_on" | "ends_on">): string
   return null;
 }
 
-/** Where a hold stands: in force, or released with the day deletion may resume. */
-export function holdStanding(hold: Pick<LegalHold, "state" | "deletion_resumes_at">): string {
+/** Whether a released hold still protects what it covered, so its protection can be ended early. */
+export const stillProtects = (
+  hold: Pick<LegalHold, "state" | "protection_ended_at" | "deletion_resumes_at">,
+  now: Date = new Date(),
+) =>
+  hold.state === "released" &&
+  hold.protection_ended_at === null &&
+  hold.deletion_resumes_at !== null &&
+  Date.parse(hold.deletion_resumes_at) > now.getTime();
+
+/** Where a hold stands: in force, or released with the day deletion may resume or did. */
+export function holdStanding(
+  hold: Pick<LegalHold, "state" | "protection_ended_at" | "deletion_resumes_at">,
+): string {
   if (hold.state === "in_force") return "In force";
+  if (hold.protection_ended_at)
+    return `Released. Protection ended ${formatDate(hold.protection_ended_at)}`;
   return hold.deletion_resumes_at
     ? `Released. Deletion resumes ${formatDate(hold.deletion_resumes_at)}`
     : "Released";

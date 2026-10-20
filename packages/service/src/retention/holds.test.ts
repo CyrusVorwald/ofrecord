@@ -31,6 +31,7 @@ type Hold = {
   cases: { id: string; label: string; readable: boolean }[];
   custodians: { id: string; label: string }[];
   released_at: string | null;
+  protection_ended_at: string | null;
   deletion_resumes_at: string | null;
   exports: { id: string; counts: Record<string, number> }[];
 };
@@ -248,6 +249,74 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
       ),
     );
     expect(left).toEqual([{ id: kept?.id }]);
+  });
+
+  const held = (kind: string, id: string) =>
+    h
+      .sql("requester", (tx) =>
+        rows<{ held: boolean }>(tx, sql`SELECT material_held(${kind}, ${id}) AS held`),
+      )
+      .then((r) => r[0]?.held);
+  const notesId = (m: Meeting) =>
+    h
+      .sql("requester", (tx) =>
+        rows<{ id: string }>(tx, sql`SELECT id FROM personal_notes WHERE meeting_id = ${m.id}`),
+      )
+      .then((r) => r[0]?.id as string);
+
+  it("holds the whole organization, every person's private notes too, audited as such", async () => {
+    const m = await meeting("Board review");
+    await notes(m, "private: the vote count");
+    const hold = await place({ whole_organization: true });
+    expect(hold).toMatchObject({ whole_organization: true, cases: [], custodians: [] });
+    expect(await h.auditDetails("legal_hold.placed", hold.id)).toEqual([
+      expect.objectContaining({ whole_organization: true }),
+    ]);
+    expect(await held("personal_notes", await notesId(m))).toBe(true);
+    expect((await exportOf(hold.id)).counts.personal_notes).toBeGreaterThanOrEqual(1);
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+  });
+
+  it("reactivates a released hold, audited, and it holds again", async () => {
+    const m = await meeting("Follow-up");
+    const hold = await place({ meeting_ids: [m.id] });
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+    expect(await held("meeting", m.id)).toBe(false);
+    await expect(
+      h.run("reactivate-legal-hold", "requester", { legal_hold_id: hold.id }),
+    ).rejects.toSatisfy(isNotPermitted);
+    const again = await h.run<Hold>("reactivate-legal-hold", "admin", { legal_hold_id: hold.id });
+    expect(again).toMatchObject({
+      state: "in_force",
+      released_at: null,
+      protection_ended_at: null,
+    });
+    expect(await held("meeting", m.id)).toBe(true);
+    expect(await h.auditDetails("legal_hold.reactivated", hold.id)).toHaveLength(1);
+    // In force already: answered as it is, recorded once.
+    await h.run("reactivate-legal-hold", "admin", { legal_hold_id: hold.id });
+    expect(await h.auditDetails("legal_hold.reactivated", hold.id)).toHaveLength(1);
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+  });
+
+  it("ends a released hold's 30 days early for a records officer alone, audited", async () => {
+    const m = await meeting("Closing call");
+    const hold = await place({ meeting_ids: [m.id] });
+    const end = (person: Person) =>
+      h.run<Hold>("end-hold-protection", person, { legal_hold_id: hold.id });
+    await expect(end("admin")).rejects.toSatisfy(refusedWith("hold-in-force"));
+    await release(hold.id);
+    expect(await held("meeting", m.id)).toBe(true);
+    await expect(end("requester")).rejects.toSatisfy(isNotPermitted);
+    const ended = await end("admin");
+    expect(ended.protection_ended_at).not.toBeNull();
+    expect(ended.deletion_resumes_at).toBe(ended.protection_ended_at);
+    expect(await held("meeting", m.id)).toBe(false);
+    expect(await end("admin")).toMatchObject({ protection_ended_at: ended.protection_ended_at });
+    expect(await h.auditDetails("legal_hold.protection_ended", hold.id)).toHaveLength(1);
   });
 
   describe("the disposal job", () => {

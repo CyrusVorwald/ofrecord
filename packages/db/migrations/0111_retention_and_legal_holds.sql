@@ -80,10 +80,13 @@ CREATE TABLE "legal_holds" (
 	"case_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
 	"meeting_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
 	"custodian_actor_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+	"whole_organization" boolean DEFAULT false NOT NULL,
 	"starts_on" date,
 	"ends_on" date,
 	"released_at" timestamp with time zone,
 	"released_by_actor_id" uuid,
+	"protection_ended_at" timestamp with time zone,
+	"protection_ended_by_actor_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
@@ -91,9 +94,10 @@ CREATE TABLE "legal_holds" (
 	CONSTRAINT "legal_holds_kind_check" CHECK ("legal_holds"."kind" in ('litigation', 'records_request')),
 	CONSTRAINT "legal_holds_name_length_check" CHECK (length("legal_holds"."name") between 1 and 200),
 	CONSTRAINT "legal_holds_reason_length_check" CHECK (length("legal_holds"."reason") between 1 and 2000),
-	CONSTRAINT "legal_holds_scope_check" CHECK (cardinality("legal_holds"."case_ids") + cardinality("legal_holds"."meeting_ids") + cardinality("legal_holds"."custodian_actor_ids") between 1 and 300),
+	CONSTRAINT "legal_holds_scope_check" CHECK (case when "legal_holds"."whole_organization" then cardinality("legal_holds"."case_ids") + cardinality("legal_holds"."meeting_ids") + cardinality("legal_holds"."custodian_actor_ids") = 0 else cardinality("legal_holds"."case_ids") + cardinality("legal_holds"."meeting_ids") + cardinality("legal_holds"."custodian_actor_ids") between 1 and 300 end),
 	CONSTRAINT "legal_holds_dates_check" CHECK ("legal_holds"."starts_on" is null or "legal_holds"."ends_on" is null or "legal_holds"."ends_on" >= "legal_holds"."starts_on"),
-	CONSTRAINT "legal_holds_released_check" CHECK (("legal_holds"."released_at" is null) = ("legal_holds"."released_by_actor_id" is null))
+	CONSTRAINT "legal_holds_released_check" CHECK (("legal_holds"."released_at" is null) = ("legal_holds"."released_by_actor_id" is null)),
+	CONSTRAINT "legal_holds_protection_ended_check" CHECK (("legal_holds"."protection_ended_at" is null) = ("legal_holds"."protection_ended_by_actor_id" is null) and ("legal_holds"."protection_ended_at" is null or "legal_holds"."released_at" is not null))
 );
 --> statement-breakpoint
 ALTER TABLE "organization_settings" ADD COLUMN "government_entity" boolean DEFAULT false NOT NULL;--> statement-breakpoint
@@ -109,6 +113,7 @@ ALTER TABLE "hold_exports" ADD CONSTRAINT "hold_exports_file_id_fk" FOREIGN KEY 
 ALTER TABLE "legal_holds" ADD CONSTRAINT "legal_holds_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "legal_holds" ADD CONSTRAINT "legal_holds_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "legal_holds" ADD CONSTRAINT "legal_holds_released_by_actor_id_fk" FOREIGN KEY ("organization_id","released_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "legal_holds" ADD CONSTRAINT "legal_holds_protection_ended_by_actor_id_fk" FOREIGN KEY ("organization_id","protection_ended_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "disposals_meeting_id_idx" ON "disposals" USING btree ("meeting_id");--> statement-breakpoint
 CREATE INDEX "held_copies_subject_kind_subject_id_idx" ON "held_copies" USING btree ("subject_kind","subject_id");--> statement-breakpoint
 CREATE INDEX "hold_exports_legal_hold_id_idx" ON "hold_exports" USING btree ("legal_hold_id");--> statement-breakpoint
@@ -116,11 +121,11 @@ ALTER TABLE "legal_holds" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "legal_holds" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "legal_holds_select" ON "legal_holds" FOR SELECT USING ((SELECT holds_organization_permission('org.records.manage')) AND (organization_id = (SELECT session_organization_id())) OR (SELECT app_records_function()));--> statement-breakpoint
 CREATE POLICY "legal_holds_insert" ON "legal_holds" FOR INSERT WITH CHECK ((SELECT holds_organization_permission('org.records.manage')) AND created_by_actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
-CREATE POLICY "legal_holds_update" ON "legal_holds" FOR UPDATE USING (released_at IS NULL AND (SELECT holds_organization_permission('org.records.manage')) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK ((SELECT holds_organization_permission('org.records.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "legal_holds_update" ON "legal_holds" FOR UPDATE USING ((SELECT holds_organization_permission('org.records.manage')) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK ((SELECT holds_organization_permission('org.records.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 REVOKE UPDATE ON "legal_holds" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "legal_holds" TO ofrecord_app;--> statement-breakpoint
-GRANT UPDATE (released_at, released_by_actor_id) ON "legal_holds" TO ofrecord_app;--> statement-breakpoint
-CREATE TRIGGER legal_holds_frozen_columns BEFORE UPDATE ON "legal_holds" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('released_at', 'released_by_actor_id');--> statement-breakpoint
+GRANT UPDATE (released_at, released_by_actor_id, protection_ended_at, protection_ended_by_actor_id) ON "legal_holds" TO ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER legal_holds_frozen_columns BEFORE UPDATE ON "legal_holds" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('released_at', 'released_by_actor_id', 'protection_ended_at', 'protection_ended_by_actor_id');--> statement-breakpoint
 CREATE TRIGGER legal_holds_set_updated_at BEFORE UPDATE ON "legal_holds" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "hold_exports" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "hold_exports" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -235,8 +240,9 @@ END
 $fn$;--> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION material_facets(text, uuid) FROM PUBLIC;--> statement-breakpoint
 -- The one hold check: the holds of the material's Organization that protect it now (in force, or
--- released under 30 days ago) and whose scope meets it: one of its Cases, its Meeting, or one of its
--- people, and its day, in the Organization's time zone, within the hold's dates when it has them.
+-- released under 30 days ago unless a records officer ended that early) and whose scope meets it:
+-- the whole Organization, or one of its Cases, its Meeting, or one of its people; and its day, in
+-- the Organization's time zone, within the hold's dates when it has them.
 CREATE FUNCTION hold_ids_covering(p_kind text, p_id uuid) RETURNS uuid[]
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public
   AS $fn$
@@ -255,8 +261,9 @@ BEGIN
   found := ARRAY(
     SELECT h.id FROM legal_holds h
      WHERE h.organization_id = f.organization_id
-       AND (h.released_at IS NULL OR h.released_at > now() - interval '30 days')
-       AND (h.case_ids && f.case_ids OR h.meeting_ids && f.meeting_ids OR h.custodian_actor_ids && f.people)
+       AND (h.released_at IS NULL OR (h.released_at > now() - interval '30 days' AND h.protection_ended_at IS NULL))
+       AND (h.whole_organization OR h.case_ids && f.case_ids OR h.meeting_ids && f.meeting_ids
+            OR h.custodian_actor_ids && f.people)
        AND (h.starts_on IS NULL OR day >= h.starts_on)
        AND (h.ends_on IS NULL OR day <= h.ends_on)
      ORDER BY h.id);
@@ -491,7 +498,7 @@ BEGIN
   WITH scoped_meetings AS (
     SELECT m.id FROM meetings m
      WHERE m.organization_id = h.organization_id
-       AND (m.id = ANY(h.meeting_ids)
+       AND (h.whole_organization OR m.id = ANY(h.meeting_ids)
          OR m.id IN (SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id = ANY(h.case_ids))
          OR m.id IN (SELECT a.meeting_id FROM meeting_attendees a WHERE a.actor_id = ANY(h.custodian_actor_ids))
          OR m.capture_actor_id = ANY(h.custodian_actor_ids) OR m.created_by_actor_id = ANY(h.custodian_actor_ids))
@@ -507,14 +514,15 @@ BEGIN
              'deleted_at', n.deleted_at), n.updated_at
       FROM personal_notes n
      WHERE n.organization_id = h.organization_id
-       AND (n.meeting_id IN (SELECT sm.id FROM scoped_meetings sm) OR n.owner_actor_id = ANY(h.custodian_actor_ids))
+       AND (h.whole_organization OR n.meeting_id IN (SELECT sm.id FROM scoped_meetings sm)
+         OR n.owner_actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
     SELECT 'unsent_text', u.id,
            jsonb_build_object('actor_id', u.actor_id, 'place', u.place, 'case_id', u.case_id, 'record_id', u.record_id,
              'body', u.body), u.updated_at
       FROM unsent_texts u
      WHERE u.organization_id = h.organization_id
-       AND (u.case_id = ANY(h.case_ids) OR u.actor_id = ANY(h.custodian_actor_ids))
+       AND (h.whole_organization OR u.case_id = ANY(h.case_ids) OR u.actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
     SELECT 'context_item', ci.id,
            jsonb_build_object('source', ci.source, 'kind', ci.kind, 'url', ci.url, 'title', ci.title, 'excerpt', ci.excerpt,
@@ -522,7 +530,7 @@ BEGIN
            ci.occurred_at
       FROM context_items ci
      WHERE ci.organization_id = h.organization_id
-       AND (ci.id IN (SELECT cl.context_item_id FROM context_links cl
+       AND (h.whole_organization OR ci.id IN (SELECT cl.context_item_id FROM context_links cl
                        WHERE cl.case_id = ANY(h.case_ids) OR cl.linked_by_actor_id = ANY(h.custodian_actor_ids))
          OR ci.author_actor_id = ANY(h.custodian_actor_ids) OR ci.created_by_actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
@@ -530,7 +538,8 @@ BEGIN
            jsonb_build_object('page_id', r.page_id, 'number', r.number, 'content', r.content, 'hash', r.hash), r.created_at
       FROM page_revisions r JOIN pages p ON p.id = r.page_id
      WHERE p.organization_id = h.organization_id
-       AND (p.case_id = ANY(h.case_ids) OR p.meeting_id = ANY(h.meeting_ids) OR r.created_by_actor_id = ANY(h.custodian_actor_ids))
+       AND (h.whole_organization OR p.case_id = ANY(h.case_ids) OR p.meeting_id = ANY(h.meeting_ids)
+         OR r.created_by_actor_id = ANY(h.custodian_actor_ids))
   ), covered AS (
     SELECT c.* FROM candidates c WHERE p_hold_id = ANY(hold_ids_covering(c.kind, c.id))
   )
@@ -616,11 +625,12 @@ BEGIN
                'id', h.id, 'name', h.name, 'kind', h.kind, 'reason', h.reason,
                'placed_at', h.created_at, 'placed_by_actor_id', h.created_by_actor_id,
                'released_at', CASE WHEN h.released_at <= p_as_of THEN h.released_at END,
-               'released_by_actor_id', CASE WHEN h.released_at <= p_as_of THEN h.released_by_actor_id END)
+               'released_by_actor_id', CASE WHEN h.released_at <= p_as_of THEN h.released_by_actor_id END,
+               'whole_organization', h.whole_organization)
              ORDER BY h.created_at, h.id)
         FROM legal_holds h
        WHERE h.organization_id = org AND h.created_at <= p_as_of
-         AND (p_case_id = ANY(h.case_ids) OR h.meeting_ids && met)), '[]'::jsonb),
+         AND (h.whole_organization OR p_case_id = ANY(h.case_ids) OR h.meeting_ids && met)), '[]'::jsonb),
     'disposals', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
                'id', d.id, 'meeting_id', d.meeting_id, 'retention_class', d.retention_class,

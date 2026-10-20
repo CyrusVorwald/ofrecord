@@ -23,15 +23,20 @@ export function transcriptDisposalAt(input: {
 
 /**
  * Where a hold stands. A released hold still protects what it covered for 30 days, as Microsoft
- * Purview's delay hold does, so a hold released by mistake can be placed again before anything goes.
+ * Purview's delay hold does, so a hold released by mistake can be placed again before anything goes,
+ * unless a records officer ended that protection early, as Purview lets an administrator do.
  */
-export function holdStanding(input: { releasedAt: Date | null; now: Date }): {
+export function holdStanding(input: {
+  releasedAt: Date | null;
+  protectionEndedAt?: Date | null;
+  now: Date;
+}): {
   state: "in_force" | "released";
   deletionResumesAt: Date | null;
   protects: boolean;
 } {
   if (!input.releasedAt) return { state: "in_force", deletionResumesAt: null, protects: true };
-  const resumes = after(input.releasedAt, HOLD_RELEASE_DELAY_DAYS);
+  const resumes = input.protectionEndedAt ?? after(input.releasedAt, HOLD_RELEASE_DELAY_DAYS);
   return { state: "released", deletionResumesAt: resumes, protects: input.now < resumes };
 }
 

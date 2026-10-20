@@ -824,7 +824,7 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   legal_holds: {
     select: read(RECORDS_OFFICER),
     insert: write(`${holds("org.records.manage")} AND ${CREATED} AND (${HOME})`),
-    update: both(`released_at IS NULL AND ${RECORDS_OFFICER}`, RECORDS_OFFICER),
+    update: both(RECORDS_OFFICER),
   },
   /** An export: written by the owner's function alone, read by records officers and auditors. */
   hold_exports: {

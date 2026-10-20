@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { date, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { createdAt, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { files } from "./documents.ts";
 import { meetings } from "./meetings.ts";
@@ -31,9 +31,10 @@ export const heldMaterialKinds = [
 
 /**
  * A legal hold: placed by a records officer (`org.records.manage`), the creator, over Cases,
- * Meetings, custodians (the people whose material it covers), and the dates of the material, either
- * open. Released once, by whom and when together; it protects for 30 days more. The scope is fixed
- * once placed: a wider hold is another hold.
+ * Meetings, custodians (the people whose material it covers), or the whole Organization, and the
+ * dates of the material, either open. Released by whom and when together; it protects for 30 days
+ * more unless a records officer ends that protection early, and a released hold may be reactivated.
+ * The scope is fixed once placed: a wider hold is another hold.
  */
 export const legalHolds = pgTable(
   "legal_holds",
@@ -46,10 +47,15 @@ export const legalHolds = pgTable(
     caseIds: uuid("case_ids").array().notNull().default(emptyUuidArray),
     meetingIds: uuid("meeting_ids").array().notNull().default(emptyUuidArray),
     custodianActorIds: uuid("custodian_actor_ids").array().notNull().default(emptyUuidArray),
+    /** Every Case, Meeting, and person of the Organization, private notes included. */
+    wholeOrganization: boolean("whole_organization").notNull().default(false),
     startsOn: date("starts_on", { mode: "string" }),
     endsOn: date("ends_on", { mode: "string" }),
     releasedAt: timestamptz("released_at"),
     releasedByActorId: uuid("released_by_actor_id"),
+    /** When a records officer ended the 30 days of protection after release, and who. */
+    protectionEndedAt: timestamptz("protection_ended_at"),
+    protectionEndedByActorId: uuid("protection_ended_by_actor_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -59,18 +65,23 @@ export const legalHolds = pgTable(
     return [
       ...c.scoped(),
       c.actor(t.releasedByActorId, "released_by_actor_id"),
+      c.actor(t.protectionEndedByActorId, "protection_ended_by_actor_id"),
       c.oneOf(t.kind, legalHoldKinds),
       c.check("name_length", sql`length(${t.name}) between 1 and 200`),
       c.check("reason_length", sql`length(${t.reason}) between 1 and 2000`),
       c.check(
         "scope",
-        sql`cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) between 1 and 300`,
+        sql`case when ${t.wholeOrganization} then cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) = 0 else cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) between 1 and 300 end`,
       ),
       c.check(
         "dates",
         sql`${t.startsOn} is null or ${t.endsOn} is null or ${t.endsOn} >= ${t.startsOn}`,
       ),
       c.check("released", sql`(${t.releasedAt} is null) = (${t.releasedByActorId} is null)`),
+      c.check(
+        "protection_ended",
+        sql`(${t.protectionEndedAt} is null) = (${t.protectionEndedByActorId} is null) and (${t.protectionEndedAt} is null or ${t.releasedAt} is not null)`,
+      ),
     ];
   },
 );

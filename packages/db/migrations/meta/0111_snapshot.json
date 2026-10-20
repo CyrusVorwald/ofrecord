@@ -1,5 +1,5 @@
 {
-  "id": "027b1921-1ad1-40ee-942a-84d617ebec4e",
+  "id": "1862219c-1d98-4469-bf60-0cdb506c56b1",
   "prevId": "6822181a-5bea-4efc-bf25-ca91f30e047d",
   "version": "7",
   "dialect": "postgresql",
@@ -17977,6 +17977,13 @@
           "notNull": true,
           "default": "'{}'::uuid[]"
         },
+        "whole_organization": {
+          "name": "whole_organization",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "starts_on": {
           "name": "starts_on",
           "type": "date",
@@ -17997,6 +18004,18 @@
         },
         "released_by_actor_id": {
           "name": "released_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "protection_ended_at": {
+          "name": "protection_ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "protection_ended_by_actor_id": {
+          "name": "protection_ended_by_actor_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -18050,6 +18069,15 @@
           "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "legal_holds_protection_ended_by_actor_id_fk": {
+          "name": "legal_holds_protection_ended_by_actor_id_fk",
+          "tableFrom": "legal_holds",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "protection_ended_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -18076,7 +18104,7 @@
         },
         "legal_holds_scope_check": {
           "name": "legal_holds_scope_check",
-          "value": "cardinality(\"legal_holds\".\"case_ids\") + cardinality(\"legal_holds\".\"meeting_ids\") + cardinality(\"legal_holds\".\"custodian_actor_ids\") between 1 and 300"
+          "value": "case when \"legal_holds\".\"whole_organization\" then cardinality(\"legal_holds\".\"case_ids\") + cardinality(\"legal_holds\".\"meeting_ids\") + cardinality(\"legal_holds\".\"custodian_actor_ids\") = 0 else cardinality(\"legal_holds\".\"case_ids\") + cardinality(\"legal_holds\".\"meeting_ids\") + cardinality(\"legal_holds\".\"custodian_actor_ids\") between 1 and 300 end"
         },
         "legal_holds_dates_check": {
           "name": "legal_holds_dates_check",
@@ -18085,6 +18113,10 @@
         "legal_holds_released_check": {
           "name": "legal_holds_released_check",
           "value": "(\"legal_holds\".\"released_at\" is null) = (\"legal_holds\".\"released_by_actor_id\" is null)"
+        },
+        "legal_holds_protection_ended_check": {
+          "name": "legal_holds_protection_ended_check",
+          "value": "(\"legal_holds\".\"protection_ended_at\" is null) = (\"legal_holds\".\"protection_ended_by_actor_id\" is null) and (\"legal_holds\".\"protection_ended_at\" is null or \"legal_holds\".\"released_at\" is not null)"
         }
       },
       "isRLSEnabled": false

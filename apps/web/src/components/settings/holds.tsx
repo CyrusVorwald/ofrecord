@@ -13,7 +13,8 @@ import { useQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, TextareaField, TextField } from "@/components/fields";
+import { FieldProblem } from "@/components/field-problem";
+import { Check, problemAt, TextareaField, TextField } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ReferencePicker } from "@/components/process/reference-picker";
@@ -22,7 +23,13 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useFocusOn } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { holdDays, holdKindLabels, holdScope, holdStanding } from "@/lib/legal-holds";
+import {
+  holdDays,
+  holdKindLabels,
+  holdScope,
+  holdStanding,
+  stillProtects,
+} from "@/lib/legal-holds";
 import {
   holdCaseChoices,
   legalHoldList,
@@ -91,9 +98,32 @@ export function HoldsPage() {
 /** What an export answered, until the reader leaves: its link, valid five minutes. */
 type Download = { url: string; items: number };
 
+/** The confirmations a row asks before a destructive act. */
+const asks = {
+  release: {
+    text: "Release this hold? What it covers can be deleted again 30 days from now.",
+    action: "Release",
+    operation: "release-legal-hold",
+  },
+  end: {
+    text: "End this hold's protection now? What it covered can be deleted at once, by schedule or by a person.",
+    action: "End protection",
+    operation: "end-hold-protection",
+  },
+} as const;
+type Ask = keyof typeof asks;
+
+const ghost = {
+  variant: "ghost",
+  size: "xs",
+  touch: true,
+  className: "text-muted-foreground",
+} as const;
+
 /**
  * One hold: its name and kind, what it covers and its days, where it stands, and its last export.
- * Export and Release show while it is in force; Release asks first, naming the 30 days.
+ * In force it offers Export and Release; released, Reactivate, and End protection while it still
+ * protects. Release and End protection ask first.
  */
 function HoldItem({
   hold,
@@ -102,15 +132,10 @@ function HoldItem({
   hold: LegalHold;
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 }) {
-  const offline = useOfflineReason();
   const nameOf = useActorNames();
-  const focusOn = useFocusOn();
-  const release = useWrite("release-legal-hold", { invalidates });
-  const exporting = useWrite("export-held-material", { invalidates });
-  const [confirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState<Ask | null>(null);
   const [download, setDownload] = useState<Download | null>(null);
   const inForce = hold.state === "in_force";
-  const days = holdDays(hold);
   const [last] = hold.exports;
   return (
     <ListRow
@@ -125,46 +150,14 @@ function HoldItem({
           <span className="font-medium">{hold.name}</span>
           <span className="text-muted-foreground"> · {holdKindLabels[hold.kind]}</span>
         </span>
-        {inForce && (
-          <>
-            <CommandButton
-              variant="ghost"
-              size="xs"
-              touch
-              className="text-muted-foreground"
-              aria-label={`Export what ${hold.name} covers`}
-              aria-describedby={offline}
-              pending={exporting.isPending}
-              onClick={() =>
-                exporting
-                  .mutateAsync({ legal_hold_id: hold.id })
-                  .then((e) =>
-                    setDownload({
-                      url: e.download_url,
-                      items: Object.values(e.counts).reduce((a, b) => a + b, 0),
-                    }),
-                  )
-                  .catch(() => {})
-              }
-            >
-              Export
-            </CommandButton>
-            <Button
-              variant="ghost"
-              size="xs"
-              touch
-              className="text-muted-foreground"
-              aria-label={`Release ${hold.name}`}
-              aria-expanded={confirming}
-              onClick={() => setConfirming(true)}
-            >
-              Release
-            </Button>
-          </>
+        {inForce ? (
+          <InForceActions hold={hold} asking={asking} onAsk={setAsking} onExported={setDownload} />
+        ) : (
+          <ReleasedActions hold={hold} asking={asking} onAsk={setAsking} />
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        {[holdScope(hold), days, holdStanding(hold)].filter(Boolean).join(" · ")}
+        {[holdScope(hold), holdDays(hold), holdStanding(hold)].filter(Boolean).join(" · ")}
       </p>
       <p className="text-sm text-muted-foreground">
         Placed by {nameOf(hold.placed_by_actor_id) ?? "Unknown"} on {formatDate(hold.placed_at)}
@@ -183,27 +176,127 @@ function HoldItem({
           </span>
         </p>
       )}
-      {exporting.error && <ErrorMessage error={exporting.error} />}
-      {confirming && (
-        <InlineConfirm
-          text="Release this hold? What it covers can be deleted again 30 days from now."
-          action="Release"
-          pending={release.isPending}
-          error={release.error}
-          describedBy={offline}
-          onConfirm={() =>
-            release
-              .mutateAsync({ legal_hold_id: hold.id })
-              .then(() => {
-                setConfirming(false);
-                focusOn(rowId(hold.id));
-              })
-              .catch(() => {})
-          }
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      {asking && <AskFirst hold={hold} ask={asking} onDone={() => setAsking(null)} />}
     </ListRow>
+  );
+}
+
+/** Export and Release, for a hold in force. */
+function InForceActions({
+  hold,
+  asking,
+  onAsk,
+  onExported,
+}: {
+  hold: LegalHold;
+  asking: Ask | null;
+  onAsk: (ask: Ask) => void;
+  onExported: (download: Download) => void;
+}) {
+  const offline = useOfflineReason();
+  const exporting = useWrite("export-held-material", { invalidates });
+  return (
+    <>
+      <CommandButton
+        {...ghost}
+        aria-label={`Export what ${hold.name} covers`}
+        aria-describedby={offline}
+        pending={exporting.isPending}
+        onClick={() =>
+          exporting
+            .mutateAsync({ legal_hold_id: hold.id })
+            .then((e) =>
+              onExported({
+                url: e.download_url,
+                items: Object.values(e.counts).reduce((a, b) => a + b, 0),
+              }),
+            )
+            .catch(() => {})
+        }
+      >
+        Export
+      </CommandButton>
+      <Button
+        {...ghost}
+        aria-label={`Release ${hold.name}`}
+        aria-expanded={asking === "release"}
+        onClick={() => onAsk("release")}
+      >
+        Release
+      </Button>
+      {exporting.error && <ErrorMessage error={exporting.error} />}
+    </>
+  );
+}
+
+/** Reactivate, at once, and End protection, which asks first, while the hold still protects. */
+function ReleasedActions({
+  hold,
+  asking,
+  onAsk,
+}: {
+  hold: LegalHold;
+  asking: Ask | null;
+  onAsk: (ask: Ask) => void;
+}) {
+  const offline = useOfflineReason();
+  const focusOn = useFocusOn();
+  const reactivate = useWrite("reactivate-legal-hold", { invalidates });
+  return (
+    <>
+      <CommandButton
+        {...ghost}
+        aria-label={`Reactivate ${hold.name}`}
+        aria-describedby={offline}
+        pending={reactivate.isPending}
+        onClick={() =>
+          reactivate
+            .mutateAsync({ legal_hold_id: hold.id })
+            .then(() => focusOn(rowId(hold.id)))
+            .catch(() => {})
+        }
+      >
+        Reactivate
+      </CommandButton>
+      {stillProtects(hold) && (
+        <Button
+          {...ghost}
+          aria-label={`End the protection of ${hold.name} now`}
+          aria-expanded={asking === "end"}
+          onClick={() => onAsk("end")}
+        >
+          End protection
+        </Button>
+      )}
+      {reactivate.error && <ErrorMessage error={reactivate.error} />}
+    </>
+  );
+}
+
+/** Release or End protection, confirmed in place, the row keeping focus after. */
+function AskFirst({ hold, ask, onDone }: { hold: LegalHold; ask: Ask; onDone: () => void }) {
+  const offline = useOfflineReason();
+  const focusOn = useFocusOn();
+  const { text, action, operation } = asks[ask];
+  const write = useWrite(operation, { invalidates });
+  return (
+    <InlineConfirm
+      text={text}
+      action={action}
+      pending={write.isPending}
+      error={write.error}
+      describedBy={offline}
+      onConfirm={() =>
+        write
+          .mutateAsync({ legal_hold_id: hold.id })
+          .then(() => {
+            onDone();
+            focusOn(rowId(hold.id));
+          })
+          .catch(() => {})
+      }
+      onCancel={onDone}
+    />
   );
 }
 
@@ -260,27 +353,46 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
     .data.items.map((m) => ({ value: m.actor_id, label: m.display_name }))
     .sort((a, b) => a.label.localeCompare(b.label));
   const place = useWrite("place-legal-hold", { invalidates });
+  const wholeConfirmed = useRef(false);
   const form = useForm({
     defaultValues: {
       name: "",
       kind: "litigation" as LegalHold["kind"],
       reason: "",
+      whole_organization: false,
       case_ids: [] as string[],
       custodian_actor_ids: [] as string[],
       starts_on: "",
       ends_on: "",
     },
     onSubmit: async ({ value }) => {
+      // Holding everything is asked first, naming what it holds (DECISIONS.md, whole-Organization hold).
+      if (value.whole_organization && !wholeConfirmed.current) {
+        setAskingWhole(true);
+        return;
+      }
+      const whole = value.whole_organization;
       const placed = await place.mutateAsync({
         ...value,
+        case_ids: whole ? [] : value.case_ids,
+        custodian_actor_ids: whole ? [] : value.custodian_actor_ids,
         starts_on: value.starts_on || null,
         ends_on: value.ends_on || null,
       });
       onPlaced(placed.id);
     },
   });
+  const [askingWhole, setAskingWhole] = useState(false);
   const problem = (path: string) => problemAt(place.error, path);
-  const shown = ["name", "reason", "case_ids", "custodian_actor_ids", "starts_on", "ends_on"];
+  const shown = [
+    "name",
+    "reason",
+    "whole_organization",
+    "case_ids",
+    "custodian_actor_ids",
+    "starts_on",
+    "ends_on",
+  ];
   const unshown = place.error && !shown.some((p) => problem(p)) ? place.error : null;
   return (
     <div className="flex flex-col gap-4">
@@ -335,30 +447,54 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
             />
           )}
         </form.Field>
-        <form.Field name="case_ids">
+        <form.Field name="whole_organization">
           {(field) => (
-            <ReferencePicker
-              id={`${id}-cases`}
-              label="Cases"
-              options={caseOptions}
-              value={field.state.value}
-              onChange={field.handleChange}
-              problem={problem("case_ids")}
-            />
+            <div className="flex flex-col gap-1">
+              <Check
+                id={`${id}-whole`}
+                label="The whole organization"
+                checked={field.state.value}
+                onChange={(on) => {
+                  field.handleChange(on);
+                  setAskingWhole(false);
+                }}
+              />
+              <FieldProblem id={`${id}-whole`} problem={problem("whole_organization")} />
+            </div>
           )}
         </form.Field>
-        <form.Field name="custodian_actor_ids">
-          {(field) => (
-            <ReferencePicker
-              id={`${id}-people`}
-              label="People"
-              options={people}
-              value={field.state.value}
-              onChange={field.handleChange}
-              problem={problem("custodian_actor_ids")}
-            />
-          )}
-        </form.Field>
+        <form.Subscribe selector={(s) => s.values.whole_organization}>
+          {(whole) =>
+            !whole && (
+              <>
+                <form.Field name="case_ids">
+                  {(field) => (
+                    <ReferencePicker
+                      id={`${id}-cases`}
+                      label="Cases"
+                      options={caseOptions}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      problem={problem("case_ids")}
+                    />
+                  )}
+                </form.Field>
+                <form.Field name="custodian_actor_ids">
+                  {(field) => (
+                    <ReferencePicker
+                      id={`${id}-people`}
+                      label="People"
+                      options={people}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      problem={problem("custodian_actor_ids")}
+                    />
+                  )}
+                </form.Field>
+              </>
+            )
+          }
+        </form.Subscribe>
         <div className="flex flex-col gap-3 md:flex-row">
           <form.Field name="starts_on">
             {(field) => (
@@ -386,6 +522,19 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
           </form.Field>
         </div>
         {unshown && <ErrorMessage error={unshown} />}
+        {askingWhole && (
+          <InlineConfirm
+            text="This holds everything in the organization: every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words."
+            action="Hold everything"
+            pending={place.isPending}
+            describedBy={offline}
+            onConfirm={() => {
+              wholeConfirmed.current = true;
+              void form.handleSubmit().catch(() => {});
+            }}
+            onCancel={() => setAskingWhole(false)}
+          />
+        )}
         <DialogFooter>
           <form.Subscribe selector={(s) => s.isSubmitting}>
             {(submitting) => (

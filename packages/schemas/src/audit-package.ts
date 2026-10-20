@@ -285,6 +285,7 @@ const AuditLegalHold = z.strictObject({
   placed_by_actor_id: z.string(),
   released_at: z.string().nullable(),
   released_by_actor_id: z.string().nullable(),
+  whole_organization: z.boolean(),
 });
 export type AuditLegalHold = z.infer<typeof AuditLegalHold>;
 

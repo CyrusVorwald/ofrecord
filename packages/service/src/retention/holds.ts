@@ -1,8 +1,13 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { caseLabel, holdStanding } from "@ofrecord/engine";
-import { type HeldMaterialKind, heldMaterialKinds, type LegalHold } from "@ofrecord/schemas";
+import {
+  type HeldMaterialKind,
+  HOLD_RELEASE_DELAY_DAYS,
+  heldMaterialKinds,
+  type LegalHold,
+} from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/holds";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { storeReserved } from "../audit-package/stored.ts";
 import { writeZip } from "../audit-package/zip.ts";
@@ -32,6 +37,8 @@ interface HoldRow {
   ends_on: string | null;
   released_at: Date | null;
   released_by_actor_id: string | null;
+  protection_ended_at: Date | null;
+  whole_organization: boolean;
   created_at: Date;
   created_by_actor_id: string;
 }
@@ -47,6 +54,7 @@ interface ExportRow {
 
 const holdColumns = sql`id, name, kind, reason, case_ids, meeting_ids, custodian_actor_ids,
   starts_on::text AS starts_on, ends_on::text AS ends_on, released_at, released_by_actor_id,
+  protection_ended_at, whole_organization,
   created_at, created_by_actor_id`;
 
 type Labels = Map<string, string>;
@@ -87,12 +95,17 @@ function shown(
   labels: Awaited<ReturnType<typeof labelsOf>>,
   exports: readonly ExportRow[],
 ): LegalHold {
-  const standing = holdStanding({ releasedAt: h.released_at, now: ctx.now });
+  const standing = holdStanding({
+    releasedAt: h.released_at,
+    protectionEndedAt: h.protection_ended_at,
+    now: ctx.now,
+  });
   return {
     id: h.id,
     name: h.name,
     kind: h.kind,
     reason: h.reason,
+    whole_organization: h.whole_organization,
     cases: named(h.case_ids, labels.cases, "A case you cannot read"),
     meetings: named(h.meeting_ids, labels.meetings, "A meeting you cannot read"),
     custodians: named(h.custodian_actor_ids, labels.people, "Someone you cannot see"),
@@ -103,6 +116,7 @@ function shown(
     placed_by_actor_id: h.created_by_actor_id,
     released_at: h.released_at?.toISOString() ?? null,
     released_by_actor_id: h.released_by_actor_id,
+    protection_ended_at: h.protection_ended_at?.toISOString() ?? null,
     deletion_resumes_at: standing.deletionResumesAt?.toISOString() ?? null,
     exports: exports
       .filter((x) => x.legal_hold_id === h.id)
@@ -185,10 +199,11 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO legal_holds (id, organization_id, name, kind, reason, case_ids, meeting_ids,
-            custodian_actor_ids, starts_on, ends_on, created_at, created_by_actor_id)
+            custodian_actor_ids, whole_organization, starts_on, ends_on, created_at, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${input.name}, ${input.kind}, ${input.reason},
             ${uuidArray([...new Set(input.case_ids)])}, ${uuidArray([...new Set(input.meeting_ids)])},
-            ${uuidArray([...new Set(input.custodian_actor_ids)])}, ${input.starts_on ?? null}::date,
+            ${uuidArray([...new Set(input.custodian_actor_ids)])}, ${input.whole_organization},
+            ${input.starts_on ?? null}::date,
             ${input.ends_on ?? null}::date, ${ctx.now}, ${ctx.actor.id})`,
     );
     await audit(ctx.tx, scopeOf(ctx), {
@@ -200,6 +215,7 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
       detail: {
         name: input.name,
         kind: input.kind,
+        whole_organization: input.whole_organization,
         case_ids: input.case_ids,
         meeting_ids: input.meeting_ids,
         custodian_actor_ids: input.custodian_actor_ids,
@@ -211,24 +227,73 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
   },
 });
 
-/** Releases a hold once; a second release answers it as it stands. */
+/**
+ * Changes where a hold stands where `where` still holds, and audits the change once; a hold already
+ * there is answered as it stands.
+ */
+async function standing(
+  ctx: OperationContext,
+  id: string,
+  change: { set: SQL; where: SQL; kind: "released" | "reactivated" | "protection_ended" },
+): Promise<LegalHold> {
+  await ctx.tx.execute(sql`SELECT records_lock(${ctx.session.organizationId})`);
+  const changed = await one<{ id: string }>(
+    ctx.tx,
+    sql`UPDATE legal_holds SET ${change.set} WHERE id = ${id} AND ${change.where} RETURNING id`,
+  );
+  if (changed)
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: `legal_hold.${change.kind}`,
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "legal_hold",
+      subjectId: changed.id,
+    });
+  return holdOf(ctx, id);
+}
+
+/** Releases a hold; a second release answers it as it stands. */
 const releaseLegalHold = implement(contracts.releaseLegalHold, {
   scope: "organization",
+  handler: (ctx, input) =>
+    standing(ctx, input.legal_hold_id, {
+      set: sql`released_at = ${ctx.now}, released_by_actor_id = ${ctx.actor.id}`,
+      where: sql`released_at IS NULL`,
+      kind: "released",
+    }),
+});
+
+/** Puts a released hold back in force, as Slack's Activate does; one in force answers as it is. */
+const reactivateLegalHold = implement(contracts.reactivateLegalHold, {
+  scope: "organization",
+  handler: (ctx, input) =>
+    standing(ctx, input.legal_hold_id, {
+      set: sql`released_at = NULL, released_by_actor_id = NULL, protection_ended_at = NULL,
+               protection_ended_by_actor_id = NULL`,
+      where: sql`released_at IS NOT NULL`,
+      kind: "reactivated",
+    }),
+});
+
+/**
+ * Ends a released hold's 30 days of protection now, as Purview lets an administrator lift its
+ * delay hold; refused while the hold is in force, and one whose protection is over answers as it is.
+ */
+const endHoldProtection = implement(contracts.endHoldProtection, {
+  scope: "organization",
   async handler(ctx, input) {
-    const released = await one<{ id: string }>(
-      ctx.tx,
-      sql`UPDATE legal_holds SET released_at = ${ctx.now}, released_by_actor_id = ${ctx.actor.id}
-           WHERE id = ${input.legal_hold_id} AND released_at IS NULL RETURNING id`,
-    );
-    if (released)
-      await audit(ctx.tx, scopeOf(ctx), {
-        kind: "legal_hold.released",
-        actorId: ctx.actor.id,
-        channel: ctx.channel,
-        subjectKind: "legal_hold",
-        subjectId: released.id,
+    const hold = await holdOf(ctx, input.legal_hold_id);
+    if (hold.state === "in_force")
+      throw refused({
+        code: "hold-in-force",
+        message: "Release this hold before ending its protection.",
       });
-    return holdOf(ctx, input.legal_hold_id);
+    const since = new Date(ctx.now.getTime() - HOLD_RELEASE_DELAY_DAYS * 86_400_000);
+    return standing(ctx, hold.id, {
+      set: sql`protection_ended_at = ${ctx.now}, protection_ended_by_actor_id = ${ctx.actor.id}`,
+      where: sql`released_at IS NOT NULL AND protection_ended_at IS NULL AND released_at > ${since}`,
+      kind: "protection_ended",
+    });
   },
 });
 
@@ -333,5 +398,7 @@ export const holdOperations = [
   listLegalHolds,
   placeLegalHold,
   releaseLegalHold,
+  reactivateLegalHold,
+  endHoldProtection,
   exportHeldMaterial,
 ] as const;

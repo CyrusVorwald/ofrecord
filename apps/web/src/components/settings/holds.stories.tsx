@@ -37,6 +37,7 @@ const hold = (n: number, fields: Partial<LegalHold> = {}): LegalHold => ({
   name: `Ferncliff claim ${n}`,
   kind: "litigation",
   reason: "A notice of claim on 3 May.",
+  whole_organization: false,
   cases: [named(caseId, "Case 35")],
   meetings: [],
   custodians: [named(people.rowan.id, "Rowan Reviewer"), named(people.riley.id, "Riley Requester")],
@@ -47,6 +48,7 @@ const hold = (n: number, fields: Partial<LegalHold> = {}): LegalHold => ({
   placed_by_actor_id: people.ada.id,
   released_at: null,
   released_by_actor_id: null,
+  protection_ended_at: null,
   deletion_resumes_at: null,
   exports: [],
   ...fields,
@@ -126,6 +128,14 @@ type Story = StoryObj<typeof meta>;
 
 const row = (n: number) => document.getElementById(`hold-${id(n)}`) as HTMLElement;
 /** The form opens in a dialog, rendered at the end of the page, outside the story's canvas. */
+type Play = Parameters<NonNullable<Story["play"]>>[0];
+/** Opens Place hold and names the hold, answering the form. */
+async function placing({ canvas, userEvent }: Play, name: string) {
+  await userEvent.click(canvas.getByRole("button", { name: "Place hold" }));
+  const form = await dialog();
+  await userEvent.type(form.getByLabelText("Name"), name);
+  return form;
+}
 const dialog = async () =>
   within(await within(document.body).findByRole("dialog", { name: "Place hold" }));
 
@@ -143,7 +153,10 @@ export const List: Story = {
     );
     await expect(row(2)).toHaveTextContent("Request 2026-114 · Records request");
     await expect(row(3)).toHaveTextContent("Released. Deletion resumes 19 November 2026");
-    await expect(within(row(3)).queryByRole("button")).toBeNull();
+    await expect(within(row(3)).queryByRole("button", { name: /^Export/ })).toBeNull();
+    await expect(
+      within(row(3)).getByRole("button", { name: "Reactivate Ferncliff claim 3" }),
+    ).toBeVisible();
     await expect(
       canvas.getByRole("button", { name: "Export what Ferncliff claim 1 covers" }),
     ).toBeVisible();
@@ -169,10 +182,9 @@ export const Place: Story = {
     [[/POST \/api\/v1\/legal-holds$/, () => json(201, hold(4))]],
     [hold(4), ...holds],
   ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Place hold" }));
-    const form = await dialog();
-    await userEvent.type(form.getByLabelText("Name"), "Ferncliff claim 4");
+  play: async (context) => {
+    const { userEvent } = context;
+    const form = await placing(context, "Ferncliff claim 4");
     await userEvent.click(form.getByRole("radio", { name: "A records request" }));
     await userEvent.type(form.getByLabelText("Reason"), "A request under the state law.");
     await userEvent.click(form.getByRole("combobox", { name: "Cases" }));
@@ -188,6 +200,7 @@ export const Place: Story = {
           name: "Ferncliff claim 4",
           kind: "records_request",
           reason: "A request under the state law.",
+          whole_organization: false,
           case_ids: [caseId],
           custodian_actor_ids: [],
           starts_on: "2026-03-01",
@@ -280,5 +293,99 @@ export const Export: Story = {
     const link = await canvas.findByRole("link", { name: "Download the export" });
     await expect(link).toHaveAttribute("href", "https://storage.example/export.zip");
     await expect(row(1)).toHaveTextContent("15 items. The link works for five minutes.");
+  },
+};
+
+/**
+ * Holding the whole organization names no cases or people, and asks first, naming what it holds,
+ * every person's private notes among it; only then is it sent.
+ */
+export const WholeOrganization: Story = {
+  beforeEach: api(
+    [[/POST \/api\/v1\/legal-holds$/, () => json(201, hold(5, { whole_organization: true }))]],
+    [hold(5, { whole_organization: true, cases: [], custodians: [] }), ...holds],
+  ),
+  play: async (context) => {
+    const { userEvent } = context;
+    const form = await placing(context, "Agency-wide claim");
+    await userEvent.type(form.getByLabelText("Reason"), "A notice of claim.");
+    await userEvent.click(form.getByRole("checkbox", { name: "The whole organization" }));
+    await expect(form.queryByRole("combobox", { name: "Cases" })).toBeNull();
+    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+    await expect(sent).toEqual([]);
+    await expect(
+      form.getByText(
+        "This holds everything in the organization: every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "Hold everything" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          name: "Agency-wide claim",
+          kind: "litigation",
+          reason: "A notice of claim.",
+          whole_organization: true,
+          case_ids: [],
+          custodian_actor_ids: [],
+          starts_on: null,
+          ends_on: null,
+        },
+      ]),
+    );
+    await waitFor(() => expect(row(5)).toHaveTextContent("The whole organization"));
+  },
+};
+
+/** A released hold is reactivated at once; the list read again shows it in force. */
+export const Reactivate: Story = {
+  beforeEach: api(
+    [[/POST \/api\/v1\/legal-holds\/[^/]+\/reactivate$/, () => json(200, hold(3))]],
+    [hold(1), hold(2), hold(3)],
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Reactivate Ferncliff claim 3" }));
+    await waitFor(() => expect(sent).toEqual([{}]));
+    await waitFor(() => expect(row(3)).toHaveTextContent("In force"));
+  },
+};
+
+/** A hold released today, still protecting what it covered. */
+const releasedToday = hold(6, {
+  state: "released",
+  released_at: at,
+  released_by_actor_id: people.ada.id,
+  deletion_resumes_at: "2099-01-01T00:00:00.000Z",
+});
+
+/** Ending a released hold's protection asks first; the list read again says when it ended. */
+export const EndProtection: Story = {
+  parameters: { queries: queries([releasedToday]) },
+  beforeEach: api(
+    [[/POST \/api\/v1\/legal-holds\/[^/]+\/end-protection$/, () => json(200, releasedToday)]],
+    [
+      {
+        ...releasedToday,
+        protection_ended_at: "2026-10-21T10:00:00.000Z",
+        deletion_resumes_at: "2026-10-21T10:00:00.000Z",
+      },
+    ],
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "End the protection of Ferncliff claim 6 now" }),
+    );
+    await expect(
+      canvas.getByText(
+        "End this hold's protection now? What it covered can be deleted at once, by schedule or by a person.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "End protection" }));
+    await expect(
+      await canvas.findByText(/Released\. Protection ended 21 October 2026/),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "End the protection of Ferncliff claim 6 now" }),
+    ).toBeNull();
   },
 };

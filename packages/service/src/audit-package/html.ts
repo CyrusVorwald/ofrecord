@@ -690,7 +690,7 @@ function holdsBlock({ actorName }: CaseView, holds: AuditLegalHold[]): string {
     ["Hold", "Kind", "Reason", "Placed", "Released"],
     holds.map((h) =>
       row([
-        e(h.name),
+        e(h.whole_organization ? `${h.name} (the whole organization)` : h.name),
         e(holdKindWords[h.kind]),
         e(h.reason),
         e(`${actorName(h.placed_by_actor_id)} at ${when(h.placed_at)}`),

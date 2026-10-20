@@ -49,6 +49,12 @@ describe("a hold's standing", () => {
     expect(holdStanding({ releasedAt: day("2026-05-01"), now }).protects).toBe(false);
     expect(holdStanding({ releasedAt: day("2026-05-16"), now }).protects).toBe(false);
   });
+
+  it("protects no more once a records officer ends the 30 days early", () => {
+    expect(
+      holdStanding({ releasedAt: day("2026-06-01"), protectionEndedAt: day("2026-06-10"), now }),
+    ).toEqual({ state: "released", deletionResumesAt: day("2026-06-10"), protects: false });
+  });
 });
 
 describe("government customers", () => {

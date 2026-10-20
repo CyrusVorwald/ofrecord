@@ -32,4 +32,15 @@ describe("placing a legal hold", () => {
       messages(placeLegalHold.input.safeParse({ ...base, reason: " ", case_ids: [id] })),
     ).toEqual(["Enter a reason."]);
   });
+
+  it("holds the whole organization alone, naming nothing else", () => {
+    expect(placeLegalHold.input.safeParse({ ...base, whole_organization: true }).success).toBe(
+      true,
+    );
+    expect(
+      messages(
+        placeLegalHold.input.safeParse({ ...base, whole_organization: true, case_ids: [id] }),
+      ),
+    ).toEqual(["A hold on the whole organization names no cases, meetings, or people."]);
+  });
 });

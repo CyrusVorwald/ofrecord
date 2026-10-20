@@ -20,32 +20,32 @@
       "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
     },
     "@ofrecord/db": {
-      "lines": 5392,
-      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
+      "lines": 5405,
+      "reason": "wave 6, slice F: a whole-organization hold, reactivating a released hold, and ending its protection early"
     },
     "@ofrecord/engine": {
-      "lines": 8938,
-      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
+      "lines": 8942,
+      "reason": "wave 6, slice F: a whole-organization hold, reactivating a released hold, and ending its protection early"
     },
     "@ofrecord/ports": {
       "lines": 2416,
       "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
-      "lines": 14077,
-      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
+      "lines": 14142,
+      "reason": "wave 6, slice F: a whole-organization hold, reactivating a released hold, and ending its protection early"
     },
     "@ofrecord/service": {
-      "lines": 45854,
-      "reason": "wave 6, slice F: retention classes and legal holds (one hold check, owner functions, triggers, disposal job, export, capture gate)"
+      "lines": 45911,
+      "reason": "wave 6, slice F: a whole-organization hold, reactivating a released hold, and ending its protection early"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 45855,
-      "reason": "wave 6, slice F: the Legal holds page under settings, for records officers"
+      "lines": 46008,
+      "reason": "wave 6, slice F: a whole-organization hold, reactivating a released hold, and ending its protection early"
     },
     "tools": {
       "lines": 2292,

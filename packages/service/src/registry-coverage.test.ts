@@ -16,6 +16,8 @@ const emitsNothing: Record<string, string> = {
   "operation:place-legal-hold":
     "Legal holds are read through list-legal-holds alone, by records officers; no client store holds them, the change feed must not tell others a hold exists, and the audit log records each one (wave 6, slice F).",
   "operation:release-legal-hold": "As place-legal-hold.",
+  "operation:reactivate-legal-hold": "As place-legal-hold.",
+  "operation:end-hold-protection": "As place-legal-hold.",
   "operation:export-held-material":
     "An export is read by the records officer who made it, from its answer and list-legal-holds; the audit log records it (wave 6, slice F).",
   "job:dispose-material":

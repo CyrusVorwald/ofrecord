@@ -42,6 +42,14 @@ test("a records officer places a hold over a case, exports it, and releases it",
   await row.getByRole("button", { name: "Release", exact: true }).click();
   await expect(row).toContainText("Released. Deletion resumes");
   await expect(row.getByRole("button", { name: `Release ${name}` })).toHaveCount(0);
+
+  await row.getByRole("button", { name: `Reactivate ${name}` }).click();
+  await expect(row).toContainText("In force");
+  await row.getByRole("button", { name: `Release ${name}` }).click();
+  await row.getByRole("button", { name: "Release", exact: true }).click();
+  await row.getByRole("button", { name: `End the protection of ${name} now` }).click();
+  await row.getByRole("button", { name: "End protection", exact: true }).click();
+  await expect(row).toContainText("Released. Protection ended");
 });
 
 test("someone who is not a records officer is not offered legal holds", async ({
