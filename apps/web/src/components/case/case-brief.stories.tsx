@@ -113,6 +113,8 @@ const brief = (fields: Partial<Brief> = {}): Brief => ({
       "Based on Case 35 at version 7: 12 history entries, 3 evidence items, 4 context items, and 18 transcript lines.",
   },
   read_outside_text: true,
+  outside_text:
+    "It read text written outside your organization, so what it proposes waits for you.",
   dropped_lines: 0,
   model: { adapter: "fixture", name: "fixture", version: "1" },
   ...fields,

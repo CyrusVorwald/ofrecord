@@ -52,10 +52,8 @@ export function AssistantAnswer({ turn, scope }: { turn: Turn; scope: Scope }) {
       {turn.coverage && (
         <p className="text-xs text-pretty text-muted-foreground">{turn.coverage.sentence}</p>
       )}
-      {turn.read_outside_text && (
-        <p className="text-xs text-pretty text-muted-foreground">
-          It read text from outside your organization, so anything it was asked to do waits for you.
-        </p>
+      {turn.outside_text && (
+        <p className="text-xs text-pretty text-muted-foreground">{turn.outside_text}</p>
       )}
       {turn.drafts.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm">

@@ -193,3 +193,14 @@ export function searchCoverage(c: SearchCoverageParts): string {
   ];
   return `${parts.join("; ")}.`;
 }
+
+/**
+ * The one sentence every surface says when the assistant read text written outside the
+ * Organization (ADR 0013, section 8): an answer in Ask, the brief, and the minutes alike.
+ */
+export const OUTSIDE_TEXT_READ =
+  "It read text written outside your organization, so what it proposes waits for you.";
+
+/** That sentence, when a turn or a brief read outside text; else null. */
+export const outsideTextSentence = (read: boolean): string | null =>
+  read ? OUTSIDE_TEXT_READ : null;

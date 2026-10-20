@@ -1,5 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type BriefSection, basisKey, caseBriefSections, formatDate } from "@ofrecord/engine";
+import {
+  type BriefSection,
+  basisKey,
+  caseBriefSections,
+  formatDate,
+  outsideTextSentence,
+} from "@ofrecord/engine";
 import type { Outline, PageDoc, PageKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
@@ -282,6 +288,7 @@ async function shownBrief(tx: Tx, row: BriefRow): Promise<NonNullable<Brief>> {
     }),
     coverage: { sentence: row.coverage.sentence ?? "" },
     read_outside_text: row.read_outside_text,
+    outside_text: outsideTextSentence(row.read_outside_text),
     dropped_lines: row.dropped_lines,
     model: { adapter: row.adapter, name: row.model_name, version: row.model_version },
   };

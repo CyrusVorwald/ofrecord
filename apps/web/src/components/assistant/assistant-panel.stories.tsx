@@ -62,6 +62,7 @@ const answer = (fields: Partial<Turn> = {}): Turn => ({
   ],
   drafts: [],
   read_outside_text: false,
+  outside_text: null,
   share: { allowed: true, blocker: null },
   model: { adapter: "fixture", name: "fixture", version: "1" },
   worked_ms: 8000,
@@ -315,6 +316,8 @@ export const OutsideText: StoryObj<typeof AssistantAnswer> = {
       scope={scope}
       turn={answer({
         read_outside_text: true,
+        outside_text:
+          "It read text written outside your organization, so what it proposes waits for you.",
         citations: [
           {
             start: 0,
@@ -336,7 +339,7 @@ export const OutsideText: StoryObj<typeof AssistantAnswer> = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByText(/It read text from outside your organization/);
+    await canvas.findByText(/It read text written outside your organization, so what it proposes/);
     await canvas.findByText(/written outside your organization by Dana Reyes/);
     await canvas.findByRole("link", { name: "Add a comment to Case 35." });
   },

@@ -1138,6 +1138,12 @@
               "null"
             ]
           },
+          "outside_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "read_outside_text": {
             "type": "boolean"
           },
@@ -1194,6 +1200,7 @@
           "work_log",
           "drafts",
           "read_outside_text",
+          "outside_text",
           "share",
           "model",
           "worked_ms",
@@ -2089,6 +2096,12 @@
               "null"
             ]
           },
+          "outside_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "read_outside_text": {
             "type": "boolean"
           },
@@ -2117,6 +2130,7 @@
           "follow_ups",
           "coverage",
           "read_outside_text",
+          "outside_text",
           "dropped_lines",
           "model"
         ],

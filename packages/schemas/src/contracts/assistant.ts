@@ -103,6 +103,8 @@ const Turn = z
     drafts: z.array(TurnDraft),
     /** The turn read text written outside the Organization, so what outsiders see was drafted. */
     read_outside_text: z.boolean(),
+    /** The engine's one sentence saying so (`outsideTextSentence`), as the brief's; else null. */
+    outside_text: z.string().nullable(),
     /**
      * Whether "Share this answer" may add it as a Comment: only when every source it cites is one
      * every reader of the case may read; otherwise the sentence naming what stops it.
@@ -245,6 +247,8 @@ const CaseBrief = z
     ),
     coverage: z.object({ sentence: z.string() }),
     read_outside_text: z.boolean(),
+    /** The engine's one sentence saying it read outside text, as an answer's; else null. */
+    outside_text: z.string().nullable(),
     /** Lines the model wrote that cited nothing it read, left out. */
     dropped_lines: z.int().min(0),
     model: z.object({ adapter: z.string(), name: z.string(), version: z.string() }),

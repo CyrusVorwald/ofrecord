@@ -345,9 +345,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
           <footer className="flex flex-col gap-2 border-t pt-3">
             <p className="text-xs text-muted-foreground">
               {current.coverage.sentence}
-              {current.read_outside_text
-                ? " It read text written outside your organization; what it proposes waits for you."
-                : ""}
+              {current.outside_text ? ` ${current.outside_text}` : ""}
             </p>
             <PageActions
               at={at}

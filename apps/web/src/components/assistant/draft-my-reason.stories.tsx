@@ -88,6 +88,7 @@ export const NoDraft: Story = {
                 ],
                 drafts: [],
                 read_outside_text: false,
+                outside_text: null,
                 share: null,
                 model: null,
                 worked_ms: 900,

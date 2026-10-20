@@ -11,6 +11,7 @@ import {
   excerptOf,
   linkStep,
   mergeCandidates,
+  outsideTextSentence,
   searchCoverage,
 } from "./context.ts";
 
@@ -187,5 +188,14 @@ describe("a search's coverage note", () => {
     ).toBe(
       "Searched OfRecord and Outlook as Ada Approver; SharePoint and OneDrive not allowed; Microsoft Teams did not answer.",
     );
+  });
+});
+
+describe("the outside-text sentence", () => {
+  it("is one sentence for every surface, said only when outside text was read", () => {
+    expect(outsideTextSentence(true)).toBe(
+      "It read text written outside your organization, so what it proposes waits for you.",
+    );
+    expect(outsideTextSentence(false)).toBeNull();
   });
 });
