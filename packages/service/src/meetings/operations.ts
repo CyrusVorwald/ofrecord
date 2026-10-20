@@ -74,7 +74,7 @@ const attendeesOf = (ctx: Ctx, meetingId: string) =>
   );
 
 /** The Cases a Meeting is about, with each one's Process slug and meeting settings. */
-async function casesOf(ctx: Ctx, meetingId: string) {
+async function casesOf(ctx: Pick<Ctx, "tx">, meetingId: string) {
   const found = await rows<{ case_id: string; slug: string; definition: unknown }>(
     ctx.tx,
     sql`SELECT mc.case_id, p.slug, pv.definition FROM meeting_cases mc
@@ -92,10 +92,39 @@ async function casesOf(ctx: Ctx, meetingId: string) {
   }));
 }
 
-async function inForceFor(ctx: Ctx, process: ProcessMeetingSettings | undefined) {
+type SettingsRead = Pick<Ctx, "tx" | "session" | "defaults" | "ports">;
+
+async function inForceFor(ctx: SettingsRead, process: ProcessMeetingSettings | undefined) {
   const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
   return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), process);
 }
+
+/**
+ * The Meetings among `meetingIds` whose AI is off (ADR 0018, section 6): the Organization's setting,
+ * or that of any Process of a Case the Meeting is about, since a Process only tightens. Their
+ * transcripts reach no model: the assistant does not read them, no brief is made from them, and no
+ * minutes are drafted of them (wave 6 fix phase, SA-1).
+ */
+export async function meetingsWithAiOff(
+  ctx: SettingsRead,
+  meetingIds: readonly string[],
+): Promise<Set<string>> {
+  const off = new Set<string>();
+  for (const id of new Set(meetingIds)) {
+    const cases = await casesOf(ctx, id);
+    const processes = cases.length ? cases.map((c) => c.meetings) : [undefined];
+    for (const process of processes)
+      if ((await inForceFor(ctx, process)).ai === "off") {
+        off.add(id);
+        break;
+      }
+  }
+  return off;
+}
+
+/** The words a Meeting with AI off answers a model's use of it with. */
+export const MEETING_AI_OFF =
+  "AI is off for this meeting, so the assistant does not read its transcript.";
 
 /** The Meeting as `get-meeting` answers it. */
 export async function shown(ctx: Ctx, row: MeetingRow) {

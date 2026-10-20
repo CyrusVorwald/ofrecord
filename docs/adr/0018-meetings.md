@@ -88,7 +88,7 @@ Every captured meeting is treated as all-party, wherever its participants are. B
 6. pause and stop at one press; an objection stops capture or leaves that speaker out; a participant's segments can be redacted later, the redaction recorded;
 7. a capture indicator that cannot be hidden, and an automatic stop when no app holds the microphone.
 
-Capture is a setting of the Organization and of each Process, a Process only tightening, so a review panel whose rules ban recording and AI runs in OfRecord with both off. Capture starts only once the server has recorded the gate's answer: the indicator says it is starting until then.
+Capture is a setting of the Organization and of each Process, a Process only tightening, so a review panel whose rules ban recording and AI runs in OfRecord with both off. Capture starts only once the server has recorded the gate's answer: the indicator says it is starting until then. AI off is enforced where a model would read the meeting, not only shown: the assistant reads no transcript of a meeting whose AI is off (the Organization's setting or any Process of a Case it is about) and its coverage says so, OfRecord's own search hands the assistant none of its lines, no brief is made after its transcript, and drafting its minutes is refused, `meeting-ai-off` ("AI is off for this meeting, so the assistant does not read its transcript."; wave 6 fix phase, SA-1).
 
 **The vendor may not reuse what it hears.** OfRecord and its speech provider take no training on and keep nothing of a meeting's content, by contract and by architecture (section 3), and the notice says so ([ADR 0009](0009-model-gateway.md), section 1).
 

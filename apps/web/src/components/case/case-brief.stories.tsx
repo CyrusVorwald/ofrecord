@@ -57,6 +57,7 @@ const brief = (fields: Partial<Brief> = {}): Brief => ({
   case_id: CASE_ID,
   outline_id: null,
   meeting_id: null,
+  source_meeting_id: null,
   trigger: "transcript",
   made_at: "2026-10-20T14:02:00.000Z",
   stale: false,

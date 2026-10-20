@@ -26,11 +26,15 @@ const recordWords: Record<Found["records"][number]["kind"], string> = {
   decision: "Decision",
   evidence: "Evidence",
   case: "Closed case",
+  transcript_segment: "Transcript",
+  context_item: "Connected item",
+  page: "Page",
 };
 
 /**
  * Search for a case (ADR 0014, section 7; docs/client-architecture.md, Context): the connected apps
- * as the reader, and OfRecord's own policies, decisions, evidence, and closed cases. What it finds
+ * as the reader, and OfRecord's own policies, decisions, evidence, closed cases, the transcripts the
+ * reader attended, connected items, and frozen pages. What it finds
  * elsewhere are leads, held in this panel alone and gone when it closes; Attach brings one onto the
  * case, read again as the reader. The coverage note says what was searched, as whom.
  */

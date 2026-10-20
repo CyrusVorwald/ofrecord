@@ -4,9 +4,10 @@ import type { Outline, PageDoc, PageKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { type DraftRow, recordEvent, standingsOf, statusOf } from "../drafts/store.ts";
+import { type DraftRow, standingsOf, statusOf, supersedeDrafts } from "../drafts/store.ts";
 import { invalid, notFound, notPermitted, refused } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
 import {
   type CallerContext,
   implement,
@@ -14,7 +15,7 @@ import {
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { type BriefMade, type BriefPlan, briefTask } from "./brief.ts";
 import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
 import type { Execute } from "./reads.ts";
@@ -43,6 +44,8 @@ interface BriefAt {
 interface Prepared {
   at: BriefAt;
   trigger: Trigger;
+  /** The meeting whose transcript set it off, for the job's brief. */
+  sourceMeetingId: string | null;
   outcome: TurnOutcome;
   made: BriefMade;
 }
@@ -71,10 +74,22 @@ const meetingTitle = async (tx: Tx, at: BriefAt) =>
     : null;
 
 /** What the turn is asked to write: the case brief's sections, or an Outline's, and the page. */
-async function planOf(tx: Tx, at: BriefAt, now: Date): Promise<BriefPlan> {
+async function planOf(
+  tx: Tx,
+  deps: Pick<ServiceDeps, "defaults" | "ports">,
+  session: CallerContext["session"],
+  at: BriefAt,
+  now: Date,
+): Promise<BriefPlan> {
   const c = await caseOf(tx, at);
   const meeting = await meetingTitle(tx, at);
   if (at.meetingId && meeting === null) throw notFound("That meeting is not on this case.");
+  // Minutes of a meeting whose AI is off are written by a person (ADR 0018, section 6).
+  if (
+    at.meetingId &&
+    (await meetingsWithAiOff({ tx, session, ...deps }, [at.meetingId])).has(at.meetingId)
+  )
+    throw refused({ code: "meeting-ai-off", message: MEETING_AI_OFF });
   const base = { projectId: at.projectId, caseId: at.caseId };
   if (!at.outlineId)
     return {
@@ -115,10 +130,11 @@ export async function makeBrief(
   caller: CallerContext,
   at: BriefAt,
   trigger: Trigger,
+  sourceMeetingId: string | null = null,
 ): Promise<Prepared> {
   const plan = await withSession(deps.db, caller.session, async (tx) => {
     refuseUnlessServed(await assistantSetting(tx, deps, caller.session.organizationId));
-    return planOf(tx, at, deps.clock.now());
+    return planOf(tx, deps, caller.session, at, deps.clock.now());
   });
   const task = briefTask(plan);
   const { idempotencyKey: _key, ...person } = caller;
@@ -131,7 +147,7 @@ export async function makeBrief(
     text: "",
     task,
   });
-  return { at, trigger, outcome, made: task.made };
+  return { at, trigger, sourceMeetingId, outcome, made: task.made };
 }
 
 /**
@@ -170,6 +186,7 @@ interface BriefRow {
   case_id: string;
   outline_id: string | null;
   meeting_id: string | null;
+  source_meeting_id: string | null;
   trigger: Trigger;
   draft_id: string | null;
   follow_up_draft_ids: string[];
@@ -183,7 +200,7 @@ interface BriefRow {
   created_at: Date;
 }
 
-const briefColumns = sql`id, case_id, outline_id, meeting_id, trigger, draft_id, follow_up_draft_ids,
+const briefColumns = sql`id, case_id, outline_id, meeting_id, source_meeting_id, trigger, draft_id, follow_up_draft_ids,
   basis_hash, coverage, read_outside_text, dropped_lines, adapter, model_name, model_version, created_at`;
 
 /** The same brief as its newest: one owner, Case, Outline, and Meeting. */
@@ -193,33 +210,38 @@ const sameBrief = (at: BriefAt) =>
 
 /** Sets aside the open Drafts of the briefs a newer one replaces, each told as superseded. */
 async function supersedeEarlier(ctx: OperationContext, at: BriefAt) {
-  const set = await rows<Pick<DraftRow, "id" | "project_id" | "case_id">>(
+  const [earlier] = await rows<{ ids: string[] }>(
     ctx.tx,
-    sql`UPDATE drafts SET status = 'superseded', resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id}
-         WHERE status = 'open' AND owner_actor_id = ${ctx.actor.id}
-           AND id IN (SELECT unnest(array_append(follow_up_draft_ids, draft_id)) FROM case_briefs
-                       WHERE owner_actor_id = ${ctx.actor.id} AND ${sameBrief(at)})
-         RETURNING id, project_id, case_id`,
+    sql`SELECT coalesce(array_agg(x), '{}') AS ids FROM case_briefs b,
+               unnest(array_append(b.follow_up_draft_ids, b.draft_id)) x
+         WHERE b.owner_actor_id = ${ctx.actor.id} AND ${sameBrief(at)} AND x IS NOT NULL`,
   );
-  for (const row of set) await recordEvent(ctx, row, "superseded");
+  await supersedeDrafts(ctx, earlier?.ids ?? []);
 }
 
-/** Stores the brief the turn made, as the person, with what it was made from. */
+/**
+ * Stores the brief the turn made, as the person, with what it was made from. One brief of a Case,
+ * Outline, and Meeting is stored for a person at a time (wave 6 fix phase, F8), so a second that
+ * finished alongside sees the first and sets it aside.
+ */
 export async function storeBrief(ctx: OperationContext, prepared: Prepared): Promise<Brief> {
   const { at, trigger, outcome, made } = prepared;
+  await lockTx(ctx.tx, "brief", `${ctx.actor.id}:${at.caseId}`);
   await supersedeEarlier(ctx, at);
   const { basis, hash } = await basisOf(ctx.tx, at.caseId);
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO case_briefs (id, organization_id, project_id, case_id, owner_actor_id, outline_id,
           meeting_id, trigger, draft_id, follow_up_draft_ids, basis, basis_hash, coverage,
-          read_outside_text, dropped_lines, adapter, model_name, model_version, created_at, created_by_actor_id)
+          read_outside_text, dropped_lines, adapter, model_name, model_version, created_at, created_by_actor_id,
+          source_meeting_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${at.projectId}, ${at.caseId}, ${ctx.actor.id},
           ${at.outlineId ?? null}, ${at.meetingId ?? null}, ${trigger}, ${made.draftId},
           ${uuidArray(made.followUps)}, ${jsonb(basis)}, ${hash},
           ${jsonb({ sentence: outcome.coverage.sentence, read: outcome.coverage.read })},
           ${outcome.readOutsideText}, ${made.dropped}, ${outcome.model.adapter},
-          ${outcome.model.name}, ${outcome.model.version}, ${ctx.now}, ${ctx.actor.id})`,
+          ${outcome.model.name}, ${outcome.model.version}, ${ctx.now}, ${ctx.actor.id},
+          ${prepared.sourceMeetingId})`,
   );
 
   // The person's pages hear of the brief as of its Draft, which the Brief tab reads (ADR 0011).
@@ -261,6 +283,7 @@ async function shownBrief(tx: Tx, row: BriefRow): Promise<NonNullable<Brief>> {
     case_id: row.case_id,
     outline_id: row.outline_id,
     meeting_id: row.meeting_id,
+    source_meeting_id: row.source_meeting_id,
     trigger: row.trigger,
     made_at: row.created_at.toISOString(),
     stale: now.hash !== row.basis_hash,

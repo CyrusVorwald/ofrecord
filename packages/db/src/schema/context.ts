@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { createdAt, id, timestamptz, updatedAt } from "./columns.ts";
+import { createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { records } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -68,6 +68,8 @@ export const contextItems = pgTable(
     fetchedAt: timestamptz("fetched_at").notNull(),
     /** When its app answered that it is gone; it stays, as what the Case saw. */
     goneAt: timestamptz("gone_at"),
+    /** Its title and words, for OfRecord's own search (wave 6 fix phase, P5). */
+    searchVector: searchVector(sql`title || ' ' || coalesce(body, '')`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -91,6 +93,7 @@ export const contextItems = pgTable(
       c.check("body_length", sql`${t.body} is null or length(${t.body}) <= 100000`),
       c.check("author_name_length", sql`length(${t.authorName}) between 1 and 200`),
       c.unique(t.projectId, t.source, t.externalId),
+      index("context_items_search_vector_idx").using("gin", t.searchVector),
     ];
   },
 );

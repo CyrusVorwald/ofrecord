@@ -6,7 +6,7 @@ import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { enqueue, jobById } from "../testing/jobs.ts";
 import type { JobKind } from "./kind.ts";
-import { claim, complete, fail, reclaim } from "./queue.ts";
+import { claim, complete, fail, reclaim, renew } from "./queue.ts";
 import { createWorker, type WorkerOptions } from "./worker.ts";
 
 /** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */
@@ -168,6 +168,26 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(own.map((j) => j.id)).toContain(id);
     expect(new Set(own.map((j) => j.organization_id))).toEqual(
       new Set([h.organization.organizationId]),
+    );
+  });
+
+  it("keeps a renewed lease past its length, and lets only its holder renew it", async () => {
+    const id = (await add("test-lease")) as string;
+    const claimed = await withSession(h.db, workerSession, (tx) =>
+      claim(tx, { workerId: "busy", now: h.clock.now(), limit: 50 }),
+    );
+    expect(claimed.map((j) => j.id)).toContain(id);
+    const at = (minutes: number) => new Date(h.clock.now().getTime() + minutes * 60_000);
+    const renewed = await withSession(h.db, workerSession, async (tx) => ({
+      holder: await renew(tx, { jobId: id, workerId: "busy", now: at(9) }),
+      other: await renew(tx, { jobId: id, workerId: "someone", now: at(9) }),
+    }));
+    expect(renewed).toEqual({ holder: true, other: false });
+    // Ten minutes after the claim, but one after the renewal: a one-minute-and-a-half lease holds.
+    await withSession(h.db, workerSession, (tx) => reclaim(tx, { now: at(10), leaseSeconds: 90 }));
+    expect((await h.sql("admin", (tx) => jobById(tx, id)))?.locked_by).toBe("busy");
+    await withSession(h.db, workerSession, (tx) =>
+      complete(tx, { jobId: id, workerId: "busy", now: at(10) }),
     );
   });
 

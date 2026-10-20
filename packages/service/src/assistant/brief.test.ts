@@ -624,9 +624,84 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     await h.drain();
     const made = (await h.run<{ brief: Brief | null }>("get-case-brief", web("reviewer"), on))
       .brief;
-    expect(made).toMatchObject({ trigger: "transcript", draft: { status: "open" } });
+    // It records the meeting that set it off, apart from the minutes' own meeting.
+    expect(made).toMatchObject({
+      trigger: "transcript",
+      meeting_id: null,
+      source_meeting_id: long.id,
+      draft: { status: "open" },
+    });
     expect(
       (await h.run<{ brief: Brief | null }>("get-case-brief", web("requester"), on)).brief,
     ).toBeNull();
+  });
+
+  it("makes one brief when two transcripts of a case arrive together, the model asked once", async () => {
+    const port = script(() => null, brief);
+    const c = await h.submittedPurchase({ vendor: "Two meetings" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    for (const title of ["First call", "Second call"]) {
+      const m = await h.run<{ id: string }>("create-meeting", "reviewer", {
+        ...on,
+        title,
+        starts_at: h.clock.now().toISOString(),
+        attendees: [],
+        send_invitation: false,
+      });
+      await h.run("upload-transcript", "reviewer", {
+        project_id: on.project_id,
+        meeting_id: m.id,
+        format: "webvtt",
+        body: `WEBVTT\n\n00:00:01.000 --> 00:00:09.000\n<v Rowan Reviewer>${"We talked about the quote. ".repeat(100)}</v>\n`,
+      });
+    }
+    const asked = port.inputs.length;
+    await h.drain();
+    const made = await h.sql("reviewer", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM case_briefs WHERE case_id = ${c.id}`),
+    );
+    expect(made).toHaveLength(1);
+    // One turn: its scope read and its answer, not two of each.
+    expect(port.inputs.length - asked).toBeLessThanOrEqual(2);
+  });
+
+  it("reads no transcript of a meeting whose AI is off, makes no brief of it, and drafts no minutes of it", async () => {
+    await h.run("update-organization-settings", "admin", { meetings: { ai: "off" } });
+    try {
+      const port = script(() => null, brief);
+      const made = await draft();
+      // The brief is made from the rest of the case; the meeting's lines never reach the model.
+      expect(
+        sourcesIn(port.inputs.at(-1) as CompletionInput).some((x) => x.id.startsWith("segment:")),
+      ).toBe(false);
+      expect(made.coverage.sentence).toContain("whose AI is off");
+      await expect(
+        draft("reviewer", { outline_id: "review-minutes", meeting_id: meetingId }),
+      ).rejects.toMatchObject({
+        message: "AI is off for this meeting, so the assistant does not read its transcript.",
+      });
+      const c = await h.submittedPurchase({ vendor: "AI off" });
+      const m = await h.run<{ id: string }>("create-meeting", "reviewer", {
+        project_id: at.project_id,
+        case_id: c.id,
+        title: "Panel",
+        starts_at: h.clock.now().toISOString(),
+        attendees: [],
+        send_invitation: false,
+      });
+      await h.run("upload-transcript", "reviewer", {
+        project_id: at.project_id,
+        meeting_id: m.id,
+        format: "webvtt",
+        body: `WEBVTT\n\n00:00:01.000 --> 00:00:09.000\n<v Rowan Reviewer>${"We talked about the quote. ".repeat(100)}</v>\n`,
+      });
+      await h.drain();
+      const briefs = await h.sql("reviewer", (tx) =>
+        rows<{ id: string }>(tx, sql`SELECT id FROM case_briefs WHERE case_id = ${c.id}`),
+      );
+      expect(briefs).toEqual([]);
+    } finally {
+      await h.run("update-organization-settings", "admin", { meetings: { ai: null } });
+    }
   });
 });

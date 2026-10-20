@@ -108,8 +108,10 @@ export const caseBriefs = pgTable(
     ownerActorId: uuid("owner_actor_id").notNull(),
     /** The Outline of the Case's Process version it fills, or null for the case brief. */
     outlineId: text("outline_id"),
-    /** The Meeting whose transcript set it off, or whose minutes it drafts. */
+    /** The Meeting whose minutes it drafts; null for the case brief and an Outline's page. */
     meetingId: uuid("meeting_id"),
+    /** The Meeting whose transcript set it off, for a brief the job made (`trigger` transcript). */
+    sourceMeetingId: uuid("source_meeting_id"),
     trigger: text("trigger", { enum: briefTriggers }).notNull(),
     draftId: uuid("draft_id"),
     followUpDraftIds: uuid("follow_up_draft_ids").array().notNull().default(sql`'{}'::uuid[]`),
@@ -132,6 +134,7 @@ export const caseBriefs = pgTable(
       c.ref(t.caseId, (): Scoped => cases),
       c.ref(t.draftId, (): Scoped => drafts),
       c.ref(t.meetingId, (): Scoped => meetings),
+      c.ref(t.sourceMeetingId, (): Scoped => meetings, { name: "source_meeting_id" }),
       c.actor(t.ownerActorId, "owner_actor_id"),
       c.oneOf(t.trigger, briefTriggers),
       c.check("owner", sql`${t.ownerActorId} = ${t.createdByActorId}`),
@@ -143,6 +146,7 @@ export const caseBriefs = pgTable(
       ),
       c.index(t.draftId),
       c.index(t.meetingId),
+      c.index(t.sourceMeetingId),
     ];
   },
 );

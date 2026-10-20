@@ -141,7 +141,7 @@ async function runTool(run: TurnRun, tc: ToolCall, offered: Set<string>): Promis
       caseId: text(input.case_id),
       q: text(input.q),
     });
-    return answer(found.summary, [], found.refused);
+    return answer(found.summary, found.sources, found.refused);
   }
   if (tc.name === "list-cases") {
     const listed = await listCasesFor(run, {

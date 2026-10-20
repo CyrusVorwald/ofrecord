@@ -19,7 +19,8 @@ type CitedKind =
   | "comment"
   | "context"
   | "segment"
-  | "policy";
+  | "policy"
+  | "page";
 
 /** Each kind as every reference names it (slice A's target kinds, `@ofrecord/schemas` page-text). */
 const targetKinds: Record<CitedKind, ReferenceTargetKind> = {
@@ -32,6 +33,7 @@ const targetKinds: Record<CitedKind, ReferenceTargetKind> = {
   context: "context_item",
   segment: "transcript_segment",
   policy: "policy_version",
+  page: "page_block",
 };
 
 export interface Source {
@@ -46,6 +48,8 @@ export interface Source {
   projectId: string | null;
   /** Who wrote it, when it was written outside the Organization. */
   outsideAuthor: string | null;
+  /** The block of a frozen page it is, which a reference to it names. */
+  blockId?: string | null;
 }
 
 /** Channels whose text was written outside the Organization (ADR 0013, section 8). */
@@ -65,7 +69,8 @@ function source(
   kind: CitedKind,
   row: Omit<Source, "key" | "kind" | "text"> & { text: string },
 ): Source {
-  const key = `${kind}:${row.id}${row.version === null ? "" : `@${row.version}`}`;
+  const block = row.blockId ? `#${row.blockId}` : "";
+  const key = `${kind}:${row.id}${row.version === null ? "" : `@${row.version}`}${block}`;
   return { ...row, key, kind, text: cut(row.text) };
 }
 
@@ -87,9 +92,9 @@ export const forModel = (s: Source): CompletionSource => ({
 export const asCited = (s: Source) => ({
   target_kind: targetKinds[s.kind],
   target_id: s.id,
-  // A Policy version is cited at its number, as every reference to one is (slice A).
-  target_version: s.kind === "policy" ? s.version : null,
-  target_block_id: null,
+  // A Policy version and a frozen page are cited at their number, as every reference to one is (slice A).
+  target_version: s.kind === "policy" || s.kind === "page" ? s.version : null,
+  target_block_id: s.blockId ?? null,
   hash: sha256Hex(s.text),
   label: s.label,
   case_id: s.caseId,
@@ -332,5 +337,40 @@ export function segmentSource(
     caseId: ref.caseId,
     projectId: ref.projectId,
     outsideAuthor: speaker.outside ? speaker.name : null,
+  });
+}
+
+/** Each kind OfRecord's own search finds, as a source names it. */
+const hitKinds: Partial<Record<string, CitedKind>> = {
+  policy: "policy",
+  decision: "decision",
+  evidence: "evidence",
+  case: "case",
+  transcript_segment: "segment",
+  page: "page",
+};
+
+/**
+ * A hit of OfRecord's own search (`search-context`'s `records`) as a source the answer may cite: the
+ * row by its reference, its excerpt the text read, written outside when its author is (ADR 0013,
+ * section 8; wave 6 fix phase, A1 and P5). A context item is read whole instead (`contextSource`).
+ */
+export function hitSource(hit: Json): Source | null {
+  const kind = hitKinds[str(hit.kind)];
+  const cite = (hit.cite ?? {}) as Json;
+  if (!kind) return null;
+  const version = typeof cite.target_version === "number" ? cite.target_version : null;
+  return source(kind, {
+    id: str(hit.id),
+    version,
+    blockId: typeof cite.target_block_id === "string" ? cite.target_block_id : null,
+    label:
+      kind === "page" && version !== null
+        ? `${str(hit.title)}, version ${version}`
+        : str(hit.title),
+    text: str(hit.excerpt) || str(hit.title),
+    caseId: typeof hit.case_id === "string" ? hit.case_id : null,
+    projectId: typeof hit.project_id === "string" ? hit.project_id : null,
+    outsideAuthor: typeof hit.outside_author === "string" ? hit.outside_author : null,
   });
 }

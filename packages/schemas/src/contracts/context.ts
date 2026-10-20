@@ -167,8 +167,9 @@ export const unlinkContext = contract({
  * narrowly from Evidence. Each connected provider is searched as the caller, so its own permissions
  * decide what they find; OfRecord's own decision-critical content (policies, Decisions and their
  * reasons, Evidence text, and closed cases as precedent) is searched in Postgres as the caller reads
- * it. Results are leads: kept nowhere, read by no brief, Decision, or judge, until a person
- * attaches one.
+ * it, with the transcripts the caller attended, the items pulled in from other apps, and frozen pages
+ * (wave 6 fix phase, P5). Results from other apps are leads: kept nowhere, read by no brief,
+ * Decision, or judge, until a person attaches one.
  */
 const ContextLead = z
   .object({
@@ -189,18 +190,45 @@ const ContextLead = z
 
 const RecordHit = z
   .object({
-    /** What it is in OfRecord: a policy, a Decision and its reason, Evidence's text, or a closed case. */
-    kind: z.enum(["policy", "decision", "evidence", "case"]),
+    /**
+     * What it is in OfRecord: a policy, a Decision and its reason, Evidence's text, a closed case, a
+     * line of a meeting's transcript, an item pulled in from another app, or a frozen page.
+     */
+    kind: z.enum([
+      "policy",
+      "decision",
+      "evidence",
+      "case",
+      "transcript_segment",
+      "context_item",
+      "page",
+    ]),
     id: z.string(),
     title: z.string(),
     excerpt: z.string().nullable(),
     project_id: z.string().nullable(),
     case_id: z.string().nullable(),
     occurred_at: z.string().nullable(),
+    /** The meeting a transcript line is of; null for any other kind. */
+    meeting_id: z.string().nullable(),
+    /** Who wrote it, when they are outside the organization; null otherwise. */
+    outside_author: z.string().nullable(),
     /** What a reference to it names. */
     cite: z.object({
-      target_kind: z.enum(["policy_version", "decision", "evidence", "case"]),
+      target_kind: z.enum([
+        "policy_version",
+        "decision",
+        "evidence",
+        "case",
+        "transcript_segment",
+        "context_item",
+        "page_block",
+      ]),
       target_id: z.string(),
+      /** The version a reference pins: a policy's number, or a frozen page's. */
+      target_version: z.number().int().nullable(),
+      /** The block of a frozen page it matched. */
+      target_block_id: z.string().nullable(),
     }),
   })
   .meta({ id: "RecordHit" });
@@ -242,7 +270,7 @@ export const searchContext = contract({
   }),
   permissions: ["project.read"],
   description:
-    "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, and closed cases. What it finds in other apps are leads, kept nowhere until the caller attaches one; it says what it searched and what it could not.",
+    "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, closed cases, the transcripts the caller attended, items pulled in from other apps, and frozen pages, each by how well it matches. What it finds in other apps are leads, kept nowhere until the caller attaches one; it says what it searched and what it could not.",
 });
 
 export const attachLead = contract({

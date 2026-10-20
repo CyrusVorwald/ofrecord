@@ -497,11 +497,13 @@ export const tableGrants = {
   text_references: { policy: "nullable_project", update: [], delete: false },
   /**
    * A context item (wave 6, slice K1; ADR 0014, section 7): a refresh changes its words, link, time,
-   * and whether it is gone; its app, kind, id, author, and outside mark never do.
+   * and whether it is gone, and raises its outside mark when a newer reply came from outside (it is
+   * never lowered); its app, kind, id, and author never change.
    */
   context_items: {
     policy: "project",
     update: [
+      "outside",
       "url",
       "title",
       "excerpt",

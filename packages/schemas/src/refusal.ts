@@ -51,6 +51,7 @@ export const refusalCodes = [
   "invalid-requirement",
   "last-administrator",
   "mandatory",
+  "meeting-ai-off",
   "no-delegation",
   "no-policy-version",
   "not-a-person",

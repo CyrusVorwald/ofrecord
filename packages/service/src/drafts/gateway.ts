@@ -108,7 +108,7 @@ const squeezed = (text: string) => text.replace(/\s+/g, " ").trim();
  * each quoted span. A fragment of a sentence never is, so the model cannot pass off a part that
  * reverses what was meant ("approve it" out of "don't approve it") as the person's (static review A3).
  */
-export function typedPieces(typed: string): Set<string> {
+function typedPieces(typed: string): Set<string> {
   const pieces = new Set<string>();
   const add = (piece: string) => {
     const p = squeezed(piece);
