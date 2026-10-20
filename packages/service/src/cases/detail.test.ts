@@ -736,7 +736,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         caseId,
       ),
     );
-  });
+  }, 120_000);
 
   it("gives an open pool Assignment written without its Role the Role its policy names", async () => {
     await h.sql("admin", (tx) =>

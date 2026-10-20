@@ -111,11 +111,25 @@ export const disposeMaterial = defineJobKind({
       projectId: null,
     };
   },
-  async handler(ctx) {
-    for (const m of await meetingsOf(ctx)) {
-      await disposeTranscript(ctx, m);
-      await disposeNotes(ctx, m);
+  /**
+   * Each Meeting in a transaction of its own (exploratory F12): the records lock is held for one
+   * Meeting's removal, so a hold placed meanwhile waits on that one alone, and a Meeting that fails
+   * keeps back no other. The job fails after the rest, so the next attempt tries it again.
+   */
+  async perform(_job, worker) {
+    const meetings = await worker.transaction((ctx) => meetingsOf(ctx));
+    let failed: unknown;
+    for (const m of meetings) {
+      await worker
+        .transaction(async (ctx) => {
+          await disposeTranscript(ctx, m);
+          await disposeNotes(ctx, m);
+        })
+        .catch((error: unknown) => {
+          failed ??= error;
+        });
     }
+    if (failed) throw failed;
   },
 });
 

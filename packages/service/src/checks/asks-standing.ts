@@ -113,5 +113,8 @@ export async function returnedAsks(
     };
     return [id, shown] as const;
   };
-  return Object.fromEntries(await Promise.all(asked.map(read)));
+  // In turn: the transaction's one client runs one statement at a time (exploratory F2).
+  const shown = [];
+  for (const a of asked) shown.push(await read(a));
+  return Object.fromEntries(shown);
 }

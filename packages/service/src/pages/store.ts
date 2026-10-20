@@ -231,23 +231,24 @@ async function suggestionsFor(ctx: Pick<OperationContext, "tx" | "actor">, pageI
          WHERE owner_actor_id = ${ctx.actor.id} AND status = 'open' AND operation = 'save-page-revision'
            AND input->>'page_id' = ${pageId} ORDER BY created_at, id`,
   );
-  return Promise.all(
-    drafts.map(async (d) => {
-      const base = await one<{ content: PageDoc }>(
-        ctx.tx,
-        sql`SELECT content FROM page_revisions WHERE id = ${d.input.base_revision_id}`,
-      );
-      const content = await readerCopy(ctx.tx, d.input.content);
-      return {
-        draft_id: d.id,
-        suggested_by_actor_id: d.created_by_actor_id,
-        base_revision_id: d.input.base_revision_id,
-        created_at: d.created_at.toISOString(),
-        content,
-        changes: pageChanges(base ? await readerCopy(ctx.tx, base.content) : null, content),
-      };
-    }),
-  );
+  // In turn: a transaction's one client runs one statement at a time (exploratory F2).
+  const out = [];
+  for (const d of drafts) {
+    const base = await one<{ content: PageDoc }>(
+      ctx.tx,
+      sql`SELECT content FROM page_revisions WHERE id = ${d.input.base_revision_id}`,
+    );
+    const content = await readerCopy(ctx.tx, d.input.content);
+    out.push({
+      draft_id: d.id,
+      suggested_by_actor_id: d.created_by_actor_id,
+      base_revision_id: d.input.base_revision_id,
+      created_at: d.created_at.toISOString(),
+      content,
+      changes: pageChanges(base ? await readerCopy(ctx.tx, base.content) : null, content),
+    });
+  }
+  return out;
 }
 
 /** A page in full, as `get-page` answers it. */

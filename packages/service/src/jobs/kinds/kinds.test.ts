@@ -16,6 +16,7 @@ import {
 import { SEND_DIGESTS_JOB } from "../../notifications/digest.ts";
 import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
 import { rows } from "../../session/index.ts";
+import { lockTx } from "../../sql.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../../testing/harness.ts";
 import { JUDGE_SUBSCRIPTIONS_JOB } from "../../views/judge-queue.ts";
 import { DELIVER_JOB } from "../../webhooks/deliveries.ts";
@@ -168,9 +169,7 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
       await tx.execute(sql`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`);
       followUp = worker.runOnce();
       await untilWaiting(h, sql`wait_event_type = 'Lock'`);
-      await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtext(${`events:${h.organization.organizationId}`}))`,
-      );
+      await lockTx(tx, "events", h.organization.organizationId);
     });
     expect(await followUp).toBe(1);
     const raised = await h.sql("admin", (tx) =>

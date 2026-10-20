@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { createDb, databaseTime, searchScanNote } from "@ofrecord/db";
 import { createApp } from "./app.ts";
+import { logFailure } from "./caller.ts";
 import { captureServer } from "./capture.ts";
 import { watchClock } from "./clock.ts";
 import { loadProfile } from "./profile.ts";
@@ -26,7 +27,7 @@ const { app, service, close } = createApp({
 // One production process (docs/client-architecture.md, Server): the API, the event stream, the
 // jobs worker (whose built-in kinds include sending the emailed notices), the emailed pages, and
 // the built web app.
-const worker = service.worker({ onError: (where, error) => console.error(where, error) });
+const worker = service.worker({ onError: (where, error) => logFailure(where, error) });
 worker.start();
 
 // In production the same process serves the built web app: static assets first, then the Start server

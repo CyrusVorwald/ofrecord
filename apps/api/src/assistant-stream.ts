@@ -3,7 +3,7 @@ import type { CallerContext, Service, TurnEvent } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
 import { apiCallerFrom } from "./app-caller.ts";
-import { apiErrorOf, errorResponse, notSignedIn } from "./caller.ts";
+import { apiErrorOf, errorResponse, logFailure, notSignedIn } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
 /**
@@ -89,7 +89,7 @@ class TurnHub {
         (error) => {
           if (turn.stop.signal.aborted) return this.end(turn, { name: "stopped", data: {} });
           const failure = apiErrorOf(error);
-          if (failure.status >= 500) console.error("assistant turn", turn.id, error);
+          logFailure(`assistant turn ${turn.id}`, error);
           this.end(turn, {
             name: "error",
             data: { error: { code: failure.code, message: failure.message, request_id: null } },
