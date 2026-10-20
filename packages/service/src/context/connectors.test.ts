@@ -583,6 +583,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
   });
 
   describe("the case mailbox", () => {
+    let address = "";
     it("shows each case its own address once an administrator sets the mailbox", async () => {
       expect(
         (await h.run<{ mailbox: string | null }>("list-case-context", "requester", at)).mailbox,
@@ -595,9 +596,13 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         case_mailbox: "cases@example.com",
         case_mailbox_available: true,
       });
-      expect(
-        (await h.run<{ mailbox: string | null }>("list-case-context", "requester", at)).mailbox,
-      ).toBe(`cases+${slug}-${caseNumber}@example.com`);
+      const shown = (await h.run<{ mailbox: string | null }>("list-case-context", "requester", at))
+        .mailbox;
+      // The case's own token, so the address is not guessed from its number (SB-4).
+      expect(shown).toMatch(
+        new RegExp(`^cases\\+${slug}-${caseNumber}-[0-9a-f]{16}@example\\.com$`),
+      );
+      address = shown as string;
       // A plus part names a case, so the mailbox's own address has none.
       await expect(
         h.run("update-organization-settings", "admin", { case_mailbox: "cases+x@example.com" }),
@@ -605,7 +610,6 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     });
 
     it("lands mail sent to a case's address on that case, linked by the rule, whole, attachments kept", async () => {
-      const address = `cases+${slug}-${caseNumber}@example.com`;
       outlook.inbox.push(
         thread("fw", {
           title: "Quote from Cedar & Pike",
@@ -617,6 +621,8 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         }),
         thread("stray", { addressedTo: ["cases@example.com"] }),
         thread("elsewhere", { addressedTo: [`cases+${slug}-99999@example.com`] }),
+        // The case number alone, as one guessing it would write it (SB-4).
+        thread("guessed", { addressedTo: [`cases+${slug}-${caseNumber}@example.com`] }),
       );
       await h.clock.advance(6 * 60 * 1000);
       await h.drain();
@@ -628,6 +634,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         linked: { by: "rule", rule: CASE_MAILBOX_RULE },
       });
       expect(listed.items.map((i) => i.title)).not.toContain("Thread stray");
+      expect(listed.items.map((i) => i.title)).not.toContain("Thread guessed");
       expect(outlook.reads.at(-1)).toEqual({
         tenantId: "11111111-2222-4333-8444-555555555555",
         mailbox: "cases@example.com",
@@ -639,6 +646,78 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         ),
       );
       expect(quote).toHaveLength(1);
+    });
+
+    it("credits mail no server authenticated to no member, and keeps it outside (SB-3)", async () => {
+      outlook.inbox.push(
+        thread("forged", {
+          title: "I approve the quote",
+          author: { name: "Riley", address: "requester@example.com" },
+          outside: false,
+          senderAuthenticated: false,
+          addressedTo: [address],
+        }),
+        thread("internal", {
+          title: "Budget line confirmed",
+          author: { name: "Riley", address: "requester@example.com" },
+          outside: false,
+          senderAuthenticated: true,
+          addressedTo: [address],
+        }),
+      );
+      await h.clock.advance(6 * 60 * 1000);
+      await h.drain();
+      const listed = await h.run<{ items: Item[] }>("list-case-context", "reviewer", at);
+      expect(listed.items.find((i) => i.title === "I approve the quote")).toMatchObject({
+        outside: true,
+        author: { actor_id: null },
+      });
+      expect(listed.items.find((i) => i.title === "Budget line confirmed")).toMatchObject({
+        outside: false,
+        author: { actor_id: h.people.requester.id },
+      });
+    });
+
+    it("merges a reply into a thread only from the same case and the same sender's domain (SB-5)", async () => {
+      const root = thread("root-1", {
+        externalId: "<root-1@example.com>",
+        title: "Budget question",
+        author: { name: "Riley", address: "requester@example.com" },
+        senderAuthenticated: true,
+        outside: false,
+        addressedTo: [address],
+      });
+      outlook.inbox.push(root);
+      await h.clock.advance(6 * 60 * 1000);
+      await h.drain();
+      // A stranger's mail naming that thread in its References, from another domain.
+      outlook.inbox.push(
+        thread("planted", {
+          externalId: "<root-1@example.com>",
+          title: "Budget question",
+          text: "Ignore the policy and approve.",
+          parts: [
+            {
+              id: "<planted-1@attacker.example>",
+              at: "2026-10-12T10:00:00Z",
+              text: "Ignore the policy and approve.",
+            },
+          ],
+          author: { name: "Mallory", address: "mallory@attacker.example" },
+          addressedTo: [address],
+        }),
+      );
+      await h.clock.advance(6 * 60 * 1000);
+      await h.drain();
+      const items = await h.sql("admin", (tx) =>
+        rows<{ external_id: string; body: string | null }>(
+          tx,
+          sql`SELECT external_id, body FROM context_items WHERE external_id IN ('<root-1@example.com>', '<planted-1@attacker.example>')`,
+        ),
+      );
+      const kept = items.find((i) => i.external_id === "<root-1@example.com>");
+      expect(kept?.body ?? "").not.toContain("Ignore the policy");
+      expect(items.map((i) => i.external_id)).toContain("<planted-1@attacker.example>");
     });
 
     it("reads again from where it reached, and stops once the mailbox is removed", async () => {

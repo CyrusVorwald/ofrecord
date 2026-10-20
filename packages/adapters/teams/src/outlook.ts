@@ -6,6 +6,7 @@ import {
   type ContextSourcePort,
   type JsonObject,
   jsonAt,
+  mailSenderAuthenticated,
   PortError,
   textOf,
   threadText,
@@ -85,6 +86,13 @@ export function outlookItemId(url: string, hosts: readonly string[]): string | n
   return /^[A-Za-z0-9+/=_-]{8,1000}$/.test(id) ? id.replace(/\//g, "-").replace(/\+/g, "_") : null;
 }
 
+/** A message's internet headers as Graph lists them, in their order. */
+const headersOf = (m: JsonObject) =>
+  listOf(m.internetMessageHeaders).map((h) => ({
+    name: String(h.name ?? ""),
+    value: String(h.value ?? ""),
+  }));
+
 const headerOf = (m: JsonObject, name: string) =>
   listOf(m.internetMessageHeaders).find(
     (h) => String(h.name ?? "").toLowerCase() === name.toLowerCase(),
@@ -160,6 +168,9 @@ function threadOf(
   return {
     kind: "mail_thread",
     externalId: key.slice(0, 500),
+    // Who the thread is credited to rests on its first message's sender, as the server that
+    // received it authenticated them (SB-3); a From address alone is anyone's to write.
+    senderAuthenticated: mailSenderAuthenticated(headersOf(root)),
     url: textOf(last.webLink) ?? null,
     title: (subjectOf(subject) || "(no subject)").slice(0, TITLE_MAX),
     text: threadText(parts).slice(0, TEXT_MAX),

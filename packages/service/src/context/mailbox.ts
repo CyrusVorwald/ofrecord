@@ -9,12 +9,13 @@ import { type Scope, scopeOf } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { microsoftTenantOf } from "./access.ts";
 import { fetchAttachments, keepAttachments, releaseOnRollback } from "./attachments.ts";
-import { recordContext } from "./store.ts";
+import { contextItemId, recordContext } from "./store.ts";
 
 /**
  * The Case mailbox (ADR 0014, section 7; docs/deployment-profiles.md, Outlook mail and Teams
  * messages): a shared mailbox in the Organization's Microsoft tenant. Mail forwarded or copied to
- * `<local>+<project>-<number>@<domain>` lands on that Case, linked by the rule "Sent to the case
+ * `<local>+<project>-<number>-<token>@<domain>` lands on that Case, the token the Case's own so
+ * the address cannot be guessed (static review SB-4), linked by the rule "Sent to the case
  * mailbox", shown whole to the Case's readers (the sender chose to share it with the Case), its
  * attachments kept as Documents. The System asks Graph every five minutes for what arrived since it
  * last asked, outbound only, so a boundary reads it too; nothing is pushed to OfRecord. Mail that
@@ -58,12 +59,45 @@ async function casesOf(ctx: OperationContext, mailbox: string, item: ContextCand
   const found = await rows<{ id: string; project_id: string; slug: string; number: number }>(
     ctx.tx,
     sql`SELECT c.id, c.project_id, p.slug, c.number FROM cases c JOIN projects p ON p.id = c.project_id
-         WHERE p.archived_at IS NULL AND (p.slug, c.number) IN (${sql.join(
-           named.map((n) => sql`(${n.projectSlug}, ${n.number})`),
+         WHERE p.archived_at IS NULL AND (p.slug, c.number, c.mailbox_token) IN (${sql.join(
+           named.map((n) => sql`(${n.projectSlug}, ${n.number}, ${n.token})`),
            sql`, `,
          )})`,
   );
   return found;
+}
+
+const domainOf = (address: string | null | undefined) =>
+  address?.split("@")[1]?.trim().toLowerCase() ?? null;
+
+/**
+ * The item as it lands on `caseIds`: merged into the thread its References name only when that
+ * thread is already on every one of those Cases and its first sender wrote from the same domain
+ * (static review SB-5). Anyone may write any References header, so another mail naming a thread
+ * would otherwise join it, and tie its whole text to a Case of the sender's choosing. Refused a
+ * merge, it is its own item, keyed by its own Message-ID.
+ */
+async function ownThread(
+  ctx: OperationContext,
+  projectId: string,
+  caseIds: readonly string[],
+  source: string,
+  item: ContextCandidate,
+): Promise<ContextCandidate> {
+  const id = contextItemId(ctx.session.organizationId, projectId, source, item.externalId);
+  const [held] = await rows<{ author_address: string | null; cases: string[] }>(
+    ctx.tx,
+    sql`SELECT ci.author_address,
+               ARRAY(SELECT cl.case_id::text FROM context_links cl
+                      WHERE cl.context_item_id = ci.id AND cl.unlinked_at IS NULL) AS cases
+          FROM context_items ci WHERE ci.id = ${id}`,
+  );
+  if (!held) return item;
+  const sameCases = caseIds.every((c) => held.cases.includes(c));
+  const sameDomain = domainOf(held.author_address) === domainOf(item.author.address);
+  if (sameCases && sameDomain) return item;
+  const own = item.parts?.at(-1)?.id ?? `${item.externalId}#${domainOf(item.author.address)}`;
+  return { ...item, externalId: own.slice(0, 500) };
 }
 
 /** The Cases of each Project an item lands on. */
@@ -121,7 +155,7 @@ export const readCaseMailbox = defineJobKind({
               link: { by: "rule", rule: CASE_MAILBOX_RULE },
               visibility: "case",
             },
-            [item],
+            [await ownThread(ctx, projectId, caseIds, port.source, item)],
           );
           await keepAttachments(ctx, projectId, port.source, files);
         });

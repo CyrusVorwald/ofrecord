@@ -30,6 +30,12 @@ export interface ContextCandidate {
   outside: boolean;
   /** A Party record the connector matched the author to, when it did. */
   partyId?: string | null;
+  /**
+   * For mail: whether the receiving server authenticated the author's address (`mailSender`
+   * below). False credits the item to no Member or External Participant and makes it outside
+   * text, since a From address alone is anyone's to write (static review SB-3).
+   */
+  senderAuthenticated?: boolean;
   /** Files the item carries that a person may keep as Documents (a mail's attachments). */
   attachments?: ContextAttachment[];
   /** Every address the item was sent to, lowercase: how an inbox routes it to a Case. */

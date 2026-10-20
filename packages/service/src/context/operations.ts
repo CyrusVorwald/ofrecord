@@ -58,11 +58,11 @@ async function itemOn(ctx: Ctx, caseId: string, id: string) {
 async function mailboxOfCase(ctx: Ctx, caseId: string): Promise<string | null> {
   const mailbox = await caseMailboxOf(ctx.tx);
   if (!mailbox) return null;
-  const [found] = await rows<{ slug: string; number: number }>(
+  const [found] = await rows<{ slug: string; number: number; mailbox_token: string }>(
     ctx.tx,
-    sql`SELECT p.slug, c.number FROM cases c JOIN projects p ON p.id = c.project_id WHERE c.id = ${caseId}`,
+    sql`SELECT p.slug, c.number, c.mailbox_token FROM cases c JOIN projects p ON p.id = c.project_id WHERE c.id = ${caseId}`,
   );
-  return found ? caseMailboxAddress(mailbox, found.slug, found.number) : null;
+  return found ? caseMailboxAddress(mailbox, found.slug, found.number, found.mailbox_token) : null;
 }
 
 const listCaseContext = implement(contracts.listCaseContext, {

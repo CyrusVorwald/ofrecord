@@ -84,6 +84,7 @@ export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export { isJsonObject, type JsonObject, jsonAt, textOf } from "./json.ts";
 export type { KmsPort, SigningKey } from "./kms.ts";
+export { mailSenderAuthenticated, sesSenderAuthenticated } from "./mail-authentication.ts";
 export * from "./meeting-platform.ts";
 export * from "./model.ts";
 export { authorizationUrl, calendarRefusal, idTokenClaims, tokenGrant } from "./oauth.ts";

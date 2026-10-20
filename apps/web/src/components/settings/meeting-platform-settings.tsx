@@ -119,7 +119,7 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
               placeholder="cases@agency.gov"
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
-              description="A shared mailbox in this tenant. Mail forwarded or copied to cases+<project>-<number>@ its domain lands on that case."
+              description="A shared mailbox in this tenant. Mail forwarded or copied to a case's own address at it, shown on the case, lands on that case."
               problem={problemAt(save.error, "case_mailbox")}
             />
           )}

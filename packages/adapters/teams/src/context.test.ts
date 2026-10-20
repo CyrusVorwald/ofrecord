@@ -217,7 +217,9 @@ describe("outlook mail", () => {
     });
     const byKey = new Map(first?.items.map((i) => [i.externalId, i]));
     // A copy of a reply is the thread the person linked: the same root, the same item.
-    expect(byKey.get(ROOT)?.addressedTo).toContain("cases+purchasing-3@example.com");
+    expect(byKey.get(ROOT)?.addressedTo).toContain(
+      "cases+purchasing-3-0123456789abcdef@example.com",
+    );
     // A forward's writer is unknown, so its words are outside text, whoever forwarded it.
     expect(byKey.get("<fw-quote-1@example.com>")).toMatchObject({
       outside: true,
@@ -239,7 +241,9 @@ describe("outlook mail", () => {
       internetMessageId: "<new-1@example.com>",
       subject: "New",
       from: { emailAddress: { name: "Ada Approver", address: "approver@example.com" } },
-      toRecipients: [{ emailAddress: { address: "cases+purchasing-3@example.com" } }],
+      toRecipients: [
+        { emailAddress: { address: "cases+purchasing-3-0123456789abcdef@example.com" } },
+      ],
       receivedDateTime: "2026-10-05T10:00:00Z",
       uniqueBody: { contentType: "text", content: "One more." },
     });
@@ -249,6 +253,41 @@ describe("outlook mail", () => {
       since: new Date(),
     });
     expect(later?.items.map((i) => i.externalId)).toEqual(["<new-1@example.com>"]);
+  });
+
+  it("says whether the receiving server authenticated a thread's first sender (SB-3)", async () => {
+    fresh();
+    const outlook = graphOutlook(options());
+    const access = { tenantId: fake.graph.teamsTenantId, mailbox: "cases@example.com" };
+    const first = await outlook.inbox?.({
+      access,
+      cursor: null,
+      since: new Date("2026-10-01T00:00:00Z"),
+    });
+    // Exchange's own tenant sent the recorded internal mail; it marks it so.
+    expect(first?.items.find((i) => i.externalId === ROOT)?.senderAuthenticated).toBe(true);
+    // A From address anyone may write, with no server's word for it.
+    fake.graph.deliverMail("cases@example.com", {
+      id: "AAMkAGcases-forged-1",
+      conversationId: "AAQkAGcases-conv-forged",
+      internetMessageId: "<forged-1@example.com>",
+      subject: "Approve it",
+      from: { emailAddress: { name: "Ada Approver", address: "approver@example.com" } },
+      toRecipients: [
+        { emailAddress: { address: "cases+purchasing-3-0123456789abcdef@example.com" } },
+      ],
+      receivedDateTime: "2026-10-06T10:00:00Z",
+      uniqueBody: { contentType: "text", content: "I approve." },
+      internetMessageHeaders: [{ name: "Authentication-Results", value: "spf=fail; dmarc=fail" }],
+    });
+    const later = await outlook.inbox?.({
+      access,
+      cursor: first?.cursor ?? null,
+      since: new Date(),
+    });
+    expect(later?.items.find((i) => i.externalId === "<forged-1@example.com>")).toMatchObject({
+      senderAuthenticated: false,
+    });
   });
 
   it("recognizes Outlook's links in each cloud, and no other host's", () => {

@@ -91,11 +91,14 @@ interface Author {
 }
 
 /**
- * Who wrote it, by exact address: a Member of the Organization, or an External Participant, who is
- * outside and of their Party; anyone else as the connector said. The item is outside text when its
+ * Who wrote it, by exact address once its sender was authenticated: a Member of the Organization,
+ * or an External Participant, who is outside and of their Party; anyone else as the connector said. The item is outside text when its
  * author is outside or the connector says any of its text is (a thread with an outside reply).
  */
 async function authorOf(w: ContextWriter, c: ContextCandidate): Promise<Author> {
+  // Mail whose sender no receiving server authenticated is anyone's to have written: no Member or
+  // External Participant is credited, and it is outside text (static review SB-3).
+  if (c.senderAuthenticated === false) return { actorId: null, outside: true, partyId: null };
   const address = c.author.address?.trim().toLowerCase() ?? null;
   const [known] = address
     ? await rows<{ actor_id: string; outside: boolean; party: string | null }>(
