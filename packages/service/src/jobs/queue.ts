@@ -115,6 +115,23 @@ export async function claim(
   );
 }
 
+/**
+ * Renews the lease of a job still running, as BullMQ renews a job's lock while it works: only the
+ * holder can, so a lease already reclaimed stays lost. A lease can then be short, and a worker that
+ * died is noticed soon after, not at the end of a lease sized for the longest run.
+ */
+export async function renew(
+  tx: Tx,
+  input: { jobId: string; workerId: string; now: Date },
+): Promise<boolean> {
+  const renewed = await rows<{ id: string }>(
+    tx,
+    sql`UPDATE jobs SET locked_at = ${input.now}
+         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL RETURNING id`,
+  );
+  return renewed.length === 1;
+}
+
 /** Marks the job done. Only the lease holder can; a lost lease changes nothing. */
 export async function complete(
   tx: Tx,

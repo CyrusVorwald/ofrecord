@@ -246,6 +246,40 @@ export const Reattached: Story = {
   },
 };
 
+/** The first answer's stream drops at once, and coming back finds the turn forgotten. */
+const lostRoutes: Parameters<typeof mockApi>[0] = [
+  [/POST \/api\/v1\/conversations\/ask\/stream/, streaming([["turn", { turn_id: TURN }]], true)],
+  [
+    /GET \/api\/v1\/conversations\/turns\/.*\/stream/,
+    () =>
+      Response.json(
+        {
+          error: {
+            code: "not_found",
+            message:
+              "That answer is no longer being followed. If it is not in the conversation, ask again.",
+            request_id: null,
+          },
+        },
+        { status: 404 },
+      ),
+  ],
+];
+
+/**
+ * OfRecord restarted mid-answer: coming back finds the turn no longer followed, so the page says
+ * so in the server's words and puts the question back in the box to ask again.
+ */
+export const Lost: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => mockApi(lostRoutes),
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await canvas.findByText(/Your question is back in the box/, {}, { timeout: 4000 });
+    expect(canvas.getByRole("textbox")).toHaveValue("What is missing?");
+  },
+};
+
 /** Stop ends the turn on purpose, which the server then keeps nothing of. */
 export const Stopped: Story = {
   parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
@@ -381,8 +415,12 @@ export const Sharing: StoryObj<typeof AssistantAnswer> = {
   },
 };
 
-/** A source of no case reads "Source unavailable", never a quote. */
-export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
+/**
+ * A Policy version a decision cites belongs to no case, and reads by its name and version where it
+ * stands, never "Source unavailable" (wave 6 fix phase, P2); only a source the reader can no longer
+ * read is unavailable.
+ */
+export const PolicySource: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
@@ -392,14 +430,24 @@ export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
           {
             start: 0,
             end: 26,
-            sources: [{ ...evidenceSource, target_kind: "policy_version", case_id: null }],
+            sources: [
+              {
+                ...evidenceSource,
+                target_kind: "policy_version",
+                label: "Purchasing policy, version 3",
+                case_id: null,
+              },
+              { ...evidenceSource, target_id: "gone", standing: "unavailable" },
+            ],
           },
         ],
       })}
     />
   ),
   play: async ({ canvasElement }) => {
-    await within(canvasElement).findByText("Source unavailable");
+    const canvas = within(canvasElement);
+    await canvas.findByText("Policy version: Purchasing policy, version 3");
+    expect(canvas.getAllByText("Source unavailable")).toHaveLength(1);
   },
 };
 

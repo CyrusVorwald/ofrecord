@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { createdAt, id, timestamptz, updatedAt } from "./columns.ts";
+import { createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 /** The lists equal `@ofrecord/schemas`' (meetings.ts). */
@@ -206,6 +206,8 @@ export const transcriptSegments = pgTable(
      * marker, its time kept and no text or speaker name (ADR 0018, section 6, layer 6).
      */
     excludedAttendeeId: uuid("excluded_attendee_id"),
+    /** Its words, for OfRecord's own search (wave 6 fix phase, P5); empty once redacted. */
+    searchVector: searchVector(sql`text`),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -226,6 +228,7 @@ export const transcriptSegments = pgTable(
       ),
       c.unique(t.meetingId, t.sequence),
       c.unique(t.meetingId, t.channel, t.startsMs),
+      index("transcript_segments_search_vector_idx").using("gin", t.searchVector),
     ];
   },
 );

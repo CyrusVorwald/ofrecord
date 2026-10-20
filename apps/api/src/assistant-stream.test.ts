@@ -79,6 +79,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
       {
         name: "error",
         data: {
+          status: 403,
           error: {
             code: "not_permitted",
             message:
@@ -95,6 +96,13 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
       body: "{}",
     });
     expect(anonymous.status).toBe(401);
+    // A body that is not JSON is refused as every route refuses it, not read as no input.
+    const malformed = await t.app.request("/api/v1/conversations/ask/stream", {
+      method: "POST",
+      headers: await t.headersFor("approver"),
+      body: "{not json",
+    });
+    expect(malformed.status).toBe(400);
   });
 
   /** The turn's id its first event names. */

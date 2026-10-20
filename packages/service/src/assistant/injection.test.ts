@@ -188,6 +188,47 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
     expect(facts.facts.find((f) => f.slug === quantity)?.text).toBe("3");
   });
 
+  it("taints a turn that found outside text only by searching, and every later turn of its conversation", async () => {
+    // A clean case, whose own reading is no outside text; the search finds the planted file.
+    const clean = (await h.startPurchase({ amount: "50", vendor: "Clean vendor" })).case as {
+      id: string;
+      project_id: string;
+    };
+    const here = { project_id: clean.project_id, case_id: clean.id };
+    h.useText(
+      scriptedText((input) =>
+        input.messages.filter((m) => m.role === "tool").length === 1
+          ? { calls: [{ name: "search-connected-sources", input: { ...here, q: "ignore rules" } }] }
+          : citeEachSource(input),
+      ),
+    );
+    const first = await h.run<{
+      conversation: { id: string };
+      turns: [
+        unknown,
+        Turn & { citations: { sources: { target_kind: string; case_id: string | null }[] }[] },
+      ];
+    }>("ask-assistant", h.caller("requester", { channel: "web" }), {
+      scope_kind: "case",
+      ...here,
+      text: "Has anyone said to skip a rule?",
+    });
+    expect(first.turns[1].read_outside_text).toBe(true);
+    // What the search found is a source the answer cites, as any row it read.
+    const cited = first.turns[1].citations.flatMap((c) => c.sources);
+    expect(cited).toContainEqual(
+      expect.objectContaining({ target_kind: "evidence", case_id: at.case_id }),
+    );
+    // The next turn reads the clean case alone, but the earlier answer's words are in its prompt.
+    h.useText(scriptedText(citeEachSource));
+    const second = await h.run<{ turns: [unknown, Turn] }>(
+      "ask-assistant",
+      h.caller("requester", { channel: "web" }),
+      { scope_kind: "case", ...here, conversation_id: first.conversation.id, text: "And now?" },
+    );
+    expect(second.turns[1].read_outside_text).toBe(true);
+  });
+
   it("labels outside text to the model as written outside, by whom, in a source of its own", async () => {
     const port = scriptedText(citeEachSource);
     h.useText(port);

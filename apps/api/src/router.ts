@@ -30,7 +30,8 @@ function queryInput(c: Context, op: OperationDefinition): Record<string, unknown
   return out;
 }
 
-async function bodyInput(c: Context): Promise<Record<string, unknown>> {
+/** A request's JSON object body, or the refusal every route gives one that is not (static review A8). */
+export async function bodyInput(c: Context): Promise<Record<string, unknown>> {
   const type = c.req.header("content-type") ?? "";
   const raw = await c.req.text();
   if (raw.trim() === "") return {};

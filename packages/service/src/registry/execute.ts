@@ -11,6 +11,7 @@ import {
   notPermitted,
   plainParse,
   ServiceError,
+  whileBusy,
 } from "../errors.ts";
 import { newestEventSequence, newestSequenceIn } from "../events.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
@@ -156,30 +157,32 @@ async function run(
   const status = caller.dryRun ? 200 : (op.status ?? 200);
   let syncId = 0;
   const prepared = await prepare();
-  const body = await runAs(
-    executor,
-    caller,
-    op.name,
-    // The record of the act (the rule that let it through, the Draft it sent or superseded) is
-    // part of the command, so the events it queues are written with the command's, before commit.
-    async (ctx) => {
-      const answer = await handled(ctx, op, input, prepared);
-      await executor.boundary.settle(ctx, op.name, input, answer);
-      return answer;
-    },
-    executor.clock.now(),
-    // After the events are written, in their transaction, so the stored answer carries their
-    // sync id: both commit, or neither does. A request that outlived its claim gives way to the
-    // retry that took the claim over, and its events roll back with it.
-    async (ctx, answer, lastSequence) => {
-      syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
-      if (
-        claim !== undefined &&
-        !(await completeKey(ctx.tx, claim, { status, body: answer, syncId }))
-      )
-        throw inFlight();
-    },
-  );
+  const store = () =>
+    runAs(
+      executor,
+      caller,
+      op.name,
+      // The record of the act (the rule that let it through, the Draft it sent or superseded) is
+      // part of the command, so the events it queues are written with the command's, before commit.
+      async (ctx) => {
+        const answer = await handled(ctx, op, input, prepared);
+        await executor.boundary.settle(ctx, op.name, input, answer);
+        return answer;
+      },
+      executor.clock.now(),
+      // After the events are written, in their transaction, so the stored answer carries their
+      // sync id: both commit, or neither does. A request that outlived its claim gives way to the
+      // retry that took the claim over, and its events roll back with it.
+      async (ctx, answer, lastSequence) => {
+        syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
+        if (
+          claim !== undefined &&
+          !(await completeKey(ctx.tx, claim, { status, body: answer, syncId }))
+        )
+          throw inFlight();
+      },
+    );
+  const body = op.retryWhenBusy ? await whileBusy(store) : await store();
   return { status, body, replayed: false, syncId };
 }
 

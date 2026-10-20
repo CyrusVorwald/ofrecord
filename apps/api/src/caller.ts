@@ -147,19 +147,19 @@ export class ApiFailure extends Error {
 const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 
 /** The response body and headers for an error. */
-export function errorResponse(c: Context, error: Failure): Response {
-  const requestId = c.get("requestId");
-  if (error.replayed) c.header("Idempotent-Replayed", "true");
+/** A failure as every error response carries it: its code, its words, and its details. */
+export function errorBodyOf(error: Failure, requestId: string | null): ApiErrorBody {
   const details = Object.fromEntries(
     errorDetailKeys
       .filter((k) => error.details?.[k] !== undefined)
       .map((k) => [k, error.details?.[k]]),
   ) as Omit<ApiErrorBody, "error">;
-  const body: ApiErrorBody = {
-    ...details,
-    error: { code: error.code, message: error.message, request_id: requestId ?? null },
-  };
-  return c.json(body, error.status as 400);
+  return { ...details, error: { code: error.code, message: error.message, request_id: requestId } };
+}
+
+export function errorResponse(c: Context, error: Failure): Response {
+  if (error.replayed) c.header("Idempotent-Replayed", "true");
+  return c.json(errorBodyOf(error, c.get("requestId") ?? null), error.status as 400);
 }
 
 /**

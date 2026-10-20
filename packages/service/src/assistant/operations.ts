@@ -208,13 +208,22 @@ const turnScope = (s: TurnScopeJson): TurnScope =>
     ? { kind: "case", projectId: s.project_id, caseId: s.case_id }
     : { kind: "party", recordId: s.record_id };
 
-/** The conversation to continue, with its turns as text, or a new one's scope. */
+/**
+ * The conversation to continue, with its turns as text, or a new one's scope. A conversation an
+ * earlier answer of which read outside text stays tainted (ADR 0013, section 8): that answer's words
+ * are in this turn's prompt, so this turn starts as having read outside text.
+ */
 async function priorOf(deps: ServiceDeps, caller: CallerContext, input: AskInput) {
-  if (!input.conversation_id) return { scope: scopeOfInput(input), history: [] };
+  if (!input.conversation_id)
+    return { scope: scopeOfInput(input), history: [], readOutsideText: false };
   return withSession(deps.db, caller.session, async (tx) => {
     const found = await readConversation(tx, input.conversation_id as string);
     const turns = await readTurns(tx, found.id);
-    return { scope: found.scope, history: turns.map((t) => ({ role: t.role, text: t.text })) };
+    return {
+      scope: found.scope,
+      history: turns.map((t) => ({ role: t.role, text: t.text })),
+      readOutsideText: turns.some((t) => t.read_outside_text),
+    };
   });
 }
 
@@ -247,7 +256,7 @@ async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: As
     ),
   );
   if (!deps.registryCall) throw new Error("The assistant needs the registry to call.");
-  const { scope, history } = await priorOf(deps, caller, input);
+  const { scope, history, readOutsideText } = await priorOf(deps, caller, input);
   const task = taskOf(scope, input);
   const { idempotencyKey: _key, ...person } = caller;
   const outcome = await runTurn({
@@ -256,7 +265,7 @@ async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: As
     caller: {
       ...person,
       channel: "assistant",
-      turn: { personText: input.text, readOutsideText: false },
+      turn: { personText: input.text, readOutsideText },
     },
     scope: turnScope(scope),
     history,
@@ -313,6 +322,8 @@ async function upsertConversation(ctx: OperationContext, input: AskInput, scope:
 const askAssistant = implement(contracts.askAssistant, {
   scope: "handler",
   prepare: (deps, caller, input) => prepareTurn(deps as AssistantDeps, caller, input),
+  // The answer is worked and paid for; a busy database waits a moment, not the person.
+  retryWhenBusy: true,
   async handler(ctx, input, prepared) {
     const { scope, outcome } = prepared as Prepared;
     const conversation = await upsertConversation(ctx, input, scope);

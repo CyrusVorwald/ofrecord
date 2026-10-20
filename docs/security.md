@@ -233,7 +233,7 @@ Everything is kept until an administrator sets a shorter period, an Organization
 | Path | Under a hold |
 |---|---|
 | The disposal job's unadded transcript (`dispose_transcript`) and notes their writer deleted (`dispose_deleted_notes`) | skipped; nothing removed, nothing recorded |
-| A redaction that removes a segment's words (`redact_transcript_segment`) | refused: "A legal hold covers this transcript, so its words cannot be removed." |
+| A redaction that removes a segment's words (`redact_transcript_segment`, called by `redact-transcript-segment` and by leaving a speaker out) | refused: "A legal hold covers this transcript, so its words cannot be removed." |
 | A person's delete of their notes | refused by trigger: "A legal hold covers these notes, so they cannot be deleted." |
 | The 30-day purge of unsent words | the held row is passed over, so one held row never stops the run |
 | A writer changing their notes or unsent words | the earlier words kept unread (`held_copies`) once a sitting (ten minutes) or when most of them go |

@@ -16,6 +16,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
+import { cleanError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
@@ -118,7 +119,15 @@ async function askGraph(port: MeetingPlatformPort, ref: PlatformMeetingRef): Pro
     const newest = listed.at(-1);
     if (!newest) return { answered: "none" };
     const read = await port.transcript(ref, newest.id);
-    const summary = port.summary ? await port.summary(ref).catch(() => null) : null;
+    // A meeting with no Copilot summary, or a tenant without the licence, has none; any other
+    // failure is said in the log, so it never reads as "no summary" in silence (static review A8).
+    const summary = port.summary
+      ? await port.summary(ref).catch((error: unknown) => {
+          if (!isPortError(error, "not_found") && !isPortError(error, "blocked_by_policy"))
+            console.warn("A Teams meeting's summary could not be read.", cleanError(error));
+          return null;
+        })
+      : null;
     return { answered: "transcripts", ...read, summary };
   } catch (error) {
     if (isPortError(error, "blocked_by_policy")) return { answered: "blocked_by_policy" };
@@ -465,7 +474,11 @@ export async function receiveTeamsNotification(
     systemActorOf(tx, organizationId),
   );
   if (!system) return { status: 404, body: "" };
-  const read = await port.notifications(request).catch(() => null);
+  const read = await port.notifications(request).catch((error: unknown) => {
+    // A notification Graph sent that could not be read is said in the log, not dropped unseen (A8).
+    console.warn("A Teams notification could not be read.", cleanError(error));
+    return null;
+  });
   if (!read) return { status: 400, body: "" };
   if ("validation" in read) return { status: 200, body: read.validation };
   const caller = {

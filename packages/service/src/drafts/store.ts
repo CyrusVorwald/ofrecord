@@ -17,7 +17,7 @@ import { asActor } from "../permissions.ts";
 import type { CallerContext, OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb, textArray } from "../sql.ts";
+import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { subjectOf } from "./subject.ts";
 
 /**
@@ -408,6 +408,24 @@ export const sendingCaller = (caller: CallerContext, sent: SentDraft): CallerCon
 });
 
 /**
+ * Sets aside the caller's open Drafts among `ids`, each told as superseded: the one writer of that
+ * status, for a decision made directly and a newer brief alike (static review A2).
+ */
+export async function supersedeDrafts(
+  ctx: OperationContext,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  const set = await rows<Pick<DraftRow, "id" | "project_id" | "case_id">>(
+    ctx.tx,
+    sql`UPDATE drafts SET status = 'superseded', resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id}
+         WHERE id = ANY(${uuidArray([...ids])}) AND owner_actor_id = ${ctx.actor.id} AND status = 'open'
+         RETURNING id, project_id, case_id`,
+  );
+  for (const row of set) await recordEvent(ctx, row, "superseded");
+}
+
+/**
  * A person's own decision supersedes their open Draft of it (ADR 0013, section 5; static review A9):
  * when they decide or reconfirm directly, not by sending the Draft, their open Draft on that
  * Requirement or Decision is superseded in the decision's own transaction, and their pages told.
@@ -424,13 +442,15 @@ export async function supersedeOwnDrafts(
   if (!caseId) return;
   const requirementId = typeof input.requirement_id === "string" ? input.requirement_id : null;
   const decisionId = typeof input.decision_id === "string" ? input.decision_id : null;
-  const superseded = await rows<Pick<DraftRow, "id" | "project_id" | "case_id">>(
+  const open = await rows<{ id: string }>(
     ctx.tx,
-    sql`UPDATE drafts SET status = 'superseded', resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id}
+    sql`SELECT id FROM drafts
          WHERE owner_actor_id = ${ctx.actor.id} AND status = 'open' AND case_id = ${caseId}
            AND operation IN ('decide', 'reconfirm')
-           AND (input->>'requirement_id' = ${requirementId} OR input->>'decision_id' = ${decisionId})
-         RETURNING id, project_id, case_id`,
+           AND (input->>'requirement_id' = ${requirementId} OR input->>'decision_id' = ${decisionId})`,
   );
-  for (const row of superseded) await recordEvent(ctx, row, "superseded");
+  await supersedeDrafts(
+    ctx,
+    open.map((d) => d.id),
+  );
 }

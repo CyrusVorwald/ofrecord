@@ -14,6 +14,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
+import { redactSegment, storedLinesOf } from "./segments.ts";
 import {
   captureUnavailable,
   type MeetingSettingsInForce,
@@ -53,12 +54,14 @@ type Ctx = OperationContext;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
+const meetingColumns = sql`id, project_id, title, starts_at, ends_at, source, platform_state, capture_state,
+  capture_actor_id, capture_degraded_at`;
+
 /** The Meeting as the caller reads it, every Case it is about readable; locked when `lock`. */
 export async function meetingOf(ctx: Ctx, projectId: string, meetingId: string, lock = false) {
   const [row] = await rows<MeetingRow>(
     ctx.tx,
-    sql`SELECT id, project_id, title, starts_at, ends_at, source, platform_state, capture_state,
-               capture_actor_id, capture_degraded_at
+    sql`SELECT ${meetingColumns}
           FROM meetings WHERE id = ${meetingId} AND project_id = ${projectId} AND archived_at IS NULL
           ${lock ? sql`FOR UPDATE` : sql``}`,
   );
@@ -74,7 +77,7 @@ const attendeesOf = (ctx: Ctx, meetingId: string) =>
   );
 
 /** The Cases a Meeting is about, with each one's Process slug and meeting settings. */
-async function casesOf(ctx: Ctx, meetingId: string) {
+async function casesOf(ctx: Pick<Ctx, "tx">, meetingId: string) {
   const found = await rows<{ case_id: string; slug: string; definition: unknown }>(
     ctx.tx,
     sql`SELECT mc.case_id, p.slug, pv.definition FROM meeting_cases mc
@@ -92,10 +95,66 @@ async function casesOf(ctx: Ctx, meetingId: string) {
   }));
 }
 
-async function inForceFor(ctx: Ctx, process: ProcessMeetingSettings | undefined) {
+type SettingsRead = Pick<Ctx, "tx" | "session" | "defaults" | "ports">;
+
+async function inForceFor(ctx: SettingsRead, process: ProcessMeetingSettings | undefined) {
   const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
   return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), process);
 }
+
+/**
+ * The Meetings among `meetingIds` whose AI is off (ADR 0018, section 6): the Organization's setting,
+ * or that of any Process of a Case the Meeting is about, since a Process only tightens. Their
+ * transcripts reach no model: the assistant does not read them, no brief is made from them, and no
+ * minutes are drafted of them (wave 6 fix phase, SA-1).
+ */
+export async function meetingsWithAiOff(
+  ctx: SettingsRead,
+  meetingIds: readonly string[],
+): Promise<Set<string>> {
+  const off = new Set<string>();
+  for (const id of new Set(meetingIds)) {
+    const cases = await casesOf(ctx, id);
+    const processes = cases.length ? cases.map((c) => c.meetings) : [undefined];
+    for (const process of processes)
+      if ((await inForceFor(ctx, process)).ai === "off") {
+        off.add(id);
+        break;
+      }
+  }
+  return off;
+}
+
+/** Why a Meeting cannot be captured now, in the product's words; null when it can (`captureUnavailable`). */
+export async function captureOffFor(ctx: SettingsRead, meetingId: string): Promise<string | null> {
+  const cases = await casesOf(ctx, meetingId);
+  const inForce = await inForceFor(ctx, cases[0]?.meetings);
+  return captureUnavailable(inForce, ctx.ports, ctx.defaults)?.message ?? null;
+}
+
+/**
+ * Pauses every running capture of the Organization that its settings no longer allow, as the
+ * administrator who changed them, each recorded and its relay told (static review SA-6): turning
+ * capture off stops a capture already running, not only the next one.
+ */
+export async function pauseWhereCaptureOff(ctx: Ctx): Promise<number> {
+  const running = await rows<MeetingRow>(
+    ctx.tx,
+    sql`SELECT ${meetingColumns} FROM meetings
+         WHERE capture_state IN ('starting', 'capturing') AND archived_at IS NULL FOR UPDATE`,
+  );
+  let paused = 0;
+  for (const row of running) {
+    if ((await captureOffFor(ctx, row.id)) === null) continue;
+    await pause(ctx, row, "paused");
+    paused += 1;
+  }
+  return paused;
+}
+
+/** The words a Meeting with AI off answers a model's use of it with. */
+export const MEETING_AI_OFF =
+  "AI is off for this meeting, so the assistant does not read its transcript.";
 
 /** The Meeting as `get-meeting` answers it. */
 export async function shown(ctx: Ctx, row: MeetingRow) {
@@ -324,40 +383,43 @@ const getMeeting = implement(contracts.getMeeting, {
     shown(ctx, await meetingOf(ctx, input.project_id, input.meeting_id)),
 });
 
+interface SegmentRow {
+  id: string;
+  sequence: number;
+  starts_ms: number;
+  ends_ms: number;
+  text: string;
+  channel: number | null;
+  speaker_label: string | null;
+  speaker_source: "channel" | "platform" | "confirmed";
+  speaker_actor_id: string | null;
+  adapter: string;
+  model_name: string;
+  model_version: string;
+  redacted_at: Date | null;
+  excluded_attendee_id: string | null;
+}
+
+const segmentColumns = sql`id, sequence, starts_ms, ends_ms, text, channel, speaker_label, speaker_source,
+  speaker_actor_id, adapter, model_name, model_version, redacted_at, excluded_attendee_id`;
+
+const shownSegment = ({ redacted_at, excluded_attendee_id, ...s }: SegmentRow) => ({
+  ...s,
+  redacted: redacted_at !== null,
+  excluded: excluded_attendee_id !== null,
+});
+
 const listTranscriptSegments = implement(contracts.listTranscriptSegments, {
   scope: "project",
   async handler(ctx, input) {
     await meetingOf(ctx, input.project_id, input.meeting_id);
-    const items = await rows<{
-      id: string;
-      sequence: number;
-      starts_ms: number;
-      ends_ms: number;
-      text: string;
-      channel: number | null;
-      speaker_label: string | null;
-      speaker_source: "channel" | "platform" | "confirmed";
-      speaker_actor_id: string | null;
-      adapter: string;
-      model_name: string;
-      model_version: string;
-      redacted_at: Date | null;
-      excluded_attendee_id: string | null;
-    }>(
+    const items = await rows<SegmentRow>(
       ctx.tx,
-      sql`SELECT id, sequence, starts_ms, ends_ms, text, channel, speaker_label, speaker_source,
-                 speaker_actor_id, adapter, model_name, model_version, redacted_at, excluded_attendee_id
-            FROM transcript_segments
+      sql`SELECT ${segmentColumns} FROM transcript_segments
            WHERE meeting_id = ${input.meeting_id} AND sequence > ${input.after ?? 0}
            ORDER BY sequence LIMIT 1000`,
     );
-    return {
-      items: items.map(({ redacted_at, excluded_attendee_id, ...s }) => ({
-        ...s,
-        redacted: redacted_at !== null,
-        excluded: excluded_attendee_id !== null,
-      })),
-    };
+    return { items: items.map(shownSegment) };
   },
 });
 
@@ -610,7 +672,14 @@ const layers: Record<
   async speaker_excluded(ctx, row, input) {
     capturerOnly(ctx, row);
     const attendee = await attendeeIn(ctx, row.id, input.attendee_id);
-    await consent(ctx, row, "speaker_excluded", { attendeeId: attendee.id });
+    // What they said before is removed too, as an uploaded transcript's lines are already stored
+    // (wave 6 fix phase, F5); a legal hold over the transcript refuses the whole exclusion.
+    const said = await storedLinesOf(ctx, row.id, attendee.id);
+    for (const id of said) await redactSegment(ctx, id);
+    await consent(ctx, row, "speaker_excluded", {
+      attendeeId: attendee.id,
+      detail: { removed: said.length },
+    });
   },
 };
 
@@ -624,6 +693,36 @@ async function segmentIn(ctx: Ctx, row: MeetingRow, segmentId: string | undefine
   if (!found) throw invalid("That segment is not in this meeting's transcript.");
   return found.id;
 }
+
+/** The segment as `list-transcript-segments` answers it. */
+async function segmentOf(ctx: Ctx, meetingId: string, segmentId: string) {
+  const [s] = await rows<SegmentRow>(
+    ctx.tx,
+    sql`SELECT ${segmentColumns} FROM transcript_segments WHERE id = ${segmentId} AND meeting_id = ${meetingId}`,
+  );
+  if (!s) throw notFound("That segment was not found.");
+  return shownSegment(s);
+}
+
+const redactTranscriptSegment = implement(contracts.redactTranscriptSegment, {
+  scope: "project",
+  async handler(ctx, input) {
+    const row = await meetingOf(ctx, input.project_id, input.meeting_id);
+    await segmentOf(ctx, row.id, input.segment_id);
+    await lockTx(ctx.tx, "meeting", row.id);
+    const sha256 = await redactSegment(ctx, input.segment_id);
+    await consent(ctx, row, "redacted", { segmentId: input.segment_id, detail: { sha256 } });
+    ctx.emit([
+      {
+        type: "transcript.changed",
+        subjectId: row.id,
+        projectId: row.project_id,
+        payload: { redacted: input.segment_id },
+      },
+    ]);
+    return segmentOf(ctx, row.id, input.segment_id);
+  },
+});
 
 const recordConsent = implement(contracts.recordConsent, {
   scope: "project",
@@ -646,4 +745,5 @@ export const meetingOperations = [
   pauseCapture,
   stopCapture,
   recordConsent,
+  redactTranscriptSegment,
 ];

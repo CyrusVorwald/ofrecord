@@ -145,6 +145,22 @@ describe("platform transcription", () => {
     });
   });
 
+  it("reads cues in the order they were said, whatever their order in the file", async () => {
+    const body =
+      "WEBVTT\n\n00:00:09.000 --> 00:00:10.000\n<v Ada Approver>Last.</v>\n\n" +
+      "00:00:01.000 --> 00:00:02.000\n<v Dana Pike>First.</v>\n\n" +
+      "00:00:05.000 --> 00:00:06.000\n<v Rowan Reviewer>Middle.</v>\n";
+    const events = await eventsOf(
+      [{ kind: "transcript", format: "webvtt", body }],
+      platformTranscription({ platform: "upload" }),
+    );
+    expect(events.map((e) => (e.kind === "final" ? e.segment.text : e.kind))).toEqual([
+      "First.",
+      "Middle.",
+      "Last.",
+    ]);
+  });
+
   it("refuses a file that is not WebVTT, or has a malformed cue, whole", async () => {
     for (const body of ["hello", "WEBVTT\n\n00:00:05.000 --> 00:00:01.000\nBackwards."]) {
       const session = platformTranscription({ platform: "upload" }).open({ language: "en-US" });

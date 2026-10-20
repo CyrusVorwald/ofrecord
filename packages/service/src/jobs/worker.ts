@@ -12,7 +12,7 @@ import { startDisposals } from "../retention/disposal.ts";
 import { one, withSession } from "../session/index.ts";
 import { purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
 import type { JobKind, RegistryExecute, WorkerView } from "./kind.ts";
-import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
+import { type ClaimedJob, claim, complete, fail, reclaim, renew, retention } from "./queue.ts";
 import {
   failedJobOf,
   RECORD_JOB_FAILURE_JOB,
@@ -149,11 +149,25 @@ export function createWorker(options: WorkerOptions): Worker {
     deps: options,
   });
 
+  /** Renews the job's lease a third of the way through it, until it settles (`renew`). */
+  const keepLease = (job: ClaimedJob, kind: JobKind) => {
+    const timer = setInterval(
+      () =>
+        void withSession(options.db, { worker: true }, (tx) =>
+          renew(tx, { jobId: job.id, workerId: id, now: options.clock.now() }),
+        ).catch((error) => options.onError?.("worker: renew", error)),
+      (kind.leaseSeconds * 1000) / 3,
+    );
+    timer.unref();
+    return () => clearInterval(timer);
+  };
+
   async function runJob(job: ClaimedJob): Promise<void> {
     const now = options.clock.now();
     const kind = known[job.kind] as JobKind; // claim takes only known kinds
     let failure: string | undefined;
     let system: System | undefined;
+    const release = keepLease(job, kind);
     try {
       system = await systemActorFor(job.organization_id);
       if (!system) throw new Error("The job's organization was not found.");
@@ -162,6 +176,8 @@ export function createWorker(options: WorkerOptions): Worker {
       else await view.transaction((ctx) => kind.handler(ctx, job, view));
     } catch (error) {
       failure = cleanError(error);
+    } finally {
+      release();
     }
     try {
       if (failure === undefined) {

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { MEETING_ID, segment } from "@/testing/meetings";
-import { caseQueries, PROJECT_ID, page, people } from "@/testing/stories";
+import { caseQueries, mockApi, PROJECT_ID, page, people } from "@/testing/stories";
 import { TranscriptPanel } from "./transcript-panel";
 
 const at = { project_id: PROJECT_ID, meeting_id: MEETING_ID };
@@ -83,5 +83,62 @@ export const Find: Story = {
     );
     await expect(canvas.getByText("Sentinel line 4.")).toBeVisible();
     await expect(canvas.queryByText("Sentinel line 2.")).toBeNull();
+  },
+};
+
+/** A line whose words someone removed reads so, with its time and speaker kept. */
+export const Removed: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.transcript(MEETING_ID), page([segment(1), segment(2, { redacted: true, text: "" })])],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Words removed")).toBeVisible();
+  },
+};
+
+/**
+ * An attendee removes a line's words: one quiet control on the line, asked once in place, since it
+ * cannot be undone; a legal hold's refusal is said there.
+ */
+export const RemoveUnderHold: Story = {
+  args: { mayRemove: true },
+  parameters: {
+    queries: [...caseQueries(), [keys.transcript(MEETING_ID), page([segment(1)])]],
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/projects\/.*\/meetings\/.*\/segments\/.*\/redact/,
+        () =>
+          Response.json(
+            {
+              error: {
+                code: "refused",
+                message: "A legal hold covers this transcript, so its words cannot be removed.",
+                request_id: null,
+                details: {
+                  refusal: {
+                    code: "transcript-held",
+                    message: "A legal hold covers this transcript, so its words cannot be removed.",
+                  },
+                },
+              },
+            },
+            { status: 422 },
+          ),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Remove these words" }));
+    await expect(canvas.getByText(/This cannot be undone/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    await expect(
+      await canvas.findByText(
+        "A legal hold covers this transcript, so its words cannot be removed.",
+      ),
+    ).toBeVisible();
   },
 };

@@ -1463,6 +1463,13 @@ export const operations = {
     permissions: ["project.write"],
     confirmation: "Record this in the meeting's consent.",
   },
+  "redact-transcript-segment": {
+    method: "POST",
+    path: "/projects/{project_id}/meetings/{meeting_id}/segments/{segment_id}/redact",
+    pathFields: ["project_id", "meeting_id", "segment_id"],
+    permissions: ["project.write"],
+    confirmation: "Remove these words from the transcript.",
+  },
   "list-meetings": {
     method: "GET",
     path: "/projects/{project_id}/cases/{case_id}/meetings",

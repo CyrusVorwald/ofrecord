@@ -136,6 +136,9 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       ),
     );
   const settled = () => new Promise((r) => setTimeout(r, 50));
+  /** The person capturing says the notice, so the others' words may be kept from the start. */
+  const noticed = (id: string) =>
+    h.run("record-consent", "requester", { ...on(id), kind: "notice_spoken" });
 
   it("refuses a token used twice, another meeting's, or none, closing with 4401", async () => {
     const id = await meeting();
@@ -193,6 +196,7 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
   it("writes the last finals and closes when capture stops", async () => {
     const id = await meeting();
     const s = await connect(id);
+    await noticed(id);
     await send(s.conn, audio(1, 0, 3));
     await settled();
     await h.run("stop-capture", "reviewer", on(id));
@@ -203,6 +207,44 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     ]);
     expect((await stored(id)).every((r) => r.speaker_label === null)).toBe(true);
     expect(s.record.closed).toEqual({ code: CLOSE.done, reason: "Capture stopped." });
+  });
+
+  it("keeps no one else's words heard before the notice, only the capturer's own", async () => {
+    const id = await meeting();
+    const s = await connect(id);
+    await send(s.conn, [...audio(0, 0, 2), ...audio(1, 0, 2)]);
+    await settled();
+    await relay().flushAll();
+    // Still starting: the others' channel is dropped, the person capturing's own is kept.
+    expect((await stored(id)).map((r) => r.text)).toEqual(["second 1 on 0", "second 2 on 0"]);
+    await noticed(id);
+    await send(s.conn, audio(1, 2000, 1));
+    await settled();
+    await h.run("stop-capture", "requester", on(id));
+    expect((await stored(id)).map((r) => r.text)).toEqual([
+      "second 1 on 0",
+      "second 2 on 0",
+      "second 3 on 1",
+    ]);
+  });
+
+  it("stops a running capture when the organization turns capture off, and takes none up again", async () => {
+    const id = await meeting();
+    const s = await connect(id);
+    await noticed(id);
+    await h.run("update-organization-settings", "admin", { meetings: { capture: "off" } });
+    try {
+      const shown = await h.run<{ capture_state: string }>("get-meeting", "requester", on(id));
+      expect(shown.capture_state).toBe("paused");
+      await settled();
+      // Audio still sent after it was turned off is never kept.
+      await send(s.conn, audio(0, 0, 2));
+      await settled();
+      await relay().flushAll();
+      expect(await stored(id)).toEqual([]);
+    } finally {
+      await h.run("update-organization-settings", "admin", { meetings: { capture: null } });
+    }
   });
 
   it("drops audio while paused, writes what it held, and starts again where the audio resumes", async () => {
@@ -290,6 +332,7 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
   it("chaos: a crash mid-stream loses no final and writes none twice once the client replays its buffer", async () => {
     const id = await meeting();
     const s = await connect(id);
+    await noticed(id);
     await send(s.conn, [...audio(0, 0, 10), ...audio(1, 0, 4)]);
     await settled();
     await relay().flushAll();
@@ -376,6 +419,7 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       on(id),
     );
     const capturer = shown.attendees.find((a) => a.actor_id === h.people.requester.id);
+    await noticed(id);
     // The person capturing asks to be left out: their own channel becomes gaps; the others' stays.
     await h.run("record-consent", "requester", {
       ...on(id),

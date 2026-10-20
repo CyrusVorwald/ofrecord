@@ -2092,6 +2092,12 @@
           "read_outside_text": {
             "type": "boolean"
           },
+          "source_meeting_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "stale": {
             "type": "boolean"
           },
@@ -2110,6 +2116,7 @@
           "case_id",
           "outline_id",
           "meeting_id",
+          "source_meeting_id",
           "trigger",
           "made_at",
           "stale",
@@ -16231,6 +16238,12 @@
           },
           "cite": {
             "properties": {
+              "target_block_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "target_id": {
                 "type": "string"
               },
@@ -16240,15 +16253,26 @@
                   "decision",
                   "evidence",
                   "case",
+                  "transcript_segment",
+                  "context_item",
+                  "page_block",
                   "unknown"
                 ],
                 "type": "string",
                 "x-ofrecord-open-enum": true
+              },
+              "target_version": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
               "target_kind",
-              "target_id"
+              "target_id",
+              "target_version",
+              "target_block_id"
             ],
             "type": "object"
           },
@@ -16267,12 +16291,27 @@
               "decision",
               "evidence",
               "case",
+              "transcript_segment",
+              "context_item",
+              "page",
               "unknown"
             ],
             "type": "string",
             "x-ofrecord-open-enum": true
           },
+          "meeting_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "occurred_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outside_author": {
             "type": [
               "string",
               "null"
@@ -16296,6 +16335,8 @@
           "project_id",
           "case_id",
           "occurred_at",
+          "meeting_id",
+          "outside_author",
           "cite"
         ],
         "type": "object"
@@ -16714,6 +16755,7 @@
               "mandatory",
               "microsoft-tenant-taken",
               "microsoft-tenant-unavailable",
+              "meeting-ai-off",
               "no-delegation",
               "no-policy-version",
               "not-a-person",
@@ -16754,6 +16796,7 @@
               "teams-meeting-not-found",
               "teams-not-consented",
               "teams-other-tenant",
+              "transcript-held",
               "transcript-present",
               "type-not-needed",
               "unknown-attribute",
@@ -46617,7 +46660,8 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
-          "unknown-outline"
+          "unknown-outline",
+          "meeting-ai-off"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -48048,7 +48092,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/context/search": {
       "get": {
-        "description": "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, and closed cases. What it finds in other apps are leads, kept nowhere until the caller attaches one; it says what it searched and what it could not.",
+        "description": "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, closed cases, the transcripts the caller attended, items pulled in from other apps, and frozen pages, each by how well it matches. What it finds in other apps are leads, kept nowhere until the caller attaches one; it says what it searched and what it could not.",
         "operationId": "search-context",
         "parameters": [
           {
@@ -59060,7 +59104,7 @@
     },
     "/api/v1/projects/{project_id}/meetings/{meeting_id}/consent": {
       "post": {
-        "description": "Records one layer of notice or consent: the spoken notice at the start or repeated for someone late, a member's own acknowledgement, an attendee notified by the announcement, an objection, which pauses capture, or a speaker left out. The first spoken notice turns a starting capture to capturing.",
+        "description": "Records one layer of notice or consent: the spoken notice at the start or repeated for someone late, a member's own acknowledgement, an attendee notified by the announcement, an objection, which pauses capture, or a speaker left out, whose words already in the transcript are removed, which a legal hold over it refuses. The first spoken notice turns a starting capture to capturing.",
         "operationId": "record-consent",
         "parameters": [
           {
@@ -59282,7 +59326,8 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "capture-not-running",
-          "not-attendee"
+          "not-attendee",
+          "transcript-held"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
@@ -60339,6 +60384,209 @@
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/meetings/{meeting_id}/segments/{segment_id}/redact": {
+      "post": {
+        "description": "Removes one line's words from a meeting's transcript, for a member who attended the meeting or captured it: the line keeps its time and speaker and reads as removed, and the record keeps a hash of the words in their place. A legal hold that covers the transcript refuses it.",
+        "operationId": "redact-transcript-segment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "meeting_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "segment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/TranscriptSegment"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "meetings"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Remove these words from the transcript.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "transcript-held"
+        ],
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/projects/{project_id}/meetings/{meeting_id}/start-capture": {

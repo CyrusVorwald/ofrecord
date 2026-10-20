@@ -5,8 +5,10 @@ import {
   type ContextSearchPort,
   isPortError,
 } from "@ofrecord/ports";
+import { blockTexts, type PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/context";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
+import { caseSearch } from "../cases/reads.ts";
 import { notFound, refused } from "../errors.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -126,60 +128,153 @@ async function federate(
   return out;
 }
 
+/** What OfRecord's own search finds, by kind. */
+type HitKind =
+  | "policy"
+  | "decision"
+  | "evidence"
+  | "case"
+  | "transcript_segment"
+  | "context_item"
+  | "page";
+
 interface Hit {
-  kind: "policy" | "decision" | "evidence" | "case";
+  kind: HitKind;
   id: string;
   title: string;
   excerpt: string | null;
   project_id: string | null;
   case_id: string | null;
   occurred_at: Date | null;
+  /** Who wrote it, when they wrote it outside the Organization: the assistant reads it as outside text. */
+  outside_author: string | null;
+  /** The Meeting a transcript line is of, so the assistant can leave out a meeting with AI off. */
+  meeting_id: string | null;
+  /** A page's frozen Version number, which a reference to it pins. */
+  version: number | null;
+  /** A frozen page's document, from which the block it matched is named. */
+  content: PageDoc | null;
+  rank: number;
 }
 
 const MARK = "StartSel=<<, StopSel=>>, MaxWords=30, MinWords=12, ShortWord=2";
 const unmarked = (s: string | null) =>
   s ? s.replace(/<<|>>/g, "").replace(/\s+/g, " ").trim().slice(0, 500) : null;
 
+/** The name of the person who wrote it, when that person or its channel is outside. */
+const outsideBy = (actor: SQL, channel: SQL | null = null) =>
+  sql`(SELECT CASE WHEN a.kind = 'external_participant' ${channel ? sql`OR ${channel} IN ('email', 'fac')` : sql``}
+                   THEN coalesce(a.display_name, 'someone outside') END
+         FROM actors a WHERE a.id = ${actor})`;
+
+/** A page's block texts, as one string to excerpt from. */
+const pageText = (content: SQL) =>
+  sql`(SELECT string_agg(x #>> '{}', ' ') FROM jsonb_array_elements(jsonb_path_query_array(${content}, 'strict $.**.text')) x)`;
+
 /**
- * OfRecord's own decision-critical content, as the caller reads it (the row policies decide), each
- * kind matched on its generated `search_vector` (packages/db, migrations 0110 and 0115; filtered after row security unless the match is marked leakproof):
- * the current text of policies, Decisions with their Requirement, Outcome, and reason, the text of
- * Evidence, and closed cases as precedent, each kind's best matches by rank.
+ * OfRecord's own content, as the caller reads it (the row policies decide), each kind matched on its
+ * generated `search_vector` through its GIN index (packages/db, migrations 0110, 0115 and 0118; filtered after row security unless the match is marked leakproof) and ordered
+ * by rank (wave 6 fix phase, P5): the current text of policies, Decisions with their Requirement,
+ * Outcome, and reason, the text of Evidence, closed cases as precedent, the lines of the transcripts
+ * the caller attended, the context items pulled in from other apps (one shown by its title alone to
+ * others is matched for its linker only), and the newest frozen Version of each page. Each hit says
+ * who wrote it when they are outside the Organization, so the assistant reads it as outside text.
  */
 function searchRecords(ctx: Ctx, q: string): Promise<Hit[]> {
   const query = sql`websearch_to_tsquery('english', ${q})`;
   const per = RECORDS_PER_KIND;
+  const rank = (v: SQL) => sql`ts_rank(${v}, ${query})`;
   return rows<Hit>(
     ctx.tx,
-    sql`(SELECT 'policy' AS kind, v.id, p.name AS title,
+    sql`SELECT * FROM (
+        (SELECT 'policy' AS kind, v.id, p.name AS title,
                ts_headline('english', v.text, ${query}, ${MARK}) AS excerpt,
-               p.project_id, NULL::uuid AS case_id, v.effective_from::timestamptz AS occurred_at
+               p.project_id, NULL::uuid AS case_id, v.effective_from::timestamptz AS occurred_at,
+               NULL::text AS outside_author, NULL::uuid AS meeting_id, v.version_number AS version,
+               NULL::jsonb AS content, ${rank(sql`v.search_vector`)} AS rank
           FROM policies p JOIN policy_versions v ON v.id = p.current_version_id
          WHERE v.search_vector @@ ${query}
-         ORDER BY ts_rank(v.search_vector, ${query}) DESC LIMIT ${per})
+         ORDER BY rank DESC LIMIT ${per})
         UNION ALL
         (SELECT 'decision', d.id, d.requirement_name_snapshot || ': ' || d.outcome,
                ts_headline('english', coalesce(d.rationale, d.outcome), ${query}, ${MARK}),
-               d.project_id, d.case_id, d.created_at
+               d.project_id, d.case_id, d.created_at,
+               ${outsideBy(sql`d.created_by_actor_id`, sql`d.channel`)}, NULL, NULL, NULL,
+               ${rank(sql`d.search_vector`)} AS rank
           FROM decisions d
          WHERE d.search_vector @@ ${query}
-         ORDER BY d.created_at DESC LIMIT ${per})
+         ORDER BY rank DESC LIMIT ${per})
         UNION ALL
         (SELECT 'evidence', e.id, doc.name,
                ts_headline('english', left(r.content, 200000), ${query}, ${MARK}),
-               e.project_id, e.case_id, e.created_at
+               e.project_id, e.case_id, e.created_at,
+               ${outsideBy(sql`e.created_by_actor_id`, sql`e.channel`)}, NULL, NULL, NULL,
+               ${rank(sql`r.search_vector`)} AS rank
           FROM evidence e
           JOIN documents doc ON doc.id = e.document_id
           JOIN renditions r ON r.document_version_id = e.document_version_id
          WHERE r.search_vector @@ ${query}
-         ORDER BY e.created_at DESC LIMIT ${per})
+         ORDER BY rank DESC LIMIT ${per})
         UNION ALL
         (SELECT 'case', c.id, 'Case ' || c.number || ': ' || c.title,
-               c.final_state, c.project_id, c.id, c.ended_at
+               c.final_state, c.project_id, c.id, c.ended_at,
+               ${outsideBy(sql`c.created_by_actor_id`)}, NULL, NULL, NULL,
+               ${rank(sql`c.search_vector`)} AS rank
           FROM cases c
-         WHERE c.final_state IS NOT NULL AND c.search_vector @@ ${query}
-         ORDER BY c.ended_at DESC LIMIT ${per})`,
+         WHERE c.final_state IS NOT NULL AND ${caseSearch(q)}
+         ORDER BY rank DESC LIMIT ${per})
+        UNION ALL
+        (SELECT 'transcript_segment', s.id, m.title,
+               ts_headline('english', s.text, ${query}, ${MARK}),
+               s.project_id,
+               (SELECT mc.case_id FROM meeting_cases mc WHERE mc.meeting_id = s.meeting_id
+                 ORDER BY mc.position, mc.case_id LIMIT 1),
+               m.starts_at + make_interval(secs => s.starts_ms / 1000.0),
+               CASE WHEN s.speaker_actor_id IS NULL
+                    THEN CASE WHEN s.channel IS DISTINCT FROM 0 THEN coalesce(s.speaker_label, 'someone') END
+                    ELSE ${outsideBy(sql`s.speaker_actor_id`)} END,
+               s.meeting_id, NULL, NULL, ${rank(sql`s.search_vector`)} AS rank
+          FROM transcript_segments s JOIN meetings m ON m.id = s.meeting_id
+         WHERE s.search_vector @@ ${query} AND s.redacted_at IS NULL AND s.excluded_attendee_id IS NULL
+         ORDER BY rank DESC LIMIT ${per})
+        UNION ALL
+        (SELECT 'context_item', ci.id, ci.title,
+               ts_headline('english', ci.title || ' ' || coalesce(ci.body, ''), ${query}, ${MARK}),
+               ci.project_id,
+               (SELECT cl.case_id FROM context_links cl WHERE cl.context_item_id = ci.id AND cl.unlinked_at IS NULL
+                   AND cl.case_id IN (SELECT id FROM cases) ORDER BY cl.linked_at, cl.id LIMIT 1),
+               ci.occurred_at, CASE WHEN ci.outside THEN ci.author_name END, NULL, NULL, NULL,
+               ${rank(sql`ci.search_vector`)} AS rank
+          FROM context_items ci
+         WHERE ci.search_vector @@ ${query} AND ci.gone_at IS NULL
+           AND (ci.visibility <> 'title_only' OR ci.created_by_actor_id = (SELECT app_actor_id()))
+         ORDER BY rank DESC LIMIT ${per})
+        UNION ALL
+        (SELECT 'page', v.id, p.title, ts_headline('english', ${pageText(sql`r.content`)}, ${query}, ${MARK}),
+               p.project_id, p.case_id, v.created_at, NULL, NULL, v.version_number, r.content,
+               ${rank(sql`r.search_vector`)} AS rank
+          FROM pages p
+          JOIN LATERAL (SELECT dv.id, dv.version_number, dv.created_at, dv.source_version FROM document_versions dv
+                         WHERE dv.document_id = p.document_id AND dv.source = 'authored' AND dv.status = 'ready'
+                           AND dv.source_item_id = p.id::text
+                         ORDER BY dv.version_number DESC LIMIT 1) v ON true
+          JOIN page_revisions r ON r.id = v.source_version::uuid AND r.page_id = p.id
+         WHERE r.search_vector @@ ${query} AND p.archived_at IS NULL
+         ORDER BY rank DESC LIMIT ${per})
+        ) hits ORDER BY rank DESC, occurred_at DESC NULLS LAST`,
   );
+}
+
+/** The block of a frozen page a hit names: the first whose words hold one of the query's, else the first. */
+function blockOf(content: PageDoc | null, q: string): string | null {
+  if (!content) return null;
+  const texts = [...blockTexts(content)];
+  const words = q
+    .toLowerCase()
+    .split(/\W+/)
+    .filter((w) => w.length > 2);
+  const found = texts.find(([, text]) => words.some((w) => text.toLowerCase().includes(w)));
+  return (found ?? texts[0])?.[0] ?? null;
 }
 
 const citeKind = {
@@ -187,6 +282,9 @@ const citeKind = {
   decision: "decision",
   evidence: "evidence",
   case: "case",
+  transcript_segment: "transcript_segment",
+  context_item: "context_item",
+  page: "page_block",
 } as const;
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
@@ -236,7 +334,14 @@ const searchContext = implement(contracts.searchContext, {
         project_id: r.project_id,
         case_id: r.case_id,
         occurred_at: iso(r.occurred_at),
-        cite: { target_kind: citeKind[r.kind], target_id: r.id },
+        meeting_id: r.meeting_id,
+        outside_author: r.outside_author,
+        cite: {
+          target_kind: citeKind[r.kind],
+          target_id: r.id,
+          target_version: r.kind === "policy" || r.kind === "page" ? r.version : null,
+          target_block_id: r.kind === "page" ? blockOf(r.content, input.q) : null,
+        },
       })),
       coverage: {
         as,

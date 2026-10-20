@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { archivedAt, createdAt, id, timestamptz, updatedAt } from "./columns.ts";
+import { archivedAt, createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { documents } from "./documents.ts";
 import { drafts } from "./drafts.ts";
 import { meetings } from "./meetings.ts";
@@ -103,6 +103,8 @@ export const pageRevisions = pgTable(
     /** The suggestion a sent Draft made it from. */
     draftId: uuid("draft_id"),
     channel: text("channel").notNull(),
+    /** The text of its blocks, for OfRecord's own search (wave 6 fix phase, P5). */
+    searchVector: searchVector(sql`jsonb_path_query_array(content, 'strict $.**.text')`),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -124,6 +126,7 @@ export const pageRevisions = pgTable(
       c.check("hash", sha(t.hash)),
       c.check("previous_hash", sql`${t.previousHash} = '' or ${sha(t.previousHash)}`),
       c.check("first", sql`(${t.number} = 1) = (${t.previousHash} = '')`),
+      index("page_revisions_search_vector_idx").using("gin", t.searchVector),
     ];
   },
 );

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { MEETING_ID, meeting, nativeMeta, segment } from "@/testing/meetings";
 import { caseQueries, PROJECT_ID, page, people, session, wide } from "@/testing/stories";
@@ -134,5 +134,50 @@ export const BlockedByPolicy: Story = {
   play: async ({ canvas }) => {
     const said = await canvas.findAllByText("Your organization's Teams policy blocks transcripts");
     await expect(said.length).toBeGreaterThan(0);
+  },
+};
+
+/**
+ * The person who uploaded the transcript leaves an attendee out: the attendee's menu offers it,
+ * and one already left out reads so, with no menu.
+ */
+export const LeaveOut: Story = {
+  parameters: {
+    queries: queries(
+      meeting({
+        capture_state: "ended",
+        capture_actor_id: people.ada.id,
+        consent_events: [
+          {
+            id: "e1",
+            kind: "speaker_excluded",
+            attendee_id: "a2",
+            actor_id: people.ada.id,
+            rule_ids: [],
+            segment_id: null,
+            detail: {},
+            occurred_at: "2026-10-16T14:05:00.000Z",
+          },
+        ],
+        attendees: [
+          ...meeting().attendees,
+          {
+            id: "a3",
+            actor_id: null,
+            name: "Dana Pike",
+            email: "dana@cedarpike.example",
+            kind: "outside",
+            attended: true,
+          },
+        ],
+      }),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/left out/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Dana Pike/ }));
+    const item = await screen.findByRole("menuitem", { name: "Leave out of the transcript" });
+    // The menu opens with a short animation.
+    await waitFor(() => expect(item).toBeVisible());
   },
 };

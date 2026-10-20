@@ -213,8 +213,10 @@ const CaseBrief = z
     case_id: z.string(),
     /** The Outline of the Case's Process version it fills; null for the case brief. */
     outline_id: z.string().nullable(),
-    /** The Meeting whose transcript set it off, or whose minutes it drafts. */
+    /** The Meeting whose minutes it drafts; null for the case brief. */
     meeting_id: z.string().nullable(),
+    /** The meeting whose transcript set it off, for a brief made after a meeting without asking. */
+    source_meeting_id: z.string().nullable(),
     /** `person` when asked for; `transcript` when a meeting's transcript arrived. */
     trigger: z.enum(["person", "transcript"]),
     made_at: z.string(),
@@ -269,7 +271,7 @@ export const draftCaseBrief = contract({
   permissions: ["project.read"],
   archived: "allowed",
   status: 201,
-  errors: ["unknown-outline"],
+  errors: ["unknown-outline", "meeting-ai-off"],
   description:
     "Has the assistant draft the caller's case brief, or fill an outline of the case's process version, from the case's context, as the caller. Every line cites what it rests on by id; a section with nothing reads Nothing recorded. The page waits as the caller's Draft, and each follow-up it proposes as a Draft of a real operation; nothing is written until the caller sends it.",
 });

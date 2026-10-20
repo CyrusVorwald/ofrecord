@@ -463,6 +463,10 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     const byNumber = await found(String(first.case.number));
     expect(byNumber.items.map((c) => c.id)).toEqual([first.case.id]);
     expect(byNumber.total).toBe(1);
+    // Its words in any order find it too, as OfRecord's own search finds a closed case (A7).
+    expect((await found(`${mark.toLowerCase()} tailspin`)).items.map((c) => c.id)).toEqual([
+      second.case.id,
+    ]);
     // A search composes with every filter, and reads the title alone.
     expect((await found(mark, { final_state: "approved" })).total).toBe(0);
     expect((await found(`${mark}reason`)).total).toBe(0);

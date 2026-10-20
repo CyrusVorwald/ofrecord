@@ -278,6 +278,24 @@ export const stopCapture = contract({
     "Stops a capture for good, for any member who attends the meeting. The last segments are written and the meeting ends.",
 });
 
+export const redactTranscriptSegment = contract({
+  name: "redact-transcript-segment",
+  group: "meetings",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: `${meetingPath}/segments/{segment_id}/redact`,
+  input: z.strictObject({ ...inMeeting, segment_id: rowId }),
+  output: TranscriptSegment,
+  permissions: ["project.write"],
+  ownPagesOnly: true,
+  archived: "allowed",
+  errors: ["transcript-held"],
+  confirmation: "Remove these words from the transcript.",
+  description:
+    "Removes one line's words from a meeting's transcript, for a member who attended the meeting or captured it: the line keeps its time and speaker and reads as removed, and the record keeps a hash of the words in their place. A legal hold that covers the transcript refuses it.",
+});
+
 export const recordConsent = contract({
   name: "record-consent",
   group: "meetings",
@@ -304,10 +322,10 @@ export const recordConsent = contract({
   permissions: ["project.write"],
   ownPagesOnly: true,
   archived: "allowed",
-  errors: ["capture-not-running", "not-attendee"],
+  errors: ["capture-not-running", "not-attendee", "transcript-held"],
   confirmation: "Record this in the meeting's consent.",
   description:
-    "Records one layer of notice or consent: the spoken notice at the start or repeated for someone late, a member's own acknowledgement, an attendee notified by the announcement, an objection, which pauses capture, or a speaker left out. The first spoken notice turns a starting capture to capturing.",
+    "Records one layer of notice or consent: the spoken notice at the start or repeated for someone late, a member's own acknowledgement, an attendee notified by the announcement, an objection, which pauses capture, or a speaker left out, whose words already in the transcript are removed, which a legal hold over it refuses. The first spoken notice turns a starting capture to capturing.",
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -595,6 +613,7 @@ export const meetingContracts = [
   pauseCapture,
   stopCapture,
   recordConsent,
+  redactTranscriptSegment,
   listMeetings,
   linkMeeting,
   uploadTranscript,

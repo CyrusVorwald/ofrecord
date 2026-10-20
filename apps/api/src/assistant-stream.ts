@@ -3,8 +3,8 @@ import type { CallerContext, Service, TurnEvent } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
 import { apiCallerFrom } from "./app-caller.ts";
-import { apiErrorOf, errorResponse, logFailure, notSignedIn } from "./caller.ts";
-import { API_BASE } from "./router.ts";
+import { apiErrorOf, errorBodyOf, errorResponse, logFailure, notSignedIn } from "./caller.ts";
+import { API_BASE, bodyInput } from "./router.ts";
 
 /**
  * The assistant's turn, followed as it is worked and recoverable after a dropped connection
@@ -90,9 +90,10 @@ class TurnHub {
           if (turn.stop.signal.aborted) return this.end(turn, { name: "stopped", data: {} });
           const failure = apiErrorOf(error);
           logFailure(`assistant turn ${turn.id}`, error);
+          // The error response's own body, with its status, so the page reads it as any refusal.
           this.end(turn, {
             name: "error",
-            data: { error: { code: failure.code, message: failure.message, request_id: null } },
+            data: { status: failure.status, ...errorBodyOf(failure, null) },
           });
         },
       );
@@ -176,7 +177,7 @@ const heardUpTo = (c: Context) => {
 const unknownTurn = {
   status: 404,
   code: "not_found",
-  message: "That answer is no longer being followed. Read the conversation for it.",
+  message: "That answer is no longer being followed. If it is not in the conversation, ask again.",
 } as const;
 
 export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new TurnHub()): void {
@@ -200,7 +201,12 @@ export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new 
           code: "conflict",
           message: "Three answers are already being worked for you. Wait for one to finish.",
         });
-      const body = (await c.req.json().catch(() => ({}))) as object;
+      let body: Record<string, unknown>;
+      try {
+        body = await bodyInput(c);
+      } catch (error) {
+        return errorResponse(c, apiErrorOf(error));
+      }
       const turn = hub.start(service, caller, operation, inputOf(c, body));
       return streamSSE(c, async (stream) => {
         await write(stream, { name: "turn", data: { turn_id: turn.id } }, 0);

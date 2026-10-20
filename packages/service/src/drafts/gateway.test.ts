@@ -56,6 +56,22 @@ describe("whose words a free-text value is (ADR 0013, section 3)", () => {
       modelTextPaths(op, input, { personText: "Post something.", readOutsideText: false }),
     ).toEqual(["body"]);
   });
+  it("never counts a fragment of the person's words as theirs, only a whole sentence, line, or quote", () => {
+    const turn = (personText: string) => ({ personText, readOutsideText: false });
+    const body = (b: string) => ({ ...input, body: b });
+    // A part that reverses what was meant is the model's.
+    expect(modelTextPaths(op, body("approve it now"), turn("Don't approve it now."))).toEqual([
+      "body",
+    ]);
+    expect(modelTextPaths(op, body("Ship"), turn("Ship it Friday."))).toEqual(["body"]);
+    // A whole sentence, a line, or a quoted span is theirs.
+    expect(modelTextPaths(op, body("Ship it Friday."), turn("Thanks. Ship it Friday."))).toEqual(
+      [],
+    );
+    expect(
+      modelTextPaths(op, body("Two quotes are in."), turn('Post "Two quotes are in." on it')),
+    ).toEqual([]);
+  });
   it("counts every free-text value as the model's over MCP or REST, which cannot see the person's words", () => {
     expect(modelTextPaths(op, input, undefined)).toEqual(["body"]);
   });

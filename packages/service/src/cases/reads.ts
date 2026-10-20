@@ -106,14 +106,16 @@ const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
            AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, starterOf(sql`c`))}))`;
 
 /**
- * A search (docs/api-surface.md, `list-cases`): a whole number is the Case with that number; any
- * other text is found in the title, whatever its case, the title stored on the Case. A `%`, `_`,
- * or backslash typed stays literal.
+ * What searching Cases means, the one meaning `list-cases` and OfRecord's own search share
+ * (docs/api-surface.md, `list-cases`; static review A7): a whole number is the Case with that
+ * number; any other text is found in the title stored on the Case, whatever its case, as typed or
+ * as its words in any order (the title's `search_vector`). A `%`, `_`, or backslash typed stays
+ * literal.
  */
 export const caseSearch = (q: string | undefined): SQL => {
   if (q === undefined) return sql`true`;
   if (/^\d{1,9}$/.test(q)) return sql`c.number = ${Number(q)}`;
-  return sql`c.title ILIKE ${containing(q)}`;
+  return sql`(c.title ILIKE ${containing(q)} OR c.search_vector @@ websearch_to_tsquery('english', ${q}))`;
 };
 
 /** A state's name as a group heading reads it. */

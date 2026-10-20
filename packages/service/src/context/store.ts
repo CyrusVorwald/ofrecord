@@ -124,8 +124,13 @@ async function authorOf(w: ContextWriter, c: ContextCandidate): Promise<Author> 
 const hashOf = (c: ContextCandidate) => sha256Hex(`${c.title}\n${c.text ?? ""}`);
 
 /** Inserts the item when its key is new; its words change only by `refresh`. */
-async function insertItem(w: ContextWriter, t: ContextTarget, id: string, c: ContextCandidate) {
-  const a = await authorOf(w, c);
+async function insertItem(
+  w: ContextWriter,
+  t: ContextTarget,
+  id: string,
+  c: ContextCandidate,
+  a: Author,
+) {
   await w.tx.execute(
     sql`INSERT INTO context_items (id, organization_id, project_id, source, kind, external_id, url, title,
           excerpt, body, content_hash, author_actor_id, author_name, author_address, author_party_id,
@@ -169,13 +174,18 @@ async function merged(
   };
 }
 
-/** Its words as its app has them now, written only when they changed. */
-async function refresh(w: ContextWriter, id: string, c: ContextCandidate) {
+/**
+ * Its words as its app has them now, written only when they changed. Its outside mark is raised when
+ * the new read is outside text, as a thread a vendor has since replied to is, and never lowered: the
+ * words read before stay outside text wherever they were quoted (ADR 0013, section 8).
+ */
+async function refresh(w: ContextWriter, id: string, c: ContextCandidate, outside: boolean) {
   const hash = hashOf(c);
   await w.tx.execute(
     sql`UPDATE context_items SET title = ${c.title.trim()}, excerpt = ${excerptOf(excerptSource(c))}, body = ${c.text},
-          url = ${c.url}, occurred_at = ${c.occurredAt}, content_hash = ${hash}, fetched_at = ${w.now}, gone_at = NULL
-         WHERE id = ${id} AND (content_hash <> ${hash} OR gone_at IS NOT NULL)`,
+          url = ${c.url}, occurred_at = ${c.occurredAt}, content_hash = ${hash}, fetched_at = ${w.now}, gone_at = NULL,
+          outside = outside OR ${outside}
+         WHERE id = ${id} AND (content_hash <> ${hash} OR gone_at IS NOT NULL OR (${outside} AND NOT outside))`,
   );
 }
 
@@ -278,10 +288,11 @@ export async function recordContext(
   const recorded: Recorded[] = [];
   for (const c of mergeCandidates(t.source, candidates)) {
     const id = contextItemId(w.session.organizationId, t.projectId, t.source, c.externalId);
-    await insertItem(w, t, id, c);
+    const author = await authorOf(w, c);
+    await insertItem(w, t, id, c, author);
     const steps = new Map<string, LinkStep>();
     for (const caseId of t.caseIds) steps.set(caseId, await tie(w, t, id, caseId));
-    await refresh(w, id, await merged(w, id, c));
+    await refresh(w, id, await merged(w, id, c), author.outside);
     recorded.push({ id, steps });
   }
   return recorded;

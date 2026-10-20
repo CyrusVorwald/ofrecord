@@ -568,6 +568,85 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       search.items.pop();
     });
 
+    it("finds the case's own transcript lines, connected items, and frozen pages, by rank, each citable", async () => {
+      const meeting = await h.run<{ id: string }>("create-meeting", "requester", {
+        project_id: projectId,
+        case_id: caseId,
+        title: "Certificate call",
+        starts_at: h.clock.now().toISOString(),
+        attendees: [],
+        send_invitation: false,
+      });
+      await h.run("upload-transcript", "requester", {
+        project_id: projectId,
+        meeting_id: meeting.id,
+        format: "webvtt",
+        body: "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<v Dana Pike>The insurance certificate lapsed in March.</v>\n",
+      });
+      const page = await h.run<{ id: string; head: { id: string; text_hash: string } }>(
+        "create-page",
+        "requester",
+        {
+          project_id: projectId,
+          case_id: caseId,
+          kind: "memo",
+          title: "Certificate memo",
+          content: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                attrs: { id: "p1" },
+                content: [{ type: "text", text: "Scope." }],
+              },
+              {
+                type: "paragraph",
+                attrs: { id: "p2" },
+                content: [{ type: "text", text: "We hold the certificate until it is renewed." }],
+              },
+            ],
+          },
+        },
+      );
+      await h.run("freeze-page", "requester", {
+        project_id: projectId,
+        case_id: caseId,
+        page_id: page.id,
+        revision_id: page.head.id,
+        text_hash: page.head.text_hash,
+      });
+      const found = await h.run<{
+        records: {
+          kind: string;
+          outside_author: string | null;
+          meeting_id: string | null;
+          cite: {
+            target_kind: string;
+            target_version: number | null;
+            target_block_id: string | null;
+          };
+        }[];
+      }>("search-context", "requester", {
+        project_id: projectId,
+        case_id: caseId,
+        q: "certificate",
+        within: "ofrecord",
+      });
+      const byKind = new Map(found.records.map((r) => [r.kind, r]));
+      expect(byKind.get("transcript_segment")).toMatchObject({
+        meeting_id: meeting.id,
+        // A speaker no Member is known as is outside text, as the assistant reads a transcript.
+        outside_author: "Dana Pike",
+        cite: { target_kind: "transcript_segment" },
+      });
+      expect(byKind.get("context_item")?.cite.target_kind).toBe("context_item");
+      expect(byKind.get("page")?.cite).toMatchObject({
+        target_kind: "page_block",
+        target_version: 1,
+        target_block_id: "p2",
+      });
+    });
+
     it("searches the connected apps as the person, keeping no lead", async () => {
       // The memory provider takes one live grant, which its sign-in answers.
       const { authorize_url } = await h.run<{ authorize_url: string }>(
