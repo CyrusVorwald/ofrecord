@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dayOf, key, named } from "./inputs.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
+import { RetentionRules } from "./records.ts";
 
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema), with the Checks of the assisted
@@ -433,6 +434,8 @@ export const ProcessDefinition = z
     reminders: Reminders.optional(),
     /** Absent: the Organization's meeting settings, which these only lower (wave 6; ADR 0018). */
     meetings: ProcessMeetingSettings.optional(),
+    /** Absent: every class's default rule (wave 6; ADR 0018, section 8). */
+    retention: RetentionRules.optional(),
   })
   .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;

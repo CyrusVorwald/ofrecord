@@ -21,4 +21,5 @@ export * from "./objects.ts";
 export * from "./pages.ts";
 export * from "./policies.ts";
 export * from "./processes.ts";
+export * from "./records.ts";
 export * from "./tenancy.ts";

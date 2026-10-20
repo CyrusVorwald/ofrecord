@@ -1,0 +1,479 @@
+import type { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { uuidv7 } from "./ids.ts";
+import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
+import type { Fixture } from "./testing/fixture.ts";
+import { actingAs, type Queryable, type Session } from "./testing/session.ts";
+
+/**
+ * Legal holds in the database (wave 6, slice F; ADR 0018, section 8): the one hold check over each
+ * kind of material and each scope, and the owner's functions and triggers every deletion path goes
+ * through, each refusing, skipping, or keeping what a hold covers.
+ */
+describe.skipIf(!databaseUrl())("legal holds", () => {
+  let client: Client;
+  let fx: Fixture;
+  const as = (session: Session) => actingAs(client, session);
+  const admin = () => as(fx.A.admin);
+  const system = () => as(fx.A.system);
+  const project = () => fx.A.projects[0] as Fixture["A"]["projects"][0];
+  const base = () => ({
+    organization_id: fx.A.id,
+    project_id: project().id,
+    created_by_actor_id: fx.A.adminActorId,
+  });
+  const ok = async (state: Promise<string | null>) => expect(await state).toBeNull();
+
+  beforeAll(async () => {
+    ({ client, fixture: fx } = await connectAndSeed());
+    // The fixture's own holds no longer protect anything: released over 30 days ago.
+    await admin().query(
+      "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $1 WHERE released_at IS NULL",
+      [fx.A.adminActorId],
+    );
+  });
+  afterAll(async () => {
+    await client.end();
+  });
+
+  const held = async (kind: string, id: string) =>
+    (await admin().one<{ h: boolean }>("SELECT material_held($1, $2) AS h", [kind, id])).h;
+
+  /** Places a hold as A's Admin, a records officer; answers its id. */
+  async function hold(scope: {
+    case_ids?: string[];
+    meeting_ids?: string[];
+    custodian_actor_ids?: string[];
+    starts_on?: string;
+    ends_on?: string;
+    released_at?: string;
+  }) {
+    const id = uuidv7();
+    const { released_at, ...rest } = scope;
+    await ok(
+      admin().insert("legal_holds", {
+        id,
+        name: "Hold",
+        kind: "litigation",
+        reason: "A notice of claim.",
+        ...rest,
+        organization_id: fx.A.id,
+        created_by_actor_id: fx.A.adminActorId,
+      }),
+    );
+    if (released_at)
+      await admin().query(
+        `UPDATE legal_holds SET released_at = ${released_at}, released_by_actor_id = $2 WHERE id = $1`,
+        [id, fx.A.adminActorId],
+      );
+    return id;
+  }
+  const release = (id: string) =>
+    admin().query(
+      "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $2 WHERE id = $1",
+      [id, fx.A.adminActorId],
+    );
+
+  /** A Teams Meeting the Admin attends, on `caseId` or none, with `texts` as its transcript. */
+  async function meeting(options: { caseId?: string; startsAt?: string; texts?: string[] } = {}) {
+    const id = uuidv7();
+    await ok(
+      admin().insert("meetings", {
+        id,
+        title: "Risk review",
+        starts_at: options.startsAt ?? new Date().toISOString(),
+        source: "teams",
+        platform_state: "fetched",
+        ...base(),
+      }),
+    );
+    if (options.caseId)
+      await ok(
+        admin().insert("meeting_cases", {
+          id: uuidv7(),
+          meeting_id: id,
+          case_id: options.caseId,
+          ...base(),
+        }),
+      );
+    await ok(
+      admin().insert("meeting_attendees", {
+        id: uuidv7(),
+        meeting_id: id,
+        actor_id: fx.A.adminActorId,
+        name: "Admin",
+        kind: "member",
+        ...base(),
+      }),
+    );
+    const segments: string[] = [];
+    for (const [i, text] of (
+      options.texts ?? ["Welcome.", "The second quote is late."]
+    ).entries()) {
+      const segment = uuidv7();
+      await ok(
+        system().insert("transcript_segments", {
+          id: segment,
+          meeting_id: id,
+          sequence: i + 1,
+          starts_ms: i * 1000,
+          ends_ms: i * 1000 + 900,
+          text,
+          speaker_label: "Admin",
+          speaker_source: "platform",
+          adapter: "platform",
+          model_name: "teams",
+          model_version: "webvtt",
+          ...base(),
+          created_by_actor_id: fx.A.systemActorId,
+        }),
+      );
+      segments.push(segment);
+    }
+    return { id, segments };
+  }
+
+  async function notes(meetingId: string, text = "asked about the second quote") {
+    const id = uuidv7();
+    await ok(
+      admin().insert("personal_notes", {
+        id,
+        meeting_id: meetingId,
+        owner_actor_id: fx.A.adminActorId,
+        content: JSON.stringify({ type: "doc", text }),
+        client_at: new Date().toISOString(),
+        ...base(),
+      }),
+    );
+    return id;
+  }
+
+  async function unsent(options: { caseId?: string; recordId?: string; old?: boolean } = {}) {
+    const id = uuidv7();
+    await ok(
+      admin().insert("unsent_texts", {
+        id,
+        actor_id: fx.A.adminActorId,
+        project_id: project().id,
+        case_id: options.recordId ? null : (options.caseId ?? project().caseId),
+        record_id: options.recordId ?? null,
+        place: `reply:${id}`,
+        body: "Typed and not sent.",
+        ...(options.old
+          ? { updated_at: new Date(Date.now() - 31 * 86_400_000).toISOString() }
+          : {}),
+        organization_id: fx.A.id,
+        created_by_actor_id: fx.A.adminActorId,
+      }),
+    );
+    return id;
+  }
+
+  /** What the owner's records functions see: the earlier words kept for `subjectId`. */
+  async function copies(subjectId: string) {
+    await client.query("BEGIN");
+    try {
+      await client.query("SELECT set_config('app.records_function', 'on', true)");
+      const { rows } = await client.query<{ content: unknown }>(
+        "SELECT content FROM held_copies WHERE subject_id = $1 ORDER BY created_at, id",
+        [subjectId],
+      );
+      return rows.map((r) => r.content);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  }
+
+  describe("the one hold check", () => {
+    it("covers a Meeting's transcript and notes by the Meeting, and no other Meeting's", async () => {
+      const m = await meeting();
+      const other = await meeting();
+      const n = await notes(m.id);
+      const h = await hold({ meeting_ids: [m.id] });
+      expect(await held("transcript_segment", m.segments[0] as string)).toBe(true);
+      expect(await held("personal_notes", n)).toBe(true);
+      expect(await held("meeting", m.id)).toBe(true);
+      expect(await held("transcript_segment", other.segments[0] as string)).toBe(false);
+      await release(h);
+      expect(await held("transcript_segment", m.segments[0] as string)).toBe(false);
+    });
+
+    it("covers by Case: its Meetings, its unsent words, its context, and its pages", async () => {
+      const caseId = project().caseId;
+      const m = await meeting({ caseId });
+      const u = await unsent({ caseId });
+      const h = await hold({ case_ids: [caseId] });
+      expect(await held("transcript_segment", m.segments[0] as string)).toBe(true);
+      expect(await held("unsent_text", u)).toBe(true);
+      const [item] = await admin().rows<{ id: string }>(
+        "SELECT context_item_id AS id FROM context_links WHERE case_id = $1 LIMIT 1",
+        [caseId],
+      );
+      expect(await held("context_item", item?.id as string)).toBe(true);
+      expect(await held("page_revision", project().pageRevisionId)).toBe(true);
+      await release(h);
+      expect(await held("unsent_text", u)).toBe(false);
+    });
+
+    it("covers a custodian's own material, and no one else's", async () => {
+      const m = await meeting();
+      const n = await notes(m.id);
+      const h = await hold({ custodian_actor_ids: [fx.A.adminActorId] });
+      expect(await held("personal_notes", n)).toBe(true);
+      expect(await held("transcript_segment", m.segments[0] as string)).toBe(true);
+      await release(h);
+      const someone = await hold({ custodian_actor_ids: [fx.A.systemActorId] });
+      expect(await held("personal_notes", n)).toBe(false);
+      await release(someone);
+    });
+
+    it("covers only material dated within the hold's days, either end open", async () => {
+      const m = await meeting({ startsAt: "2026-03-15T12:00:00Z" });
+      const before = await hold({ meeting_ids: [m.id], ends_on: "2026-03-14" });
+      expect(await held("meeting", m.id)).toBe(false);
+      await release(before);
+      const within = await hold({
+        meeting_ids: [m.id],
+        starts_on: "2026-03-15",
+        ends_on: "2026-03-15",
+      });
+      expect(await held("meeting", m.id)).toBe(true);
+      await release(within);
+      const after = await hold({ meeting_ids: [m.id], starts_on: "2026-03-16" });
+      expect(await held("meeting", m.id)).toBe(false);
+      await release(after);
+    });
+
+    it("still protects for 30 days after release, then no longer", async () => {
+      const recent = await meeting();
+      await hold({ meeting_ids: [recent.id], released_at: "now() - interval '10 days'" });
+      expect(await held("meeting", recent.id)).toBe(true);
+      const past = await meeting();
+      await hold({ meeting_ids: [past.id], released_at: "now() - interval '31 days'" });
+      expect(await held("meeting", past.id)).toBe(false);
+    });
+  });
+
+  describe("disposal", () => {
+    const dispose = (s: ReturnType<typeof as>, meetingId: string) =>
+      s.one<{ d: string | null }>(
+        "SELECT dispose_transcript($1, $2, 'intermediary_transcript', 'GRS 5.2, item 020') AS d",
+        [uuidv7(), meetingId],
+      );
+    const segmentCount = async (meetingId: string) =>
+      (await system().rows("SELECT 1 FROM transcript_segments WHERE meeting_id = $1", [meetingId]))
+        .length;
+
+    it("is the System's alone", async () => {
+      const m = await meeting();
+      expect(
+        await admin().state("SELECT dispose_transcript($1, $2, 'intermediary_transcript', 'x')", [
+          uuidv7(),
+          m.id,
+        ]),
+      ).toBe("42501");
+    });
+
+    it("removes an unadded transcript and records each segment's id and hash, never its words", async () => {
+      const m = await meeting({ texts: ["Welcome."] });
+      const { d } = await dispose(system(), m.id);
+      expect(d).not.toBeNull();
+      expect(await segmentCount(m.id)).toBe(0);
+      const [row] = await admin().rows<{ subject_ids: string[]; hashes: string[]; count: number }>(
+        "SELECT subject_ids, hashes, count FROM disposals WHERE id = $1",
+        [d],
+      );
+      expect(row).toMatchObject({ subject_ids: m.segments, count: 1 });
+      const [hash] = await admin().rows<{ h: string }>(
+        "SELECT encode(sha256(convert_to('Welcome.', 'UTF8')), 'hex') AS h",
+      );
+      expect(row?.hashes).toEqual([hash?.h]);
+    });
+
+    it("removes nothing a hold covers, and records nothing", async () => {
+      const m = await meeting();
+      const h = await hold({ meeting_ids: [m.id] });
+      expect((await dispose(system(), m.id)).d).toBeNull();
+      expect(await segmentCount(m.id)).toBe(2);
+      await release(h);
+    });
+
+    it("keeps a transcript something cites: it was relied on", async () => {
+      const m = await meeting();
+      await ok(
+        admin().insert("text_references", {
+          id: uuidv7(),
+          case_id: project().caseId,
+          source_kind: "page_revision",
+          source_id: project().pageRevisionId,
+          block_id: "b1",
+          source_start: 0,
+          source_end: 4,
+          target_kind: "transcript_segment",
+          target_id: m.segments[1],
+          quote_hash: "0".repeat(64),
+          ...base(),
+        }),
+      );
+      expect((await dispose(system(), m.id)).d).toBeNull();
+      expect(await segmentCount(m.id)).toBe(2);
+    });
+
+    it("removes notes their writer deleted, each unless held", async () => {
+      const m = await meeting();
+      const n = await notes(m.id);
+      await ok(admin().updater("personal_notes", n)("deleted_at = now()"));
+      const run = () =>
+        system().one<{ d: string | null }>(
+          "SELECT dispose_deleted_notes($1, $2, now() + interval '1 day', 'personal_notes', '36 CFR 1222.20(b)') AS d",
+          [uuidv7(), m.id],
+        );
+      const h = await hold({ custodian_actor_ids: [fx.A.adminActorId] });
+      expect((await run()).d).toBeNull();
+      await release(h);
+      expect((await run()).d).not.toBeNull();
+      expect(await admin().rows("SELECT 1 FROM personal_notes WHERE id = $1", [n])).toEqual([]);
+    });
+  });
+
+  describe("a person's delete and a redaction", () => {
+    it("refuses to delete notes a hold covers, and deletes them once it is gone", async () => {
+      const m = await meeting();
+      const n = await notes(m.id);
+      const h = await hold({ meeting_ids: [m.id] });
+      expect(await admin().updater("personal_notes", n)("deleted_at = now()")).toBe("OFRHD");
+      await release(h);
+      expect(await admin().updater("personal_notes", n)("deleted_at = now()")).toBeNull();
+    });
+
+    it("refuses a redaction a hold covers, and redacts once it is gone", async () => {
+      const m = await meeting();
+      const segment = m.segments[0] as string;
+      const redact = () => admin().state("SELECT redact_transcript_segment($1)", [segment]);
+      const h = await hold({ meeting_ids: [m.id] });
+      expect(await redact()).toBe("OFRHD");
+      await release(h);
+      expect(await redact()).toBeNull();
+      const [row] = await system().rows<{ text: string; redacted: boolean }>(
+        "SELECT text, redacted_at IS NOT NULL AS redacted FROM transcript_segments WHERE id = $1",
+        [segment],
+      );
+      expect(row).toEqual({ text: "", redacted: true });
+    });
+
+    it("lets ofrecord_app neither update nor delete a segment itself", async () => {
+      const m = await meeting();
+      const segment = m.segments[0] as string;
+      expect(
+        await admin().state("UPDATE transcript_segments SET text = '' WHERE id = $1", [segment]),
+      ).toBe("42501");
+      expect(await admin().state("DELETE FROM transcript_segments WHERE id = $1", [segment])).toBe(
+        "42501",
+      );
+    });
+  });
+
+  describe("purges and changed words", () => {
+    it("skips a held unsent text in the 30-day purge and still purges the rest", async () => {
+      const keep = await unsent({ caseId: project().caseId, old: true });
+      const gone = await unsent({ recordId: project().recordId, old: true });
+      const narrow = await hold({ case_ids: [project().caseId] });
+      const worker = as({ worker: true });
+      const purged = await worker.query(
+        "DELETE FROM unsent_texts WHERE id = ANY($1::uuid[]) AND updated_at < now() - interval '30 days'",
+        [[keep, gone]],
+      );
+      expect(purged.rowCount).toBe(1);
+      expect(
+        await admin().rows("SELECT id FROM unsent_texts WHERE id = ANY($1::uuid[])", [
+          [keep, gone],
+        ]),
+      ).toEqual([{ id: keep }]);
+      await release(narrow);
+      const after = await worker.query("DELETE FROM unsent_texts WHERE id = $1", [keep]);
+      expect(after.rowCount).toBe(1);
+    });
+
+    it("keeps a held note's earlier words when most of them are removed, unread by anyone", async () => {
+      const m = await meeting();
+      const n = await notes(m.id, "asked about the second quote, and the new finance lead");
+      const h = await hold({ meeting_ids: [m.id] });
+      const save = (text: string) =>
+        admin().updater("personal_notes", n)("content = $2::jsonb", [
+          JSON.stringify({ type: "doc", text }),
+        ]);
+      await ok(save("asked about the second quote, and the new finance lead."));
+      expect(await copies(n)).toEqual([]);
+      await ok(save(""));
+      expect(await copies(n)).toEqual([
+        { type: "doc", text: "asked about the second quote, and the new finance lead." },
+      ]);
+      expect(await admin().rows("SELECT 1 FROM held_copies WHERE subject_id = $1", [n])).toEqual(
+        [],
+      );
+      await release(h);
+    });
+
+    it("keeps a held context item's words before its app changes them", async () => {
+      const [item] = await admin().rows<{ id: string; body: string }>(
+        "SELECT ci.id, ci.body FROM context_items ci JOIN context_links cl ON cl.context_item_id = ci.id WHERE cl.case_id = $1 LIMIT 1",
+        [project().caseId],
+      );
+      const h = await hold({ case_ids: [project().caseId] });
+      await ok(admin().updater("context_items", item?.id as string)("body = 'Shorter.'"));
+      expect(await copies(item?.id as string)).toEqual([
+        expect.objectContaining({ body: item?.body }),
+      ]);
+      await release(h);
+    });
+  });
+
+  describe("the export under a hold", () => {
+    const read = (s: ReturnType<typeof as>, holdId: string, exportId = uuidv7()) =>
+      s.tx(async (c: Queryable) => {
+        const { rows } = await c.query<{
+          kind: string;
+          id: string;
+          content: { content?: unknown };
+        }>("SELECT kind, id, content FROM read_held_material($1, $2)", [holdId, exportId]);
+        const { rows: exports } = await c.query<{ items: { id: string }[] }>(
+          "SELECT items FROM hold_exports WHERE id = $1",
+          [exportId],
+        );
+        return { rows, exports };
+      });
+
+    it("reads private notes for a records officer, and records every item first", async () => {
+      const m = await meeting();
+      const n = await notes(m.id, "private words");
+      const h = await hold({ meeting_ids: [m.id] });
+      const { rows, exports } = await read(admin(), h);
+      expect(rows.map((r) => r.kind).sort()).toEqual([
+        "personal_notes",
+        "transcript_segment",
+        "transcript_segment",
+      ]);
+      expect(rows.find((r) => r.id === n)?.content.content).toEqual({
+        type: "doc",
+        text: "private words",
+      });
+      expect(exports[0]?.items.map((i) => i.id).sort()).toEqual(rows.map((r) => r.id).sort());
+      await release(h);
+    });
+
+    it("refuses someone who is not a records officer, and a released hold", async () => {
+      const m = await meeting();
+      const h = await hold({ meeting_ids: [m.id] });
+      expect(
+        await as(fx.B.limited.session).state("SELECT * FROM read_held_material($1, $2)", [
+          h,
+          uuidv7(),
+        ]),
+      ).toBe("42501");
+      await release(h);
+      expect(await admin().state("SELECT * FROM read_held_material($1, $2)", [h, uuidv7()])).toBe(
+        "OFRHR",
+      );
+    });
+  });
+});

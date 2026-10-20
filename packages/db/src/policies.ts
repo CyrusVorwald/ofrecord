@@ -45,6 +45,7 @@ export const fileReferences: readonly TableName[] = [
   "renditions",
   "audit_packages",
   "audit_package_renewals",
+  "hold_exports",
 ];
 
 const referencedFiles: string = fileReferences
@@ -193,6 +194,19 @@ const PLATFORM_FETCH = `${SYSTEM_ACTOR} AND meeting_id IN (SELECT id FROM meetin
 const READABLE_CONTEXT = `(${CREATED} OR id IN (SELECT cl.context_item_id FROM context_links cl WHERE cl.unlinked_at IS NULL AND cl.case_id IN (SELECT id FROM cases)))`;
 const OF_READABLE_CASE = "case_id IN (SELECT id FROM cases)";
 
+/**
+ * The owner's records functions (wave 6, slice F; ADR 0018, section 8): the one hold check, the
+ * disposal and redaction functions, the export under a hold, and the triggers that keep earlier
+ * words. Each runs as the owner with `app.records_function` set by its own definition, so this is
+ * true only inside one, never for `ofrecord_app`, which neither is the owner nor can become it.
+ * Such a function reads across row security to judge a hold, and filters by Organization itself.
+ */
+const RECORDS_FN = "(SELECT app_records_function())";
+/** A records officer (`org.records.manage`) in the home Organization. */
+const RECORDS_OFFICER = `${holds("org.records.manage")} AND (${HOME})`;
+/** A records officer, or an auditor of the Organization (`org.audit.read`). */
+const RECORDS_READER = `(${holds("org.records.manage")} OR ${holds("org.audit.read")}) AND (${HOME})`;
+
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
 
@@ -275,12 +289,8 @@ const classPolicies = {
 
 export type PolicyClass = keyof typeof classPolicies;
 
-/**
- * Tables whose policies deviate from their class; each entry replaces that command's policy. An
- * extra narrows its class's condition or one of its branches, or adds branches for unbound or
- * worker sessions only (policies.test.ts holds the rule and its two exceptions).
- */
-export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
+/** Each table's own deviations, before the records functions' branches (`policyExtras`). */
+const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   /** Meetings and what hangs from them (wave 6), each read as its Meeting is. */
   meetings: {
     select: read(`${READABLE_MEETING} AND (${PROJECTS})`),
@@ -810,20 +820,88 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       ),
     ),
   },
+  /** A legal hold: placed, read, and released by records officers (wave 6, slice F). */
+  legal_holds: {
+    select: read(RECORDS_OFFICER),
+    insert: write(`${holds("org.records.manage")} AND ${CREATED} AND (${HOME})`),
+    update: both(`released_at IS NULL AND ${RECORDS_OFFICER}`, RECORDS_OFFICER),
+  },
+  /** An export: written by the owner's function alone, read by records officers and auditors. */
+  hold_exports: {
+    select: read(RECORDS_READER),
+    insert: write(RECORDS_FN),
+    update: both(`file_id IS NULL AND ${RECORDS_OFFICER}`, RECORDS_OFFICER),
+  },
+  /** What the disposal job removed: written by the owner's function, read by records officers and auditors. */
+  disposals: { select: read(RECORDS_READER), insert: write(RECORDS_FN) },
+  /** Earlier words a hold kept: written and read by the owner's functions alone. */
+  held_copies: { select: read(RECORDS_FN), insert: write(RECORDS_FN) },
 };
+
+/**
+ * The tables the records functions read to judge a hold and to export what it covers: each gains
+ * the branch `RECORDS_FN` on its read, and on the commands only those functions run.
+ */
+const recordsReadable: readonly TableName[] = [
+  "legal_holds",
+  "organization_settings",
+  "meetings",
+  "meeting_cases",
+  "meeting_attendees",
+  "transcript_segments",
+  "personal_notes",
+  "unsent_texts",
+  "context_items",
+  "context_links",
+  "pages",
+  "page_revisions",
+  "text_references",
+];
+
+function withRecordsFunctions(
+  extras: Partial<Record<TableName, TablePolicies>>,
+): Partial<Record<TableName, TablePolicies>> {
+  const out = { ...extras };
+  for (const table of recordsReadable) {
+    const own = out[table] ?? {};
+    const select = own.select ?? classPolicies[tableGrants[table].policy].select;
+    out[table] = { ...own, select: read(`${select?.using} OR ${RECORDS_FN}`) };
+  }
+  for (const table of tableNames) {
+    for (const command of (tableGrants[table] as TableGrant).owner ?? []) {
+      out[table] = {
+        ...out[table],
+        [command]: command === "update" ? both(RECORDS_FN) : read(RECORDS_FN),
+      };
+    }
+  }
+  return out;
+}
+
+/**
+ * Tables whose policies deviate from their class; each entry replaces that command's policy. An
+ * extra narrows its class's condition or one of its branches, or adds branches for unbound,
+ * worker, or records-function sessions only (policies.test.ts holds the rule and its exceptions).
+ */
+export const policyExtras: Partial<Record<TableName, TablePolicies>> =
+  withRecordsFunctions(ownExtras);
 
 /** The class of `table` as grants.ts names it, as rendered here. */
 export function classPolicy(table: TableName): TablePolicies {
   return classPolicies[tableGrants[table].policy];
 }
 
-/** The commands a table carries a policy for: SELECT and INSERT always, UPDATE and DELETE as granted. */
+/**
+ * The commands a table carries a policy for: SELECT and INSERT always, UPDATE and DELETE as
+ * granted or as the owner's records functions run them.
+ */
 export function policyCommands(table: TableName): Command[] {
+  const owner: readonly string[] = (tableGrants[table] as TableGrant).owner ?? [];
   return [
     "select",
     "insert",
-    ...(grantShape(table).appendOnly ? [] : (["update"] as const)),
-    ...(tableGrants[table].delete ? (["delete"] as const) : []),
+    ...(grantShape(table).appendOnly && !owner.includes("update") ? [] : (["update"] as const)),
+    ...(tableGrants[table].delete || owner.includes("delete") ? (["delete"] as const) : []),
   ];
 }
 

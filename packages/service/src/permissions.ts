@@ -214,6 +214,7 @@ export const builtinRoles = {
     "org.members.manage",
     "org.definitions.manage",
     "org.audit.read",
+    "org.records.manage",
     "project.manage",
     "project.definitions.manage",
     "project.read",
