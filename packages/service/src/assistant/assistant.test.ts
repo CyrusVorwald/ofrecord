@@ -242,6 +242,32 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(await count()).toBe(before);
   });
 
+  it("stores a finished answer once the database is no longer busy, rather than throwing it away", async () => {
+    script(citeEachSource);
+    const question = `Busy once ${uuidv7()}`;
+    const fn = `busy_once_${uuidv7().replaceAll("-", "_")}`;
+    // The first store of this question's turn finds the database busy, as a lock wait cut short does.
+    await h.db.execute(
+      sql.raw(`CREATE SEQUENCE ${fn}; GRANT USAGE ON SEQUENCE ${fn} TO ofrecord_app;
+        CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.text = '${question}' AND nextval('${fn}') = 1 THEN
+          RAISE EXCEPTION 'canceling statement due to lock timeout' USING ERRCODE = '55P03'; END IF;
+          RETURN NEW; END $$;
+        CREATE TRIGGER ${fn} BEFORE INSERT ON conversation_turns FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+    );
+    try {
+      const { turns } = await ask("approver", { text: question });
+      expect(turns.map((t) => t.role)).toEqual(["person", "assistant"]);
+      expect(turns[0].text).toBe(question);
+    } finally {
+      await h.db.execute(
+        sql.raw(
+          `DROP TRIGGER ${fn} ON conversation_turns; DROP FUNCTION ${fn}(); DROP SEQUENCE ${fn};`,
+        ),
+      );
+    }
+  });
+
   it("keeps the conversation its owner's alone, and continues it with the earlier turns as text, never as sources", async () => {
     script(citeEachSource);
     const first = await ask("approver", { text: "Who asked for this?" });

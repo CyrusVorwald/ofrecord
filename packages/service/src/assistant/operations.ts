@@ -322,6 +322,8 @@ async function upsertConversation(ctx: OperationContext, input: AskInput, scope:
 const askAssistant = implement(contracts.askAssistant, {
   scope: "handler",
   prepare: (deps, caller, input) => prepareTurn(deps as AssistantDeps, caller, input),
+  // The answer is worked and paid for; a busy database waits a moment, not the person.
+  retryWhenBusy: true,
   async handler(ctx, input, prepared) {
     const { scope, outcome } = prepared as Prepared;
     const conversation = await upsertConversation(ctx, input, scope);

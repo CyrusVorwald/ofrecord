@@ -292,6 +292,11 @@ interface Implementation<
   /** Required for reads and writes; ignored for commands. */
   scope?: PermissionScope;
   prepare?: Prepare<z.output<C["input"]>, P>;
+  /**
+   * Tries the transaction again when the database is busy, for an operation whose `prepare` did
+   * costly work, such as a model's turn, that its transaction only stores (`whileBusy`).
+   */
+  retryWhenBusy?: boolean;
   handler(
     ctx: OperationContext,
     input: z.output<C["input"]>,

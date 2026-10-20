@@ -196,6 +196,25 @@ export function busyDatabase(error: unknown): ServiceError | null {
     ? new ServiceError("unavailable", "OfRecord is busy. Try again in a moment.")
     : null;
 }
+/** How long to wait before each try again of `whileBusy`: about a quarter, then one second. */
+const BUSY_WAITS_MS = [250, 1000];
+
+/**
+ * Runs `fn`, trying it again when the database was busy (`unavailable`), up to twice, for a step
+ * whose costly work is already done outside it, such as storing an answer a model took half a
+ * minute to write (wave 6 fix phase, F3). Any other failure, and the last busy one, is thrown.
+ */
+export async function whileBusy<T>(fn: () => Promise<T>): Promise<T> {
+  for (const wait of BUSY_WAITS_MS) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (!isServiceError(error, "unavailable")) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return fn();
+}
 export const inFlight = () =>
   new ServiceError("in_flight", "This request is still being processed.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>

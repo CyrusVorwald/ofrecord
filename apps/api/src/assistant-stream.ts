@@ -176,7 +176,7 @@ const heardUpTo = (c: Context) => {
 const unknownTurn = {
   status: 404,
   code: "not_found",
-  message: "That answer is no longer being followed. Read the conversation for it.",
+  message: "That answer is no longer being followed. If it is not in the conversation, ask again.",
 } as const;
 
 export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new TurnHub()): void {

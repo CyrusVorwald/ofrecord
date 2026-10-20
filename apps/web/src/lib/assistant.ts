@@ -187,7 +187,7 @@ type Ended =
   | { kind: "error"; error: ApiError }
   | { kind: "stopped" }
   | { kind: "dropped" }
-  | { kind: "forgotten" };
+  | { kind: "forgotten"; message: string };
 
 /** The turn this browser is following under a name, kept so a reopened pane or tab comes back to it. */
 interface Kept {
@@ -220,7 +220,12 @@ function endOf(event: StreamEvent): Ended | null {
 
 /** Why a response is no stream of the turn: forgotten, or refused in the API's shape. */
 async function refusalOf(response: Response): Promise<Ended | null> {
-  if (response.status === 404) return { kind: "forgotten" };
+  if (response.status === 404) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    return { kind: "forgotten", message: body?.error?.message ?? forgotten };
+  }
   if (response.ok && response.body) return null;
   const failure = await response.json().catch(() => null);
   return { kind: "error", error: new ApiError(response.status, failure ?? unreadable) };
@@ -293,6 +298,7 @@ const pause = (ms: number, signal: AbortSignal) =>
 export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
   const [following, setFollowing] = useState<Following | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [lost, setLost] = useState<Lost | null>(null);
   const reading = useRef<AbortController | null>(null);
   const turn = useRef<{ id: string; lastId: number } | null>(null);
   const stopped = useRef(false);
@@ -333,6 +339,8 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
     setFollowing(null);
     if (ended.kind === "error") setError(ended.error);
     if (ended.kind === "dropped") setError(new ApiError(0, dropped));
+    // The server no longer follows it, as after a restart: the page says so, with the question.
+    if (ended.kind === "forgotten") setLost({ asked, message: ended.message });
     await settled();
     return ended.kind === "done" ? ended.data : null;
   };
@@ -344,6 +352,7 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
     reading.current = controller;
     stopped.current = false;
     setError(null);
+    setLost(null);
     setFollowing({ asked, text: "", work: [], reconnecting: false });
     return controller.signal;
   };
@@ -387,7 +396,17 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
     reading.current?.abort();
     setFollowing(null);
   };
-  return { start, following, error, stop };
+  return { start, following, error, lost, stop };
+}
+
+/**
+ * A turn the server no longer follows when the page came back to it, as after OfRecord restarted
+ * mid-answer: the question asked, and the server's sentence. The page puts the question back in
+ * the box when the conversation does not hold it, as Claude keeps a failed message to send again.
+ */
+export interface Lost {
+  asked: string;
+  message: string;
 }
 
 /** Asks the assistant in a conversation about a scope, followed as it is worked. */
@@ -414,7 +433,7 @@ export function useAskStream(scope: Scope) {
       text,
     )) as Asked | null;
   };
-  return { ask, following: turn.following, error: turn.error, stop: turn.stop };
+  return { ask, following: turn.following, error: turn.error, lost: turn.lost, stop: turn.stop };
 }
 
 /** The followed turn after one event: a new round starts its text again; a snapshot is the turn as it stands. */
@@ -434,6 +453,8 @@ const unreadable = {
     request_id: null,
   },
 };
+const forgotten =
+  "That answer is no longer being followed. If it is not in the conversation, ask again.";
 const dropped = {
   error: {
     code: "network" as const,

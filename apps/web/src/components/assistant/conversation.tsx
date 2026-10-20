@@ -1,10 +1,11 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
 import {
   type Following,
+  type Lost,
   latestConversation,
   type Scope,
   type Turn,
@@ -34,6 +35,13 @@ export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug
       </p>
     );
   const conversation = fresh ? null : latest.data;
+  // A question whose answer was lost (the server restarted mid-answer) and is not in the
+  // conversation goes back in the box with the server's sentence.
+  const lost =
+    stream.lost &&
+    !conversation?.turns.some((t) => t.role === "person" && t.text === stream.lost?.asked)
+      ? stream.lost
+      : null;
   const ask = async (text: string) => {
     const answer = await stream.ask(text, conversation?.id);
     if (answer) setFresh(false);
@@ -65,6 +73,7 @@ export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug
       </p>
       <Ask
         error={stream.error}
+        lost={lost}
         following={stream.following !== null}
         onAsk={ask}
         onStop={stream.stop}
@@ -117,12 +126,14 @@ function Followed({ following }: { following: Following }) {
 /** The field to ask in, with Ask, and Stop while a turn is followed. */
 function Ask({
   error,
+  lost,
   following,
   onAsk,
   onStop,
   onNew,
 }: {
   error: Error | null;
+  lost: Lost | null;
   following: boolean;
   onAsk: (text: string) => Promise<boolean>;
   onStop: () => void;
@@ -131,6 +142,9 @@ function Ask({
   const id = useId();
   const [text, setText] = useState("");
   const online = useOnline();
+  useEffect(() => {
+    if (lost) setText((now) => now || lost.asked);
+  }, [lost]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim() || following) return;
@@ -139,6 +153,11 @@ function Ask({
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 border-t p-4">
       {error && <ErrorMessage error={error} />}
+      {lost && !error && (
+        <p role="alert" className="text-sm text-pretty text-muted-foreground">
+          {lost.message} Your question is back in the box.
+        </p>
+      )}
       <TextareaField
         id={`${id}-ask`}
         label="Ask the assistant"

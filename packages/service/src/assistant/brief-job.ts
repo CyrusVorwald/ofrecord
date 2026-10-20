@@ -1,7 +1,7 @@
 import type { ActorKind } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { isServiceError } from "../errors.ts";
+import { isServiceError, whileBusy } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -94,7 +94,7 @@ export const caseBriefAfterTranscript = defineJobKind({
         "transcript",
         meeting_id,
       );
-      await worker.actingAs(actor, (ctx) => storeBrief(ctx, prepared));
+      await whileBusy(() => worker.actingAs(actor, (ctx) => storeBrief(ctx, prepared)));
     } catch (error) {
       // The assistant off, the case no longer readable, or the provider refusing: nothing to make,
       // and the person can still ask on the Brief tab. A provider failure is tried again.

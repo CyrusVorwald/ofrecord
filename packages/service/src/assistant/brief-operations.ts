@@ -327,6 +327,7 @@ const draftCaseBrief = implement(contracts.draftCaseBrief, {
     if (!execute) throw new Error("The assistant needs the registry to call.");
     return makeBrief(deps, execute, caller, atOf(input), "person");
   },
+  retryWhenBusy: true,
   async handler(ctx, _input, prepared) {
     return storeBrief(ctx, prepared as Prepared) as Promise<NonNullable<Brief>>;
   },
