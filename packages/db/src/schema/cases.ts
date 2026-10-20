@@ -109,8 +109,10 @@ export const cases = pgTable(
         .on(t.organizationId, sql`coalesce(${t.externalApp}, '')`, t.externalSource, t.externalId)
         .where(sql`${t.externalSource} is not null`),
       c.unique(t.projectId, t.number),
-      index("cases_search_vector_idx")
-        .using("gin", t.searchVector)
+      // Project first, so a deployment that marks the text match leakproof reads one index under
+      // the Project policy (btree_gin; static review DB-5).
+      index("cases_project_search_idx")
+        .using("gin", t.projectId, t.searchVector)
         .where(sql`${t.finalState} is not null`),
       c.index(t.processId),
       c.index(t.recordId),

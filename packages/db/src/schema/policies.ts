@@ -53,7 +53,7 @@ export const policyVersions = pgTable(
       ...c.scoped(),
       c.ref(t.policyId, (): Scoped => policies),
       c.unique(t.policyId, t.versionNumber),
-      index("policy_versions_search_vector_idx").using("gin", t.searchVector),
+      index("policy_versions_project_search_idx").using("gin", t.projectId, t.searchVector),
       c.check(
         "effective_range",
         sql`${t.effectiveUntil} is null or ${t.effectiveUntil} > ${t.effectiveFrom}`,

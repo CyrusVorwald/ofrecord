@@ -121,7 +121,7 @@ const unmarked = (s: string | null) =>
 
 /**
  * OfRecord's own decision-critical content, as the caller reads it (the row policies decide), each
- * kind matched on its generated `search_vector` through its GIN index (packages/db, migration 0110):
+ * kind matched on its generated `search_vector` (packages/db, migrations 0110 and 0115; filtered after row security unless the match is marked leakproof):
  * the current text of policies, Decisions with their Requirement, Outcome, and reason, the text of
  * Evidence, and closed cases as precedent, each kind's best matches by rank.
  */
