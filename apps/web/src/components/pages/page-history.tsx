@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Section } from "@/components/section";
-import { formatDateTime } from "@/lib/format";
+import { byDay, formatDateTime, formatTime } from "@/lib/format";
 import { revisionList, revisionOptions } from "@/lib/pages";
 import { PageChanges } from "./page-changes";
 
@@ -28,7 +28,8 @@ function notes(r: Revision): string[] {
 
 /**
  * A page's history (docs/client-architecture.md, Pages and references), as Obsidian's file recovery
- * and Linear's document history show it: every revision with who saved it and when; one chosen shows
+ * and Linear's document history show it: every revision with who saved it and when, under its day
+ * ("Today", "Yesterday", "14 October 2026") as Linear's history groups; one chosen shows
  * what it changed from the one before, and Restore brings it back as a new revision.
  */
 export function PageHistory({
@@ -50,35 +51,25 @@ export function PageHistory({
   const detail = useQuery({ ...revisionOptions(at, pageId, shown ?? ""), enabled: shown !== null });
   return (
     <Section title="History">
-      <ol className="flex flex-col gap-0.5">
-        {revisions?.map((r) => (
-          <li key={r.id}>
-            <button
-              type="button"
-              aria-current={r.id === shown ? "true" : undefined}
-              onClick={() => setChosen(r.id)}
-              className={cn(
-                "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm outline-none max-md:min-h-11",
-                "hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-accent",
-              )}
-            >
-              <span className="flex w-full justify-between gap-2">
-                <span>
-                  Revision {r.number}
-                  {r.id === headId && <span className="text-muted-foreground"> · current</span>}
-                </span>
-                <time dateTime={r.created_at} className="text-xs text-muted-foreground">
-                  {formatDateTime(r.created_at)}
-                </time>
-              </span>
-              <span className="text-xs text-muted-foreground">
-                <ActorName id={r.created_by_actor_id} />
-                {notes(r).map((n) => ` · ${n}`)}
-              </span>
-            </button>
-          </li>
+      <div className="flex flex-col gap-3">
+        {byDay(revisions ?? [], (r) => r.created_at).map((day) => (
+          <section key={day.heading} aria-label={day.heading} className="flex flex-col gap-0.5">
+            <h3 className="px-2 text-xs font-medium text-muted-foreground">{day.heading}</h3>
+            <ol className="flex flex-col gap-0.5">
+              {day.items.map((r) => (
+                <li key={r.id}>
+                  <RevisionRow
+                    revision={r}
+                    current={r.id === headId}
+                    chosen={r.id === shown}
+                    onChoose={() => setChosen(r.id)}
+                  />
+                </li>
+              ))}
+            </ol>
+          </section>
         ))}
-      </ol>
+      </div>
       {detail.data && (
         <div className="flex flex-col gap-3 border-t pt-3">
           <PageChanges changes={detail.data.changes} />
@@ -96,5 +87,48 @@ export function PageHistory({
         </div>
       )}
     </Section>
+  );
+}
+
+/** One revision: its number, whether it is the page now, its time, who saved it, and what it was. */
+function RevisionRow({
+  revision: r,
+  current,
+  chosen,
+  onChoose,
+}: {
+  revision: Revision;
+  current: boolean;
+  chosen: boolean;
+  onChoose: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={chosen ? "true" : undefined}
+      onClick={onChoose}
+      className={cn(
+        "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm outline-none max-md:min-h-11",
+        "hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-accent",
+      )}
+    >
+      <span className="flex w-full justify-between gap-2">
+        <span>
+          Revision {r.number}
+          {current && <span className="text-muted-foreground"> · current</span>}
+        </span>
+        <time
+          dateTime={r.created_at}
+          title={formatDateTime(r.created_at)}
+          className="text-xs text-muted-foreground tabular-nums"
+        >
+          {formatTime(r.created_at)}
+        </time>
+      </span>
+      <span className="text-xs text-muted-foreground">
+        <ActorName id={r.created_by_actor_id} />
+        {notes(r).map((n) => ` · ${n}`)}
+      </span>
+    </button>
   );
 }

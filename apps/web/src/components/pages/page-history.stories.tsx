@@ -59,10 +59,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Every revision with who and when; the newest shown, what it changed word by word. */
+/**
+ * Every revision with who and when, under its day as Linear's history groups; the newest shown,
+ * what it changed word by word.
+ */
 export const Listed: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Restored revision 1/)).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "15 October 2026" })).toBeVisible();
     await expect(canvas.getByText(/From a suggestion/)).toBeVisible();
     await expect(canvas.getByText(/Frozen as version 1/)).toBeVisible();
     await expect(canvas.getByText("two")).toBeVisible();

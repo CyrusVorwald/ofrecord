@@ -71,8 +71,7 @@ export const formatHours = (...hours: (number | null)[]): string =>
 export const two = (n: number) => String(n).padStart(2, "0");
 /** "3 May 2026, 14:05 UTC": a day and the time to the minute, as the engine's `formatDateTime`. */
 export const formatDateTime = (instant: string): string => {
-  const date = new Date(instant);
-  return `${formatDate(instant)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
+  return `${formatDate(instant)}, ${formatTime(instant)}`;
 };
 /** "3 May 2026, 14:05:07 UTC": to the second, as the engine's `formatInstant`. */
 export const formatInstant = (instant: string): string =>
@@ -160,3 +159,29 @@ export const comparisonLabels: Record<ValueAnswer["compare"]["op"], string> = {
   "<=": "is at most",
   "<": "is less than",
 };
+
+/** An instant's time of day in UTC, "14:02 UTC", as a list grouped by day shows it under its day. */
+export const formatTime = (instant: string): string => {
+  const date = new Date(instant);
+  return `${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
+};
+
+/** A UTC day as a list's group heading names it: "Today", "Yesterday", else its date. */
+export function dayHeading(instant: string, now: Date = new Date()): string {
+  const day = instant.slice(0, 10);
+  if (day === utcDay(now)) return "Today";
+  if (day === utcDay(new Date(now.getTime() - 86_400_000))) return "Yesterday";
+  return formatDate(instant);
+}
+
+/** Items in their order, grouped by the UTC day of each one's instant, as Linear's history groups. */
+export function byDay<T>(items: readonly T[], instantOf: (item: T) => string, now = new Date()) {
+  const groups: { heading: string; items: T[] }[] = [];
+  for (const item of items) {
+    const heading = dayHeading(instantOf(item), now);
+    const last = groups.at(-1);
+    if (last?.heading === heading) last.items.push(item);
+    else groups.push({ heading, items: [item] });
+  }
+  return groups;
+}
