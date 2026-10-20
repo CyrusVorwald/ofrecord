@@ -1,6 +1,7 @@
 import type { BlockNode, InlineNode, PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
+import { useTurnStream } from "./assistant";
 import { formatDateTime } from "./format";
 import { keys } from "./keys";
 
@@ -88,3 +89,33 @@ export function briefStatus(brief: Brief | null, drafting: boolean): string {
   const why = brief.trigger === "transcript" ? " when a meeting's transcript arrived" : "";
   return `Drafted by the assistant for you${why}, ${formatDateTime(brief.made_at)}. Only you can see it.`;
 }
+
+/**
+ * Drafts the brief as a followed turn of the assistant (B's resumable stream): the text as it is
+ * written, then the stored brief, read again from the server; a dropped connection comes back to it.
+ */
+export function useBriefStream(at: OnCase) {
+  const queryClient = useQueryClient();
+  const turn = useTurnStream(
+    `ofrecord.brief.turn:${at.case_id}:${at.outline_id ?? ""}:${at.meeting_id ?? ""}`,
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.briefs(at.case_id) }),
+        queryClient.invalidateQueries({ queryKey: keys.everyDraft() }),
+      ]),
+  );
+  const draft = () =>
+    turn.start(
+      `/api/v1/projects/${at.project_id}/cases/${at.case_id}/briefs/stream`,
+      {
+        ...(at.outline_id ? { outline_id: at.outline_id } : {}),
+        ...(at.meeting_id ? { meeting_id: at.meeting_id } : {}),
+      },
+      "brief",
+    );
+  return { draft, following: turn.following, error: turn.error, stop: turn.stop };
+}
+
+/** The brief's text as it is written, its date marks said as the words they stand on. Pure. */
+export const writingText = (text: string): string =>
+  text.replace(/\{\{date\s+[0-9-]+\s*\|\s*([^}]+?)\s*\}\}/g, "$1").replace(/^#+\s+/gm, "");

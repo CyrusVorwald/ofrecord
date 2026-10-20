@@ -1,5 +1,5 @@
 import type { ReferenceAttrs } from "@ofrecord/schemas";
-import { Button, buttonVariants } from "@ofrecord/ui/components/button";
+import { Button } from "@ofrecord/ui/components/button";
 import {
   Popover,
   PopoverContent,
@@ -13,8 +13,17 @@ import { useState } from "react";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
 import { sourceKinds, useAssistantAvailable } from "@/lib/assistant";
-import { type Brief, type BriefLine, briefOptions, briefSections, briefStatus } from "@/lib/brief";
+import {
+  type Brief,
+  type BriefLine,
+  briefOptions,
+  briefSections,
+  briefStatus,
+  useBriefStream,
+  writingText,
+} from "@/lib/brief";
 import { keys } from "@/lib/keys";
+import { offsetWords } from "@/lib/meetings";
 import { referenceTargetText } from "@/lib/pages";
 import { useWrite } from "@/lib/writes";
 
@@ -69,7 +78,38 @@ function CitedSource({
           {read.data.text}
         </blockquote>
       ) : null}
+      {read.data?.moment && (
+        <Moment moment={read.data.moment} at={at} projectSlug={projectSlug} source={source} />
+      )}
     </li>
+  );
+}
+
+/** Who said a quoted line and when, as Granola shows it, opening the meeting at that moment. */
+function Moment({
+  moment,
+  at,
+  projectSlug,
+  source,
+}: {
+  moment: { meeting_id: string; starts_ms: number; speaker: string | null };
+  at: OnCase;
+  projectSlug: string;
+  source: ReferenceAttrs;
+}) {
+  return (
+    <p className="flex flex-wrap gap-x-1.5 pl-2.5 text-xs text-muted-foreground">
+      {moment.speaker && <span>{moment.speaker}</span>}
+      {moment.speaker && <span aria-hidden>·</span>}
+      <Link
+        to="/projects/$projectSlug/cases/$caseId/meetings/$meetingId"
+        params={{ projectSlug, caseId: at.case_id, meetingId: moment.meeting_id }}
+        search={{ segment: source.target_id }}
+        className={textLink}
+      >
+        {offsetWords(moment.starts_ms)} in the transcript
+      </Link>
+    </p>
   );
 }
 
@@ -139,8 +179,21 @@ const statusWords: Record<string, string> = {
   stale: "The case changed since",
 };
 
-/** The follow-ups it proposed, each a Draft of a real operation: reviewed and sent on its page. */
-function FollowUps({ brief, onDiscard }: { brief: Brief; onDiscard: (id: string) => void }) {
+/**
+ * The follow-ups it proposed, each a Draft of a real operation, sent or discarded in place, as a
+ * Granola draft block is; its words open its Draft's page, where it is reviewed and edited first.
+ */
+function FollowUps({
+  brief,
+  busy,
+  onSend,
+  onDiscard,
+}: {
+  brief: Brief;
+  busy: string | null;
+  onSend: (id: string) => void;
+  onDiscard: (id: string) => void;
+}) {
   if (brief.follow_ups.length === 0) return null;
   return (
     <section aria-label="Follow-ups" className="flex flex-col gap-1.5">
@@ -151,17 +204,31 @@ function FollowUps({ brief, onDiscard }: { brief: Brief; onDiscard: (id: string)
             key={f.id}
             className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 text-sm last:border-b-0"
           >
-            <span className="min-w-0 flex-1 text-pretty">{f.confirmation}</span>
-            {f.status === "open" || f.status === "stale" ? (
+            <Link
+              to="/drafts/$draftId"
+              params={{ draftId: f.id }}
+              className="min-w-0 flex-1 text-pretty hover:underline"
+            >
+              {f.confirmation}
+            </Link>
+            {f.status === "open" ? (
               <span className="flex gap-1">
-                <Link
-                  to="/drafts/$draftId"
-                  params={{ draftId: f.id }}
-                  className={buttonVariants({ variant: "outline", size: "sm", touch: true })}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  touch
+                  disabled={busy !== null}
+                  onClick={() => onSend(f.id)}
                 >
-                  Review
-                </Link>
-                <Button size="sm" variant="ghost" touch onClick={() => onDiscard(f.id)}>
+                  {busy === `send:${f.id}` ? "Sending" : "Send"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  touch
+                  disabled={busy !== null}
+                  onClick={() => onDiscard(f.id)}
+                >
                   Discard
                 </Button>
               </span>
@@ -171,6 +238,23 @@ function FollowUps({ brief, onDiscard }: { brief: Brief; onDiscard: (id: string)
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** The brief as the assistant writes it, before the server has kept it: never the record. */
+function Writing({ text, onStop }: { text: string; onStop: () => void }) {
+  return (
+    <section aria-label="Being written" className="flex flex-col gap-2">
+      <p className="text-xs text-muted-foreground">
+        Being written by the assistant. Nothing is kept until it is done.
+      </p>
+      <p className="text-sm text-pretty whitespace-pre-line text-muted-foreground">
+        {writingText(text)}
+      </p>
+      <Button size="sm" variant="ghost" touch className="self-start" onClick={onStop}>
+        Stop
+      </Button>
     </section>
   );
 }
@@ -226,9 +310,11 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
   const query = briefOptions(at);
   const brief = useQuery(query).data;
   const invalidates = [query.queryKey, keys.lists("drafts")];
-  const make = useWrite("draft-case-brief", { invalidates });
+  const stream = useBriefStream(at);
   const discard = useWrite("discard-draft", { invalidates });
-  const send = useWrite("send-draft", { invalidates: [...invalidates, keys.pages(at.case_id)] });
+  const send = useWrite("send-draft", {
+    invalidates: [...invalidates, keys.pages(at.case_id), keys.everyCase()],
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const act = async (what: string, fn: () => Promise<unknown>) => {
@@ -242,10 +328,10 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
       setBusy(null);
     }
   };
-  const draftIt = () => act("draft", () => make.mutateAsync(at));
-  const save = (b: Brief) =>
-    act("save", async () => {
-      const d = await apiFetch("get-draft", { draft_id: b.draft?.id ?? "" });
+  /** Sends a Draft as it stands, its input read from the server first. */
+  const sendDraft = (id: string, what: string) =>
+    act(what, async () => {
+      const d = await apiFetch("get-draft", { draft_id: id });
       await send.mutateAsync({ draft_id: d.id, input: d.input, base_version: d.base_version });
     });
   if (available === false)
@@ -255,8 +341,9 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
       </p>
     );
   if (brief === undefined) return null;
-  const drafting = busy === "draft";
+  const drafting = stream.following !== null;
   const current = brief.brief;
+  const failed = error ?? stream.error?.message ?? null;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -267,22 +354,25 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
           size="sm"
           variant={current && !current.stale ? "ghost" : "outline"}
           touch
-          disabled={busy !== null}
-          onClick={() => void draftIt()}
+          disabled={busy !== null || drafting}
+          onClick={() => void stream.draft()}
         >
           {drafting ? "Drafting" : current ? "Draft again" : "Draft the brief"}
         </Button>
       </div>
-      {error && (
+      {failed && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {failed}
         </p>
       )}
-      {current && (
+      {stream.following && <Writing text={stream.following.text} onStop={stream.stop} />}
+      {current && !drafting && (
         <>
           <Sections at={at} brief={current} projectSlug={projectSlug} />
           <FollowUps
             brief={current}
+            busy={busy}
+            onSend={(id) => void sendDraft(id, `send:${id}`)}
             onDiscard={(id) => void act("discard", () => discard.mutateAsync({ draft_id: id }))}
           />
           <footer className="flex flex-col gap-2 border-t pt-3">
@@ -297,7 +387,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
               brief={current}
               projectSlug={projectSlug}
               busy={busy}
-              onSave={() => void save(current)}
+              onSave={() => void sendDraft(current.draft?.id ?? "", "save")}
               onDiscard={() =>
                 void act("discard", () =>
                   discard.mutateAsync({ draft_id: current.draft?.id ?? "" }),

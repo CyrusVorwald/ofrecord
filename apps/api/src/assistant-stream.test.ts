@@ -55,6 +55,19 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     expect(done.turns[1]?.citations.length).toBeGreaterThan(0);
   });
 
+  it("streams the case brief as it is written, then the stored brief", async () => {
+    const response = await t.app.request(
+      `/api/v1/projects/${at.project_id}/cases/${at.case_id}/briefs/stream`,
+      { method: "POST", headers: await t.headersFor("approver"), body: "{}" },
+    );
+    const got = events(await response.text());
+    const names = got.map((e) => e.name);
+    expect(names[0]).toBe("turn");
+    expect(names).toContain("text");
+    expect(names.at(-1)).toBe("done");
+    expect((got.at(-1)?.data as { draft: { kind: string } }).draft.kind).toBe("analysis");
+  });
+
   it("answers an error event in the API's shape where the assistant is off, and 401 signed out", async () => {
     await t.harness.run("update-organization-settings", "admin", { assistant_enabled: false });
     const got = events(

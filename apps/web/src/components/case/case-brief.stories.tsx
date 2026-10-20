@@ -133,6 +133,11 @@ const queries = (b: Brief | null) => [
       detail: null,
       quotable: true,
       text: "The vendor said the new finance lead starts at the end of next quarter.",
+      moment: {
+        meeting_id: "0190a000-0000-7000-8000-00000000f001",
+        starts_ms: 24_000,
+        speaker: "Dana Pike",
+      },
     },
   ],
 ];
@@ -161,7 +166,7 @@ export const Drafted: Story = {
     await expect(await canvas.findByText(/when a meeting's transcript arrived/)).toBeVisible();
     await expect(canvas.getByText("Nothing recorded.")).toBeVisible();
     await expect(canvas.getByText(/end of next quarter/)).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Review" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeVisible();
     await expect(canvas.getByText("Sent")).toBeVisible();
     await expect(canvas.getByText(/read text written outside your organization/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Save as page" })).toBeVisible();
@@ -177,6 +182,8 @@ export const WhyIsThisHere: Story = {
     const quote = await body.findByText(/starts at the end of next quarter/);
     await waitFor(() => expect(quote).toBeVisible());
     await expect(body.getAllByText("Budget review call at 00:24")[0]).toBeVisible();
+    await expect(body.getByText("Dana Pike")).toBeVisible();
+    await expect(body.getByRole("link", { name: /in the transcript/ })).toBeVisible();
   },
 };
 
