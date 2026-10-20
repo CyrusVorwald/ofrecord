@@ -33,19 +33,19 @@
     },
     "@ofrecord/schemas": {
       "lines": 14319,
-      "reason": "wave 6 fixes: one citation landing (landingHref) for every surface"
+      "reason": "wave 6 fixes: drafted minutes reviewed as a page, streamed"
     },
     "@ofrecord/service": {
-      "lines": 46959,
-      "reason": "wave 6 fixes: one citation landing (landingHref) for every surface"
+      "lines": 46966,
+      "reason": "wave 6 fixes: drafted minutes reviewed as a page, streamed"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 46680,
-      "reason": "wave 6 fixes: one citation landing (landingHref) for every surface"
+      "lines": 46804,
+      "reason": "wave 6 fixes: drafted minutes reviewed as a page, streamed"
     },
     "tools": {
       "lines": 2292,

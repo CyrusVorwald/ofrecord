@@ -519,6 +519,16 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       "Vendor timing",
       "Nothing recorded.",
     ]);
+    // Its Draft page reads the minutes as the page they make: the content a page field, no ids.
+    const review = await h.run<{ fields: { field: string; kind: string; label: string }[] }>(
+      "get-draft",
+      web("reviewer"),
+      { draft_id: minutes.draft?.id },
+    );
+    expect(review.fields.map((f) => [f.field, f.kind, f.label])).toEqual([
+      ["title", "text", "Title"],
+      ["content", "page", "Page"],
+    ]);
     await send(minutes.draft?.id);
     const page = (await latest("reviewer", { outline_id: "review-minutes", meeting_id: meetingId }))
       .brief?.draft;

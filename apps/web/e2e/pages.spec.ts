@@ -44,7 +44,7 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   });
   await expect(page.getByText("Quoting 12 characters.")).toBeVisible();
   await page.getByRole("button", { name: "Quote passage" }).click();
-  await expect(editor.locator("span[data-reference]")).toHaveCount(1);
+  await expect(editor.locator("[data-reference]")).toHaveCount(1);
 
   // 3. A table from the keyboard, then the page saves itself.
   await page.keyboard.press("End");
@@ -61,11 +61,11 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   await page.keyboard.press("End");
   await page.keyboard.type(" The procurement policy applies.");
   await page.getByRole("button", { name: /unlinked mention/ }).click();
-  await expect(editor.locator("span[data-reference]")).toHaveCount(1);
+  await expect(editor.locator("[data-reference]")).toHaveCount(1);
   await page
     .getByRole("button", { name: /^Link procurement policy to Procurement policy/ })
     .click();
-  await expect(editor.locator("span[data-reference]")).toHaveCount(2);
+  await expect(editor.locator("[data-reference]")).toHaveCount(2);
   await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText("Not saved yet")).toHaveCount(0, { timeout: 15_000 });
   expect(await axe(page)).toEqual([]);

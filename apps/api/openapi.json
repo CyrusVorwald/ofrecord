@@ -6521,6 +6521,7 @@
             "enum": [
               "text",
               "value",
+              "page",
               "unknown"
             ],
             "type": "string",

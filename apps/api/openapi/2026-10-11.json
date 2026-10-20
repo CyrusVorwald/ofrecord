@@ -4442,29 +4442,7 @@
             "type": "string"
           },
           "moment": {
-            "properties": {
-              "meeting_id": {
-                "type": "string"
-              },
-              "speaker": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "starts_ms": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "meeting_id",
-              "starts_ms",
-              "speaker"
-            ],
-            "type": [
-              "object",
-              "null"
-            ]
+            "$ref": "#/components/schemas/SegmentMoment"
           },
           "newer_label": {
             "type": [
@@ -6543,6 +6521,7 @@
             "enum": [
               "text",
               "value",
+              "page",
               "unknown"
             ],
             "type": "string",
@@ -18696,6 +18675,31 @@
         ],
         "type": "object"
       },
+      "SegmentMoment": {
+        "properties": {
+          "meeting_id": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "starts_ms",
+          "speaker"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "SentAgain": {
         "properties": {
           "address": {
@@ -21102,49 +21106,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 fixes: a citation's link (href) on references, cited sources, and search hits, and a cited transcript line's moment",
-      "date": "2026-10-20",
-      "allowed_breaking": {
-        "reason": "pre-production; the only change is an optional href on a page reference, which the differ reports as anyOf churn inside the recursive page schema",
-        "changes": [
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "request-property-any-of-removed",
-          "request-property-any-of-removed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "request-property-any-of-removed",
-          "request-property-any-of-removed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "request-property-any-of-removed",
-          "request-property-any-of-removed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added"
-        ]
-      }
+      "reason": "wave 6 fixes: a Draft field of kind page, for a page's content",
+      "date": "2026-10-20"
     }
   },
   "openapi": "3.1.0",
@@ -54012,29 +53975,7 @@
                           "type": "string"
                         },
                         "moment": {
-                          "properties": {
-                            "meeting_id": {
-                              "type": "string"
-                            },
-                            "speaker": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "starts_ms": {
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "meeting_id",
-                            "starts_ms",
-                            "speaker"
-                          ],
-                          "type": [
-                            "object",
-                            "null"
-                          ]
+                          "$ref": "#/components/schemas/SegmentMoment"
                         },
                         "quotable": {
                           "type": "boolean"

@@ -267,6 +267,61 @@ export const Values: Story = {
   },
 };
 
+/** Minutes the assistant drafted: a new page, its content shown and edited as the page it makes. */
+const minutesDoc = {
+  type: "doc" as const,
+  content: [
+    {
+      type: "heading" as const,
+      attrs: { id: "h1", level: 2 as const },
+      content: [{ type: "text" as const, text: "Decisions" }],
+    },
+    {
+      type: "paragraph" as const,
+      attrs: { id: "p1" },
+      content: [{ type: "text" as const, text: "The second quote arrives on Friday." }],
+    },
+  ],
+};
+const minutes = draft({
+  operation: "create-page",
+  confirmation: "Sentinel start the minutes of case 35.",
+  input: { case_id: CASE_ID, id: DRAFT_ID, kind: "minutes", title: "Minutes", content: minutesDoc },
+  fields: [
+    {
+      field: "title",
+      label: "Title",
+      kind: "value",
+      old: null,
+      proposed: "Minutes",
+      value: "Minutes",
+      included: true,
+      optional: false,
+    },
+    {
+      field: "content",
+      label: "Page",
+      kind: "page",
+      old: null,
+      proposed: minutesDoc,
+      value: minutesDoc,
+      included: true,
+      optional: false,
+    },
+  ],
+  provenance: [],
+});
+
+/** A new page's content reads as the page, in the page editor, never as its stored form. */
+export const NewPage: Story = {
+  parameters: { queries: queries(minutes) },
+  play: async ({ canvas }) => {
+    const page = await canvas.findByRole("textbox", { name: "Page" });
+    await expect(within(page).getByRole("heading", { name: "Decisions" })).toBeVisible();
+    await expect(canvas.queryByText(/"type":"doc"/)).toBeNull();
+  },
+};
+
 /**
  * A record's Draft names the record it changes, in the trail and above the act, and goes back to
  * it, as Attio's card heads itself with its target.

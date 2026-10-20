@@ -15,12 +15,25 @@ import { audienceOf } from "./subject.ts";
 
 type Detail = OutputOf<typeof getDraft>;
 
-/** Input fields that name what an act is on, which the page shows as its header, not as fields. */
-const hidden = (key: string) =>
-  key.endsWith("_id") || key.endsWith("_ids") || key === "expected_version";
+/**
+ * Input fields that name what an act is on, which the page shows as its header, not as fields: ids
+ * (a new row's own `id` too), the version expected, and a new page's kind, which its confirmation
+ * says ("Start the minutes").
+ */
+const hidden = (key: string, operation: string) =>
+  key === "id" ||
+  key.endsWith("_id") ||
+  key.endsWith("_ids") ||
+  key === "expected_version" ||
+  (key === "kind" && operation === "create-page");
+
+/** A page's content, which the Draft page shows in the page editor, never as its stored form. */
+const isPageDoc = (value: unknown) =>
+  value !== null && typeof value === "object" && (value as { type?: unknown }).type === "doc";
 
 const labels: Record<string, string> = {
   body: "Text",
+  content: "Page",
   reason: "Reason",
   rationale: "Reason",
   condition_text: "Condition",
@@ -76,7 +89,7 @@ async function fieldsOf(
   const textFields = new Set(row.provenance.map((p) => p.field));
   const fields: Field[] = [];
   for (const [key, proposed] of Object.entries(row.input)) {
-    if (hidden(key)) continue;
+    if (hidden(key, row.operation)) continue;
     if (key === "values" && proposed && typeof proposed === "object") {
       fields.push(...(await valueFields(ctx, row, textFields)));
       continue;
@@ -84,7 +97,7 @@ async function fieldsOf(
     fields.push({
       field: key,
       label: labelOf(key),
-      kind: textFields.has(key) ? "text" : "value",
+      kind: isPageDoc(proposed) ? "page" : textFields.has(key) ? "text" : "value",
       old: null,
       proposed,
       value: now[key] ?? null,

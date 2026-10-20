@@ -124,7 +124,7 @@ test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page
   await expect(option.first()).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Cite whole" }).click();
-  await expect(editor.locator("span[data-reference]")).toHaveCount(1);
+  await expect(editor.locator("[data-reference]")).toHaveCount(1);
   await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 15_000 });
 });
 
@@ -154,4 +154,32 @@ test("Your notes are their writer's alone: another attendee reads none of them",
   await expect(theirs.getByRole("heading", { level: 1, name: `Notes ${run}` })).toBeVisible();
   await expect(theirs.getByRole("textbox", { name: "Your notes" })).not.toContainText(run);
   await other.close();
+});
+
+// Drafted minutes are written on the brief's stream and reviewed as the page they make, in the page
+// editor, never as the editor's stored form, then sent as the reader's own page.
+test("drafted minutes are reviewed as a page in the page editor, then sent", async ({
+  page,
+  person,
+}) => {
+  test.setTimeout(150_000);
+  const run = marker();
+  await onMeetings(page, await person("requester"));
+  await addMeeting(page, `Review ${run}`);
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "review.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT) });
+  await expect(page.getByText("Uploaded transcript").first()).toBeVisible({ timeout: 15_000 });
+
+  const minutes = page.getByRole("region", { name: "Minutes" });
+  await minutes.getByRole("button", { name: "Draft minutes" }).click();
+  await minutes.getByRole("link", { name: "Review and send" }).click({ timeout: 60_000 });
+  await page.waitForURL(/\/drafts\//);
+  const editor = page.getByRole("textbox", { name: "Page" });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole("heading").first()).toBeVisible();
+  const main = await page.locator("main").innerText();
+  expect(main).not.toContain('"type":"doc"');
+  expect(main).not.toMatch(/\bId\b/);
+  await axe(page);
 });

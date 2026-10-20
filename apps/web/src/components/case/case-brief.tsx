@@ -210,7 +210,7 @@ function FollowUps({
 }
 
 /** The brief as the assistant writes it, before the server has kept it: never the record. */
-function Writing({ text, onStop }: { text: string; onStop: () => void }) {
+export function Writing({ text, onStop }: { text: string; onStop: () => void }) {
   return (
     <section aria-label="Being written" className="flex flex-col gap-2">
       <p className="text-xs text-muted-foreground">
