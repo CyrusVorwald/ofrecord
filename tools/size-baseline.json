@@ -44,8 +44,8 @@
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 45412,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 45855,
+      "reason": "wave 6, slice F: the Legal holds page under settings, for records officers"
     },
     "tools": {
       "lines": 2292,

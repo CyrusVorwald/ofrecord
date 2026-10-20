@@ -38,6 +38,8 @@ const sections = {
   Organization: { path: "/settings/organization", sees: administers },
   Apps: { path: "/settings/apps", sees: (s: Session) => mayRun(s, "install-app") },
   Permissions: { path: "/settings/permissions", sees: setsPermissions },
+  // Records officers' (wave 6, slice F; ADR 0018, section 8).
+  "Legal holds": { path: "/settings/holds", sees: (s: Session) => mayRun(s, "list-legal-holds") },
   Notifications: { path: "/settings/notifications", sees: isMember, account: true },
   // OfRecord's own meetings are paused; the page shows only where a deployment turns them on.
   Calendar: { path: "/settings/calendar", sees: isMember, account: true, native: true },
