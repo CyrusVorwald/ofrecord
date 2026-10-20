@@ -25,7 +25,6 @@ export default {
   component: PageSelectionActions,
   args: {
     at,
-    projectSlug: "purchasing",
     selected: () => paragraph,
     beforeAsk: fn(async () => {}),
     onAnswered: fn(),
@@ -166,6 +165,8 @@ export const Answered: Story = {
                 outside_author: null,
                 standing: "current",
                 newer_label: null,
+                href: `/projects/purchasing/cases/${CASE_ID}?tab=evidence`,
+                moment: null,
               },
             ],
           },

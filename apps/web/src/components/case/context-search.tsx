@@ -3,6 +3,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Input } from "@ofrecord/ui/components/input";
 import { SearchIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
+import { CitationLink } from "@/components/citation-link";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { apiFetch, type Output } from "@/lib/api";
@@ -123,7 +124,9 @@ function Results({ at, found }: { at: OnCase; found: Found }) {
               <li key={`${r.kind}:${r.id}`} className="flex flex-col px-2 py-1 text-sm">
                 <span>
                   <span className="text-muted-foreground">{recordWords[r.kind]} · </span>
-                  {r.title}
+                  <CitationLink href={r.href} className="hover:underline">
+                    {r.title}
+                  </CitationLink>
                 </span>
                 {r.excerpt && <span className="text-muted-foreground">{r.excerpt}</span>}
               </li>

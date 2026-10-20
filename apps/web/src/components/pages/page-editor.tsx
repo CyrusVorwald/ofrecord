@@ -1,4 +1,5 @@
 import type { PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
+import { useRouter } from "@tanstack/react-router";
 import { type Editor, Extension, type Range } from "@tiptap/core";
 import Bold from "@tiptap/extension-bold";
 import Code from "@tiptap/extension-code";
@@ -15,6 +16,7 @@ import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { followsInPlace } from "@/lib/citations";
 import { toPageDoc } from "@/lib/page-doc";
 import type { ReferenceTarget } from "@/lib/pages";
 import { BlockIds, FlaggedReferences, flaggedKey, Reference } from "./page-extensions";
@@ -131,6 +133,7 @@ export function PageEditor({
 }) {
   const [quoting, setQuoting] = useState<{ target: ReferenceTarget; range: Range } | null>(null);
   const editorRef = useRef<Editor | null>(null);
+  const router = useRouter();
   const insert = (attrs: ReferenceAttrs, range: Range) =>
     editorRef.current
       ?.chain()
@@ -164,6 +167,17 @@ export function PageEditor({
         "aria-label": label,
         "aria-autocomplete": "list",
         class: "page-editor flex min-h-64 flex-col gap-3 text-sm leading-6 outline-none",
+      },
+      handleDOMEvents: {
+        // A plain click on a reference opens what it cites, as a click on a Linear mention does.
+        click: (_view, event) => {
+          const link = (event.target as Element | null)?.closest?.("a[data-reference]");
+          const href = link?.getAttribute("href");
+          if (!href || !followsInPlace(event)) return false;
+          event.preventDefault();
+          void router.navigate({ href });
+          return true;
+        },
       },
     },
     onUpdate: ({ editor: e }) => onChange(toPageDoc(e.getJSON())),

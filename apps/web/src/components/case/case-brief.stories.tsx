@@ -132,6 +132,7 @@ const queries = (b: Brief | null) => [
       label: "Budget review call at 00:24",
       detail: null,
       quotable: true,
+      href: `/projects/purchasing/cases/${CASE_ID}/meetings/0190a000-0000-7000-8000-00000000f001?segment=${SEGMENT}`,
       text: "The vendor said the new finance lead starts at the end of next quarter.",
       moment: {
         meeting_id: "0190a000-0000-7000-8000-00000000f001",
@@ -183,7 +184,11 @@ export const WhyIsThisHere: Story = {
     await waitFor(() => expect(quote).toBeVisible());
     await expect(body.getAllByText("Budget review call at 00:24")[0]).toBeVisible();
     await expect(body.getByText("Dana Pike")).toBeVisible();
-    await expect(body.getByRole("link", { name: /in the transcript/ })).toBeVisible();
+    // The moment opens where every citation of the line opens: the meeting at that segment.
+    await expect(body.getByRole("link", { name: /in the transcript/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining(`?segment=${SEGMENT}`),
+    );
   },
 };
 

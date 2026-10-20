@@ -1,8 +1,10 @@
 import { type CommentNode, commentTree } from "@ofrecord/schemas/comment-markdown";
+import { parseCiteLink } from "@ofrecord/schemas/page-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { createElement, type ReactNode, useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
+import { WrittenCitation } from "@/components/citation-link";
 import { referenceClasses } from "@/components/pages/reference-classes";
 
 /**
@@ -13,6 +15,14 @@ import { referenceClasses } from "@/components/pages/reference-classes";
 export function CommentBody({ body, readerId }: { body: string; readerId: string }) {
   const tree = useMemo(() => commentTree(body), [body]);
   return createElement("div", { className: commentClasses.body }, ...draw(tree, readerId));
+}
+
+/** A citation by its label, opening what it cites (`WrittenCitation`). */
+function citation(link: string, label: string): ReactNode {
+  const target = parseCiteLink(link);
+  return target
+    ? createElement(WrittenCitation, { target, className: referenceClasses, children: label })
+    : createElement("span", { className: referenceClasses }, label);
 }
 
 function draw(nodes: CommentNode[], readerId: string, inCode = false): ReactNode[] {
@@ -30,12 +40,7 @@ function draw(nodes: CommentNode[], readerId: string, inCode = false): ReactNode
         "@",
         createElement(ActorName, { id: node.mention }),
       );
-    if ("citation" in node)
-      return createElement(
-        "span",
-        { className: referenceClasses, title: "A citation" },
-        node.label,
-      );
+    if ("citation" in node) return citation(node.citation, node.label);
     if (node.tag === "br") return createElement("br");
     const children = draw(node.children, readerId, node.tag === "pre");
     if (node.tag === "a")

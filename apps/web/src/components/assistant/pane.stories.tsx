@@ -15,7 +15,6 @@ export default {
   args: {
     scope: { kind: "case", project_id: PROJECT_ID, case_id: CASE_ID },
     title: "Case 35",
-    projectSlug: "operations",
     open: true,
     onOpenChange: fn(),
     children: <p className="p-6">The case page stays live beside the assistant.</p>,

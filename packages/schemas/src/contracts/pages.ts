@@ -7,6 +7,7 @@ import {
   PageRevision,
   PageRevisionRow,
   ReferenceTarget,
+  SegmentMoment,
 } from "../page.ts";
 import { pageKinds, referenceTargetKinds } from "../page-text.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
@@ -262,9 +263,7 @@ export const getReferenceTarget = contract({
     /** The text a quote is chosen from; null when it has none to quote. */
     text: z.string().nullable(),
     /** A transcript segment's meeting, moment in milliseconds, and speaker as heard; else null. */
-    moment: z
-      .object({ meeting_id: z.string(), starts_ms: z.int(), speaker: z.string().nullable() })
-      .nullable(),
+    moment: SegmentMoment.nullable(),
   }),
   permissions: ["project.read"],
   description:

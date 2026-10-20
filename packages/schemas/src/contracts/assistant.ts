@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { key, rowId } from "../inputs.ts";
 import { draftStatuses } from "../lists.ts";
-import { PageDocument } from "../page.ts";
+import { PageDocument, SegmentMoment } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -54,6 +54,10 @@ const CitedSource = z
      */
     standing: z.enum(["current", "superseded", "unavailable"]),
     newer_label: z.string().nullable(),
+    /** Where it opens in the app, as every citation opens (`landingHref`); null when nowhere. */
+    href: z.string().nullable(),
+    /** A transcript line's meeting and moment, so the answer can say when it was said. */
+    moment: SegmentMoment.nullable(),
   })
   .meta({ id: "CitedSource" });
 

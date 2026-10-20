@@ -3,7 +3,7 @@ import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collaps
 import { type RefObject, useEffect, useState } from "react";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { apiFetch, type Output } from "@/lib/api";
-import { targetKindLabels } from "./target-kinds";
+import { citationKinds } from "@/lib/citations";
 
 type Mention = Output<"find-unlinked-mentions">["items"][number];
 
@@ -76,7 +76,7 @@ export function UnlinkedMentions({
                 <span className="font-medium">{m.text}</span>
                 <span className="text-muted-foreground">
                   {" "}
-                  {m.target.label} · {targetKindLabels[m.target.target_kind]}
+                  {m.target.label} · {citationKinds[m.target.target_kind].many}
                 </span>
               </span>
               <Button

@@ -276,6 +276,7 @@ const found = {
       case_id: null,
       occurred_at: null,
       cite: { target_kind: "policy_version", target_id: "0190a000-0000-7000-8000-00000000e001" },
+      href: "/projects/purchasing/policies/purchasing/versions/3",
     },
   ],
   coverage: {

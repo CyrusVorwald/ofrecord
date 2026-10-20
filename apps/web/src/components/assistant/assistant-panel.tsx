@@ -66,7 +66,6 @@ export function useAssistantOpen(offered = true) {
 export function WithAssistant({
   scope,
   title,
-  projectSlug,
   open,
   onOpenChange,
   children,
@@ -74,7 +73,6 @@ export function WithAssistant({
   scope: Scope;
   /** What the head names: "Case 35", or the party's cases. */
   title: string;
-  projectSlug: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -86,7 +84,7 @@ export function WithAssistant({
       {medium ? (
         open && (
           <Pane title={title} onClose={() => onOpenChange(false)}>
-            <Conversation scope={scope} projectSlug={projectSlug} />
+            <Conversation scope={scope} />
           </Pane>
         )
       ) : (
@@ -96,7 +94,7 @@ export function WithAssistant({
               <SheetTitle>Ask about {title}</SheetTitle>
               <SheetDescription>{DESCRIPTION}</SheetDescription>
             </SheetHeader>
-            {open && <Conversation scope={scope} projectSlug={projectSlug} />}
+            {open && <Conversation scope={scope} />}
           </SheetContent>
         </Sheet>
       )}

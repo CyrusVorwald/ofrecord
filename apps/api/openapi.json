@@ -4432,8 +4432,17 @@
           "hash": {
             "type": "string"
           },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "label": {
             "type": "string"
+          },
+          "moment": {
+            "$ref": "#/components/schemas/SegmentMoment"
           },
           "newer_label": {
             "type": [
@@ -4509,7 +4518,9 @@
           "project_id",
           "outside_author",
           "standing",
-          "newer_label"
+          "newer_label",
+          "href",
+          "moment"
         ],
         "type": "object"
       },
@@ -16251,6 +16262,12 @@
               "null"
             ]
           },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -16289,7 +16306,8 @@
           "project_id",
           "case_id",
           "occurred_at",
-          "cite"
+          "cite",
+          "href"
         ],
         "type": "object"
       },
@@ -16420,6 +16438,11 @@
       "ReferenceAttrs": {
         "additionalProperties": false,
         "properties": {
+          "href": {
+            "maxLength": 500,
+            "pattern": "^\\/projects\\/[A-Za-z0-9/_?=&%.-]+$",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -16508,6 +16531,11 @@
       "ReferenceAttrsRead": {
         "additionalProperties": false,
         "properties": {
+          "href": {
+            "maxLength": 500,
+            "pattern": "^\\/projects\\/[A-Za-z0-9/_?=&%.-]+$",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -16603,6 +16631,12 @@
               "null"
             ]
           },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "label": {
             "type": "string"
           },
@@ -16651,7 +16685,8 @@
           "target_block_id",
           "label",
           "detail",
-          "quotable"
+          "quotable",
+          "href"
         ],
         "type": "object"
       },
@@ -18638,6 +18673,31 @@
           "sentence"
         ],
         "type": "object"
+      },
+      "SegmentMoment": {
+        "properties": {
+          "meeting_id": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "starts_ms",
+          "speaker"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
       },
       "SentAgain": {
         "properties": {
@@ -53900,33 +53960,17 @@
                             "null"
                           ]
                         },
+                        "href": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "label": {
                           "type": "string"
                         },
                         "moment": {
-                          "properties": {
-                            "meeting_id": {
-                              "type": "string"
-                            },
-                            "speaker": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "starts_ms": {
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "meeting_id",
-                            "starts_ms",
-                            "speaker"
-                          ],
-                          "type": [
-                            "object",
-                            "null"
-                          ]
+                          "$ref": "#/components/schemas/SegmentMoment"
                         },
                         "quotable": {
                           "type": "boolean"
@@ -53980,6 +54024,7 @@
                         "label",
                         "detail",
                         "quotable",
+                        "href",
                         "text",
                         "moment"
                       ],

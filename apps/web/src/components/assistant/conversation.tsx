@@ -22,7 +22,7 @@ import { AssistantAnswer } from "./assistant-answer";
  * coverage note, and Drafts. A dropped connection or a closed pane leaves the turn running, and the
  * page comes back to it; Stop ends it, and then nothing of it is kept.
  */
-export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug: string }) {
+export function Conversation({ scope }: { scope: Scope }) {
   const available = useAssistantAvailable();
   const latest = useQuery({ ...latestConversation(scope), enabled: available === true });
   const [fresh, setFresh] = useState(false);
@@ -44,7 +44,7 @@ export function Conversation({ scope, projectSlug }: { scope: Scope; projectSlug
       <ol className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
         {conversation?.turns.map((t) => (
           <li key={t.id}>
-            <TurnView turn={t} scope={scope} projectSlug={projectSlug} />
+            <TurnView turn={t} scope={scope} />
           </li>
         ))}
         {stream.following && (
@@ -83,9 +83,8 @@ function YouAsked({ text }: { text: string }) {
   );
 }
 
-function TurnView({ turn, scope, projectSlug }: { turn: Turn; scope: Scope; projectSlug: string }) {
-  if (turn.role === "assistant")
-    return <AssistantAnswer turn={turn} scope={scope} projectSlug={projectSlug} />;
+function TurnView({ turn, scope }: { turn: Turn; scope: Scope }) {
+  if (turn.role === "assistant") return <AssistantAnswer turn={turn} scope={scope} />;
   return <YouAsked text={turn.text} />;
 }
 

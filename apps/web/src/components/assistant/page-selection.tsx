@@ -52,13 +52,11 @@ function resultOf(action: Action, turn: Turn | undefined): Result {
  */
 export function PageSelectionActions({
   at,
-  projectSlug,
   selected,
   beforeAsk,
   onAnswered,
 }: {
   at: { project_id: string; case_id: string; page_id: string };
-  projectSlug: string;
   /** The block the cursor is in now, read when the menu opens. */
   selected: () => CursorBlock | null;
   beforeAsk: () => Promise<void>;
@@ -128,7 +126,7 @@ export function PageSelectionActions({
           )}
           {result?.kind === "answer" && (
             <div className="flex flex-col gap-2 rounded-md border px-3 py-2">
-              <AssistantAnswer turn={result.turn} scope={scope} projectSlug={projectSlug} />
+              <AssistantAnswer turn={result.turn} scope={scope} />
               <Button
                 touch
                 size="sm"

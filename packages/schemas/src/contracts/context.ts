@@ -202,6 +202,8 @@ const RecordHit = z
       target_kind: z.enum(["policy_version", "decision", "evidence", "case"]),
       target_id: z.string(),
     }),
+    /** Where it opens in the app, as every citation of it opens; null when it has no place. */
+    href: z.string().nullable(),
   })
   .meta({ id: "RecordHit" });
 

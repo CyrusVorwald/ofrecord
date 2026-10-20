@@ -1,10 +1,11 @@
 import { citationsIn } from "@ofrecord/schemas/page-text";
 import type { ReactNode } from "react";
+import { WrittenCitation } from "@/components/citation-link";
 import { referenceClasses } from "./reference-classes";
 
 /**
  * A reason as written, each citation in it (ADR 0016, section 2) drawn as a reference is drawn in a
- * page, its label alone, and the rest as typed.
+ * page, its label alone, opening what it cites, and the rest as typed.
  */
 export function ReasonText({ text }: { text: string }) {
   const parts: ReactNode[] = [];
@@ -12,9 +13,9 @@ export function ReasonText({ text }: { text: string }) {
   for (const c of citationsIn(text)) {
     parts.push(text.slice(at, c.start));
     parts.push(
-      <span key={c.start} className={referenceClasses} title="A citation">
+      <WrittenCitation key={c.start} target={c} className={referenceClasses}>
         {c.label}
-      </span>,
+      </WrittenCitation>,
     );
     at = c.end;
   }

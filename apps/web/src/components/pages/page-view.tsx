@@ -94,12 +94,12 @@ function useFreeze(
  * it stands, the editor, the suggestions waiting for its writer, and its history at the side; Freeze
  * in its row of actions, never showing a Version before the server answers.
  */
-export function PageView({ at, projectSlug }: { at: OnPage; projectSlug: string }) {
+export function PageView({ at }: { at: OnPage }) {
   const page = useQuery(pageOptions(at, at.page_id)).data;
-  return page ? <Loaded at={at} page={page} projectSlug={projectSlug} /> : null;
+  return page ? <Loaded at={at} page={page} /> : null;
 }
 
-function Loaded({ at, page, projectSlug }: { at: OnPage; page: PageDetail; projectSlug: string }) {
+function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
   const session = useSession();
   const editor = useRef<PageEditorHandle>(null);
   const [history, setHistory] = useState(false);
@@ -149,7 +149,6 @@ function Loaded({ at, page, projectSlug }: { at: OnPage; page: PageDetail; proje
               {mayWrite && page.head && (
                 <PageSelectionActions
                   at={at}
-                  projectSlug={projectSlug}
                   selected={() => editor.current?.cursorBlock() ?? null}
                   beforeAsk={async () => {
                     if (writing.isDirty()) await writing.save();

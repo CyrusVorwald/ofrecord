@@ -36,6 +36,7 @@ const target = (kind: "record" | "policy_version", id: string, label: string) =>
   label,
   detail: null,
   quotable: false,
+  href: null,
 });
 
 const meta = {

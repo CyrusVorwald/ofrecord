@@ -16,15 +16,15 @@ import { Extension, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { useLayoutEffect, useRef, useState } from "react";
+import { citationKinds } from "@/lib/citations";
 import { type ReferenceTarget, referenceTargets, referenceTargetText } from "@/lib/pages";
-import { targetKindLabels } from "./target-kinds";
 
 interface OnCase {
   project_id: string;
   case_id: string;
 }
 
-const order = Object.keys(targetKindLabels) as ReferenceTargetKind[];
+const order = Object.keys(citationKinds) as ReferenceTargetKind[];
 
 /** The targets matching what follows the trigger, grouped by kind in the picker's order. */
 function grouped(items: readonly ReferenceTarget[]) {
@@ -48,6 +48,7 @@ export function referenceTo(
     target_end: span?.end ?? null,
     quote: span?.quote ?? null,
     label: target.label,
+    ...(target.href ? { href: target.href } : {}),
   };
 }
 
@@ -238,9 +239,9 @@ export function CitePopover({
           <div id={listId} role="listbox" aria-label="What you can cite">
             {groups.map((group) => (
               // biome-ignore lint/a11y/useSemanticElements: a listbox's options are grouped by role, as the ARIA listbox pattern groups them; a fieldset groups form controls.
-              <div key={group.kind} role="group" aria-label={targetKindLabels[group.kind]}>
+              <div key={group.kind} role="group" aria-label={citationKinds[group.kind].many}>
                 <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
-                  {targetKindLabels[group.kind]}
+                  {citationKinds[group.kind].many}
                 </p>
                 {group.items.map((target) => {
                   const i = flat.indexOf(target);

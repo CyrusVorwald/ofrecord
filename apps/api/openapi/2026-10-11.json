@@ -4432,8 +4432,39 @@
           "hash": {
             "type": "string"
           },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "label": {
             "type": "string"
+          },
+          "moment": {
+            "properties": {
+              "meeting_id": {
+                "type": "string"
+              },
+              "speaker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "starts_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "meeting_id",
+              "starts_ms",
+              "speaker"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "newer_label": {
             "type": [
@@ -4509,7 +4540,9 @@
           "project_id",
           "outside_author",
           "standing",
-          "newer_label"
+          "newer_label",
+          "href",
+          "moment"
         ],
         "type": "object"
       },
@@ -16251,6 +16284,12 @@
               "null"
             ]
           },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -16289,7 +16328,8 @@
           "project_id",
           "case_id",
           "occurred_at",
-          "cite"
+          "cite",
+          "href"
         ],
         "type": "object"
       },
@@ -16420,6 +16460,11 @@
       "ReferenceAttrs": {
         "additionalProperties": false,
         "properties": {
+          "href": {
+            "maxLength": 500,
+            "pattern": "^\\/projects\\/[A-Za-z0-9/_?=&%.-]+$",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -16508,6 +16553,11 @@
       "ReferenceAttrsRead": {
         "additionalProperties": false,
         "properties": {
+          "href": {
+            "maxLength": 500,
+            "pattern": "^\\/projects\\/[A-Za-z0-9/_?=&%.-]+$",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -16603,6 +16653,12 @@
               "null"
             ]
           },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "label": {
             "type": "string"
           },
@@ -16651,7 +16707,8 @@
           "target_block_id",
           "label",
           "detail",
-          "quotable"
+          "quotable",
+          "href"
         ],
         "type": "object"
       },
@@ -21045,8 +21102,49 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6: merge of slice F (legal holds) into the brief; additions",
-      "date": "2026-10-20"
+      "reason": "wave 6 fixes: a citation's link (href) on references, cited sources, and search hits, and a cited transcript line's moment",
+      "date": "2026-10-20",
+      "allowed_breaking": {
+        "reason": "pre-production; the only change is an optional href on a page reference, which the differ reports as anyOf churn inside the recursive page schema",
+        "changes": [
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "request-property-any-of-removed",
+          "request-property-any-of-removed",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "request-property-any-of-removed",
+          "request-property-any-of-removed",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "request-property-any-of-removed",
+          "request-property-any-of-removed",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added",
+          "response-property-any-of-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -53904,6 +54002,12 @@
                             "null"
                           ]
                         },
+                        "href": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "label": {
                           "type": "string"
                         },
@@ -53984,6 +54088,7 @@
                         "label",
                         "detail",
                         "quotable",
+                        "href",
                         "text",
                         "moment"
                       ],

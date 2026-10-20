@@ -10,9 +10,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TextSearchIcon } from "lucide-react";
 import { useState } from "react";
+import { CitationLink } from "@/components/citation-link";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
-import { sourceKinds, useAssistantAvailable } from "@/lib/assistant";
+import { useAssistantAvailable } from "@/lib/assistant";
 import {
   type Brief,
   type BriefLine,
@@ -22,6 +23,7 @@ import {
   useBriefStream,
   writingText,
 } from "@/lib/brief";
+import { citationKinds } from "@/lib/citations";
 import { keys } from "@/lib/keys";
 import { offsetWords } from "@/lib/meetings";
 import { referenceTargetText } from "@/lib/pages";
@@ -32,45 +34,21 @@ interface OnCase {
   case_id: string;
 }
 
-/** Where a cited source opens on the case page, when it has a tab of its own. */
-const tabOf = (kind: ReferenceAttrs["target_kind"]) =>
-  kind === "context_item"
-    ? "context"
-    : kind === "evidence" || kind === "document_version"
-      ? "evidence"
-      : kind === "case_history" || kind === "comment"
-        ? "history"
-        : null;
-
 /** One source a line rests on, read by its id as the reader reads it now, quoted exactly. */
-function CitedSource({
-  at,
-  source,
-  projectSlug,
-}: {
-  at: OnCase;
-  source: ReferenceAttrs;
-  projectSlug: string;
-}) {
+function CitedSource({ at, source }: { at: OnCase; source: ReferenceAttrs }) {
   const read = useQuery(referenceTargetText(at, source.target_kind, source.target_id));
-  const tab = tabOf(source.target_kind);
   const label = read.data?.label ?? source.label;
   return (
     <li className="flex flex-col gap-1">
       <p className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
-        <span>{sourceKinds[source.target_kind]}</span>
+        <span>{citationKinds[source.target_kind].one}</span>
         <span aria-hidden>·</span>
-        {tab && !read.isError ? (
-          <Link
-            to="/projects/$projectSlug/cases/$caseId"
-            params={{ projectSlug, caseId: at.case_id }}
-            search={{ tab }}
-            className={textLink}
-          >
-            {label}
-          </Link>
+        {read.isError ? (
+          <span>Source unavailable</span>
         ) : (
-          <span>{read.isError ? "Source unavailable" : label}</span>
+          <CitationLink href={read.data?.href ?? null} className={textLink}>
+            {label}
+          </CitationLink>
         )}
       </p>
       {read.data?.text ? (
@@ -78,9 +56,7 @@ function CitedSource({
           {read.data.text}
         </blockquote>
       ) : null}
-      {read.data?.moment && (
-        <Moment moment={read.data.moment} at={at} projectSlug={projectSlug} source={source} />
-      )}
+      {read.data?.moment && <Moment moment={read.data.moment} href={read.data.href} />}
     </li>
   );
 }
@@ -88,27 +64,18 @@ function CitedSource({
 /** Who said a quoted line and when, as Granola shows it, opening the meeting at that moment. */
 function Moment({
   moment,
-  at,
-  projectSlug,
-  source,
+  href,
 }: {
-  moment: { meeting_id: string; starts_ms: number; speaker: string | null };
-  at: OnCase;
-  projectSlug: string;
-  source: ReferenceAttrs;
+  moment: { starts_ms: number; speaker: string | null };
+  href: string | null;
 }) {
   return (
     <p className="flex flex-wrap gap-x-1.5 pl-2.5 text-xs text-muted-foreground">
       {moment.speaker && <span>{moment.speaker}</span>}
       {moment.speaker && <span aria-hidden>·</span>}
-      <Link
-        to="/projects/$projectSlug/cases/$caseId/meetings/$meetingId"
-        params={{ projectSlug, caseId: at.case_id, meetingId: moment.meeting_id }}
-        search={{ segment: source.target_id }}
-        className={textLink}
-      >
+      <CitationLink href={href} className={textLink}>
         {offsetWords(moment.starts_ms)} in the transcript
-      </Link>
+      </CitationLink>
     </p>
   );
 }
@@ -117,7 +84,7 @@ function Moment({
  * "Why is this here", as Granola's view source opens on a line: the sources it rests on, by id,
  * each quoted as it reads now. Quiet at rest; shown on hover and focus, and always on a phone.
  */
-function WhyHere({ at, line, projectSlug }: { at: OnCase; line: BriefLine; projectSlug: string }) {
+function WhyHere({ at, line }: { at: OnCase; line: BriefLine }) {
   return (
     <Popover>
       <PopoverTrigger
@@ -137,7 +104,7 @@ function WhyHere({ at, line, projectSlug }: { at: OnCase; line: BriefLine; proje
         <PopoverTitle>Why is this here</PopoverTitle>
         <ul className="flex max-h-96 flex-col gap-3 overflow-y-auto">
           {line.refs.map((r) => (
-            <CitedSource key={r.id} at={at} source={r} projectSlug={projectSlug} />
+            <CitedSource key={r.id} at={at} source={r} />
           ))}
         </ul>
       </PopoverContent>
@@ -145,7 +112,7 @@ function WhyHere({ at, line, projectSlug }: { at: OnCase; line: BriefLine; proje
   );
 }
 
-function Sections({ at, brief, projectSlug }: { at: OnCase; brief: Brief; projectSlug: string }) {
+function Sections({ at, brief }: { at: OnCase; brief: Brief }) {
   const sections = brief.draft ? briefSections(brief.draft.content) : [];
   return (
     <div className="flex flex-col gap-5">
@@ -160,7 +127,7 @@ function Sections({ at, brief, projectSlug }: { at: OnCase; brief: Brief; projec
                 <li key={l.key} className="group">
                   <span className="flex items-start gap-1">
                     <span className="min-w-0 flex-1 text-pretty">{l.text}</span>
-                    <WhyHere at={at} line={l} projectSlug={projectSlug} />
+                    <WhyHere at={at} line={l} />
                   </span>
                 </li>
               ))}
@@ -368,7 +335,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
       {stream.following && <Writing text={stream.following.text} onStop={stream.stop} />}
       {current && !drafting && (
         <>
-          <Sections at={at} brief={current} projectSlug={projectSlug} />
+          <Sections at={at} brief={current} />
           <FollowUps
             brief={current}
             busy={busy}

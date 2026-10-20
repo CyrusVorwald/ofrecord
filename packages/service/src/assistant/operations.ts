@@ -45,7 +45,10 @@ type TurnScopeJson =
 type StoredCitation = {
   start: number;
   end: number;
-  sources: Omit<Turn["citations"][number]["sources"][number], "standing" | "newer_label">[];
+  sources: Omit<
+    Turn["citations"][number]["sources"][number],
+    "standing" | "newer_label" | "href" | "moment"
+  >[];
 };
 
 interface TurnRow {
@@ -85,6 +88,8 @@ const turnOf = (r: TurnRow, stood: Stood): Turn => ({
       ...(stood.get(targetKey(s)) ?? {
         standing: "unavailable" as const,
         newer_label: null,
+        href: null,
+        moment: null,
       }),
     })),
   })),

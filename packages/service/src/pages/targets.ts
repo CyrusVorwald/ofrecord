@@ -6,6 +6,7 @@ import {
   type ReferenceTarget,
   type ReferenceTargetKind,
 } from "@ofrecord/schemas";
+import { type Landing, landingHref } from "@ofrecord/schemas/citation-landing";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sql } from "drizzle-orm";
 import { sha256Hex } from "../hash.ts";
@@ -36,7 +37,16 @@ export interface ResolvedTarget {
   editable: boolean;
   /** A transcript segment's meeting, moment, and speaker, for its quote and a jump to it. */
   moment?: { meeting_id: string; starts_ms: number; speaker: string | null };
+  /** Where it opens, before its Project is named; absent when it has no place of its own. */
+  place?: Place;
+  /** The app path it opens at (`landingHref`), the same for every surface; null when none. */
+  href: string | null;
 }
+
+type WithoutProject<L> = L extends Landing ? Omit<L, "project_slug"> : never;
+/** A landing whose Project is its Case's, or, where it names one, that Project or none. */
+type Place = WithoutProject<Landing> & { project_slug?: string | null };
+type Resolving = Omit<ResolvedTarget, "href">;
 
 /** The key a target is resolved under: kind, id, and block. */
 export const targetKey = (t: Pick<CiteTarget, "target_kind" | "target_id" | "target_block_id">) =>
@@ -52,7 +62,9 @@ const textTarget =
     version_number: number;
     name: string;
     text: string | null;
-  }): ResolvedTarget => ({
+    policy_slug?: string;
+    project_slug?: string | null;
+  }): Resolving => ({
     kind,
     id: r.id,
     version: r.version_number,
@@ -63,18 +75,37 @@ const textTarget =
     caseId: null,
     newer: null,
     editable: false,
+    ...(r.policy_slug === undefined
+      ? {}
+      : {
+          place: {
+            to: "policy",
+            policy_slug: r.policy_slug,
+            version: r.version_number,
+            project_slug: r.project_slug ?? null,
+          },
+        }),
   });
 
-async function policyVersions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
-  const found = await rows<{ id: string; version_number: number; text: string; name: string }>(
+async function policyVersions(tx: Tx, ids: string[]): Promise<Resolving[]> {
+  const found = await rows<{
+    id: string;
+    version_number: number;
+    text: string;
+    name: string;
+    policy_slug: string;
+    project_slug: string | null;
+  }>(
     tx,
-    sql`SELECT v.id, v.version_number, v.text, p.name FROM policy_versions v JOIN policies p ON p.id = v.policy_id
+    sql`SELECT v.id, v.version_number, v.text, p.name, p.slug AS policy_slug,
+               (SELECT pr.slug FROM projects pr WHERE pr.id = p.project_id) AS project_slug
+          FROM policy_versions v JOIN policies p ON p.id = v.policy_id
          WHERE v.id = ANY(${uuidArray(ids)})`,
   );
   return found.map(textTarget("policy_version"));
 }
 
-async function documentVersions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function documentVersions(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{
     id: string;
     version_number: number;
@@ -90,20 +121,23 @@ async function documentVersions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]
   return found.map(textTarget("document_version"));
 }
 
-async function decisions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function decisions(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{
     id: string;
     outcome: string;
     requirement_name_snapshot: string;
     number: number;
     case_id: string;
+    requirement_id: string;
     rationale: string | null;
     superseded: boolean;
   }>(
     tx,
-    sql`SELECT d.id, d.outcome, d.requirement_name_snapshot, c.number, d.case_id, d.rationale,
+    sql`SELECT d.id, d.outcome, d.requirement_name_snapshot, c.number, d.case_id, cr.requirement_id, d.rationale,
                d.superseded_by_history_id IS NOT NULL AS superseded
-          FROM decisions d JOIN cases c ON c.id = d.case_id WHERE d.id = ANY(${uuidArray(ids)})`,
+          FROM decisions d JOIN cases c ON c.id = d.case_id
+          JOIN case_requirements cr ON cr.id = d.case_requirement_id
+         WHERE d.id = ANY(${uuidArray(ids)})`,
   );
   return found.map((r) => ({
     kind: "decision",
@@ -116,6 +150,7 @@ async function decisions(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     caseId: r.case_id,
     newer: r.superseded ? "Decided again since" : null,
     editable: false,
+    place: { to: "case", case_id: r.case_id, requirement: r.requirement_id },
   }));
 }
 
@@ -124,10 +159,16 @@ const requirementName = sql`COALESCE(cr.spec->>'name',
   (SELECT q->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') q
     WHERE pv.id = c.process_version_id AND q->>'id' = cr.requirement_id LIMIT 1), cr.requirement_id)`;
 
-async function requirements(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
-  const found = await rows<{ id: string; name: string; number: number; case_id: string }>(
+async function requirements(tx: Tx, ids: string[]): Promise<Resolving[]> {
+  const found = await rows<{
+    id: string;
+    name: string;
+    number: number;
+    case_id: string;
+    requirement_id: string;
+  }>(
     tx,
-    sql`SELECT cr.id, ${requirementName} AS name, c.number, cr.case_id
+    sql`SELECT cr.id, ${requirementName} AS name, c.number, cr.case_id, cr.requirement_id
           FROM case_requirements cr JOIN cases c ON c.id = cr.case_id WHERE cr.id = ANY(${uuidArray(ids)})`,
   );
   return found.map((r) => ({
@@ -141,6 +182,7 @@ async function requirements(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     caseId: r.case_id,
     newer: null,
     editable: false,
+    place: { to: "case", case_id: r.case_id, requirement: r.requirement_id },
   }));
 }
 
@@ -151,6 +193,7 @@ async function requirements(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
 async function frozenPages(tx: Tx, ids: string[]) {
   return rows<{
     id: string;
+    page_id: string;
     version_number: number;
     title: string;
     case_id: string;
@@ -158,7 +201,7 @@ async function frozenPages(tx: Tx, ids: string[]) {
     content: PageDoc;
   }>(
     tx,
-    sql`SELECT v.id, v.version_number, p.title, p.case_id, c.number, r.content
+    sql`SELECT v.id, p.id AS page_id, v.version_number, p.title, p.case_id, c.number, r.content
           FROM document_versions v
           JOIN pages p ON p.id = v.source_item_id::uuid AND p.document_id = v.document_id
           JOIN page_revisions r ON r.id = v.source_version::uuid AND r.page_id = p.id
@@ -170,11 +213,11 @@ async function frozenPages(tx: Tx, ids: string[]) {
 async function pageBlocks(
   tx: Tx,
   wanted: { id: string; blockId: string | null }[],
-): Promise<ResolvedTarget[]> {
+): Promise<Resolving[]> {
   const versions = new Map(
     (await frozenPages(tx, [...new Set(wanted.map((w) => w.id))])).map((v) => [v.id, v]),
   );
-  return wanted.flatMap(({ id, blockId }): ResolvedTarget[] => {
+  return wanted.flatMap(({ id, blockId }): Resolving[] => {
     const v = versions.get(id);
     const text = v && blockId !== null ? blockTexts(v.content).get(blockId) : undefined;
     if (!v || text === undefined) return [];
@@ -190,16 +233,24 @@ async function pageBlocks(
         caseId: v.case_id,
         newer: null,
         editable: false,
+        place: { to: "page", case_id: v.case_id, page_id: v.page_id },
       },
     ];
   });
 }
 
 /** Records by their display name now, and the Object they are of: a Party, for an unlinked mention. */
-async function records(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
-  const found = await rows<{ id: string; name: string | null; object: string }>(
+async function records(tx: Tx, ids: string[]): Promise<Resolving[]> {
+  const found = await rows<{
+    id: string;
+    name: string | null;
+    object: string;
+    object_slug: string;
+    project_slug: string | null;
+  }>(
     tx,
-    sql`SELECT r.id, ${displayNameOf(sql`r.id`, null)} AS name, o.name AS object
+    sql`SELECT r.id, ${displayNameOf(sql`r.id`, null)} AS name, o.name AS object, o.slug AS object_slug,
+               (SELECT pr.slug FROM projects pr WHERE pr.id = o.project_id) AS project_slug
           FROM records r JOIN objects o ON o.id = r.object_id WHERE r.id = ANY(${uuidArray(ids)})`,
   );
   return found.map((r) => ({
@@ -213,11 +264,17 @@ async function records(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     caseId: null,
     newer: null,
     editable: false,
+    place: {
+      to: "record",
+      object_slug: r.object_slug,
+      record_id: r.id,
+      project_slug: r.project_slug,
+    },
   }));
 }
 
 /** Cases by their number, titled as their list titles them. */
-async function cases(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function cases(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{ id: string; number: number; title: string }>(
     tx,
     sql`SELECT id, number, title FROM cases WHERE id = ANY(${uuidArray(ids)})`,
@@ -233,6 +290,7 @@ async function cases(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     caseId: c.id,
     newer: null,
     editable: false,
+    place: { to: "case", case_id: c.id },
   }));
 }
 
@@ -241,7 +299,7 @@ async function cases(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
  * caller's session, so only a Member attendee who reads every Case the Meeting is about finds one
  * (ADR 0018, section 7). A segment left out of the transcript or redacted is not found.
  */
-async function transcriptSegments(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function transcriptSegments(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{
     id: string;
     meeting_id: string;
@@ -269,11 +327,21 @@ async function transcriptSegments(tx: Tx, ids: string[]): Promise<ResolvedTarget
     newer: null,
     editable: false,
     moment: { meeting_id: r.meeting_id, starts_ms: r.starts_ms, speaker: r.speaker_label },
+    ...(r.case_id === null
+      ? {}
+      : {
+          place: {
+            to: "meeting" as const,
+            case_id: r.case_id,
+            meeting_id: r.meeting_id,
+            segment: r.id,
+          },
+        }),
   }));
 }
 
 /** An Evidence item by its Document's name and version or its Form, and the item that replaced it. */
-async function evidenceItems(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function evidenceItems(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{ id: string; case_id: string; label: string; newer: string | null }>(
     tx,
     sql`SELECT e.id, e.case_id,
@@ -302,11 +370,12 @@ async function evidenceItems(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     caseId: r.case_id,
     newer: r.newer,
     editable: false,
+    place: { to: "case", case_id: r.case_id, tab: "evidence", file: r.id },
   }));
 }
 
 /** A Comment by its author, its text its newest body; a deleted one is gone. */
-async function comments(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function comments(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{ id: string; case_id: string | null; author: string; body: string }>(
     tx,
     sql`SELECT c.id, c.case_id, a.display_name AS author,
@@ -326,11 +395,12 @@ async function comments(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     caseId: r.case_id,
     newer: null,
     editable: true,
+    ...(r.case_id === null ? {} : { place: tabOn(r.case_id, "history") }),
   }));
 }
 
 /** A history entry by its place in its Case's history; never changed once written. */
-async function historyEntries(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function historyEntries(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{ id: string; case_id: string; sequence: number; number: number }>(
     tx,
     sql`SELECT h.id, h.case_id, h.sequence, c.number
@@ -347,6 +417,7 @@ async function historyEntries(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> 
     caseId: r.case_id,
     newer: null,
     editable: false,
+    place: tabOn(r.case_id, "history"),
   }));
 }
 
@@ -355,7 +426,7 @@ async function historyEntries(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> 
  * as the reader may read it (none under `title_only` but its linker's), on a Case it is tied to.
  * Unversioned: a refresh can change its words, so an answer compares the text it read.
  */
-async function contextItems(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
+async function contextItems(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{
     id: string;
     source: string;
@@ -382,8 +453,52 @@ async function contextItems(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
     caseId: r.case_id,
     newer: null,
     editable: true,
+    ...(r.case_id === null ? {} : { place: tabOn(r.case_id, "context") }),
   }));
 }
+
+/**
+ * Names each place's Project and writes its link: a Case's own Project, else the one a Policy or
+ * an Object names, else, for one of the Organization's own, the first Project the reader reads,
+ * where every Project lists it.
+ */
+async function withHrefs(tx: Tx, found: Resolving[]): Promise<ResolvedTarget[]> {
+  const caseIds = [...new Set(found.flatMap((r) => (r.place && r.caseId ? [r.caseId] : [])))];
+  const slugs = new Map(
+    caseIds.length === 0
+      ? []
+      : (
+          await rows<{ id: string; slug: string }>(
+            tx,
+            sql`SELECT c.id, p.slug FROM cases c JOIN projects p ON p.id = c.project_id WHERE c.id = ANY(${uuidArray(caseIds)})`,
+          )
+        ).map((c) => [c.id, c.slug]),
+  );
+  const orgWide = found.some((r) => r.place?.project_slug === null);
+  const first = orgWide
+    ? ((
+        await rows<{ slug: string }>(
+          tx,
+          sql`SELECT slug FROM projects WHERE archived_at IS NULL ORDER BY created_at, id LIMIT 1`,
+        )
+      )[0]?.slug ?? null)
+    : null;
+  return found.map((r) => {
+    const slug =
+      r.place?.project_slug ?? (r.caseId ? slugs.get(r.caseId) : undefined) ?? first ?? null;
+    const { place, ...rest } = r;
+    return {
+      ...rest,
+      href: place && slug ? landingHref({ ...place, project_slug: slug } as Landing) : null,
+    };
+  });
+}
+
+const tabOn = (caseId: string, tab: "history" | "context"): Place => ({
+  to: "case",
+  case_id: caseId,
+  tab,
+});
 
 /** Each target the caller can read, by `targetKey`; one they cannot, or that is gone, is absent. */
 export async function resolveTargets(
@@ -393,8 +508,8 @@ export async function resolveTargets(
   const ids = (kind: ReferenceTargetKind) => [
     ...new Set(targets.filter((t) => t.target_kind === kind).map((t) => t.target_id)),
   ];
-  const found: ResolvedTarget[] = [];
-  const read: [ReferenceTargetKind, (tx: Tx, ids: string[]) => Promise<ResolvedTarget[]>][] = [
+  const found: Resolving[] = [];
+  const read: [ReferenceTargetKind, (tx: Tx, ids: string[]) => Promise<Resolving[]>][] = [
     ["policy_version", policyVersions],
     ["document_version", documentVersions],
     ["decision", decisions],
@@ -416,7 +531,7 @@ export async function resolveTargets(
     .map((t) => ({ id: t.target_id, blockId: t.target_block_id }));
   if (blocks.length > 0) found.push(...(await pageBlocks(tx, blocks)));
   return new Map(
-    found.map((r) => [
+    (await withHrefs(tx, found)).map((r) => [
       targetKey({ target_kind: r.kind, target_id: r.id, target_block_id: r.blockId }),
       r,
     ]),
@@ -430,6 +545,7 @@ export const asTarget = (r: ResolvedTarget): ReferenceTarget => ({
   target_block_id: r.blockId,
   label: r.label,
   detail: r.detail,
+  href: r.href,
   // A block of a frozen page is cited whole, by its id.
   quotable: r.kind !== "page_block" && r.text !== null && r.text !== "",
 });
@@ -497,6 +613,13 @@ export type CitedWhole = Pick<
   "target_kind" | "target_id" | "target_version" | "target_block_id"
 > & { hash: string };
 
+interface Stood {
+  standing: Standing;
+  newer_label: string | null;
+  href: string | null;
+  moment: { meeting_id: string; starts_ms: number; speaker: string | null } | null;
+}
+
 /**
  * Where each source an answer cites stands now, read as the reader by the same reader as every
  * reference (ADR 0013, section 8): gone or unreadable, replaced, edited since, or as cited. Keyed by
@@ -505,9 +628,22 @@ export type CitedWhole = Pick<
 export async function standingsOf(
   tx: Tx,
   cited: readonly CitedWhole[],
-): Promise<Map<string, { standing: Standing; newer_label: string | null }>> {
+): Promise<Map<string, Stood>> {
   const found = await resolveTargets(tx, cited);
   return new Map(
-    cited.map((c) => [targetKey(c), standingOf(c, found.get(targetKey(c)), sha256Hex)]),
+    cited.map((c) => {
+      const now = found.get(targetKey(c));
+      const stood = standingOf(c, now, sha256Hex);
+      // Where it opens, and a transcript line's moment, only while the reader may read it.
+      const readable = now && stood.standing !== "unavailable";
+      return [
+        targetKey(c),
+        {
+          ...stood,
+          href: readable ? now.href : null,
+          moment: readable ? (now.moment ?? null) : null,
+        },
+      ];
+    }),
   );
 }

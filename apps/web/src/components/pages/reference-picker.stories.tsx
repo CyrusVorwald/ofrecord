@@ -13,6 +13,7 @@ const target = {
   label: "Procurement policy, version 3",
   detail: null,
   quotable: true,
+  href: null,
 };
 
 const meta = {

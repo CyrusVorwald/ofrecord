@@ -77,7 +77,6 @@ function CasePage() {
       <WithAssistant
         scope={{ kind: "case", project_id: project.id, case_id: caseId }}
         title={`Case ${detail.case.number}`}
-        projectSlug={project.slug}
         open={assistant.open && assistant.available}
         onOpenChange={assistant.setOpen}
       >

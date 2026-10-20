@@ -38,10 +38,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId_
     const { caseId, pageId } = Route.useParams();
     return (
       <Frame>
-        <PageView
-          at={{ project_id: project.id, case_id: caseId, page_id: pageId }}
-          projectSlug={project.slug}
-        />
+        <PageView at={{ project_id: project.id, case_id: caseId, page_id: pageId }} />
       </Frame>
     );
   },

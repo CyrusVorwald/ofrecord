@@ -20,6 +20,8 @@ const evidenceSource = {
   outside_author: null,
   standing: "current" as const,
   newer_label: null,
+  href: `/projects/operations/cases/${CASE_ID}?tab=evidence`,
+  moment: null,
 };
 
 /** An answer as the server stores it: two cited sentences, the coverage note, and the work log. */
@@ -311,7 +313,6 @@ export const OutsideText: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         read_outside_text: true,
         citations: [
@@ -346,7 +347,6 @@ export const ShareStopped: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         share: {
           allowed: false,
@@ -364,7 +364,7 @@ export const ShareStopped: StoryObj<typeof AssistantAnswer> = {
 
 /** Sharing asks first, saying who will read it, and posts it as the reader's comment. */
 export const Sharing: StoryObj<typeof AssistantAnswer> = {
-  render: () => <AssistantAnswer scope={scope} projectSlug="operations" turn={answer()} />,
+  render: () => <AssistantAnswer scope={scope} turn={answer()} />,
   beforeEach: () =>
     mockApi([
       [
@@ -381,25 +381,39 @@ export const Sharing: StoryObj<typeof AssistantAnswer> = {
   },
 };
 
-/** A source of no case reads "Source unavailable", never a quote. */
-export const SourceUnavailable: StoryObj<typeof AssistantAnswer> = {
+/** A source of no case, a Policy version, opens on its own page, not "Source unavailable". */
+export const SourceOfNoCase: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         citations: [
           {
             start: 0,
             end: 26,
-            sources: [{ ...evidenceSource, target_kind: "policy_version", case_id: null }],
+            sources: [
+              {
+                ...evidenceSource,
+                target_kind: "policy_version",
+                target_version: 3,
+                label: "Purchasing policy, version 3",
+                case_id: null,
+                href: "/projects/operations/policies/purchasing/versions/3",
+              },
+            ],
           },
         ],
       })}
     />
   ),
   play: async ({ canvasElement }) => {
-    await within(canvasElement).findByText("Source unavailable");
+    const link = await within(canvasElement).findByRole("link", {
+      name: "Policy version: Purchasing policy, version 3",
+    });
+    await expect(link).toHaveAttribute(
+      "href",
+      "/projects/operations/policies/purchasing/versions/3",
+    );
   },
 };
 
@@ -408,7 +422,6 @@ export const StaleSources: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         citations: [
           {

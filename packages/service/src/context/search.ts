@@ -8,6 +8,7 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { sql } from "drizzle-orm";
 import { notFound, refused } from "../errors.ts";
+import { resolveTargets, targetKey } from "../pages/targets.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { implement } from "../registry/definition.ts";
@@ -178,6 +179,13 @@ const searchContext = implement(contracts.searchContext, {
     const fed = prepared as Federated;
     for (const a of fed.asked) await a.kept(ctx);
     const records = input.within === "connected" ? [] : await searchRecords(ctx, input.q);
+    const citeOf = (r: (typeof records)[number]) => ({
+      target_kind: citeKind[r.kind],
+      target_id: r.id,
+      target_block_id: null,
+    });
+    // Each hit opens where every citation of it opens (`landingHref`).
+    const landed = await resolveTargets(ctx.tx, records.map(citeOf));
     const [me] = await rows<{ display_name: string }>(
       ctx.tx,
       sql`SELECT display_name FROM actors WHERE id = ${ctx.actor.id}`,
@@ -215,6 +223,7 @@ const searchContext = implement(contracts.searchContext, {
         case_id: r.case_id,
         occurred_at: iso(r.occurred_at),
         cite: { target_kind: citeKind[r.kind], target_id: r.id },
+        href: landed.get(targetKey(citeOf(r)))?.href ?? null,
       })),
       coverage: {
         as,

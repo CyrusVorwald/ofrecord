@@ -189,9 +189,14 @@ async function readerCopy(tx: Tx, doc: PageDoc): Promise<PageDoc> {
   if (refs.length === 0) return doc;
   const readable = await resolveTargets(tx, refs);
   return mapInline(doc, (node) => {
-    if (node.type !== "reference" || readable.has(targetKey(node.attrs))) return node;
+    if (node.type !== "reference") return node;
+    const { href: _stored, ...attrs } = node.attrs;
+    const found = readable.get(targetKey(attrs));
+    // Its link is where it opens for this reader now, as every citation's is (`landingHref`).
+    if (found)
+      return { type: "reference", attrs: found.href ? { ...attrs, href: found.href } : attrs };
     const hidden: ReferenceAttrs = {
-      ...node.attrs,
+      ...attrs,
       quote: null,
       label: "Source unavailable",
       unavailable: true,
@@ -288,11 +293,14 @@ export async function contentToKeep(
   const withheld = referencesOf(doc).filter((r) => r.attrs.unavailable);
   if (withheld.some((r) => !kept.has(r.attrs.id)))
     throw invalidFields([{ path: [field], message: "That reference was not found on the page." }]);
-  const restored = mapInline(doc, (node) =>
-    node.type === "reference" && node.attrs.unavailable
-      ? { type: "reference", attrs: kept.get(node.attrs.id) as ReferenceAttrs }
-      : node,
-  );
+  // A reference's link is the reader's, worked out as each reads it (`readerCopy`), never kept.
+  const restored = mapInline(doc, (node) => {
+    if (node.type !== "reference") return node;
+    if (node.attrs.unavailable)
+      return { type: "reference", attrs: kept.get(node.attrs.id) as ReferenceAttrs };
+    const { href: _link, ...attrs } = node.attrs;
+    return { type: "reference", attrs };
+  });
   const added = referencesOf(restored)
     .map((r) => r.attrs)
     .filter((a) => canonical(kept.get(a.id) ?? null) !== canonical(a));
