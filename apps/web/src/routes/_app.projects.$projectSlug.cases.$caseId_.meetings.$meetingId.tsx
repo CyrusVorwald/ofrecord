@@ -16,6 +16,9 @@ import { useProject } from "@/lib/tables";
 export const Route = createFileRoute(
   "/_app/projects/$projectSlug/cases/$caseId_/meetings/$meetingId",
 )({
+  // The transcript segment a citation opened the meeting at (wave 6, slice E).
+  validateSearch: (search: Record<string, unknown>): { segment?: string } =>
+    typeof search.segment === "string" ? { segment: search.segment } : {},
   loader: async ({ context: { queryClient, project }, params }) => {
     await loadOrNotFound([
       queryClient.ensureQueryData(caseOptions(project.id, params.caseId)),
@@ -44,9 +47,10 @@ export const Route = createFileRoute(
   component: function MeetingPage() {
     const project = useProject();
     const { meetingId } = Route.useParams();
+    const { segment } = Route.useSearch();
     return (
       <Frame>
-        <MeetingView at={{ project_id: project.id, meeting_id: meetingId }} />
+        <MeetingView at={{ project_id: project.id, meeting_id: meetingId }} focus={segment} />
       </Frame>
     );
   },

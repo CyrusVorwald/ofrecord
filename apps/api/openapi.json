@@ -51283,6 +51283,31 @@
                         "label": {
                           "type": "string"
                         },
+                        "moment": {
+                          "properties": {
+                            "meeting_id": {
+                              "type": "string"
+                            },
+                            "speaker": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "starts_ms": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "meeting_id",
+                            "starts_ms",
+                            "speaker"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
                         "quotable": {
                           "type": "boolean"
                         },
@@ -51335,7 +51360,8 @@
                         "label",
                         "detail",
                         "quotable",
-                        "text"
+                        "text",
+                        "moment"
                       ],
                       "type": "object"
                     },

@@ -261,6 +261,10 @@ export const getReferenceTarget = contract({
   output: ReferenceTarget.extend({
     /** The text a quote is chosen from; null when it has none to quote. */
     text: z.string().nullable(),
+    /** A transcript segment's meeting, moment in milliseconds, and speaker as heard; else null. */
+    moment: z
+      .object({ meeting_id: z.string(), starts_ms: z.int(), speaker: z.string().nullable() })
+      .nullable(),
   }),
   permissions: ["project.read"],
   description:

@@ -20522,7 +20522,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 slice E: outlines on a process definition, create-page outline_id and meeting_id, the case brief operations, and the follow_up draft reason, all additive",
+      "reason": "wave 6 slice E: a transcript segment's moment on get-reference-target, additive",
       "date": "2026-10-20"
     }
   },
@@ -51287,6 +51287,31 @@
                         "label": {
                           "type": "string"
                         },
+                        "moment": {
+                          "properties": {
+                            "meeting_id": {
+                              "type": "string"
+                            },
+                            "speaker": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "starts_ms": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "meeting_id",
+                            "starts_ms",
+                            "speaker"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
                         "quotable": {
                           "type": "boolean"
                         },
@@ -51339,7 +51364,8 @@
                         "label",
                         "detail",
                         "quotable",
-                        "text"
+                        "text",
+                        "moment"
                       ],
                       "type": "object"
                     },

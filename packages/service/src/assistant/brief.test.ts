@@ -245,6 +245,13 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       ),
     );
     expect(row?.requirement_id).toBe("budget");
+    const segment = references(blocks)[2];
+    const read = await h.run<{ moment: { meeting_id: string; speaker: string | null } | null }>(
+      "get-reference-target",
+      "reviewer",
+      { ...at, target_kind: "transcript_segment", target_id: segment?.target_id },
+    );
+    expect(read.moment).toMatchObject({ meeting_id: meetingId, speaker: "Rowan Reviewer" });
     expect(made.dropped_lines).toBe(1);
     // The vendor's thread is outside text: the turn is tainted and says so.
     expect(made.read_outside_text).toBe(true);

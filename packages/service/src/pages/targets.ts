@@ -34,6 +34,8 @@ export interface ResolvedTarget {
   newer: string | null;
   /** Its text is edited in place (a Comment), so an answer compares the text it read. */
   editable: boolean;
+  /** A transcript segment's meeting, moment, and speaker, for its quote and a jump to it. */
+  moment?: { meeting_id: string; starts_ms: number; speaker: string | null };
 }
 
 /** The key a target is resolved under: kind, id, and block. */
@@ -242,6 +244,7 @@ async function cases(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
 async function transcriptSegments(tx: Tx, ids: string[]): Promise<ResolvedTarget[]> {
   const found = await rows<{
     id: string;
+    meeting_id: string;
     text: string;
     starts_ms: number;
     speaker_label: string | null;
@@ -249,7 +252,7 @@ async function transcriptSegments(tx: Tx, ids: string[]): Promise<ResolvedTarget
     case_id: string | null;
   }>(
     tx,
-    sql`SELECT s.id, s.text, s.starts_ms, s.speaker_label, m.title,
+    sql`SELECT s.id, s.meeting_id, s.text, s.starts_ms, s.speaker_label, m.title,
                (SELECT mc.case_id FROM meeting_cases mc WHERE mc.meeting_id = m.id ORDER BY mc.position, mc.id LIMIT 1) AS case_id
           FROM transcript_segments s JOIN meetings m ON m.id = s.meeting_id
          WHERE s.id = ANY(${uuidArray(ids)}) AND s.excluded_attendee_id IS NULL AND s.redacted_at IS NULL`,
@@ -265,6 +268,7 @@ async function transcriptSegments(tx: Tx, ids: string[]): Promise<ResolvedTarget
     caseId: r.case_id,
     newer: null,
     editable: false,
+    moment: { meeting_id: r.meeting_id, starts_ms: r.starts_ms, speaker: r.speaker_label },
   }));
 }
 
@@ -484,7 +488,7 @@ export async function caseTargets(
 
 /** One target with its text, as the picker reads it to choose a quote. */
 export function targetWithText(r: ResolvedTarget) {
-  return { ...asTarget(r), text: r.text };
+  return { ...asTarget(r), text: r.text, moment: r.moment ?? null };
 }
 
 /** A whole source an answer cites, with the hash of the text the turn read from it. */

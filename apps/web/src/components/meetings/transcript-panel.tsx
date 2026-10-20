@@ -46,8 +46,11 @@ export function TranscriptPanel({
   live,
   interim,
   empty,
+  focus,
 }: {
   at: OnMeeting;
+  /** The segment a citation opened the meeting at: scrolled to and marked. */
+  focus?: string | undefined;
   me: string;
   live: LiveFinal[];
   interim: Partial<Record<Channel, string>>;
@@ -75,8 +78,10 @@ export function TranscriptPanel({
   const shown = needle ? lines.filter((l) => l.text.toLowerCase().includes(needle)) : lines;
   const hearing = (Object.entries(interim) as [string, string | undefined][]).filter(([, t]) => t);
   useEffect(() => {
-    if (!needle) end.current?.scrollIntoView?.({ block: "nearest" });
-  }, [lines.length, hearing.length, needle]);
+    if (focus && stored.some((s) => s.id === focus))
+      document.getElementById(`segment-${focus}`)?.scrollIntoView?.({ block: "center" });
+    else if (!needle) end.current?.scrollIntoView?.({ block: "nearest" });
+  }, [lines.length, hearing.length, needle, focus]);
   return (
     <div className="flex min-h-0 flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -107,7 +112,7 @@ export function TranscriptPanel({
       ) : (
         <ol className="flex flex-col gap-2" aria-live="off">
           {shown.map((l) => (
-            <TranscriptLine key={l.key} line={l} />
+            <TranscriptLine key={l.key} line={l} focused={l.key === focus} />
           ))}
           {!needle &&
             hearing.map(([channel, text]) => (
@@ -128,9 +133,17 @@ export function TranscriptPanel({
   );
 }
 
-function TranscriptLine({ line }: { line: Line }) {
+function TranscriptLine({ line, focused }: { line: Line; focused: boolean }) {
   return (
-    <li className={cn("flex flex-col gap-0.5", line.mine && "items-end")}>
+    <li
+      id={`segment-${line.key}`}
+      aria-current={focused ? "true" : undefined}
+      className={cn(
+        "flex scroll-mt-4 flex-col gap-0.5 rounded-md",
+        line.mine && "items-end",
+        focused && "ring-2 ring-ring",
+      )}
+    >
       <span className="flex gap-1.5 text-xs text-muted-foreground">
         {line.speaker && <span className="font-medium text-foreground">{line.speaker}</span>}
         {line.source && <span>{line.source}</span>}

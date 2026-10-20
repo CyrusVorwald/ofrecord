@@ -33,9 +33,9 @@ interface OnMeeting {
  * middle, private to the reader; the transcript at the side (a sheet on a phone); and the capture
  * bar at the foot. A platform's own summary sits in a tab of its own, never in Your notes' place.
  */
-export function MeetingView({ at }: { at: OnMeeting }) {
+export function MeetingView({ at, focus }: { at: OnMeeting; focus?: string | undefined }) {
   const meeting = useQuery(meetingOptions(at)).data;
-  return meeting ? <Loaded at={at} meeting={meeting} /> : null;
+  return meeting ? <Loaded at={at} meeting={meeting} focus={focus} /> : null;
 }
 
 /** What the transcript says while it has no line, by where the meeting's transcript comes from. */
@@ -45,13 +45,24 @@ function emptyWords(m: Meeting): string {
   return "Listening…";
 }
 
-function Loaded({ at, meeting }: { at: OnMeeting; meeting: Meeting }) {
+function Loaded({
+  at,
+  meeting,
+  focus,
+}: {
+  at: OnMeeting;
+  meeting: Meeting;
+  focus: string | undefined;
+}) {
   const session = useSession();
   const me = session.actor.id;
   const capture = useCapture(at, meeting);
   const native = useNativeMeetings();
   const summaries = useQuery(summariesOptions(at)).data?.items ?? [];
-  const [sheet, setSheet] = useState(false);
+  // A citation's moment opens the transcript where it is not beside the notes.
+  const [sheet, setSheet] = useState(
+    () => focus !== undefined && !window.matchMedia?.("(min-width: 1280px)").matches,
+  );
   const mine = meeting.attendees.find((a) => a.actor_id === me && a.kind === "member");
   const mayWrite = mayRun(session, "upload-transcript", at.project_id);
   const capturing = meeting.capture_actor_id === me && capture.streaming;
@@ -66,6 +77,7 @@ function Loaded({ at, meeting }: { at: OnMeeting; meeting: Meeting }) {
       live={capture.finals}
       interim={capture.interim}
       empty={emptyWords(meeting)}
+      focus={focus}
     />
   );
   return (
