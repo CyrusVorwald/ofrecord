@@ -110,7 +110,7 @@ const isRequirementAct = (act: Act | undefined) =>
  * evidence item whose document is open, and the form open that changes the case's route.
  */
 export interface CaseSearch {
-  tab?: "evidence" | "pages" | "history";
+  tab?: "evidence" | "pages" | "context" | "history";
   requirement?: string;
   file?: string;
   act?: Act;
@@ -130,7 +130,9 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
   const named = typeof requirement === "string" && requirement !== "";
   const caseAct = isAct(act) && !isRequirementAct(act);
   return {
-    ...(tab === "evidence" || tab === "pages" || tab === "history" ? { tab } : {}),
+    ...(tab === "evidence" || tab === "pages" || tab === "context" || tab === "history"
+      ? { tab }
+      : {}),
     ...(named && !caseAct ? { requirement } : {}),
     ...(named && !caseAct && typeof draft === "string" && draft ? { draft } : {}),
     ...(typeof file === "string" && file ? { file } : {}),

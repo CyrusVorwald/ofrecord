@@ -13,4 +13,5 @@ export const targetKindLabels: Record<ReferenceTargetKind, string> = {
   evidence: "Evidence items",
   comment: "Comments",
   case_history: "History",
+  context_item: "Connected",
 };

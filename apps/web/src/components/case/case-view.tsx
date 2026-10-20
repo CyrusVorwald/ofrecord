@@ -22,6 +22,7 @@ import { textLink } from "@/components/tab-link";
 import { type Action, inGroup, useActions } from "@/lib/actions";
 import { type CaseSearch, openAct, submitting } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
+import { contextList } from "@/lib/context";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
@@ -34,6 +35,7 @@ import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CASE_HEADING, CaseCommand } from "./case-command";
+import { ContextList } from "./context-list";
 import { claimTurns, DecideControl, leadKey, turnsTo } from "./decide-control";
 import { DecisionContext } from "./decision-context";
 import { EvidenceList } from "./evidence-list";
@@ -52,7 +54,7 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
   navigate({
     to: ".",
     search: ({ tab: _tab, act: _act, ...prev }: CaseSearch): CaseSearch =>
-      value === "evidence" || value === "pages" || value === "history"
+      value === "evidence" || value === "pages" || value === "context" || value === "history"
         ? { ...prev, tab: value }
         : prev,
   });
@@ -98,6 +100,7 @@ function caseActions(
     { value: "requirements", label: "Show requirements" },
     { value: "evidence", label: "Show evidence" },
     { value: "pages", label: "Show pages" },
+    { value: "context", label: "Show context" },
     { value: "history", label: "Show history" },
   ] as const;
   const onHistory = (then: () => void) => async () => {
@@ -292,6 +295,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 <span className="text-muted-foreground tabular-nums">{detail.evidence.length}</span>
               </TabsTrigger>
               <PagesTrigger detail={detail} />
+              <ContextTrigger detail={detail} />
               <TabsTrigger value="history" className="max-md:h-11">
                 History
                 {comments ? (
@@ -327,6 +331,10 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             <TabsContent value="pages" className={panel}>
               <h2 className="sr-only">Pages</h2>
               <PagesList at={{ project_id: detail.case.project_id, case_id: detail.case.id }} />
+            </TabsContent>
+            <TabsContent value="context" className={panel}>
+              <h2 className="sr-only">Context</h2>
+              <ContextList at={{ project_id: detail.case.project_id, case_id: detail.case.id }} />
             </TabsContent>
             <TabsContent value="history" className={panel}>
               <h2 className="sr-only">History</h2>
@@ -620,6 +628,19 @@ function PagesTrigger({ detail }: { detail: CaseDetail }) {
   return (
     <TabsTrigger value="pages" className="max-md:h-11">
       Pages
+      {count ? <span className="text-muted-foreground tabular-nums">{count}</span> : null}
+    </TabsTrigger>
+  );
+}
+
+/** The Context tab, with how many items are connected once read. */
+function ContextTrigger({ detail }: { detail: CaseDetail }) {
+  const count = useQuery(
+    contextList({ project_id: detail.case.project_id, case_id: detail.case.id }),
+  ).data?.items.length;
+  return (
+    <TabsTrigger value="context" className="max-md:h-11">
+      Context
       {count ? <span className="text-muted-foreground tabular-nums">{count}</span> : null}
     </TabsTrigger>
   );
