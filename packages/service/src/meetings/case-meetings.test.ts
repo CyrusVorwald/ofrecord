@@ -135,14 +135,12 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
   const on = (m: { id: string }) => ({ project_id: projectId, meeting_id: m.id });
   const segments = (person: Person, m: { id: string }) =>
     h.run<{ items: Segment[] }>("list-transcript-segments", person, on(m));
-  const setTenant = (teams_tenant_id: string | null) =>
-    h.run("update-organization-settings", "admin", { meetings: { teams_tenant_id } });
 
   it("links a Teams meeting in the organization's own tenant alone, once per case, its invited members its attendees", async () => {
     await expect(
       link("requester", joinUrl(TENANT, "19:meeting_UmlzayBSZXZpZXc@thread.v2")),
     ).rejects.toSatisfy(refusedWith("teams-other-tenant"));
-    await setTenant(TENANT);
+    await h.claimMicrosoftTenant(TENANT);
     await expect(link("requester", "https://teams.microsoft.com/meet/123?p=x")).rejects.toThrow(
       "That is a short Teams link.",
     );
@@ -388,9 +386,7 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
 
   it("never subscribes, says a tenant's policy blocks transcripts plainly, and gives up a day after the end", async () => {
     const projectId = h.organization.projectId;
-    await h.run("update-organization-settings", "admin", {
-      meetings: { teams_tenant_id: BLOCKED },
-    });
+    await h.claimMicrosoftTenant(BLOCKED);
     const blocked = await h.run<Meeting>("link-meeting", "requester", {
       project_id: projectId,
       case_id: caseId,
@@ -412,7 +408,7 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
       ).status,
     ).toBe(404);
 
-    await h.run("update-organization-settings", "admin", { meetings: { teams_tenant_id: TENANT } });
+    await h.claimMicrosoftTenant(TENANT);
     const silent = await h.run<Meeting>("link-meeting", "requester", {
       project_id: projectId,
       case_id: caseId,
@@ -458,7 +454,7 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
         (await rows<{ number: number }>(tx, sql`SELECT number FROM cases WHERE id = ${caseId}`))[0]
           ?.number,
     );
-    await h.run("update-organization-settings", "admin", { meetings: { teams_tenant_id: TENANT } });
+    await h.claimMicrosoftTenant(TENANT);
     linkedId = (
       await h.run<Meeting>("link-meeting", "requester", {
         project_id: h.organization.projectId,

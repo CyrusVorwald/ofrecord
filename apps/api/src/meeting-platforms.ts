@@ -21,6 +21,9 @@ const TEAMS_NOTIFICATIONS_PATHS = [
 const CALENDAR_RETURN_PATH = "/calendar/connected";
 const ACCOUNT_RETURN_PATH = "/accounts/connected";
 const ACCOUNT_SETTINGS = "/settings/accounts";
+const TENANT_CONSENTED_PATH = "/microsoft/consented";
+const TENANT_SIGNED_IN_PATH = "/microsoft/signed-in";
+const ORGANIZATION_SETTINGS = "/settings/organization";
 
 /** A notification post holds a batch of small JSON objects; Graph batches at most a few hundred. */
 const NOTIFICATION_LIMIT = 1024 * 1024;
@@ -78,4 +81,48 @@ export function bindMeetingPlatforms(app: Hono<Env>, deps: { service: Service })
   providerReturn(ACCOUNT_RETURN_PATH, ACCOUNT_SETTINGS, "account", (caller, input) =>
     deps.service.contextAccounts.finish(caller, input),
   );
+
+  // The Organization's Microsoft tenant (static review SB-1): Entra's admin consent page returns
+  // the tenant it was granted in, and the administrator then signs in to it, which proves it.
+  app.get(TENANT_CONSENTED_PATH, async (c) => {
+    const caller = await callerFrom(c, deps);
+    if (!caller)
+      return c.redirect(
+        `/auth/sign-in?return_to=${encodeURIComponent(ORGANIZATION_SETTINGS)}`,
+        302,
+      );
+    const state = c.req.query("state");
+    const tenant = c.req.query("tenant");
+    // Entra sends `error` instead when the administrator declined.
+    if (!state || !tenant || c.req.query("admin_consent") !== "True")
+      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=declined`, 302);
+    try {
+      return c.redirect(
+        await deps.service.microsoftTenant.consented(caller, { state, tenant, adminConsent: true }),
+        302,
+      );
+    } catch (error) {
+      if (!isServiceError(error) || error.status >= 500) throw error;
+      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=expired`, 302);
+    }
+  });
+  app.get(TENANT_SIGNED_IN_PATH, async (c) => {
+    const caller = await callerFrom(c, deps);
+    if (!caller)
+      return c.redirect(
+        `/auth/sign-in?return_to=${encodeURIComponent(ORGANIZATION_SETTINGS)}`,
+        302,
+      );
+    const code = c.req.query("code");
+    const state = c.req.query("state");
+    if (!code || !state) return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=declined`, 302);
+    try {
+      await deps.service.microsoftTenant.finish(caller, { code, state });
+      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=connected`, 302);
+    } catch (error) {
+      if (!isServiceError(error) || error.status >= 500) throw error;
+      const taken = isServiceError(error, "refused");
+      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=${taken ? "taken" : "expired"}`, 302);
+    }
+  });
 }

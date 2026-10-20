@@ -43,8 +43,15 @@ interface MailRecording {
 }
 interface TeamsRecording {
   tenantId: string;
-  channels: { teamId: string; channelId: string; messages: (Json & { replies?: Json[] })[] }[];
-  chats: { chatId: string; messages: Json[] }[];
+  /** Each work account's Entra object id, which its ID token names and member lists hold. */
+  users: Record<string, string>;
+  channels: {
+    teamId: string;
+    channelId: string;
+    members: string[];
+    messages: (Json & { replies?: Json[] })[];
+  }[];
+  chats: { chatId: string; members: string[]; messages: Json[] }[];
   forbiddenTeams: string[];
 }
 interface SearchRecording {
@@ -91,7 +98,7 @@ export function fakeGraph(options: FakeGraphOptions) {
   const refreshes = new Map<string, string>();
   const codes = new Map<
     string,
-    { challenge: string; redirectUri: string; account: string; scope: string }
+    { challenge: string; redirectUri: string; account: string; scope: string; nonce?: string }
   >();
   const mail = readJson<MailRecording>("mail.json");
   const teams = readJson<TeamsRecording>("teams-messages.json");
@@ -99,6 +106,14 @@ export function fakeGraph(options: FakeGraphOptions) {
   /** Scopes granted per refresh token, as Entra keeps them across a rotation. */
   const grantedScopes = new Map<string, string>();
   const subscriptions = new Map<string, Json & { tenantId: string; clientState: string }>();
+
+  /** A work account's object id: the recording's, else one made from its address, the same each time. */
+  const oidOf = (account: string) => {
+    const known = teams.users[account.toLowerCase()];
+    if (known) return known;
+    const h = createHash("sha256").update(account.toLowerCase()).digest("hex");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  };
 
   const meetingByThread = (tenantId: string, organizerId: string, thread: string) =>
     recording.meetings.find(
@@ -118,8 +133,10 @@ export function fakeGraph(options: FakeGraphOptions) {
       appTokens.set(access, tenant);
       return json({ token_type: "Bearer", access_token: access, expires_in: 3600 });
     }
-    if (tenant !== "organizations") return error(400, "unsupported_grant_type");
+    if (tenant !== "organizations" && tenant !== teams.tenantId)
+      return error(400, "unsupported_grant_type");
     const scope = grantScope(form);
+    const nonce = codes.get(form.get("code") ?? "")?.nonce;
     const account = grantAccount(form);
     if (!account) return json({ error: "invalid_grant" }, 400);
     const access = `user-${randomUUID()}`;
@@ -133,7 +150,13 @@ export function fakeGraph(options: FakeGraphOptions) {
       refresh_token: refresh,
       expires_in: 3600,
       scope,
-      id_token: idToken({ email: account, preferred_username: account, tid: teams.tenantId }),
+      id_token: idToken({
+        email: account,
+        preferred_username: account,
+        tid: teams.tenantId,
+        oid: oidOf(account),
+        ...(nonce ? { nonce } : {}),
+      }),
     });
   }
 
@@ -172,6 +195,7 @@ export function fakeGraph(options: FakeGraphOptions) {
       redirectUri,
       account: asked.get("login_hint") || "reviewer@example.com",
       scope: asked.get("scope") ?? "",
+      ...(asked.get("nonce") ? { nonce: asked.get("nonce") as string } : {}),
     });
     const back = new URL(redirectUri);
     back.searchParams.set("code", code);
@@ -367,16 +391,44 @@ export function fakeGraph(options: FakeGraphOptions) {
     return a ? json(a) : error(404, "ErrorItemNotFound");
   }
 
-  /** A channel's post, its replies, one reply, or a chat's message, read with the app's token. */
+  /** A list of members as Graph answers it: each an Entra user by object id. */
+  const membersOf = (ids: string[] | undefined) =>
+    ids
+      ? json({
+          value: ids.map((userId) => ({
+            "@odata.type": "#microsoft.graph.aadUserConversationMember",
+            userId,
+            tenantId: teams.tenantId,
+          })),
+        })
+      : error(404, "NotFound");
+
+  /**
+   * A channel's post, its replies, one reply, or a chat's message, or the members of either, read
+   * with the app's token.
+   */
   function teamsRoute(tenant: string, path: string[]): Response {
     if (tenant !== teams.tenantId) return error(403, "Forbidden");
     const ids = path.map((p) => decodeURIComponent(p));
+    const members = membersRoute(ids);
+    if (members) return members;
     if (ids[0] === "chats") {
       const chat = teams.chats.find((c) => c.chatId === ids[1]);
       const m = chat?.messages.find((x) => x.id === ids[3]);
       return m ? json(m) : error(404, "NotFound");
     }
     return channelRoute(ids);
+  }
+
+  /** `chats/{chat}/members` or `teams/{team}/channels/{channel}/members`; null for another path. */
+  function membersRoute(ids: string[]): Response | null {
+    if (ids[0] === "chats" && ids[2] === "members")
+      return membersOf(teams.chats.find((c) => c.chatId === ids[1])?.members);
+    if (ids[0] !== "teams" || ids[4] !== "members") return null;
+    if (teams.forbiddenTeams.includes(ids[1] ?? "")) return error(403, "Forbidden");
+    return membersOf(
+      teams.channels.find((c) => c.teamId === ids[1] && c.channelId === ids[3])?.members,
+    );
   }
 
   /** `teams/{team}/channels/{channel}/messages/{root}[/replies[/{reply}]]`. */
@@ -509,11 +561,34 @@ export function fakeGraph(options: FakeGraphOptions) {
     for (const c of teams.chats) c.messages = c.messages.filter((m) => m.id !== id);
   };
 
-  /** Entra's endpoints under `/login/<tenant>/oauth2/v2.0/...`; null for another path. */
+  /**
+   * Entra's admin consent page, which an administrator of the fake's tenant passes at once: back to
+   * the app with the tenant it was granted in.
+   */
+  function adminConsent(request: Request): Response {
+    const asked = new URL(request.url).searchParams;
+    const back = new URL(asked.get("redirect_uri") ?? "");
+    back.searchParams.set("tenant", teams.tenantId);
+    back.searchParams.set("admin_consent", "True");
+    back.searchParams.set("state", asked.get("state") ?? "");
+    return new Response(null, { status: 302, headers: { location: back.toString() } });
+  }
+
+  /**
+   * Entra's endpoints under `/login/<tenant>/oauth2/v2.0/...`, the fake's own tenant or any work
+   * account's (`organizations`), and its admin consent page; null for another path.
+   */
   async function login(request: Request, parts: string[]): Promise<Response | null> {
-    const [, tenant = "", , , endpoint] = parts;
-    if (request.method === "GET" && tenant === "organizations" && endpoint === "authorize")
-      return authorize(request);
+    const [, tenant = "", version, consent, endpoint] = parts;
+    const known = tenant === "organizations" || tenant === teams.tenantId;
+    if (
+      request.method === "GET" &&
+      tenant === "organizations" &&
+      version === "v2.0" &&
+      consent === "adminconsent"
+    )
+      return adminConsent(request);
+    if (request.method === "GET" && known && endpoint === "authorize") return authorize(request);
     if (request.method === "POST" && endpoint === "token") return token(request, tenant);
     return null;
   }
@@ -615,6 +690,7 @@ export function fakeGraph(options: FakeGraphOptions) {
     removeDriveItem,
     teamsLink,
     teamsTenantId: teams.tenantId,
+    oidOf,
     outlookLink: (id: string) => `${outlookBase}/mail/inbox/id/${encodeURIComponent(id)}`,
   };
 }

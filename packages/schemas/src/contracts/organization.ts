@@ -489,7 +489,10 @@ const MeetingSettings = z
     acknowledgement: z.enum(meetingAcknowledgements).nullable(),
     /** Whether people may connect their own calendar, read only (wave 6, slice C). */
     calendar_reading: z.boolean().nullable(),
-    /** The Microsoft tenant whose Teams meetings may be linked, once consented there. */
+    /**
+     * The Microsoft tenant OfRecord's app reads for the organization, claimed only by
+     * `connect-microsoft-tenant`, never set here (static review SB-1).
+     */
     teams_tenant_id: z
       .string()
       .trim()
@@ -591,7 +594,7 @@ export const updateOrganizationSettings = contract({
     calendar: WorkingCalendar.optional(),
     reminders: RemindersSetting.nullable().optional(),
     /** The meeting settings given; each null unsets it, each left out keeps it (wave 6). */
-    meetings: MeetingSettings.partial().optional(),
+    meetings: MeetingSettings.omit({ teams_tenant_id: true }).partial().optional(),
     /** Turns the assistant on or off for the organization; null unsets it, so the default applies. */
     assistant_enabled: z.boolean().nullable().optional(),
     /** The Case mailbox's address; null, none (wave 6). */
@@ -605,6 +608,46 @@ export const updateOrganizationSettings = contract({
   errors: ["checks-ceiling-above-profile"],
   description:
     "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; and the Case mailbox mail forwarded to a case lands from.",
+});
+
+export const connectMicrosoftTenant = contract({
+  name: "connect-microsoft-tenant",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  sensitive: ["access"],
+  method: "POST",
+  path: "/organization/microsoft-tenant",
+  input: z.strictObject({}),
+  output: z.object({
+    /** Entra's admin consent page, where the browser goes; it returns to OfRecord to finish. */
+    authorize_url: z.string(),
+  }),
+  permissions: ["org.manage"],
+  archived: "allowed",
+  confirmation: "Connect the organization's Microsoft tenant.",
+  errors: ["microsoft-tenant-unavailable", "microsoft-tenant-taken"],
+  description:
+    "Starts connecting the organization's Microsoft tenant: the administrator consents to OfRecord's app on Microsoft's page, then signs in to that tenant, and OfRecord keeps the tenant only when Microsoft's sign-in names it and the app then holds access there. One organization holds a tenant at a time.",
+});
+
+export const disconnectMicrosoftTenant = contract({
+  name: "disconnect-microsoft-tenant",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  sensitive: ["access"],
+  method: "DELETE",
+  path: "/organization/microsoft-tenant",
+  input: z.strictObject({}),
+  output: OrganizationSettings,
+  permissions: ["org.manage"],
+  archived: "allowed",
+  idempotent: true,
+  destructive: true,
+  confirmation: "Disconnect the organization's Microsoft tenant.",
+  description:
+    "Forgets the organization's Microsoft tenant, audited: OfRecord's app no longer reads its Teams meetings, messages, or mail for the organization, and another organization may connect it.",
 });
 
 export const recomputeDeadlines = contract({
@@ -678,5 +721,7 @@ export const organizationContracts = [
   getOrganizationSettings,
   updateOrganizationSettings,
   recomputeDeadlines,
+  connectMicrosoftTenant,
+  disconnectMicrosoftTenant,
   updateProjectAuditWatch,
 ];

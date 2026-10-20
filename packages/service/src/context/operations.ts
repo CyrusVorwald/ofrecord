@@ -1,5 +1,10 @@
 import { caseMailboxAddress } from "@ofrecord/engine";
-import { type ContextCandidate, type ContextSourcePort, isPortError } from "@ofrecord/ports";
+import {
+  type ContextAccess,
+  type ContextCandidate,
+  type ContextSourcePort,
+  isPortError,
+} from "@ofrecord/ports";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { sql } from "drizzle-orm";
@@ -91,9 +96,14 @@ interface Resolved {
 }
 
 /** An app's refusal of a pasted link, as the person reads it; any other error as it is. */
-function refusalOf(port: ContextSourcePort, error: unknown): unknown {
+function refusalOf(port: ContextSourcePort, error: unknown, access?: ContextAccess): unknown {
   if (isPortError(error, "not_consented") || isPortError(error, "access_revoked"))
-    return accountNeeded(port, error);
+    return accountNeeded(port, error, access);
+  if (port.checksMember && isPortError(error, "forbidden"))
+    return refused({
+      code: "context-link-unknown",
+      message: `You are not in that ${appOf(port.source)} chat or channel, or it has not added OfRecord.`,
+    });
   if (isPortError(error, "not_found"))
     return refused({
       code: "context-link-unknown",
@@ -139,7 +149,7 @@ async function resolveLink(
     } catch (error) {
       if (isPortError(error, "access_revoked"))
         await runAs(deps, caller, "link-context", (ctx) => prepared.ended(ctx));
-      throw refusalOf(port, error);
+      throw refusalOf(port, error, prepared.access);
     }
   }
   throw refused({

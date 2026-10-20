@@ -31,6 +31,8 @@ export default defineConfig({
       "/chat": api,
       // A provider's return when a person connects their own mailbox (slice K2).
       "/accounts": api,
+      // An administrator connecting the organization's Microsoft tenant (static review SB-1).
+      "/microsoft": api,
       "/fake-teams": api,
       "/fake-slack": api,
       // The public check of an audit package's hash (apps/api/src/verify.ts).

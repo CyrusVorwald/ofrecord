@@ -11,7 +11,7 @@ import {
 import { refused } from "../errors.ts";
 import { type CallerContext, implement, type ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { CONTEXT_PURPOSE } from "./access.ts";
+import { CONTEXT_PURPOSE, organizationTenant } from "./access.ts";
 
 /**
  * A person's own accounts searched and read as them (ADR 0014, section 7; docs/api-surface.md,
@@ -86,6 +86,7 @@ const connectContextAccount = implement(contracts.connectContextAccount, {
         purpose: PURPOSE,
         signIn: named.signIn,
         redirectUri: accountReturn(ctx.publicUrl),
+        tenant: await organizationTenant(ctx, input.provider),
       }),
     };
   },
@@ -102,6 +103,7 @@ export async function finishContextAccount(
     signInOf: (state) => providersOf(deps.ports).get(state.provider)?.signIn,
     redirectUri: accountReturn(deps.publicUrl),
     audit: "context_account.connected",
+    tenantOf: organizationTenant,
   });
   return provider;
 }

@@ -73,11 +73,19 @@ function fakeOutlook() {
       scopes: ["openid", "email", "offline_access", "Mail.Read"],
       authorizeUrl: ({ state, redirectUri }) =>
         `https://login.example/authorize?state=${state}&redirect_uri=${encodeURIComponent(redirectUri)}`,
+      // A code is `<account>` or `<account>|<tenant>`, the tenant Entra's ID token would name.
       async exchange({ code }) {
         issued += 1;
         const refreshToken = `refresh-${issued}`;
         live.add(refreshToken);
-        return { account: code, refreshToken, scopes: ["Mail.Read"] };
+        const [account = "", tenantId] = code.split("|");
+        return {
+          account,
+          refreshToken,
+          scopes: ["Mail.Read"],
+          subject: `oid-${account}`,
+          ...(tenantId ? { tenantId } : {}),
+        };
       },
     },
     async resolve({ url, access }) {
@@ -104,16 +112,24 @@ function fakeOutlook() {
   return { port, items, inbox, live, ended, reads };
 }
 
-/** A pretend Teams the app reads itself, in the tenant it is given. */
-function fakeTeamsApp(): ContextSourcePort & { tenants: string[] } {
+/**
+ * A pretend Teams the app reads itself, in the tenant it is given, for a member of its chat alone:
+ * `members` holds the object ids in it.
+ */
+function fakeTeamsApp(): ContextSourcePort & { tenants: string[]; members: Set<string> } {
   const tenants: string[] = [];
+  const members = new Set<string>();
   return {
     source: "teams",
     kinds: ["chat_thread"],
+    checksMember: { provider: "microsoft" },
     tenants,
+    members,
     async resolve({ url, access }) {
       if (!url.startsWith("https://teams.example/")) return null;
       if (!access || !("tenantId" in access)) throw new PortError("not_consented", "No tenant.");
+      if (!access.member) throw new PortError("not_consented", "Who is reading?");
+      if (!members.has(access.member)) throw new PortError("forbidden", "Not in the chat.");
       tenants.push(access.tenantId);
       return thread("teams", { kind: "chat_thread", url, outside: false });
     },
@@ -196,6 +212,16 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       person,
       {},
     );
+  /** Connects `person`'s Microsoft account through the pretend sign-in, as `code` names it. */
+  async function connectAs(person: "requester" | "reviewer", code: string) {
+    const { authorize_url } = await h.run<{ authorize_url: string }>(
+      "connect-context-account",
+      person,
+      { provider: "microsoft" },
+    );
+    const state = new URL(authorize_url).searchParams.get("state") ?? "";
+    await h.service.contextAccounts.finish(h.caller(person), { code, state });
+  }
   async function connect(person: "requester" | "reviewer") {
     const { authorize_url } = await h.run<{ authorize_url: string }>(
       "connect-context-account",
@@ -333,15 +359,40 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     expect(listed.items.map((i) => i.title)).toContain("Thread a");
   });
 
-  it("reads Teams in the organization's tenant, once an administrator recorded it", async () => {
+  it("reads Teams in the organization's tenant once claimed, for a member of the chat alone (SB-1, SB-2)", async () => {
     await expect(link("requester", "https://teams.example/1")).rejects.toSatisfy(
       refusedWith("context-account-needed"),
     );
     const tenant = "11111111-2222-4333-8444-555555555555";
-    await h.run("update-organization-settings", "admin", { meetings: { teams_tenant_id: tenant } });
+    await h.claimMicrosoftTenant(tenant);
+    // The reviewer has no Microsoft account connected, so who they are in Teams is not known.
+    await expect(link("reviewer", "https://teams.example/1")).rejects.toThrow(
+      "Connect your Microsoft 365 account in Settings, Connected accounts, so OfRecord can check you are in that Microsoft Teams chat or team.",
+    );
+    // The requester's connection names them; they are not in the chat until added.
+    await connectAs("requester", `requester@example.com|${tenant}`);
+    await expect(link("requester", "https://teams.example/1")).rejects.toThrow(
+      "You are not in that Microsoft Teams chat or channel, or it has not added OfRecord.",
+    );
+    teams.members.add("oid-requester@example.com");
     const linked = await link("requester", "https://teams.example/1");
     expect(linked).toMatchObject({ source: "teams", visibility: "case" });
     expect(teams.tenants).toEqual([tenant]);
+  });
+
+  it("connects a Microsoft account of the organization's tenant alone, keeping its object id (SB-6)", async () => {
+    const tenant = "11111111-2222-4333-8444-555555555555";
+    await expect(
+      connectAs("reviewer", "reviewer@example.com|99999999-9999-4999-8999-999999999999"),
+    ).rejects.toThrow("Sign in with an account of your organization's Microsoft tenant.");
+    await connectAs("reviewer", `reviewer@example.com|${tenant}`);
+    const [kept] = await h.sql("reviewer", (tx) =>
+      rows<{ subject: string; tenant_id: string }>(
+        tx,
+        sql`SELECT subject, tenant_id FROM account_connections WHERE revoked_at IS NULL AND provider = 'microsoft'`,
+      ),
+    );
+    expect(kept).toEqual({ subject: "oid-reviewer@example.com", tenant_id: tenant });
   });
 
   it("keeps a member's thread outside text when another wrote in it", async () => {

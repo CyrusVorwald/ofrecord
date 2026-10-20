@@ -149,6 +149,22 @@ export const operations = {
     confirmation: "Count the open deadlines again in the organization's working calendar.",
     sensitive: true,
   },
+  "connect-microsoft-tenant": {
+    method: "POST",
+    path: "/organization/microsoft-tenant",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation: "Connect the organization's Microsoft tenant.",
+    sensitive: true,
+  },
+  "disconnect-microsoft-tenant": {
+    method: "DELETE",
+    path: "/organization/microsoft-tenant",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation: "Disconnect the organization's Microsoft tenant.",
+    sensitive: true,
+  },
   "update-project-audit-watch": {
     method: "PATCH",
     path: "/projects/{project_id}/audit-watch",

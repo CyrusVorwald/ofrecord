@@ -291,6 +291,8 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     expect(manifest.authorization?.permissions.resourceSpecific).toEqual([
       { name: "ChannelMessage.Read.Group", type: "Application" },
       { name: "ChatMessage.Read.Chat", type: "Application" },
+      { name: "ChannelMember.Read.Group", type: "Application" },
+      { name: "ChatMember.Read.Chat", type: "Application" },
     ]);
   });
 

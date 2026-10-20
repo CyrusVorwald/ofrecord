@@ -19,6 +19,7 @@ import {
   refreshTokenOf,
   startConnect,
 } from "../connections/grants.ts";
+import { organizationTenant } from "../context/access.ts";
 import { refused } from "../errors.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";
@@ -100,6 +101,7 @@ const connectCalendar = implement(contracts.connectCalendar, {
         purpose: "calendar",
         signIn: port,
         redirectUri: calendarReturn(ctx.publicUrl),
+        tenant: await organizationTenant(ctx, input.provider),
       }),
     };
   },
@@ -119,6 +121,7 @@ export async function finishCalendar(
     signInOf: (state) => portOf(deps, state.provider),
     redirectUri: calendarReturn(deps.publicUrl),
     audit: "calendar.connected",
+    tenantOf: organizationTenant,
   });
   return provider as Provider;
 }

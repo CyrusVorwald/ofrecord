@@ -41,7 +41,8 @@ const ConnectState = z.object({
 });
 type ConnectState = z.infer<typeof ConnectState>;
 
-async function seal(kms: KmsPort, value: unknown, context: Record<string, string>) {
+/** A value sealed through the KMS port under `context`, as text. */
+export async function seal(kms: KmsPort, value: unknown, context: Record<string, string>) {
   const sealed = await kms.encrypt({
     plaintext: new TextEncoder().encode(JSON.stringify(value)),
     context,
@@ -49,7 +50,8 @@ async function seal(kms: KmsPort, value: unknown, context: Record<string, string
   return Buffer.from(sealed).toString("base64url");
 }
 
-async function unseal(kms: KmsPort, sealed: string, context: Record<string, string>) {
+/** What `seal` sealed, under the same context; refused by the KMS port otherwise. */
+export async function unseal(kms: KmsPort, sealed: string, context: Record<string, string>) {
   const plain = await kms.decrypt({
     ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
     context,
@@ -61,6 +63,8 @@ export interface ConnectionRow {
   id: string;
   provider: string;
   account: string;
+  /** The account's own id at the provider (Entra's object id), where it signs one. */
+  subject: string | null;
   token_sealed: string;
   scopes: string[];
   created_at: Date;
@@ -74,7 +78,7 @@ export const liveConnections = (
 ): Promise<ConnectionRow[]> =>
   rows<ConnectionRow>(
     tx,
-    sql`SELECT id, provider, account, token_sealed, scopes, created_at FROM account_connections
+    sql`SELECT id, provider, account, subject, token_sealed, scopes, created_at FROM account_connections
          WHERE actor_id = ${actorId} AND purpose = ${purpose} AND revoked_at IS NULL ORDER BY provider`,
   );
 
@@ -86,6 +90,8 @@ export async function startConnect(
     signIn: DelegatedSignIn;
     redirectUri: string;
     detail?: string;
+    /** The Organization's own tenant at the provider, where it has one, so no other signs in. */
+    tenant?: string | null;
   },
 ): Promise<string> {
   const verifier = randomBytes(32).toString("base64url");
@@ -107,6 +113,7 @@ export async function startConnect(
     challenge: createHash("sha256").update(verifier).digest("base64url"),
     redirectUri: input.redirectUri,
     ...(me?.email ? { loginHint: me.email } : {}),
+    ...(input.tenant ? { tenant: input.tenant } : {}),
   });
 }
 
@@ -132,6 +139,11 @@ export async function finishConnect(
     }) => DelegatedSignIn | undefined;
     redirectUri: string;
     audit: Extract<AuditKind, `${string}.connected`>;
+    /**
+     * The Organization's own tenant at a provider whose accounts have one (Microsoft's): an
+     * account of no other connects (static review SB-6).
+     */
+    tenantOf?: (ctx: OperationContext, provider: string) => Promise<string | null>;
   },
 ): Promise<{ provider: string; detail?: string }> {
   const now = deps.clock.now();
@@ -170,6 +182,13 @@ export async function finishConnect(
         sql`SELECT id FROM account_connections WHERE state_nonce = ${state.nonce}`,
       );
       if (used) throw invalid(expired);
+      const tenant = how.tenantOf ? await how.tenantOf(ctx, state.provider) : null;
+      if (grant.tenantId !== undefined && grant.tenantId !== tenant)
+        throw invalid(
+          tenant
+            ? "Sign in with an account of your organization's Microsoft tenant."
+            : "Your organization has not connected its Microsoft tenant. Ask an administrator.",
+        );
       await ctx.tx.execute(
         sql`UPDATE account_connections SET revoked_at = ${ctx.now}, token_sealed = NULL
              WHERE actor_id = ${ctx.actor.id} AND provider = ${state.provider} AND purpose = ${how.purpose}
@@ -177,9 +196,10 @@ export async function finishConnect(
       );
       await ctx.tx.execute(
         sql`INSERT INTO account_connections (id, organization_id, actor_id, provider, purpose, account,
-              token_sealed, scopes, state_nonce, created_by_actor_id)
+              token_sealed, scopes, state_nonce, subject, tenant_id, created_by_actor_id)
             VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${state.provider}, ${how.purpose},
-              ${grant.account.slice(0, 320)}, ${sealed}, ${textArray(grant.scopes)}, ${state.nonce}, ${ctx.actor.id})`,
+              ${grant.account.slice(0, 320)}, ${sealed}, ${textArray(grant.scopes)}, ${state.nonce},
+              ${grant.subject ?? null}, ${grant.tenantId ?? null}, ${ctx.actor.id})`,
       );
       await audit(ctx.tx, scopeOf(ctx), {
         kind: how.audit,

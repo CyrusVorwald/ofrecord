@@ -26,7 +26,7 @@ import { type RemindersShown, reminderDefaultOf, remindersShown } from "./remind
  * The Organization's settings (docs/api-surface.md, Organization): the check ceiling and the
  * working calendar.
  */
-async function shown(ctx: OperationContext) {
+export async function shown(ctx: OperationContext) {
   const organizationId = ctx.session.organizationId;
   const c: CeilingInForce = await checksCeilingInForce(ctx.tx, ctx, organizationId);
   return {
@@ -98,7 +98,7 @@ const getOrganizationSettings = implement(contracts.getOrganizationSettings, {
 });
 
 /** The one row of settings, made the first time one is set; its columns null until each is. */
-const ensureRow = (ctx: OperationContext) =>
+export const ensureRow = (ctx: OperationContext) =>
   ctx.tx.execute(
     sql`INSERT INTO organization_settings (id, organization_id, created_by_actor_id)
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ctx.actor.id})
@@ -187,7 +187,6 @@ const meetingColumns = {
   notice_text: "meeting_notice_text",
   acknowledgement: "meeting_acknowledgement",
   calendar_reading: "calendar_reading",
-  teams_tenant_id: "teams_tenant_id",
 } as const;
 
 /**

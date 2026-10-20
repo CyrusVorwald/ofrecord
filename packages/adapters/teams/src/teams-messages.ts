@@ -22,7 +22,14 @@ import { type GraphToken, graphReader, listOf } from "./graph.ts";
  * An item's key names where it is and whether it is the thread or one message:
  * `thread/channel/<team>/<channel>/<root>`, `message/channel/<team>/<channel>/<root>/<message>`,
  * or `message/chat/<chat>/<message>`, each part escaped. A message is outside text when its author
- * is not a member of the tenant (a guest of another tenant, an anonymous or federated user).
+ * is not a member of the tenant (a guest of another tenant, an anonymous or federated user), and
+ * when an app or a bot posted it, since an incoming webhook relays what anyone sends it (static
+ * review SA-5).
+ *
+ * The app's token reads any team or chat that added it, so a pasted link is read only once the
+ * person who pasted it is found among that chat's or channel's members by their Entra object id
+ * (static review SB-2: the app never reads for someone what they could not), through the
+ * resource-specific `ChatMember.Read.Chat` and `ChannelMember.Read.Group`.
  */
 export interface GraphTeamsMessagesOptions {
   cloud: TeamsCloud;
@@ -152,11 +159,11 @@ function teamsMessageOf(m: JsonObject, tenantId: string | null): TeamsMessage | 
     subject: textOf(m.subject) ?? null,
     text: html ? plainText(body) : body.trim(),
     author: textOf(jsonAt(user, "displayName")) ?? textOf(jsonAt(app, "displayName")) ?? "Someone",
+    // An app's or a bot's post is outside: an incoming webhook relays whatever anyone sends it.
     outside:
-      app !== undefined && user === undefined
-        ? false
-        : !INSIDE_TYPES.has(type) ||
-          (theirs !== undefined && tenantId !== null && theirs !== tenantId),
+      user === undefined ||
+      !INSIDE_TYPES.has(type) ||
+      (theirs !== undefined && tenantId !== null && theirs !== tenantId),
     url: textOf(m.webUrl) ?? textOf(m.linkToMessage) ?? null,
   };
 }
@@ -200,6 +207,34 @@ const tenantOf = (access: ContextAccess | undefined) => {
   throw new PortError("not_consented", "No Microsoft tenant is set up for Teams.");
 };
 
+/** Pages of a member list read at most, 100 members each: a chat holds at most 250. */
+const MEMBER_PAGES = 50;
+
+/** The members list of a place: a chat's, or a channel's (a private or shared channel has its own). */
+const membersPath = (place: TeamsPlace) =>
+  place.in === "chat"
+    ? `chats/${esc(place.chatId)}/members`
+    : `teams/${esc(place.teamId)}/channels/${esc(place.channelId)}/members`;
+
+/** Whether the Entra object id `member` is among a place's members, page by page. */
+async function isMember(
+  graph: ReturnType<typeof graphReader>,
+  tenantId: string,
+  place: TeamsPlace,
+  member: string,
+): Promise<boolean> {
+  let next: string | undefined = membersPath(place);
+  for (let page = 0; next && page < MEMBER_PAGES; page++) {
+    const answered = await graph.get({ tenantId }, next);
+    if (
+      listOf(answered.value).some((m) => textOf(m.userId)?.toLowerCase() === member.toLowerCase())
+    )
+      return true;
+    next = textOf(answered["@odata.nextLink"]);
+  }
+  return false;
+}
+
 /**
  * Reads a place's messages with a token: the app's own in a tenant, or a person's delegated one,
  * as a search lead is read again.
@@ -235,7 +270,8 @@ export function teamsReader(graph: ReturnType<typeof graphReader>) {
 }
 
 export function graphTeamsMessages(options: GraphTeamsMessagesOptions): ContextSourcePort {
-  const readWith = teamsReader(graphReader(options));
+  const graph = graphReader(options);
+  const readWith = teamsReader(graph);
   const read = (tenantId: string, place: TeamsPlace, thread: boolean) =>
     readWith({ tenantId }, tenantId, place, thread);
 
@@ -243,12 +279,22 @@ export function graphTeamsMessages(options: GraphTeamsMessagesOptions): ContextS
     source: "teams",
     kinds: ["chat_thread"],
     ...(options.homeTenant ? { homeTenant: options.homeTenant } : {}),
+    checksMember: { provider: "microsoft" },
 
     async resolve({ url, access }) {
       const place = teamsLinkPlace(url, options.cloud.teamsWeb);
       if (!place) return null;
+      const tenantId = tenantOf(access);
+      const member = access && "tenantId" in access ? access.member : undefined;
+      if (!member)
+        throw new PortError(
+          "not_consented",
+          "Who pasted the link has no Microsoft account connected.",
+        );
+      if (!(await isMember(graph, tenantId, place, member)))
+        throw new PortError("forbidden", "Who pasted the link is not in that chat or channel.");
       // A pasted channel link brings its thread, as a pasted Slack thread does in Linear.
-      const found = await read(tenantOf(access), place, place.in === "channel");
+      const found = await read(tenantId, place, place.in === "channel");
       if (!found) throw new PortError("not_found", "Teams has no message there.");
       return found;
     },

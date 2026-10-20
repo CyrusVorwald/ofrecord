@@ -34,6 +34,8 @@ export interface DelegatedSignIn {
     redirectUri: string;
     /** The person's own address, so the provider offers their account first. */
     loginHint?: string;
+    /** The Organization's own tenant, where the provider has them, so no other signs in. */
+    tenant?: string;
   }): string;
   /** The grant the provider answered the browser's return with. */
   exchange(input: { code: string; verifier: string; redirectUri: string }): Promise<CalendarGrant>;
@@ -44,6 +46,13 @@ export interface CalendarGrant {
   account: string;
   refreshToken: string;
   scopes: string[];
+  /**
+   * The account's own id, which never changes, where the provider signs one: Entra's object id
+   * (`oid`). An address may change hands; this does not.
+   */
+  subject?: string;
+  /** The tenant the account belongs to, where the provider has them: Entra's `tid`. */
+  tenantId?: string;
 }
 
 export interface CalendarEvent {
