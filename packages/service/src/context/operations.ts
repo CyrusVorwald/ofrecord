@@ -1,11 +1,21 @@
+import { caseMailboxAddress } from "@ofrecord/engine";
 import { type ContextCandidate, type ContextSourcePort, isPortError } from "@ofrecord/ports";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { sql } from "drizzle-orm";
 import { notFound, refused } from "../errors.ts";
-import type { ServiceDeps } from "../registry/definition.ts";
+import { runAs } from "../registry/context.ts";
+import type { CallerContext, ServiceDeps } from "../registry/definition.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
+import { accessFor, accountNeeded, type PreparedAccess } from "./access.ts";
+import {
+  type FetchedAttachment,
+  fetchAttachments,
+  keepAttachments,
+  releaseOnRollback,
+} from "./attachments.ts";
+import { caseMailboxOf } from "./mailbox.ts";
 import {
   confirmTie,
   contextItemOf,
@@ -22,7 +32,7 @@ import {
  */
 type Ctx = OperationContext;
 
-async function caseIn(ctx: Ctx, projectId: string, caseId: string) {
+export async function caseIn(ctx: Ctx, projectId: string, caseId: string) {
   const [found] = await rows<{ id: string }>(
     ctx.tx,
     sql`SELECT id FROM cases WHERE id = ${caseId} AND project_id = ${projectId}`,
@@ -39,6 +49,17 @@ async function itemOn(ctx: Ctx, caseId: string, id: string) {
   return found;
 }
 
+/** The Case's own address at the Case mailbox, when the Organization has one. */
+async function mailboxOfCase(ctx: Ctx, caseId: string): Promise<string | null> {
+  const mailbox = await caseMailboxOf(ctx.tx);
+  if (!mailbox) return null;
+  const [found] = await rows<{ slug: string; number: number }>(
+    ctx.tx,
+    sql`SELECT p.slug, c.number FROM cases c JOIN projects p ON p.id = c.project_id WHERE c.id = ${caseId}`,
+  );
+  return found ? caseMailboxAddress(mailbox, found.slug, found.number) : null;
+}
+
 const listCaseContext = implement(contracts.listCaseContext, {
   scope: "project",
   async handler(ctx, input) {
@@ -47,6 +68,7 @@ const listCaseContext = implement(contracts.listCaseContext, {
     return {
       items: all.filter((r) => !isSuggestion(r)).map(contextItemOf),
       suggestions: all.filter(isSuggestion).map(contextItemOf),
+      mailbox: await mailboxOfCase(ctx, input.case_id),
     };
   },
 });
@@ -64,29 +86,60 @@ const getContextItem = implement(contracts.getContextItem, {
 interface Resolved {
   port: ContextSourcePort;
   candidate: ContextCandidate;
+  prepared: PreparedAccess;
+  files: FetchedAttachment[];
+}
+
+/** An app's refusal of a pasted link, as the person reads it; any other error as it is. */
+function refusalOf(port: ContextSourcePort, error: unknown): unknown {
+  if (isPortError(error, "not_consented") || isPortError(error, "access_revoked"))
+    return accountNeeded(port, error);
+  if (isPortError(error, "not_found"))
+    return refused({
+      code: "context-link-unknown",
+      message: `${appOf(port.source)} has nothing at that link. Check it and paste it again.`,
+    });
+  if (isPortError(error, "forbidden"))
+    return refused({
+      code: "context-link-unknown",
+      message: `Your connection to ${appOf(port.source)} cannot read that. Ask its owner to share it.`,
+    });
+  return error;
 }
 
 /**
  * Asks each listed app whether a pasted link is its own, before the transaction opens, so no lock
- * waits on an app. Refuses a link no app recognizes, or one its app has no item for.
+ * waits on an app: with the caller's own grant for an app that reads with one (their mailbox), or
+ * the Organization's tenant for one the app reads itself. A mail's attachments are read and stored
+ * then too. Refuses a link no app recognizes, one its app has no item for, and one of an app the
+ * caller has not connected; a grant the provider ended is ended here too.
  */
-async function resolveLink(deps: ServiceDeps, url: string): Promise<Resolved> {
+async function resolveLink(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  url: string,
+): Promise<Resolved> {
   for (const port of Object.values(deps.ports.contextSources ?? {})) {
+    const prepared = await accessFor(deps, caller, port);
     try {
-      const candidate = await port.resolve({ account: null, url });
-      if (candidate) return { port, candidate };
+      const candidate = await port.resolve({
+        account: null,
+        url,
+        ...(prepared.access ? { access: prepared.access } : {}),
+      });
+      if (!candidate) continue;
+      const files = await fetchAttachments(
+        deps,
+        caller.session.organizationId,
+        port,
+        prepared.access,
+        candidate,
+      );
+      return { port, candidate, prepared, files };
     } catch (error) {
-      if (isPortError(error, "not_found"))
-        throw refused({
-          code: "context-link-unknown",
-          message: `${appOf(port.source)} has nothing at that link. Check it and paste it again.`,
-        });
-      if (isPortError(error, "forbidden"))
-        throw refused({
-          code: "context-link-unknown",
-          message: `Your connection to ${appOf(port.source)} cannot read that. Ask its owner to share it.`,
-        });
-      throw error;
+      if (isPortError(error, "access_revoked"))
+        await runAs(deps, caller, "link-context", (ctx) => prepared.ended(ctx));
+      throw refusalOf(port, error);
     }
   }
   throw refused({
@@ -95,12 +148,21 @@ async function resolveLink(deps: ServiceDeps, url: string): Promise<Resolved> {
   });
 }
 
+/**
+ * What a person's link shows others: as asked; else, for mail from their own mailbox, its subject,
+ * sender, and time alone, as Attio's "Subject and metadata" is its default; else everything.
+ */
+const visibilityOf = (port: ContextSourcePort, asked: "case" | "title_only" | undefined) =>
+  asked ?? (port.signIn ? "title_only" : "case");
+
 const linkContext = implement(contracts.linkContext, {
   scope: "project",
-  prepare: (deps, _caller, input) => resolveLink(deps, input.url),
+  prepare: (deps, caller, input) => resolveLink(deps, caller, input.url),
   async handler(ctx, input, prepared) {
     await caseIn(ctx, input.project_id, input.case_id);
-    const { port, candidate } = prepared as Resolved;
+    const { port, candidate, prepared: access, files } = prepared as Resolved;
+    releaseOnRollback(ctx, files);
+    await access.kept(ctx);
     const [recorded] = await recordContext(
       ctx,
       {
@@ -111,10 +173,11 @@ const linkContext = implement(contracts.linkContext, {
         connector: port.source,
         account: null,
         link: { by: "person" },
-        ...(input.visibility ? { visibility: input.visibility } : {}),
+        visibility: visibilityOf(port, input.visibility),
       },
       [candidate],
     );
+    await keepAttachments(ctx, input.project_id, port.source, files);
     if (!recorded) throw notFound("That was not found.");
     if (recorded.steps.get(input.case_id) === "already")
       throw refused({

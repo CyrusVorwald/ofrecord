@@ -11,7 +11,9 @@ describe("context vocabulary", () => {
   it("names every shape as its app and kind", () => {
     expect(contextShapes).toContain("teams.chat_thread");
     expect(contextShapes).toContain("outlook.mail_thread");
-    expect(contextShapes).not.toContain("outlook.meeting");
+    // An Outlook calendar event a search found attaches as a meeting from Outlook (slice K2).
+    expect(contextShapes).toContain("outlook.meeting");
+    expect(contextShapes).not.toContain("slack.meeting");
     expect(contextShapeWords("teams.chat_thread")).toBe("Microsoft Teams chat");
     expect(contextShapeWords("outlook.mail_thread")).toBe("Outlook mail");
     expect(new Set(contextShapes).size).toBe(contextShapes.length);

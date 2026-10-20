@@ -592,7 +592,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     // The writer reads their notes; the System, and so any other Actor of the Organization, never.
     expect(await visibleIds("personal_notes", all)).toContain(notes);
     expect(await visibleIds("personal_notes", everything(fx.B, fx.B.system))).toEqual([]);
-    expect(await visibleIds("calendar_connections", everything(fx.B, fx.B.system))).toEqual([]);
+    expect(await visibleIds("account_connections", everything(fx.B, fx.B.system))).toEqual([]);
     // The System reads the Teams transcript and summary it writes, never the one captured live.
     const teams = new Set(
       fx.rows.filter((r) => r.table === "meetings" && r.values.source === "teams").map((r) => r.id),

@@ -1,14 +1,5 @@
 import { sql } from "drizzle-orm";
-import {
-  boolean,
-  integer,
-  jsonb,
-  pgTable,
-  smallint,
-  text,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import { createdAt, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -308,45 +299,6 @@ export const platformSummaries = pgTable(
       c.ref(t.meetingId, meetingsTable),
       c.oneOf(t.platform, meetingPlatforms),
       c.unique(t.meetingId, t.sourceId, t.contentHash),
-    ];
-  },
-);
-
-/**
- * A person's own calendar, read only, by their choice (ADR 0018, section 9): the provider, the
- * account it is, the refresh token sealed through the KMS port, and the scopes granted. Read by its
- * owner alone. `state_nonce` is the nonce of the connect that made it, so a callback works once.
- * One live row per person and provider; disconnecting clears the token and keeps the row.
- */
-export const calendarConnections = pgTable(
-  "calendar_connections",
-  {
-    id: id(),
-    organizationId: organizationId(),
-    actorId: uuid("actor_id").notNull(),
-    provider: text("provider", { enum: calendarProviders }).notNull(),
-    account: text("account").notNull(),
-    tokenSealed: text("token_sealed"),
-    scopes: text("scopes").array().notNull(),
-    stateNonce: text("state_nonce").notNull(),
-    revokedAt: timestamptz("revoked_at"),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-    createdByActorId: createdByActorId(),
-  },
-  (t) => {
-    const c = constraints("calendar_connections", t);
-    return [
-      ...c.scoped(),
-      c.actor(t.actorId),
-      c.oneOf(t.provider, calendarProviders),
-      c.check("owner", sql`${t.actorId} = ${t.createdByActorId}`),
-      c.check("token", sql`(${t.revokedAt} is null) = (${t.tokenSealed} is not null)`),
-      c.check("account_length", sql`length(${t.account}) between 1 and 320`),
-      c.unique(t.stateNonce),
-      uniqueIndex("calendar_connections_live_unique")
-        .on(t.organizationId, t.actorId, t.provider)
-        .where(sql`${t.revokedAt} is null`),
     ];
   },
 );

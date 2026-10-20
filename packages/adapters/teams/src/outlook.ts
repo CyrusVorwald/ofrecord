@@ -45,7 +45,7 @@ const THREAD_MAX = 50;
 const TEXT_MAX = 100_000;
 const TITLE_MAX = 300;
 /** The largest attachment kept: Outlook's own send limit for most tenants. */
-export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
 /** The pages one inbox read follows before it hands back where to go on from. */
 const INBOX_PAGES = 10;
 
@@ -129,7 +129,7 @@ export const outsideOf = (address: string | null, inside: string | null) => {
 const received = (m: JsonObject) => textOf(m.receivedDateTime) ?? "";
 
 /** One thread from its messages as one mailbox has them. */
-export function threadOf(
+function threadOf(
   messages: JsonObject[],
   inside: string | null,
   attachments: ContextAttachment[] = [],

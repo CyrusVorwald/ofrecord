@@ -103,6 +103,10 @@ const emitsNothing: Record<string, string> = {
     "It answers where the browser goes; the calendar is connected on the provider's return (wave 6).",
   "operation:disconnect-calendar":
     "A calendar is its owner's alone, and the answer carries it; no client holds it as a row (wave 6).",
+  "operation:connect-context-account":
+    "It answers where the browser goes; the account is connected on the provider's return (wave 6, slice K2).",
+  "operation:disconnect-context-account":
+    "A connected account is its owner's alone, and the answer carries it; no client holds it as a row (wave 6, slice K2).",
   "job:teams-subscribe":
     "A Graph subscription is the System's; no client holds it as a row (wave 6).",
   "job:teams-subscription-renew":

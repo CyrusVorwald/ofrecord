@@ -91,7 +91,8 @@ interface Author {
 
 /**
  * Who wrote it, by exact address: a Member of the Organization, or an External Participant, who is
- * outside and of their Party; anyone else as the connector said.
+ * outside and of their Party; anyone else as the connector said. The item is outside text when its
+ * author is outside or the connector says any of its text is (a thread with an outside reply).
  */
 async function authorOf(w: ContextWriter, c: ContextCandidate): Promise<Author> {
   const address = c.author.address?.trim().toLowerCase() ?? null;
@@ -106,7 +107,10 @@ async function authorOf(w: ContextWriter, c: ContextCandidate): Promise<Author> 
             LIMIT 1`,
       )
     : [];
-  if (known) return { actorId: known.actor_id, outside: known.outside, partyId: known.party };
+  // A Member's thread is still outside text when the app says another wrote in it, as a reply from
+  // another domain or a guest does.
+  if (known)
+    return { actorId: known.actor_id, outside: known.outside || c.outside, partyId: known.party };
   const given = c.partyId
     ? await rows<{ id: string }>(w.tx, sql`SELECT id FROM records WHERE id = ${c.partyId}`)
     : [];

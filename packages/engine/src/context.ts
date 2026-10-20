@@ -1,4 +1,10 @@
-import type { ContextKind, ContextLinkMode } from "@ofrecord/schemas/context";
+import {
+  type ContextKind,
+  type ContextLinkMode,
+  type ContextSource,
+  contextSourceWords,
+} from "@ofrecord/schemas/context";
+import { joinNames } from "./text.ts";
 
 /**
  * The context item's rules (ADR 0014, section 7; docs/data-model.md, Context), pure: the key an
@@ -126,4 +132,64 @@ export function linkStep(existing: ExistingLink | undefined, by: ContextLinkMode
   if (existing.unlinked) return by === "person" ? "revive" : "keep";
   if (rank[by] > rank[existing.by]) return "raise";
   return by === "person" ? "already" : "keep";
+}
+
+/**
+ * The Case mailbox (ADR 0014, section 7): mail forwarded or copied to `<local>+<project>-<number>@<domain>`
+ * lands on that Case, Exchange's plus addressing delivering it to the shared mailbox itself. The
+ * address a Case shows, from the mailbox's and the Case's Project slug and number.
+ */
+export function caseMailboxAddress(mailbox: string, projectSlug: string, number: number): string {
+  const [local, domain] = mailbox.split("@");
+  return `${local}+${projectSlug}-${number}@${domain}`;
+}
+
+/**
+ * The Cases an item's addresses name at the mailbox, each once, by Project slug and number; an
+ * address of another mailbox, or the mailbox's own with no plus part, names none.
+ */
+export function casesAddressed(
+  mailbox: string,
+  addresses: readonly string[],
+): { projectSlug: string; number: number }[] {
+  const [local = "", domain = ""] = mailbox.toLowerCase().split("@");
+  const found = new Map<string, { projectSlug: string; number: number }>();
+  for (const address of addresses) {
+    const [user = "", at = ""] = address.trim().toLowerCase().split("@");
+    if (at !== domain || !user.startsWith(`${local}+`)) continue;
+    const named = /^([a-z0-9][a-z0-9-]*)-([1-9]\d{0,8})$/.exec(user.slice(local.length + 1));
+    if (!named?.[1] || !named[2]) continue;
+    found.set(`${named[1]}-${named[2]}`, { projectSlug: named[1], number: Number(named[2]) });
+  }
+  return [...found.values()];
+}
+
+/** What a search covered, as `searchCoverage` words it. */
+export interface SearchCoverageParts {
+  /** Who it searched as. */
+  as: string;
+  /** Apps searched, in `contextSources` words, OfRecord's own content as `ofrecord`. */
+  searched: readonly string[];
+  notConnected: readonly string[];
+  notAllowed: readonly string[];
+  failed: readonly string[];
+}
+
+const appWords = (s: string) =>
+  s === "ofrecord" ? "OfRecord" : (contextSourceWords[s as ContextSource] ?? s);
+const named = (apps: readonly string[]) => joinNames([...new Set(apps)].map(appWords));
+
+/**
+ * The coverage note a search answers with: what it searched as whom, and each app it did not,
+ * and why. "Searched OfRecord, Outlook, and Microsoft Teams as Rowan Reviewer; SharePoint not
+ * allowed; Slack not connected."
+ */
+export function searchCoverage(c: SearchCoverageParts): string {
+  const parts = [
+    c.searched.length ? `Searched ${named(c.searched)} as ${c.as}` : `Searched nothing as ${c.as}`,
+    ...(c.notAllowed.length ? [`${named(c.notAllowed)} not allowed`] : []),
+    ...(c.failed.length ? [`${named(c.failed)} did not answer`] : []),
+    ...(c.notConnected.length ? [`${named(c.notConnected)} not connected`] : []),
+  ];
+  return `${parts.join("; ")}.`;
 }

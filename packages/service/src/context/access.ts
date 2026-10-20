@@ -1,0 +1,140 @@
+import {
+  type ContextAccess,
+  type ContextGrant,
+  type ContextSourcePort,
+  isPortError,
+} from "@ofrecord/ports";
+import {
+  type ContextSource,
+  contextProviderWords,
+  contextSourceWords,
+} from "@ofrecord/schemas/context";
+import {
+  endConnection,
+  keepRotated,
+  liveConnections,
+  refreshTokenOf,
+} from "../connections/grants.ts";
+import { refused } from "../errors.ts";
+import { meetingDefaults, meetingSettingsOf } from "../meetings/settings.ts";
+import { runAs } from "../registry/context.ts";
+import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
+import type { Tx } from "../session/index.ts";
+
+/**
+ * What a read of another app as someone uses (ADR 0014, section 7): a person's own grant, unsealed
+ * for one request, or the Organization's Microsoft tenant for the app's own reads; and the refusal
+ * when there is none. Search, pasted links, and the Case mailbox all read through these.
+ */
+type Ctx = OperationContext;
+
+/** The grant's purpose in `account_connections`. */
+export const CONTEXT_PURPOSE = "context";
+const PURPOSE = CONTEXT_PURPOSE;
+
+const appOf = (source: string) => contextSourceWords[source as ContextSource] ?? source;
+
+/** The Organization's Microsoft tenant: as an administrator recorded it, or the deployment's own. */
+export async function microsoftTenantOf(
+  tx: Tx,
+  deps: Pick<Ctx, "defaults" | "ports">,
+  organizationId: string,
+  port?: ContextSourcePort,
+): Promise<string | null> {
+  const set = await meetingSettingsOf(tx, organizationId);
+  return (
+    set.teams_tenant_id ??
+    meetingDefaults(deps.defaults, deps.ports).teams_tenant_id ??
+    port?.homeTenant ??
+    null
+  );
+}
+
+/**
+ * What a read of `port` for the caller uses, gathered before any app is asked: the caller's own
+ * grant for an app that reads with one, or the Organization's tenant for one the app reads itself.
+ * `kept` writes the refresh token the provider rotated to, in the caller's own transaction.
+ */
+export interface PreparedAccess {
+  access: ContextAccess | undefined;
+  kept(ctx: Ctx): Promise<void>;
+  /** The grant ended at the provider: its row is ended in the caller's transaction. */
+  ended(ctx: Ctx): Promise<void>;
+}
+
+export async function accessFor(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  port: ContextSourcePort,
+): Promise<PreparedAccess> {
+  const none = { kept: async () => {}, ended: async () => {} };
+  if (!port.signIn) {
+    const tenantId = await runAs(deps, caller, "link-context", (ctx) =>
+      microsoftTenantOf(ctx.tx, ctx, ctx.session.organizationId, port),
+    );
+    return { access: tenantId ? { tenantId } : undefined, ...none };
+  }
+  const prepared = await grantFor(deps, caller, port.signIn.provider, "link-context");
+  return prepared
+    ? { access: { grant: prepared.grant }, kept: prepared.kept, ended: prepared.ended }
+    : { access: undefined, ...none };
+}
+
+/**
+ * The caller's live grant at a provider, unsealed for this one request, or null when they have not
+ * connected it. `kept` writes the refresh token the provider rotated to, and `ended` ends the grant,
+ * each in a transaction of the caller's.
+ */
+export async function grantFor(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  provider: string,
+  operation: string,
+): Promise<{
+  grant: ContextGrant;
+  account: string;
+  kept(ctx: Ctx): Promise<void>;
+  ended(ctx: Ctx): Promise<void>;
+} | null> {
+  const row = await runAs(deps, caller, operation, async (ctx) =>
+    (await liveConnections(ctx.tx, ctx.actor.id, PURPOSE)).find((c) => c.provider === provider),
+  );
+  if (!row) return null;
+  let rotated: string | undefined;
+  const grant = {
+    refreshToken: await refreshTokenOf(deps.ports.kms, PURPOSE, caller.actor.id, row),
+    // The next read of this request, such as an attachment's, uses the newest token too.
+    rotated: (next: string) => {
+      rotated = next;
+      grant.refreshToken = next;
+    },
+  };
+  return {
+    grant,
+    account: row.account,
+    kept: async (ctx) => {
+      if (rotated) await keepRotated(ctx.tx, ctx.ports.kms, PURPOSE, ctx.actor.id, row, rotated);
+    },
+    ended: (ctx) => endConnection(ctx.tx, row.id, ctx.now),
+  };
+}
+
+/** The refusal for an app the caller has not connected, or whose grant ended, or one not set up. */
+export function accountNeeded(port: Pick<ContextSourcePort, "source" | "signIn">, error: unknown) {
+  const app = appOf(port.source);
+  const account = providerWords(port.signIn?.provider ?? "");
+  if (isPortError(error, "access_revoked"))
+    return refused({
+      code: "context-account-needed",
+      message: `Your ${account} connection has ended. Connect it again in Settings, Connected accounts.`,
+    });
+  return refused({
+    code: "context-account-needed",
+    message: port.signIn
+      ? `Connect your ${account} account in Settings, Connected accounts, to add from ${app}.`
+      : `OfRecord is not set up to read ${app} here. Ask an administrator.`,
+  });
+}
+
+const providerWords = (provider: string) =>
+  contextProviderWords[provider as keyof typeof contextProviderWords] ?? provider;

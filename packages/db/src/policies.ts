@@ -325,7 +325,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     update: both(`${OWNER} AND (${PROJECTS})`),
   },
   /** A person's own calendar, theirs alone. */
-  calendar_connections: {
+  account_connections: {
     select: read(OWN_KEY),
     insert: write(OWN_KEY),
     update: both(OWN_KEY),

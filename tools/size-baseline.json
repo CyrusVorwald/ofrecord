@@ -16,40 +16,40 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7698,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 7774,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/db": {
-      "lines": 5158,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 5161,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/engine": {
-      "lines": 8861,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 8905,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/ports": {
-      "lines": 2289,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 2386,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/schemas": {
-      "lines": 13552,
-      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
+      "lines": 13760,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/service": {
-      "lines": 44365,
-      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
+      "lines": 45299,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 45096,
-      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
+      "lines": 45412,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "tools": {
-      "lines": 2291,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 2292,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,
@@ -64,8 +64,8 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 1674,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 2841,
+      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
     },
     "@ofrecord/adapter-ses": {
       "lines": 578,

@@ -31,6 +31,9 @@ import {
   type FakeTeams,
   fakeTeams,
   graphMeetings,
+  graphOutlook,
+  graphSearch,
+  graphTeamsMessages,
   microsoftCalendar,
   teamsChat,
   teamsTab,
@@ -276,16 +279,54 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
 
 /**
  * The context connectors (ADR 0014, section 7), one port per app. `fixture` is the dev profile's
- * pretend Teams, Outlook, and Slack, read from `dev/context-items.json`, calling nothing.
+ * pretend Teams, Outlook, and Slack, read from `dev/context-items.json`, calling nothing. `outlook`
+ * and `teams` read Graph on the Teams app's registration in the profile's Teams cloud (the local
+ * fake's recorded Graph in dev). Each port names its app; they are keyed by adapter, so the
+ * fixture's pretend Outlook and Graph's both answer their own links.
  */
-async function buildContextSources(l: Loading): Promise<NonNullable<Ports["contextSources"]>> {
-  if (!l.spec.adapters.context_sources.includes("fixture")) return {};
-  const items = await readContextFixture(resolve(repoRoot, "dev/context-items.json"));
+async function buildContextSources(
+  l: Loading,
+  kms: KmsPort,
+): Promise<NonNullable<Ports["contextSources"]>> {
+  const named = l.spec.adapters.context_sources;
+  const sources: NonNullable<Ports["contextSources"]> = {};
+  if (named.includes("fixture")) {
+    const items = await readContextFixture(resolve(repoRoot, "dev/context-items.json"));
+    sources["fixture.teams"] = fixtureContextSource("teams", ["chat_thread"], items);
+    sources["fixture.outlook"] = fixtureContextSource("outlook", ["mail_thread"], items);
+    sources["fixture.slack"] = fixtureContextSource("slack", ["chat_thread"], items);
+  }
+  if (!(named.includes("outlook") || named.includes("teams"))) return sources;
+  const options = await microsoftContextOptions(l, kms);
+  if (named.includes("outlook")) sources.outlook = graphOutlook(options);
+  if (named.includes("teams")) sources.teams = graphTeamsMessages(options);
+  return sources;
+}
+
+/** The Teams app's registration in the profile's Teams cloud, for Graph's context reads as anyone. */
+async function microsoftContextOptions(l: Loading, kms: KmsPort) {
+  const place = l.spec.meeting_platforms.teams ?? l.spec.chat.teams;
+  if (!place) throw new Error("Microsoft 365 context needs a Teams cloud in the profile.");
+  const { cloud, appId, tenantId } = teamsRegistration(l, place.cloud);
   return {
-    teams: fixtureContextSource("teams", ["chat_thread"], items),
-    outlook: fixtureContextSource("outlook", ["mail_thread"], items),
-    slack: fixtureContextSource("slack", ["chat_thread"], items),
+    cloud,
+    appId,
+    appSecret: await kms.getSecret("teams-app-secret"),
+    clock: l.clock,
+    ...(l.spec.shape === "saas" ? {} : { homeTenant: tenantId }),
   };
+}
+
+/**
+ * Federated search as the person (ADR 0014, section 7), by provider: `microsoft`, Graph's search
+ * over their mail, Teams, SharePoint, OneDrive, and calendar, on the same registration.
+ */
+async function buildContextSearch(
+  l: Loading,
+  kms: KmsPort,
+): Promise<NonNullable<Ports["contextSearch"]>> {
+  if (!l.spec.adapters.context_search.includes("microsoft")) return {};
+  return { microsoft: graphSearch(await microsoftContextOptions(l, kms)) };
 }
 
 /** Each field of Claude's federation and the setting it is read from, every one of them needed. */
@@ -685,7 +726,8 @@ export async function loadProfile({
   const email = await buildEmail(l, kms);
   const storage = await buildStorage(l, kms);
   const documentSources = await buildDocumentSources(l);
-  const contextSources = await buildContextSources(l);
+  const contextSources = await buildContextSources(l, kms);
+  const contextSearch = await buildContextSearch(l, kms);
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
   const auditFilings = await buildAuditFilings(l);
@@ -711,6 +753,7 @@ export async function loadProfile({
     kms,
     documentSources,
     contextSources,
+    contextSearch,
     documentProcessing,
     pdfRenderer,
     model,

@@ -50,3 +50,21 @@ export function appToken(options: {
     },
   };
 }
+
+/** The app's Graph token per tenant, each made once and held as `appToken` holds it. */
+export function graphTokens(options: {
+  cloud: TeamsCloud;
+  appId: string;
+  appSecret: string;
+  clock: Clock;
+}): (tenantId: string) => ReturnType<typeof appToken> {
+  const tokens = new Map<string, ReturnType<typeof appToken>>();
+  return (tenantId) => {
+    let held = tokens.get(tenantId);
+    if (!held) {
+      held = appToken({ ...options, tenantId, scope: `${options.cloud.graph}/.default` });
+      tokens.set(tenantId, held);
+    }
+    return held;
+  };
+}

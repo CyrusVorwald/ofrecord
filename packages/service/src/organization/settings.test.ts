@@ -67,6 +67,8 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       assistant_enabled_default: true,
       assistant_available: false,
       assistant_in_force: false,
+      case_mailbox: null,
+      case_mailbox_available: false,
     });
   });
 

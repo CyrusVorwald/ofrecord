@@ -11,7 +11,7 @@ import {
   PortError,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
-import { appToken } from "./token.ts";
+import { graphTokens } from "./token.ts";
 
 /**
  * Teams meeting transcripts through Microsoft Graph (ADR 0018, section 2; docs/deployment-
@@ -150,15 +150,7 @@ export function graphNotifications(body: string): PlatformNotifications {
 
 export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPort {
   const { cloud } = options;
-  const tokens = new Map<string, ReturnType<typeof appToken>>();
-  const tokenFor = (tenantId: string) => {
-    let held = tokens.get(tenantId);
-    if (!held) {
-      held = appToken({ ...options, tenantId, scope: `${cloud.graph}/.default` });
-      tokens.set(tenantId, held);
-    }
-    return held;
-  };
+  const tokenFor = graphTokens(options);
 
   /** One call to Graph in the tenant, its body as text; a 401 drops the token and asks once more. */
   async function call(

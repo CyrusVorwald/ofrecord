@@ -1542,6 +1542,38 @@ export const operations = {
     permissions: ["project.write"],
     confirmation: "Remove this from the case.",
   },
+  "list-context-accounts": {
+    method: "GET",
+    path: "/context/accounts",
+    pathFields: [],
+    permissions: [],
+  },
+  "connect-context-account": {
+    method: "POST",
+    path: "/context/accounts",
+    pathFields: [],
+    permissions: [],
+  },
+  "disconnect-context-account": {
+    method: "DELETE",
+    path: "/context/accounts/{provider}",
+    pathFields: ["provider"],
+    permissions: [],
+  },
+  "search-context": {
+    method: "GET",
+    path: "/projects/{project_id}/cases/{case_id}/context/search",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
+  "attach-lead": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/context/attach",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.write"],
+    confirmation: "Attach this to the case.",
+    sensitive: true,
+  },
   "list-conversations": {
     method: "GET",
     path: "/conversations",

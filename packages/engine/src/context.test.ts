@@ -5,10 +5,13 @@ import {
   CONTEXT_LIMITS,
   type ContextCandidateShape,
   candidateProblems,
+  caseMailboxAddress,
+  casesAddressed,
   contextKey,
   excerptOf,
   linkStep,
   mergeCandidates,
+  searchCoverage,
 } from "./context.ts";
 
 /** A property holds for every run fast-check makes, its counterexample reported otherwise. */
@@ -130,6 +133,59 @@ describe("linkStep", () => {
         if (step === "revive") expect(incoming).toBe("person");
         if (unlinked && incoming !== "person") expect(step).toBe("keep");
       }),
+    );
+  });
+});
+
+describe("the case mailbox", () => {
+  it("gives each case its own plus address", () => {
+    expect(caseMailboxAddress("cases@agency.gov", "purchasing", 3)).toBe(
+      "cases+purchasing-3@agency.gov",
+    );
+  });
+
+  it("finds the cases an item's addresses name, each once, and nothing else", () => {
+    expect(
+      casesAddressed("cases@agency.gov", [
+        "Cases+Purchasing-3@Agency.gov",
+        "cases+purchasing-3@agency.gov",
+        "cases+fy-2026-12@agency.gov",
+        "cases@agency.gov",
+        "cases+purchasing-3@other.gov",
+        "other+purchasing-4@agency.gov",
+        "cases+purchasing-0@agency.gov",
+        "cases+purchasing@agency.gov",
+      ]),
+    ).toEqual([
+      { projectSlug: "purchasing", number: 3 },
+      { projectSlug: "fy-2026", number: 12 },
+    ]);
+  });
+});
+
+describe("a search's coverage note", () => {
+  it("says what it searched as whom, and what it did not and why", () => {
+    expect(
+      searchCoverage({
+        as: "Rowan Reviewer",
+        searched: ["ofrecord", "outlook", "teams", "sharepoint"],
+        notConnected: ["slack"],
+        notAllowed: [],
+        failed: [],
+      }),
+    ).toBe(
+      "Searched OfRecord, Outlook, Microsoft Teams, and SharePoint as Rowan Reviewer; Slack not connected.",
+    );
+    expect(
+      searchCoverage({
+        as: "Ada Approver",
+        searched: ["ofrecord", "outlook"],
+        notConnected: [],
+        notAllowed: ["sharepoint", "onedrive"],
+        failed: ["teams"],
+      }),
+    ).toBe(
+      "Searched OfRecord and Outlook as Ada Approver; SharePoint and OneDrive not allowed; Microsoft Teams did not answer.",
     );
   });
 });

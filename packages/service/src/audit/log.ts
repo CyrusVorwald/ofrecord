@@ -122,6 +122,9 @@ export const auditKinds = [
   /** A person connected or disconnected their own calendar, read only (wave 6, slice C). */
   "calendar.connected",
   "calendar.disconnected",
+  /** A person connected or disconnected their own account at a context app, read only (wave 6, slice K2). */
+  "context_account.connected",
+  "context_account.disconnected",
   /** A shared View's default filter or display for everyone changed (wave 6). */
   "view.default_changed",
 ] as const;

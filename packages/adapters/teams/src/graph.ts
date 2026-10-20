@@ -8,7 +8,7 @@ import {
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
 import { microsoftSignIn } from "./signin.ts";
-import { appToken } from "./token.ts";
+import { graphTokens } from "./token.ts";
 
 /**
  * Reads of Microsoft Graph for the context connectors (ADR 0014, section 7), on the cloud's own
@@ -26,7 +26,7 @@ export interface GraphReaderOptions {
 const WHO = "Microsoft Graph";
 const TIMEOUT_MS = 10_000;
 
-export const contextRefusal = ({ status }: { status: number }) => {
+const contextRefusal = ({ status }: { status: number }) => {
   const said = `${WHO} answered ${status}.`;
   if (status === 401) return new PortError("access_revoked", said, { cause: { status } });
   if (status === 403) return new PortError("forbidden", said, { cause: { status } });
@@ -40,15 +40,7 @@ export type GraphToken = { bearer: string } | { tenantId: string };
 export function graphReader(options: GraphReaderOptions) {
   const { cloud } = options;
   const root = `${cloud.graph}/v1.0/`;
-  const tokens = new Map<string, ReturnType<typeof appToken>>();
-  const appTokenFor = (tenantId: string) => {
-    let held = tokens.get(tenantId);
-    if (!held) {
-      held = appToken({ ...options, tenantId, scope: `${cloud.graph}/.default` });
-      tokens.set(tenantId, held);
-    }
-    return held;
-  };
+  const appTokenFor = graphTokens(options);
 
   /** A path under `v1.0/`, or a whole link Graph gave (a next or delta link) on the same host. */
   const urlOf = (path: string) => {
@@ -110,7 +102,7 @@ export const listOf = (v: unknown): JsonObject[] =>
  * events, as Graph's search asks for each (https://learn.microsoft.com/en-us/graph/api/resources/search-api-overview).
  * Each reads only what the person can already read; an administrator consents once for the tenant.
  */
-export const MICROSOFT_CONTEXT_SCOPES = [
+const MICROSOFT_CONTEXT_SCOPES = [
   "openid",
   "email",
   "offline_access",
@@ -123,7 +115,7 @@ export const MICROSOFT_CONTEXT_SCOPES = [
 ] as const;
 
 /** A person's access token, their account, and their tenant. */
-export interface DelegatedAccess {
+interface DelegatedAccess {
   bearer: string;
   account: string | null;
   tenantId: string | null;

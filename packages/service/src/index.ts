@@ -49,7 +49,9 @@ import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
+import { contextAccountOperations, finishContextAccount } from "./context/accounts.ts";
 import { contextOperations } from "./context/operations.ts";
+import { searchOperations } from "./context/search.ts";
 import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { boundary } from "./drafts/boundary.ts";
@@ -196,6 +198,8 @@ export const operations = [
   ...caseMeetingOperations,
   ...calendarOperations,
   ...contextOperations,
+  ...contextAccountOperations,
+  ...searchOperations,
   ...assistantOperations,
   ...insightOperations,
 ];
@@ -232,6 +236,11 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     calendar: {
       finish: (caller: CallerContext, input: { code: string; state: string }) =>
         finishCalendar(options, caller, input),
+    },
+    /** A provider's return to the person connecting their own account at a context app (slice K2). */
+    contextAccounts: {
+      finish: (caller: CallerContext, input: { code: string; state: string }) =>
+        finishContextAccount(options, caller, input),
     },
     /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
     deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),

@@ -137,7 +137,7 @@ export interface TeamsMessage {
 const INSIDE_TYPES = new Set(["aadUser", "onPremiseAadUser"]);
 
 /** Graph's `chatMessage` (or Bot Framework's `messagePayload`, the same shape) as a message. */
-export function teamsMessageOf(m: JsonObject, tenantId: string | null): TeamsMessage | null {
+function teamsMessageOf(m: JsonObject, tenantId: string | null): TeamsMessage | null {
   const id = textOf(m.id);
   if (!id || textOf(m.deletedDateTime)) return null;
   const user = jsonAt(m, "from", "user");
@@ -171,7 +171,7 @@ const firstWords = (text: string) => {
 };
 
 /** The item for messages at a place, the first being the root or the one message. */
-export function teamsCandidate(
+function teamsCandidate(
   place: TeamsPlace,
   thread: boolean,
   messages: TeamsMessage[],

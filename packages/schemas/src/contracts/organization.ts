@@ -543,8 +543,25 @@ const OrganizationSettings = z
     assistant_enabled_default: z.boolean(),
     assistant_available: z.boolean(),
     assistant_in_force: z.boolean(),
+    /**
+     * The Case mailbox (wave 6, slice K2): a shared mailbox in the Organization's Microsoft tenant
+     * that mail forwarded or copied to `<local>+<project>-<number>@<domain>` lands on that case
+     * from; null, none. Whether this deployment can read one is `case_mailbox_available`.
+     */
+    case_mailbox: z.string().nullable(),
+    case_mailbox_available: z.boolean(),
   })
   .meta({ id: "OrganizationSettings" });
+
+/** A shared mailbox's address: no plus part, since that names a case. */
+const caseMailbox = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z0-9._%-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/,
+    "Enter the shared mailbox's address, such as cases@agency.gov, without a plus.",
+  );
 
 export const getOrganizationSettings = contract({
   name: "get-organization-settings",
@@ -577,6 +594,8 @@ export const updateOrganizationSettings = contract({
     meetings: MeetingSettings.partial().optional(),
     /** Turns the assistant on or off for the organization; null unsets it, so the default applies. */
     assistant_enabled: z.boolean().nullable().optional(),
+    /** The Case mailbox's address; null, none (wave 6). */
+    case_mailbox: caseMailbox.nullable().optional(),
   }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
@@ -585,7 +604,7 @@ export const updateOrganizationSettings = contract({
   confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile"],
   description:
-    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; and whether the assistant serves the organization, under the deployment's.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; and the Case mailbox mail forwarded to a case lands from.",
 });
 
 export const recomputeDeadlines = contract({
