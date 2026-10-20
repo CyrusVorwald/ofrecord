@@ -270,7 +270,9 @@ export const VTT_MAX_CUES = 50_000;
  * The cues of a WebVTT transcript, as Microsoft Teams, Zoom, and Google Meet write one: a block per
  * cue with an optional id, a timing line, and text whose voice tag names the speaker. A block
  * without a timing line (the header, a NOTE, a STYLE) is skipped; a malformed timing refuses the
- * whole file with `invalid_input`, so a transcript is never read in part.
+ * whole file with `invalid_input`, so a transcript is never read in part. Cues are answered in the
+ * order they were said, by start, those starting together in file order, since WebVTT orders them
+ * so and an edited file may not (wave 6 fix phase, F14).
  */
 export function readWebVtt(body: string): VttCue[] {
   const text = body.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
@@ -296,7 +298,7 @@ export function readWebVtt(body: string): VttCue[] {
     if (cues.length > VTT_MAX_CUES)
       throw new PortError("invalid_input", "The transcript has too many cues.");
   }
-  return cues;
+  return cues.sort((a, b) => a.startsMs - b.startsMs);
 }
 
 const entities: Record<string, string> = {
