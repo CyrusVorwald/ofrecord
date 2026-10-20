@@ -37,7 +37,10 @@ async function shown(ctx: OperationContext) {
     calendar: calendarShown(await calendarOf(ctx.tx, { organizationId })),
     reminders: storedReminders(await reminderDefaultOf(ctx.tx, { organizationId })),
     reminders_default: remindersShown(DEFAULT_REMINDERS),
-    meetings: await meetingSettingsOf(ctx.tx, organizationId),
+    // Whether it is a government body is set at setup, not a setting it changes or is shown.
+    meetings: await meetingSettingsOf(ctx.tx, organizationId).then(
+      ({ government_entity: _, ...set }) => set,
+    ),
     meetings_default: meetingDefaults(ctx.defaults, ctx.ports),
     ...assistantShown(await assistantSetting(ctx.tx, ctx, organizationId)),
     case_mailbox: await caseMailboxOf(ctx.tx),
@@ -193,11 +196,11 @@ const meetingColumns = {
  */
 async function setMeetings(
   ctx: OperationContext,
-  to: { [K in keyof MeetingSettingsSet]?: MeetingSettingsSet[K] | undefined },
+  to: { [K in keyof typeof meetingColumns]?: MeetingSettingsSet[K] | undefined },
 ): Promise<void> {
   const organizationId = ctx.session.organizationId;
   const from = await meetingSettingsOf(ctx.tx, organizationId);
-  for (const key of Object.keys(meetingColumns) as (keyof MeetingSettingsSet)[]) {
+  for (const key of Object.keys(meetingColumns) as (keyof typeof meetingColumns)[]) {
     const value = to[key];
     if (value === undefined || JSON.stringify(value) === JSON.stringify(from[key])) continue;
     await ensureRow(ctx);

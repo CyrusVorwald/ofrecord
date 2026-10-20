@@ -1,0 +1,216 @@
+import { z } from "zod";
+import { isoDate, named, rowId, written } from "../inputs.ts";
+import { heldMaterialKinds, legalHoldKinds } from "../records.ts";
+import { contract } from "../registry.ts";
+
+/**
+ * Legal holds (ADR 0018, section 8; docs/api-surface.md, Records). A records officer, a Member with
+ * `org.records.manage`, places a hold for litigation, an audit, or a pending records request; while
+ * it is in force, and for 30 days after it is released, nothing it covers can be deleted, by the
+ * disposal job, a person, a redaction, or an app's refresh. Its export is the one way a records
+ * officer reads private material such as Your notes, and every export is recorded before it reads.
+ */
+
+const holdId = { legal_hold_id: rowId };
+
+/** Where a hold stands: in force, or released with deletion resuming 30 days later. */
+const holdStates = ["in_force", "released"] as const;
+
+const Named = z.object({
+  id: z.string(),
+  /** How the caller sees it: a case's number and title, a meeting's title, a person's name. */
+  label: z.string(),
+  /** False when the caller cannot read it; its label then says so. */
+  readable: z.boolean(),
+});
+
+const HoldExport = z.object({
+  id: z.string(),
+  exported_at: z.string(),
+  exported_by_actor_id: z.string(),
+  /** How many items of each kind it read. */
+  counts: z.record(z.string(), z.int()),
+  file_id: z.string().nullable(),
+});
+
+export const LegalHold = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    kind: z.enum(legalHoldKinds),
+    reason: z.string(),
+    /** Every Case, Meeting, and person of the Organization, private notes included. */
+    whole_organization: z.boolean(),
+    cases: z.array(Named),
+    meetings: z.array(Named),
+    custodians: z.array(Named),
+    /** The first and last day of the material it covers, by when it was made; null is open. */
+    starts_on: z.string().nullable(),
+    ends_on: z.string().nullable(),
+    state: z.enum(holdStates),
+    placed_at: z.string(),
+    placed_by_actor_id: z.string(),
+    released_at: z.string().nullable(),
+    released_by_actor_id: z.string().nullable(),
+    /** When a records officer ended the 30 days of protection after release early; else null. */
+    protection_ended_at: z.string().nullable(),
+    /** For a released hold, when what it covered may be deleted again; null while in force. */
+    deletion_resumes_at: z.string().nullable(),
+    exports: z.array(HoldExport),
+  })
+  .meta({ id: "LegalHold" });
+export type LegalHold = z.infer<typeof LegalHold>;
+
+const ids = (what: string) => z.array(rowId).max(100, `Name at most 100 ${what}.`).default([]);
+
+export const listLegalHolds = contract({
+  name: "list-legal-holds",
+  group: "records",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/legal-holds",
+  input: z.strictObject({}),
+  output: z.object({ items: z.array(LegalHold) }),
+  permissions: ["org.records.manage"],
+  description:
+    "The organization's legal holds, newest first: what each covers, who placed and released it, and its exports.",
+});
+
+export const placeLegalHold = contract({
+  name: "place-legal-hold",
+  group: "records",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  status: 201,
+  path: "/legal-holds",
+  input: z
+    .strictObject({
+      name: named("name", 200),
+      kind: z.enum(legalHoldKinds),
+      reason: written(2000, "reason").min(1, "Enter a reason."),
+      case_ids: ids("cases"),
+      meeting_ids: ids("meetings"),
+      custodian_actor_ids: ids("people"),
+      /** Every Case, Meeting, and person of the Organization, private notes included; names nothing else. */
+      whole_organization: z.boolean().default(false),
+      starts_on: isoDate.nullable().optional(),
+      ends_on: isoDate.nullable().optional(),
+    })
+    .superRefine((v, ctx) => {
+      const named = v.case_ids.length + v.meeting_ids.length + v.custodian_actor_ids.length;
+      if (v.whole_organization && named)
+        ctx.addIssue({
+          code: "custom",
+          path: ["whole_organization"],
+          message: "A hold on the whole organization names no cases, meetings, or people.",
+        });
+      if (!v.whole_organization && !named)
+        ctx.addIssue({
+          code: "custom",
+          path: ["case_ids"],
+          message: "Choose at least one case, meeting, or person to hold.",
+        });
+      if (v.starts_on && v.ends_on && v.ends_on < v.starts_on)
+        ctx.addIssue({
+          code: "custom",
+          path: ["ends_on"],
+          message: "The last day is on or after the first.",
+        });
+    }),
+  output: LegalHold,
+  permissions: ["org.records.manage"],
+  confirmation: "Place the hold {name}.",
+  archived: "allowed",
+  description:
+    "Places a legal hold over cases, meetings, people, and dates. Until it is released, nothing it covers can be deleted, and a records officer can export it.",
+});
+
+export const releaseLegalHold = contract({
+  name: "release-legal-hold",
+  group: "records",
+  kind: "write",
+  tier: 2,
+  idempotent: true,
+  method: "POST",
+  path: "/legal-holds/{legal_hold_id}/release",
+  input: z.strictObject(holdId),
+  output: LegalHold,
+  permissions: ["org.records.manage"],
+  confirmation: "Release this hold. What it covers may be deleted again in 30 days.",
+  archived: "allowed",
+  description:
+    "Releases a legal hold. What it covered stays undeletable for 30 more days, in case it was released by mistake.",
+});
+
+export const reactivateLegalHold = contract({
+  name: "reactivate-legal-hold",
+  group: "records",
+  kind: "write",
+  tier: 2,
+  idempotent: true,
+  method: "POST",
+  path: "/legal-holds/{legal_hold_id}/reactivate",
+  input: z.strictObject(holdId),
+  output: LegalHold,
+  permissions: ["org.records.manage"],
+  confirmation:
+    "Reactivate this hold. Nothing it covers can be deleted again until it is released.",
+  archived: "allowed",
+  description:
+    "Puts a released hold back in force, its scope as placed, as Slack lets a released hold be activated again. A hold in force is answered as it is.",
+});
+
+export const endHoldProtection = contract({
+  name: "end-hold-protection",
+  group: "records",
+  kind: "write",
+  tier: 2,
+  idempotent: true,
+  method: "POST",
+  path: "/legal-holds/{legal_hold_id}/end-protection",
+  input: z.strictObject(holdId),
+  output: LegalHold,
+  permissions: ["org.records.manage"],
+  errors: ["hold-in-force"],
+  confirmation:
+    "End this hold's protection now. What it covered can be deleted at once, by schedule or by a person.",
+  archived: "allowed",
+  description:
+    "Ends the 30 days a released hold still protects what it covered, as Microsoft Purview lets an administrator lift its delay hold. Refused while the hold is in force; a hold whose protection already ended is answered as it is.",
+});
+
+export const exportHeldMaterial = contract({
+  name: "export-held-material",
+  group: "records",
+  kind: "write",
+  tier: 2,
+  ownPagesOnly: true,
+  method: "POST",
+  status: 201,
+  path: "/legal-holds/{legal_hold_id}/export",
+  input: z.strictObject(holdId),
+  output: z.object({
+    export: HoldExport,
+    counts: z.record(z.enum(heldMaterialKinds), z.int()),
+    download_url: z.string(),
+    download_url_expires_at: z.string(),
+  }),
+  permissions: ["org.records.manage"],
+  errors: ["hold-released"],
+  confirmation:
+    "Export what this hold covers, private notes included. The export and everything it reads are recorded.",
+  archived: "allowed",
+  description:
+    "Exports everything a hold in force covers, private notes and unsent words included, as a ZIP with a manifest of each item's id and SHA-256. The export is recorded before anything is read.",
+});
+
+export const holdContracts = [
+  listLegalHolds,
+  placeLegalHold,
+  releaseLegalHold,
+  reactivateLegalHold,
+  endHoldProtection,
+  exportHeldMaterial,
+] as const;

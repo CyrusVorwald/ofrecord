@@ -787,6 +787,7 @@ export async function loadProfile({
       meeting_capture: meetingCaptureDefault(spec),
       calendar_reading: calendarReadingDefault(spec),
       platform_notifications: platformNotifications(spec),
+      deployment_shape: spec.shape,
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     release: l.settings.OFRECORD_RELEASE,

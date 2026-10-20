@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dayOf, key, named } from "./inputs.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
+import { RetentionRules } from "./records.ts";
 
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema), with the Checks of the assisted
@@ -463,6 +464,8 @@ export const ProcessDefinition = z
     meetings: ProcessMeetingSettings.optional(),
     /** Page skeletons (wave 6; ADR 0016, section 7). */
     outlines: z.array(Outline).max(20, "A process has at most 20 outlines.").optional(),
+    /** Absent: every class's default rule (wave 6; ADR 0018, section 8). */
+    retention: RetentionRules.optional(),
   })
   .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;

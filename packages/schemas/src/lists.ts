@@ -215,6 +215,7 @@ export const permissionNames = [
   "org.members.manage",
   "org.definitions.manage",
   "org.audit.read",
+  "org.records.manage",
   "project.manage",
   "project.definitions.manage",
   "project.read",

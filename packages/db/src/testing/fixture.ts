@@ -185,6 +185,20 @@ class Seeder {
     }
   }
 
+  /**
+   * Runs `fn` as the owner's records functions run (wave 6, slice F): as the owner, with
+   * `app.records_function` on, the one session that writes disposals, held copies, and exports.
+   */
+  async asRecordsFunction<T>(fn: () => Promise<T>) {
+    await this.client.query("RESET ROLE");
+    await this.client.query("SELECT set_config('app.records_function', 'on', true)");
+    // A failure aborts the transaction, so only a success sets the session back.
+    const result = await fn();
+    await this.client.query("SELECT set_config('app.records_function', '', true)");
+    await this.client.query("SET LOCAL ROLE ofrecord_app");
+    return result;
+  }
+
   async insert(
     table: TableName,
     row: Row & { id: string; organization_id?: string; created_by_actor_id: string },
@@ -847,6 +861,7 @@ async function seedOrganization(
       permissions: [
         "org.manage",
         "org.audit.read",
+        "org.records.manage",
         "project.read",
         "project.cases.read_all",
         "project.write",
@@ -2144,6 +2159,49 @@ async function seedProject(
       client_state_hash: "0".repeat(64),
       ...base,
       created_by_actor_id: system,
+    });
+  });
+  // A legal hold over the Case, placed by the Admin, a records officer, and what the owner's
+  // records functions write under it: an export, a removal, and earlier words kept (slice F).
+  const legalHoldId = await s.insert("legal_holds", {
+    id: uuidv7(),
+    name: "Hold on the case",
+    kind: "litigation",
+    reason: "A notice of claim.",
+    case_ids: [caseId],
+    ...orgBase,
+    created_by_actor_id: adminActorId,
+  });
+  await s.asRecordsFunction(async () => {
+    await s.insert("hold_exports", {
+      id: uuidv7(),
+      legal_hold_id: legalHoldId,
+      items: JSON.stringify([]),
+      counts: {},
+      ...orgBase,
+      created_by_actor_id: adminActorId,
+    });
+    await s.insert("disposals", {
+      id: uuidv7(),
+      subject_kind: "transcript_segments",
+      meeting_id: teamsMeetingId,
+      retention_class: "intermediary_transcript",
+      citation: "GRS 5.2, item 020",
+      count: 1,
+      subject_ids: [uuidv7()],
+      hashes: ["0".repeat(64)],
+      ...orgBase,
+      created_by_actor_id: adminActorId,
+    });
+    await s.insert("held_copies", {
+      id: uuidv7(),
+      subject_kind: "personal_notes",
+      subject_id: uuidv7(),
+      legal_hold_ids: [legalHoldId],
+      content: { type: "doc" },
+      content_hash: "0".repeat(64),
+      ...orgBase,
+      created_by_actor_id: adminActorId,
     });
   });
   const org = { id: organizationId, adminActorId };

@@ -105,6 +105,7 @@ import { recordValueCountOperations } from "./records/value-counts.ts";
 import type { CallerContext, ServiceDeps, SignIn } from "./registry/definition.ts";
 import { type Executor, execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
+import { holdOperations } from "./retention/holds.ts";
 import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
 import { unsentOperations } from "./unsent/index.ts";
@@ -204,6 +205,7 @@ export const operations = [
   ...assistantOperations,
   ...briefOperations,
   ...insightOperations,
+  ...holdOperations,
 ];
 
 const defaultRegistry = new Registry(operations);

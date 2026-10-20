@@ -215,6 +215,17 @@ export const organizationSettingsOptions = queryOptions({
   queryFn: ({ signal }) => apiFetch("get-organization-settings", {}, { signal }),
 });
 
+/** The Organization's legal holds, for records officers (wave 6, slice F). */
+export const legalHoldList = readUnder("legal-holds", "list-legal-holds", {});
+/** A Project's 200 newest cases, to choose what a legal hold covers. */
+export const holdCaseChoices = (projectId: string) =>
+  readUnder("cases", "list-cases", {
+    project_id: projectId,
+    limit: 200,
+    sort: "created",
+    direction: "desc",
+  });
+
 /** The templates a Project can enable, each with the process it installed there, in one read. */
 export const templateList = (projectId: string) =>
   readUnder("templates", "list-templates", { project_id: projectId });

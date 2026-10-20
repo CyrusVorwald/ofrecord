@@ -13,6 +13,15 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0011).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:place-legal-hold":
+    "Legal holds are read through list-legal-holds alone, by records officers; no client store holds them, the change feed must not tell others a hold exists, and the audit log records each one (wave 6, slice F).",
+  "operation:release-legal-hold": "As place-legal-hold.",
+  "operation:reactivate-legal-hold": "As place-legal-hold.",
+  "operation:end-hold-protection": "As place-legal-hold.",
+  "operation:export-held-material":
+    "An export is read by the records officer who made it, from its answer and list-legal-holds; the audit log records it (wave 6, slice F).",
+  "job:dispose-material":
+    "What it removed no client holds: the segments' readers find them gone on their next read, and disposals and the audit log record it (wave 6, slice F).",
   "operation:keep-query-run":
     "A query run is read through get-query-run alone, by its runner or whoever reads every case; no client store holds it, and it changes no row a client holds.",
   "operation:replay-query-run": "As keep-query-run: a replay is a new run, read the same way.",

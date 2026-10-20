@@ -18,6 +18,7 @@ export * from "./page.ts";
 export * from "./page-text.ts";
 export * from "./pagination.ts";
 export * from "./process-definition.ts";
+export * from "./records.ts";
 export * from "./refusal.ts";
 export * from "./registry.ts";
 export * from "./return-asks.ts";

@@ -22,6 +22,7 @@ import { Route as AppSettingsAccountsRouteImport } from './routes/_app.settings.
 import { Route as AppSettingsCalendarRouteImport } from './routes/_app.settings.calendar'
 import { Route as AppSettingsConnectionsRouteImport } from './routes/_app.settings.connections'
 import { Route as AppSettingsDelegationsRouteImport } from './routes/_app.settings.delegations'
+import { Route as AppSettingsHoldsRouteImport } from './routes/_app.settings.holds'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.members'
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
@@ -114,6 +115,11 @@ const AppSettingsConnectionsRoute = AppSettingsConnectionsRouteImport.update({
 const AppSettingsDelegationsRoute = AppSettingsDelegationsRouteImport.update({
   id: '/delegations',
   path: '/delegations',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsHoldsRoute = AppSettingsHoldsRouteImport.update({
+  id: '/holds',
+  path: '/holds',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
+  '/settings/holds': typeof AppSettingsHoldsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
@@ -340,6 +347,7 @@ export interface FileRoutesByTo {
   '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
+  '/settings/holds': typeof AppSettingsHoldsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
@@ -385,6 +393,7 @@ export interface FileRoutesById {
   '/_app/settings/calendar': typeof AppSettingsCalendarRoute
   '/_app/settings/connections': typeof AppSettingsConnectionsRoute
   '/_app/settings/delegations': typeof AppSettingsDelegationsRoute
+  '/_app/settings/holds': typeof AppSettingsHoldsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
@@ -430,6 +439,7 @@ export interface FileRouteTypes {
     | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
+    | '/settings/holds'
     | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
@@ -472,6 +482,7 @@ export interface FileRouteTypes {
     | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
+    | '/settings/holds'
     | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
@@ -516,6 +527,7 @@ export interface FileRouteTypes {
     | '/_app/settings/calendar'
     | '/_app/settings/connections'
     | '/_app/settings/delegations'
+    | '/_app/settings/holds'
     | '/_app/settings/members'
     | '/_app/settings/notifications'
     | '/_app/settings/organization'
@@ -644,6 +656,13 @@ declare module '@tanstack/react-router' {
       path: '/delegations'
       fullPath: '/settings/delegations'
       preLoaderRoute: typeof AppSettingsDelegationsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/holds': {
+      id: '/_app/settings/holds'
+      path: '/holds'
+      fullPath: '/settings/holds'
+      preLoaderRoute: typeof AppSettingsHoldsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/members': {
@@ -857,6 +876,7 @@ interface AppSettingsRouteChildren {
   AppSettingsCalendarRoute: typeof AppSettingsCalendarRoute
   AppSettingsConnectionsRoute: typeof AppSettingsConnectionsRoute
   AppSettingsDelegationsRoute: typeof AppSettingsDelegationsRoute
+  AppSettingsHoldsRoute: typeof AppSettingsHoldsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
@@ -875,6 +895,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsCalendarRoute: AppSettingsCalendarRoute,
   AppSettingsConnectionsRoute: AppSettingsConnectionsRoute,
   AppSettingsDelegationsRoute: AppSettingsDelegationsRoute,
+  AppSettingsHoldsRoute: AppSettingsHoldsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,

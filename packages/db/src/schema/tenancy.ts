@@ -223,6 +223,12 @@ export const organizationSettings = pgTable(
      * Case; null, none. The app reads it with access the tenant's administrator scoped to it.
      */
     caseMailbox: text("case_mailbox"),
+    /**
+     * A government body (wave 6, slice F): set at setup, from a .gov or .mil administrator or by the
+     * operator of an assisted install, and never changed by the Organization. Capture stays off for
+     * one until legal holds work, as in every boundary shape.
+     */
+    governmentEntity: boolean("government_entity").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),

@@ -184,7 +184,10 @@ const PROJECTS_BRANCH = "project_id = ANY((SELECT visible_project_ids())::uuid[]
 /** A branch only an unbound session or the worker can satisfy; `split` unwraps the worker test. */
 const unboundOrWorker = (branch: string) =>
   split(branch, " AND ").some(
-    (c) => c === "(SELECT app_actor_id()) IS NULL" || c === "SELECT app_is_worker()",
+    (c) =>
+      c === "(SELECT app_actor_id()) IS NULL" ||
+      c === "SELECT app_is_worker()" ||
+      c === "SELECT app_records_function()",
   );
 
 /** Extras that widen access for a bound session, each reviewed. */
@@ -240,6 +243,7 @@ describe("policy extras", () => {
     expect(split("(a) AND (b)", " AND ")).toEqual(["a", "b"]);
     expect(unboundOrWorker("(SELECT app_is_worker()) AND expires_at < now()")).toBe(true);
     expect(unboundOrWorker("(SELECT app_actor_id()) IS NULL AND x = y")).toBe(true);
+    expect(unboundOrWorker("(SELECT app_records_function())")).toBe(true);
     expect(unboundOrWorker("organization_id = (SELECT session_organization_id())")).toBe(false);
   });
 

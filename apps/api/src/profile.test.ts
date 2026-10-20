@@ -203,6 +203,8 @@ describe("profile loader", () => {
       calendar_reading: true,
       platform_notifications: true,
       native_meetings: false,
+      legal_holds: true,
+      deployment_shape: "dev",
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     // The fixture's pretend apps and Graph's Outlook and Teams, each keyed by adapter and naming its

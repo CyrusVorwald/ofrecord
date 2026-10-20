@@ -18,6 +18,7 @@ import {
 } from "./lists.ts";
 import { attendeeKinds, consentEventKinds, meetingSources } from "./meetings.ts";
 import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
+import { legalHoldKinds, retentionClasses } from "./records.ts";
 import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";
 
@@ -271,6 +272,36 @@ const AuditMeeting = z.strictObject({
 });
 export type AuditMeeting = z.infer<typeof AuditMeeting>;
 
+/**
+ * A legal hold that named the Case or one of its Meetings by the instant (wave 6, slice F; ADR
+ * 0018, section 8): who placed it and when, and its release once released by then.
+ */
+const AuditLegalHold = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(legalHoldKinds),
+  reason: z.string(),
+  placed_at: z.string(),
+  placed_by_actor_id: z.string(),
+  released_at: z.string().nullable(),
+  released_by_actor_id: z.string().nullable(),
+  whole_organization: z.boolean(),
+});
+export type AuditLegalHold = z.infer<typeof AuditLegalHold>;
+
+/** A Meeting's transcript the disposal job removed by the instant: each segment's id and SHA-256. */
+const AuditDisposal = z.strictObject({
+  id: z.string(),
+  meeting_id: z.string(),
+  retention_class: z.enum(retentionClasses),
+  citation: z.string(),
+  count: z.int(),
+  subject_ids: z.array(z.string()),
+  hashes: z.array(z.string()),
+  ran_at: z.string(),
+});
+export type AuditDisposal = z.infer<typeof AuditDisposal>;
+
 export const AuditCase = z.strictObject({
   id: z.string(),
   number: z.int(),
@@ -309,6 +340,10 @@ export const AuditCase = z.strictObject({
   returned_asks: z.record(z.string(), ReturnedAsks).optional(),
   /** Its Meetings by `as_of` (wave 6), by start; absent when it has none, so such a package keeps its bytes. */
   meetings: z.array(AuditMeeting).optional(),
+  /** The holds that named it or its Meetings by `as_of` (wave 6), oldest first; absent when none. */
+  legal_holds: z.array(AuditLegalHold).optional(),
+  /** Its Meetings' transcripts removed by `as_of` (wave 6), oldest first; absent when none. */
+  disposals: z.array(AuditDisposal).optional(),
 });
 export type AuditCase = z.infer<typeof AuditCase>;
 

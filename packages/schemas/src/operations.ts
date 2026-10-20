@@ -1640,6 +1640,50 @@ export const operations = {
     pathFields: ["project_id", "query_run_id"],
     permissions: ["project.read"],
   },
+  "list-legal-holds": {
+    method: "GET",
+    path: "/legal-holds",
+    pathFields: [],
+    permissions: ["org.records.manage"],
+  },
+  "place-legal-hold": {
+    method: "POST",
+    path: "/legal-holds",
+    pathFields: [],
+    permissions: ["org.records.manage"],
+    confirmation: "Place the hold {name}.",
+  },
+  "release-legal-hold": {
+    method: "POST",
+    path: "/legal-holds/{legal_hold_id}/release",
+    pathFields: ["legal_hold_id"],
+    permissions: ["org.records.manage"],
+    confirmation: "Release this hold. What it covers may be deleted again in 30 days.",
+  },
+  "reactivate-legal-hold": {
+    method: "POST",
+    path: "/legal-holds/{legal_hold_id}/reactivate",
+    pathFields: ["legal_hold_id"],
+    permissions: ["org.records.manage"],
+    confirmation:
+      "Reactivate this hold. Nothing it covers can be deleted again until it is released.",
+  },
+  "end-hold-protection": {
+    method: "POST",
+    path: "/legal-holds/{legal_hold_id}/end-protection",
+    pathFields: ["legal_hold_id"],
+    permissions: ["org.records.manage"],
+    confirmation:
+      "End this hold's protection now. What it covered can be deleted at once, by schedule or by a person.",
+  },
+  "export-held-material": {
+    method: "POST",
+    path: "/legal-holds/{legal_hold_id}/export",
+    pathFields: ["legal_hold_id"],
+    permissions: ["org.records.manage"],
+    confirmation:
+      "Export what this hold covers, private notes included. The export and everything it reads are recorded.",
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

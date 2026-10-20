@@ -21,6 +21,12 @@ export interface TableGrant {
    * role, the owner included. Lists the columns the owner writes besides `update`.
    */
   freeze?: readonly string[];
+  /**
+   * Commands only the owner's records functions run on the table (wave 6, slice F): a policy is
+   * rendered for each, open only inside those functions (`app_records_function()`), and
+   * `ofrecord_app` gains no grant.
+   */
+  owner?: readonly ("update" | "delete")[];
 }
 
 export const tableGrants = {
@@ -538,9 +544,15 @@ export const tableGrants = {
   meeting_consent_events: { policy: "project", update: [], delete: false },
   /**
    * Final segments, insert-only for the application role; the redaction and disposal functions
-   * (wave 6, slice F) are the owner's.
+   * (wave 6, slice F) are the owner's, which alone clear `text` and set `redacted_at`, and delete.
    */
-  transcript_segments: { policy: "project", update: [], delete: false, freeze: [] },
+  transcript_segments: {
+    policy: "project",
+    update: [],
+    delete: false,
+    freeze: ["text", "redacted_at"],
+    owner: ["update", "delete"],
+  },
   /**
    * Your notes (ADR 0018, section 4): their writer's alone; the document and its save instant
    * change, the Version they were added as and their deletion are set once.
@@ -550,6 +562,7 @@ export const tableGrants = {
     update: ["content", "client_at", "added_document_version_id", "deleted_at"],
     delete: false,
     freeze: [],
+    owner: ["delete"],
   },
   /** A platform's own AI summary as fetched; append-only, a newer fetch a new row. */
   platform_summaries: { policy: "project", update: [], delete: false },
@@ -566,6 +579,27 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
+  /**
+   * Legal holds (wave 6, slice F): placed by a records officer, released and reactivated, its 30
+   * days of protection after release ended early; the scope is fixed.
+   */
+  legal_holds: {
+    policy: "home",
+    update: [
+      "released_at",
+      "released_by_actor_id",
+      "protection_ended_at",
+      "protection_ended_by_actor_id",
+    ],
+    delete: false,
+    freeze: [],
+  },
+  /** An export under a hold, written by the owner's function; its file set once after. */
+  hold_exports: { policy: "home", update: ["file_id"], delete: false, freeze: [] },
+  /** What the disposal job removed; append-only, written by the owner's function. */
+  disposals: { policy: "home", update: [], delete: false },
+  /** Earlier words a hold kept; append-only, written and read by the owner's functions alone. */
+  held_copies: { policy: "home", update: [], delete: false },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],

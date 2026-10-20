@@ -16,7 +16,9 @@ import {
   type AuditBundle,
   type AuditCase,
   type AuditDecision,
+  type AuditDisposal,
   type AuditEvidence,
+  type AuditLegalHold,
   type AuditMeeting,
   type AuditOpen,
   type channels,
@@ -602,6 +604,8 @@ function evidenceSection(view: CaseView): string {
 <h2>5. Evidence</h2>
 ${c.evidence.length ? c.evidence.map((x) => evidenceBlock(view, x)).join("\n") : `<p>${e(`No evidence by ${asOf}.`)}</p>`}
 ${c.meetings ? meetingsBlock(view, c.meetings) : ""}
+${c.legal_holds ? holdsBlock(view, c.legal_holds) : ""}
+${c.disposals ? disposalsBlock(c.disposals) : ""}
 </section>`;
 }
 
@@ -670,6 +674,52 @@ function meetingsBlock({ actorName }: CaseView, meetings: AuditMeeting[]): strin
         }</div>`,
     )
     .join("\n")}`;
+}
+
+const holdKindWords: Record<AuditLegalHold["kind"], string> = {
+  litigation: "Legal hold",
+  records_request: "Records request",
+};
+
+/**
+ * The legal holds that named the Case or its Meetings (wave 6, slice F): what each was, who placed
+ * it and when, and who released it, so the package shows nothing was removed while one stood.
+ */
+function holdsBlock({ actorName }: CaseView, holds: AuditLegalHold[]): string {
+  return `<h3>Legal holds</h3>\n${table(
+    ["Hold", "Kind", "Reason", "Placed", "Released"],
+    holds.map((h) =>
+      row([
+        e(h.whole_organization ? `${h.name} (the whole organization)` : h.name),
+        e(holdKindWords[h.kind]),
+        e(h.reason),
+        e(`${actorName(h.placed_by_actor_id)} at ${when(h.placed_at)}`),
+        e(
+          h.released_at && h.released_by_actor_id
+            ? `${actorName(h.released_by_actor_id)} at ${when(h.released_at)}`
+            : "Not released",
+        ),
+      ]),
+    ),
+  )}`;
+}
+
+/**
+ * Transcripts removed by schedule (wave 6, slice F): the class and schedule that allowed it, how
+ * many segments, and each one's id and SHA-256, never its words.
+ */
+function disposalsBlock(disposals: AuditDisposal[]): string {
+  return `<h3>Removed by schedule</h3>\n${table(
+    ["When", "What", "Schedule", "Segments and their SHA-256"],
+    disposals.map((d) =>
+      row([
+        e(when(d.ran_at)),
+        e("A transcript not added to the case"),
+        e(d.citation),
+        e(d.subject_ids.map((id, i) => `${id} ${d.hashes[i] ?? ""}`).join("; ")),
+      ]),
+    ),
+  )}`;
 }
 
 function attributesSection({ c, actorName, asOf }: CaseView): string {

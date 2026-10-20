@@ -8,6 +8,7 @@ import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
+import { startDisposals } from "../retention/disposal.ts";
 import { one, withSession } from "../session/index.ts";
 import { purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
 import type { JobKind, RegistryExecute, WorkerView } from "./kind.ts";
@@ -82,6 +83,8 @@ export interface Worker {
     digests: number;
     /** Audit packages whose archive timestamp is due for renewal, queued (wave 5 fix phase). */
     renewals: number;
+    /** Organizations whose daily disposal was queued (wave 6, slice F). */
+    disposals: number;
   } | null>;
   start(): void;
   /** Stops claiming and waits for in-flight jobs; never rejects. */
@@ -347,6 +350,9 @@ export function createWorker(options: WorkerOptions): Worker {
         digests: await startDigests(options, options.clock.now(), started),
         renewals: await startRenewals(options.db, options.clock.now(), (error) =>
           options.onError?.("worker: renewals", error),
+        ),
+        disposals: await startDisposals(options.db, options.clock.now(), (error) =>
+          options.onError?.("worker: disposals", error),
         ),
       }
     );

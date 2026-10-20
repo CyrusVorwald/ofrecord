@@ -45,6 +45,8 @@ export const refusalCodes = [
   "evidence-target-closed",
   "evidence-unknown",
   "form-changed",
+  "hold-in-force",
+  "hold-released",
   "intake-check-required",
   "invalid-requirement",
   "last-administrator",

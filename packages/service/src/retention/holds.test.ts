@@ -1,0 +1,374 @@
+import type { ContextCandidate } from "@ofrecord/ports";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readZipEntry } from "../audit-package/zip.ts";
+import { recordContext } from "../context/store.ts";
+import { rows, withSession } from "../session/index.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotPermitted,
+  type Person,
+  refusedWith,
+} from "../testing/harness.ts";
+
+/**
+ * Legal holds and the disposal job through the service (wave 6, slice F; ADR 0018, section 8):
+ * only a records officer places, releases, and exports a hold, each audited; the export reads a
+ * custodian's private notes and keeps a record of every item; and each deletion path a hold
+ * reaches leaves what it covers: the disposal job, the unsent purge, a writer's overwrite, and the
+ * Case mailbox's merge. The database's own tests (packages/db/src/holds.test.ts) cover each scope.
+ * A released hold protects 30 days more by the database's clock, which a test cannot move, so each
+ * test holds a case or meeting of its own.
+ */
+const DAY = 86_400_000;
+
+type Hold = {
+  id: string;
+  name: string;
+  state: string;
+  cases: { id: string; label: string; readable: boolean }[];
+  custodians: { id: string; label: string }[];
+  released_at: string | null;
+  protection_ended_at: string | null;
+  deletion_resumes_at: string | null;
+  exports: { id: string; counts: Record<string, number> }[];
+};
+type Exported = {
+  export: { id: string; file_id: string };
+  counts: Record<string, number>;
+  download_url: string;
+};
+type Meeting = { id: string };
+
+const VTT = `WEBVTT
+
+00:00:01.000 --> 00:00:04.000
+<v Rowan Reviewer>The second quote is late.</v>
+`;
+
+describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
+  let h: Harness;
+  let projectId: string;
+  let caseId: string;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+    projectId = h.organization.projectId;
+    caseId = (await h.submittedPurchase()).id;
+  });
+  afterAll(() => h.close());
+  const place = (input: Record<string, unknown>, person: Person = "admin") =>
+    h.run<Hold>("place-legal-hold", person, {
+      name: "Ferncliff claim",
+      kind: "litigation",
+      reason: "A notice of claim on 3 May.",
+      ...input,
+    });
+  const release = (id: string) => h.run<Hold>("release-legal-hold", "admin", { legal_hold_id: id });
+  const exportOf = (id: string, person: Person = "admin") =>
+    h.run<Exported>("export-held-material", person, { legal_hold_id: id });
+
+  /** A meeting on the case the reviewer attends, with an uploaded transcript. */
+  async function meeting(title: string): Promise<Meeting> {
+    const m = await h.run<Meeting>("create-meeting", "requester", {
+      project_id: projectId,
+      case_id: caseId,
+      title,
+      starts_at: h.clock.now().toISOString(),
+      attendees: [{ actor_id: h.people.reviewer.id }],
+      send_invitation: false,
+    });
+    await h.run("upload-transcript", "reviewer", {
+      project_id: projectId,
+      meeting_id: m.id,
+      format: "webvtt",
+      body: VTT,
+    });
+    return m;
+  }
+  const notes = (m: Meeting, text: string) =>
+    h.run("save-personal-notes", "requester", {
+      project_id: projectId,
+      meeting_id: m.id,
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] },
+      client_at: h.clock.now().toISOString(),
+    });
+  const segmentsOf = (m: Meeting) =>
+    h
+      .run<{ items: unknown[] }>("list-transcript-segments", "reviewer", {
+        project_id: projectId,
+        meeting_id: m.id,
+      })
+      .then((r) => r.items.length);
+  /** Reads an export's ZIP back through its signed link, which the in-memory storage serves. */
+  async function zipOf(e: Exported) {
+    const [file] = await h.sql("admin", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT storage_key FROM files WHERE id = ${e.export.file_id}`,
+      ),
+    );
+    const stream = await h.ports.storage.read(file?.storage_key as string);
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    const manifest = readZipEntry(bytes, "manifest.json");
+    return JSON.parse(new TextDecoder().decode(manifest ?? new Uint8Array())) as {
+      items: { kind: string; id: string; sha256: string }[];
+    };
+  }
+
+  const newCase = async () => (await h.submittedPurchase()).id;
+
+  it("lets only a records officer place, list, release, and export a hold", async () => {
+    const own = await newCase();
+    await expect(place({ case_ids: [own] }, "requester")).rejects.toSatisfy(isNotPermitted);
+    await expect(h.run("list-legal-holds", "requester", {})).rejects.toSatisfy(isNotPermitted);
+    const hold = await place({ case_ids: [own] });
+    await expect(exportOf(hold.id, "requester")).rejects.toSatisfy(isNotPermitted);
+    await release(hold.id);
+  });
+
+  it("names what it holds as the officer reads it, and refuses what they cannot see", async () => {
+    await expect(place({ case_ids: ["0190a000-0000-7000-8000-00000000dead"] })).rejects.toThrow(
+      "Some of what this hold names was not found.",
+    );
+    const own = await newCase();
+    const hold = await place({ case_ids: [own], custodian_actor_ids: [h.people.approver.id] });
+    expect(hold).toMatchObject({
+      state: "in_force",
+      cases: [{ id: own, label: expect.stringMatching(/^Case \d+$/), readable: true }],
+      custodians: [{ id: h.people.approver.id, label: expect.any(String) }],
+      deletion_resumes_at: null,
+    });
+    expect(await h.auditDetails("legal_hold.placed", hold.id)).toEqual([
+      expect.objectContaining({ kind: "litigation", case_ids: [own] }),
+    ]);
+    const released = await release(hold.id);
+    expect(released.state).toBe("released");
+    expect(
+      Date.parse(released.deletion_resumes_at ?? "") - Date.parse(released.released_at ?? ""),
+    ).toBe(30 * DAY);
+    // Released once: a second release changes nothing and records nothing.
+    expect((await release(hold.id)).released_at).toBe(released.released_at);
+    expect(await h.auditDetails("legal_hold.released", hold.id)).toHaveLength(1);
+  });
+
+  it("exports a custodian's private notes for the officer alone, recording every item first", async () => {
+    const m = await meeting("Risk review");
+    await notes(m, "private: ask about the finance lead");
+    const hold = await place({ meeting_ids: [m.id] });
+    const exported = await exportOf(hold.id);
+    expect(exported.counts).toMatchObject({ personal_notes: 1, transcript_segment: 1 });
+    const manifest = await zipOf(exported);
+    expect(manifest.items.map((i) => i.kind).sort()).toEqual([
+      "personal_notes",
+      "transcript_segment",
+    ]);
+    expect(manifest.items.every((i) => /^[0-9a-f]{64}$/.test(i.sha256))).toBe(true);
+    expect(await h.auditDetails("legal_hold.exported", hold.id)).toEqual([
+      expect.objectContaining({ export_id: exported.export.id, counts: exported.counts }),
+    ]);
+    const listed = (await h.run<{ items: Hold[] }>("list-legal-holds", "admin", {})).items.find(
+      (x) => x.id === hold.id,
+    );
+    expect(listed?.exports.map((x) => x.id)).toEqual([exported.export.id]);
+    await release(hold.id);
+    await expect(exportOf(hold.id)).rejects.toSatisfy(refusedWith("hold-released"));
+  });
+
+  it("keeps a held writer's notes' earlier words when a save removes most of them", async () => {
+    const m = await meeting("Budget call");
+    await notes(m, "asked about the second quote and the new finance lead, and the audit finding");
+    const hold = await place({ meeting_ids: [m.id] });
+    h.clock.advance(1000);
+    await notes(m, "");
+    const exported = await exportOf(hold.id);
+    expect(exported.counts.held_copy).toBe(1);
+    await release(hold.id);
+  });
+
+  it("keeps a held context item's words when the Case mailbox's merge changes them", async () => {
+    const own = await newCase();
+    const candidate = (text: string): ContextCandidate => ({
+      kind: "mail_thread",
+      externalId: "<held@mail.example>",
+      url: "https://outlook.example/mail/id/held",
+      title: "Certificate",
+      text,
+      author: { name: "Dana Pike", address: "dana@cedarpike.example" },
+      occurredAt: new Date(h.clock.now()),
+      outside: true,
+    });
+    const write = (text: string) =>
+      h.inContext("admin", (ctx) =>
+        recordContext(
+          ctx,
+          {
+            projectId,
+            caseIds: [own],
+            source: "outlook",
+            kinds: ["mail_thread"],
+            connector: "outlook",
+            account: "cases@example.com",
+            link: { by: "rule", rule: "Sent to the case mailbox" },
+            visibility: "case",
+          },
+          [candidate(text)],
+        ),
+      );
+    await write("Attached is our certificate.");
+    const hold = await place({ case_ids: [own] });
+    await write("Replaced.");
+    const exported = await exportOf(hold.id);
+    expect(exported.counts.held_copy).toBeGreaterThanOrEqual(1);
+    await release(hold.id);
+  });
+
+  it("passes a held unsent text over in the maintenance purge, and purges the rest", async () => {
+    const held = await newCase();
+    const free = await newCase();
+    const old = new Date(Date.now() - 31 * DAY);
+    const insert = (on: string) =>
+      h.sql("requester", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`INSERT INTO unsent_texts (id, organization_id, actor_id, project_id, case_id, place, body, updated_at, created_by_actor_id)
+              VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${h.people.requester.id}, ${projectId}, ${on},
+                'comment', 'Typed and not sent.', ${old}, ${h.people.requester.id}) RETURNING id`,
+        ),
+      );
+    const [kept] = await insert(held);
+    const [gone] = await insert(free);
+    await place({ case_ids: [held] });
+    await h.worker.maintenance();
+    const left = await h.sql("requester", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM unsent_texts WHERE id IN (${kept?.id}, ${gone?.id})`,
+      ),
+    );
+    expect(left).toEqual([{ id: kept?.id }]);
+  });
+
+  const held = (kind: string, id: string) =>
+    h
+      .sql("requester", (tx) =>
+        rows<{ held: boolean }>(tx, sql`SELECT material_held(${kind}, ${id}) AS held`),
+      )
+      .then((r) => r[0]?.held);
+  const notesId = (m: Meeting) =>
+    h
+      .sql("requester", (tx) =>
+        rows<{ id: string }>(tx, sql`SELECT id FROM personal_notes WHERE meeting_id = ${m.id}`),
+      )
+      .then((r) => r[0]?.id as string);
+
+  it("holds the whole organization, every person's private notes too, audited as such", async () => {
+    const m = await meeting("Board review");
+    await notes(m, "private: the vote count");
+    const hold = await place({ whole_organization: true });
+    expect(hold).toMatchObject({ whole_organization: true, cases: [], custodians: [] });
+    expect(await h.auditDetails("legal_hold.placed", hold.id)).toEqual([
+      expect.objectContaining({ whole_organization: true }),
+    ]);
+    expect(await held("personal_notes", await notesId(m))).toBe(true);
+    expect((await exportOf(hold.id)).counts.personal_notes).toBeGreaterThanOrEqual(1);
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+  });
+
+  it("reactivates a released hold, audited, and it holds again", async () => {
+    const m = await meeting("Follow-up");
+    const hold = await place({ meeting_ids: [m.id] });
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+    expect(await held("meeting", m.id)).toBe(false);
+    await expect(
+      h.run("reactivate-legal-hold", "requester", { legal_hold_id: hold.id }),
+    ).rejects.toSatisfy(isNotPermitted);
+    const again = await h.run<Hold>("reactivate-legal-hold", "admin", { legal_hold_id: hold.id });
+    expect(again).toMatchObject({
+      state: "in_force",
+      released_at: null,
+      protection_ended_at: null,
+    });
+    expect(await held("meeting", m.id)).toBe(true);
+    expect(await h.auditDetails("legal_hold.reactivated", hold.id)).toHaveLength(1);
+    // In force already: answered as it is, recorded once.
+    await h.run("reactivate-legal-hold", "admin", { legal_hold_id: hold.id });
+    expect(await h.auditDetails("legal_hold.reactivated", hold.id)).toHaveLength(1);
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+  });
+
+  it("ends a released hold's 30 days early for a records officer alone, audited", async () => {
+    const m = await meeting("Closing call");
+    const hold = await place({ meeting_ids: [m.id] });
+    const end = (person: Person) =>
+      h.run<Hold>("end-hold-protection", person, { legal_hold_id: hold.id });
+    await expect(end("admin")).rejects.toSatisfy(refusedWith("hold-in-force"));
+    await release(hold.id);
+    expect(await held("meeting", m.id)).toBe(true);
+    await expect(end("requester")).rejects.toSatisfy(isNotPermitted);
+    const ended = await end("admin");
+    expect(ended.protection_ended_at).not.toBeNull();
+    expect(ended.deletion_resumes_at).toBe(ended.protection_ended_at);
+    expect(await held("meeting", m.id)).toBe(false);
+    expect(await end("admin")).toMatchObject({ protection_ended_at: ended.protection_ended_at });
+    expect(await h.auditDetails("legal_hold.protection_ended", hold.id)).toHaveLength(1);
+  });
+
+  describe("the disposal job", () => {
+    it("removes an unadded transcript 30 days after its meeting, recording ids and hashes, and nothing held", async () => {
+      const free = await meeting("Kickoff");
+      const held = await meeting("Site visit");
+      const hold = await place({ meeting_ids: [held.id] });
+      h.clock.advance(31 * DAY);
+      await h.worker.maintenance();
+      await h.drain();
+      expect(await segmentsOf(free)).toBe(0);
+      expect(await segmentsOf(held)).toBe(1);
+      const [disposed] = await h.auditDetails<{
+        retention_class: string;
+        count: number;
+        citation: string;
+      }>("retention.disposed", free.id);
+      expect(disposed).toMatchObject({
+        retention_class: "intermediary_transcript",
+        count: 1,
+        citation: "GRS 5.2, item 020 (intermediary records)",
+      });
+      expect(await h.auditDetails("retention.disposed", held.id)).toEqual([]);
+      // Once a day: maintenance later the same day queues nothing more.
+      await h.worker.maintenance();
+      await h.drain();
+      expect(await h.auditDetails("retention.disposed", free.id)).toHaveLength(1);
+      await release(hold.id);
+    });
+
+    it("prints the case's holds and removed transcripts in its Audit package", async () => {
+      const bundle = await h.inContext("admin", (ctx) =>
+        ctx.tx.execute(sql`SELECT case_retention(${caseId}, now() + interval '400 days') AS r`),
+      );
+      const r = (bundle.rows[0] as { r: { holds: unknown[]; disposals: unknown[] } }).r;
+      expect(r.holds.length).toBeGreaterThan(0);
+      expect(r.disposals.length).toBeGreaterThan(0);
+    });
+  });
+
+  it("marks an organization set up by a .gov or .mil administrator as a government body", async () => {
+    const created = await h.service.createOrganization({
+      name: "County records",
+      slug: `county-${crypto.randomUUID().slice(0, 8)}`,
+      admin: { email: "clerk@county.gov", displayName: "Casey Clerk" },
+    });
+    const [row] = await withSession(h.db, { worker: true }, (tx) =>
+      rows<{ government_entity: boolean }>(
+        tx,
+        sql`SELECT government_entity FROM organization_settings WHERE organization_id = ${created.organizationId}`,
+      ),
+    );
+    expect(row?.government_entity).toBe(true);
+  });
+});

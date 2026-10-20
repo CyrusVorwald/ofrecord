@@ -81,6 +81,16 @@ export interface ServiceDefaults {
    * upload meanwhile.
    */
   native_meetings: boolean;
+  /**
+   * The deployment's shape (docs/deployment-profiles.md): any but `dev` and `saas` is one a
+   * government customer runs, where capture waits on legal holds (wave 6, slice F).
+   */
+  deployment_shape: string;
+  /**
+   * Whether legal holds work in this deployment (ADR 0018, section 8): capture for a government
+   * customer, a government shape or an Organization marked `government_entity`, stays off without.
+   */
+  legal_holds: boolean;
 }
 
 /** What a webhook's or a callback's address must be, by the profile's shape. */

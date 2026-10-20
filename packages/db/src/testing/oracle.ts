@@ -238,6 +238,11 @@ export function expectedVisible(
       case "account_connections":
       case "platform_subscriptions":
         return ownMeetingMaterial(r);
+      case "legal_holds":
+      case "hold_exports":
+      case "disposals":
+      case "held_copies":
+        return recordsRow(r);
       case "audit_package_cases":
       case "audit_package_renewals":
         return inProject(r) && named("audit_packages", "id", value(r, "audit_package_id"));
@@ -307,6 +312,16 @@ export function expectedVisible(
     if (r.table === "personal_notes") return inProject(r) && value(r, "owner_actor_id") === me;
     if (r.table === "account_connections") return home(r) && value(r, "actor_id") === me;
     return home(r) && inProject(r) && holdsOrganization("org.manage");
+  }
+
+  /**
+   * Legal holds are records officers'; exports and disposals theirs and auditors'; held copies no
+   * session's, only the owner's records functions read them (wave 6, slice F).
+   */
+  function recordsRow(r: SeededRow): boolean {
+    if (!home(r) || r.table === "held_copies") return false;
+    const officer = holdsOrganization("org.records.manage");
+    return r.table === "legal_holds" ? officer : officer || holdsOrganization("org.audit.read");
   }
 
   /** The System Actor fetches a platform's transcript, so it reads it (wave 6, slice C). */

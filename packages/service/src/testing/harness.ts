@@ -369,6 +369,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       platform_notifications: true,
       // The paused native meetings stay tested (DECISIONS.md); a test turns them off to see them refuse.
       native_meetings: true,
+      deployment_shape: "dev",
+      legal_holds: true,
       ...options.defaults,
     },
     publicUrl,

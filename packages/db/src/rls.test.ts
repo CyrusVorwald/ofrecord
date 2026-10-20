@@ -77,7 +77,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       const s = everything(fx.A, fx.A.admin);
       const seen = await visibleIds(table, s);
       expect(seen).toEqual(expectedIds(table, s));
-      expect(seen.length, `A rows of ${table}`).toBeGreaterThan(0);
+      // Earlier words a hold kept are read by the owner's records functions alone (slice F).
+      if (table !== "held_copies") expect(seen.length, `A rows of ${table}`).toBeGreaterThan(0);
       expect(ofB(table, seen)).toBe(false);
     });
 
@@ -582,6 +583,30 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("transcript_segments", fx.B.admin)).toContain(segment);
     // The System Actor reads every Case but attended nothing, so it reads no transcript.
     expect(await visibleIds("transcript_segments", fx.B.system)).not.toContain(segment);
+  });
+
+  it("opens the records functions' branch to the owner with the variable on, never to ofrecord_app (slice F)", async () => {
+    const copies = new Set(fx.rows.filter((r) => r.table === "held_copies").map((r) => r.id));
+    // ofrecord_app with the variable set itself: nothing, whoever it is bound to.
+    const app = await as(fx.A.admin).tx(async (c) => {
+      await c.query("SELECT set_config('app.records_function', 'on', true)");
+      return (await c.query<{ id: string }>("SELECT id FROM held_copies")).rows;
+    });
+    expect(app).toEqual([]);
+    // The owner without it: nothing either, since row security binds the owner too.
+    const owner = async (on: boolean) => {
+      await client.query("BEGIN");
+      try {
+        if (on) await client.query("SELECT set_config('app.records_function', 'on', true)");
+        return (await client.query<{ id: string }>("SELECT id FROM held_copies")).rows
+          .map((r) => r.id)
+          .filter((id) => copies.has(id));
+      } finally {
+        await client.query("ROLLBACK");
+      }
+    };
+    expect(await owner(false)).toEqual([]);
+    expect((await owner(true)).sort()).toEqual([...copies].sort());
   });
 
   it("keeps Your notes and a calendar their owner's alone, and lets the System read a Teams transcript it fetches (wave 6, slice C)", async () => {

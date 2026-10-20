@@ -23,7 +23,8 @@ type ProcessDefinition = {
   reminders?: { firstAfterDays: number; everyDays: number;       // working days; absent = the Organization's default
                 warnBeforeDays: number; max?: number };          // 0 = no warning; max 0 to 20, default 5, 0 = none
   outlines?: Outline[];                                          // wave 6: page skeletons (ADR 0016, section 7)
-  meetings?: MeetingSettings;                                    // wave 6: capture, AI, and retention (ADR 0018)
+  meetings?: MeetingSettings;                                    // wave 6: capture and AI (ADR 0018)
+  retention?: RetentionRule[];                                   // wave 6: absent = every class's default (ADR 0018, section 8)
 };
 
 type Outline = {                           // wave 6
@@ -39,8 +40,13 @@ type MeetingSettings = {                   // wave 6; absent = the Organization'
   capture?: "off" | "notes" | "transcript";          // only lowers the Organization's
   ai?: "off" | "on";                                 // only lowers the Organization's
   captureRules?: CaptureRule[];                      // added after the Organization's; block or confirm only
-  retention?: { class: string; citation: string; keep: { afterCaseEnds?: { years: number };
-                untilMinutesSent?: true; permanent?: true } }[];   // one per meeting artifact class
+};
+
+type RetentionRule = {                     // wave 6; one per class
+  class: "case_file" | "intermediary_transcript" | "personal_notes" | "brief"
+       | "page_revision" | "context_item" | "lead";
+  citation: string;                        // the records schedule it follows, 1 to 200 characters
+  days?: number;                           // 1 to 3,650; only for the two classes the disposal job removes
 };
 
 type Requirement = {
@@ -341,7 +347,21 @@ Verification looks up an Attribute wherever a definition names one: a Requiremen
 
 Each message has a fixture asserting its sentence, and `writing.test.ts` checks every message against the glossary's writing rules. The Check findings (A) are listed in [Assisted submission, Verification](assisted-submission.md#verification); they need the ceiling in force, the adapter's description, each Check's setting in the current version, and its scored figures; the service passes them in with the other references, so verification stays pure.
 
-**Outlines and meeting settings** (wave 6). A `CaptureRule` is `{ id, version, name, when, action }`, `when` one of `{ outside_attendees: true }`, `{ domain }`, `{ process }` (a Process slug), or `{ title_contains }`, and `action` `block`, `confirm`, or `override` (a confirm that asks the person to state everyone consented); the Organization's rules take all three and a Process's only `block` and `confirm`, so a Process only tightens. Every rule is read and the strictest that matches decides; a rule no setting removes blocks capture of anyone outside the Organization until the attorney's review (open question 41). Verification refuses an Outline with no section, two sections with one heading, a `requirement` the definition lacks, or a `facts` slug that is not an Attribute of the Process's Object, each at its path in the engine's sentence; a `meetings.capture` or `meetings.ai` above the Organization's setting is said as a warning, since the Organization's own setting binds when a Case runs. A retention entry names a records-schedule citation for each artifact class it sets ([ADR 0018](adr/0018-meetings.md), section 8); the classes and their defaults are [DECISIONS.md](../DECISIONS.md)'s.
+**Outlines and meeting settings** (wave 6). A `CaptureRule` is `{ id, version, name, when, action }`, `when` one of `{ outside_attendees: true }`, `{ domain }`, `{ process }` (a Process slug), or `{ title_contains }`, and `action` `block`, `confirm`, or `override` (a confirm that asks the person to state everyone consented); the Organization's rules take all three and a Process's only `block` and `confirm`, so a Process only tightens. Every rule is read and the strictest that matches decides; a rule no setting removes blocks capture of anyone outside the Organization until the attorney's review (open question 41). Verification refuses an Outline with no section, two sections with one heading, a `requirement` the definition lacks, or a `facts` slug that is not an Attribute of the Process's Object, each at its path in the engine's sentence; a `meetings.capture` or `meetings.ai` above the Organization's setting is said as a warning, since the Organization's own setting binds when a Case runs.
+
+**Retention** (wave 6; [ADR 0018](adr/0018-meetings.md), section 8). A retention class says what kind of material something is and how long it is kept, citing the records schedule that allows it: the National Archives and Records Administration's (NARA's) General Records Schedules (GRS), which any federal agency may use, the federal records rules in Title 36 of the Code of Federal Regulations (36 CFR), or the agency's own schedule. A Process names, per class, the citation its schedule gives and, for the two classes the disposal job removes, how many days it waits; a class it leaves out keeps its default (`retentionDefaults` in `packages/schemas/src/records.ts`):
+
+| Class | What it holds | Kept | Default citation |
+|---|---|---|---|
+| `case_file` | minutes, added transcripts and notes, frozen pages, attached context | as long as the case | the agency's own schedule for the case file |
+| `intermediary_transcript` | a transcript not added to the case | until the minutes are sent, or 30 days after the meeting with none | GRS 5.2, item 020: an intermediary record, made only to produce another, destroyed once that one exists |
+| `personal_notes` | Your notes, not added | until the writer deletes them, then 30 days | 36 CFR 1222.20(b): notes kept for one's own recollection and not circulated are not records |
+| `brief` | a case brief | its writer's until sent, then as long as the case | GRS 5.2, item 020 |
+| `page_revision` | a page's revisions before Freeze | as long as the case, so the frozen Version's hash chain can be checked | 36 CFR 1222.12(c): working files are records once circulated or relied on |
+| `context_item` | mail, messages, and files linked from other apps | as long as the case; the original stays in its app | the agency's own schedule for the case file |
+| `lead` | a search result not attached | never stored | none |
+
+A transcript any of whose segments a reference cites was relied on, so it stays with the Case whatever its class says. The disposal job, its record, and the legal holds that stop it are in [Security](security.md), Retention. Verification refuses a class named twice and `days` on a class kept with the case.
 
 ## Versioning
 

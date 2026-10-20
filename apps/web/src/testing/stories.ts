@@ -1713,6 +1713,16 @@ export const recorded = (writes: Route[], sent: Record<string, unknown>[]): Rout
     ],
   );
 
+/** One of `people` as `list-members` lists them, an active Member since the fixtures' day. */
+export const memberRow = (id: string, who: { id: string; name: string }) => ({
+  id,
+  actor_id: who.id,
+  email: `${who.name.split(" ")[0]?.toLowerCase()}@example.com`,
+  display_name: who.name,
+  status: "active" as const,
+  created_at: "2026-09-20T09:00:00.000Z",
+});
+
 /** `get-meta` with the assistant served or not, as a story's query. */
 export const assistantMeta = (assistant: boolean) => [
   keys.meta(),

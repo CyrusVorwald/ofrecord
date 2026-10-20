@@ -1,5 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { isGovernmentAddress } from "@ofrecord/engine";
 import type { IdentityClaims } from "@ofrecord/ports";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -54,6 +55,11 @@ export interface CreateOrganizationInput {
   now: Date;
   /** The check ceiling the profile and the adapter offer now, recorded as told (ceiling-seen.ts). */
   ceilingSeen: ChecksCeiling;
+  /**
+   * A government body (wave 6, slice F): the operator of an assisted install says so; absent, an
+   * administrator at a .gov or .mil address makes one, as such a sign-up goes to an assisted install.
+   */
+  governmentEntity?: boolean;
 }
 
 export interface CreatedOrganization {
@@ -90,8 +96,9 @@ export async function createOrganization(
           VALUES (${systemActorId}, ${organizationId}, 'system', 'System', ${by})`,
     );
     await tx.execute(
-      sql`INSERT INTO organization_settings (id, organization_id, profile_ceiling_seen, created_by_actor_id)
-          VALUES (${uuidv7()}, ${organizationId}, ${input.ceilingSeen}, ${by})`,
+      sql`INSERT INTO organization_settings (id, organization_id, profile_ceiling_seen, government_entity, created_by_actor_id)
+          VALUES (${uuidv7()}, ${organizationId}, ${input.ceilingSeen},
+            ${input.governmentEntity ?? isGovernmentAddress(input.admin.email)}, ${by})`,
     );
     const scope = { organizationId, actorId: by };
     const roles = {} as Record<keyof typeof builtinRoles, string>;

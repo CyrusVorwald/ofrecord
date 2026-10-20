@@ -20,6 +20,25 @@ async function anyColumn(client: Client, role: string, table: string, priv: stri
   return r.rows[0]?.ok;
 }
 
+/**
+ * The owner's functions `ofrecord_app` may call, each reviewed (wave 6, slice F; ADR 0018,
+ * section 8): every one judges legal holds through the one hold check and checks its caller itself.
+ */
+const reviewedDefiners: Record<string, string> = {
+  material_held:
+    "Answers only whether a legal hold covers one item, so the service can refuse a delete in the product's words.",
+  dispose_transcript:
+    "The disposal job's removal of an unadded transcript: the System Actor's alone, refused under a hold, recorded by id and hash.",
+  dispose_deleted_notes:
+    "The disposal job's removal of notes their writer deleted: the System Actor's alone, each refused under a hold, recorded by id and hash.",
+  redact_transcript_segment:
+    "A redaction that removes a segment's words: by a Member who attended or captured the meeting, refused under a hold.",
+  read_held_material:
+    "The export under a hold: a records officer's alone, of a hold in force, recording every item before it answers any.",
+  case_retention:
+    "What the Audit package prints of a Case's holds and removed transcripts, for whoever row security shows the Case.",
+};
+
 describe.skipIf(!databaseUrl())("grants", () => {
   let client: Client;
   beforeAll(async () => {
@@ -47,12 +66,17 @@ describe.skipIf(!databaseUrl())("grants", () => {
     ]);
   });
 
-  it("lets ofrecord_app execute no definer-rights function", async () => {
+  it("lets ofrecord_app execute no definer-rights function but the reviewed records functions", async () => {
     const r = await client.query<{ proname: string; ok: boolean }>(
       "SELECT p.proname, has_function_privilege('ofrecord_app', p.oid, 'EXECUTE') AS ok FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef",
     );
     expect(r.rows.length).toBeGreaterThan(0);
-    expect(r.rows.filter((f) => f.ok).map((f) => f.proname)).toEqual([]);
+    expect(
+      r.rows
+        .filter((f) => f.ok)
+        .map((f) => f.proname)
+        .sort(),
+    ).toEqual(Object.keys(reviewedDefiners).sort());
   });
 
   // A SQL function with a SET clause is planned again on every call; PL/pgSQL plans once per connection.

@@ -72,6 +72,8 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "outline_id",
   // The person's own conversation with the assistant (wave 6), which only their own page asks in.
   "conversation_id",
+  // A legal hold, the Organization's and no Project's (wave 6, slice F).
+  "legal_hold_id",
   // A page, its revisions, and one of its blocks, each placed by the `case_id` every page write
   // names (ADR 0016).
   "page_id",

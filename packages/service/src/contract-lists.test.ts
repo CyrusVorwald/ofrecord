@@ -137,6 +137,10 @@ const bindings: Record<string, () => void> = {
   referenceSourceKinds: same(schemas.referenceSourceKinds, stored.referenceSourceKinds),
   referenceTargetKinds: same(schemas.referenceTargetKinds, stored.referenceTargetKinds),
   queryRunReasons: same(schemas.queryRunReasons, stored.queryRunReasons),
+  retentionClasses: same(schemas.retentionClasses, stored.retentionClasses),
+  legalHoldKinds: same(schemas.legalHoldKinds, stored.legalHoldKinds),
+  heldMaterialKinds: same(schemas.heldMaterialKinds, stored.heldMaterialKinds),
+  disposalKinds: same(schemas.disposalKinds, stored.disposalKinds),
 };
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */

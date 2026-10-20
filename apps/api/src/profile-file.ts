@@ -340,6 +340,11 @@ const profileFileSchema = z
       checks_sample_rate: z.number().min(0).max(1).default(0.1),
       /** OfRecord's own capture, invitations, and calendars, paused: off unless set (wave 6, slice C). */
       native_meetings: z.boolean().default(false),
+      /**
+       * Whether legal holds work here (wave 6, slice F; ADR 0018, section 8): on wherever this
+       * release runs; a government customer's capture stays off where a file turns it off.
+       */
+      legal_holds: z.boolean().default(true),
     }),
     allowed_services: z
       .strictObject({

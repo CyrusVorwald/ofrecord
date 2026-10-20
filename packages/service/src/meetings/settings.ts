@@ -1,3 +1,4 @@
+import { captureNeedsHolds } from "@ofrecord/engine";
 import type { Ports } from "@ofrecord/ports";
 import {
   type CaptureRule,
@@ -27,10 +28,14 @@ export interface MeetingSettingsSet {
   calendar_reading: boolean | null;
   /** The Microsoft tenant whose Teams meetings may be linked, once an administrator consented there. */
   teams_tenant_id: string | null;
+  /** A government body, set at setup (wave 6, slice F); never a setting the Organization changes. */
+  government_entity: boolean;
 }
 
 export type MeetingSettingsDefault = {
-  [K in Exclude<keyof MeetingSettingsSet, "teams_tenant_id">]: NonNullable<MeetingSettingsSet[K]>;
+  [K in Exclude<keyof MeetingSettingsSet, "teams_tenant_id" | "government_entity">]: NonNullable<
+    MeetingSettingsSet[K]
+  >;
 } & { teams_tenant_id: string | null };
 
 /** In force for one Meeting: the rules the Organization's, then the Process's. */
@@ -38,6 +43,7 @@ export type MeetingSettingsInForce = Omit<MeetingSettingsDefault, "capture_rules
   capture_rules: CaptureRule[];
   /** Which layer turned capture off, when one did. */
   capture_off_by: "organization" | "process" | null;
+  government_entity: boolean;
 };
 
 /** The default rule: anyone from outside asks the capturing person first. */
@@ -88,10 +94,11 @@ export async function meetingSettingsOf(
     meeting_acknowledgement: MeetingAcknowledgement | null;
     calendar_reading: boolean | null;
     teams_tenant_id: string | null;
+    government_entity: boolean;
   }>(
     tx,
     sql`SELECT meeting_capture, meeting_ai, meeting_capture_rules, meeting_notice_text, meeting_acknowledgement,
-               calendar_reading, teams_tenant_id
+               calendar_reading, teams_tenant_id, government_entity
           FROM organization_settings WHERE organization_id = ${organizationId}`,
   );
   const rules = row?.meeting_capture_rules;
@@ -103,6 +110,7 @@ export async function meetingSettingsOf(
     acknowledgement: row?.meeting_acknowledgement ?? null,
     calendar_reading: row?.calendar_reading ?? null,
     teams_tenant_id: row?.teams_tenant_id ?? null,
+    government_entity: row?.government_entity ?? false,
   };
 }
 
@@ -133,6 +141,7 @@ export function settingsInForce(
     calendar_reading: set.calendar_reading ?? defaults.calendar_reading,
     teams_tenant_id: set.teams_tenant_id ?? defaults.teams_tenant_id,
     capture_off_by: offBy,
+    government_entity: set.government_entity,
   };
 }
 
@@ -140,13 +149,25 @@ export function settingsInForce(
 const CAPTURE_PAUSED =
   "Capturing a meeting in OfRecord is paused. Link the Teams meeting, or upload its transcript.";
 
+/** What a government customer's meeting says until legal holds work (ADR 0018, section 8). */
+const CAPTURE_NEEDS_HOLDS =
+  "Capture is off until legal holds work in this deployment, as records law requires for a government organization.";
+
 /** Why capture cannot be asked for, in the product's words; null when it can. */
 export function captureUnavailable(
   inForce: MeetingSettingsInForce,
   ports: Ports,
-  defaults: Pick<ServiceDefaults, "native_meetings">,
+  defaults: Pick<ServiceDefaults, "native_meetings" | "deployment_shape" | "legal_holds">,
 ): { code: "capture-unavailable" | "capture-off"; message: string } | null {
   if (!defaults.native_meetings) return { code: "capture-unavailable", message: CAPTURE_PAUSED };
+  if (
+    captureNeedsHolds({
+      shape: defaults.deployment_shape,
+      governmentEntity: inForce.government_entity,
+      legalHolds: defaults.legal_holds,
+    })
+  )
+    return { code: "capture-unavailable", message: CAPTURE_NEEDS_HOLDS };
   if (!ports.transcription)
     return { code: "capture-unavailable", message: "Capture is unavailable in this deployment." };
   if (inForce.capture_off_by === "organization")
