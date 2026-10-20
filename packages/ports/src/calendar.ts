@@ -36,9 +36,23 @@ export interface DelegatedSignIn {
     loginHint?: string;
     /** The Organization's own tenant, where the provider has them, so no other signs in. */
     tenant?: string;
+    /** The scopes asked this time, where fewer than `scopes` (`scopesFor`); all of them else. */
+    scopes?: readonly string[];
   }): string;
-  /** The grant the provider answered the browser's return with. */
-  exchange(input: { code: string; verifier: string; redirectUri: string }): Promise<CalendarGrant>;
+  /** The grant the provider answered the browser's return with, for the scopes asked. */
+  exchange(input: {
+    code: string;
+    verifier: string;
+    redirectUri: string;
+    scopes?: readonly string[];
+  }): Promise<CalendarGrant>;
+  /**
+   * Where one grant serves several apps (static review N-scopes), the scopes a set of them needs,
+   * each asked only when the person first connects that app, as Entra's incremental consent asks.
+   */
+  scopesFor?(apps: readonly string[]): string[];
+  /** The apps a grant's scopes serve. */
+  appsGranted?(scopes: readonly string[]): string[];
   /**
    * Ends the grant at the provider, where it has a way to (Google's revocation endpoint, RFC 7009);
    * absent where it has none for one grant (Entra), and the grant is then only forgotten.

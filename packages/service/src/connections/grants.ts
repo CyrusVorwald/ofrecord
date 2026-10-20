@@ -57,6 +57,8 @@ const ConnectState = z.object({
   expires_at: z.number(),
   /** What the connect is for beyond its purpose: the app a mailbox is read for. */
   detail: z.string().optional(),
+  /** The scopes asked, where fewer than the sign-in's own; the code is redeemed for them. */
+  scopes: z.array(z.string()).optional(),
 });
 type ConnectState = z.infer<typeof ConnectState>;
 
@@ -112,6 +114,8 @@ export async function startConnect(
     detail?: string;
     /** The Organization's own tenant at the provider, where it has one, so no other signs in. */
     tenant?: string | null;
+    /** The scopes to ask, where fewer than the sign-in's own (N-scopes). */
+    scopes?: readonly string[];
   },
 ): Promise<string> {
   const verifier = randomBytes(32).toString("base64url");
@@ -123,6 +127,7 @@ export async function startConnect(
     nonce: uuidv7(),
     expires_at: ctx.now.getTime() + STATE_MINUTES * 60_000,
     ...(input.detail ? { detail: input.detail } : {}),
+    ...(input.scopes ? { scopes: [...input.scopes] } : {}),
   };
   const [me] = await rows<{ email: string }>(
     ctx.tx,
@@ -134,6 +139,7 @@ export async function startConnect(
     redirectUri: input.redirectUri,
     ...(me?.email ? { loginHint: me.email } : {}),
     ...(input.tenant ? { tenant: input.tenant } : {}),
+    ...(input.scopes ? { scopes: input.scopes } : {}),
   });
 }
 
@@ -181,7 +187,12 @@ export async function finishConnect(
   const signIn = how.signInOf(state);
   if (!signIn) throw invalid(expired);
   const grant = await signIn
-    .exchange({ code: input.code, verifier: state.verifier, redirectUri: how.redirectUri })
+    .exchange({
+      code: input.code,
+      verifier: state.verifier,
+      redirectUri: how.redirectUri,
+      ...(state.scopes ? { scopes: state.scopes } : {}),
+    })
     .catch((error: unknown) => {
       if (isPortError(error, "invalid_input")) throw invalid(expired);
       throw error;

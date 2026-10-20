@@ -93,7 +93,11 @@ export async function accessFor(
     return { access: tenantId ? { tenantId, ...(member ? { member } : {}) } : undefined, ...none };
   }
   const prepared = await grantFor(deps, caller, port.signIn.provider, "link-context");
-  return prepared
+  // A grant that does not serve this app is as none: the person connects the app first (N-scopes).
+  const serves =
+    !port.signIn.appsGranted ||
+    port.signIn.appsGranted(prepared?.scopes ?? []).includes(port.source);
+  return prepared && serves
     ? { access: { grant: prepared.grant }, kept: prepared.kept, ended: prepared.ended }
     : { access: undefined, ...none };
 }
@@ -111,6 +115,8 @@ export async function grantFor(
 ): Promise<{
   grant: ContextGrant;
   account: string;
+  /** The scopes the grant holds, which say the apps it serves. */
+  scopes: string[];
   kept(ctx: Ctx): Promise<void>;
   ended(ctx: Ctx): Promise<void>;
 } | null> {
@@ -143,6 +149,7 @@ export async function grantFor(
   return {
     grant,
     account: row.account,
+    scopes: row.scopes,
     kept: async (ctx) => {
       if (rotated) await keepRotated(ctx.tx, ctx.ports.kms, PURPOSE, ctx.actor.id, row, rotated);
     },

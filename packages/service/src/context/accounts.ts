@@ -45,16 +45,25 @@ function providersOf(ports: ServiceDeps["ports"]) {
   return by;
 }
 
+/** The apps a grant serves: those its scopes cover, or every app where one grant serves all. */
+export const grantedApps = (
+  signIn: DelegatedSignIn | undefined,
+  apps: Iterable<string>,
+  row: Pick<ConnectionRow, "scopes"> | undefined,
+): string[] =>
+  row ? (signIn?.appsGranted?.(row.scopes) ?? [...apps]).filter((a) => [...apps].includes(a)) : [];
+
 const accountShown = (
   provider: string,
-  apps: Set<string> | undefined,
+  held: { signIn: DelegatedSignIn; apps: Set<string> } | undefined,
   row: ConnectionRow | undefined,
 ) => ({
   provider,
-  apps: [...(apps ?? [])],
-  available: apps !== undefined,
+  apps: [...(held?.apps ?? [])],
+  available: held !== undefined,
   account: row?.account ?? null,
   connected_at: row ? row.created_at.toISOString() : null,
+  granted_apps: grantedApps(held?.signIn, held?.apps ?? [], row),
 });
 
 const listContextAccounts = implement(contracts.listContextAccounts, {
@@ -65,7 +74,7 @@ const listContextAccounts = implement(contracts.listContextAccounts, {
       items: [...providersOf(ctx.ports)].map(([provider, p]) =>
         accountShown(
           provider,
-          p.apps,
+          p,
           live.find((c) => c.provider === provider),
         ),
       ),
@@ -82,12 +91,22 @@ const connectContextAccount = implement(contracts.connectContextAccount, {
         code: "context-account-unavailable",
         message: "This deployment cannot connect that account.",
       });
+    // Each app's scopes are asked when the person first connects it, kept with those granted.
+    const held = (await liveConnections(ctx.tx, ctx.actor.id, PURPOSE)).find(
+      (c) => c.provider === input.provider,
+    );
+    const apps = new Set([
+      ...grantedApps(named.signIn, named.apps, held),
+      ...(input.apps ?? [...named.apps]).filter((a) => named.apps.has(a)),
+    ]);
+    const scopes = named.signIn.scopesFor?.([...apps]);
     return {
       authorize_url: await startConnect(ctx, {
         purpose: PURPOSE,
         signIn: named.signIn,
         redirectUri: accountReturn(ctx.publicUrl),
         tenant: await organizationTenant(ctx, input.provider),
+        ...(scopes ? { scopes } : {}),
       }),
     };
   },
@@ -132,11 +151,7 @@ const disconnectContextAccount = implement(contracts.disconnectContextAccount, {
         detail: { provider: input.provider },
       });
     }
-    return accountShown(
-      input.provider,
-      providersOf(ctx.ports).get(input.provider)?.apps,
-      undefined,
-    );
+    return accountShown(input.provider, providersOf(ctx.ports).get(input.provider), undefined);
   },
 });
 

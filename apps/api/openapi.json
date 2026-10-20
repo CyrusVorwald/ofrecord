@@ -5242,6 +5242,12 @@
               "null"
             ]
           },
+          "granted_apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "provider": {
             "type": "string"
           }
@@ -5251,7 +5257,8 @@
           "apps",
           "available",
           "account",
-          "connected_at"
+          "connected_at",
+          "granted_apps"
         ],
         "type": "object"
       },
@@ -26137,6 +26144,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "apps": {
+                    "items": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array"
+                  },
                   "provider": {
                     "maxLength": 40,
                     "minLength": 1,

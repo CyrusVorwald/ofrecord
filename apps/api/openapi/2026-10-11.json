@@ -5242,6 +5242,12 @@
               "null"
             ]
           },
+          "granted_apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "provider": {
             "type": "string"
           }
@@ -5251,7 +5257,8 @@
           "apps",
           "available",
           "account",
-          "connected_at"
+          "connected_at",
+          "granted_apps"
         ],
         "type": "object"
       },
@@ -21047,7 +21054,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 fix SB-1: the Microsoft tenant is connected by admin consent (connect and disconnect operations), never typed; the unreleased teams_tenant_id input is removed",
+      "reason": "wave 6 fix N-scopes: connect-context-account takes the apps to connect, and accounts say the apps granted (unreleased, wave 6)",
       "date": "2026-10-20"
     }
   },
@@ -26141,6 +26148,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "apps": {
+                    "items": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array"
+                  },
                   "provider": {
                     "maxLength": 40,
                     "minLength": 1,
@@ -65472,7 +65489,7 @@
     },
     "/api/v1/projects/{project_id}/query-runs/{query_run_id}/replay": {
       "post": {
-        "description": "Replays a stored query run: reads its query again at its instant, with the access its runner holds now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the runner can no longer read, those that no longer match, those that match now, and whether the numbers are the same.",
+        "description": "Replays a stored query run: reads its query again at its instant, as the caller with the access they hold now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the caller cannot read, those that no longer match, those that match now, and whether the numbers are the same.",
         "operationId": "replay-query-run",
         "parameters": [
           {

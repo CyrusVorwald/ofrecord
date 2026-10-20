@@ -256,6 +256,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         available: true,
         account: null,
         connected_at: null,
+        granted_apps: [],
       },
     ]);
   });
@@ -507,6 +508,38 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       );
     });
 
+    it("asks each app's scopes when the person first connects it, and searches only what they granted (N-scopes)", async () => {
+      const start = async (apps: string[]) => {
+        const { authorize_url } = await h.run<{ authorize_url: string }>(
+          "connect-context-account",
+          "requester",
+          { provider: "microsoft", apps },
+        );
+        const asked = new URL(authorize_url);
+        await h.service.contextAccounts.finish(h.caller("requester"), {
+          code: "requester@example.com",
+          state: asked.searchParams.get("state") ?? "",
+        });
+        return asked.searchParams.get("scope");
+      };
+      expect(await start(["outlook"])).toBe("openid outlook.Read");
+      const shown = await h.run<{ items: { provider: string; granted_apps: string[] }[] }>(
+        "list-context-accounts",
+        "requester",
+        {},
+      );
+      expect(shown.items.find((a) => a.provider === "microsoft")?.granted_apps).toEqual([
+        "outlook",
+      ]);
+      const mailOnly = await find("requester", "retention review", "connected");
+      expect(mailOnly.leads.map((l) => l.source)).toEqual(["outlook"]);
+      expect(mailOnly.coverage.not_connected).toEqual(["teams", "sharepoint"]);
+      // Teams asked later keeps Outlook: the grant serves both.
+      expect(await start(["teams"])).toBe("openid outlook.Read teams.Read");
+      const both = await find("requester", "retention review", "connected");
+      expect(both.leads.map((l) => l.source)).toEqual(["outlook", "teams"]);
+    });
+
     it("answers a lead's link back only when it is an https address (N-href)", async () => {
       search.items.push({
         ...thread("planted", {
@@ -540,7 +573,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       const { authorize_url } = await h.run<{ authorize_url: string }>(
         "connect-context-account",
         "reviewer",
-        { provider: "microsoft" },
+        { provider: "microsoft", apps: ["outlook", "teams", "sharepoint"] },
       );
       const state = new URL(authorize_url).searchParams.get("state") ?? "";
       await h.service.contextAccounts.finish(h.caller("reviewer"), {

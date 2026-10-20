@@ -96,23 +96,36 @@ export const listOf = (v: unknown): JsonObject[] =>
   Array.isArray(v) ? v.filter(isJsonObject) : [];
 
 /**
- * The delegated scopes a person grants once, in Settings, Connected accounts, for everything OfRecord
- * reads as them from Microsoft 365, read only: their mail (a pasted link, search), their Teams chats
- * and the channels they are in, the SharePoint and OneDrive files they can open, and their calendar's
- * events, as Graph's search asks for each (https://learn.microsoft.com/en-us/graph/api/resources/search-api-overview).
- * Each reads only what the person can already read; an administrator consents once for the tenant.
+ * The delegated scopes OfRecord reads as a person from Microsoft 365, read only, each asked only when
+ * they first connect the app that needs it (static review N-scopes; Entra's incremental consent):
+ * their mail and its calendar's events for Outlook, their chats and the channels they are in for
+ * Teams, and the files they can open for SharePoint and OneDrive, as Graph's search asks for each
+ * (https://learn.microsoft.com/en-us/graph/api/resources/search-api-overview). Each reads only what
+ * the person can already read.
  */
+const BASE_SCOPES = ["openid", "email", "offline_access"] as const;
+const APP_SCOPES: Record<string, readonly string[]> = {
+  outlook: ["Mail.Read", "Calendars.Read"],
+  teams: ["Chat.Read", "ChannelMessage.Read.All"],
+  sharepoint: ["Files.Read.All", "Sites.Read.All"],
+  onedrive: ["Files.Read.All"],
+};
 const MICROSOFT_CONTEXT_SCOPES = [
-  "openid",
-  "email",
-  "offline_access",
-  "Mail.Read",
-  "Chat.Read",
-  "ChannelMessage.Read.All",
-  "Files.Read.All",
-  "Sites.Read.All",
-  "Calendars.Read",
-] as const;
+  ...new Set([...BASE_SCOPES, ...Object.values(APP_SCOPES).flat()]),
+];
+
+/** The scopes a set of apps needs, with the sign-in's own. */
+export const microsoftScopesFor = (apps: readonly string[]) => [
+  ...new Set([...BASE_SCOPES, ...apps.flatMap((a) => APP_SCOPES[a] ?? [])]),
+];
+
+/** The apps a grant's scopes serve: each whose every scope it holds. */
+export const microsoftAppsGranted = (scopes: readonly string[]) => {
+  const held = new Set(scopes.map((s) => s.replace(/^https:\/\/[^/]+\//, "").toLowerCase()));
+  return Object.entries(APP_SCOPES)
+    .filter(([, needs]) => needs.every((n) => held.has(n.toLowerCase())))
+    .map(([app]) => app);
+};
 
 /** A person's access token, their account, and their tenant. */
 interface DelegatedAccess {
@@ -158,7 +171,7 @@ export function microsoftContext(options: GraphReaderOptions): MicrosoftContext 
   return {
     cloud: options.cloud,
     graph: graphReader(options),
-    signIn,
+    signIn: { ...signIn, scopesFor: microsoftScopesFor, appsGranted: microsoftAppsGranted },
     delegated: delegatedTokens(refresh, options.clock),
   };
 }

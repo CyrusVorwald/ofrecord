@@ -102,6 +102,26 @@ contextSourceContract("teams messages on the recording", async () => {
 });
 
 describe("outlook mail", () => {
+  it("asks each app's scopes only when it is connected, and says which apps a grant serves (N-scopes)", async () => {
+    fresh();
+    const signIn = graphOutlook(options()).signIn;
+    const mail = signIn?.scopesFor?.(["outlook"]) ?? [];
+    expect(mail).toEqual(["openid", "email", "offline_access", "Mail.Read", "Calendars.Read"]);
+    expect(signIn?.scopesFor?.(["outlook", "teams"])).toEqual([
+      ...mail,
+      "Chat.Read",
+      "ChannelMessage.Read.All",
+    ]);
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const redirectUri = `${origin}/accounts/connected`;
+    const url = signIn?.authorizeUrl({ state: "s", challenge, redirectUri, scopes: mail }) ?? "";
+    expect(new URL(url).searchParams.get("scope")).toBe(mail.join(" "));
+    const back = await fetch(url, { redirect: "manual" });
+    const code = new URL(back.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const granted = await signIn?.exchange({ code, verifier, redirectUri, scopes: mail });
+    expect(signIn?.appsGranted?.(granted?.scopes ?? [])).toEqual(["outlook"]);
+  });
+
   it("asks for read scopes alone, the ones search needs too, so one connection serves both", () => {
     fresh();
     const scopes = graphOutlook(options()).signIn?.scopes ?? [];

@@ -42,6 +42,8 @@ interface Asked {
   searched: string[];
   notAllowed: string[];
   failed: string[];
+  /** Apps it covers that the person has not granted. */
+  notConnected: string[];
   kept(ctx: Ctx): Promise<void>;
 }
 
@@ -59,9 +61,21 @@ async function askProvider(
 ): Promise<Asked | "not_connected"> {
   const g = await grantFor(deps, caller, port.provider, "search-context");
   if (!g) return "not_connected";
+  // Only the apps the person granted are searched; the rest are not connected (N-scopes).
+  const granted = port.signIn.appsGranted
+    ? port.covers.filter((a) => port.signIn.appsGranted?.(g.scopes).includes(a))
+    : [...port.covers];
+  const ungranted = port.covers.filter((a) => !granted.includes(a));
+  if (!granted.length) return { ...emptyAsked(port, g.kept), notConnected: ungranted };
   try {
-    const found = await port.search({ grant: g.grant, query: q, limit: LEADS_MAX });
+    const found = await port.search({
+      grant: g.grant,
+      query: q,
+      limit: LEADS_MAX,
+      ...(ungranted.length ? { sources: granted } : {}),
+    });
     return {
+      notConnected: ungranted,
       provider: port.provider,
       leads: found.leads,
       searched: found.searched,
@@ -75,16 +89,20 @@ async function askProvider(
       return "not_connected";
     }
     if (!isPortError(error)) throw error;
-    return {
-      provider: port.provider,
-      leads: [],
-      searched: [],
-      notAllowed: [],
-      failed: [...port.covers],
-      kept: g.kept,
-    };
+    return { ...emptyAsked(port, g.kept), failed: granted, notConnected: ungranted };
   }
 }
+
+/** A provider asked and answering nothing. */
+const emptyAsked = (port: ContextSearchPort, kept: Asked["kept"]): Asked => ({
+  provider: port.provider,
+  leads: [],
+  searched: [],
+  notAllowed: [],
+  failed: [],
+  notConnected: [],
+  kept,
+});
 
 async function federate(
   deps: ServiceDeps,
@@ -100,7 +118,10 @@ async function federate(
   for (const port of Object.values(deps.ports.contextSearch ?? {})) {
     const asked = await askProvider(deps, caller, port, input.q);
     if (asked === "not_connected") out.notConnected.push(...port.covers);
-    else out.asked.push(asked);
+    else {
+      out.asked.push(asked);
+      out.notConnected.push(...asked.notConnected);
+    }
   }
   return out;
 }

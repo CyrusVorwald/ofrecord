@@ -112,13 +112,21 @@ export function memoryContextSearch(
     covers,
     items,
     searches,
+    // Each app's scope is `<app>.Read`, asked when the person first connects that app.
     signIn: {
       provider,
-      scopes: ["openid", "Mail.Read"],
-      authorizeUrl: ({ state }) => `https://login.example/authorize?state=${state}`,
-      async exchange({ code }) {
-        return { account: code, refreshToken: live, scopes: ["Mail.Read"] };
+      scopes: ["openid", ...covers.map((a) => `${a}.Read`)],
+      authorizeUrl: ({ state, scopes }) =>
+        `https://login.example/authorize?state=${state}&scope=${encodeURIComponent((scopes ?? []).join(" "))}`,
+      async exchange({ code, scopes }) {
+        return {
+          account: code,
+          refreshToken: live,
+          scopes: [...(scopes ?? ["openid", ...covers.map((a) => `${a}.Read`)])],
+        };
       },
+      scopesFor: (apps) => ["openid", ...apps.map((a) => `${a}.Read`)],
+      appsGranted: (scopes) => covers.filter((a) => scopes.includes(`${a}.Read`)),
     },
     async search({ grant, query, sources, limit }) {
       use(grant);

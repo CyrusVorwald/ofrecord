@@ -4,12 +4,13 @@ import { keys } from "@/lib/keys";
 import { mockApi, session, withShell } from "@/testing/stories";
 import { ConnectedAccountsPage } from "./connected-accounts";
 
-const microsoft = (account: string | null) => ({
+const microsoft = (account: string | null, granted: string[] = account ? ["outlook"] : []) => ({
   provider: "microsoft",
   apps: ["outlook", "teams", "sharepoint", "onedrive"],
   available: true,
   account,
   connected_at: account ? "2026-10-15T09:00:00.000Z" : null,
+  granted_apps: granted,
 });
 const queries = (items: ReturnType<typeof microsoft>[]) => [
   [keys.session(), session()],
@@ -42,8 +43,23 @@ export const Connected: Story = {
   parameters: { queries: queries([microsoft("ada@example.com")]) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Your account is connected.")).toBeVisible();
-    await expect(canvas.getByText(/ada@example.com · Connected/)).toBeVisible();
+    await expect(canvas.getByText(/ada@example.com · Outlook · Connected/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Connect" })).toBeNull();
+  },
+};
+
+/** Connected for Outlook alone: each other app is added from the row's menu when first wanted. */
+export const AddAnApp: Story = {
+  parameters: { queries: queries([microsoft("ada@example.com")]) },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Actions for Microsoft 365 account" }),
+    );
+    const body = within(document.body);
+    await expect(
+      await body.findByRole("menuitem", { name: "Add Microsoft Teams" }),
+    ).toBeInTheDocument();
+    await expect(body.queryByRole("menuitem", { name: "Add Outlook" })).toBeNull();
   },
 };
 

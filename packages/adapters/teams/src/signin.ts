@@ -50,24 +50,26 @@ export function microsoftSignIn(
     provider: "microsoft",
     scopes,
 
-    authorizeUrl: ({ state, challenge, redirectUri, loginHint, tenant }) =>
+    authorizeUrl: ({ state, challenge, redirectUri, loginHint, tenant, scopes: asked }) =>
       authorizationUrl(authorizeAt(tenant), {
         client_id: appId,
         response_type: "code",
         redirect_uri: redirectUri,
         response_mode: "query",
-        scope,
+        scope: asked ? asked.join(" ") : scope,
         state,
         code_challenge: challenge,
         code_challenge_method: "S256",
         login_hint: loginHint,
       }),
 
-    async exchange({ code, verifier, redirectUri }) {
+    async exchange({ code, verifier, redirectUri, scopes: asked }) {
       const answered = await tokenGrant(
         `${authority}/token`,
         {
           ...client,
+          // The code is redeemed for the scopes its sign-in asked, or a subset (Entra requires it).
+          scope: asked ? asked.join(" ") : scope,
           grant_type: "authorization_code",
           code,
           redirect_uri: redirectUri,
@@ -87,7 +89,7 @@ export function microsoftSignIn(
       return {
         account,
         refreshToken,
-        scopes: String(answered.scope ?? scope).split(" "),
+        scopes: String(answered.scope ?? (asked ? asked.join(" ") : scope)).split(" "),
         ...(subject ? { subject } : {}),
         ...(tenantId ? { tenantId } : {}),
       };
