@@ -61,7 +61,7 @@ function CasePage() {
   useBackKey(project.slug);
   useRecordOpen(project.id, caseId, search.file, search.via);
   // Held by the page, so the assistant stays open as the reader moves within the case.
-  const assistant = useAssistantOpen();
+  const assistant = useAssistantOpen(true, caseId);
   return (
     <Page
       number={detail.case.number}

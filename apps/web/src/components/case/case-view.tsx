@@ -240,173 +240,184 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
   const found = detail.evidence.find((item) => item.id === search.file);
   const file = found && canOpen(found) ? found : undefined;
 
+  // The case's columns follow the width it has, not the window's, so the assistant's pane beside it
+  // folds the record under the case instead of squeezing both (as Linear's details pane takes its
+  // width from the list): side by side from 64rem of its own.
   return (
-    <div
-      className={cn(
-        "flex flex-col md:min-h-0 md:flex-1 xl:flex-row xl:overflow-hidden",
-        file ? "md:overflow-hidden" : "md:overflow-y-auto",
-      )}
-    >
-      {/* Outside both columns, so it speaks while either is hidden. */}
-      <Announcement lines={announcement} />
+    <div className="@container/case flex flex-col md:min-h-0 md:flex-1">
       <div
         className={cn(
-          "@container flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto",
-          file && "md:min-h-0 md:flex-1",
+          "flex flex-col md:min-h-0 md:flex-1 @5xl/case:flex-row @5xl/case:overflow-hidden",
+          file ? "md:overflow-hidden" : "md:overflow-y-auto",
         )}
       >
-        {file && <CaseStrip detail={detail} facts={facts.slice(0, HEADING_FACTS)} />}
-        {file && (
-          <Suspense fallback={null}>
-            <DocumentViewer detail={detail} item={file} />
-          </Suspense>
-        )}
+        {/* Outside both columns, so it speaks while either is hidden. */}
+        <Announcement lines={announcement} />
         <div
           className={cn(
-            "flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8",
-            selected && "max-xl:hidden",
-            file && "md:hidden",
+            "@container flex min-w-0 flex-col @5xl/case:flex-1 @5xl/case:overflow-y-auto",
+            file && "md:min-h-0 md:flex-1",
           )}
         >
-          <CaseTitle detail={detail} headingId={CASE_HEADING} />
-          <Standing detail={detail} />
-          {(search.act === "close" || search.act === "migrate" || search.act === "reopen-case") && (
-            <CaseCommand
-              key={`${detail.case.id}-${search.act}`}
-              detail={detail}
-              act={search.act}
-              onDone={(result) =>
-                setAnnouncement(
-                  search.act === "migrate"
-                    ? result.difference.sentences
-                    : result.evaluation.blockers,
-                )
-              }
-            />
+          {file && <CaseStrip detail={detail} facts={facts.slice(0, HEADING_FACTS)} />}
+          {file && (
+            <Suspense fallback={null}>
+              <DocumentViewer detail={detail} item={file} />
+            </Suspense>
           )}
-          <Facts facts={facts.slice(0, HEADING_FACTS)} />
-          <Tabs
-            value={tab}
-            onValueChange={(value: string) => void showTab(navigate, value)}
-            className="gap-4"
+          <div
+            className={cn(
+              "flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8",
+              selected && "@max-5xl/case:hidden",
+              file && "md:hidden",
+            )}
           >
-            <TabsList variant="line" className="-ml-1.5 max-w-full overflow-x-auto">
-              <TabsTrigger value="requirements" className="max-md:h-11">
-                Requirements
-              </TabsTrigger>
-              <TabsTrigger value="evidence" className="max-md:h-11">
-                Evidence
-                <span className="text-muted-foreground tabular-nums">{detail.evidence.length}</span>
-              </TabsTrigger>
-              <BriefTrigger />
-              <PagesTrigger detail={detail} />
-              <ContextTrigger detail={detail} />
-              <TabsTrigger value="history" className="max-md:h-11">
-                History
-                {comments ? (
-                  <span className="text-muted-foreground tabular-nums">{comments}</span>
-                ) : null}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="requirements" className={panel}>
-              <h2 className="sr-only">Requirements</h2>
-              <div className="flex flex-col gap-4">
-                <RequirementList detail={detail} />
-                {search.act === "add" && (
-                  <AddRequirement key={detail.case.id} detail={detail} onDone={setAnnouncement} />
-                )}
-              </div>
-            </TabsContent>
-            <TabsContent value="evidence" className={panel}>
-              <h2 className="sr-only">Evidence</h2>
-              {detail.evidence.length ? (
-                <EvidenceList
-                  items={detail.evidence}
-                  requirements={evaluation.requirements}
-                  added
-                  advice={detail.check_advice}
-                  submitting={submitting(detail)}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Nothing has been added to this case yet.
-                </p>
-              )}
-            </TabsContent>
-            <TabsContent value="brief" className={panel}>
-              <h2 className="sr-only">Brief</h2>
-              <BriefTab detail={detail} />
-            </TabsContent>
-            <TabsContent value="pages" className={panel}>
-              <h2 className="sr-only">Pages</h2>
-              <PagesList
-                at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
-                processVersionId={detail.case.process_version_id}
+            <CaseTitle detail={detail} headingId={CASE_HEADING} />
+            <Standing detail={detail} />
+            {(search.act === "close" ||
+              search.act === "migrate" ||
+              search.act === "reopen-case") && (
+              <CaseCommand
+                key={`${detail.case.id}-${search.act}`}
+                detail={detail}
+                act={search.act}
+                onDone={(result) =>
+                  setAnnouncement(
+                    search.act === "migrate"
+                      ? result.difference.sentences
+                      : result.evaluation.blockers,
+                  )
+                }
               />
-            </TabsContent>
-            <TabsContent value="context" className={panel}>
-              <h2 className="sr-only">Context</h2>
-              <ContextList
-                at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
-                caseNumber={detail.case.number}
-              />
-            </TabsContent>
-            <TabsContent value="history" className={panel}>
-              <h2 className="sr-only">History</h2>
-              <div className="flex flex-col gap-6">
-                <AuditPackages detail={detail} />
-                <h3 className="sr-only">Entries</h3>
-                <HistoryList detail={detail} />
-              </div>
-            </TabsContent>
-          </Tabs>
-        </div>
-      </div>
-      <div
-        className={cn(
-          "px-4 py-6 md:px-8 xl:overflow-y-auto xl:border-l xl:px-6",
-          selected ? "flex flex-col gap-6 xl:w-md" : "border-t xl:w-80 xl:border-t-0",
-          file && "md:max-xl:hidden",
-        )}
-      >
-        {selected ? (
-          <>
-            <div className="flex flex-col gap-6 xl:hidden">
-              <CaseTitle detail={detail} />
-              {evaluation.ended && <Standing detail={detail} />}
-            </div>
-            <RequirementDetail
-              key={selected.id}
-              detail={detail}
-              requirement={selected}
-              act={search.act}
-              facts={
-                <div className="xl:hidden">
-                  <Facts facts={facts} />
-                </div>
-              }
-              context={
-                <DecisionContext
-                  detail={detail}
-                  requirementId={selected.id}
-                  headlineClassName="xl:hidden"
-                  history={(label) => (
-                    <Link to="." search={historySearch} className={textLink}>
-                      {label}
-                    </Link>
+            )}
+            <Facts facts={facts.slice(0, HEADING_FACTS)} />
+            <Tabs
+              value={tab}
+              onValueChange={(value: string) => void showTab(navigate, value)}
+              className="gap-4"
+            >
+              <TabsList variant="line" className="-ml-1.5 max-w-full overflow-x-auto">
+                <TabsTrigger value="requirements" className="max-md:h-11">
+                  Requirements
+                </TabsTrigger>
+                <TabsTrigger value="evidence" className="max-md:h-11">
+                  Evidence
+                  <span className="text-muted-foreground tabular-nums">
+                    {detail.evidence.length}
+                  </span>
+                </TabsTrigger>
+                <BriefTrigger />
+                <PagesTrigger detail={detail} />
+                <ContextTrigger detail={detail} />
+                <TabsTrigger value="history" className="max-md:h-11">
+                  History
+                  {comments ? (
+                    <span className="text-muted-foreground tabular-nums">{comments}</span>
+                  ) : null}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="requirements" className={panel}>
+                <h2 className="sr-only">Requirements</h2>
+                <div className="flex flex-col gap-4">
+                  <RequirementList detail={detail} />
+                  {search.act === "add" && (
+                    <AddRequirement key={detail.case.id} detail={detail} onDone={setAnnouncement} />
                   )}
+                </div>
+              </TabsContent>
+              <TabsContent value="evidence" className={panel}>
+                <h2 className="sr-only">Evidence</h2>
+                {detail.evidence.length ? (
+                  <EvidenceList
+                    items={detail.evidence}
+                    requirements={evaluation.requirements}
+                    added
+                    advice={detail.check_advice}
+                    submitting={submitting(detail)}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Nothing has been added to this case yet.
+                  </p>
+                )}
+              </TabsContent>
+              <TabsContent value="brief" className={panel}>
+                <h2 className="sr-only">Brief</h2>
+                <BriefTab detail={detail} />
+              </TabsContent>
+              <TabsContent value="pages" className={panel}>
+                <h2 className="sr-only">Pages</h2>
+                <PagesList
+                  at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+                  processVersionId={detail.case.process_version_id}
                 />
-              }
-            />
-          </>
-        ) : (
-          <>
-            <FileCitedBy versionId={file?.document_version_id} />
-            <CaseRecord detail={detail} facts={facts.slice(HEADING_FACTS)} />
-          </>
-        )}
+              </TabsContent>
+              <TabsContent value="context" className={panel}>
+                <h2 className="sr-only">Context</h2>
+                <ContextList
+                  at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+                  caseNumber={detail.case.number}
+                />
+              </TabsContent>
+              <TabsContent value="history" className={panel}>
+                <h2 className="sr-only">History</h2>
+                <div className="flex flex-col gap-6">
+                  <AuditPackages detail={detail} />
+                  <h3 className="sr-only">Entries</h3>
+                  <HistoryList detail={detail} />
+                </div>
+              </TabsContent>
+            </Tabs>
+          </div>
+        </div>
+        <div
+          className={cn(
+            "@container px-4 py-6 md:px-8 @5xl/case:overflow-y-auto @5xl/case:border-l @5xl/case:px-6",
+            selected
+              ? "flex flex-col gap-6 @5xl/case:w-md"
+              : "border-t @5xl/case:w-80 @5xl/case:border-t-0",
+            file && "md:@max-5xl/case:hidden",
+          )}
+        >
+          {selected ? (
+            <>
+              <div className="flex flex-col gap-6 @5xl/case:hidden">
+                <CaseTitle detail={detail} />
+                {evaluation.ended && <Standing detail={detail} />}
+              </div>
+              <RequirementDetail
+                key={selected.id}
+                detail={detail}
+                requirement={selected}
+                act={search.act}
+                facts={
+                  <div className="@5xl/case:hidden">
+                    <Facts facts={facts} />
+                  </div>
+                }
+                context={
+                  <DecisionContext
+                    detail={detail}
+                    requirementId={selected.id}
+                    headlineClassName="@5xl/case:hidden"
+                    history={(label) => (
+                      <Link to="." search={historySearch} className={textLink}>
+                        {label}
+                      </Link>
+                    )}
+                  />
+                }
+              />
+            </>
+          ) : (
+            <>
+              <FileCitedBy versionId={file?.document_version_id} />
+              <CaseRecord detail={detail} facts={facts.slice(HEADING_FACTS)} />
+            </>
+          )}
+        </div>
+        <DecideControl detail={detail} bar />
       </div>
-      <DecideControl detail={detail} bar />
     </div>
   );
 }

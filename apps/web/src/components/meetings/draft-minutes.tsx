@@ -49,21 +49,7 @@ export function DraftMinutes({
             ? `${outline.name}, drafted by the assistant for you.`
             : `Draft the ${outline.name.toLowerCase()} from the transcript and the case.`}
       </span>
-      {draft?.status === "open" && (
-        <Link to="/drafts/$draftId" params={{ draftId: draft.id }} className={textLink}>
-          Review and send
-        </Link>
-      )}
-      {draft?.status === "sent" && draft.page_id && projectSlug && (
-        <Link
-          to="/projects/$projectSlug/cases/$caseId/pages/$pageId"
-          params={{ projectSlug, caseId, pageId: draft.page_id }}
-          search={{}}
-          className={textLink}
-        >
-          Open the minutes to freeze them
-        </Link>
-      )}
+      {draft && <MinutesLink draft={draft} caseId={caseId} projectSlug={projectSlug} />}
       <Button
         size="sm"
         variant="ghost"
@@ -84,5 +70,34 @@ export function DraftMinutes({
         </p>
       )}
     </section>
+  );
+}
+
+/** Where the minutes' Draft stands: open, to review and send; sent, to open and freeze. */
+function MinutesLink({
+  draft,
+  caseId,
+  projectSlug,
+}: {
+  draft: { id: string; status: string; page_id: string | null };
+  caseId: string;
+  projectSlug: string | undefined;
+}) {
+  if (draft.status === "open")
+    return (
+      <Link to="/drafts/$draftId" params={{ draftId: draft.id }} className={textLink}>
+        Review and send
+      </Link>
+    );
+  if (draft.status !== "sent" || !draft.page_id || !projectSlug) return null;
+  return (
+    <Link
+      to="/projects/$projectSlug/cases/$caseId/pages/$pageId"
+      params={{ projectSlug, caseId, pageId: draft.page_id }}
+      search={{}}
+      className={textLink}
+    >
+      Open the minutes to freeze them
+    </Link>
   );
 }

@@ -1534,6 +1534,14 @@ export const DocumentOnATablet: Story = {
   name: "Document on a tablet",
   parameters: { url: `/?requirement=budget&file=${quote.id}` },
   globals: { viewport: { value: "tablet" } },
+  // The case beside the app's sidebar on a tablet has less than the 64rem its two columns need.
+  decorators: [
+    (Story) => (
+      <div className="flex h-dvh w-3xl flex-col">
+        <Story />
+      </div>
+    ),
+  ],
   beforeEach: withFiles,
   play: async ({ canvas, userEvent }) => {
     await drawn("Laptop quote");

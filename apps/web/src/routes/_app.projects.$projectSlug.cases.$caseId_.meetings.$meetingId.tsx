@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { CaseChildHeader, loadOrNotFound } from "@/components/case/case-child";
+import { CaseChildFrame, loadOrNotFound } from "@/components/case/case-child";
 import { LoadError } from "@/components/error-message";
 import { MeetingView } from "@/components/meetings/meeting-view";
 import { PageLoading } from "@/components/page-loading";
@@ -65,9 +65,8 @@ function Frame({ children }: { children: ReactNode }) {
     enabled: false,
   }).data?.title;
   return (
-    <>
-      <CaseChildHeader caseId={caseId} tab="context" label={title ?? "Meeting"} />
+    <CaseChildFrame caseId={caseId} tab="context" label={title ?? "Meeting"}>
       {children}
-    </>
+    </CaseChildFrame>
   );
 }

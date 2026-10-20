@@ -570,7 +570,7 @@ function RequirementHeading({
             className={buttonVariants({
               variant: "ghost",
               size: "icon-sm",
-              className: "-mr-2 max-xl:hidden",
+              className: "-mr-2 hidden @5xl/case:inline-flex",
             })}
           >
             <XIcon aria-hidden />
