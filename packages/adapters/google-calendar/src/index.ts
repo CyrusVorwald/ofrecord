@@ -119,6 +119,19 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
       return { account, refreshToken, scopes: String(answered.scope ?? "").split(" ") };
     },
 
+    // Google's revocation endpoint ends the grant and every token from it (RFC 7009).
+    async revoke(refreshToken) {
+      await boundedFetch(
+        `${hosts.oauth}/revoke`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ token: refreshToken }),
+        },
+        { who: SIGN_IN, timeoutMs: 10_000 },
+      );
+    },
+
     async events({ refreshToken, from, to }) {
       const answered = await token(
         { grant_type: "refresh_token", refresh_token: refreshToken },

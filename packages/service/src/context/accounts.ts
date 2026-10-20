@@ -6,6 +6,7 @@ import {
   endConnection,
   finishConnect,
   liveConnections,
+  revokeAtProvider,
   startConnect,
 } from "../connections/grants.ts";
 import { refused } from "../errors.ts";
@@ -110,6 +111,14 @@ export async function finishContextAccount(
 
 const disconnectContextAccount = implement(contracts.disconnectContextAccount, {
   scope: "organization",
+  prepare: (deps, caller, input) =>
+    revokeAtProvider(
+      deps,
+      caller,
+      PURPOSE,
+      providersOf(deps.ports).get(input.provider)?.signIn,
+      "disconnect-context-account",
+    ),
   async handler(ctx, input) {
     const live = (await liveConnections(ctx.tx, ctx.actor.id, PURPOSE)).find(
       (c) => c.provider === input.provider,

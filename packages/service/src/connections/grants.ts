@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { AuditKind } from "../audit/log.ts";
 import { audit } from "../audit/log.ts";
 import { invalid } from "../errors.ts";
-import { runInContext } from "../registry/context.ts";
+import { runAs, runInContext } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -274,4 +274,39 @@ export async function keepRotated(
   await tx.execute(
     sql`UPDATE account_connections SET token_sealed = ${sealed} WHERE id = ${row.id} AND revoked_at IS NULL`,
   );
+}
+
+/**
+ * Ends the caller's live grant at its provider before it is forgotten, where the provider has a way
+ * to (static review N-revoke): Google's revocation endpoint. Entra has none for one refresh token,
+ * so there the grant is only forgotten, and lapses after 90 days unused. Best effort, before the
+ * transaction: a provider that fails does not keep the person connected.
+ */
+export async function revokeAtProvider(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  purpose: AccountPurpose,
+  signIn: DelegatedSignIn | undefined,
+  operation: string,
+): Promise<void> {
+  if (!signIn?.revoke) return;
+  const row = await runAs(deps, caller, operation, async (ctx) =>
+    (await liveConnections(ctx.tx, ctx.actor.id, purpose)).find(
+      (c) => c.provider === signIn.provider,
+    ),
+  );
+  if (!row) return;
+  const token = await refreshTokenOf(deps.ports.kms, purpose, caller.actor.id, row).catch(
+    () => null,
+  );
+  if (token) await signIn.revoke(token).catch(() => undefined);
+}
+
+/** Ends every grant of a person, as removing them as a Member does: their tokens cleared. */
+export async function endConnectionsOf(tx: Tx, actorId: string, now: Date): Promise<number> {
+  const ended = await tx.execute(
+    sql`UPDATE account_connections SET revoked_at = ${now}, token_sealed = NULL
+         WHERE actor_id = ${actorId} AND revoked_at IS NULL`,
+  );
+  return ended.rowCount ?? 0;
 }

@@ -52,6 +52,7 @@ function fakeOutlook() {
   const items = new Map<string, ContextCandidate>();
   const inbox: ContextCandidate[] = [];
   const reads: ContextAccess[] = [];
+  const revoked: string[] = [];
   let issued = 0;
   const use = (access: ContextAccess | undefined) => {
     if (!access) throw new PortError("not_consented", "Connect it.");
@@ -87,6 +88,10 @@ function fakeOutlook() {
           ...(tenantId ? { tenantId } : {}),
         };
       },
+      async revoke(refreshToken) {
+        revoked.push(refreshToken);
+        live.delete(refreshToken);
+      },
     },
     async resolve({ url, access }) {
       const id = /^https:\/\/outlook\.example\/mail\/id\/(.+)$/.exec(url)?.[1];
@@ -109,7 +114,7 @@ function fakeOutlook() {
       return { items: inbox.slice(from), cursor: String(inbox.length) };
     },
   };
-  return { port, items, inbox, live, ended, reads };
+  return { port, items, inbox, live, ended, reads, revoked };
 }
 
 /**
@@ -355,6 +360,8 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     );
     expect(shown.account).toBeNull();
     expect((await accounts("reviewer")).items.map((a) => a.account)).toEqual([null]);
+    // The grant is ended at the provider too, where it can be (N-revoke).
+    expect(outlook.revoked).toHaveLength(1);
     const listed = await h.run<{ items: Item[] }>("list-case-context", "requester", at);
     expect(listed.items.map((i) => i.title)).toContain("Thread a");
   });
@@ -760,5 +767,30 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       await h.drain();
       expect(outlook.reads.length).toBe(reads + 1);
     });
+  });
+
+  it("ends a removed member's grants (N-revoke)", async () => {
+    await connectAs("requester", "requester@example.com|11111111-2222-4333-8444-555555555555");
+    const live = async () =>
+      (
+        await h.sql("requester", (tx) =>
+          rows<{ n: number }>(
+            tx,
+            sql`SELECT count(*)::int AS n FROM account_connections WHERE token_sealed IS NOT NULL`,
+          ),
+        )
+      )[0]?.n;
+    const all = async () =>
+      (
+        await h.sql("requester", (tx) =>
+          rows<{ n: number }>(tx, sql`SELECT count(*)::int AS n FROM account_connections`),
+        )
+      )[0]?.n ?? 0;
+    expect(await live()).toBe(1);
+    const rowsBefore = await all();
+    await h.run("remove-member", "admin", { member_id: h.people.requester.memberId });
+    // Their rows are still theirs to read, every token cleared.
+    expect(await all()).toBe(rowsBefore);
+    expect(await live()).toBe(0);
   });
 });

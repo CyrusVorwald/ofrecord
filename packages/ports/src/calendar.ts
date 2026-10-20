@@ -39,6 +39,11 @@ export interface DelegatedSignIn {
   }): string;
   /** The grant the provider answered the browser's return with. */
   exchange(input: { code: string; verifier: string; redirectUri: string }): Promise<CalendarGrant>;
+  /**
+   * Ends the grant at the provider, where it has a way to (Google's revocation endpoint, RFC 7009);
+   * absent where it has none for one grant (Entra), and the grant is then only forgotten.
+   */
+  revoke?(refreshToken: string): Promise<void>;
 }
 
 export interface CalendarGrant {

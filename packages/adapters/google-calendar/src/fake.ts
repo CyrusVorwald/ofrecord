@@ -89,6 +89,10 @@ export function fakeGoogle(publicUrl: string): {
     const path = url.pathname.slice(FAKE_GOOGLE_PATH.length);
     if (request.method === "GET" && path === "/accounts/o/oauth2/v2/auth") return consent(url);
     if (request.method === "POST" && path === "/oauth/token") return token(request);
+    if (request.method === "POST" && path === "/oauth/revoke") {
+      refreshes.delete(new URLSearchParams(await request.text()).get("token") ?? "");
+      return json({});
+    }
     if (request.method === "GET" && path === "/calendar/calendar/v3/calendars/primary/events")
       return events(request, url);
     return json({ error: { code: 404 } }, 404);

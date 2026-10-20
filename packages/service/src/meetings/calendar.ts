@@ -17,6 +17,7 @@ import {
   keepRotated,
   liveConnections,
   refreshTokenOf,
+  revokeAtProvider,
   startConnect,
 } from "../connections/grants.ts";
 import { organizationTenant } from "../context/access.ts";
@@ -128,6 +129,8 @@ export async function finishCalendar(
 
 const disconnectCalendar = implement(contracts.disconnectCalendar, {
   scope: "organization",
+  prepare: (deps, caller, input) =>
+    revokeAtProvider(deps, caller, "calendar", portOf(deps, input.provider), "disconnect-calendar"),
   async handler(ctx, input) {
     const live = (await liveCalendars(ctx)).find((c) => c.provider === input.provider);
     if (live) {
