@@ -1,10 +1,12 @@
+import { Button } from "@ofrecord/ui/components/button";
 import { Input } from "@ofrecord/ui/components/input";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { SearchIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Channel } from "@/lib/capture/frames";
 import { offsetWords, type Segment, speakerWords, transcriptOptions } from "@/lib/meetings";
+import { continuesRun, matchesOf, stepMatch } from "@/lib/transcript";
 import type { LiveFinal } from "./use-capture";
 
 interface OnMeeting {
@@ -37,8 +39,10 @@ const fromSegment = (s: Segment, me: string): Line => ({
 /**
  * The transcript beside the notes (docs/client-architecture.md, Meetings), as Granola's drawer
  * lays it: the reader's own channel on the right, everyone else on the left, each line with its
- * speaker, how the speaker is known ("from Microsoft Teams", "not confirmed"), and its moment;
- * the line being heard now at the foot, never stored; Find in transcript at the head.
+ * speaker, how the speaker is known ("from Microsoft Teams", "not confirmed"), and its moment, a
+ * speaker's consecutive lines under one name; the line being heard now at the foot, never stored;
+ * Find in transcript at the head, which marks every match in place and steps through them with
+ * Enter and Shift with Enter, "2 of 5", as a browser's find does.
  */
 export function TranscriptPanel({
   at,
@@ -74,14 +78,21 @@ export function TranscriptPanel({
         live: true,
       })),
   ];
-  const needle = find.trim().toLowerCase();
-  const shown = needle ? lines.filter((l) => l.text.toLowerCase().includes(needle)) : lines;
+  const needle = find.trim();
+  const matches = matchesOf(lines, find);
+  const [current, setCurrent] = useState(0);
+  const shownMatch = matches.length ? Math.min(current, matches.length - 1) : -1;
+  const currentKey = shownMatch >= 0 ? lines[matches[shownMatch] as number]?.key : undefined;
+  const runs = continuesRun(lines);
   const hearing = (Object.entries(interim) as [string, string | undefined][]).filter(([, t]) => t);
+  const step = (by: 1 | -1) => setCurrent(stepMatch(matches.length, shownMatch, by));
   useEffect(() => {
-    if (focus && stored.some((s) => s.id === focus))
+    if (currentKey)
+      document.getElementById(`segment-${currentKey}`)?.scrollIntoView?.({ block: "center" });
+    else if (focus && stored.some((s) => s.id === focus))
       document.getElementById(`segment-${focus}`)?.scrollIntoView?.({ block: "center" });
     else if (!needle) end.current?.scrollIntoView?.({ block: "nearest" });
-  }, [lines.length, hearing.length, needle, focus]);
+  }, [lines.length, hearing.length, needle, focus, currentKey]);
   return (
     <div className="flex min-h-0 flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -101,18 +112,57 @@ export function TranscriptPanel({
             aria-label="Find in transcript"
             placeholder="Find in transcript"
             value={find}
-            onChange={(e) => setFind(e.target.value)}
-            className="pl-8"
+            onChange={(e) => {
+              setFind(e.target.value);
+              setCurrent(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || matches.length === 0) return;
+              e.preventDefault();
+              step(e.shiftKey ? -1 : 1);
+            }}
+            className={needle ? "pr-32 pl-8" : "pl-8"}
             data-touch
           />
+          {needle && (
+            <span className="absolute inset-y-0 right-1 flex items-center gap-0.5 text-xs text-muted-foreground">
+              <span role="status" className="px-1 tabular-nums">
+                {matches.length ? `${shownMatch + 1} of ${matches.length}` : "No match"}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Previous match"
+                disabled={matches.length === 0}
+                onClick={() => step(-1)}
+              >
+                <ChevronUpIcon aria-hidden />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Next match"
+                disabled={matches.length === 0}
+                onClick={() => step(1)}
+              >
+                <ChevronDownIcon aria-hidden />
+              </Button>
+            </span>
+          )}
         </div>
       )}
       {lines.length === 0 && hearing.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
         <ol className="flex flex-col gap-2" aria-live="off">
-          {shown.map((l) => (
-            <TranscriptLine key={l.key} line={l} focused={l.key === focus} />
+          {lines.map((l, i) => (
+            <TranscriptLine
+              key={l.key}
+              line={l}
+              focused={l.key === focus || l.key === currentKey}
+              continues={runs[i] ?? false}
+              found={matches.includes(i)}
+            />
           ))}
           {!needle &&
             hearing.map(([channel, text]) => (
@@ -133,27 +183,47 @@ export function TranscriptPanel({
   );
 }
 
-function TranscriptLine({ line, focused }: { line: Line; focused: boolean }) {
+/**
+ * One line: its speaker, how they are known, and its moment over the first of a speaker's run,
+ * the moment alone, on hover and focus, over each line after it; a match of Find is marked.
+ */
+function TranscriptLine({
+  line,
+  focused,
+  continues,
+  found,
+}: {
+  line: Line;
+  focused: boolean;
+  continues: boolean;
+  found: boolean;
+}) {
   return (
     <li
       id={`segment-${line.key}`}
       aria-current={focused ? "true" : undefined}
       className={cn(
-        "flex scroll-mt-4 flex-col gap-0.5 rounded-md",
+        "group/line flex scroll-mt-4 flex-col gap-0.5 rounded-md",
         line.mine && "items-end",
+        continues && "-mt-1",
         focused && "ring-2 ring-ring",
       )}
     >
-      <span className="flex gap-1.5 text-xs text-muted-foreground">
-        {line.speaker && <span className="font-medium text-foreground">{line.speaker}</span>}
-        {line.source && <span>{line.source}</span>}
-        <span className="tabular-nums">{offsetWords(line.at)}</span>
-      </span>
+      {continues ? (
+        <span className="sr-only">{offsetWords(line.at)}</span>
+      ) : (
+        <span className="flex gap-1.5 text-xs text-muted-foreground">
+          {line.speaker && <span className="font-medium text-foreground">{line.speaker}</span>}
+          {line.source && <span>{line.source}</span>}
+          <span className="tabular-nums">{offsetWords(line.at)}</span>
+        </span>
+      )}
       <p
         className={cn(
           "max-w-5/6 rounded-md px-2.5 py-1.5 text-sm wrap-anywhere",
           line.mine ? "bg-secondary" : "bg-muted",
           line.gap && "text-muted-foreground italic",
+          found && "ring-1 ring-ring/50",
           line.live && "opacity-80",
         )}
       >

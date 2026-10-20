@@ -68,7 +68,29 @@ export const FromTeams: Story = {
   },
 };
 
-/** Find in transcript keeps the lines that hold the words. */
+/** One speaker's consecutive lines sit under their name once, as Granola groups them. */
+export const Runs: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [
+        keys.transcript(MEETING_ID),
+        page([segment(1), segment(3), segment(5), segment(2), segment(4)]),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Sentinel line 5.")).toBeVisible();
+    // Others speak three lines in a row, then Ada two: two names over five lines.
+    await expect(canvas.getAllByText("Others")).toHaveLength(1);
+    await expect(canvas.getAllByText(people.ada.name)).toHaveLength(1);
+  },
+};
+
+/**
+ * Find in transcript marks every line with the words in place and steps through them, "1 of 2",
+ * Enter to the next and Shift with Enter back, the lines around them kept.
+ */
 export const Find: Story = {
   parameters: {
     queries: [
@@ -77,11 +99,23 @@ export const Find: Story = {
     ],
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(
-      await canvas.findByRole("searchbox", { name: "Find in transcript" }),
-      "line 4",
+    const field = await canvas.findByRole("searchbox", { name: "Find in transcript" });
+    await userEvent.type(field, "sentinel line");
+    await expect(canvas.getByRole("status")).toHaveTextContent("1 of 3");
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("status")).toHaveTextContent("2 of 3");
+    await expect(canvas.getByText("Sentinel line 2.").closest("li")).toHaveAttribute(
+      "aria-current",
+      "true",
     );
-    await expect(canvas.getByText("Sentinel line 4.")).toBeVisible();
-    await expect(canvas.queryByText("Sentinel line 2.")).toBeNull();
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    await expect(canvas.getByRole("status")).toHaveTextContent("1 of 3");
+    await userEvent.click(canvas.getByRole("button", { name: "Previous match" }));
+    await expect(canvas.getByRole("status")).toHaveTextContent("3 of 3");
+    await userEvent.clear(field);
+    await userEvent.type(field, "line 4");
+    await expect(canvas.getByRole("status")).toHaveTextContent("1 of 1");
+    // The other lines stay, as a find in place keeps them.
+    await expect(canvas.getByText("Sentinel line 2.")).toBeVisible();
   },
 };
