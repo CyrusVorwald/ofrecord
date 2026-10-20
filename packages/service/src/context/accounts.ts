@@ -46,7 +46,7 @@ function providersOf(ports: ServiceDeps["ports"]) {
 }
 
 /** The apps a grant serves: those its scopes cover, or every app where one grant serves all. */
-export const grantedApps = (
+const grantedApps = (
   signIn: DelegatedSignIn | undefined,
   apps: Iterable<string>,
   row: Pick<ConnectionRow, "scopes"> | undefined,

@@ -115,12 +115,12 @@ const MICROSOFT_CONTEXT_SCOPES = [
 ];
 
 /** The scopes a set of apps needs, with the sign-in's own. */
-export const microsoftScopesFor = (apps: readonly string[]) => [
+const microsoftScopesFor = (apps: readonly string[]) => [
   ...new Set([...BASE_SCOPES, ...apps.flatMap((a) => APP_SCOPES[a] ?? [])]),
 ];
 
 /** The apps a grant's scopes serve: each whose every scope it holds. */
-export const microsoftAppsGranted = (scopes: readonly string[]) => {
+const microsoftAppsGranted = (scopes: readonly string[]) => {
   const held = new Set(scopes.map((s) => s.replace(/^https:\/\/[^/]+\//, "").toLowerCase()));
   return Object.entries(APP_SCOPES)
     .filter(([, needs]) => needs.every((n) => held.has(n.toLowerCase())))
