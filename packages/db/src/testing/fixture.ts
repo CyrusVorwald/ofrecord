@@ -167,13 +167,19 @@ class Seeder {
 
   /** Inserts a notice as its Organization's System Actor, its one writer (policies.ts). */
   async notice(row: Row & { id: string; organization_id: string; created_by_actor_id: string }) {
+    return this.asSystem(row.organization_id, () => this.insert("notifications", row));
+  }
+
+  /** Runs `fn` as the Organization's System Actor, answering its Actor id to `fn`. */
+  async asSystem<T>(organizationId: string, fn: (systemActorId: string) => Promise<T>) {
     const { rows } = await this.client.query<{ id: string }>(
       "SELECT system_actor_id AS id FROM organizations WHERE id = $1",
-      [row.organization_id],
+      [organizationId],
     );
-    await applySession(this.client, { ...this.session, actorId: rows[0]?.id ?? "" });
+    const systemActorId = rows[0]?.id ?? "";
+    await applySession(this.client, { ...this.session, actorId: systemActorId });
     try {
-      return await this.insert("notifications", row);
+      return await fn(systemActorId);
     } finally {
       await applySession(this.client, this.session);
     }
@@ -1684,6 +1690,19 @@ async function seedProject(
     message_id: "1",
     ...base,
   });
+  // The Admin's calendar, connected and then disconnected (wave 6, slice C): one per Project, so
+  // none is live and the live one per person and provider stays free.
+  await s.insert("calendar_connections", {
+    id: uuidv7(),
+    actor_id: adminActorId,
+    provider: "microsoft",
+    account: "admin@example.test",
+    scopes: ["Calendars.Read"],
+    state_nonce: `calendar-${projectId}`,
+    revoked_at: new Date(),
+    ...orgBase,
+    created_by_actor_id: adminActorId,
+  });
   // The Slack workspace the Organization added the app to (ADR 0014).
   await s.insert("chat_workspaces", {
     id: uuidv7(),
@@ -2037,6 +2056,80 @@ async function seedProject(
     linked_by_actor_id: adminActorId,
     linked_at: new Date(),
     ...base,
+  });
+  // The Admin's own notes for the Meeting (wave 6, slice C).
+  await s.insert("personal_notes", {
+    id: uuidv7(),
+    meeting_id: meetingId,
+    owner_actor_id: adminActorId,
+    content: { type: "doc", content: [] },
+    client_at: new Date(),
+    ...base,
+  });
+  // A Teams Meeting linked to the Case: the System's subscription, a segment, and Copilot's summary.
+  const teamsMeetingId = await s.insert("meetings", {
+    id: uuidv7(),
+    title: "Kickoff",
+    starts_at: new Date(),
+    source: "teams",
+    platform_state: "fetched",
+    platform_meeting: { tenant_id: "t", organizer_id: "o", online_meeting_id: "m" },
+    ...base,
+  });
+  await s.insert("meeting_cases", {
+    id: uuidv7(),
+    meeting_id: teamsMeetingId,
+    case_id: caseId,
+    ...base,
+  });
+  await s.insert("meeting_attendees", {
+    id: uuidv7(),
+    meeting_id: teamsMeetingId,
+    actor_id: adminActorId,
+    name: "Admin",
+    kind: "member",
+    ...base,
+  });
+  // Written by the System, as the Graph fetch writes them.
+  await s.asSystem(organizationId, async (system) => {
+    await s.insert("transcript_segments", {
+      id: uuidv7(),
+      meeting_id: teamsMeetingId,
+      sequence: 1,
+      starts_ms: 0,
+      ends_ms: 1000,
+      text: "Welcome.",
+      speaker_label: "Admin",
+      speaker_source: "platform",
+      adapter: "platform",
+      model_name: "teams",
+      model_version: "webvtt",
+      ...base,
+      created_by_actor_id: system,
+    });
+    await s.insert("platform_summaries", {
+      id: uuidv7(),
+      meeting_id: teamsMeetingId,
+      platform: "teams",
+      product: "Microsoft 365 Copilot",
+      source_id: "insight-1",
+      content: { notes: [], action_items: [] },
+      content_hash: "0".repeat(64),
+      fetched_at: new Date(),
+      ...base,
+      created_by_actor_id: system,
+    });
+    await s.insert("platform_subscriptions", {
+      id: uuidv7(),
+      platform: "teams",
+      meeting_id: teamsMeetingId,
+      subscription_id: `sub-${projectId}`,
+      resource: "communications/onlineMeetings/m/transcripts",
+      expires_at: new Date(Date.now() + 86_400_000),
+      client_state_hash: "0".repeat(64),
+      ...base,
+      created_by_actor_id: system,
+    });
   });
   const org = { id: organizationId, adminActorId };
   const runIn = { id: projectId, processId, processVersionId };

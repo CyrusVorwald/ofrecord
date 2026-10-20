@@ -50,7 +50,7 @@ const listed = (items: ContextItem[], suggestions: ContextItem[] = []) => ({ ite
 const meta = {
   title: "Case/Context",
   component: ContextList,
-  args: { at: { project_id: PROJECT_ID, case_id: CASE_ID } },
+  args: { at: { project_id: PROJECT_ID, case_id: CASE_ID }, caseNumber: 35 },
   parameters: {
     queries: [...caseQueries(), [keys.session(), writer], [listKey, listed([])]],
   },
@@ -63,6 +63,35 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Nothing is connected yet/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Link" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Add meeting" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Link meeting" })).toBeVisible();
+  },
+};
+
+/** A meeting is a row among the others, a link to its page in OfRecord rather than to an app. */
+export const WithMeeting: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), writer],
+      [
+        listKey,
+        listed([
+          item(7, {
+            origin: "meeting",
+            source: "teams",
+            kind: "meeting",
+            url: null,
+            title: "Sentinel kickoff",
+            cite: null,
+          }),
+        ]),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const row = await canvas.findByRole("link", { name: /Sentinel kickoff/ });
+    await expect(row).toHaveAttribute("href", expect.stringContaining("/meetings/"));
   },
 };
 

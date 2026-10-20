@@ -18,7 +18,9 @@
     "logs": "stdout",
     "chat": ["teams", "slack"],
     "transcription": "fixture",
-    "context_sources": ["fixture"]
+    "context_sources": ["fixture"],
+    "meeting_platforms": ["teams"],
+    "calendars": ["microsoft", "google"]
   },
   "chat": {
     "teams": {

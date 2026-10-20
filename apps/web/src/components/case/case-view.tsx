@@ -20,7 +20,7 @@ import { Section } from "@/components/section";
 import { CaseStateBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import { type Action, inGroup, useActions } from "@/lib/actions";
-import { type CaseSearch, openAct, submitting } from "@/lib/case";
+import { type CaseSearch, isCaseTab, openAct, submitting } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
 import { contextList } from "@/lib/context";
 import { canOpen } from "@/lib/files";
@@ -54,9 +54,7 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
   navigate({
     to: ".",
     search: ({ tab: _tab, act: _act, ...prev }: CaseSearch): CaseSearch =>
-      value === "evidence" || value === "pages" || value === "context" || value === "history"
-        ? { ...prev, tab: value }
-        : prev,
+      isCaseTab(value) ? { ...prev, tab: value } : prev,
   });
 
 /** The case's History, from a requirement open, over any document or form. */
@@ -286,7 +284,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             onValueChange={(value: string) => void showTab(navigate, value)}
             className="gap-4"
           >
-            <TabsList variant="line" className="-ml-1.5">
+            <TabsList variant="line" className="-ml-1.5 max-w-full overflow-x-auto">
               <TabsTrigger value="requirements" className="max-md:h-11">
                 Requirements
               </TabsTrigger>
@@ -334,7 +332,10 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             </TabsContent>
             <TabsContent value="context" className={panel}>
               <h2 className="sr-only">Context</h2>
-              <ContextList at={{ project_id: detail.case.project_id, case_id: detail.case.id }} />
+              <ContextList
+                at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+                caseNumber={detail.case.number}
+              />
             </TabsContent>
             <TabsContent value="history" className={panel}>
               <h2 className="sr-only">History</h2>

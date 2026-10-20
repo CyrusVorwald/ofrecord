@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import { createdAt, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -226,6 +235,153 @@ export const transcriptSegments = pgTable(
       ),
       c.unique(t.meetingId, t.sequence),
       c.unique(t.meetingId, t.channel, t.startsMs),
+    ];
+  },
+);
+
+/** The calendars a person may connect, and the platforms a transcript is fetched from (slice C). */
+export const calendarProviders = ["microsoft", "google"] as const;
+export const meetingPlatforms = ["teams"] as const;
+
+/**
+ * Your notes (ADR 0018, section 4): one person's notepad for one Meeting, private to the writer, not
+ * an administrator, not the System. `content` is the editor's document; `client_at` the instant the
+ * writer's device saved it, so an older save that arrives late is ignored (Granola queues a note's
+ * saves one at a time). `added_document_version_id` is set once, when the writer adds them to the
+ * Case; `deleted_at` once, refused under a hold (slice F).
+ */
+export const personalNotes = pgTable(
+  "personal_notes",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    meetingId: uuid("meeting_id").notNull(),
+    ownerActorId: uuid("owner_actor_id").notNull(),
+    content: jsonb("content").notNull(),
+    clientAt: timestamptz("client_at").notNull(),
+    addedDocumentVersionId: uuid("added_document_version_id"),
+    deletedAt: timestamptz("deleted_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("personal_notes", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.meetingId, meetingsTable),
+      c.actor(t.ownerActorId, "owner_actor_id"),
+      c.check("owner", sql`${t.ownerActorId} = ${t.createdByActorId}`),
+      c.check("size", sql`length(${t.content}::text) <= 500000`),
+      c.unique(t.meetingId, t.ownerActorId),
+    ];
+  },
+);
+
+/**
+ * A platform's own AI summary of a Meeting, such as Microsoft 365 Copilot's (ADR 0018, section 2):
+ * kept apart from the transcript and from OfRecord's notes, labelled with its vendor and product,
+ * never read as OfRecord's. `content` is the platform's notes and action items as fetched;
+ * `content_hash` the SHA-256 of their JSON; append-only, a newer fetch a new row.
+ */
+export const platformSummaries = pgTable(
+  "platform_summaries",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    meetingId: uuid("meeting_id").notNull(),
+    platform: text("platform", { enum: meetingPlatforms }).notNull(),
+    product: text("product").notNull(),
+    sourceId: text("source_id").notNull(),
+    content: jsonb("content").notNull(),
+    contentHash: text("content_hash").notNull(),
+    fetchedAt: timestamptz("fetched_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("platform_summaries", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.meetingId, meetingsTable),
+      c.oneOf(t.platform, meetingPlatforms),
+      c.unique(t.meetingId, t.sourceId, t.contentHash),
+    ];
+  },
+);
+
+/**
+ * A person's own calendar, read only, by their choice (ADR 0018, section 9): the provider, the
+ * account it is, the refresh token sealed through the KMS port, and the scopes granted. Read by its
+ * owner alone. `state_nonce` is the nonce of the connect that made it, so a callback works once.
+ * One live row per person and provider; disconnecting clears the token and keeps the row.
+ */
+export const calendarConnections = pgTable(
+  "calendar_connections",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    provider: text("provider", { enum: calendarProviders }).notNull(),
+    account: text("account").notNull(),
+    tokenSealed: text("token_sealed"),
+    scopes: text("scopes").array().notNull(),
+    stateNonce: text("state_nonce").notNull(),
+    revokedAt: timestamptz("revoked_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("calendar_connections", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.oneOf(t.provider, calendarProviders),
+      c.check("owner", sql`${t.actorId} = ${t.createdByActorId}`),
+      c.check("token", sql`(${t.revokedAt} is null) = (${t.tokenSealed} is not null)`),
+      c.check("account_length", sql`length(${t.account}) between 1 and 320`),
+      c.unique(t.stateNonce),
+      uniqueIndex("calendar_connections_live_unique")
+        .on(t.organizationId, t.actorId, t.provider)
+        .where(sql`${t.revokedAt} is null`),
+    ];
+  },
+);
+
+/**
+ * A Graph change notification subscription for a Teams Meeting's transcripts (SaaS only; ADR 0018,
+ * section 2): its id at Microsoft, the resource, when it ends and was last renewed, and the
+ * SHA-256 of the `clientState` secret every notification must carry. Written by the System.
+ */
+export const platformSubscriptions = pgTable(
+  "platform_subscriptions",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    platform: text("platform", { enum: meetingPlatforms }).notNull(),
+    meetingId: uuid("meeting_id").notNull(),
+    subscriptionId: text("subscription_id").notNull(),
+    resource: text("resource").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    renewedAt: timestamptz("renewed_at"),
+    clientStateHash: text("client_state_hash").notNull(),
+    endedAt: timestamptz("ended_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("platform_subscriptions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.meetingId, meetingsTable),
+      c.oneOf(t.platform, meetingPlatforms),
+      c.unique(t.platform, t.subscriptionId),
+      c.index(t.meetingId),
     ];
   },
 );

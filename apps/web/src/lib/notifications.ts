@@ -81,6 +81,7 @@ export const atOnceLabels: Record<AtOnceNoticeKind, string> = {
   resent: "A new link you asked for",
   invited: "An invitation to join",
   job_failed: "Something OfRecord could not do for you",
+  meeting_invited: "An invitation to a meeting on a case",
 };
 
 /** Why the kinds above have no setting (principle 5). */

@@ -70,8 +70,11 @@ import { inboxOperations } from "./inbox/index.ts";
 import { insightOperations } from "./insights/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
+import { calendarOperations, finishCalendar } from "./meetings/calendar.ts";
+import { caseMeetingOperations } from "./meetings/case-meetings.ts";
 import { meetingOperations } from "./meetings/operations.ts";
 import { createCaptureRelay } from "./meetings/relay.ts";
+import { receiveTeamsNotification } from "./meetings/teams.ts";
 import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
@@ -191,6 +194,8 @@ export const operations = [
   ...pageOperations,
   ...meetingOperations,
   ...contextOperations,
+  ...caseMeetingOperations,
+  ...calendarOperations,
   ...assistantOperations,
   ...insightOperations,
 ];
@@ -216,6 +221,18 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     registry: defaultRegistry,
     /** The capture relay (wave 6; ADR 0018, section 3): the API's capture socket connects through it. */
     capture,
+    /**
+     * Meeting platforms and calendars (wave 6, slice C): a notification Graph posts for an
+     * Organization's Teams meetings, and a calendar provider's return to the signed-in person.
+     */
+    meetingPlatforms: {
+      teamsNotification: (organizationId: string, request: Request) =>
+        receiveTeamsNotification(options, organizationId, request),
+    },
+    calendar: {
+      finish: (caller: CallerContext, input: { code: string; state: string }) =>
+        finishCalendar(options, caller, input),
+    },
     /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
     deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
     execute: (name: string, caller: CallerContext, input: unknown) =>

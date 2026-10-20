@@ -16,40 +16,40 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7550,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 7698,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/db": {
-      "lines": 4981,
-      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
+      "lines": 5158,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/engine": {
-      "lines": 8712,
-      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
+      "lines": 8861,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/ports": {
-      "lines": 2107,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 2289,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/schemas": {
-      "lines": 13207,
-      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
+      "lines": 13551,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/service": {
-      "lines": 43097,
-      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
+      "lines": 44317,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 42899,
-      "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
+      "lines": 45089,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "tools": {
-      "lines": 2289,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 2291,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,
@@ -64,8 +64,8 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 976,
-      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
+      "lines": 1674,
+      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/adapter-ses": {
       "lines": 578,
@@ -86,6 +86,10 @@
     "@ofrecord/adapter-speech": {
       "lines": 169,
       "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+    },
+    "@ofrecord/adapter-google-calendar": {
+      "lines": 222,
+      "reason": "wave 6 slice C: the Google Calendar adapter, new in this wave"
     }
   }
 }

@@ -2,6 +2,7 @@ import { type ContextKind, contextLinkWords, groupBySource } from "@ofrecord/sch
 import { Button } from "@ofrecord/ui/components/button";
 import { Input } from "@ofrecord/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
 import {
   FileTextIcon,
   InboxIcon,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
+import { MeetingActions } from "@/components/meetings/meeting-actions";
 import { RowMenu } from "@/components/row-menu";
 import { type ContextItem, contextList } from "@/lib/context";
 import { formatAge, formatDateTime } from "@/lib/format";
@@ -37,9 +39,10 @@ const kindIcons: Record<ContextKind, LucideIcon> = {
  * Everything connected to a case from the apps people use (ADR 0016, section 1; docs/client-architecture.md,
  * Context), at Linear's density: grouped by app, newest first, one row each with its title, who
  * wrote it, and when, the title a link back to its app. Suggestions wait apart above, each with Link
- * and Dismiss. "Link" takes a pasted link. A row's menu unlinks it.
+ * and Dismiss. "Link" takes a pasted link. A row's menu unlinks it. A meeting is a row like the
+ * others, a link to its page in OfRecord; Add meeting and Link meeting sit beside Link (ADR 0018).
  */
-export function ContextList({ at }: { at: OnCase }) {
+export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number }) {
   const session = useSession();
   const listed = useQuery(contextList(at)).data;
   const mayLink = mayRun(session, "link-context", at.project_id);
@@ -71,7 +74,10 @@ export function ContextList({ at }: { at: OnCase }) {
           </ul>
         </section>
       ))}
-      {mayLink && <LinkForm at={at} />}
+      <div className="flex flex-wrap gap-1">
+        {mayLink && <LinkForm at={at} />}
+        <MeetingActions at={at} caseNumber={caseNumber} />
+      </div>
     </div>
   );
 }
@@ -125,15 +131,25 @@ function ContextRow({
   mayUnlink: boolean;
 }) {
   const unlink = useWrite("unlink-context", { invalidates: [keys.context(at.case_id)] });
-  const body = item.url ? (
-    <a href={item.url} target="_blank" rel="noopener noreferrer" className={rowClasses}>
-      <RowBody item={item} />
-    </a>
-  ) : (
-    <div className={rowClasses}>
-      <RowBody item={item} />
-    </div>
-  );
+  const { projectSlug } = useParams({ strict: false });
+  const inner = <RowBody item={item} />;
+  let body = <div className={rowClasses}>{inner}</div>;
+  if (item.url)
+    body = (
+      <a href={item.url} target="_blank" rel="noopener noreferrer" className={rowClasses}>
+        {inner}
+      </a>
+    );
+  else if (item.origin === "meeting" && projectSlug)
+    body = (
+      <Link
+        to="/projects/$projectSlug/cases/$caseId/meetings/$meetingId"
+        params={{ projectSlug, caseId: at.case_id, meetingId: item.id }}
+        className={rowClasses}
+      >
+        {inner}
+      </Link>
+    );
   if (item.origin !== "context_item" || !mayUnlink) return body;
   return (
     <RowMenu

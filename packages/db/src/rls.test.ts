@@ -584,6 +584,32 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("transcript_segments", fx.B.system)).not.toContain(segment);
   });
 
+  it("keeps Your notes and a calendar their owner's alone, and lets the System read a Teams transcript it fetches (wave 6, slice C)", async () => {
+    const inOrg = (table: string, org: string) =>
+      fx.rows.filter((r) => r.table === table && r.organizationId === org).map((r) => r.id);
+    const [notes] = inOrg("personal_notes", fx.B.id);
+    const all = everything(fx.B, fx.B.admin);
+    // The writer reads their notes; the System, and so any other Actor of the Organization, never.
+    expect(await visibleIds("personal_notes", all)).toContain(notes);
+    expect(await visibleIds("personal_notes", everything(fx.B, fx.B.system))).toEqual([]);
+    expect(await visibleIds("calendar_connections", everything(fx.B, fx.B.system))).toEqual([]);
+    // The System reads the Teams transcript and summary it writes, never the one captured live.
+    const teams = new Set(
+      fx.rows.filter((r) => r.table === "meetings" && r.values.source === "teams").map((r) => r.id),
+    );
+    const segments = fx.rows.filter(
+      (r) => r.table === "transcript_segments" && r.organizationId === fx.B.id,
+    );
+    const seenBySystem = await visibleIds("transcript_segments", everything(fx.B, fx.B.system));
+    for (const segment of segments)
+      expect(seenBySystem.includes(segment.id)).toBe(
+        teams.has(segment.values.meeting_id as string),
+      );
+    expect(await visibleIds("platform_summaries", everything(fx.B, fx.B.system))).toEqual(
+      inOrg("platform_summaries", fx.B.id).sort(),
+    );
+  });
+
   it("shows a conversation with the assistant and its turns to their owner alone, never an administrator or the System", async () => {
     const conversation = fx.rows.find(
       (r) => r.table === "conversations" && r.organizationId === fx.A.id,

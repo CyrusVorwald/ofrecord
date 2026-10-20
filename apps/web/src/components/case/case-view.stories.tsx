@@ -411,6 +411,7 @@ export const FromThePalette: Story = {
       "Decide on Budget review",
       "Show evidence",
       "Show pages",
+      "Show meetings",
       "Show history",
       "Open Quote and justification",
       "Open Budget review",

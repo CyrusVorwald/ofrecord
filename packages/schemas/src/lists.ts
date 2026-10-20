@@ -266,6 +266,7 @@ export const atOnceNoticeKinds = [
   "resent",
   "invited",
   "job_failed",
+  "meeting_invited",
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**

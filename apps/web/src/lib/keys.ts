@@ -120,6 +120,19 @@ export const keys = {
   /** Everything citing one target, apart from any case, since the citing text may be anywhere. */
   citedBy: (kind: string, id: string) => ["cited-by", kind, id] as const,
   everyCitedBy: () => ["cited-by"] as const,
+  /**
+   * One meeting, under the meetings, so `meeting.changed` reaches it (wave 6, slice C); a case's
+   * meetings are rows of its context; a meeting's transcript is under its segments, which
+   * `transcript.changed` reaches.
+   */
+  meeting: (meetingId: string) => ["meetings", meetingId] as const,
+  transcript: (meetingId: string) => ["transcript-segments", { meeting_id: meetingId }] as const,
+  /** The reader's own notes for a meeting, apart, so no meeting's change reads them again. */
+  personalNotes: (meetingId: string) => ["personal-notes", meetingId] as const,
+  platformSummaries: (meetingId: string) => ["meetings", meetingId, "platform-summaries"] as const,
+  /** The reader's own calendars, and their events for a case, read live. */
+  calendarConnections: () => ["calendar-connections"] as const,
+  calendarEvents: (caseId: string) => ["calendar-connections", "events", caseId] as const,
   /** A version's bytes and its extracted text, which never change, so no event makes them stale. */
   documentFile: (id: string) => ["document-file", id] as const,
   textRendition: (id: string) => ["text-rendition", id] as const,

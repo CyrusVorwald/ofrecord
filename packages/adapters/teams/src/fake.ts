@@ -3,6 +3,7 @@ import type { HttpSurface } from "@ofrecord/ports";
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { type FakeUser, installation, universalAction } from "./activities.ts";
 import type { TeamsCloud } from "./cloud.ts";
+import { type FakeGraph, fakeGraph } from "./fake-graph.ts";
 import { TAB_SCOPE } from "./tab.ts";
 
 /**
@@ -33,6 +34,8 @@ export interface FakeTeams {
   surface: HttpSurface;
   /** The cloud the Teams adapter is pointed at to talk to this fake. */
   cloud: TeamsCloud;
+  /** Graph's meetings and calendars, answered from the recording (fake-graph.ts). */
+  graph: FakeGraph;
 }
 
 type Json = Record<string, unknown>;
@@ -72,6 +75,7 @@ export function fakeTeams(options: {
     return { ...pair, kid, jwk };
   })();
   const issued = new Set<string>();
+  const graph = fakeGraph({ base, validateEndpoints: true });
   /** Each activity feed entry Graph was asked to send, in order. */
   const notifications: { userId: string; body: Json }[] = [];
 
@@ -153,8 +157,10 @@ export function fakeTeams(options: {
     action: actionFor,
   };
 
-  const bearer = (request: Request) =>
-    issued.has((request.headers.get("authorization") ?? "").replace(/^Bearer /, ""));
+  const bearer = (request: Request) => {
+    const token = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+    return issued.has(token) || graph.isAppToken(token);
+  };
 
   /** The card a message carries. */
   const cardIn = (body: Json) =>
@@ -194,30 +200,35 @@ export function fakeTeams(options: {
   const routes: Record<string, (request: Request, parts: string[]) => Promise<Response>> = {
     "GET openid": async () => json({ issuer: cloud.tokenIssuer, jwks_uri: `${base}/keys` }),
     "GET keys": async () => json({ keys: [(await keys).jwk] }),
-    "POST login": async () => {
-      const access = `fake-${randomUUID()}`;
-      issued.add(access);
-      return json({ token_type: "Bearer", access_token: access, expires_in: 3600 });
-    },
+    // Entra's token endpoint: the app's own tokens, and a work account's calendar grant.
+    "POST login": async (request, parts) => (await graph.login(request, parts)) ?? notFound(),
     "POST service": (request, parts) => service(request, parts.slice(1)),
     "PUT service": (request, parts) => service(request, parts.slice(1)),
     "GET conversations": async () => json([...conversations.values()]),
-    // Entra's keys for a tenant's sign-ins, which sign the tab's single sign-on tokens too.
-    "GET login": async () => {
+    // Entra's sign-in page for a calendar, and its keys for a tenant's sign-ins, which sign the
+    // tab's single sign-on tokens too.
+    "GET login": async (request, parts) => {
+      const signIn = await graph.login(request, parts);
+      if (signIn) return signIn;
       const { jwk } = await keys;
       const { endorsements: _, ...key } = jwk;
       return json({ keys: [key] });
     },
-    // Graph's activity feed: recorded, answered 204 as Graph answers it.
+    // Graph's activity feed: recorded, answered 204 as Graph answers it; the rest is meetings'.
     "POST graph": async (request, parts) => {
+      if (parts.at(-1) !== "sendActivityNotification") return graph.graph(request, parts);
       if (!bearer(request)) return json({ error: { code: "InvalidAuthenticationToken" } }, 401);
-      if (parts.at(-1) !== "sendActivityNotification") return notFound();
       notifications.push({
         userId: decodeURIComponent(parts[3] ?? ""),
         body: (await request.json()) as Json,
       });
       return new Response(null, { status: 204 });
     },
+    "GET graph": (request, parts) => graph.graph(request, parts),
+    "PATCH graph": (request, parts) => graph.graph(request, parts),
+    "DELETE graph": (request, parts) => graph.graph(request, parts),
+    "POST graph-control": (request, parts) => graph.control(request, parts),
+    "GET graph-control": (request, parts) => graph.control(request, parts),
     "GET notifications": async () => json(notifications),
     "POST sso": async (request) => json({ token: await ssoToken((await request.json()) as Json) }),
     "POST deliver": async (request) => {
@@ -236,5 +247,5 @@ export function fakeTeams(options: {
     return route ? route(request, parts) : notFound();
   }
 
-  return { surface: { path: FAKE_TEAMS_PATH, fetch: handle }, cloud };
+  return { surface: { path: FAKE_TEAMS_PATH, fetch: handle }, cloud, graph };
 }

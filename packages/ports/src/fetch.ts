@@ -16,16 +16,25 @@ interface FetchLimits {
    * gone from one to try again; `provider_error` naming the status when it answers none.
    */
   refusal?: (answered: { status: number; headers: Headers; body: string }) => PortError | undefined;
+  /** The most a body may hold, 1 MB when absent: a meeting's transcript may hold five. */
+  maxBytes?: number;
 }
 
 /** The body as text, refused past `MAX_BODY_BYTES`; the request's signal still applies. */
-async function cappedText(response: Response, who: string): Promise<string> {
+async function cappedText(
+  response: Response,
+  who: string,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<string> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body ?? []) {
     size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES)
-      throw new PortError("provider_error", `The ${who} answered a body over 1 MB.`);
+    if (size > maxBytes)
+      throw new PortError(
+        "provider_error",
+        `The ${who} answered a body over ${Math.round(maxBytes / 1_000_000)} MB.`,
+      );
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -39,7 +48,7 @@ async function cappedText(response: Response, who: string): Promise<string> {
 export async function boundedFetch(
   url: string,
   init: RequestInit,
-  { who, timeoutMs, signal = AbortSignal.timeout(timeoutMs), refusal }: FetchLimits,
+  { who, timeoutMs, signal = AbortSignal.timeout(timeoutMs), refusal, maxBytes }: FetchLimits,
 ): Promise<string> {
   const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
   try {
@@ -50,7 +59,7 @@ export async function boundedFetch(
       if (!refusal) await response.body?.cancel();
       throw said ?? failed(`answered ${status}`);
     }
-    return await cappedText(response, who);
+    return await cappedText(response, who, maxBytes);
   } catch (error) {
     if (error instanceof PortError) throw error;
     if ((error as Error).name === "TimeoutError")

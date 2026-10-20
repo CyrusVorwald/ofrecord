@@ -29,6 +29,8 @@ const unset: Settings = {
     capture_rules: null,
     notice_text: null,
     acknowledgement: null,
+    calendar_reading: null,
+    teams_tenant_id: null,
   },
   meetings_default: {
     capture: "transcript",
@@ -36,6 +38,8 @@ const unset: Settings = {
     capture_rules: [],
     notice_text: "This meeting is transcribed by OfRecord for the case record.",
     acknowledgement: "members_click",
+    calendar_reading: true,
+    teams_tenant_id: null,
   },
   assistant_enabled: null,
   assistant_enabled_default: true,
@@ -439,7 +443,7 @@ export const CalendarRecompute: Story = {
  */
 export const AssistantOff: Story = {
   play: async ({ canvas, userEvent }) => {
-    await expect(facts(canvas).slice(3)).toEqual([
+    await expect(facts(canvas).slice(3, 6)).toEqual([
       ["When not set", "On"],
       ["This deployment", "Serves the assistant"],
       ["In force", "On"],

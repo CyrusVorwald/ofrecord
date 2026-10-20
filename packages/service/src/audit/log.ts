@@ -109,6 +109,19 @@ export const auditKinds = [
   "context.confirmed",
   "context.unlinked",
   "context.dismissed",
+  /**
+   * A Teams meeting linked to a Case; a transcript uploaded; a platform's transcript fetched or
+   * refused by its tenant's policy; a forged notification refused (wave 6, slice C).
+   */
+  "meeting.linked",
+  "meeting.transcript_uploaded",
+  "meeting.transcript_fetched",
+  "meeting.transcript_blocked",
+  "meeting.transcript_not_made",
+  "meeting.notification_refused",
+  /** A person connected or disconnected their own calendar, read only (wave 6, slice C). */
+  "calendar.connected",
+  "calendar.disconnected",
   /** A shared View's default filter or display for everyone changed (wave 6). */
   "view.default_changed",
 ] as const;

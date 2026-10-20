@@ -1,0 +1,52 @@
+/**
+ * A person's own calendar, read only and by their choice (ADR 0018, section 9), so a Case can offer
+ * the meeting coming up about it and link it with no extra step. The port signs the person in to
+ * the provider with the authorization code flow and PKCE, keeps nothing but the refresh token the
+ * caller seals, and reads events between two instants live, never stored.
+ *
+ * Refusals: `access_revoked` when the grant no longer works (revoked, expired, or the tenant's
+ * consent withdrawn), `invalid_input` for a code or state the provider refuses, `rate_limited`,
+ * `timeout`, and `provider_error`.
+ */
+export interface CalendarPort {
+  /** `microsoft` or `google`, the value of `calendar_connections.provider`. */
+  provider: string;
+  /** The read-only scopes it asks for. */
+  scopes: readonly string[];
+  /** Where the person's browser goes to grant the read. */
+  authorizeUrl(input: {
+    state: string;
+    challenge: string;
+    redirectUri: string;
+    /** The person's own address, so the provider offers their account first. */
+    loginHint?: string;
+  }): string;
+  /** The grant the provider answered the browser's return with. */
+  exchange(input: { code: string; verifier: string; redirectUri: string }): Promise<CalendarGrant>;
+  /** Events from `from` to `to`, by start; the refresh token the provider rotated to, when it did. */
+  events(input: {
+    refreshToken: string;
+    from: Date;
+    to: Date;
+  }): Promise<{ events: CalendarEvent[]; refreshToken: string }>;
+}
+
+export interface CalendarGrant {
+  /** The account's address, as the provider names it. */
+  account: string;
+  refreshToken: string;
+  scopes: string[];
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  /** The online meeting's join link, when the event has one. */
+  joinUrl: string | null;
+  attendees: { name: string | null; email: string }[];
+}
+
+/** The days ahead a Case offers events from. */
+export const CALENDAR_DAYS_AHEAD = 14;

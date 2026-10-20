@@ -206,6 +206,17 @@ export const organizationSettings = pgTable(
      * deployment's text adapter as a ceiling; null, the profile's shape decides.
      */
     assistantEnabled: boolean("assistant_enabled"),
+    /**
+     * Whether people may connect their own calendar, read only (ADR 0018, section 9); null, the
+     * shape decides: on in SaaS and dev, off in a boundary until an administrator turns it on.
+     */
+    calendarReading: boolean("calendar_reading"),
+    /**
+     * The Microsoft tenant whose Teams meetings may be linked here, recorded by an administrator once
+     * they granted OfRecord's app consent there (docs/deployment-profiles.md, Teams transcripts);
+     * null, the profile's own tenant, or none.
+     */
+    teamsTenantId: text("teams_tenant_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -222,6 +233,10 @@ export const organizationSettings = pgTable(
       c.oneOf(t.meetingAi, meetingAiSettings),
       c.oneOf(t.meetingAcknowledgement, meetingAcknowledgements),
       c.check("meeting_notice_length", sql`length(${t.meetingNoticeText}) <= 2000`),
+      c.check(
+        "teams_tenant",
+        sql`${t.teamsTenantId} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
+      ),
       check(
         "organization_settings_reminders_together",
         sql`num_nulls(${t.reminderFirstAfterDays}, ${t.reminderEveryDays}, ${t.reminderWarnBeforeDays}, ${t.reminderMax}) IN (0, 4)`,

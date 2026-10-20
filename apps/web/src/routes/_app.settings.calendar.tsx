@@ -1,0 +1,27 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { LoadError } from "@/components/error-message";
+import { CalendarConnectionsPage } from "@/components/settings/calendar-connections";
+import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
+import { calendarConnections } from "@/lib/meetings";
+import { isMember } from "@/lib/session";
+
+/**
+ * The reader's own calendars, read only (ADR 0018, section 9); a provider's return lands here with
+ * `calendar` saying how it went.
+ */
+export const Route = createFileRoute("/_app/settings/calendar")({
+  validateSearch: (search: Record<string, unknown>): { calendar?: string } =>
+    typeof search.calendar === "string" ? { calendar: search.calendar } : {},
+  loader: async ({ context: { queryClient, session } }) => {
+    if (isMember(session)) await queryClient.ensureQueryData(calendarConnections());
+  },
+  errorComponent: ({ error }) => (
+    <SettingsLayout section="Calendar">
+      <LoadError what="Your calendars" error={error} className="p-0 md:p-0" />
+    </SettingsLayout>
+  ),
+  pendingComponent: () => <SettingsLoading section="Calendar" />,
+  component: function CalendarRoute() {
+    return <CalendarConnectionsPage returned={Route.useSearch().calendar} />;
+  },
+});

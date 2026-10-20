@@ -7,6 +7,7 @@ import type {
   ModelPort,
   OutboundEmail,
   PdfRendererPort,
+  Ports,
   TextCompletionPort,
   TranscriptionPort,
 } from "@ofrecord/ports";
@@ -34,7 +35,7 @@ import { exactlyOne, rows, type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { EMITTED, recordCovered } from "./coverage.ts";
 import { fakePorts } from "./ports.ts";
-import { scriptedSpeech } from "./transcription.ts";
+import { scriptedSpeech, webVttTranscripts } from "./transcription.ts";
 
 export type Person = "admin" | "requester" | "reviewer" | "approver";
 
@@ -321,6 +322,9 @@ export interface HarnessOptions {
   fetchClientMetadata?: (url: string) => Promise<string>;
   /** The transcription adapter capture relays to (wave 6); a scripted one by default, null for none. */
   transcription?: TranscriptionPort | null;
+  /** Meeting platforms and calendars (wave 6, slice C); none by default. */
+  meetingPlatforms?: Ports["meetingPlatforms"];
+  calendars?: Ports["calendars"];
 }
 
 const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
@@ -344,6 +348,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ...(options.transcription !== null && {
         transcription: options.transcription ?? scriptedSpeech().port,
       }),
+      transcripts: webVttTranscripts,
+      ...(options.meetingPlatforms && { meetingPlatforms: options.meetingPlatforms }),
+      ...(options.calendars && { calendars: options.calendars }),
     },
     clock,
     defaults: {
@@ -358,6 +365,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       oauth_metadata_documents: true,
       webhook_destinations: { hosts: null, private_addresses: true, http: true },
       meeting_capture: "transcript",
+      calendar_reading: true,
+      platform_notifications: true,
+      // The paused native meetings stay tested (DECISIONS.md); a test turns them off to see them refuse.
+      native_meetings: true,
       ...options.defaults,
     },
     publicUrl,

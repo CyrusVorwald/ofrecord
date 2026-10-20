@@ -112,7 +112,7 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
       capture_state: "starting",
       capture_actor_id: h.people.requester.id,
     });
-    expect(shown.consent_events.map((e) => e.kind)).toEqual(["gate_answered"]);
+    expect(shown.consent_events.map((e) => e.kind)).toEqual(["notice_sent", "gate_answered"]);
     expect(await h.auditDetails("meeting.gate_answered", m.id)).toHaveLength(1);
     // The spoken notice, recorded by the person capturing, turns it to capturing.
     await expect(consent("reviewer", m, { kind: "notice_spoken" })).rejects.toSatisfy(
@@ -194,7 +194,7 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
     await start("requester", m);
     const again = await start("requester", m);
     expect(again.status).toBe("starting");
-    expect((await get("requester", m)).consent_events).toHaveLength(1);
+    expect((await get("requester", m)).consent_events).toHaveLength(2);
     await expect(start("reviewer", m)).rejects.toSatisfy(refusedWith("capture-running"));
   });
 
@@ -222,6 +222,7 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
     const stopped = await h.run<Meeting>("stop-capture", "reviewer", on(m));
     expect(stopped.capture_state).toBe("ended");
     expect(stopped.consent_events.map((e) => e.kind)).toEqual([
+      "notice_sent",
       "gate_answered",
       "notice_spoken",
       "acknowledged",
@@ -257,6 +258,7 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
       "Name an attendee of this meeting.",
     );
     expect((await get("requester", m)).consent_events.map((e) => e.kind)).toEqual([
+      "notice_sent",
       "gate_answered",
       "notified_by_announcement",
       "speaker_excluded",
@@ -276,6 +278,7 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
     const bundle = await build();
     const printed = bundle.cases[0]?.meetings?.find((x) => x.id === m.id);
     expect(printed?.consent_events.map((e) => e.kind)).toEqual([
+      "notice_sent",
       "gate_answered",
       "notice_spoken",
       "notified_by_announcement",

@@ -120,6 +120,11 @@ export interface CaseSearch {
   via?: "teams" | "slack";
 }
 
+/** The tabs besides the requirements, which `tab` absent shows. */
+export const caseTabs = ["evidence", "pages", "context", "history"] as const;
+export const isCaseTab = (value: unknown): value is NonNullable<CaseSearch["tab"]> =>
+  caseTabs.includes(value as (typeof caseTabs)[number]);
+
 /**
  * Reads the case page's search, each field falling back to its absence on a value it cannot read;
  * a requirement's form without its requirement is dropped, and so is the requirement under a
@@ -130,9 +135,7 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
   const named = typeof requirement === "string" && requirement !== "";
   const caseAct = isAct(act) && !isRequirementAct(act);
   return {
-    ...(tab === "evidence" || tab === "pages" || tab === "context" || tab === "history"
-      ? { tab }
-      : {}),
+    ...(isCaseTab(tab) ? { tab } : {}),
     ...(named && !caseAct ? { requirement } : {}),
     ...(named && !caseAct && typeof draft === "string" && draft ? { draft } : {}),
     ...(typeof file === "string" && file ? { file } : {}),

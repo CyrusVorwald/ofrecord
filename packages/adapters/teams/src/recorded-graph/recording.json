@@ -1,0 +1,271 @@
+{
+  "tenants": {
+    "00000000-0000-4000-8000-0000000000bb": {
+      "transcripts": "allowed",
+      "speakerAttribution": true
+    },
+    "9a1c3f2e-5b7d-4e8a-9c0b-1d2e3f4a5b6c": {
+      "transcripts": "allowed",
+      "speakerAttribution": false
+    },
+    "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928": {
+      "transcripts": "disabled",
+      "speakerAttribution": true
+    }
+  },
+  "meetings": [
+    {
+      "name": "transcribed",
+      "tenantId": "00000000-0000-4000-8000-0000000000bb",
+      "organizerId": "1f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5",
+      "threadId": "19:meeting_RmVybmNsaWZmUmlza1Jldmlldw@thread.v2",
+      "onlineMeeting": {
+        "id": "MSoxZjBjMmQzZS00YTViLTRjNmQtOGU3Zi05MGExYjJjM2Q0ZTUqMCoqMTk6bWVldGluZ19SbVZ5Ym1Oc2FXWm1VbWx6YTFKbGRtbGxkd0B0aHJlYWQudjI=",
+        "creationDateTime": "2026-10-14T16:02:11.0712345Z",
+        "startDateTime": "2026-10-15T14:00:00Z",
+        "endDateTime": "2026-10-15T14:30:00Z",
+        "subject": "Risk review with Ferncliff",
+        "participants": {
+          "organizer": {
+            "upn": "reviewer@example.com",
+            "role": "presenter",
+            "identity": {
+              "user": {
+                "id": "1f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5",
+                "displayName": "Rowan Reviewer",
+                "tenantId": "00000000-0000-4000-8000-0000000000bb"
+              }
+            }
+          },
+          "attendees": [
+            {
+              "upn": "approver@example.com",
+              "role": "attendee",
+              "identity": {
+                "user": {
+                  "id": "2a1b0c9d-8e7f-4a6b-9c5d-4e3f2a1b0c9d",
+                  "displayName": "Ada Approver",
+                  "tenantId": "00000000-0000-4000-8000-0000000000bb"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "transcripts": [
+        {
+          "id": "MSMjMCMjZmVybmNsaWZmLXJpc2stcmV2aWV3LTE=",
+          "createdDateTime": "2026-10-15T14:31:02.4520000Z",
+          "endDateTime": "2026-10-15T14:30:41.2900000Z",
+          "vtt": "transcribed.vtt"
+        }
+      ],
+      "aiInsights": [
+        {
+          "id": "aiinsight-ferncliff-1",
+          "callId": "a8c5c7e2-9f1b-4d3e-8a2c-1b0e9d8c7f6a",
+          "contentCorrelationId": "MSMjMCMjZmVybmNsaWZmLXJpc2stcmV2aWV3LTE=",
+          "createdDateTime": "2026-10-15T14:42:10Z",
+          "endDateTime": "2026-10-15T14:30:41Z",
+          "meetingNotes": [
+            {
+              "title": "Budget and second quote",
+              "text": "The equipment line has one quote; Ferncliff will send a second.",
+              "subpoints": [
+                { "title": "Policy", "text": "Two quotes are needed above five thousand dollars." }
+              ]
+            }
+          ],
+          "actionItems": [
+            {
+              "title": "Send second quote",
+              "text": "Send the second equipment quote this week.",
+              "ownerDisplayName": "Ada Approver"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "untranscribed",
+      "tenantId": "00000000-0000-4000-8000-0000000000bb",
+      "organizerId": "1f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5",
+      "threadId": "19:meeting_S2lja29mZldpdGhGZXJuY2xpZmY@thread.v2",
+      "onlineMeeting": {
+        "id": "MSoxZjBjMmQzZS00YTViLTRjNmQtOGU3Zi05MGExYjJjM2Q0ZTUqMCoqMTk6bWVldGluZ19TMmxqYTI5bVpsZHBkR2hHWlhKdVkyeHBabVk=",
+        "creationDateTime": "2026-10-14T16:05:00Z",
+        "startDateTime": "2026-10-20T15:00:00Z",
+        "endDateTime": "2026-10-20T15:45:00Z",
+        "subject": "Second draw check-in",
+        "participants": {
+          "organizer": {
+            "upn": "reviewer@example.com",
+            "role": "presenter",
+            "identity": {
+              "user": {
+                "id": "1f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5",
+                "displayName": "Rowan Reviewer",
+                "tenantId": "00000000-0000-4000-8000-0000000000bb"
+              }
+            }
+          },
+          "attendees": []
+        }
+      },
+      "transcripts": [],
+      "aiInsights": [],
+      "transcribesLater": "transcribed.vtt"
+    },
+    {
+      "name": "withheld",
+      "tenantId": "9a1c3f2e-5b7d-4e8a-9c0b-1d2e3f4a5b6c",
+      "organizerId": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+      "threadId": "19:meeting_V2l0aGhlbGROYW1lcw@thread.v2",
+      "onlineMeeting": {
+        "id": "MSozYzRkNWU2Zi03YThiLTRjOWQtOGUwZi0xYTJiM2M0ZDVlNmYqMCoqMTk6bWVldGluZ19WMmwwYUdobGJHUk9ZVzFsY3c=",
+        "creationDateTime": "2026-10-10T10:00:00Z",
+        "startDateTime": "2026-10-12T10:00:00Z",
+        "endDateTime": "2026-10-12T10:30:00Z",
+        "subject": "Budget walk-through",
+        "participants": {
+          "organizer": {
+            "upn": "lead@agency.example",
+            "role": "presenter",
+            "identity": {
+              "user": {
+                "id": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+                "displayName": "Program Lead",
+                "tenantId": "9a1c3f2e-5b7d-4e8a-9c0b-1d2e3f4a5b6c"
+              }
+            }
+          },
+          "attendees": []
+        }
+      },
+      "transcripts": [
+        {
+          "id": "MSMjMCMjd2l0aGhlbGQtbmFtZXMtMQ==",
+          "createdDateTime": "2026-10-12T10:31:00Z",
+          "endDateTime": "2026-10-12T10:30:10Z",
+          "vtt": "unattributed.vtt"
+        }
+      ],
+      "aiInsights": []
+    },
+    {
+      "name": "blocked",
+      "tenantId": "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928",
+      "organizerId": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
+      "threadId": "19:meeting_QmxvY2tlZEJ5UG9saWN5@thread.v2",
+      "onlineMeeting": {
+        "id": "MSo0ZDVlNmY3YS04YjljLTRkMGUtOWYxYS0yYjNjNGQ1ZTZmN2EqMCoqMTk6bWVldGluZ19RbXh2WTJ0bFpFSjVVRzlzYVdONQ==",
+        "creationDateTime": "2026-10-10T10:00:00Z",
+        "startDateTime": "2026-10-13T10:00:00Z",
+        "endDateTime": "2026-10-13T11:00:00Z",
+        "subject": "Monitoring visit planning",
+        "participants": {
+          "organizer": {
+            "upn": "monitor@agency.example",
+            "role": "presenter",
+            "identity": {
+              "user": {
+                "id": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
+                "displayName": "Monitoring Officer",
+                "tenantId": "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928"
+              }
+            }
+          },
+          "attendees": []
+        }
+      },
+      "transcripts": [],
+      "aiInsights": []
+    }
+  ],
+  "errors": {
+    "transcriptsDisabled": {
+      "status": 403,
+      "body": {
+        "error": {
+          "code": "Forbidden",
+          "message": "GraphAccessToTranscriptsDisabled: Graph API access to meeting transcripts is disabled for this tenant.",
+          "innerError": {
+            "code": "GraphAccessToTranscriptsDisabled",
+            "date": "2026-10-13T11:05:00",
+            "request-id": "b1f5c0de-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    },
+    "speakerAttributionNotAllowed": {
+      "status": 403,
+      "body": {
+        "error": {
+          "code": "Forbidden",
+          "message": "SpeakerAttributionNotAllowed: speaker attribution is turned off for this tenant.",
+          "innerError": {
+            "code": "SpeakerAttributionNotAllowed",
+            "date": "2026-10-12T10:40:00",
+            "request-id": "b1f5c0de-0000-4000-8000-000000000002"
+          }
+        }
+      }
+    },
+    "noAccessPolicy": {
+      "status": 403,
+      "body": {
+        "error": {
+          "code": "Forbidden",
+          "message": "No application access policy found for this app.",
+          "innerError": {
+            "date": "2026-10-12T10:40:00",
+            "request-id": "b1f5c0de-0000-4000-8000-000000000003"
+          }
+        }
+      }
+    }
+  },
+  "calendarView": {
+    "value": [
+      {
+        "id": "AAMkAGI2THVSAAA=",
+        "subject": "Risk review with Ferncliff",
+        "start": { "dateTime": "2026-10-16T14:00:00.0000000", "timeZone": "UTC" },
+        "end": { "dateTime": "2026-10-16T14:30:00.0000000", "timeZone": "UTC" },
+        "isOnlineMeeting": true,
+        "onlineMeetingProvider": "teamsForBusiness",
+        "onlineMeeting": {
+          "joinUrl": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_RmVybmNsaWZmUmlza1Jldmlldw%40thread.v2/0?context=%7b%22Tid%22%3a%2200000000-0000-4000-8000-0000000000bb%22%2c%22Oid%22%3a%221f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5%22%7d"
+        },
+        "attendees": [
+          {
+            "type": "required",
+            "emailAddress": { "name": "Ada Approver", "address": "approver@example.com" }
+          }
+        ]
+      },
+      {
+        "id": "AAMkAGI2THVSAAB=",
+        "subject": "Team standup",
+        "start": { "dateTime": "2026-10-17T09:00:00.0000000", "timeZone": "UTC" },
+        "end": { "dateTime": "2026-10-17T09:15:00.0000000", "timeZone": "UTC" },
+        "isOnlineMeeting": false,
+        "onlineMeetingProvider": "unknown",
+        "onlineMeeting": null,
+        "attendees": []
+      },
+      {
+        "id": "AAMkAGI2THVSAAC=",
+        "subject": "Second draw check-in",
+        "start": { "dateTime": "2026-10-20T15:00:00.0000000", "timeZone": "UTC" },
+        "end": { "dateTime": "2026-10-20T15:45:00.0000000", "timeZone": "UTC" },
+        "isOnlineMeeting": true,
+        "onlineMeetingProvider": "teamsForBusiness",
+        "onlineMeeting": {
+          "joinUrl": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_S2lja29mZldpdGhGZXJuY2xpZmY%40thread.v2/0?context=%7b%22Tid%22%3a%2200000000-0000-4000-8000-0000000000bb%22%2c%22Oid%22%3a%221f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5%22%7d"
+        },
+        "attendees": []
+      }
+    ]
+  }
+}

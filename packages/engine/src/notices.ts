@@ -33,6 +33,13 @@ export const commentNotice = {
 };
 
 /**
+ * A meeting's invitation (ADR 0018, section 6, layer 1): "Rowan Reviewer invited you to Risk review
+ * with Ferncliff on 16 October 2026, 14:00:00 UTC, about Case 35."
+ */
+export const meetingInvitation = (by: string, title: string, when: string, n: number): string =>
+  `${by} invited you to ${title} on ${when}, about ${caseLabel(n)}.`;
+
+/**
  * What a job that failed for good says, never its error: what OfRecord could not do, "OfRecord
  * could not track the deadline for Approval", with how often it tried; and the name of what it
  * raises, "Deadline tracking failed: Approval", or "Source watch failed".

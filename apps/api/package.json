@@ -23,6 +23,7 @@
     "@ofrecord/adapter-chromium": "workspace:*",
     "@ofrecord/adapter-claude": "workspace:*",
     "@ofrecord/adapter-endpoint": "workspace:*",
+    "@ofrecord/adapter-google-calendar": "workspace:*",
     "@ofrecord/adapter-google-stt": "workspace:*",
     "@ofrecord/adapter-jev": "workspace:*",
     "@ofrecord/adapter-local": "workspace:*",

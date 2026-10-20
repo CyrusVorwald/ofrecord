@@ -1,0 +1,157 @@
+import type { Page } from "@playwright/test";
+import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
+import { startPurchase } from "./support/purchase.ts";
+
+// Meetings on a case against the running app (ADR 0018; wave 6, slice C): a Teams meeting linked by
+// its join link, its transcript fetched from the dev profile's fake Graph once Teams makes it and
+// tells OfRecord; a transcript uploaded from a WebVTT file; Your notes, kept from another attendee;
+// and a page citing a segment of the transcript. No tenant: the fake answers recorded responses.
+
+/** The recorded meeting the fake Graph transcribes on request (packages/adapters/teams/src/recorded-graph). */
+const TENANT = "00000000-0000-4000-8000-0000000000bb";
+const ORGANIZER = "1f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5";
+const lower = (s: string) => encodeURIComponent(s).replace(/%[0-9A-F]{2}/g, (e) => e.toLowerCase());
+const joinUrl = (thread: string) =>
+  `https://teams.microsoft.com/l/meetup-join/${lower(thread)}/0?context=${lower(JSON.stringify({ Tid: TENANT, Oid: ORGANIZER }))}`;
+
+/** The transcript beside the notes from 1280 px, in a sheet under a button below that. */
+async function openTranscript(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= 1280)
+    return page.getByRole("complementary", { name: "Transcript" });
+  await page.getByRole("button", { name: "Transcript" }).click();
+  return page.getByRole("dialog", { name: "Transcript" });
+}
+
+/** A case of the requester's own, opened at its meetings, as the requester. */
+async function onMeetings(
+  page: Page,
+  requester: { ctx: Parameters<typeof startPurchase>[0]["requester"] },
+) {
+  const driven = await startPurchase({ requester: requester.ctx, marker: marker() });
+  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
+  return driven.caseId;
+}
+
+/** Adds a meeting by its title, with the members ticked, and waits for its page. */
+async function addMeeting(page: Page, title: string, members: string[] = []) {
+  await page.getByRole("button", { name: "Add meeting" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add meeting" });
+  await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+  for (const name of members) await dialog.getByRole("checkbox", { name }).check();
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+}
+
+const VTT = `WEBVTT
+
+00:00:01.000 --> 00:00:04.000
+<v Riley Requester>We need the second quote before the draw.</v>
+
+00:00:05.000 --> 00:00:07.500
+<v Ana Ruiz>We will send it on Friday.</v>
+`;
+
+test("a Teams meeting linked to a case gets its transcript once Teams makes it and says so", async ({
+  page,
+  person,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await onMeetings(page, await person("requester"));
+  await page.getByRole("button", { name: "Link meeting" }).click();
+  const dialog = page.getByRole("dialog", { name: "Link meeting" });
+  await dialog
+    .getByRole("textbox", { name: "Teams meeting link" })
+    .fill(joinUrl("19:meeting_S2lja29mZldpdGhGZXJuY2xpZmY@thread.v2"));
+  await dialog.getByRole("button", { name: "Link" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Second draw check-in" })).toBeVisible();
+  await expect(
+    page.getByText("Microsoft Teams, transcript after the meeting").first(),
+  ).toBeVisible();
+
+  // Teams makes the transcript and tells every subscriber, as Graph does; OfRecord then asks Graph.
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get(`${baseURL}/fake-teams/graph-control/subscriptions`)).json())
+          .length,
+      { timeout: 20_000 },
+    )
+    .toBeGreaterThan(0);
+  await page.request.post(`${baseURL}/fake-teams/graph-control/transcribe`, {
+    data: { meeting: "untranscribed" },
+  });
+  await expect(page.getByText("Transcript from Microsoft Teams").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  const transcript = await openTranscript(page);
+  await expect(
+    transcript.getByText("On the budget, the equipment line has one quote.", { exact: false }),
+  ).toBeVisible();
+  await expect(transcript.getByText("from Microsoft Teams").first()).toBeVisible();
+  // OfRecord's own capture is paused: no way to start it from the page.
+  await expect(page.getByRole("button", { name: "Capture" })).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+});
+
+test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page cites one of its segments", async ({
+  page,
+  person,
+}) => {
+  test.setTimeout(120_000);
+  const run = marker();
+  const caseId = await onMeetings(page, await person("requester"));
+  await addMeeting(page, `Site visit ${run}`);
+
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "site-visit.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT) });
+  await expect(page.getByText("Uploaded transcript").first()).toBeVisible({ timeout: 15_000 });
+  const transcript = await openTranscript(page);
+  await expect(transcript.getByText("We will send it on Friday.")).toBeVisible();
+  await expect(transcript.getByText("not confirmed").first()).toBeVisible();
+
+  // A page on the case cites the segment by id, its words chosen from the transcript.
+  await page.goto(`/projects/purchasing/cases/${caseId}?tab=pages`);
+  await page.getByRole("button", { name: "New page" }).click();
+  await page.getByRole("menuitem", { name: "Memo" }).click();
+  const editor = page.getByRole("textbox", { name: "Memo" });
+  await editor.click();
+  await page.keyboard.type("Ferncliff said [[second quote");
+  const option = page.getByRole("option", { name: new RegExp(`Site visit ${run}`) });
+  await expect(option.first()).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Cite whole" }).click();
+  await expect(editor.locator("span[data-reference]")).toHaveCount(1);
+  await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 15_000 });
+});
+
+test("Your notes are their writer's alone: another attendee reads none of them", async ({
+  page,
+  person,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const reviewer = await person("reviewer");
+  const run = marker();
+  await onMeetings(page, await person("requester"));
+  await addMeeting(page, `Notes ${run}`, ["Rowan Reviewer"]);
+  const meetingUrl = page.url();
+
+  const notes = page.getByRole("textbox", { name: "Your notes" });
+  await notes.click();
+  await page.keyboard.type(`private ${run}`);
+  await expect(page.getByText("Only you can see your notes.")).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Your notes" })).toContainText(`private ${run}`);
+
+  const other = await browser.newContext();
+  await other.addCookies((await reviewer.ctx.storageState()).cookies);
+  const theirs = await other.newPage();
+  await theirs.goto(meetingUrl);
+  await expect(theirs.getByRole("heading", { level: 1, name: `Notes ${run}` })).toBeVisible();
+  await expect(theirs.getByRole("textbox", { name: "Your notes" })).not.toContainText(run);
+  await other.close();
+});

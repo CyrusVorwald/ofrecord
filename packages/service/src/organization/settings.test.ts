@@ -42,6 +42,8 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         capture_rules: null,
         notice_text: null,
         acknowledgement: null,
+        calendar_reading: null,
+        teams_tenant_id: null,
       },
       meetings_default: {
         capture: "transcript",
@@ -57,6 +59,8 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         ],
         notice_text: expect.stringContaining("speech to text by a test script"),
         acknowledgement: "members_click",
+        calendar_reading: true,
+        teams_tenant_id: null,
       },
       // The test deployment selects no text adapter, so the assistant is off whatever is chosen.
       assistant_enabled: null,

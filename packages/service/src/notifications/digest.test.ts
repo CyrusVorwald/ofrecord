@@ -110,6 +110,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
         "resent",
         "invited",
         "job_failed",
+        "meeting_invited",
       ],
       time_zone: null,
       summary_hour: 8,

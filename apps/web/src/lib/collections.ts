@@ -81,7 +81,7 @@ export function defineCollection<L extends OperationName>(
             hold(client, queryKey, replicated.model, rowsOf(items), at, {
               scope: replicated.scope?.(params) ?? null,
             });
-          return { ...(first as Output<L>), items, next_cursor: null };
+          return { ...(first as Output<L> & object), items, next_cursor: null };
         },
         ...meta(params),
       }),
