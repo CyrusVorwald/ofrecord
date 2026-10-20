@@ -102,6 +102,8 @@ test("a requirements bar opens the Requirements list, and the pane goes fullscre
   await page.getByRole("menuitem", { name: "Fullscreen" }).click();
   // Fullscreen hides the list; Escape brings it back before it closes the pane.
   await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeHidden();
+  // The menu that took the click is still closing; its own Escape would take this one.
+  await expect(page.getByRole("menu")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeVisible();
   await expect(pane(page)).toBeVisible();
