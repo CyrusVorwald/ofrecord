@@ -47,6 +47,8 @@ export interface TurnRun {
   ledger: Ledger;
   work: WorkEntry[];
   drafts: { id: string; operation: string; confirmation: string }[];
+  /** The meetings whose transcripts the turn read, for a task that reads more of them. */
+  meetings: { id: string; title: string; projectId: string }[];
 }
 
 type Json = Record<string, unknown>;
@@ -125,6 +127,7 @@ const readOperations = new Set([
   "list-case-context",
   "get-context-item",
   "list-transcript-segments",
+  "get-personal-notes",
   "get-case-history",
   "list-comments",
   "get-rendition",
@@ -254,6 +257,7 @@ async function readTranscripts(
 ): Promise<Source[]> {
   const read: Source[] = [];
   for (const m of meetings.slice(0, MEETINGS_PER_CASE)) {
+    run.meetings.push({ id: String(m.id), title: String(m.title), projectId: ref.projectId });
     const got = await call(
       run,
       "list-transcript-segments",

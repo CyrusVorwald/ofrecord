@@ -418,6 +418,44 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     expect(decided).toEqual([]);
   });
 
+  it("is steered by the reader's own notes, their headings becoming sections, never another's", async () => {
+    const notes = (heading: string, line: string) => ({
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: heading }] },
+        { type: "paragraph", content: [{ type: "text", text: line }] },
+      ],
+    });
+    const save = (person: Person, heading: string, line: string) =>
+      h.run("save-personal-notes", web(person), {
+        project_id: at.project_id,
+        meeting_id: meetingId,
+        content: notes(heading, line),
+        client_at: new Date().toISOString(),
+      });
+    await save("reviewer", "Vendor timing", "ask when the finance lead starts");
+    await save("approver", "Approver only", "my own private thoughts");
+    const port = script(
+      () => null,
+      (input) =>
+        answered([
+          ["## Vendor timing", []],
+          [
+            "- The finance lead starts at the end of next quarter.",
+            [idOf(input, "segment:", "finance lead")],
+          ],
+        ]),
+    );
+    const made = await draft();
+    const shown = JSON.stringify(port.inputs);
+    expect(shown).toContain("ask when the finance lead starts");
+    expect(shown).not.toContain("my own private thoughts");
+    expect(texts(made.draft?.content.content ?? [])).toContain("Vendor timing");
+    expect(texts(made.draft?.content.content ?? [])).toContain(
+      "The finance lead starts at the end of next quarter.",
+    );
+  });
+
   it("refuses an outline the case's process lacks, and drafts minutes of a meeting from its outline", async () => {
     script(
       () => null,
@@ -446,6 +484,9 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       "Decided",
       "Nothing recorded.",
       "Actions",
+      "Nothing recorded.",
+      // The reader's own heading from their notes, a section of their minutes' draft too.
+      "Vendor timing",
       "Nothing recorded.",
     ]);
     await send(minutes.draft?.id);

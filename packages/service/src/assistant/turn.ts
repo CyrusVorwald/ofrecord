@@ -312,6 +312,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     ledger: emptyLedger(),
     work: [],
     drafts: [],
+    meetings: [],
   };
   const read = await readScope(run, input.scope);
   const asked = input.task

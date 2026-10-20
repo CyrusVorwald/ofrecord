@@ -70,6 +70,61 @@ const proposeTool: ToolSpec = {
   },
 };
 
+/** A note's blocks as text, and its headings: the person's own words, which steer the brief. */
+function notesOf(content: unknown): { text: string; headings: string[] } {
+  const lines: string[] = [];
+  const headings: string[] = [];
+  const walk = (node: Json) => {
+    const own = list(node.content)
+      .filter((c) => c.type === "text")
+      .map((c) => str(c.text))
+      .join("");
+    if (node.type === "heading" && own.trim()) headings.push(own.trim());
+    if (own.trim()) lines.push(node.type === "heading" ? `# ${own.trim()}` : own.trim());
+    for (const child of list(node.content)) if (child.type !== "text") walk(child);
+  };
+  if (content && typeof content === "object") walk(content as Json);
+  return { text: lines.join("\n"), headings };
+}
+
+/**
+ * The person's own notes for the meetings the turn read (ADR 0018, section 4): read in their own
+ * turn alone, never anyone else's, since the notes are theirs by row policy. Their headings become
+ * sections of the brief, as Granola's typed headings steer its notes.
+ */
+async function readNotes(run: TurnRun): Promise<{ text: string; headings: string[] }> {
+  const all = { text: "", headings: [] as string[] };
+  for (const m of run.meetings) {
+    const got = await call(
+      run,
+      "get-personal-notes",
+      { project_id: m.projectId, meeting_id: m.id },
+      () => `Read your notes for ${m.title}`,
+      () => [m.id],
+    );
+    const notes = notesOf(got?.content);
+    if (!notes.text) continue;
+    all.text += `Your notes for ${m.title}:\n${notes.text}\n`;
+    all.headings.push(...notes.headings);
+  }
+  return all;
+}
+
+/** The sections asked for, then each of the person's headings not among them. */
+const withHeadings = (
+  sections: readonly BriefSection[],
+  headings: string[],
+): readonly BriefSection[] => {
+  const known = new Set(sections.map((s) => s.heading.toLowerCase()));
+  const added = [...new Set(headings)]
+    .filter((h) => !known.has(h.toLowerCase()))
+    .map((heading) => ({
+      heading,
+      instruction: "What the person noted under this heading, with what the case shows about it.",
+    }));
+  return [...sections, ...added];
+};
+
 /** What the model is asked, beside the person's words: the sections, the format, the follow-ups. */
 function prompt(plan: BriefPlan, number: number | undefined, text: string): string {
   const sections = plan.sections
@@ -199,13 +254,22 @@ const referenceOf =
   };
 
 /** The case brief, or an Outline's draft, as a task of the assistant's turn. */
-export function briefTask(plan: BriefPlan): Task & { made: BriefMade } {
+export function briefTask(given: BriefPlan): Task & { made: BriefMade } {
   const made: BriefMade = { draftId: null, followUps: [], dropped: 0 };
+  let plan = given;
   return {
     made,
     tools: [proposeTool],
     async ask(run, text) {
-      return { text: prompt(plan, run.ledger.cases[0]?.number, text), read: [] };
+      const notes = await readNotes(run);
+      plan = { ...plan, sections: withHeadings(plan.sections, notes.headings) };
+      const steer = notes.text
+        ? `The person's own notes, private to them and read only for their brief. Use them to decide what matters; cite the case's results, never the notes:\n${notes.text}`
+        : "";
+      return {
+        text: prompt(plan, run.ledger.cases[0]?.number, [steer, text].filter(Boolean).join("\n\n")),
+        read: [],
+      };
     },
     async runTool(run: TurnRun, tc: ToolCall): Promise<ToolResult> {
       const planned = await planFollowUp(run, plan, tc.input);
