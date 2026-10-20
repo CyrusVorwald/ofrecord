@@ -21,6 +21,24 @@ interface OnCase {
   case_id: string;
 }
 
+/**
+ * The Outlines of a case's Process version (ADR 0016, section 7), which join New page by name and
+ * which the assistant fills; read once, since a version never changes.
+ */
+export const outlinesOf = (projectId: string, processVersionId: string) =>
+  queryOptions({
+    queryKey: keys.outlines(processVersionId),
+    queryFn: async ({ signal }) =>
+      (
+        await apiFetch(
+          "get-process-version",
+          { project_id: projectId, process_version_id: processVersionId },
+          { signal },
+        )
+      ).definition.outlines ?? [],
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
 export const pageList = (at: OnCase) =>
   queryOptions({
     queryKey: keys.pageList(at.case_id),

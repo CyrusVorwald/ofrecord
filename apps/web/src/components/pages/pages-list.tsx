@@ -4,6 +4,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { apiFetch } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { uuidv7 } from "@/lib/ids";
 import { keys } from "@/lib/keys";
-import { type PageListItem, pageKindLabels, pageList } from "@/lib/pages";
+import { outlinesOf, type PageListItem, pageKindLabels, pageList } from "@/lib/pages";
 import { mayRun, useSession } from "@/lib/session";
 
 interface OnCase {
@@ -46,22 +47,26 @@ const kinds = Object.keys(pageKindLabels) as PageKind[];
  * lists: each its title, its kind, and who is editing it or the Version it was frozen into; New
  * page offers the kinds. Outlines join the menu with the Process versions that carry them.
  */
-export function PagesList({ at }: { at: OnCase }) {
+export function PagesList({ at, processVersionId }: { at: OnCase; processVersionId?: string }) {
   const session = useSession();
   const pages = useQuery(pageList(at)).data?.items;
+  const outlines =
+    useQuery({ ...outlinesOf(at.project_id, processVersionId ?? ""), enabled: !!processVersionId })
+      .data ?? [];
   const { projectSlug } = useParams({ strict: false });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const mayStart = mayRun(session, "create-page", at.project_id);
-  const start = async (kind: PageKind) => {
+  const start = async (kind: PageKind, outline?: { id: string; name: string }) => {
     setStarting(true);
     try {
       const page = await apiFetch("create-page", {
         ...at,
         id: uuidv7(),
         kind,
-        title: pageKindLabels[kind],
+        title: outline?.name ?? pageKindLabels[kind],
+        ...(outline ? { outline_id: outline.id } : {}),
       });
       queryClient.setQueryData(keys.page(at.case_id, page.id), page);
       void queryClient.invalidateQueries({ queryKey: keys.pages(at.case_id) });
@@ -101,6 +106,12 @@ export function PagesList({ at }: { at: OnCase }) {
             New page
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-44">
+            {outlines.map((o) => (
+              <DropdownMenuItem key={o.id} onClick={() => void start(o.kind, o)}>
+                {o.name}
+              </DropdownMenuItem>
+            ))}
+            {outlines.length > 0 && <DropdownMenuSeparator />}
             {kinds.map((kind) => (
               <DropdownMenuItem key={kind} onClick={() => void start(kind)}>
                 {pageKindLabels[kind]}

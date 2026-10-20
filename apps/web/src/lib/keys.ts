@@ -104,6 +104,13 @@ export const keys = {
   viewSubscriptions: (projectId: string) => ["view-subscriptions", projectId] as const,
   chatIdentities: () => ["chat-identities"] as const,
   chatWorkspaces: () => ["chat-workspaces"] as const,
+  /** The reader's case briefs on a case, under the case so its changes reach them (wave 6, E). */
+  briefs: (caseId: string) => ["case", caseId, "brief"] as const,
+  brief: (caseId: string, outlineId: string | null, meetingId: string | null) =>
+    ["case", caseId, "brief", outlineId, meetingId] as const,
+  /** A Process version's Outlines, which never change once saved. */
+  outlines: (processVersionId: string) =>
+    ["process-version", processVersionId, "outlines"] as const,
   /** What is connected to a case from other apps (wave 6, slice K1). */
   context: (caseId: string) => ["context", caseId] as const,
   everyContext: () => ["context"] as const,

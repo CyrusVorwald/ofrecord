@@ -15,6 +15,7 @@ import {
 } from "@/lib/meetings";
 import { mayRun, useSession } from "@/lib/session";
 import { Acknowledge, CaptureBar, ConsentGate, NoticePrompt } from "./capture-bar";
+import { DraftMinutes } from "./draft-minutes";
 import { NotesEditor } from "./notes-editor";
 import { PlatformSummary } from "./platform-summary";
 import { TranscriptPanel } from "./transcript-panel";
@@ -72,6 +73,13 @@ function Loaded({ at, meeting }: { at: OnMeeting; meeting: Meeting }) {
       <div className="flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto">
         <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
           <MeetingHead meeting={meeting} />
+          {meeting.case_ids[0] && (
+            <DraftMinutes
+              projectId={at.project_id}
+              caseId={meeting.case_ids[0]}
+              meetingId={meeting.id}
+            />
+          )}
           {native && capturing && <NoticePrompt meeting={meeting} capture={capture} />}
           {native && live && mine && meeting.capture_actor_id !== me && !acknowledged && (
             <Acknowledge capture={capture} />

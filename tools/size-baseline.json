@@ -44,8 +44,8 @@
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 45096,
-      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
+      "lines": 45603,
+      "reason": "wave 6 slice E: the Brief tab with Why is this here and follow-ups, outlines in New page, and Draft minutes on a meeting"
     },
     "tools": {
       "lines": 2291,

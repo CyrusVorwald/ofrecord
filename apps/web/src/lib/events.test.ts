@@ -124,11 +124,11 @@ const expected: Record<
   "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
   // A Draft a client made reaches My work and the palette at once (parity P-A1).
-  "draft.changed": [keys.lists("drafts"), keys.draft(subject)],
+  "draft.changed": [keys.lists("drafts"), keys.draft(subject), keys.briefs(caseId)],
   // A page's change reaches its case's pages and every Cited by (ADR 0016).
   "page.changed": [keys.pages(caseId), keys.everyCitedBy()],
   "meeting.changed": [keys.lists("meetings"), ["meetings", subject], keys.everyContext()],
-  "context.changed": [keys.context(caseId)],
+  "context.changed": [keys.context(caseId), keys.briefs(caseId)],
   "transcript.changed": [keys.lists("transcript-segments", { meeting_id: subject })],
 };
 

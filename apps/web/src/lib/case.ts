@@ -110,7 +110,7 @@ const isRequirementAct = (act: Act | undefined) =>
  * evidence item whose document is open, and the form open that changes the case's route.
  */
 export interface CaseSearch {
-  tab?: "evidence" | "pages" | "context" | "history";
+  tab?: "evidence" | "brief" | "pages" | "context" | "history";
   requirement?: string;
   file?: string;
   act?: Act;
@@ -121,7 +121,7 @@ export interface CaseSearch {
 }
 
 /** The tabs besides the requirements, which `tab` absent shows. */
-export const caseTabs = ["evidence", "pages", "context", "history"] as const;
+export const caseTabs = ["evidence", "brief", "pages", "context", "history"] as const;
 export const isCaseTab = (value: unknown): value is NonNullable<CaseSearch["tab"]> =>
   caseTabs.includes(value as (typeof caseTabs)[number]);
 
