@@ -1,6 +1,7 @@
 import type { ContextCandidate, ContextSourcePort } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eventsAfter, newestEventSequence } from "../events.ts";
 import { resolveTargets } from "../pages/targets.ts";
 import {
   createHarness,
@@ -122,6 +123,40 @@ describe.skipIf(!hasDatabase())("context items", () => {
     expect(await h.auditDetails("context.linked", linked.id)).toEqual([
       { case_id: caseId, by: "person", step: "insert" },
     ]);
+  });
+
+  it("tells the readers of a case, and no one else, when its context changes", async () => {
+    const as = (person: "requester" | "reviewer") => ({
+      organizationId: h.organization.organizationId,
+      actorId: h.people[person].id,
+    });
+    teams.items.set("h", thread("h"));
+    const requester = as("requester");
+    const before = await newestEventSequence(h.db, requester);
+    // The same link on a case the requester cannot read, then on one they can.
+    await link("admin", "https://teams.example/h", {}, theirs);
+    const mine = await link("requester", "https://teams.example/h");
+    const heard = (await eventsAfter(h.db, requester, before)).filter(
+      (e) => e.message.type === "context.changed",
+    );
+    expect(heard).toHaveLength(1);
+    expect(heard[0]?.message).toMatchObject({
+      type: "context.changed",
+      case_id: caseId,
+      project_id: projectId,
+      subject_id: mine.id,
+      payload: { context_item_id: mine.id, change: "linked" },
+    });
+    // Unlinking it tells them too, without a word of the thread.
+    await h.run("unlink-context", "requester", { ...at(), context_item_id: mine.id });
+    const after = (await eventsAfter(h.db, requester, before)).filter(
+      (e) => e.message.type === "context.changed",
+    );
+    expect(after.map((e) => (e.message.payload as { change: string }).change)).toEqual([
+      "linked",
+      "unlinked",
+    ]);
+    expect(JSON.stringify(after)).not.toContain("The words of thread");
   });
 
   it("refuses a link no app recognizes, one its app has nothing at, and one already linked", async () => {

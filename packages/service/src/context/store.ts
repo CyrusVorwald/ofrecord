@@ -16,6 +16,7 @@ import type {
 import { type SQL, sql } from "drizzle-orm";
 import { type AuditKind, audit } from "../audit/log.ts";
 import { invalid, notFound } from "../errors.ts";
+import type { OutboundEvent } from "../events.ts";
 import { sha256Hex } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -30,7 +31,27 @@ import { uuidArray } from "../sql.ts";
  */
 
 /** What the writer needs of its caller: an operation's context, or a job's session as the System. */
-export type ContextWriter = Pick<OperationContext, "tx" | "session" | "actor" | "now" | "channel">;
+export type ContextWriter = Pick<
+  OperationContext,
+  "tx" | "session" | "actor" | "now" | "channel" | "emit"
+>;
+
+/**
+ * What a Case's open Context tabs read again: one event per Case a write changed, read as the Case
+ * (so only who reads it hears), naming the item and the change and none of its words.
+ */
+const contextEvent = (
+  projectId: string,
+  itemId: string,
+  caseId: string,
+  kind: Extract<AuditKind, `context.${string}`>,
+): OutboundEvent => ({
+  type: "context.changed",
+  subjectId: itemId,
+  projectId,
+  caseId,
+  payload: { context_item_id: itemId, change: kind.slice("context.".length) },
+});
 
 export interface ContextTarget {
   projectId: string;
@@ -179,8 +200,10 @@ async function tie(w: ContextWriter, t: ContextTarget, itemId: string, caseId: s
   if (step === "already" || step === "keep") return step;
   await writeTie(x, step);
   const rule = ruleOf(t);
+  const kind = confirms(x, step) ? "context.confirmed" : auditKind[t.link.by];
+  w.emit([contextEvent(t.projectId, itemId, caseId, kind)]);
   await audit(w.tx, scopeOf(w), {
-    kind: confirms(x, step) ? "context.confirmed" : auditKind[t.link.by],
+    kind,
     actorId: w.actor.id,
     channel: w.channel,
     subjectKind: "context_item",
@@ -234,8 +257,16 @@ export interface FoundTie {
 
 const pending = (tie: FoundTie) => tie.linked_by === "suggestion" && tie.confirmed_at === null;
 
-const auditTie = (w: ContextWriter, kind: AuditKind, itemId: string, caseId: string) =>
-  audit(w.tx, scopeOf(w), {
+/** Audits a change to a tie and tells the Case's readers. */
+const auditTie = (
+  w: ContextWriter,
+  projectId: string,
+  kind: Extract<AuditKind, `context.${string}`>,
+  itemId: string,
+  caseId: string,
+) => {
+  w.emit([contextEvent(projectId, itemId, caseId, kind)]);
+  return audit(w.tx, scopeOf(w), {
     kind,
     actorId: w.actor.id,
     channel: w.channel,
@@ -243,24 +274,39 @@ const auditTie = (w: ContextWriter, kind: AuditKind, itemId: string, caseId: str
     subjectId: itemId,
     detail: { case_id: caseId },
   });
+};
 
 /** A person takes a suggestion: it becomes their link, keeping when it was suggested. */
-export async function confirmTie(w: ContextWriter, tie: FoundTie, itemId: string, caseId: string) {
+export async function confirmTie(
+  w: ContextWriter,
+  tie: FoundTie,
+  at: { projectId: string; itemId: string; caseId: string },
+) {
   if (!pending(tie)) return;
   await w.tx.execute(
     sql`UPDATE context_links SET linked_by = 'person', rule = NULL, linked_by_actor_id = ${w.actor.id},
           confirmed_at = ${w.now} WHERE id = ${tie.id}`,
   );
-  await auditTie(w, "context.confirmed", itemId, caseId);
+  await auditTie(w, at.projectId, "context.confirmed", at.itemId, at.caseId);
 }
 
 /** Unlinks an item from a Case, or dismisses a suggestion; the tie's row is kept, with who and when. */
-export async function unlinkTie(w: ContextWriter, tie: FoundTie, itemId: string, caseId: string) {
+export async function unlinkTie(
+  w: ContextWriter,
+  tie: FoundTie,
+  at: { projectId: string; itemId: string; caseId: string },
+) {
   await w.tx.execute(
     sql`UPDATE context_links SET unlinked_at = ${w.now}, unlinked_by_actor_id = ${w.actor.id}
          WHERE id = ${tie.id}`,
   );
-  await auditTie(w, pending(tie) ? "context.dismissed" : "context.unlinked", itemId, caseId);
+  await auditTie(
+    w,
+    at.projectId,
+    pending(tie) ? "context.dismissed" : "context.unlinked",
+    at.itemId,
+    at.caseId,
+  );
 }
 
 /** A row of `case_context`, as SQL answers it. */

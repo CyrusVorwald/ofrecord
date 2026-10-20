@@ -6,13 +6,14 @@ import { type EventType, eventTypes } from "@ofrecord/schemas/events";
  */
 export type WebhookEvent = Exclude<
   EventType,
-  "draft.changed" | "meeting.changed" | "transcript.changed"
+  "draft.changed" | "meeting.changed" | "transcript.changed" | "context.changed"
 >;
 
 const privateEvents: readonly EventType[] = [
   "draft.changed",
   "meeting.changed",
   "transcript.changed",
+  "context.changed",
 ];
 
 /** Every event a webhook may ask for, in the order the stream lists them. */

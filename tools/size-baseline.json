@@ -32,20 +32,20 @@
       "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
     },
     "@ofrecord/schemas": {
-      "lines": 13551,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 13552,
+      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
     },
     "@ofrecord/service": {
-      "lines": 44317,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 44365,
+      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 45089,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 45096,
+      "reason": "wave 6: context.changed, the live event a context write emits, scoped to the Case's readers"
     },
     "tools": {
       "lines": 2291,

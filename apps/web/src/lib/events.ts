@@ -110,7 +110,15 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "page.changed": (event) =>
     event.case_id ? [keys.pages(event.case_id), keys.everyCitedBy()] : [keys.everyCitedBy()],
   // A meeting's capture, attendees, or consent, and a batch of its transcript (wave 6; ADR 0018).
-  "meeting.changed": (event) => [keys.lists("meetings"), ["meetings", event.subject_id]],
+  // A meeting is a row of the Context tab of each case it is on, so every case's context is read
+  // again, since the event names the meeting alone.
+  "meeting.changed": (event) => [
+    keys.lists("meetings"),
+    ["meetings", event.subject_id],
+    keys.everyContext(),
+  ],
+  // An item linked to, suggested for, or removed from a case (wave 6, slice K1): its Context tab.
+  "context.changed": (event) => (event.case_id ? [keys.context(event.case_id)] : []),
   "transcript.changed": (event) => [
     keys.lists("transcript-segments", { meeting_id: event.subject_id }),
   ],

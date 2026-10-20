@@ -127,7 +127,8 @@ const expected: Record<
   "draft.changed": [keys.lists("drafts"), keys.draft(subject)],
   // A page's change reaches its case's pages and every Cited by (ADR 0016).
   "page.changed": [keys.pages(caseId), keys.everyCitedBy()],
-  "meeting.changed": [keys.lists("meetings"), ["meetings", subject]],
+  "meeting.changed": [keys.lists("meetings"), ["meetings", subject], keys.everyContext()],
+  "context.changed": [keys.context(caseId)],
   "transcript.changed": [keys.lists("transcript-segments", { meeting_id: subject })],
 };
 

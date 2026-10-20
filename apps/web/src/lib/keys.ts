@@ -105,7 +105,8 @@ export const keys = {
   chatIdentities: () => ["chat-identities"] as const,
   chatWorkspaces: () => ["chat-workspaces"] as const,
   /** What is connected to a case from other apps (wave 6, slice K1). */
-  context: (caseId: string) => ["case", caseId, "context"] as const,
+  context: (caseId: string) => ["context", caseId] as const,
+  everyContext: () => ["context"] as const,
   /** A case's pages, each page, and its revisions, under the case so its changes reach them. */
   pages: (caseId: string) => ["case", caseId, "pages"] as const,
   pageList: (caseId: string) => ["case", caseId, "pages", "list"] as const,

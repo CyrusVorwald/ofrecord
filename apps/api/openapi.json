@@ -17977,6 +17977,7 @@
               "page.changed",
               "meeting.changed",
               "transcript.changed",
+              "context.changed",
               "unknown"
             ],
             "type": "string",

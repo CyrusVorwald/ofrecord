@@ -17977,6 +17977,7 @@
               "page.changed",
               "meeting.changed",
               "transcript.changed",
+              "context.changed",
               "unknown"
             ],
             "type": "string",
@@ -20208,7 +20209,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6: K1 context items (list-case-context, get-context-item, link-context, confirm-context, unlink-context, the context_item reference target, the case query's context fields), V2 insights (get-insight, list-decisions, list-requirements, keep-query-run, get-query-run, replay-query-run, the view insight field) and C meetings (list-meetings, link-meeting, upload-transcript, personal notes, platform summaries, calendar connections and events, create-meeting's invitation), all new in this unreleased wave",
+      "reason": "wave 6: K1 context items (list-case-context, get-context-item, link-context, confirm-context, unlink-context, the context_item reference target, the case query's context fields, the context.changed event), V2 insights (get-insight, list-decisions, list-requirements, keep-query-run, get-query-run, replay-query-run, the view insight field) and C meetings (list-meetings, link-meeting, upload-transcript, personal notes, platform summaries, calendar connections and events, create-meeting's invitation), all new in this unreleased wave",
       "date": "2026-10-20"
     }
   },

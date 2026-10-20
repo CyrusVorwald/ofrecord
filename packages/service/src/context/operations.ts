@@ -152,7 +152,11 @@ const confirmContext = implement(contracts.confirmContext, {
   async handler(ctx, input) {
     await caseIn(ctx, input.project_id, input.case_id);
     const tie = await tieOf(ctx, input.case_id, input.context_item_id);
-    await confirmTie(ctx, tie, input.context_item_id, input.case_id);
+    await confirmTie(ctx, tie, {
+      projectId: input.project_id,
+      itemId: input.context_item_id,
+      caseId: input.case_id,
+    });
     return contextItemOf(await itemOn(ctx, input.case_id, input.context_item_id));
   },
 });
@@ -162,7 +166,11 @@ const unlinkContext = implement(contracts.unlinkContext, {
   async handler(ctx, input) {
     await caseIn(ctx, input.project_id, input.case_id);
     const tie = await tieOf(ctx, input.case_id, input.context_item_id);
-    await unlinkTie(ctx, tie, input.context_item_id, input.case_id);
+    await unlinkTie(ctx, tie, {
+      projectId: input.project_id,
+      itemId: input.context_item_id,
+      caseId: input.case_id,
+    });
     return { context_item_id: input.context_item_id, unlinked_at: ctx.now.toISOString() };
   },
 });

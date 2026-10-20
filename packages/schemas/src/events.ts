@@ -61,6 +61,10 @@ export const eventTypes = [
   // reaches a webhook: a meeting's words are its attendees'.
   "meeting.changed",
   "transcript.changed",
+  // An item was linked to a Case, suggested for it, confirmed, unlinked, or dismissed (wave 6, slice
+  // K1): read as its Case, so every viewer of the Case's Context tab reads it again. It names ids
+  // and the change, never the item's words, and reaches no webhook: a thread's text is its apps'.
+  "context.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 
