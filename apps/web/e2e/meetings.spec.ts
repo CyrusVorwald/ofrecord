@@ -116,7 +116,7 @@ test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page
   // A page on the case cites the segment by id, its words chosen from the transcript.
   await page.goto(`/projects/purchasing/cases/${caseId}?tab=pages`);
   await page.getByRole("button", { name: "New page" }).click();
-  await page.getByRole("menuitem", { name: "Memo" }).click();
+  await page.getByRole("menuitem", { name: "Memo", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Memo" });
   await editor.click();
   await page.keyboard.type("Ferncliff said [[second quote");
