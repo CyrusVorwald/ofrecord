@@ -112,10 +112,6 @@ const emitsNothing: Record<string, string> = {
     "It answers where the browser goes; the calendar is connected on the provider's return (wave 6).",
   "operation:disconnect-calendar":
     "A calendar is its owner's alone, and the answer carries it; no client holds it as a row (wave 6).",
-  "operation:connect-microsoft-tenant":
-    "It answers where the browser goes; the tenant is connected on Entra's return (static review SB-1).",
-  "operation:disconnect-microsoft-tenant":
-    "The answer carries the organization's settings, which only its settings page shows (static review SB-1).",
   "operation:connect-context-account":
     "It answers where the browser goes; the account is connected on the provider's return (wave 6, slice K2).",
   "operation:disconnect-context-account":

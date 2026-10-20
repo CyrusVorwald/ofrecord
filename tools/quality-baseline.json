@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-15",
+  "date": "2026-10-20",
   "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
@@ -19,7 +19,6 @@
     "packages/adapters/local/src/folder-source.ts: async function locate(id: string | undefined, forFile: boolean) {",
     "packages/adapters/local/src/storage.ts: async function handleUpload(request: Request, { key, expRaw, sig, url }: SignedRequest) {",
     "packages/adapters/oidc/src/testing/fake-provider.ts: const server: Server = createServer(async (req, res) => {",
-    "packages/db/src/policies.test.ts: async function policyMismatches(table: TableName): Promise<string[]> {",
     "packages/engine/src/definition-changes.ts: (p, q) => {",
     "packages/engine/src/difference.ts: function changesOf(before: Evaluation, after: Evaluation) {",
     "packages/engine/src/evaluate/evidence.ts: export function requirementEvidence(",
@@ -49,11 +48,10 @@
     "apps/web/src/components/process/editor.tsx: export function EditProcess({ project, slug }: { project: Project; slug: string }) {": 28,
     "apps/web/src/components/process/part-card.tsx: export function PartCard<S extends Part>({": 16,
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(": 18,
-    "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 32,
+    "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 19,
     "packages/adapters/local/src/folder-source.ts: async function locate(id: string | undefined, forFile: boolean) {": 21,
     "packages/adapters/local/src/storage.ts: async function handleUpload(request: Request, { key, expRaw, sig, url }: SignedRequest) {": 22,
     "packages/adapters/oidc/src/testing/fake-provider.ts: const server: Server = createServer(async (req, res) => {": 37,
-    "packages/db/src/policies.test.ts: async function policyMismatches(table: TableName): Promise<string[]> {": 19,
     "packages/engine/src/definition-changes.ts: (p, q) => {": 75,
     "packages/engine/src/difference.ts: function changesOf(before: Evaluation, after: Evaluation) {": 32,
     "packages/engine/src/evaluate/evidence.ts: export function requirementEvidence(": 24,

@@ -899,7 +899,7 @@ export function recordsPolicy(command: Command): PolicySpec {
 }
 
 /** One CREATE POLICY per command the records role runs, named `{table}_records_{command}`. */
-export function renderRecordsPolicies(table: TableName): string[] {
+function renderRecordsPolicies(table: TableName): string[] {
   return (recordsAccess[table]?.commands ?? []).map((command) =>
     renderPolicy(
       table,
@@ -912,7 +912,7 @@ export function renderRecordsPolicies(table: TableName): string[] {
 }
 
 /** What the records role holds on a table: SELECT on every one, and what `recordsAccess` names. */
-export function renderRecordsGrants(table: TableName): string[] {
+function renderRecordsGrants(table: TableName): string[] {
   const access = recordsAccess[table];
   const writes = (access?.commands ?? []).filter((c) => c === "insert" || c === "delete");
   const out = [

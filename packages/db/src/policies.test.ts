@@ -31,6 +31,18 @@ interface PolicyRow {
   with_check: string | null;
 }
 
+/** How one policy differs from its rendering: its name, command, kind, and role. */
+function policyMismatch(p: PolicyRow, expected: string[], records: string[]): string[] {
+  const out: string[] = [];
+  const role = records.includes(p.policyname) ? RECORDS_ROLE : "public";
+  const command = p.policyname.slice(p.policyname.lastIndexOf("_") + 1);
+  if (!expected.includes(p.policyname)) out.push(`${p.policyname} is not rendered`);
+  else if (p.cmd !== command.toUpperCase()) out.push(`${p.policyname} is for ${p.cmd}`);
+  if (p.permissive !== "PERMISSIVE") out.push(`${p.policyname} is ${p.permissive}`);
+  if (p.roles.join() !== role) out.push(`${p.policyname} is for ${p.roles.join()}`);
+  return out;
+}
+
 /**
  * The database equals the rendering in policies.ts: every migration, hand-written or pasted, is
  * compared through Postgres's own deparse, so spacing and parentheses never matter.
@@ -57,20 +69,11 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
    * everyone per rendered command, named `{table}_{command}`. An extra permissive policy widens
    * access, so any policy the rendering does not name is a difference.
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async function policyMismatches(table: TableName): Promise<string[]> {
     const found = await policies(table);
     const records = (recordsAccess[table]?.commands ?? []).map((c) => `${table}_records_${c}`);
     const expected = [...policyCommands(table).map((c) => `${table}_${c}`), ...records];
-    const out: string[] = [];
-    for (const p of found) {
-      const role = records.includes(p.policyname) ? RECORDS_ROLE : "public";
-      const command = p.policyname.slice(p.policyname.lastIndexOf("_") + 1);
-      if (!expected.includes(p.policyname)) out.push(`${p.policyname} is not rendered`);
-      else if (p.cmd !== command.toUpperCase()) out.push(`${p.policyname} is for ${p.cmd}`);
-      if (p.permissive !== "PERMISSIVE") out.push(`${p.policyname} is ${p.permissive}`);
-      if (p.roles.join() !== role) out.push(`${p.policyname} is for ${p.roles.join()}`);
-    }
+    const out = found.flatMap((p) => policyMismatch(p, expected, records));
     for (const name of expected) {
       if (!found.some((p) => p.policyname === name)) out.push(`${name} is missing`);
     }
