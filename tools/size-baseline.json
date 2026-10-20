@@ -32,12 +32,12 @@
       "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
-      "lines": 14358,
-      "reason": "wave 6 fixes: the Place hold dialog's meetings, words, and checks"
+      "lines": 14361,
+      "reason": "wave 6 fixes: the Brief tab says when the worker drafts it"
     },
     "@ofrecord/service": {
-      "lines": 46831,
-      "reason": "wave 6 fixes: the Place hold dialog's meetings, words, and checks"
+      "lines": 46844,
+      "reason": "wave 6 fixes: the Brief tab says when the worker drafts it"
     },
     "@ofrecord/ui": {
       "lines": 3969,
@@ -45,7 +45,7 @@
     },
     "@ofrecord/web": {
       "lines": 47077,
-      "reason": "wave 6 fixes: the Context tab's app marks and +"
+      "reason": "wave 6 fixes: the Brief tab says when the worker drafts it"
     },
     "tools": {
       "lines": 2292,

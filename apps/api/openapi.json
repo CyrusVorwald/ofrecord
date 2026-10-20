@@ -46398,10 +46398,14 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "drafting": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
-                        "brief"
+                        "brief",
+                        "drafting"
                       ],
                       "type": "object"
                     },

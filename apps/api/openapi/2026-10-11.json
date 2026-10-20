@@ -21120,7 +21120,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 fixes: list-project-meetings, to hold one meeting alone",
+      "reason": "wave 6 fixes: get-case-brief says when the worker is drafting the brief",
       "date": "2026-10-20"
     }
   },
@@ -46402,10 +46402,14 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "drafting": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
-                        "brief"
+                        "brief",
+                        "drafting"
                       ],
                       "type": "object"
                     },

@@ -23,7 +23,12 @@ export const briefOptions = (at: OnCase) =>
   queryOptions({
     queryKey: keys.brief(at.case_id, at.outline_id ?? null, at.meeting_id ?? null),
     queryFn: ({ signal }) => apiFetch("get-case-brief", at, { signal }),
+    // While the worker drafts it (after a transcript, or again after a worker stopped), read it
+    // again every few seconds until the job is done, so the tab shows the brief once it is there.
+    refetchInterval: (query) => (query.state.data?.drafting ? BRIEF_POLL_MS : false),
   });
+
+const BRIEF_POLL_MS = 5_000;
 
 /** One line of a brief as it reads: its words, and what it rests on, each a reference by id. */
 export interface BriefLine {
@@ -81,8 +86,9 @@ export function briefSections(doc: PageDoc): BriefSection[] {
 }
 
 /** What the Brief tab's head says: drafting, none yet, stale, or when and why it was made. Pure. */
-export function briefStatus(brief: Brief | null, drafting: boolean): string {
+export function briefStatus(brief: Brief | null, drafting: boolean, queued = false): string {
   if (drafting) return "Drafting. The assistant is reading the case.";
+  if (queued) return "Being drafted for you. It shows here once it is done.";
   if (!brief)
     return "The assistant reads this case's requirements, evidence, comments, and everything connected to it, and drafts what each requirement needs, what conflicts, and what was said. Only you see it until you save it.";
   if (brief.stale) return "Something it read has changed since this brief.";

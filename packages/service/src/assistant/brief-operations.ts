@@ -326,8 +326,25 @@ const getCaseBrief = implement(contracts.getCaseBrief, {
            WHERE owner_actor_id = ${ctx.actor.id} AND ${sameBrief(atOf(input))}
            ORDER BY created_at DESC, id DESC LIMIT 1`,
     );
-    return { brief: row ? await shownBrief(ctx.tx, row) : null };
+    return {
+      brief: row ? await shownBrief(ctx.tx, row) : null,
+      drafting: input.outline_id ? false : await briefQueued(ctx, input.case_id),
+    };
   },
 });
+
+/** The job kind that drafts a brief after a transcript arrives (`caseBriefAfterTranscript`). */
+export const BRIEF_JOB = "case-brief-after-transcript";
+
+/** Whether a brief job for the caller on the Case waits or runs: queued, leased, or retrying. */
+async function briefQueued(ctx: OperationContext, caseId: string): Promise<boolean> {
+  const found = await one<{ queued: boolean }>(
+    ctx.tx,
+    sql`SELECT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = ${BRIEF_JOB}
+           AND j.completed_at IS NULL AND j.payload->>'case_id' = ${caseId}
+           AND j.payload->>'actor_id' = ${ctx.actor.id}) AS queued`,
+  );
+  return found?.queued ?? false;
+}
 
 export const briefOperations = [draftCaseBrief, getCaseBrief];

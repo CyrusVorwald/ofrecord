@@ -296,7 +296,14 @@ export const getCaseBrief = contract({
     outline_id: key.max(MAX_SLUG_LENGTH).optional(),
     meeting_id: rowId.optional(),
   }),
-  output: z.object({ brief: CaseBrief.nullable() }),
+  output: z.object({
+    brief: CaseBrief.nullable(),
+    /**
+     * Whether the worker is drafting the caller's brief now, or will once it is free, as after a
+     * transcript arrived or a worker stopped mid-draft; never for an outline's draft.
+     */
+    drafting: z.boolean(),
+  }),
   permissions: ["project.read"],
   description:
     "The caller's newest case brief on a case, or their newest draft of an outline, with its Draft, its follow-ups, and whether anything it read has changed since.",

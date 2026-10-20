@@ -6,7 +6,7 @@ import { defineJobKind } from "../jobs/define.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { makeBrief, storeBrief } from "./brief-operations.ts";
+import { BRIEF_JOB, makeBrief, storeBrief } from "./brief-operations.ts";
 
 /**
  * The case brief made after a meeting without asking (ADR 0018, section 4; DECISIONS.md, owner's
@@ -20,7 +20,7 @@ import { makeBrief, storeBrief } from "./brief-operations.ts";
 /** Granola's threshold: a short call does not merit a model's call (DECISIONS.md). */
 const BRIEF_AFTER_CHARACTERS = 2500;
 
-const NAME = "case-brief-after-transcript";
+const NAME = BRIEF_JOB;
 
 /**
  * Enqueues the brief of each Case of the meeting for `forActorId`, in the transaction that wrote

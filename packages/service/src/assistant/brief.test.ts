@@ -631,9 +631,17 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       format: "webvtt",
       body: words(100),
     });
+    // Until the worker drafts it, the Brief tab says it is being drafted, from the job itself.
+    const queued = await h.run<{ drafting: boolean }>("get-case-brief", web("reviewer"), on);
+    expect(queued.drafting).toBe(true);
     await h.drain();
-    const made = (await h.run<{ brief: Brief | null }>("get-case-brief", web("reviewer"), on))
-      .brief;
+    const after = await h.run<{ brief: Brief | null; drafting: boolean }>(
+      "get-case-brief",
+      web("reviewer"),
+      on,
+    );
+    expect(after.drafting).toBe(false);
+    const made = after.brief;
     expect(made).toMatchObject({ trigger: "transcript", draft: { status: "open" } });
     expect(
       (await h.run<{ brief: Brief | null }>("get-case-brief", web("requester"), on)).brief,

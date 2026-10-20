@@ -120,10 +120,10 @@ const brief = (fields: Partial<Brief> = {}): Brief => ({
   ...fields,
 });
 
-const queries = (b: Brief | null) => [
+const queries = (b: Brief | null, drafting = false) => [
   ...caseQueries(),
   metaQuery(true),
-  [briefKey, { brief: b }],
+  [briefKey, { brief: b, drafting }],
   [
     keys.referenceTargets(CASE_ID, { kind: "transcript_segment", id: SEGMENT }),
     {
@@ -160,6 +160,17 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Only you see it until you save it/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Draft the brief" })).toBeEnabled();
+  },
+};
+
+/** The worker drafts the reader's brief (after a transcript, or again after it stopped): said quietly. */
+export const BeingDrafted: Story = {
+  name: "Being drafted",
+  parameters: { queries: queries(null, true) },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Being drafted for you. It shows here once it is done."),
+    ).toBeVisible();
   },
 };
 
@@ -222,7 +233,9 @@ export const Saved: Story = {
 
 /** Where no text adapter serves the deployment, it says so. */
 export const Unavailable: Story = {
-  parameters: { queries: [...caseQueries(), metaQuery(false), [briefKey, { brief: null }]] },
+  parameters: {
+    queries: [...caseQueries(), metaQuery(false), [briefKey, { brief: null, drafting: false }]],
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/unavailable in this deployment/)).toBeVisible();
   },
