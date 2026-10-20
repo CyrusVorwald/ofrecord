@@ -202,9 +202,7 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
           <blockquote className="border-l-2 pl-3 text-muted-foreground">{notice}</blockquote>
         </div>
       )}
-      <ErrorMessage
-        error={create.error && !problemAt(create.error, "title") ? create.error : null}
-      />
+      {create.error && !problemAt(create.error, "title") && <ErrorMessage error={create.error} />}
       <DialogFooter>
         <form.Subscribe selector={(s) => s.isSubmitting}>
           {(submitting) => (

@@ -5,7 +5,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/component
 import { useQuery } from "@tanstack/react-query";
 import { CaptionsIcon } from "lucide-react";
 import { useState } from "react";
-import { ErrorMessage } from "@/components/error-message";
 import {
   type Meeting,
   meetingOptions,
@@ -183,7 +182,11 @@ function Foot({
       {native && <CaptureBar meeting={meeting} capture={capture} me={me} attends={attends} />}
       {capture.degraded && <p className="text-sm text-destructive">{capture.degraded}</p>}
       {capture.note && <p className="text-sm text-muted-foreground">{capture.note}</p>}
-      <ErrorMessage error={failed ? new Error(failed) : null} />
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          {failed}
+        </p>
+      )}
       {uploadable && capture.phase.kind === "idle" && <UploadTranscript at={at} />}
     </div>
   );

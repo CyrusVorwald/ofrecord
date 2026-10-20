@@ -134,7 +134,7 @@ function CalendarRow({ connection }: { connection: Connection }) {
           onCancel={() => setConfirming(false)}
         />
       )}
-      <ErrorMessage error={error} />
+      {error && <ErrorMessage error={error} />}
     </ListRow>
   );
 }

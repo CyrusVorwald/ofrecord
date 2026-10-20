@@ -122,9 +122,7 @@ function LinkForm({
             />
           )}
         </form.Field>
-        <ErrorMessage
-          error={link.error && !problemAt(link.error, "join_url") ? link.error : null}
-        />
+        {link.error && !problemAt(link.error, "join_url") && <ErrorMessage error={link.error} />}
         <DialogFooter>
           <form.Subscribe selector={(s) => s.isSubmitting}>
             {(submitting) => (
@@ -208,7 +206,7 @@ function FromCalendar({ at, onDone }: { at: OnCase; onDone: () => void }) {
           </li>
         ))}
       </ul>
-      <ErrorMessage error={link.error ?? create.error} />
+      {(link.error ?? create.error) && <ErrorMessage error={link.error ?? create.error} />}
     </section>
   );
 }

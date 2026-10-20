@@ -60,7 +60,7 @@ export function UploadTranscript({ at }: { at: OnMeeting }) {
         A WebVTT file (.vtt), from Teams, Zoom, Meet, or another tool.
       </p>
       {tooLarge && <p className="text-sm text-destructive">The transcript is larger than 3 MB.</p>}
-      <ErrorMessage error={upload.error} />
+      {upload.error && <ErrorMessage error={upload.error} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-19",
+  "date": "2026-10-20",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -36,16 +36,16 @@
       "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
     },
     "@ofrecord/service": {
-      "lines": 42765,
-      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
+      "lines": 42766,
+      "reason": "Meetings: Teams transcripts and upload on a Case"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 43191,
-      "reason": "wave 6, slice C: meetings on a case with transcripts from Teams through Graph and upload, Your notes, platform summaries; OfRecord's own capture, invitations, and calendars built and paused"
+      "lines": 43192,
+      "reason": "Meetings: guard error messages so the meeting page shows no false alert"
     },
     "tools": {
       "lines": 2290,
