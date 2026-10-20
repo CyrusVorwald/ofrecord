@@ -17,17 +17,36 @@ import { textArray } from "../sql.ts";
  * calendar (ADR 0018, section 9) and their mailbox for context (ADR 0014, section 7), one mechanism.
  * Connecting signs them in with the authorization code flow and PKCE, the state and verifier sealed
  * through the KMS port and good for ten minutes, once; the refresh token is kept sealed, bound to
- * the person, the provider, and the purpose, and read only to serve that person's own request.
+ * the person, the provider, the purpose, the Organization, and its row, and read only to serve that person's own request.
  */
 export type AccountPurpose = "calendar" | "context";
 
 const STATE_MINUTES = 10;
 const statePurpose = (purpose: AccountPurpose) => ({ purpose: `${purpose}-connect` });
-const tokenContext = (purpose: AccountPurpose, actorId: string, provider: string) => ({
+/**
+ * What a refresh token is sealed bound to: its purpose, person, provider, Organization, and its own
+ * row (static review N-seal), so a sealed token copied to another row or Organization does not open.
+ */
+const tokenContext = (
+  purpose: AccountPurpose,
+  actorId: string,
+  row: Pick<ConnectionRow, "id" | "organization_id" | "provider">,
+) => ({
   purpose: `${purpose}-token`,
   actor_id: actorId,
-  provider,
+  provider: row.provider,
+  organization_id: row.organization_id,
+  connection_id: row.id,
 });
+
+/** A refresh token sealed for its row. */
+export const sealToken = (
+  kms: KmsPort,
+  purpose: AccountPurpose,
+  actorId: string,
+  row: Pick<ConnectionRow, "id" | "organization_id" | "provider">,
+  refreshToken: string,
+) => seal(kms, refreshToken, tokenContext(purpose, actorId, row));
 
 const ConnectState = z.object({
   organization_id: z.string(),
@@ -61,6 +80,7 @@ export async function unseal(kms: KmsPort, sealed: string, context: Record<strin
 
 export interface ConnectionRow {
   id: string;
+  organization_id: string;
   provider: string;
   account: string;
   /** The account's own id at the provider (Entra's object id), where it signs one. */
@@ -78,7 +98,7 @@ export const liveConnections = (
 ): Promise<ConnectionRow[]> =>
   rows<ConnectionRow>(
     tx,
-    sql`SELECT id, provider, account, subject, token_sealed, scopes, created_at FROM account_connections
+    sql`SELECT id, organization_id, provider, account, subject, token_sealed, scopes, created_at FROM account_connections
          WHERE actor_id = ${actorId} AND purpose = ${purpose} AND revoked_at IS NULL ORDER BY provider`,
   );
 
@@ -166,10 +186,17 @@ export async function finishConnect(
       if (isPortError(error, "invalid_input")) throw invalid(expired);
       throw error;
     });
-  const sealed = await seal(
+  const connectionId = uuidv7();
+  const sealed = await sealToken(
     deps.ports.kms,
+    how.purpose,
+    caller.actor.id,
+    {
+      id: connectionId,
+      organization_id: caller.session.organizationId,
+      provider: state.provider,
+    },
     grant.refreshToken,
-    tokenContext(how.purpose, caller.actor.id, state.provider),
   );
   await runInContext(
     deps,
@@ -197,7 +224,7 @@ export async function finishConnect(
       await ctx.tx.execute(
         sql`INSERT INTO account_connections (id, organization_id, actor_id, provider, purpose, account,
               token_sealed, scopes, state_nonce, subject, tenant_id, created_by_actor_id)
-            VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${state.provider}, ${how.purpose},
+            VALUES (${connectionId}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${state.provider}, ${how.purpose},
               ${grant.account.slice(0, 320)}, ${sealed}, ${textArray(grant.scopes)}, ${state.nonce},
               ${grant.subject ?? null}, ${grant.tenantId ?? null}, ${ctx.actor.id})`,
       );
@@ -229,9 +256,9 @@ export async function refreshTokenOf(
   kms: KmsPort,
   purpose: AccountPurpose,
   actorId: string,
-  row: Pick<ConnectionRow, "provider" | "token_sealed">,
+  row: Pick<ConnectionRow, "id" | "organization_id" | "provider" | "token_sealed">,
 ): Promise<string> {
-  return String(await unseal(kms, row.token_sealed, tokenContext(purpose, actorId, row.provider)));
+  return String(await unseal(kms, row.token_sealed, tokenContext(purpose, actorId, row)));
 }
 
 /** Keeps the refresh token the provider rotated to. */
@@ -240,10 +267,10 @@ export async function keepRotated(
   kms: KmsPort,
   purpose: AccountPurpose,
   actorId: string,
-  row: Pick<ConnectionRow, "id" | "provider">,
+  row: Pick<ConnectionRow, "id" | "organization_id" | "provider">,
   refreshToken: string,
 ): Promise<void> {
-  const sealed = await seal(kms, refreshToken, tokenContext(purpose, actorId, row.provider));
+  const sealed = await sealToken(kms, purpose, actorId, row, refreshToken);
   await tx.execute(
     sql`UPDATE account_connections SET token_sealed = ${sealed} WHERE id = ${row.id} AND revoked_at IS NULL`,
   );

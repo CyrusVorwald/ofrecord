@@ -148,6 +148,10 @@ async function memorySigningKey(activeFrom: Date): Promise<SigningKey & { privat
  * Encryption that is the identity, no secrets, and real ECDSA signing keys held in memory, the
  * first made on first use; `rotate` puts a new one in use from the given instant.
  */
+/** An encryption context in one order, so the same pairs bind the same seal. */
+const boundTo = (context: Record<string, string> | undefined) =>
+  JSON.stringify(Object.entries(context ?? {}).sort(([a], [b]) => a.localeCompare(b)));
+
 export function memoryKms(): KmsPort & { rotate(at: Date): Promise<void> } {
   const keys: (SigningKey & { privateKey: KeyObject })[] = [];
   const held = async () => {
@@ -156,11 +160,25 @@ export function memoryKms(): KmsPort & { rotate(at: Date): Promise<void> } {
   };
   const publicOf = ({ privateKey: _, ...key }: SigningKey & { privateKey: KeyObject }) => key;
   return {
-    async encrypt({ plaintext }) {
-      return plaintext;
+    // Bound to its context, as the KMS contract asks, so a test sees a seal opened under another.
+    async encrypt({ plaintext, context }) {
+      const sealed = { context: boundTo(context), data: Buffer.from(plaintext).toString("base64") };
+      return new TextEncoder().encode(JSON.stringify(sealed));
     },
-    async decrypt({ ciphertext }) {
-      return ciphertext;
+    async decrypt({ ciphertext, context }) {
+      const sealed = (() => {
+        try {
+          return JSON.parse(new TextDecoder().decode(ciphertext)) as {
+            context?: string;
+            data?: string;
+          };
+        } catch {
+          return {};
+        }
+      })();
+      if (sealed.context !== boundTo(context) || typeof sealed.data !== "string")
+        throw new PortError("invalid_ciphertext", "That was not sealed under this context.");
+      return new Uint8Array(Buffer.from(sealed.data, "base64"));
     },
     async getSecret(name) {
       throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
