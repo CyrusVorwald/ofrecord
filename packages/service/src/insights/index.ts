@@ -8,7 +8,6 @@ import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { actorNames } from "../members.ts";
-import { asActor, effectivePermissions } from "../permissions.ts";
 import { queryCatalog } from "../query/index.ts";
 import { filterSentence } from "../query/words.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -183,21 +182,15 @@ const replayQueryRun = implement(contracts.replayQueryRun, {
     const original = await runOf(ctx, input.project_id, input.query_run_id);
     const asOf = new Date(original.as_of);
     const query = queryOfSpec(original.spec, asOf);
-    // Read again as the original runner, with the access they hold now (design 6.3).
-    const runner = original.basis.actor_id;
+    // Read again as the person replaying, with the access they hold now (static review SA-3): a
+    // replay never lends the runner's access to whoever may read the run, and the comparison says
+    // which rows counted then they cannot read.
     const removed = (computed: Computed) =>
       original.row_ids.filter((r) => !computed.rowIds.includes(r));
-    const { computed, basis, stillRead } = await asActor(ctx.tx, runner, async (tx) => {
-      const permissions = await effectivePermissions(tx, runner);
-      const as = { ...ctx, tx, permissions, actor: { ...ctx.actor, id: runner } };
-      const again = await computeInsight(as, query, asOf);
-      return {
-        computed: again,
-        basis: basisOf(as, input.project_id),
-        // Of the rows counted then and not now, those the runner still reads no longer match.
-        stillRead: await readable(tx, query.measure, removed(again)),
-      };
-    });
+    const computed = await computeInsight(ctx, query, asOf);
+    const basis = basisOf(ctx, input.project_id);
+    // Of the rows counted then and not now, those the caller still reads no longer match.
+    const stillRead = await readable(ctx.tx, query.measure, removed(computed));
     const hash = await queryHash(ctx, query);
     const id = await keep(ctx, { computed, hash, why: original.why, basis, replays: original.id });
     const before = new Set(original.row_ids);

@@ -344,7 +344,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
   });
 
   // Last, since it takes the reviewer's read_all away.
-  it("replays with the runner's access now, telling rows no longer readable from rows no longer matching", async () => {
+  it("replays as the person replaying, telling rows they cannot read from rows no longer matching (SA-3)", async () => {
     const shown = await read("reviewer", at({ measure: "cases", slice: "none" }));
     expect(shown.total).toBe(3);
     const kept = await h.run<Run>(
@@ -363,9 +363,32 @@ describe.skipIf(!hasDatabase())("insights", () => {
       ),
     );
     for (const g of grants) await h.run("revoke-role", "admin", { role_grant_id: g.id });
-    const replayed = await h.run<Replayed>(
+    // They stay in the Project, as a requester, who reads the cases they took part in.
+    const { items: roles } = await h.run<{ items: { id: string; name: string }[] }>(
+      "list-roles",
+      "admin",
+      {},
+    );
+    await h.run("grant-role", "admin", {
+      member_id: h.people.reviewer.memberId,
+      role_id: roles.find((r) => r.name === "Requester")?.id,
+      project_id: projectId,
+    });
+    // An administrator, who reads every case, replays the reviewer's run as themself: the same rows,
+    // never the reviewer's access lent to them or theirs to the reviewer.
+    const byAdmin = await h.run<Replayed>(
       "replay-query-run",
       "admin",
+      { project_id: projectId, query_run_id: kept.id },
+      { channel: "web" },
+    );
+    expect(byAdmin).toMatchObject({
+      same_rows: true,
+      run: { basis: { actor_id: h.people.admin.id } },
+    });
+    const replayed = await h.run<Replayed>(
+      "replay-query-run",
+      "reviewer",
       { project_id: projectId, query_run_id: kept.id },
       { channel: "web" },
     );

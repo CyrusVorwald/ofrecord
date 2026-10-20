@@ -65468,7 +65468,7 @@
     },
     "/api/v1/projects/{project_id}/query-runs/{query_run_id}/replay": {
       "post": {
-        "description": "Replays a stored query run: reads its query again at its instant, with the access its runner holds now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the runner can no longer read, those that no longer match, those that match now, and whether the numbers are the same.",
+        "description": "Replays a stored query run: reads its query again at its instant, as the caller with the access they hold now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the caller cannot read, those that no longer match, those that match now, and whether the numbers are the same.",
         "operationId": "replay-query-run",
         "parameters": [
           {
