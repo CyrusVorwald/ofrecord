@@ -26,6 +26,7 @@ const contracts: Record<string, string> = {
   TimestampPort: "timestampsContract",
   TranscriptionPort: "transcriptionContract",
   ContextSourcePort: "contextSourceContract",
+  ContextSearchPort: "contextSearchContract",
   MeetingPlatformPort: "meetingPlatformContract",
   CalendarPort: "calendarContract",
 };

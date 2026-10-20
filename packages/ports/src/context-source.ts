@@ -77,6 +77,11 @@ export interface ContextSourcePort {
   readonly source: string;
   readonly kinds: readonly ContextCandidateKind[];
   /**
+   * For an app read with the app's own access: the tenant the deployment is registered in, when it
+   * serves one; an Organization's own recorded tenant is used before it.
+   */
+  readonly homeTenant?: string;
+  /**
    * The item a pasted link names, or null when the link is not this app's. Refuses `not_found`
    * when the app has no such item, `forbidden` when the account may not read it, and
    * `provider_error` when the app fails.

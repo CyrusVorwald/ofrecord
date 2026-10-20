@@ -3,6 +3,7 @@ import type { AuditFilingsPort } from "./audit-filings.ts";
 import type { CalendarPort } from "./calendar.ts";
 import type { ChatPorts } from "./chat.ts";
 import type { Clock } from "./clock.ts";
+import type { ContextSearchPort } from "./context-search.ts";
 import type { ContextSourcePort } from "./context-source.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
 import type { DocumentSourcePort } from "./document-source.ts";
@@ -39,6 +40,7 @@ export type {
   ChatWorkspaceGrant,
 } from "./chat.ts";
 export type { Clock } from "./clock.ts";
+export * from "./context-search.ts";
 export * from "./context-source.ts";
 export {
   type DerElement,
@@ -113,10 +115,15 @@ export interface Ports {
   /** Keyed by provider name, the value of `document_versions.source`. */
   documentSources: Record<string, DocumentSourcePort>;
   /**
-   * Context connectors (ADR 0014, section 7), keyed by app, the item's `source`; empty when the
-   * profile lists none, and linking a pasted link then finds no app that recognizes it.
+   * Context connectors (ADR 0014, section 7), keyed by adapter, each naming its app (`source`);
+   * empty when the profile lists none, and linking a pasted link then finds no app that recognizes it.
    */
   contextSources?: Record<string, ContextSourcePort>;
+  /**
+   * Federated search as the person (ADR 0014, section 7), by provider, such as `microsoft`; empty
+   * when the deployment searches no app.
+   */
+  contextSearch?: Record<string, ContextSearchPort>;
   /** Text Renditions of a Version's bytes. */
   documentProcessing: DocumentProcessingPort;
   /** The Audit package PDF, rendered from its HTML in the worker (ADR 0004). */

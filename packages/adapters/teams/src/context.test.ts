@@ -99,14 +99,12 @@ contextSourceContract("teams messages on the recording", async () => {
 });
 
 describe("outlook mail", () => {
-  it("asks for Mail.Read and nothing that writes", () => {
+  it("asks for read scopes alone, the ones search needs too, so one connection serves both", () => {
     fresh();
-    expect(graphOutlook(options()).signIn?.scopes).toEqual([
-      "openid",
-      "email",
-      "offline_access",
-      "Mail.Read",
-    ]);
+    const scopes = graphOutlook(options()).signIn?.scopes ?? [];
+    expect(scopes).toContain("Mail.Read");
+    for (const s of scopes)
+      expect(s).toMatch(/^(openid|email|offline_access|[A-Za-z]+\.Read(\.All)?)$/);
   });
 
   it("reads the whole thread oldest first, its outside sender marking it outside text", async () => {

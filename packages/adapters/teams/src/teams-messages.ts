@@ -9,7 +9,7 @@ import {
   textOf,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
-import { graphReader, listOf } from "./graph.ts";
+import { type GraphToken, graphReader, listOf } from "./graph.ts";
 
 /**
  * Teams messages as context (ADR 0014, section 7), read only, with the app's own token in the
@@ -29,6 +29,8 @@ export interface GraphTeamsMessagesOptions {
   appId: string;
   appSecret: string;
   clock: Clock;
+  /** The tenant the app is registered in, for a deployment that serves one; absent for SaaS. */
+  homeTenant?: string;
 }
 
 const REPLIES_MAX = 50;
@@ -198,11 +200,17 @@ const tenantOf = (access: ContextAccess | undefined) => {
   throw new PortError("not_consented", "No Microsoft tenant is set up for Teams.");
 };
 
-export function graphTeamsMessages(options: GraphTeamsMessagesOptions): ContextSourcePort {
-  const graph = graphReader(options);
-
-  async function read(tenantId: string, place: TeamsPlace, thread: boolean) {
-    const token = { tenantId };
+/**
+ * Reads a place's messages with a token: the app's own in a tenant, or a person's delegated one,
+ * as a search lead is read again.
+ */
+export function teamsReader(graph: ReturnType<typeof graphReader>) {
+  return async function read(
+    token: GraphToken,
+    tenantId: string | null,
+    place: TeamsPlace,
+    thread: boolean,
+  ) {
     const of = (m: JsonObject) => teamsMessageOf(m, tenantId);
     if (place.in === "chat") {
       const m = of(
@@ -223,11 +231,18 @@ export function graphTeamsMessages(options: GraphTeamsMessagesOptions): ContextS
       .filter((m): m is TeamsMessage => m !== null)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return teamsCandidate(place, true, root ? [root, ...replies] : []);
-  }
+  };
+}
+
+export function graphTeamsMessages(options: GraphTeamsMessagesOptions): ContextSourcePort {
+  const readWith = teamsReader(graphReader(options));
+  const read = (tenantId: string, place: TeamsPlace, thread: boolean) =>
+    readWith({ tenantId }, tenantId, place, thread);
 
   return {
     source: "teams",
     kinds: ["chat_thread"],
+    ...(options.homeTenant ? { homeTenant: options.homeTenant } : {}),
 
     async resolve({ url, access }) {
       const place = teamsLinkPlace(url, options.cloud.teamsWeb);

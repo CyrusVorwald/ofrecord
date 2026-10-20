@@ -1,3 +1,4 @@
+import type { ContextGrant, DelegatedSignIn } from "@ofrecord/ports";
 import {
   boundedFetch,
   type Clock,
@@ -6,6 +7,7 @@ import {
   PortError,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
+import { microsoftSignIn } from "./signin.ts";
 import { appToken } from "./token.ts";
 
 /**
@@ -56,13 +58,20 @@ export function graphReader(options: GraphReaderOptions) {
     return path;
   };
 
-  async function send(token: GraphToken, path: string, prefer: string[]): Promise<JsonObject> {
+  async function send(
+    token: GraphToken,
+    path: string,
+    prefer: string[],
+    post?: unknown,
+  ): Promise<JsonObject> {
     const bearer = "bearer" in token ? token.bearer : await appTokenFor(token.tenantId).get();
     const body = await boundedFetch(
       urlOf(path),
       {
+        ...(post === undefined ? {} : { method: "POST", body: JSON.stringify(post) }),
         headers: {
           authorization: `Bearer ${bearer}`,
+          ...(post === undefined ? {} : { "content-type": "application/json" }),
           ...(prefer.length ? { prefer: prefer.join(", ") } : {}),
         },
       },
@@ -85,8 +94,79 @@ export function graphReader(options: GraphReaderOptions) {
     }
   }
 
-  return { get };
+  /** A read Graph takes as a POST, such as a search; never a write. */
+  const query = (token: GraphToken, path: string, body: unknown) => send(token, path, [], body);
+
+  return { get, query };
 }
 
 export const listOf = (v: unknown): JsonObject[] =>
   Array.isArray(v) ? v.filter(isJsonObject) : [];
+
+/**
+ * The delegated scopes a person grants once, in Settings, Connected accounts, for everything OfRecord
+ * reads as them from Microsoft 365, read only: their mail (a pasted link, search), their Teams chats
+ * and the channels they are in, the SharePoint and OneDrive files they can open, and their calendar's
+ * events, as Graph's search asks for each (https://learn.microsoft.com/en-us/graph/api/resources/search-api-overview).
+ * Each reads only what the person can already read; an administrator consents once for the tenant.
+ */
+export const MICROSOFT_CONTEXT_SCOPES = [
+  "openid",
+  "email",
+  "offline_access",
+  "Mail.Read",
+  "Chat.Read",
+  "ChannelMessage.Read.All",
+  "Files.Read.All",
+  "Sites.Read.All",
+  "Calendars.Read",
+] as const;
+
+/** A person's access token, their account, and their tenant. */
+export interface DelegatedAccess {
+  bearer: string;
+  account: string | null;
+  tenantId: string | null;
+}
+
+/** A person's access tokens, held by the refresh token that got them until a minute before they end. */
+function delegatedTokens(
+  refresh: ReturnType<typeof microsoftSignIn>["refresh"],
+  clock: Clock,
+): (grant: ContextGrant) => Promise<DelegatedAccess> {
+  const held = new Map<string, DelegatedAccess & { until: number }>();
+  return async (grant) => {
+    const now = clock.now().getTime();
+    const found = held.get(grant.refreshToken);
+    if (found && now < found.until) return found;
+    const got = await refresh(grant.refreshToken);
+    if (got.refreshToken !== grant.refreshToken) grant.rotated?.(got.refreshToken);
+    const access = {
+      bearer: got.accessToken,
+      account: got.account,
+      tenantId: got.tenantId,
+      until: now + got.expiresInMs - 60_000,
+    };
+    if (held.size > 500) held.clear();
+    held.set(got.refreshToken, access);
+    return access;
+  };
+}
+
+/** Graph, the person's sign-in, and their tokens, shared by every Microsoft context adapter. */
+export interface MicrosoftContext {
+  cloud: TeamsCloud;
+  graph: ReturnType<typeof graphReader>;
+  signIn: DelegatedSignIn;
+  delegated: (grant: ContextGrant) => Promise<DelegatedAccess>;
+}
+
+export function microsoftContext(options: GraphReaderOptions): MicrosoftContext {
+  const { refresh, ...signIn } = microsoftSignIn(options, MICROSOFT_CONTEXT_SCOPES);
+  return {
+    cloud: options.cloud,
+    graph: graphReader(options),
+    signIn,
+    delegated: delegatedTokens(refresh, options.clock),
+  };
+}

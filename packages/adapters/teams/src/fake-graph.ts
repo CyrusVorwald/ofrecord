@@ -47,6 +47,9 @@ interface TeamsRecording {
   chats: { chatId: string; messages: Json[] }[];
   forbiddenTeams: string[];
 }
+interface SearchRecording {
+  accounts: Record<string, { forbidden: string[]; driveItems: Json[]; events: Json[] }>;
+}
 const readJson = <T>(file: string) => JSON.parse(readFileSync(recorded(file), "utf8")) as T;
 
 const json = (body: unknown, status = 200) =>
@@ -92,6 +95,7 @@ export function fakeGraph(options: FakeGraphOptions) {
   >();
   const mail = readJson<MailRecording>("mail.json");
   const teams = readJson<TeamsRecording>("teams-messages.json");
+  const search = readJson<SearchRecording>("search.json");
   /** Scopes granted per refresh token, as Entra keeps them across a rotation. */
   const grantedScopes = new Map<string, string>();
   const subscriptions = new Map<string, Json & { tenantId: string; clientState: string }>();
@@ -129,7 +133,7 @@ export function fakeGraph(options: FakeGraphOptions) {
       refresh_token: refresh,
       expires_in: 3600,
       scope,
-      id_token: idToken({ email: account, preferred_username: account }),
+      id_token: idToken({ email: account, preferred_username: account, tid: teams.tenantId }),
     });
   }
 
@@ -286,11 +290,9 @@ export function fakeGraph(options: FakeGraphOptions) {
   async function graph(request: Request, parts: string[]): Promise<Response> {
     const path = parts.slice(2);
     if (path[0] === "me" && path[1] === "calendarView") return calendarView(request);
-    if (path[0] === "me") {
-      const account = delegated.get(bearer(request));
-      if (!account) return error(401, "InvalidAuthenticationToken");
-      return mailRoute(account, request, path.slice(1));
-    }
+    const account = delegated.get(bearer(request));
+    if (account) return delegatedRoute(account, request, path);
+    if (path[0] === "me") return error(401, "InvalidAuthenticationToken");
     const tenant = appTokens.get(bearer(request));
     if (!tenant) return error(401, "InvalidAuthenticationToken");
     return appRoute(tenant, request, path);
@@ -390,6 +392,99 @@ export function fakeGraph(options: FakeGraphOptions) {
     const reply = all.find((r) => r.id === replyId);
     return reply ? json(reply) : error(404, "NotFound");
   }
+
+  /** What a person's own token reads: their mailbox and events, search, Teams, and files. */
+  function delegatedRoute(account: string, request: Request, path: string[]) {
+    const recordedAs = (list: Json[] | undefined, id: string | undefined, code: string) => {
+      const found = list?.find((x) => x.id === decodeURIComponent(id ?? ""));
+      return found ? json(found) : error(404, code);
+    };
+    const mine = search.accounts[account];
+    if (path[0] === "me" && path[1] === "events")
+      return recordedAs(mine?.events, path[2], "ErrorItemNotFound");
+    if (path[0] === "me") return mailRoute(account, request, path.slice(1));
+    if (path[0] === "search") return searchQuery(account, request);
+    if (path[0] === "drives") return recordedAs(mine?.driveItems, path[3], "itemNotFound");
+    if (path[0] === "teams" || path[0] === "chats") return teamsRoute(teams.tenantId, path);
+    return error(404, "NotFound");
+  }
+
+  /** Every recorded chat message as a search hit's resource. */
+  const chatResources = (): Json[] => [
+    ...teams.channels.flatMap((c) =>
+      c.messages.flatMap(({ replies = [], ...m }) =>
+        [m, ...replies].map((x) => ({
+          ...x,
+          channelIdentity: { teamId: c.teamId, channelId: c.channelId },
+        })),
+      ),
+    ),
+    ...teams.chats.flatMap((c) => c.messages.map((m) => ({ ...m, chatId: c.chatId }))),
+  ];
+
+  /** The first words of a resource, as Graph's summary gives them when it has no highlight. */
+  const snippetOf = (r: Json) =>
+    String(
+      (r.uniqueBody as Json | undefined)?.content ??
+        (r.body as Json | undefined)?.content ??
+        r.bodyPreview ??
+        "",
+    ).slice(0, 120);
+
+  const bodyText = (r: Json) =>
+    JSON.stringify([
+      r.subject,
+      r.name,
+      (r.body as Json | undefined)?.content,
+      (r.uniqueBody as Json | undefined)?.content,
+      r.summary,
+      r.bodyPreview,
+    ]).toLowerCase();
+
+  /** `/search/query` as the person: their mailbox, the recorded files and events, and Teams. */
+  async function searchQuery(account: string, request: Request): Promise<Response> {
+    const asked = (await request.json()) as {
+      requests: { entityTypes: string[]; query: { queryString: string }; size?: number }[];
+    };
+    const [first] = asked.requests;
+    const type = first?.entityTypes[0] ?? "";
+    const mine = search.accounts[account] ?? { forbidden: [], driveItems: [], events: [] };
+    if (mine.forbidden.includes(type)) return error(403, "Forbidden");
+    const words = (first?.query.queryString ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const pools: Record<string, () => Json[]> = {
+      message: () => mailOf(account).map(shown),
+      chatMessage: chatResources,
+      driveItem: () => mine.driveItems,
+      event: () => mine.events,
+    };
+    const pool = pools[type]?.() ?? [];
+    const hits = pool
+      .filter((r) => words.every((w) => bodyText(r).includes(w)))
+      .slice(0, first?.size ?? 25)
+      .map((r, i) => {
+        const { summary, ...resource } = r;
+        return {
+          hitId: String(r.id),
+          rank: i + 1,
+          summary: summary ?? snippetOf(r),
+          resource: { "@odata.type": `#microsoft.graph.${type}`, ...resource },
+        };
+      });
+    return json({
+      value: [
+        {
+          searchTerms: words,
+          hitsContainers: [{ hits, total: hits.length, moreResultsAvailable: false }],
+        },
+      ],
+    });
+  }
+
+  /** A file is deleted. */
+  const removeDriveItem = (id: string) => {
+    for (const a of Object.values(search.accounts))
+      a.driveItems = a.driveItems.filter((d) => d.id !== id);
+  };
 
   /** A message arrives in a mailbox, as a forward or a copy to it would. */
   const deliverMail = (mailbox: string, message: Json) => {
@@ -517,6 +612,7 @@ export function fakeGraph(options: FakeGraphOptions) {
     deliverMail,
     removeMail,
     removeTeamsMessage,
+    removeDriveItem,
     teamsLink,
     teamsTenantId: teams.tenantId,
     outlookLink: (id: string) => `${outlookBase}/mail/inbox/id/${encodeURIComponent(id)}`,

@@ -31,6 +31,8 @@ export function microsoftSignIn(
     accessToken: string;
     refreshToken: string;
     account: string | null;
+    /** The person's Entra tenant, from the ID token's `tid`. */
+    tenantId: string | null;
     expiresInMs: number;
   }>;
 } {
@@ -91,6 +93,7 @@ export function microsoftSignIn(
         accessToken,
         refreshToken: textOf(answered.refresh_token) ?? refreshToken,
         account: textOf(claims.email) ?? textOf(claims.preferred_username) ?? null,
+        tenantId: textOf(claims.tid) ?? null,
         expiresInMs:
           typeof answered.expires_in === "number" ? answered.expires_in * 1000 : 3_600_000,
       };

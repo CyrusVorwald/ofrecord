@@ -3,7 +3,6 @@ import {
   type ContextAccess,
   type ContextAttachment,
   type ContextCandidate,
-  type ContextGrant,
   type ContextSourcePort,
   type JsonObject,
   jsonAt,
@@ -11,8 +10,7 @@ import {
   textOf,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
-import { type GraphToken, graphReader, listOf } from "./graph.ts";
-import { microsoftSignIn } from "./signin.ts";
+import { type GraphToken, listOf, type MicrosoftContext, microsoftContext } from "./graph.ts";
 
 /**
  * Outlook mail threads as context (ADR 0014, section 7), read only, on the Teams app's registration:
@@ -35,10 +33,9 @@ export interface GraphOutlookOptions {
   appId: string;
   appSecret: string;
   clock: Clock;
+  /** The tenant the app is registered in, for a deployment that serves one; absent for SaaS. */
+  homeTenant?: string;
 }
-
-/** Delegated scopes: the ID token names the account, and `Mail.Read` reads its mail. */
-export const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "Mail.Read"] as const;
 
 const SELECT =
   "id,subject,from,toRecipients,ccRecipients,receivedDateTime,internetMessageId,internetMessageHeaders,conversationId,webLink,uniqueBody,hasAttachments";
@@ -201,36 +198,15 @@ function addressedByConversation(arrived: JsonObject[]): Map<string, Set<string>
   return by;
 }
 
-export function graphOutlook(options: GraphOutlookOptions): ContextSourcePort {
-  const { cloud, clock } = options;
-  const graph = graphReader(options);
-  const signIn = microsoftSignIn(options, OUTLOOK_SCOPES);
-  const { refresh, ...shownSignIn } = signIn;
-  /** Access tokens by the refresh token that got them, used until a minute before they end. */
-  const held = new Map<string, { bearer: string; account: string | null; until: number }>();
-
-  /** A person's access: a token for their grant, and the domain of their mailbox. */
-  async function delegated(grant: ContextGrant) {
-    const now = clock.now().getTime();
-    const found = held.get(grant.refreshToken);
-    if (found && now < found.until) return found;
-    const got = await refresh(grant.refreshToken);
-    if (got.refreshToken !== grant.refreshToken) grant.rotated?.(got.refreshToken);
-    const access = {
-      bearer: got.accessToken,
-      account: got.account,
-      until: now + got.expiresInMs - 60_000,
-    };
-    if (held.size > 500) held.clear();
-    held.set(got.refreshToken, access);
-    return access;
-  }
+/** Reads of mailboxes on one Microsoft context: a person's own (`me`) or a shared one the app reads. */
+export function mailReader(ms: MicrosoftContext) {
+  const { graph } = ms;
 
   /** The token, the mailbox's path, and the domain inside it, for an access. */
   async function mailboxOf(access: ContextAccess | undefined) {
     if (!access) throw new PortError("not_consented", "Connect Outlook to read mail from it.");
     if ("grant" in access) {
-      const a = await delegated(access.grant);
+      const a = await ms.delegated(access.grant);
       return { token: { bearer: a.bearer } as GraphToken, box: "me", inside: domainOf(a.account) };
     }
     if (!access.mailbox) throw new PortError("not_consented", "No mailbox was named.");
@@ -266,6 +242,17 @@ export function graphOutlook(options: GraphOutlookOptions): ContextSourcePort {
     return threadOf(messages, b.inside, await attachmentsOf(b, messages), addressedTo);
   }
 
+  /** The thread a message of the mailbox is in, or null when the message is not there. */
+  async function threadOfMessage(access: ContextAccess | undefined, itemId: string) {
+    const b = await mailboxOf(access);
+    const message = await graph.get(
+      b.token,
+      `${b.box}/messages/${encodeURIComponent(itemId)}?$select=id,conversationId`,
+      PREFER,
+    );
+    return conversation(b, String(message.conversationId));
+  }
+
   /**
    * The inbox's new messages since `cursor` (a link Graph gave), or since `since` at first,
    * following at most `INBOX_PAGES` pages; the link to go on from, next or delta.
@@ -288,21 +275,24 @@ export function graphOutlook(options: GraphOutlookOptions): ContextSourcePort {
     return { arrived, last };
   }
 
+  return { mailboxOf, conversation, threadOfMessage, changes };
+}
+
+export function graphOutlook(options: GraphOutlookOptions): ContextSourcePort {
+  const ms = microsoftContext(options);
+  const { graph } = ms;
+  const { mailboxOf, conversation, threadOfMessage, changes } = mailReader(ms);
+
   return {
     source: "outlook",
     kinds: ["mail_thread"],
-    signIn: shownSignIn,
+    signIn: ms.signIn,
+    ...(options.homeTenant ? { homeTenant: options.homeTenant } : {}),
 
     async resolve({ url, access }) {
-      const itemId = outlookItemId(url, cloud.outlookWeb);
+      const itemId = outlookItemId(url, ms.cloud.outlookWeb);
       if (!itemId) return null;
-      const b = await mailboxOf(access);
-      const message = await graph.get(
-        b.token,
-        `${b.box}/messages/${encodeURIComponent(itemId)}?$select=id,conversationId`,
-        PREFER,
-      );
-      const found = await conversation(b, String(message.conversationId));
+      const found = await threadOfMessage(access, itemId);
       if (!found) throw new PortError("not_found", "Outlook has no thread there.");
       return found;
     },
