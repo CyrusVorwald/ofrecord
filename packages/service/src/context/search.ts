@@ -8,6 +8,7 @@ import {
 import { blockTexts, type PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { type SQL, sql } from "drizzle-orm";
+import { caseSearch } from "../cases/reads.ts";
 import { notFound, refused } from "../errors.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -199,7 +200,7 @@ function searchRecords(ctx: Ctx, q: string): Promise<Hit[]> {
                ${outsideBy(sql`c.created_by_actor_id`)}, NULL, NULL, NULL,
                ${rank(sql`c.search_vector`)} AS rank
           FROM cases c
-         WHERE c.final_state IS NOT NULL AND c.search_vector @@ ${query}
+         WHERE c.final_state IS NOT NULL AND ${caseSearch(q)}
          ORDER BY rank DESC LIMIT ${per})
         UNION ALL
         (SELECT 'transcript_segment', s.id, m.title,
