@@ -628,8 +628,48 @@ export const ViewFavouriteRow = z
     /** A View of Records' Object's slug, for its page's link; null for a View of Cases. */
     object_slug: z.string().nullable(),
     position: z.int(),
+    /** The folder the reader filed it in, as Linear's favorite folders; null at the top. */
+    folder: z.string().nullable(),
   })
   .meta({ id: "ViewFavouriteRow" });
+
+/** A favourite folder's name: what the sidebar heads its favourites with. */
+const folderName = z
+  .string()
+  .trim()
+  .min(1, "Name the folder.")
+  .max(60, "Use 60 characters or fewer.");
+
+export const fileFavouriteView = contract({
+  name: "file-favourite-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "PATCH",
+  path: "/projects/{project_id}/view-favourites/{view_id}",
+  input: z.strictObject({ project_id: rowId, view_id: rowId, folder: folderName.nullable() }),
+  output: ViewFavouriteRow,
+  permissions: ["project.read"],
+  archived: "allowed",
+  description:
+    "Files one of the caller's favourite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favourites share.",
+});
+
+export const renameFavouriteFolder = contract({
+  name: "rename-favourite-folder",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "POST",
+  path: "/view-favourite-folders/rename",
+  input: z.strictObject({ from: folderName, to: folderName }),
+  output: z.object({ folder: z.string(), moved: z.int() }),
+  permissions: [],
+  description:
+    "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
+});
 
 export const listFavouriteViews = contract({
   name: "list-favourite-views",
@@ -762,6 +802,8 @@ export const collaborationContracts = [
   listFavouriteViews,
   favouriteView,
   unfavouriteView,
+  fileFavouriteView,
+  renameFavouriteFolder,
   listViewSubscriptions,
   subscribeView,
   unsubscribeView,

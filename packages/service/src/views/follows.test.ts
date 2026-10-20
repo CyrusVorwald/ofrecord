@@ -85,6 +85,41 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     ).toEqual([]);
   });
 
+  it("files a reader's favourites in folders by name, and renames a folder with all it holds", async () => {
+    const of = { project_id: projectId, view_id: large.id };
+    await h.run("favourite-view", "admin", of);
+    const filed = await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
+      ...of,
+      folder: "Purchasing reviews",
+    });
+    expect(filed.folder).toBe("Purchasing reviews");
+    const renamed = await h.run<{ folder: string; moved: number }>(
+      "rename-favourite-folder",
+      "admin",
+      { from: "Purchasing reviews", to: "Reviews" },
+    );
+    expect(renamed).toEqual({ folder: "Reviews", moved: 1 });
+    const listed = await h.run<{ items: { view_id: string; folder: string | null }[] }>(
+      "list-favourite-views",
+      "admin",
+      {},
+    );
+    expect(listed.items.find((f) => f.view_id === large.id)?.folder).toBe("Reviews");
+    // Out of the folder again, and one not among the reader's favourites is refused.
+    expect(
+      (
+        await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
+          ...of,
+          folder: null,
+        })
+      ).folder,
+    ).toBeNull();
+    await expect(
+      h.run("file-favourite-view", "requester", { ...of, folder: "Mine" }),
+    ).rejects.toSatisfy(isNotFound);
+    await h.run("unfavourite-view", "admin", of);
+  });
+
   it("tells a subscriber once when a case newly matches, and not of a case they cannot read", async () => {
     for (const person of ["requester", "admin"] as const)
       await h.run("subscribe-view", person, { project_id: projectId, view_id: large.id });

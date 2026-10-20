@@ -806,6 +806,13 @@
       "when": 1792538447495,
       "tag": "0114_view_status_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1792539062088,
+      "tag": "0115_favourite_folders",
+      "breakpoints": true
     }
   ]
 }

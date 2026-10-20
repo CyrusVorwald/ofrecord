@@ -104,7 +104,8 @@ export const WithObjects: Story = {
 
 /**
  * The reader's favourite Views follow My work, as Linear's Favorites section does, each opening its
- * list: a View of Cases its case list, a View of Records its Object's page.
+ * list: a View of Cases its case list, a View of Records its Object's page; one filed in a folder
+ * under it, as Linear's favorite folders.
  */
 export const WithFavorites: Story = {
   name: "With favorites",
@@ -124,6 +125,7 @@ export const WithFavorites: Story = {
               object_id: null,
               object_slug: null,
               position: 0,
+              folder: null,
             },
             {
               view_id: "0190a000-0000-7000-8000-00000000e003",
@@ -135,6 +137,7 @@ export const WithFavorites: Story = {
               object_id: partyObject.id,
               object_slug: "party",
               position: 1,
+              folder: "Sentinel vendors",
             },
           ],
         },
@@ -150,6 +153,11 @@ export const WithFavorites: Story = {
     await expect(favorites.getByRole("link", { name: "Sentinel big vendors" })).toHaveAttribute(
       "href",
       "/projects/purchasing/objects/party?view=0190a000-0000-7000-8000-00000000e003",
+    );
+    // Filed in its folder, which folds.
+    await expect(favorites.getByRole("button", { name: "Sentinel vendors" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
     );
   },
 };

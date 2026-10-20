@@ -320,6 +320,8 @@ export const viewFavourites = pgTable(
     actorId: uuid("actor_id").notNull(),
     viewId: uuid("view_id").notNull(),
     position: integer("position").notNull().default(0),
+    /** The folder the reader filed it in, by name, as Linear's favorite folders; null at the top. */
+    folder: text("folder"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -331,6 +333,7 @@ export const viewFavourites = pgTable(
       c.ref(t.viewId, (): Scoped => views),
       c.actor(t.actorId),
       unique("view_favourites_reader_view_unique").on(t.organizationId, t.actorId, t.viewId),
+      c.check("folder", sql`${t.folder} is null or length(${t.folder}) between 1 and 60`),
       c.index(t.viewId),
       c.index(t.projectId),
     ];

@@ -851,6 +851,18 @@ export const operations = {
     pathFields: ["project_id", "view_id"],
     permissions: ["project.read"],
   },
+  "file-favourite-view": {
+    method: "PATCH",
+    path: "/projects/{project_id}/view-favourites/{view_id}",
+    pathFields: ["project_id", "view_id"],
+    permissions: ["project.read"],
+  },
+  "rename-favourite-folder": {
+    method: "POST",
+    path: "/view-favourite-folders/rename",
+    pathFields: [],
+    permissions: [],
+  },
   "list-view-subscriptions": {
     method: "GET",
     path: "/projects/{project_id}/view-subscriptions",

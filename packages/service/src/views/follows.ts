@@ -3,7 +3,7 @@ import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { conditionsOf } from "@ofrecord/schemas/query";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid } from "../errors.ts";
+import { invalid, notFound } from "../errors.ts";
 import { queryCatalog } from "../query/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
@@ -20,7 +20,7 @@ import { viewFilter } from "./judge.ts";
 type Favourite = z.input<typeof contracts.ViewFavouriteRow>;
 
 const favouriteColumns = sql`f.view_id, f.project_id, p.slug AS project_slug, p.name AS project_name,
-  v.name, v.target, v.object_id, o.slug AS object_slug, f.position`;
+  v.name, v.target, v.object_id, o.slug AS object_slug, f.position, f.folder`;
 const favourites = sql`view_favourites f JOIN views v ON v.id = f.view_id JOIN projects p ON p.id = f.project_id
   LEFT JOIN objects o ON o.id = v.object_id`;
 
@@ -132,10 +132,41 @@ const unsubscribeView = implement(contracts.unsubscribeView, {
   },
 });
 
+/** Files a favourite in a folder, or out of one; a folder is the name its favourites share. */
+const fileFavouriteView = implement(contracts.fileFavouriteView, {
+  scope: "project",
+  async handler(ctx, input) {
+    const filed = await favouriteOf(ctx, input.view_id);
+    if (!filed) throw notFound("That view is not among your favourites.");
+    await ctx.tx.execute(
+      sql`UPDATE view_favourites SET folder = ${input.folder}
+           WHERE actor_id = ${ctx.actor.id} AND view_id = ${input.view_id}
+             AND folder IS DISTINCT FROM ${input.folder}`,
+    );
+    return (await favouriteOf(ctx, input.view_id)) as Favourite;
+  },
+});
+
+/** Renames a folder: its favourites move to the new name, joining one of that name. */
+const renameFavouriteFolder = implement(contracts.renameFavouriteFolder, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const moved = await rows<{ view_id: string }>(
+      ctx.tx,
+      sql`UPDATE view_favourites SET folder = ${input.to}
+           WHERE actor_id = ${ctx.actor.id} AND folder = ${input.from} AND folder <> ${input.to}
+           RETURNING view_id`,
+    );
+    return { folder: input.to, moved: moved.length };
+  },
+});
+
 export const viewFollowOperations = [
   listFavouriteViews,
   favouriteView,
   unfavouriteView,
+  fileFavouriteView,
+  renameFavouriteFolder,
   listViewSubscriptions,
   subscribeView,
   unsubscribeView,

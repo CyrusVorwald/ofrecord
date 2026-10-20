@@ -52,3 +52,29 @@ export function useViewFollows(projectId: string, viewId: string | undefined) {
     error: add.error ?? remove.error ?? subscribe.error ?? unsubscribe.error,
   };
 }
+
+/** Favourites as the sidebar lists them: those at the top, then each folder's, in their order. Pure. */
+export function filedFavourites<F extends { folder: string | null }>(items: readonly F[]) {
+  const top = items.filter((f) => f.folder === null);
+  const folders: { name: string; items: F[] }[] = [];
+  for (const f of items) {
+    if (f.folder === null) continue;
+    const folder = folders.find((x) => x.name === f.folder);
+    if (folder) folder.items.push(f);
+    else folders.push({ name: f.folder, items: [f] });
+  }
+  return { top, folders };
+}
+
+/** Filing a favourite in a folder, or out of one, and renaming a folder (Linear's favorite folders). */
+export function useFavouriteFiling() {
+  const favourites = { invalidates: [keys.favouriteViews()] };
+  const file = useWrite("file-favourite-view", favourites);
+  const rename = useWrite("rename-favourite-folder", favourites);
+  return {
+    file: (f: { project_id: string; view_id: string }, folder: string | null) =>
+      file.mutate({ project_id: f.project_id, view_id: f.view_id, folder }),
+    rename: (from: string, to: string) => rename.mutate({ from, to }),
+    error: file.error ?? rename.error,
+  };
+}
