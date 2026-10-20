@@ -8,44 +8,44 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-local": {
-      "lines": 1268,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 1288,
+      "reason": "merge of wave 6 slice E onto K2: each slice's recorded growth together (the case brief, outlines, follow-ups, speaker and moment on a quoted segment; federated search, Microsoft 365 context, the Case mailbox, connected accounts)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7788,
-      "reason": "wave 6 K2: resource-specific consent for pasted Teams links"
+      "lines": 7830,
+      "reason": "merge of wave 6 slice E onto K2: each slice's recorded growth together (the case brief, outlines, follow-ups, speaker and moment on a quoted segment; federated search, Microsoft 365 context, the Case mailbox, connected accounts)"
     },
     "@ofrecord/db": {
-      "lines": 5178,
-      "reason": "wave 6 K2: GIN indexes on generated search vectors"
+      "lines": 5233,
+      "reason": "merge of wave 6 slice E onto K2: each slice's recorded growth together (the case brief, outlines, follow-ups, speaker and moment on a quoted segment; federated search, Microsoft 365 context, the Case mailbox, connected accounts)"
     },
     "@ofrecord/engine": {
-      "lines": 8905,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 9082,
+      "reason": "merge of wave 6 slice E onto K2: each slice's recorded growth together (the case brief, outlines, follow-ups, speaker and moment on a quoted segment; federated search, Microsoft 365 context, the Case mailbox, connected accounts)"
     },
     "@ofrecord/ports": {
       "lines": 2416,
       "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
-      "lines": 13760,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 13883,
+      "reason": "merge of wave 6 slice E onto K2: each slice's recorded growth together (the case brief, outlines, follow-ups, speaker and moment on a quoted segment; federated search, Microsoft 365 context, the Case mailbox, connected accounts)"
     },
     "@ofrecord/service": {
-      "lines": 45333,
-      "reason": "wave 6 K2: GIN indexes on generated search vectors"
+      "lines": 46239,
+      "reason": "merge of wave 6 slice E onto K2: each slice's recorded growth together (the case brief, outlines, follow-ups, speaker and moment on a quoted segment; federated search, Microsoft 365 context, the Case mailbox, connected accounts)"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 45412,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 46064,
+      "reason": "merge of wave 6 slice E onto K2: each slice's recorded growth together (the case brief, outlines, follow-ups, speaker and moment on a quoted segment; federated search, Microsoft 365 context, the Case mailbox, connected accounts)"
     },
     "tools": {
       "lines": 2292,

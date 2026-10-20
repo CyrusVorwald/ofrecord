@@ -651,6 +651,7 @@ export function verify(definition: ProcessDefinition, references: References): V
       milestones: definition.milestones,
       tables: definition.tables ?? [],
       checks: checksOf(definition).map((c) => c.check),
+      outlines: definition.outlines ?? [],
     }),
     ...referenceFindings(n, references),
     ...(definition.tables ?? []).flatMap((t) => [
@@ -661,7 +662,30 @@ export function verify(definition: ProcessDefinition, references: References): V
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),
     ...checkFindings(n, references),
+    ...outlineFindings(definition, references),
   ]);
+}
+
+/**
+ * An Outline's findings (docs/process-definition.md, Outlines and meeting settings): no section,
+ * two sections with one heading, a Requirement the definition lacks, a fact that is no Attribute.
+ */
+function outlineFindings(d: ProcessDefinition, references: References): Finding[] {
+  const ids = new Set(d.requirements.map((r) => r.id));
+  return (d.outlines ?? []).flatMap((o) => {
+    const headings = o.sections.map((s) => s.heading.trim().toLowerCase());
+    const repeated = o.sections.filter((_s, i) => headings.indexOf(headings[i] ?? "") !== i);
+    return [
+      ...(o.sections.length === 0 ? [findings.outlineEmpty(o.name)] : []),
+      ...repeated.map((s) => findings.outlineDuplicateHeading(o.name, s.heading)),
+      ...(o.requirement && !ids.has(o.requirement)
+        ? [findings.unknownReference(`The outline ${o.name}`, o.requirement)]
+        : []),
+      ...(o.facts ?? [])
+        .filter((slug) => !attributeOf(references, slug))
+        .map((slug) => findings.outlineUnknownFact(o.name, slug)),
+    ];
+  });
 }
 
 /** The per-Requirement subset, for a Requirement added inline to a Case. */

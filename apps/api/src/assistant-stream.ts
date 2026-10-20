@@ -59,7 +59,12 @@ class TurnHub {
   }
 
   /** Starts a turn apart from any request: it runs to its end, or to an explicit Stop. */
-  start(service: Pick<Service, "execute">, caller: CallerContext, input: unknown): Turn {
+  start(
+    service: Pick<Service, "execute">,
+    caller: CallerContext,
+    operation: "ask-assistant" | "draft-case-brief",
+    input: unknown,
+  ): Turn {
     this.sweep();
     const turn: Turn = {
       id: uuidv7(),
@@ -78,7 +83,7 @@ class TurnHub {
     // The request's key belongs to the request; the turn is its own.
     const { idempotencyKey: _key, ...person } = caller;
     void service
-      .execute("ask-assistant", { ...person, stream: { emit, signal: turn.stop.signal } }, input)
+      .execute(operation, { ...person, stream: { emit, signal: turn.stop.signal } }, input)
       .then(
         ({ body }) => this.end(turn, { name: "done", data: body }),
         (error) => {
@@ -180,23 +185,42 @@ export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new 
     return caller === null || caller === "bad_token" ? null : caller;
   };
 
-  // Starts a turn and follows it; its first event names it, so a client can come back to it.
-  app.post(`${API_BASE}/conversations/ask/stream`, async (c) => {
-    const caller = await signedIn(c);
-    if (!caller) return errorResponse(c, notSignedIn());
-    if (hub.running(caller.actor.id) >= RUNNING_PER_PERSON)
-      return errorResponse(c, {
-        status: 409,
-        code: "conflict",
-        message: "Three answers are already being worked for you. Wait for one to finish.",
+  /** Starts `operation` as a followed turn; its first event names it, so a client can come back. */
+  const follow =
+    (
+      operation: "ask-assistant" | "draft-case-brief",
+      inputOf: (c: Context, body: object) => object,
+    ) =>
+    async (c: Context) => {
+      const caller = await signedIn(c);
+      if (!caller) return errorResponse(c, notSignedIn());
+      if (hub.running(caller.actor.id) >= RUNNING_PER_PERSON)
+        return errorResponse(c, {
+          status: 409,
+          code: "conflict",
+          message: "Three answers are already being worked for you. Wait for one to finish.",
+        });
+      const body = (await c.req.json().catch(() => ({}))) as object;
+      const turn = hub.start(service, caller, operation, inputOf(c, body));
+      return streamSSE(c, async (stream) => {
+        await write(stream, { name: "turn", data: { turn_id: turn.id } }, 0);
+        await relay(stream, turn, 0);
       });
-    const input = await c.req.json().catch(() => ({}));
-    const turn = hub.start(service, caller, input);
-    return streamSSE(c, async (stream) => {
-      await write(stream, { name: "turn", data: { turn_id: turn.id } }, 0);
-      await relay(stream, turn, 0);
-    });
-  });
+    };
+
+  app.post(
+    `${API_BASE}/conversations/ask/stream`,
+    follow("ask-assistant", (_c, body) => body),
+  );
+  // The case brief, written as it is drafted (wave 6, slice E), on the same turns as an answer.
+  app.post(
+    `${API_BASE}/projects/:project_id/cases/:case_id/briefs/stream`,
+    follow("draft-case-brief", (c, body) => ({
+      ...body,
+      project_id: c.req.param("project_id"),
+      case_id: c.req.param("case_id"),
+    })),
+  );
 
   /** The turn the path names, for the person signed in who started it; else the refusal. */
   const named = async (c: Context): Promise<Turn | Response> => {

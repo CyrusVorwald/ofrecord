@@ -95,13 +95,17 @@ export const createPage = contract({
     kind: z.enum(pageKinds, { error: "Choose a kind of page." }),
     title: named("title"),
     content: PageDocument.optional(),
+    /** The Outline of the Case's Process version it starts from (ADR 0016, section 7). */
+    outline_id: z.string().min(1).max(200).optional(),
+    /** The Meeting it records, for minutes (ADR 0018). */
+    meeting_id: rowId.optional(),
   }),
   output: PageDetail,
   permissions: ["project.write"],
   confirmation: "Start the page {title}.",
   errors: ["project-archived"],
   description:
-    "Starts a page on a case, as its first revision, and gives its writer's place to the caller. A client may name the page's id.",
+    "Starts a page on a case, as its first revision, and gives its writer's place to the caller. A page may start from an outline of the case's process version, and minutes may name their meeting. A client may name the page's id.",
 });
 
 export const savePageRevision = contract({
@@ -257,6 +261,10 @@ export const getReferenceTarget = contract({
   output: ReferenceTarget.extend({
     /** The text a quote is chosen from; null when it has none to quote. */
     text: z.string().nullable(),
+    /** A transcript segment's meeting, moment in milliseconds, and speaker as heard; else null. */
+    moment: z
+      .object({ meeting_id: z.string(), starts_ms: z.int(), speaker: z.string().nullable() })
+      .nullable(),
   }),
   permissions: ["project.read"],
   description:

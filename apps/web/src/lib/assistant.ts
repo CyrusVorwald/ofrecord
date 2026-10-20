@@ -183,37 +183,35 @@ export interface Following {
 
 /** How a read of a turn's stream ended. */
 type Ended =
-  | { kind: "done"; asked: Asked }
+  | { kind: "done"; data: unknown }
   | { kind: "error"; error: ApiError }
   | { kind: "stopped" }
   | { kind: "dropped" }
   | { kind: "forgotten" };
 
-/** The turn this browser is following for a scope, kept so a reopened pane or tab comes back to it. */
+/** The turn this browser is following under a name, kept so a reopened pane or tab comes back to it. */
 interface Kept {
   turnId: string;
   asked: string;
 }
-const keptKey = (scope: Scope) =>
-  `ofrecord.assistant.turn:${scope.kind === "case" ? scope.case_id : scope.record_id}`;
-function readKept(scope: Scope): Kept | null {
+function readKept(name: string): Kept | null {
   try {
-    const raw = window.localStorage.getItem(keptKey(scope));
+    const raw = window.localStorage.getItem(name);
     return raw ? (JSON.parse(raw) as Kept) : null;
   } catch {
     return null;
   }
 }
-function writeKept(scope: Scope, kept: Kept | null) {
+function writeKept(name: string, kept: Kept | null) {
   try {
-    if (kept) window.localStorage.setItem(keptKey(scope), JSON.stringify(kept));
-    else window.localStorage.removeItem(keptKey(scope));
+    if (kept) window.localStorage.setItem(name, JSON.stringify(kept));
+    else window.localStorage.removeItem(name);
   } catch {}
 }
 
 /** How an event ends a turn, or null for one that does not. */
 function endOf(event: StreamEvent): Ended | null {
-  if (event.name === "done") return { kind: "done", asked: event.data as Asked };
+  if (event.name === "done") return { kind: "done", data: event.data };
   if (event.name === "error")
     return { kind: "error", error: new ApiError(400, event.data as never) };
   if (event.name === "stopped") return { kind: "stopped" };
@@ -284,16 +282,15 @@ const pause = (ms: number, signal: AbortSignal) =>
   });
 
 /**
- * Asks the assistant and follows the turn as the server works it (docs/api-surface.md, The
- * assistant): the reads and the text as they come, then the stored answer, which replaces them;
- * nothing of the record shows before the server kept it. A dropped connection (a network blip, a
- * closed pane or tab, a closed lid) leaves the turn running on the server: the page comes back to
- * it by its id from the last event heard, now with back-off and whenever the pane opens again, as
- * Claude comes back to a completion that outlived its connection. Only Stop ends a turn early, and
- * then the server keeps nothing of it.
+ * Follows a turn of the assistant as the server works it (docs/api-surface.md, The assistant): the
+ * reads and the text as they come, then what the server stored, which replaces them; nothing of the
+ * record shows before the server kept it. A dropped connection (a network blip, a closed pane or
+ * tab, a closed lid) leaves the turn running on the server: the page comes back to it by its id from
+ * the last event heard, with back-off and whenever the page opens again, as Claude comes back to a
+ * completion that outlived its connection. Only Stop ends a turn early, and then the server keeps
+ * nothing of it. `kept` names the turn in this browser; `settled` reads again what it changed.
  */
-export function useAskStream(scope: Scope) {
-  const queryClient = useQueryClient();
+export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
   const [following, setFollowing] = useState<Following | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const reading = useRef<AbortController | null>(null);
@@ -309,7 +306,7 @@ export function useAskStream(scope: Scope) {
     readTurn(response, {
       turn: (id) => {
         turn.current = { id, lastId: 0 };
-        writeKept(scope, { turnId: id, asked });
+        writeKept(kept, { turnId: id, asked });
       },
       heard,
     });
@@ -326,38 +323,18 @@ export function useAskStream(scope: Scope) {
     return { kind: "dropped" };
   };
 
-  /** Follows a turn to its end, coming back after drops; the stored answer, or null. */
+  /** Follows a turn to its end, coming back after drops; what was stored, or null. */
   const settle = async (first: Ended, asked: string, signal: AbortSignal) => {
     const ended =
       first.kind === "dropped" && !signal.aborted ? await comeBack(asked, signal) : first;
     if (signal.aborted && !stopped.current) return null;
     turn.current = null;
-    writeKept(scope, null);
+    writeKept(kept, null);
     setFollowing(null);
     if (ended.kind === "error") setError(ended.error);
     if (ended.kind === "dropped") setError(new ApiError(0, dropped));
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: keys.conversations(scopeParams(scope)) }),
-      queryClient.invalidateQueries({ queryKey: keys.everyDraft() }),
-    ]);
-    return ended.kind === "done" ? ended.asked : null;
-  };
-
-  const ask = async (text: string, conversationId: string | undefined): Promise<Asked | null> => {
-    const signal = begin(text);
-    const where =
-      conversationId !== undefined
-        ? { conversation_id: conversationId }
-        : scope.kind === "case"
-          ? { scope_kind: "case", project_id: scope.project_id, case_id: scope.case_id }
-          : { scope_kind: "party", record_id: scope.record_id };
-    const response = await fetch("/api/v1/conversations/ask/stream", {
-      method: "POST",
-      headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify({ ...where, text }),
-      signal,
-    }).catch(() => null);
-    return settle(response ? await read(response, text) : { kind: "dropped" }, text, signal);
+    await settled();
+    return ended.kind === "done" ? ended.data : null;
   };
 
   /** Starts following, a new read's own signal, which leaving the page aborts. */
@@ -371,17 +348,29 @@ export function useAskStream(scope: Scope) {
     return controller.signal;
   };
 
-  // A turn this browser was following when the pane or tab closed is come back to on reopening.
+  /** Starts a turn at `url` with `body` and follows it to its end. */
+  const start = async (url: string, body: object, asked: string): Promise<unknown> => {
+    const signal = begin(asked);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    }).catch(() => null);
+    return settle(response ? await read(response, asked) : { kind: "dropped" }, asked, signal);
+  };
+
+  // A turn this browser was following when the page closed is come back to on reopening.
   useEffect(() => {
-    const kept = readKept(scope);
-    if (kept) {
-      const signal = begin(kept.asked);
-      turn.current = { id: kept.turnId, lastId: 0 };
-      void settle({ kind: "dropped" }, kept.asked, signal);
+    const was = readKept(kept);
+    if (was) {
+      const signal = begin(was.asked);
+      turn.current = { id: was.turnId, lastId: 0 };
+      void settle({ kind: "dropped" }, was.asked, signal);
     }
     // Leaving drops the connection; the turn runs on, and a return comes back to it.
     return () => reading.current?.abort();
-  }, [keptKey(scope)]);
+  }, [kept]);
 
   /** Stops the turn on purpose: the server keeps nothing of it. */
   const stop = () => {
@@ -394,11 +383,38 @@ export function useAskStream(scope: Scope) {
         body: "{}",
       }).catch(() => undefined);
     turn.current = null;
-    writeKept(scope, null);
+    writeKept(kept, null);
     reading.current?.abort();
     setFollowing(null);
   };
-  return { ask, following, error, stop };
+  return { start, following, error, stop };
+}
+
+/** Asks the assistant in a conversation about a scope, followed as it is worked. */
+export function useAskStream(scope: Scope) {
+  const queryClient = useQueryClient();
+  const turn = useTurnStream(
+    `ofrecord.assistant.turn:${scope.kind === "case" ? scope.case_id : scope.record_id}`,
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.conversations(scopeParams(scope)) }),
+        queryClient.invalidateQueries({ queryKey: keys.everyDraft() }),
+      ]),
+  );
+  const ask = async (text: string, conversationId: string | undefined): Promise<Asked | null> => {
+    const where =
+      conversationId !== undefined
+        ? { conversation_id: conversationId }
+        : scope.kind === "case"
+          ? { scope_kind: "case", project_id: scope.project_id, case_id: scope.case_id }
+          : { scope_kind: "party", record_id: scope.record_id };
+    return (await turn.start(
+      "/api/v1/conversations/ask/stream",
+      { ...where, text },
+      text,
+    )) as Asked | null;
+  };
+  return { ask, following: turn.following, error: turn.error, stop: turn.stop };
 }
 
 /** The followed turn after one event: a new round starts its text again; a snapshot is the turn as it stands. */

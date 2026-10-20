@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { rowId } from "../inputs.ts";
+import { key, rowId } from "../inputs.ts";
+import { draftStatuses } from "../lists.ts";
+import { PageDocument } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -200,4 +202,102 @@ export const askAssistant = contract({
     "Asks the assistant in a conversation about a case or a party's cases. It reads and acts as the caller through the same operations, so it sees only what the caller may see; what the rules hold for the caller becomes a Draft. The answer cites by id, ends with what it read, and is the caller's alone.",
 });
 
-export const assistantContracts = [listConversations, getConversation, askAssistant] as const;
+/**
+ * A case brief (ADR 0018, section 4; ADR 0016, section 7): what the assistant drafted for one person
+ * from the Case's context, as their Draft of a page, with the follow-ups it proposed as Drafts of
+ * real operations. `stale` is worked out on every read: something it read has changed since.
+ */
+const CaseBrief = z
+  .object({
+    id: z.string(),
+    case_id: z.string(),
+    /** The Outline of the Case's Process version it fills; null for the case brief. */
+    outline_id: z.string().nullable(),
+    /** The Meeting whose transcript set it off, or whose minutes it drafts. */
+    meeting_id: z.string().nullable(),
+    /** `person` when asked for; `transcript` when a meeting's transcript arrived. */
+    trigger: z.enum(["person", "transcript"]),
+    made_at: z.string(),
+    stale: z.boolean(),
+    /** The page it drafted, as the person's Draft of `create-page`; null when it found nothing to cite. */
+    draft: z
+      .object({
+        id: z.string(),
+        status: z.enum(draftStatuses),
+        title: z.string(),
+        kind: z.string(),
+        content: PageDocument,
+        /** The page sending it made, once sent. */
+        page_id: z.string().nullable(),
+      })
+      .nullable(),
+    follow_ups: z.array(
+      z.object({
+        id: z.string(),
+        operation: z.string(),
+        confirmation: z.string(),
+        status: z.enum(draftStatuses),
+      }),
+    ),
+    coverage: z.object({ sentence: z.string() }),
+    read_outside_text: z.boolean(),
+    /** Lines the model wrote that cited nothing it read, left out. */
+    dropped_lines: z.int().min(0),
+    model: z.object({ adapter: z.string(), name: z.string(), version: z.string() }),
+  })
+  .meta({ id: "CaseBrief" });
+
+const BRIEFS = "/projects/{project_id}/cases/{case_id}/briefs";
+
+export const draftCaseBrief = contract({
+  name: "draft-case-brief",
+  group: "assistant",
+  kind: "write",
+  tier: 1,
+  ownPagesOnly: true,
+  method: "POST",
+  path: BRIEFS,
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    /** Fill this Outline of the Case's Process version instead of the case brief. */
+    outline_id: key.max(MAX_SLUG_LENGTH).optional(),
+    /** The Meeting whose minutes it drafts, with an Outline of kind minutes. */
+    meeting_id: rowId.optional(),
+  }),
+  output: CaseBrief,
+  permissions: ["project.read"],
+  archived: "allowed",
+  status: 201,
+  errors: ["unknown-outline"],
+  description:
+    "Has the assistant draft the caller's case brief, or fill an outline of the case's process version, from the case's context, as the caller. Every line cites what it rests on by id; a section with nothing reads Nothing recorded. The page waits as the caller's Draft, and each follow-up it proposes as a Draft of a real operation; nothing is written until the caller sends it.",
+});
+
+export const getCaseBrief = contract({
+  name: "get-case-brief",
+  group: "assistant",
+  kind: "read",
+  tier: 1,
+  ownPagesOnly: true,
+  method: "GET",
+  path: `${BRIEFS}/latest`,
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    outline_id: key.max(MAX_SLUG_LENGTH).optional(),
+    meeting_id: rowId.optional(),
+  }),
+  output: z.object({ brief: CaseBrief.nullable() }),
+  permissions: ["project.read"],
+  description:
+    "The caller's newest case brief on a case, or their newest draft of an outline, with its Draft, its follow-ups, and whether anything it read has changed since.",
+});
+
+export const assistantContracts = [
+  listConversations,
+  getConversation,
+  askAssistant,
+  draftCaseBrief,
+  getCaseBrief,
+] as const;

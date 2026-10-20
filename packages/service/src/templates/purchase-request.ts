@@ -1,6 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { builtinRoles } from "../permissions.ts";
 import type { Template } from "./index.ts";
+import { minutesOutline } from "./outlines.ts";
 import {
   advises,
   formOf,
@@ -82,6 +83,36 @@ const purchaseRequest: ProcessDefinition = {
   // Its Checks, each advising: one on the intake Form, which answers while the requester types,
   // and two on the quote (docs/assisted-submission.md, The Check); and a Return's asks, advising.
   returnAsks: { setting: "advise" },
+  // Page skeletons (ADR 0016, section 7): the budget memo the Budget review rests on, and minutes.
+  outlines: [
+    {
+      id: "budget-memo",
+      kind: "memo",
+      name: "Budget memo",
+      requirement: "budget",
+      facts: ["amount", "vendor"],
+      sections: [
+        {
+          heading: "What is being bought",
+          instruction:
+            "The item, the vendor, and the amount, as the request and the quote state them.",
+        },
+        {
+          heading: "Budget and quotes",
+          instruction: "Whether the budget covers it, and what the quotes show. Cite the quote.",
+        },
+        {
+          heading: "Open questions",
+          instruction: "What is still missing or in conflict, and who was asked for it.",
+        },
+        {
+          heading: "Recommendation",
+          instruction: "Approve, return with asks, or reject, and why.",
+        },
+      ],
+    },
+    minutesOutline("review-minutes", "Review meeting minutes"),
+  ],
   forms: [
     {
       form: "purchase-request",

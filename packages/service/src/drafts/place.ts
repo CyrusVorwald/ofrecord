@@ -68,6 +68,8 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "context_item_id",
   // A Requirement's id within its Case's definition, placed by the `case_id` beside it.
   "requirement_id",
+  // An Outline's id within its Case's Process version, placed by the `case_id` beside it (wave 6).
+  "outline_id",
   // The person's own conversation with the assistant (wave 6), which only their own page asks in.
   "conversation_id",
   // A page, its revisions, and one of its blocks, each placed by the `case_id` every page write

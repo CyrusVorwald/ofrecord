@@ -97,7 +97,7 @@ export function expectedVisible(
    * Organization or a Project is every Member's, a person's theirs (ADR 0013).
    */
   function draftsAndRules(r: SeededRow): boolean {
-    if (r.table === "drafts" || r.table === "conversations")
+    if (r.table === "drafts" || r.table === "conversations" || r.table === "case_briefs")
       return value(r, "owner_actor_id") === me;
     if (r.table === "conversation_turns")
       return named("conversations", "id", value(r, "conversation_id"));
@@ -171,6 +171,7 @@ export function expectedVisible(
       // The assistant's conversations are their owner's alone (ADR 0013, section 2), as Drafts are.
       case "conversations":
       case "conversation_turns":
+      case "case_briefs":
       case "drafts":
       case "draft_events":
       case "permission_rules":

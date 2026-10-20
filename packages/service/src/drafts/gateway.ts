@@ -81,6 +81,9 @@ async function actOf(
   // After the turn read outside text, every write it makes is drafted, whatever its class or who
   // can see it (ADR 0013, section 8, as built in wave 6), so planted text never causes a write.
   if (caller.turn?.readOutsideText) findings.push("outside_text_read");
+  // A follow-up the assistant proposes is only ever a Draft (ADR 0018, section 4), and no rule
+  // loosens a finding, so an Organization's act rule cannot let one act.
+  if (caller.turn?.proposeOnly) findings.push("follow_up");
   const place = await placeOf(tx, input);
   return {
     operation: op.name,

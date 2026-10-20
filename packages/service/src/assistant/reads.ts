@@ -2,7 +2,7 @@ import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/contex
 import { sql } from "drizzle-orm";
 import { isServiceError } from "../errors.ts";
 import type { CallerContext, Executed, ServiceDeps } from "../registry/definition.ts";
-import { rows, withSession } from "../session/index.ts";
+import { rows, type Tx, withSession } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { count, type Ledger } from "./coverage.ts";
 import {
@@ -13,6 +13,7 @@ import {
   evidenceSource,
   historySource,
   type Source,
+  segmentSource,
 } from "./sources.ts";
 
 /**
@@ -22,7 +23,11 @@ import {
  * Organization taints the turn (section 8).
  */
 
-export type Execute = (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;
+export type Execute = (
+  name: string,
+  caller: CallerContext,
+  input: unknown,
+) => Promise<Pick<Executed, "status" | "body">>;
 
 export interface WorkEntry {
   operation: string;
@@ -42,6 +47,8 @@ export interface TurnRun {
   ledger: Ledger;
   work: WorkEntry[];
   drafts: { id: string; operation: string; confirmation: string }[];
+  /** The meetings whose transcripts the turn read, for a task that reads more of them. */
+  meetings: { id: string; title: string; projectId: string }[];
 }
 
 type Json = Record<string, unknown>;
@@ -119,6 +126,8 @@ const readOperations = new Set([
   "get-case",
   "list-case-context",
   "get-context-item",
+  "list-transcript-segments",
+  "get-personal-notes",
   "get-case-history",
   "list-comments",
   "get-rendition",
@@ -127,6 +136,21 @@ const readOperations = new Set([
   "get-records-by-ids",
 ]);
 const operationReads = (operation: string) => readOperations.has(operation);
+
+/**
+ * Each Requirement of the Cases by the row every reference names it by, keyed `<case>/<id>` as a
+ * turn names one while it works: the newest row per Requirement the reader can read.
+ */
+export async function requirementRowsOf(tx: Tx, caseIds: string[]): Promise<Map<string, string>> {
+  if (caseIds.length === 0) return new Map();
+  const found = await rows<{ id: string; case_id: string; requirement_id: string }>(
+    tx,
+    sql`SELECT DISTINCT ON (case_id, requirement_id) id, case_id, requirement_id
+          FROM case_requirements WHERE case_id = ANY(${uuidArray(caseIds)})
+         ORDER BY case_id, requirement_id, created_at DESC`,
+  );
+  return new Map(found.map((r) => [`${r.case_id}/${r.requirement_id}`, r.id]));
+}
 
 /** Who each Actor is, as the person may read them: a name, and whether they are outside. */
 async function people(run: TurnRun, ids: string[]) {
@@ -211,6 +235,53 @@ async function readContext(
   }
   count(run.ledger, "context item", read.length);
   if (!listed) run.ledger.notRead.push("connected items");
+  const meetings = list(listed?.items).filter((i) => i.origin === "meeting");
+  return [...read, ...(await readTranscripts(run, ref, meetings))];
+}
+
+/** The most meetings' transcripts a turn reads from one Case, newest first. */
+const MEETINGS_PER_CASE = 3;
+/** The most segments a turn reads of one meeting. */
+const SEGMENTS_PER_MEETING = 400;
+
+/**
+ * The transcripts of the Case's meetings, as the person reads them (ADR 0018, section 7): only an
+ * attendee's read answers segments, a recused person's none. A segment left out for an attendee who
+ * objected, a redacted one, and one with no words are never handed on (section 6, layer 6). A speaker
+ * who is not known as a Member is outside text, as a mail from outside is.
+ */
+async function readTranscripts(
+  run: TurnRun,
+  ref: { caseId: string; projectId: string; number: number },
+  meetings: Json[],
+): Promise<Source[]> {
+  const read: Source[] = [];
+  for (const m of meetings.slice(0, MEETINGS_PER_CASE)) {
+    run.meetings.push({ id: String(m.id), title: String(m.title), projectId: ref.projectId });
+    const got = await call(
+      run,
+      "list-transcript-segments",
+      { project_id: ref.projectId, meeting_id: m.id },
+      (b) => `Read ${list(b.items).length} lines of the transcript of ${String(m.title)}`,
+      () => [String(m.id)],
+    );
+    const spoken = list(got?.items)
+      .filter((g) => g.excluded !== true && g.redacted !== true && String(g.text ?? "").trim())
+      .slice(0, SEGMENTS_PER_MEETING);
+    const who = await people(
+      run,
+      spoken.map((g) => String(g.speaker_actor_id ?? "")),
+    );
+    for (const g of spoken) {
+      const known = g.speaker_actor_id ? who(String(g.speaker_actor_id)) : null;
+      const name = known?.name ?? (g.speaker_label ? String(g.speaker_label) : "someone");
+      const outside = known === null ? g.channel !== 0 : known.outside;
+      read.push(
+        segmentSource(g, { id: String(m.id), title: String(m.title) }, ref, { name, outside }),
+      );
+    }
+  }
+  count(run.ledger, "transcript line", read.length);
   return read;
 }
 

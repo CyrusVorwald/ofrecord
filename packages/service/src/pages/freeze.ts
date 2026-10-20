@@ -173,6 +173,12 @@ async function freezeRevision(
     extracted: { text },
   });
   await ctx.tx.execute(sql`UPDATE pages SET ready_to_freeze_at = NULL WHERE id = ${page.id}`);
+  // Minutes frozen are minutes sent (ADR 0018, section 8): the meeting's transcript becomes
+  // intermediary from then, which retention reads.
+  await ctx.tx.execute(
+    sql`UPDATE meetings SET minutes_sent_at = coalesce(minutes_sent_at, ${ctx.now})
+         WHERE id = (SELECT meeting_id FROM pages WHERE id = ${page.id} AND kind = 'minutes')`,
+  );
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "page.frozen",
     actorId: ctx.actor.id,

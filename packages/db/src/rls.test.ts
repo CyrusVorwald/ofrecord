@@ -610,6 +610,13 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     );
   });
 
+  it("shows a case brief to its owner alone, never an administrator of another organization or the System", async () => {
+    const brief = fx.rows.find((r) => r.table === "case_briefs" && r.organizationId === fx.A.id);
+    expect(await visibleIds("case_briefs", fx.A.admin)).toContain(brief?.id);
+    expect(await visibleIds("case_briefs", fx.A.system)).toEqual([]);
+    expect(await visibleIds("case_briefs", fx.B.admin)).not.toContain(brief?.id);
+  });
+
   it("shows a conversation with the assistant and its turns to their owner alone, never an administrator or the System", async () => {
     const conversation = fx.rows.find(
       (r) => r.table === "conversations" && r.organizationId === fx.A.id,

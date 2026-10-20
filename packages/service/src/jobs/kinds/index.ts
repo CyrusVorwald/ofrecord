@@ -1,4 +1,5 @@
 import { uninstalledRepair } from "../../apps/uninstall.ts";
+import { caseBriefAfterTranscript } from "../../assistant/brief-job.ts";
 import { generateAuditPackage } from "../../audit-package/job.ts";
 import { renewAuditPackage } from "../../audit-package/renewal.ts";
 import { chatJobKinds } from "../../chat/jobs.ts";
@@ -60,6 +61,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     judgeSubscriptions,
     deliver,
     uninstalledRepair,
+    caseBriefAfterTranscript,
     ...chatWorkspaceJobKinds,
     ...teamsJobKinds,
   ].map((kind) => [kind.name, kind]),

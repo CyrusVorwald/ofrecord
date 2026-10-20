@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type InProject, type Person, run } from "./demo-common.ts";
+import { drain, type InProject, type Person, run } from "./demo-common.ts";
 import { repoRoot } from "./env.ts";
 
 /**
@@ -27,4 +27,29 @@ export async function seedContext(d: InProject, caseId: string, by: Person = "re
       case_id: caseId,
       url: fixtureUrl(item),
     });
+}
+
+/**
+ * The scripted meeting on the Cedar & Pike case (ADR 0018; wave 6, slice E): the reviewer's call
+ * with the approver and the vendor, its transcript uploaded as a Teams export would be
+ * (`dev/demo-meeting.vtt`), past the 2,500 characters after which the reviewer's case brief is
+ * drafted without asking. The worker then drafts it, as the reviewer, with the fixture's replies
+ * or the deployment's model.
+ */
+export async function seedMeeting(d: InProject, caseId: string) {
+  const meeting = await run(d, "reviewer", "create-meeting", {
+    project_id: d.projectId,
+    case_id: caseId,
+    title: "Records retention review with Cedar & Pike",
+    starts_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+    attendees: [{ actor_id: d.people.approver.actor.id }],
+    send_invitation: false,
+  });
+  await run(d, "reviewer", "upload-transcript", {
+    project_id: d.projectId,
+    meeting_id: meeting.id,
+    format: "webvtt",
+    body: readFileSync(resolve(repoRoot, "dev/demo-meeting.vtt"), "utf8"),
+  });
+  await drain(d);
 }

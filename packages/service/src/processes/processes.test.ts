@@ -29,8 +29,9 @@ import {
 
 it("the template's definition is the engine fixture with three Checks and asks, none blocking", () => {
   const { definition } = purchaseRequestTemplate.process;
-  const { forms, documentTypes, returnAsks, ...rest } = definition;
+  const { forms, documentTypes, returnAsks, outlines, ...rest } = definition;
   expect(rest).toEqual(purchaseRequest);
+  expect(outlines?.map((o) => o.kind)).toEqual(["memo", "minutes"]);
   expect(returnAsks).toEqual({ setting: "advise" });
   expect(
     [...(forms ?? []), ...(documentTypes ?? [])].flatMap((p) => p.checks.map((c) => c.id)),

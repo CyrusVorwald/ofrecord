@@ -1,6 +1,123 @@
 {
-  "model": { "name": "fixture", "version": "1" },
+  "model": {
+    "name": "fixture",
+    "version": "1"
+  },
   "replies": [
+    {
+      "contains": ["draft the case brief"],
+      "calls": [
+        {
+          "name": "propose-follow-up",
+          "input": {
+            "kind": "mention",
+            "person": "Riley Requester",
+            "text": "Please add the Harbor Records quote to the case as the second written quote; the approval waits for it."
+          }
+        },
+        {
+          "name": "propose-follow-up",
+          "input": {
+            "kind": "mention",
+            "person": "Ada Approver",
+            "text": "The revised statement of work with the records handling clause is due Friday; the approval waits for it and the second quote."
+          }
+        }
+      ],
+      "sentences": [
+        {
+          "text": "## What each open requirement needs"
+        },
+        {
+          "text": "- Approval waits on a second written quote: the policy asks for two over 100,000, and only Cedar & Pike's 126,500 is on the case.",
+          "cite": "requirement:",
+          "with": "Approval"
+        },
+        {
+          "text": "- Harbor Records quoted 118,900 for the same scope in the mail thread; it is not yet attached.",
+          "cite": "context:",
+          "with": "Harbor"
+        },
+        {
+          "text": "- Legal asks for the records handling clause from the template before signature.",
+          "cite": "context:",
+          "with": "records handling"
+        },
+        {
+          "text": "## What conflicts"
+        },
+        {
+          "text": "- The site visits are in January in the revised statement of work, but in February in the Harbor Records quote.",
+          "cite": "context:",
+          "with": "January"
+        },
+        {
+          "text": "- Harbor Records puts the visits in February, so the two quotes are not for the same dates.",
+          "cite": "segment:",
+          "with": "February for Harbor"
+        },
+        {
+          "text": "## What was said or decided"
+        },
+        {
+          "text": "- Rowan will ask the requester to add the Harbor Records quote as the second quote.",
+          "cite": "segment:",
+          "with": "second quote, so the budget review"
+        },
+        {
+          "text": "- Cedar & Pike can hold the January dates if the approval comes by {{date 2026-11-30 | the end of next month}}.",
+          "cite": "segment:",
+          "with": "end of next month"
+        },
+        {
+          "text": "- Ada said the approval waits for the second quote and the revised statement of work; nothing was decided on the call.",
+          "cite": "segment:",
+          "with": "not deciding anything"
+        }
+      ]
+    },
+    {
+      "contains": ["minutes of the meeting"],
+      "sentences": [
+        {
+          "text": "## Attendees"
+        },
+        {
+          "text": "- Rowan Reviewer, Ada Approver, and Dana Pike of Cedar & Pike.",
+          "cite": "segment:",
+          "with": "Thanks for joining"
+        },
+        {
+          "text": "## Discussed"
+        },
+        {
+          "text": "- The second quote: Harbor Records at 118,900 against Cedar & Pike at 126,500.",
+          "cite": "segment:",
+          "with": "Harbor Records in the mail"
+        },
+        {
+          "text": "- The site visit dates differ between the two quotes.",
+          "cite": "segment:",
+          "with": "February for Harbor"
+        },
+        {
+          "text": "## Decided"
+        },
+        {
+          "text": "- Nothing was decided on the call; the approval waits for both documents.",
+          "cite": "segment:",
+          "with": "not deciding anything"
+        },
+        {
+          "text": "## Actions"
+        },
+        {
+          "text": "- Dana Pike sends the revised statement of work with the records handling clause by Friday.",
+          "cite": "segment:",
+          "with": "by Friday"
+        }
+      ]
+    },
     {
       "contains": ["missing"],
       "sentences": [
@@ -8,13 +125,19 @@
           "text": "This is what the case still waits on, as its evaluation says.",
           "cite": "case:"
         },
-        { "text": "The newest evidence item is the one cited here.", "cite": "evidence:" }
+        {
+          "text": "The newest evidence item is the one cited here.",
+          "cite": "evidence:"
+        }
       ]
     },
     {
       "contains": ["draft my reason"],
       "sentences": [
-        { "text": "The evidence on file supports this outcome.", "cite": "evidence:" },
+        {
+          "text": "The evidence on file supports this outcome.",
+          "cite": "evidence:"
+        },
         {
           "text": "The case's requirements and their status are as the case shows them.",
           "cite": "case:"

@@ -1945,6 +1945,20 @@ async function seedProject(
     started_at: new Date(),
     ...orgBase,
   });
+  // The Admin's case brief, holding the Draft above (wave 6, slice E).
+  await s.insert("case_briefs", {
+    id: uuidv7(),
+    case_id: caseId,
+    owner_actor_id: adminActorId,
+    trigger: "person",
+    draft_id: draftId,
+    basis: { case_version: 2, items: [] },
+    basis_hash: "5".repeat(64),
+    adapter: "fixture",
+    model_name: "fixture",
+    model_version: "1",
+    ...base,
+  });
   await s.insert("permission_rules", {
     id: uuidv7(),
     rule_id: uuidv7(),

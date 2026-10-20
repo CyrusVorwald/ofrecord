@@ -1,5 +1,6 @@
 import type { Outcome, ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schemas";
 import type { Template } from "./index.ts";
+import { minutesOutline } from "./outlines.ts";
 import {
   accept,
   advises,
@@ -377,6 +378,35 @@ const definition: ProcessDefinition = {
   ],
   tables: [monitoringLevel],
   returnAsks: { setting: "advise" },
+  // Page skeletons (ADR 0016, section 7): the risk determination 2 CFR 200.332(c) asks for, and minutes.
+  outlines: [
+    {
+      id: "risk-determination",
+      kind: "determination",
+      name: "Risk determination",
+      requirement: "risk",
+      sections: [
+        {
+          heading: "The subrecipient",
+          instruction: "Who they are and what the subaward funds, as the case's facts state.",
+        },
+        {
+          heading: "Risk factors",
+          instruction:
+            "Prior experience with similar subawards, audit results, new personnel or systems, and Federal monitoring, each citing what shows it.",
+        },
+        {
+          heading: "Determination",
+          instruction: "The risk level and the monitoring it calls for, with the reason.",
+        },
+        {
+          heading: "Specific conditions",
+          instruction: "Any specific conditions under 2 CFR 200.208, or none.",
+        },
+      ],
+    },
+    minutesOutline("risk-review-minutes", "Risk review minutes"),
+  ],
   documentTypes: [
     {
       type: "subaward-agreement",

@@ -14,6 +14,7 @@ import {
 } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
@@ -147,6 +148,15 @@ async function speakersOf(ctx: Ctx, m: TeamsMeetingRow) {
   return speakers;
 }
 
+/** Who linked the meeting to its Case: the person its brief is made for. */
+const linkerOf = async (ctx: Ctx, meetingId: string) =>
+  (
+    await one<{ id: string }>(
+      ctx.tx,
+      sql`SELECT created_by_actor_id AS id FROM meetings WHERE id = ${meetingId}`,
+    )
+  )?.id ?? ctx.actor.id;
+
 /** Writes what Graph answered, once: the transcript, the summary apart, and where the meeting stands. */
 async function recordAsked(
   ctx: Ctx,
@@ -174,6 +184,8 @@ async function recordAsked(
     detail = { segments: written.length, speakers_withheld: asked.speakersWithheld };
   }
   await ctx.tx.execute(sql`UPDATE meetings SET platform_state = ${next.state} WHERE id = ${m.id}`);
+  // The linker's brief of the case, once Teams has given the whole transcript (ADR 0018, section 4).
+  if (next.state === "fetched") await briefAfterTranscript(ctx, m.id, await linkerOf(ctx, m.id));
   if (next.state !== "waiting")
     await audit(ctx.tx, scopeOf(ctx), {
       kind:

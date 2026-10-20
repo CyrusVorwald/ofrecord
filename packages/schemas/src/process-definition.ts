@@ -412,6 +412,34 @@ const Reminders = z
   })
   .meta({ id: "Reminders" });
 
+/** The kinds of page an Outline is a skeleton for (ADR 0016, section 7). */
+const outlineKinds = ["minutes", "determination", "memo"] as const;
+
+/**
+ * A page's skeleton for one kind, saved with the Process version (docs/process-definition.md,
+ * Outlines): each section a heading and an instruction to the writer and the assistant.
+ */
+export const Outline = z
+  .strictObject({
+    id: key,
+    kind: z.enum(outlineKinds, { error: "Choose minutes, a determination, or a memo." }),
+    name: named("name"),
+    /** The Requirement whose Evidence the frozen page is meant to be. */
+    requirement: z.string().min(1).optional(),
+    /** Attribute slugs filled as a facts block at the instant the page starts. */
+    facts: z.array(z.string().min(1)).optional(),
+    sections: z
+      .array(
+        z.strictObject({
+          heading: named("heading"),
+          instruction: z.string().trim().min(1, "Say what goes in this section.").max(1000),
+        }),
+      )
+      .max(20, "An outline has at most 20 sections."),
+  })
+  .meta({ id: "Outline" });
+export type Outline = z.infer<typeof Outline>;
+
 const FormChecks = z.strictObject({ form: z.string().min(1), checks: z.array(Check) });
 const DocumentTypeChecks = z.strictObject({ type: z.string().min(1), checks: z.array(Check) });
 
@@ -433,6 +461,8 @@ export const ProcessDefinition = z
     reminders: Reminders.optional(),
     /** Absent: the Organization's meeting settings, which these only lower (wave 6; ADR 0018). */
     meetings: ProcessMeetingSettings.optional(),
+    /** Page skeletons (wave 6; ADR 0016, section 7). */
+    outlines: z.array(Outline).max(20, "A process has at most 20 outlines.").optional(),
   })
   .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;

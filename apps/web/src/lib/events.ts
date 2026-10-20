@@ -104,7 +104,12 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // The owner's own Draft (ADR 0013, section 5): every list of their Drafts, My work's, the
   // palette's, and a case's "Your draft", and the Draft's page, as Claude's realtime dismissal
   // resolves a pending card by its id in every open client.
-  "draft.changed": (event) => [keys.lists("drafts"), keys.draft(event.subject_id)],
+  "draft.changed": (event) => [
+    keys.lists("drafts"),
+    keys.draft(event.subject_id),
+    // A case brief holds its Drafts, so the case's briefs read them again (wave 6, slice E).
+    ...(event.case_id ? [keys.briefs(event.case_id)] : []),
+  ],
   // A page saved, frozen, or its writer's place moved (ADR 0016): the case's pages and the page,
   // and every Cited by, since its citations moved with its head.
   "page.changed": (event) =>
@@ -118,7 +123,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
     keys.everyContext(),
   ],
   // An item linked to, suggested for, or removed from a case (wave 6, slice K1): its Context tab.
-  "context.changed": (event) => (event.case_id ? [keys.context(event.case_id)] : []),
+  // A brief rests on the case's context, so whether it is stale is read again too.
+  "context.changed": (event) =>
+    event.case_id ? [keys.context(event.case_id), keys.briefs(event.case_id)] : [],
   "transcript.changed": (event) => [
     keys.lists("transcript-segments", { meeting_id: event.subject_id }),
   ],

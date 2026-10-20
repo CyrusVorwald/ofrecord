@@ -64,6 +64,8 @@ A Meeting holds three kinds of text, and none ever overwrites or passes for anot
 
 **Enhanced notes are made after the meeting without asking**, once the meeting has ended and the transcript is long enough to be worth it, for the person who captured or linked the Meeting and for no one else. That person's capture or link is the turn the assistant acts in ([ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 2). Below the threshold, a button makes them. A profile with no text adapter makes none.
 
+**As built (wave 6, slice E): the case brief.** The owner widened Enhanced notes to the whole Case on 2026-10-19: what the assistant makes after the meeting is the case brief (glossary), drafted from the transcript beside the Case's other context items, its open Requirements, Evidence, and the Policy versions its Decisions cite, with the meeting's lines cited by segment id; minutes are an Outline's draft of the meeting, a page the chair sends and freezes, which records the minutes as sent. The writer's own notes steer their brief alone, their headings becoming its sections ([DECISIONS.md](../../DECISIONS.md), the case brief).
+
 **Follow-ups** the assistant proposes from a meeting are Drafts of real registry operations, each the person's to send or discard: ask for a document, add a Discretionary Requirement, set a fact, return with asks, mention someone in a Comment. There are no free-floating tasks.
 
 ### 5. Speaker sources, and no voiceprints

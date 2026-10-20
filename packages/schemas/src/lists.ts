@@ -364,6 +364,7 @@ export const draftReasons = [
   "judge_unavailable",
   "suggestion",
   "lead",
+  "follow_up",
 ] as const;
 export type DraftReason = (typeof draftReasons)[number];
 
@@ -403,6 +404,7 @@ export const draftReasonSentences: Record<DraftReason, string> = {
   lead: "It puts something found in another app on the case.",
   judge_unavailable: "The judge could not review it.",
   suggestion: "Someone suggested it to a page you are writing.",
+  follow_up: "The assistant proposed it as a follow-up. Nothing happens until you send it.",
 };
 
 /**

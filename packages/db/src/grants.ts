@@ -432,6 +432,8 @@ export const tableGrants = {
   query_runs: { policy: "project", update: [], delete: false },
   /** The assistant's conversation (wave 6): its title and when it last moved change. */
   conversations: { policy: "home", update: ["title", "updated_at"], delete: false },
+  /** A case brief the assistant made for one person; append-only (wave 6, slice E). */
+  case_briefs: { policy: "home", update: [], delete: false },
   /** A conversation's turns; append-only. */
   conversation_turns: { policy: "home", update: [], delete: false },
   /** A rule's versions; saving or removing one adds a version, so the table is append-only. */

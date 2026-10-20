@@ -1951,6 +1951,177 @@
           }
         ]
       },
+      "CaseBrief": {
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "coverage": {
+            "properties": {
+              "sentence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sentence"
+            ],
+            "type": "object"
+          },
+          "draft": {
+            "properties": {
+              "content": {
+                "$ref": "#/components/schemas/PageDocumentRead"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "page_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "open",
+                  "stale",
+                  "sent",
+                  "discarded",
+                  "superseded",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "title",
+              "kind",
+              "content",
+              "page_id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "dropped_lines": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "follow_ups": {
+            "items": {
+              "properties": {
+                "confirmation": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "operation": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "open",
+                    "stale",
+                    "sent",
+                    "discarded",
+                    "superseded",
+                    "unknown"
+                  ],
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
+                }
+              },
+              "required": [
+                "id",
+                "operation",
+                "confirmation",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "made_at": {
+            "type": "string"
+          },
+          "meeting_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "properties": {
+              "adapter": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "adapter",
+              "name",
+              "version"
+            ],
+            "type": "object"
+          },
+          "outline_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "read_outside_text": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "trigger": {
+            "enum": [
+              "person",
+              "transcript",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "outline_id",
+          "meeting_id",
+          "trigger",
+          "made_at",
+          "stale",
+          "draft",
+          "follow_ups",
+          "coverage",
+          "read_outside_text",
+          "dropped_lines",
+          "model"
+        ],
+        "type": "object"
+      },
       "CaseCalendar": {
         "properties": {
           "closedDays": {
@@ -6289,6 +6460,7 @@
                 "judge_unavailable",
                 "suggestion",
                 "lead",
+                "follow_up",
                 "unknown"
               ],
               "type": "string",
@@ -6603,6 +6775,7 @@
                 "judge_unavailable",
                 "suggestion",
                 "lead",
+                "follow_up",
                 "unknown"
               ],
               "type": "string",
@@ -6701,6 +6874,7 @@
                     "judge_unavailable",
                     "suggestion",
                     "lead",
+                    "follow_up",
                     "unknown"
                   ],
                   "type": "string",
@@ -11706,6 +11880,136 @@
         ],
         "type": "object"
       },
+      "Outline": {
+        "additionalProperties": false,
+        "properties": {
+          "facts": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "minutes",
+              "determination",
+              "memo"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "requirement": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "heading": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "instruction": {
+                  "maxLength": 1000,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "instruction"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "OutlineRead": {
+        "additionalProperties": false,
+        "properties": {
+          "facts": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "minutes",
+              "determination",
+              "memo",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "requirement": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "heading": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "instruction": {
+                  "maxLength": 1000,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "instruction"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "sections"
+        ],
+        "type": "object"
+      },
       "PageDetail": {
         "properties": {
           "archived_at": {
@@ -14061,6 +14365,7 @@
                 "judge_unavailable",
                 "suggestion",
                 "lead",
+                "follow_up",
                 "unknown"
               ],
               "type": "string",
@@ -14673,6 +14978,13 @@
           "name": {
             "minLength": 1,
             "type": "string"
+          },
+          "outlines": {
+            "items": {
+              "$ref": "#/components/schemas/OutlineRead"
+            },
+            "maxItems": 20,
+            "type": "array"
           },
           "reminders": {
             "$ref": "#/components/schemas/Reminders"
@@ -16231,6 +16543,7 @@
               "unknown-decision",
               "unknown-object",
               "unknown-outcome",
+              "unknown-outline",
               "unknown-requirement",
               "upload-confirmed",
               "upload-missing",
@@ -29863,6 +30176,7 @@
                               "judge_unavailable",
                               "suggestion",
                               "lead",
+                              "follow_up",
                               "unknown"
                             ],
                             "type": "string",
@@ -38445,6 +38759,7 @@
                               "judge_unavailable",
                               "suggestion",
                               "lead",
+                              "follow_up",
                               "unknown"
                             ],
                             "type": "string",
@@ -40828,6 +41143,7 @@
                                   "judge_unavailable",
                                   "suggestion",
                                   "lead",
+                                  "follow_up",
                                   "unknown"
                                 ],
                                 "type": "string",
@@ -44114,6 +44430,7 @@
                                   "judge_unavailable",
                                   "suggestion",
                                   "lead",
+                                  "follow_up",
                                   "unknown"
                                 ],
                                 "type": "string",
@@ -44261,6 +44578,386 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/briefs": {
+      "post": {
+        "description": "Has the assistant draft the caller's case brief, or fill an outline of the case's process version, from the case's context, as the caller. Every line cites what it rests on by id; a section with nothing reads Nothing recorded. The page waits as the caller's Draft, and each follow-up it proposes as a Draft of a real operation; nothing is written until the caller sends it.",
+        "operationId": "draft-case-brief",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "meeting_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "outline_id": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CaseBrief"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "unknown-outline"
+        ],
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/briefs/latest": {
+      "get": {
+        "description": "The caller's newest case brief on a case, or their newest draft of an outline, with its Draft, its follow-ups, and whether anything it read has changed since.",
+        "operationId": "get-case-brief",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outline_id",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "meeting_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "brief": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/CaseBrief"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "brief"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       }
@@ -48736,7 +49433,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Starts a page on a case, as its first revision, and gives its writer's place to the caller. A client may name the page's id.",
+        "description": "Starts a page on a case, as its first revision, and gives its writer's place to the caller. A page may start from an outline of the case's process version, and minutes may name their meeting. A client may name the page's id.",
         "operationId": "create-page",
         "parameters": [
           {
@@ -48796,6 +49493,15 @@
                       "memo",
                       "analysis"
                     ],
+                    "type": "string"
+                  },
+                  "meeting_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "outline_id": {
+                    "maxLength": 200,
+                    "minLength": 1,
                     "type": "string"
                   },
                   "title": {
@@ -51741,6 +52447,31 @@
                         "label": {
                           "type": "string"
                         },
+                        "moment": {
+                          "properties": {
+                            "meeting_id": {
+                              "type": "string"
+                            },
+                            "speaker": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "starts_ms": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "meeting_id",
+                            "starts_ms",
+                            "speaker"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
                         "quotable": {
                           "type": "boolean"
                         },
@@ -51793,7 +52524,8 @@
                         "label",
                         "detail",
                         "quotable",
-                        "text"
+                        "text",
+                        "moment"
                       ],
                       "type": "object"
                     },
@@ -58563,6 +59295,13 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "outlines": {
+                        "items": {
+                          "$ref": "#/components/schemas/Outline"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
+                      },
                       "reminders": {
                         "$ref": "#/components/schemas/Reminders"
                       },
@@ -61588,6 +62327,13 @@
                         "maxLength": 200,
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "outlines": {
+                        "items": {
+                          "$ref": "#/components/schemas/Outline"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
                       },
                       "reminders": {
                         "$ref": "#/components/schemas/Reminders"
@@ -71511,6 +72257,7 @@
                                   "judge_unavailable",
                                   "suggestion",
                                   "lead",
+                                  "follow_up",
                                   "unknown"
                                 ],
                                 "type": "string",
@@ -71791,6 +72538,7 @@
                                   "judge_unavailable",
                                   "suggestion",
                                   "lead",
+                                  "follow_up",
                                   "unknown"
                                 ],
                                 "type": "string",

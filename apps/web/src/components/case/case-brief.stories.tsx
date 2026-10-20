@@ -1,0 +1,231 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import type { Brief } from "@/lib/brief";
+import { keys } from "@/lib/keys";
+import { CASE_ID, caseQueries, PROJECT_ID, phone } from "@/testing/stories";
+import { CaseBrief } from "./case-brief";
+
+const at = { project_id: PROJECT_ID, case_id: CASE_ID };
+const metaQuery = (assistant: boolean) => [
+  keys.meta(),
+  { features: { assistant }, api_versions: {}, operations: [], toolsets: [], release: "dev" },
+];
+const briefKey = keys.brief(CASE_ID, null, null);
+const SEGMENT = "0190a000-0000-7000-8000-00000000e001";
+const THREAD = "0190a000-0000-7000-8000-00000000e002";
+const ref = (kind: "transcript_segment" | "context_item", id: string, label: string) => ({
+  id: `ref-${id}`,
+  target_kind: kind,
+  target_id: id,
+  target_version: null,
+  target_block_id: null,
+  target_start: null,
+  target_end: null,
+  quote: null,
+  label,
+});
+const line = (text: string, refs: ReturnType<typeof ref>[]) => ({
+  type: "listItem" as const,
+  attrs: { id: text },
+  content: [
+    {
+      type: "paragraph" as const,
+      attrs: {},
+      content: [
+        { type: "text" as const, text },
+        ...refs.flatMap((r) => [
+          { type: "text" as const, text: " " },
+          { type: "reference" as const, attrs: r },
+        ]),
+      ],
+    },
+  ],
+});
+const heading = (text: string) => ({
+  type: "heading" as const,
+  attrs: { level: 2 as const },
+  content: [{ type: "text" as const, text }],
+});
+const nothing = {
+  type: "paragraph" as const,
+  attrs: {},
+  content: [{ type: "text" as const, text: "Nothing recorded." }],
+};
+
+const brief = (fields: Partial<Brief> = {}): Brief => ({
+  id: "0190a000-0000-7000-8000-00000000b001",
+  case_id: CASE_ID,
+  outline_id: null,
+  meeting_id: null,
+  trigger: "transcript",
+  made_at: "2026-10-20T14:02:00.000Z",
+  stale: false,
+  draft: {
+    id: "0190a000-0000-7000-8000-00000000b101",
+    status: "open",
+    title: "Case brief, 20 October 2026",
+    kind: "analysis",
+    page_id: null,
+    content: {
+      type: "doc",
+      content: [
+        heading("What each open requirement needs"),
+        {
+          type: "bulletList",
+          attrs: {},
+          content: [
+            line("Budget review needs a second quote; the vendor said it would come by Friday.", [
+              ref("context_item", THREAD, "Outlook: Quote from Cedar & Pike, from Sam Vendor"),
+            ]),
+          ],
+        },
+        heading("What conflicts"),
+        nothing,
+        heading("What was said or decided"),
+        {
+          type: "bulletList",
+          attrs: {},
+          content: [
+            line('The finance lead starts 31 March 2027 ("end of next quarter").', [
+              ref("transcript_segment", SEGMENT, "Budget review call at 00:24"),
+            ]),
+          ],
+        },
+      ],
+    },
+  },
+  follow_ups: [
+    {
+      id: "0190a000-0000-7000-8000-00000000b201",
+      operation: "decide",
+      confirmation: "Return Budget review with 1 ask: the second quote.",
+      status: "open",
+    },
+    {
+      id: "0190a000-0000-7000-8000-00000000b202",
+      operation: "create-comment",
+      confirmation: "Post the comment.",
+      status: "sent",
+    },
+  ],
+  coverage: {
+    sentence:
+      "Based on Case 35 at version 7: 12 history entries, 3 evidence items, 4 context items, and 18 transcript lines.",
+  },
+  read_outside_text: true,
+  dropped_lines: 0,
+  model: { adapter: "fixture", name: "fixture", version: "1" },
+  ...fields,
+});
+
+const queries = (b: Brief | null) => [
+  ...caseQueries(),
+  metaQuery(true),
+  [briefKey, { brief: b }],
+  [
+    keys.referenceTargets(CASE_ID, { kind: "transcript_segment", id: SEGMENT }),
+    {
+      target_kind: "transcript_segment",
+      target_id: SEGMENT,
+      target_version: null,
+      target_block_id: null,
+      label: "Budget review call at 00:24",
+      detail: null,
+      quotable: true,
+      text: "The vendor said the new finance lead starts at the end of next quarter.",
+      moment: {
+        meeting_id: "0190a000-0000-7000-8000-00000000f001",
+        starts_ms: 24_000,
+        speaker: "Dana Pike",
+      },
+    },
+  ],
+];
+
+const meta = {
+  title: "Case/Brief",
+  component: CaseBrief,
+  args: { at, projectSlug: "purchasing" },
+  parameters: { queries: queries(brief()) },
+} satisfies Meta<typeof CaseBrief>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** None yet: what it reads and that it is the reader's alone, and Draft the brief. */
+export const Empty: Story = {
+  parameters: { queries: queries(null) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/Only you see it until you save it/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Draft the brief" })).toBeEnabled();
+  },
+};
+
+/** A brief made when a transcript arrived: its sections, Nothing recorded, follow-ups, coverage. */
+export const Drafted: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/when a meeting's transcript arrived/)).toBeVisible();
+    await expect(canvas.getByText("Nothing recorded.")).toBeVisible();
+    await expect(canvas.getByText(/end of next quarter/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeVisible();
+    await expect(canvas.getByText("Sent")).toBeVisible();
+    await expect(canvas.getByText(/read text written outside your organization/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Save as page" })).toBeVisible();
+  },
+};
+
+/** "Why is this here" opens the transcript line a line rests on, quoted as it reads now. */
+export const WhyIsThisHere: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const lines = await canvas.findAllByRole("button", { name: "Why is this here" });
+    await userEvent.click(lines[1] as HTMLElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const quote = await body.findByText(/starts at the end of next quarter/);
+    await waitFor(() => expect(quote).toBeVisible());
+    await expect(body.getAllByText("Budget review call at 00:24")[0]).toBeVisible();
+    await expect(body.getByText("Dana Pike")).toBeVisible();
+    await expect(body.getByRole("link", { name: /in the transcript/ })).toBeVisible();
+  },
+};
+
+/** Something it read changed: it says so, and Draft again stands out. */
+export const Stale: Story = {
+  parameters: { queries: queries(brief({ stale: true })) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/has changed since this brief/)).toBeVisible();
+  },
+};
+
+/** Saved as a page: a link to it, nothing left to save. */
+export const Saved: Story = {
+  parameters: {
+    queries: queries(
+      brief({
+        draft: {
+          ...(brief().draft as NonNullable<Brief["draft"]>),
+          status: "sent",
+          page_id: "0190a000-0000-7000-8000-00000000b301",
+        },
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("link", { name: /Saved as a page/ })).toBeVisible();
+  },
+};
+
+/** Where no text adapter serves the deployment, it says so. */
+export const Unavailable: Story = {
+  parameters: { queries: [...caseQueries(), metaQuery(false), [briefKey, { brief: null }]] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/unavailable in this deployment/)).toBeVisible();
+  },
+};
+
+/** On a phone, "Why is this here" shows at rest, since there is no hover. */
+export const Phone: Story = {
+  globals: phone,
+  play: async ({ canvas }) => {
+    const [first] = await canvas.findAllByRole("button", { name: "Why is this here" });
+    await expect(first).toBeVisible();
+  },
+};

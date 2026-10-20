@@ -29,7 +29,10 @@ interface TextFixtureFile {
 interface TextFixtureReply {
   /** Words that must each appear, ignoring case, in the person's last message. */
   contains: string[];
-  sentences: { text: string; cite?: string }[];
+  /** `cite` is a prefix of the source's id; `with`, words its text must hold. */
+  sentences: { text: string; cite?: string; with?: string }[];
+  /** Tool calls asked for once, before the sentences, each of a tool the caller offers. */
+  calls?: { name: string; input: Record<string, unknown> }[];
 }
 
 const MAX_INPUT_CHARACTERS = 400_000;
@@ -79,15 +82,37 @@ function compose(sentences: { text: string; sourceId?: string | undefined }[]) {
   return { text, citations };
 }
 
-function reply(file: TextFixtureFile, input: CompletionInput) {
+/** The reply whose words the person's last message holds, if any. */
+const matching = (file: TextFixtureFile, input: CompletionInput) => {
   const asked = lastPersonText(input.messages).toLowerCase();
-  const found = file.replies.find((r) => r.contains.every((w) => asked.includes(w.toLowerCase())));
+  return file.replies.find((r) => r.contains.every((w) => asked.includes(w.toLowerCase())));
+};
+
+/** The reply's calls, once: none when a tool result already answers one, or none is offered. */
+function callsOf(file: TextFixtureFile, input: CompletionInput) {
+  const calls = (matching(file, input)?.calls ?? []).filter((c) =>
+    input.tools.some((t) => t.name === c.name),
+  );
+  const answered = input.messages.some(
+    (m) => m.role === "tool" && m.results.some((r) => r.callId.startsWith("fixture-call-")),
+  );
+  return answered ? [] : calls.map((c, i) => ({ ...c, id: `fixture-call-${i}` }));
+}
+
+function reply(file: TextFixtureFile, input: CompletionInput) {
+  const found = matching(file, input);
   if (found) {
     const sources = everySource(input.messages);
     return compose(
       found.sentences.map((s) => ({
         text: s.text,
-        sourceId: s.cite ? sources.find((x) => x.id.startsWith(s.cite as string))?.id : undefined,
+        sourceId: s.cite
+          ? sources.find(
+              (x) =>
+                x.id.startsWith(s.cite as string) &&
+                (!s.with || x.text.toLowerCase().includes(s.with.toLowerCase())),
+            )?.id
+          : undefined,
       })),
     );
   }
@@ -97,6 +122,28 @@ function reply(file: TextFixtureFile, input: CompletionInput) {
     { text: "Here is what I read." },
     ...sources.map((s) => ({ text: lineOf(s), sourceId: s.id })),
   ]);
+}
+
+/**
+ * What a round answers: the reply's calls once, after the scope is read; the first tool offered
+ * while nothing has been read since the person's last message; otherwise the reply.
+ */
+function turnOf(
+  file: TextFixtureFile,
+  input: CompletionInput,
+): Pick<CompletionOutput, "text" | "citations" | "toolCalls" | "stop"> {
+  const read = input.messages.at(-1)?.role === "tool";
+  const calls = read ? callsOf(file, input) : [];
+  if (calls.length > 0) return { text: "", citations: [], toolCalls: calls, stop: "tool_use" };
+  const first = input.tools[0];
+  if (!read && first)
+    return {
+      text: "",
+      citations: [],
+      toolCalls: [{ id: `call-${input.messages.length}`, name: first.name, input: {} }],
+      stop: "tool_use",
+    };
+  return { ...reply(file, input), toolCalls: [], stop: "end" };
 }
 
 export interface TextFixtureOptions {
@@ -127,28 +174,12 @@ export async function fixtureText(options: TextFixtureOptions): Promise<TextComp
       const refused = completionInputProblems(input, MAX_INPUT_CHARACTERS);
       if (refused.length) throw new PortError("invalid_input", refused.join(" "));
       await answerAfter(latencyMs, input.timeoutMs, follow.signal);
-      const read = input.messages.at(-1)?.role === "tool";
-      const first = input.tools[0];
-      const usage = { inputUnits: inputCharacters(input), outputUnits: 0 };
-      const output: CompletionOutput =
-        !read && first
-          ? {
-              text: "",
-              citations: [],
-              toolCalls: [{ id: `call-${input.messages.length}`, name: first.name, input: {} }],
-              stop: "tool_use",
-              model: file.model,
-              usage,
-              latencyMs,
-            }
-          : {
-              ...reply(file, input),
-              toolCalls: [],
-              stop: "end",
-              model: file.model,
-              usage,
-              latencyMs,
-            };
+      const output: CompletionOutput = {
+        ...turnOf(file, input),
+        model: file.model,
+        usage: { inputUnits: inputCharacters(input), outputUnits: 0 },
+        latencyMs,
+      };
       output.usage.outputUnits = output.text.length;
       const broken = completionOutputProblems(input, output);
       if (broken.length)

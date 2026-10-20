@@ -20,7 +20,7 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
 
   // 1. A new determination opens on its own page, its writer the one who started it.
   await page.getByRole("button", { name: "New page" }).click();
-  await page.getByRole("menuitem", { name: "Determination" }).click();
+  await page.getByRole("menuitem", { name: "Determination", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Determination" })).toBeVisible();
   const editor = page.getByRole("textbox", { name: "Determination" });
   await editor.click();

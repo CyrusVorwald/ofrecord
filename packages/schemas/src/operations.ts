@@ -1592,6 +1592,18 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "draft-case-brief": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/briefs",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
+  "get-case-brief": {
+    method: "GET",
+    path: "/projects/{project_id}/cases/{case_id}/briefs/latest",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
   "get-insight": {
     method: "GET",
     path: "/projects/{project_id}/insight",

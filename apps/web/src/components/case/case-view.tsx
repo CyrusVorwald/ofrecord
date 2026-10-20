@@ -20,6 +20,7 @@ import { Section } from "@/components/section";
 import { CaseStateBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import { type Action, inGroup, useActions } from "@/lib/actions";
+import { useAssistantAvailable } from "@/lib/assistant";
 import { type CaseSearch, isCaseTab, openAct, submitting } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
 import { contextList } from "@/lib/context";
@@ -34,6 +35,7 @@ import { type Comment, commentList, objectList, packageList, processList } from 
 import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
+import { CaseBrief } from "./case-brief";
 import { CASE_HEADING, CaseCommand } from "./case-command";
 import { ContextList } from "./context-list";
 import { claimTurns, DecideControl, leadKey, turnsTo } from "./decide-control";
@@ -91,12 +93,15 @@ function caseActions(
   offer: boolean,
   newer: VersionRef | undefined,
   mayComment: boolean,
+  /** The Brief tab is shown only where the assistant serves the reader. */
+  brief: boolean,
 ): Action[] {
   const { requirements } = detail.evaluation;
   const tab = search.tab ?? "requirements";
   const tabs = [
     { value: "requirements", label: "Show requirements" },
     { value: "evidence", label: "Show evidence" },
+    { value: "brief", label: "Show the brief" },
     { value: "pages", label: "Show pages" },
     { value: "context", label: "Show context" },
     { value: "history", label: "Show history" },
@@ -126,7 +131,7 @@ function caseActions(
         run: () => openAct(navigate, item.act),
       })),
       ...tabs
-        .filter((t) => t.value !== tab)
+        .filter((t) => t.value !== tab && (brief || t.value !== "brief"))
         .map((t) => ({
           id: `tab:${t.value}`,
           label: t.label,
@@ -208,10 +213,11 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
     mayRun(useSession(), "generate-audit-package", detail.case.project_id) || !!read.data?.items[0];
   const newer = useNewerVersion(detail);
   const mayComment = useMayComment(detail.case.project_id);
+  const brief = useAssistantAvailable() === true;
   useActions(
     useMemo(
-      () => caseActions(detail, search, navigate, offer, newer, mayComment),
-      [detail, search, navigate, offer, newer, mayComment],
+      () => caseActions(detail, search, navigate, offer, newer, mayComment, brief),
+      [detail, search, navigate, offer, newer, mayComment, brief],
     ),
   );
   useActions(
@@ -292,6 +298,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 Evidence
                 <span className="text-muted-foreground tabular-nums">{detail.evidence.length}</span>
               </TabsTrigger>
+              <BriefTrigger />
               <PagesTrigger detail={detail} />
               <ContextTrigger detail={detail} />
               <TabsTrigger value="history" className="max-md:h-11">
@@ -326,9 +333,16 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 </p>
               )}
             </TabsContent>
+            <TabsContent value="brief" className={panel}>
+              <h2 className="sr-only">Brief</h2>
+              <BriefTab detail={detail} />
+            </TabsContent>
             <TabsContent value="pages" className={panel}>
               <h2 className="sr-only">Pages</h2>
-              <PagesList at={{ project_id: detail.case.project_id, case_id: detail.case.id }} />
+              <PagesList
+                at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+                processVersionId={detail.case.process_version_id}
+              />
             </TabsContent>
             <TabsContent value="context" className={panel}>
               <h2 className="sr-only">Context</h2>
@@ -619,6 +633,27 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
       <dt className="w-24 shrink-0 text-muted-foreground">{term}</dt>
       <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </div>
+  );
+}
+
+/** The Brief tab, where the assistant serves the reader (ADR 0018, section 4). */
+function BriefTrigger() {
+  if (useAssistantAvailable() !== true) return null;
+  return (
+    <TabsTrigger value="brief" className="max-md:h-11">
+      Brief
+    </TabsTrigger>
+  );
+}
+
+function BriefTab({ detail }: { detail: CaseDetail }) {
+  const { projectSlug } = useParams({ strict: false });
+  if (!projectSlug) return null;
+  return (
+    <CaseBrief
+      at={{ project_id: detail.case.project_id, case_id: detail.case.id }}
+      projectSlug={projectSlug}
+    />
   );
 }
 
