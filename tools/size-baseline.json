@@ -8,16 +8,16 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-local": {
-      "lines": 1268,
-      "reason": "wave 6, slice K1: the context item and the case page's Context tab"
+      "lines": 1288,
+      "reason": "wave 6 slice E: the fixture plays a reply's tool calls once and cites the source whose text holds its words"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 167,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7698,
-      "reason": "merge of wave 6 slice C onto K1 and V2: each slice's recorded growth together (Teams transcripts and calendars, meeting sources, the platform port, personal notes; the Meetings tab folded into Context)"
+      "lines": 7718,
+      "reason": "wave 6 slice E: the demo's scripted meeting on the Cedar & Pike case, whose transcript drafts the reviewer's brief"
     },
     "@ofrecord/db": {
       "lines": 5213,

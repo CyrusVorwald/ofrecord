@@ -19,7 +19,7 @@ import {
   run,
   uploadDocument,
 } from "./demo-common.ts";
-import { seedContext } from "./demo-context.ts";
+import { seedContext, seedMeeting } from "./demo-context.ts";
 import { seedDeterminationPage } from "./demo-pages.ts";
 import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
 import { repoRoot } from "./env.ts";
@@ -424,7 +424,11 @@ async function demoCase(d: Purchases, c: DemoCase, n: number) {
   // The first case reviewed carries the reviewer's determination, frozen into evidence (ADR 0016).
   if (n === firstReviewed()) await seedDeterminationPage(d, caseId, c.vendor);
   // The case the second quote is asked for carries what was said about it in Teams, mail, and Slack.
-  if (c.vendor === "Cedar & Pike Consulting") await seedContext(d, caseId);
+  // Its meeting's transcript arrives after, and the reviewer's case brief is drafted from it all.
+  if (c.vendor === "Cedar & Pike Consulting") {
+    await seedContext(d, caseId);
+    await seedMeeting(d, caseId);
+  }
   await answerDecision(d, c, caseId, n);
 }
 

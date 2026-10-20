@@ -53,3 +53,34 @@ describe("the fixture text adapter", () => {
     );
   });
 });
+
+describe("the fixture's committed replies", () => {
+  it("asks for its calls once after reading, then answers citing the source whose text holds its words", async () => {
+    const model = await fixtureText({
+      source: {
+        model: { name: "fixture", version: "1" },
+        replies: [
+          {
+            contains: ["brief"],
+            calls: [{ name: "propose", input: { kind: "mention" } }],
+            sentences: [{ text: "About Acme.", cite: "evidence:", with: "acme" }],
+          },
+        ],
+      },
+    });
+    const input = contractConversation();
+    input.messages[0] = { role: "person", text: "Draft the brief" };
+    input.tools = [{ name: "propose", description: "", inputSchema: { type: "object" } }];
+    const first = await model.complete(input);
+    expect(first.toolCalls).toEqual([
+      { id: "fixture-call-0", name: "propose", input: { kind: "mention" } },
+    ]);
+    input.messages.push(
+      { role: "assistant", text: "", toolCalls: first.toolCalls },
+      { role: "tool", results: [{ callId: "fixture-call-0", summary: "Proposed", sources: [] }] },
+    );
+    const second = await model.complete(input);
+    expect(second.stop).toBe("end");
+    expect(second.citations.map((c) => c.sourceIds)).toEqual([["evidence:e1@1"]]);
+  });
+});
