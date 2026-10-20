@@ -1453,6 +1453,12 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
   },
+  "list-project-meetings": {
+    method: "GET",
+    path: "/projects/{project_id}/meetings",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
   "link-meeting": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/meetings/link",

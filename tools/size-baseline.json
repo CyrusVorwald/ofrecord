@@ -32,20 +32,20 @@
       "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
     },
     "@ofrecord/schemas": {
-      "lines": 14322,
-      "reason": "wave 6 fixes: one outside-text sentence from the engine"
+      "lines": 14358,
+      "reason": "wave 6 fixes: the Place hold dialog's meetings, words, and checks"
     },
     "@ofrecord/service": {
-      "lines": 46802,
-      "reason": "wave 6 fixes: one outside-text sentence from the engine"
+      "lines": 46831,
+      "reason": "wave 6 fixes: the Place hold dialog's meetings, words, and checks"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 46845,
-      "reason": "wave 6 fixes: one outside-text sentence from the engine"
+      "lines": 46994,
+      "reason": "wave 6 fixes: the Place hold dialog's meetings, words, and checks"
     },
     "tools": {
       "lines": 2292,
