@@ -11,7 +11,7 @@ import type {
   TextCompletionPort,
   TranscriptionPort,
 } from "@ofrecord/ports";
-import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
+import { type FakeClock, fakeClock, memoryTenantConsent } from "@ofrecord/ports/testing";
 import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { expect, vi } from "vitest";
@@ -192,6 +192,11 @@ export interface Harness {
    * daily summary, everyone when none is named, for a test about those notices' own sends.
    */
   noticesAtOnce(...persons: Person[]): Promise<void>;
+  /**
+   * Claims `tenant` as the Organization's Microsoft tenant by the admin consent round trip, as an
+   * administrator does in Settings (SB-1), through Entra pretended in memory.
+   */
+  claimMicrosoftTenant(tenant: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -381,6 +386,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     },
   };
   const service = createService(deps);
+  let claimedTenant = false;
   const slug = `org-${randomBytes(3).toString("hex")}`;
   const created = await service.createOrganization({
     name: `Org ${slug}`,
@@ -799,6 +805,28 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
           checks_ceiling_raised: "immediate",
         });
     },
-    close: () => pool.end(),
+    async claimMicrosoftTenant(tenant) {
+      claimedTenant = true;
+      deps.ports.microsoftTenant = memoryTenantConsent(tenant);
+      const admin = caller("admin");
+      const { body } = await service.execute("connect-microsoft-tenant", admin, {});
+      const consented = new URL((body as { authorize_url: string }).authorize_url);
+      const signIn = new URL(
+        await service.microsoftTenant.consented(admin, {
+          state: consented.searchParams.get("state") ?? "",
+          tenant,
+          adminConsent: true,
+        }),
+      );
+      await service.microsoftTenant.finish(admin, {
+        code: `admin@example.com|${tenant}|${signIn.searchParams.get("nonce")}`,
+        state: signIn.searchParams.get("state") ?? "",
+      });
+    },
+    // A tenant is one Organization's at a time across the database, so the next harness may claim it.
+    close: async () => {
+      if (claimedTenant) await service.execute("disconnect-microsoft-tenant", caller("admin"), {});
+      await pool.end();
+    },
   };
 }

@@ -113,6 +113,22 @@ export function apiErrorOf(error: unknown): Failure {
   return { status: 500, code: "internal", message: "The request could not be completed." };
 }
 
+/**
+ * Writes a failure to the process log as its kind deserves (exploratory F15): a refusal or an
+ * invalid request not at all, a busy database or an away dependency (503, worth the same request
+ * again) as one line, and a fault of OfRecord with its stack, so real errors stand out.
+ */
+export function logFailure(
+  where: string,
+  error: unknown,
+  log: Pick<Console, "warn" | "error"> = console,
+): void {
+  const failure = apiErrorOf(error);
+  if (failure.status < 500) return;
+  if (failure.status === 503) log.warn(`${where} ${failure.code}: ${failure.message}`);
+  else log.error(where, error);
+}
+
 /** An API error thrown as an Error, which is what Hono hands to `app.onError`. */
 export class ApiFailure extends Error {
   readonly failure: Failure;

@@ -124,7 +124,10 @@ describe("graph search", () => {
     const pasted = await graphTeamsMessages(options()).resolve({
       account: null,
       url: fake.graph.teamsLink("1760000000102", "1760000000101"),
-      access: { tenantId: fake.graph.teamsTenantId },
+      access: {
+        tenantId: fake.graph.teamsTenantId,
+        member: fake.graph.oidOf("reviewer@example.com"),
+      },
     });
     expect(attached?.source).toBe("teams");
     expect(attached?.externalId).toBe(pasted?.externalId);

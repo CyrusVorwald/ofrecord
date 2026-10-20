@@ -20,6 +20,8 @@ export function AccountRow({
   available,
   authorizeUrl,
   disconnect,
+  serves,
+  adds = [],
 }: {
   name: string;
   /** What it serves, below the name when nothing is connected. */
@@ -30,14 +32,18 @@ export function AccountRow({
   /** Asks the server where the provider's sign-in is. */
   authorizeUrl: () => Promise<string>;
   disconnect: { run: (done: () => void) => void; pending: boolean; error: Error | null };
+  /** The apps a connected grant serves, after the account. */
+  serves?: string | undefined;
+  /** Apps not granted yet, each added from the row's menu when the person first wants it. */
+  adds?: { label: string; authorizeUrl: () => Promise<string> }[];
 }) {
   const offline = useOfflineReason();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const connect = async () => {
+  const connect = async (url = authorizeUrl) => {
     setError(null);
     try {
-      window.location.assign(await authorizeUrl());
+      window.location.assign(await url());
     } catch (e) {
       setError(e as Error);
     }
@@ -49,7 +55,7 @@ export function AccountRow({
           <span className="font-medium">{name}</span>
           <span className="block text-sm text-muted-foreground">
             {account
-              ? `${account} · Connected ${formatDate(connectedAt ?? "")}`
+              ? `${account}${serves ? ` · ${serves}` : ""} · Connected ${formatDate(connectedAt ?? "")}`
               : (detail ?? "Not connected")}
           </span>
         </span>
@@ -59,6 +65,7 @@ export function AccountRow({
                 label={`Actions for ${name}`}
                 onRow
                 actions={[
+                  ...adds.map((a) => ({ label: a.label, run: () => void connect(a.authorizeUrl) })),
                   {
                     label: "Disconnect",
                     run: () => setConfirming(true),

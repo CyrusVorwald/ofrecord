@@ -1,11 +1,12 @@
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { problemAt, Select, TextField } from "@/components/fields";
 import { Section } from "@/components/section";
-import type { Output } from "@/lib/api";
+import { apiFetch, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { useNativeMeetings } from "@/lib/meetings";
 import { useWrite } from "@/lib/writes";
@@ -20,9 +21,9 @@ const choiceOf = (setting: boolean | null): Choice =>
 /**
  * Meetings' calendars and Teams (wave 6, slice C; ADR 0018, sections 2 and 9): whether people may
  * connect their own calendar, read only, on in SaaS and off in a boundary until an administrator
- * turns it on; and the Microsoft tenant whose Teams meetings may be linked, recorded once an
- * administrator has granted OfRecord's app consent there (docs/deployment-profiles.md, Teams
- * transcripts and calendars); and the Case mailbox in that tenant, which mail forwarded or copied to
+ * turns it on; and the Microsoft tenant whose Teams meetings, messages, and mail OfRecord's app
+ * reads, connected by an administrator's consent on Microsoft's own page and never typed (static
+ * review SB-1; docs/deployment-profiles.md, Microsoft 365 context and search); and the Case mailbox in that tenant, which mail forwarded or copied to
  * a case's plus address lands on that case from (wave 6, slice K2). Read as text by anyone else.
  */
 export function MeetingPlatformSection({
@@ -54,6 +55,7 @@ export function MeetingPlatformSection({
             : []),
         ]}
       />
+      {manages && <TenantControl settings={settings} />}
       {manages && <MeetingPlatformForm settings={settings} native={native} />}
     </Section>
   );
@@ -67,7 +69,6 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
   const form = useForm({
     defaultValues: {
       calendar: choiceOf(settings.meetings.calendar_reading),
-      tenant: settings.meetings.teams_tenant_id ?? "",
       mailbox: settings.case_mailbox ?? "",
     },
     onSubmit: async ({ value }) => {
@@ -76,7 +77,6 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
           ...(native
             ? { calendar_reading: value.calendar === "" ? null : value.calendar === "on" }
             : {}),
-          teams_tenant_id: value.tenant.trim() || null,
         },
         ...(settings.case_mailbox_available ? { case_mailbox: value.mailbox.trim() || null } : {}),
       });
@@ -110,19 +110,6 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
           )}
         </form.Field>
       )}
-      <form.Field name="tenant">
-        {(field) => (
-          <TextField
-            id="teams-tenant"
-            label="Microsoft tenant id"
-            placeholder="72f988bf-86f1-41af-91ab-2d7cd011db47"
-            value={field.state.value}
-            onChange={(e) => field.handleChange(e.target.value)}
-            description="Only meetings in this tenant can be linked. Set it once OfRecord's app is allowed there."
-            problem={problemAt(save.error, "meetings.teams_tenant_id")}
-          />
-        )}
-      </form.Field>
       {settings.case_mailbox_available && (
         <form.Field name="mailbox">
           {(field) => (
@@ -132,7 +119,7 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
               placeholder="cases@agency.gov"
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
-              description="A shared mailbox in this tenant. Mail forwarded or copied to cases+<project>-<number>@ its domain lands on that case."
+              description="A shared mailbox in this tenant. Mail forwarded or copied to a case's own address at it, shown on the case, lands on that case."
               problem={problemAt(save.error, "case_mailbox")}
             />
           )}
@@ -152,9 +139,47 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
           </CommandButton>
         )}
       </form.Subscribe>
-      {save.error && !problemAt(save.error, "meetings.teams_tenant_id") && (
-        <ErrorMessage error={save.error} />
-      )}
+      {save.error && <ErrorMessage error={save.error} />}
     </form>
+  );
+}
+
+/**
+ * Connects the Microsoft tenant by its administrator's consent on Microsoft's page, which returns
+ * here; or disconnects it, so another organization may connect it.
+ */
+function TenantControl({ settings }: { settings: Settings }) {
+  const offline = useOfflineReason();
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const disconnect = useWrite("disconnect-microsoft-tenant", {
+    invalidates: [keys.organizationSettings()],
+  });
+  const claimed = settings.meetings.teams_tenant_id !== null;
+  const connect = async () => {
+    setStarting(true);
+    setError(null);
+    try {
+      window.location.assign((await apiFetch("connect-microsoft-tenant", {})).authorize_url);
+    } catch (e) {
+      setError(e);
+      setStarting(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <CommandButton
+        type="button"
+        touch
+        variant={claimed ? "outline" : "default"}
+        className="self-start"
+        pending={claimed ? disconnect.isPending : starting}
+        aria-describedby={offline || undefined}
+        onClick={() => (claimed ? disconnect.mutate({}) : void connect())}
+      >
+        {claimed ? "Disconnect Microsoft tenant" : "Connect Microsoft tenant"}
+      </CommandButton>
+      {(error ?? disconnect.error) ? <ErrorMessage error={error ?? disconnect.error} /> : null}
+    </div>
   );
 }

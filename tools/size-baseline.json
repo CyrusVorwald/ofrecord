@@ -16,36 +16,36 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7836,
-      "reason": "wave 6: slice F (retention classes and legal holds) merged beside the brief"
+      "lines": 7926,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/db": {
-      "lines": 5460,
-      "reason": "wave 6: slice F (retention classes and legal holds) merged beside the brief"
+      "lines": 5511,
+      "reason": "wave 6 fix G1 (security and database): records role, tenant claim by admin consent, Teams membership check, mailbox sender authentication and tokens, replay as caller, test-harness guards"
     },
     "@ofrecord/engine": {
-      "lines": 9119,
-      "reason": "wave 6: slice F (retention classes and legal holds) merged beside the brief"
+      "lines": 9131,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/ports": {
-      "lines": 2416,
-      "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
+      "lines": 2466,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 14265,
-      "reason": "wave 6: slice F (retention classes and legal holds) merged beside the brief"
+      "lines": 14326,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/service": {
-      "lines": 46817,
-      "reason": "wave 6: slice F (retention classes and legal holds) merged beside the brief"
+      "lines": 47199,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 46660,
-      "reason": "wave 6: slice F (retention classes and legal holds) merged beside the brief"
+      "lines": 46689,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "tools": {
       "lines": 2292,
@@ -64,8 +64,8 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 2854,
-      "reason": "wave 6 K2: a thread is merged by Message-ID and never shortened"
+      "lines": 3047,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/adapter-ses": {
       "lines": 578,
@@ -88,8 +88,8 @@
       "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/adapter-google-calendar": {
-      "lines": 222,
-      "reason": "wave 6 slice C: the Google Calendar adapter, new in this wave"
+      "lines": 237,
+      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     }
   }
 }

@@ -35,3 +35,18 @@ export async function databaseTime(pool: Pool): Promise<Date> {
   if (!at) throw new Error("The database answered no time.");
   return at;
 }
+
+/**
+ * The line the server logs at start when OfRecord's own search filters by scanning (static review
+ * DB-5; docs/deployment-profiles.md, Database): the text match `ts_match_vq` is not marked
+ * leakproof, so under row security the planner may not use the Project and words indexes. Correct
+ * either way, and the default; null once a database administrator has marked it.
+ */
+export async function searchScanNote(db: Pick<Pool, "query">): Promise<string | null> {
+  const { rows } = await db.query<{ leakproof: boolean }>(
+    "SELECT proleakproof AS leakproof FROM pg_proc WHERE oid = 'ts_match_vq(tsvector, tsquery)'::regprocedure",
+  );
+  return rows[0]?.leakproof
+    ? null
+    : "search: the text match ts_match_vq is not leakproof, so search filters rows after row security instead of reading its indexes (correct; slower on large Projects). See docs/deployment-profiles.md, Database.";
+}

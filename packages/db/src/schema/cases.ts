@@ -86,6 +86,13 @@ export const cases = pgTable(
     requestedForActorId: uuid("requested_for_actor_id"),
     /** Its title's words, for closed cases found as precedent (wave 6, slice K2). */
     searchVector: searchVector(sql`title`),
+    /**
+     * Its own part of its Case mailbox address, 64 random bits as 16 hexadecimal characters, so the
+     * address cannot be guessed from the case number (static review SB-4); never changed.
+     */
+    mailboxToken: text("mailbox_token")
+      .notNull()
+      .default(sql`substr(md5(gen_random_uuid()::text), 1, 16)`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -109,8 +116,10 @@ export const cases = pgTable(
         .on(t.organizationId, sql`coalesce(${t.externalApp}, '')`, t.externalSource, t.externalId)
         .where(sql`${t.externalSource} is not null`),
       c.unique(t.projectId, t.number),
-      index("cases_search_vector_idx")
-        .using("gin", t.searchVector)
+      // Project first, so a deployment that marks the text match leakproof reads one index under
+      // the Project policy (btree_gin; static review DB-5).
+      index("cases_project_search_idx")
+        .using("gin", t.projectId, t.searchVector)
         .where(sql`${t.finalState} is not null`),
       c.index(t.processId),
       c.index(t.recordId),

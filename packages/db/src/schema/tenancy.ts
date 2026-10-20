@@ -212,11 +212,16 @@ export const organizationSettings = pgTable(
      */
     calendarReading: boolean("calendar_reading"),
     /**
-     * The Microsoft tenant whose Teams meetings may be linked here, recorded by an administrator once
-     * they granted OfRecord's app consent there (docs/deployment-profiles.md, Teams transcripts);
-     * null, the profile's own tenant, or none.
+     * The Microsoft tenant whose Teams meetings, messages, and mail OfRecord's app reads for the
+     * Organization, claimed only through its administrator's consent and a sign-in to that tenant
+     * (static review SB-1; docs/deployment-profiles.md, Microsoft 365 context and search), never
+     * typed; one Organization's at a time across the deployment. Null, the profile's own tenant, or none.
      */
     teamsTenantId: text("teams_tenant_id"),
+    /** When and by whom the tenant was claimed, and the nonce of the consent that claimed it, used once. */
+    teamsTenantClaimedAt: timestamptz("teams_tenant_claimed_at"),
+    teamsTenantClaimedByActorId: uuid("teams_tenant_claimed_by_actor_id"),
+    teamsTenantStateNonce: text("teams_tenant_state_nonce"),
     /**
      * The Case mailbox (ADR 0014, section 7): a shared mailbox in the Organization's Microsoft
      * tenant that people forward or copy mail to, `<local>+<project>-<number>@<domain>` naming a
@@ -250,6 +255,17 @@ export const organizationSettings = pgTable(
         "teams_tenant",
         sql`${t.teamsTenantId} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
       ),
+      c.check(
+        "teams_tenant_claim",
+        sql`(${t.teamsTenantId} IS NULL) = (${t.teamsTenantClaimedAt} IS NULL) AND (${t.teamsTenantId} IS NULL) = (${t.teamsTenantClaimedByActorId} IS NULL)`,
+      ),
+      // One Organization claims a tenant at a time, across the deployment, as one claims a Slack
+      // workspace; row security does not hide another's claim from the index.
+      uniqueIndex("organization_settings_teams_tenant_unique")
+        .on(t.teamsTenantId)
+        .where(sql`${t.teamsTenantId} IS NOT NULL`),
+      c.unique(t.teamsTenantStateNonce),
+      c.actor(t.teamsTenantClaimedByActorId),
       check(
         "organization_settings_reminders_together",
         sql`num_nulls(${t.reminderFirstAfterDays}, ${t.reminderEveryDays}, ${t.reminderWarnBeforeDays}, ${t.reminderMax}) IN (0, 4)`,

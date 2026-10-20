@@ -51,6 +51,18 @@ export async function microsoftTenantOf(
 }
 
 /**
+ * The Organization's own tenant at a provider whose accounts have one: Microsoft's. A person's
+ * Microsoft sign-in goes there, and an account of another tenant does not connect (SB-6).
+ */
+export const organizationTenant = (
+  ctx: Pick<Ctx, "tx" | "defaults" | "ports" | "session">,
+  provider: string,
+): Promise<string | null> =>
+  provider === "microsoft"
+    ? microsoftTenantOf(ctx.tx, ctx, ctx.session.organizationId)
+    : Promise.resolve(null);
+
+/**
  * What a read of `port` for the caller uses, gathered before any app is asked: the caller's own
  * grant for an app that reads with one, or the Organization's tenant for one the app reads itself.
  * `kept` writes the refresh token the provider rotated to, in the caller's own transaction.
@@ -69,13 +81,23 @@ export async function accessFor(
 ): Promise<PreparedAccess> {
   const none = { kept: async () => {}, ended: async () => {} };
   if (!port.signIn) {
-    const tenantId = await runAs(deps, caller, "link-context", (ctx) =>
-      microsoftTenantOf(ctx.tx, ctx, ctx.session.organizationId, port),
-    );
-    return { access: tenantId ? { tenantId } : undefined, ...none };
+    // The app's own access, and for a port that checks membership first, who is reading (SB-2).
+    const { tenantId, member } = await runAs(deps, caller, "link-context", async (ctx) => ({
+      tenantId: await microsoftTenantOf(ctx.tx, ctx, ctx.session.organizationId, port),
+      member: port.checksMember
+        ? (await liveConnections(ctx.tx, ctx.actor.id, PURPOSE)).find(
+            (c) => c.provider === port.checksMember?.provider,
+          )?.subject
+        : null,
+    }));
+    return { access: tenantId ? { tenantId, ...(member ? { member } : {}) } : undefined, ...none };
   }
   const prepared = await grantFor(deps, caller, port.signIn.provider, "link-context");
-  return prepared
+  // A grant that does not serve this app is as none: the person connects the app first (N-scopes).
+  const serves =
+    !port.signIn.appsGranted ||
+    port.signIn.appsGranted(prepared?.scopes ?? []).includes(port.source);
+  return prepared && serves
     ? { access: { grant: prepared.grant }, kept: prepared.kept, ended: prepared.ended }
     : { access: undefined, ...none };
 }
@@ -93,6 +115,8 @@ export async function grantFor(
 ): Promise<{
   grant: ContextGrant;
   account: string;
+  /** The scopes the grant holds, which say the apps it serves. */
+  scopes: string[];
   kept(ctx: Ctx): Promise<void>;
   ended(ctx: Ctx): Promise<void>;
 } | null> {
@@ -125,6 +149,7 @@ export async function grantFor(
   return {
     grant,
     account: row.account,
+    scopes: row.scopes,
     kept: async (ctx) => {
       if (rotated) await keepRotated(ctx.tx, ctx.ports.kms, PURPOSE, ctx.actor.id, row, rotated);
     },
@@ -133,8 +158,18 @@ export async function grantFor(
 }
 
 /** The refusal for an app the caller has not connected, or whose grant ended, or one not set up. */
-export function accountNeeded(port: Pick<ContextSourcePort, "source" | "signIn">, error: unknown) {
+export function accountNeeded(
+  port: Pick<ContextSourcePort, "source" | "signIn" | "checksMember">,
+  error: unknown,
+  access?: ContextAccess,
+) {
   const app = appOf(port.source);
+  // The app reads it, but only once it finds the person in the chat or team by their own account.
+  if (port.checksMember && access && "tenantId" in access && !access.member)
+    return refused({
+      code: "context-account-needed",
+      message: `Connect your ${providerWords(port.checksMember.provider)} account in Settings, Connected accounts, so OfRecord can check you are in that ${app} chat or team.`,
+    });
   const account = providerWords(port.signIn?.provider ?? "");
   if (isPortError(error, "access_revoked"))
     return refused({

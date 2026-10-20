@@ -58,7 +58,8 @@ function teamsManifest(app: TeamsApp, publicUrl: string) {
         }
       : {}),
     // Least privilege for a pasted Teams link (wave 6, slice K2): the messages of a team or chat
-    // that added the app, read only, granted by its owner, never a tenant-wide permission
+    // that added the app, read only, granted by its owner, never a tenant-wide permission, and its
+    // members, so a link is read only for someone in it (static review SB-2)
     // (https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/rsc/resource-specific-consent).
     ...(app.readsMessages
       ? {
@@ -67,6 +68,8 @@ function teamsManifest(app: TeamsApp, publicUrl: string) {
               resourceSpecific: [
                 { name: "ChannelMessage.Read.Group", type: "Application" },
                 { name: "ChatMessage.Read.Chat", type: "Application" },
+                { name: "ChannelMember.Read.Group", type: "Application" },
+                { name: "ChatMember.Read.Chat", type: "Application" },
               ],
             },
           },

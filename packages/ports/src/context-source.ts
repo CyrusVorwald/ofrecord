@@ -30,6 +30,12 @@ export interface ContextCandidate {
   outside: boolean;
   /** A Party record the connector matched the author to, when it did. */
   partyId?: string | null;
+  /**
+   * For mail: whether the receiving server authenticated the author's address (`mailSender`
+   * below). False credits the item to no Member or External Participant and makes it outside
+   * text, since a From address alone is anyone's to write (static review SB-3).
+   */
+  senderAuthenticated?: boolean;
   /** Files the item carries that a person may keep as Documents (a mail's attachments). */
   attachments?: ContextAttachment[];
   /** Every address the item was sent to, lowercase: how an inbox routes it to a Case. */
@@ -60,9 +66,13 @@ export interface ContextGrant {
 
 /**
  * Whose access a read uses: a person's own grant (a port with `signIn`), or the app's own in a
- * tenant whose administrator consented, scoped there to named mailboxes, teams, or chats.
+ * tenant whose administrator consented, scoped there to named mailboxes, teams, or chats. A read
+ * by link with the app's own access names `member`, the reader's own account id at the app's
+ * provider, which a port that `checksMember` finds among the chat's or team's members first.
  */
-export type ContextAccess = { grant: ContextGrant } | { tenantId: string; mailbox?: string };
+export type ContextAccess =
+  | { grant: ContextGrant }
+  | { tenantId: string; mailbox?: string; member?: string };
 
 /** One file's bytes. */
 export interface ContextFile {
@@ -107,6 +117,13 @@ export interface ContextSourcePort {
    * grant such a port refuses its own links with `not_consented`, and answers null for another's.
    */
   readonly signIn?: DelegatedSignIn;
+  /**
+   * Present when the app reads a pasted link with its own access only after finding the person who
+   * pasted it among the members of its chat or team (static review SB-2: no confused deputy): the
+   * provider whose connection recorded their account id. Without `member` such a port refuses its
+   * own links with `not_consented`, and a person who is not a member with `forbidden`.
+   */
+  readonly checksMember?: { provider: string };
   /** One attachment's bytes, by the ids `attachments` gave. Refuses `not_found` once it is gone. */
   attachment?(input: {
     access: ContextAccess;

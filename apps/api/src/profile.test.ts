@@ -237,6 +237,7 @@ describe("profile loader", () => {
       "identity",
       "kms",
       "meetingPlatforms",
+      "microsoftTenant",
       "model",
       "pdfRenderer",
       "storage",

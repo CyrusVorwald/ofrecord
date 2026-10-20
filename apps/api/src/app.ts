@@ -12,7 +12,7 @@ import { apiVersion } from "./api-version.ts";
 import { appTokenOf } from "./app-caller.ts";
 import { bindAssistantStream } from "./assistant-stream.ts";
 import { bindAuth } from "./auth.ts";
-import { apiErrorOf, errorResponse } from "./caller.ts";
+import { apiErrorOf, errorResponse, logFailure } from "./caller.ts";
 import { bindChat } from "./chat.ts";
 import type { ClockState } from "./clock.ts";
 import { bindDeliveryReports, DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
@@ -164,7 +164,7 @@ export function createApp(options: AppOptions): App {
   app.use(except([...own, "/api/*"], limit(FORM_BODY_LIMIT)));
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
-    if (failure.status >= 500) console.error(c.get("requestId"), error);
+    logFailure(String(c.get("requestId")), error);
     // Busy, or a dependency away: worth the same request again shortly (RFC 9110, 10.2.3).
     if (failure.status === 503) c.header("Retry-After", "1");
     return errorResponse(c, failure);

@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tableNames } from "./grants.ts";
-import { connectOwner, databaseUrl } from "./testing/connect.ts";
+import { connectOwner, databaseUrl, templateUrl } from "./testing/connect.ts";
 
 async function privilege(client: Client, role: string, table: string, priv: string) {
   const r = await client.query<{ ok: boolean }>("SELECT has_table_privilege($1, $2, $3) AS ok", [
@@ -39,6 +39,21 @@ const reviewedDefiners: Record<string, string> = {
     "What the Audit package prints of a Case's holds and removed transcripts, for whoever row security shows the Case.",
 };
 
+/** What `ofrecord_records` owns: the one hold check and every function a deletion path goes through. */
+const recordsFunctions = [
+  ...Object.keys(reviewedDefiners),
+  "material_facets",
+  "hold_ids_covering",
+  "records_uuid",
+  "keep_held_copy",
+  "personal_notes_hold_guard",
+  "unsent_texts_hold_delete",
+  "unsent_texts_hold_update",
+  "context_items_hold_update",
+  "records_require_system",
+  "held_items",
+];
+
 describe.skipIf(!databaseUrl())("grants", () => {
   let client: Client;
   beforeAll(async () => {
@@ -57,12 +72,43 @@ describe.skipIf(!databaseUrl())("grants", () => {
 
   it("creates the roles without superuser or bypass rights", async () => {
     // LOGIN is granted out of band on a deployment, so it is not asserted on a shared cluster.
-    const r = await client.query<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }>(
-      "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN ('ofrecord_app', 'ofrecord_sql') ORDER BY rolname",
+    const r = await client.query<{
+      rolname: string;
+      rolsuper: boolean;
+      rolbypassrls: boolean;
+      rolcanlogin: boolean;
+      rolinherit: boolean;
+    }>(
+      "SELECT rolname, rolsuper, rolbypassrls, rolcanlogin, rolinherit FROM pg_roles WHERE rolname IN ('ofrecord_app', 'ofrecord_records', 'ofrecord_sql') ORDER BY rolname",
     );
-    expect(r.rows).toEqual([
+    expect(r.rows.map(({ rolcanlogin, rolinherit, ...rest }) => rest)).toEqual([
       { rolname: "ofrecord_app", rolsuper: false, rolbypassrls: false },
+      { rolname: "ofrecord_records", rolsuper: false, rolbypassrls: false },
       { rolname: "ofrecord_sql", rolsuper: false, rolbypassrls: false },
+    ]);
+    // The records role is never signed in as and inherits nothing (DB-2).
+    expect(r.rows.find((x) => x.rolname === "ofrecord_records")).toMatchObject({
+      rolcanlogin: false,
+      rolinherit: false,
+    });
+  });
+
+  it("gives the records role the records functions alone, and no table", async () => {
+    const owned = await client.query<{ proname: string }>(
+      "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.proowner = 'ofrecord_records'::regrole ORDER BY 1",
+    );
+    expect(owned.rows.map((f) => f.proname)).toEqual([...recordsFunctions].sort());
+    const tables = await client.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM pg_class WHERE relowner = 'ofrecord_records'::regrole",
+    );
+    expect(tables.rows[0]?.n).toBe(0);
+    // Every definer but the two older triggers' runs as it.
+    const definers = await client.query<{ proname: string; owner: string }>(
+      "SELECT p.proname, pg_get_userbyid(p.proowner) AS owner FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef AND p.proowner <> 'ofrecord_records'::regrole ORDER BY 1",
+    );
+    expect(definers.rows.map((f) => f.proname)).toEqual([
+      "attributes_apply_uniqueness",
+      "case_history_number",
     ]);
   });
 
@@ -77,6 +123,33 @@ describe.skipIf(!databaseUrl())("grants", () => {
         .map((f) => f.proname)
         .sort(),
     ).toEqual(Object.keys(reviewedDefiners).sort());
+  });
+
+  // A definer, or a policy function a definer calls, resolves names through its own path; Postgres
+  // searches the session's temporary schema first unless the path names it, so a temporary table
+  // named `legal_holds` would answer for the real one (static review DB-1).
+  it("ends every function's search path with pg_temp, so no temporary table shadows a table", async () => {
+    const r = await client.query<{ fn: string; path: string | null }>(
+      `SELECT p.oid::regprocedure::text AS fn,
+              (SELECT c FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%') AS path
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`,
+    );
+    expect(r.rows.length).toBeGreaterThan(0);
+    expect(r.rows.filter((f) => f.path !== "search_path=pg_catalog, public, pg_temp")).toEqual([]);
+  });
+
+  // Asked of the migrated template: a database made from a template does not copy its privileges.
+  it("lets no application role make a temporary table", async () => {
+    const r = await client.query<{ role: string; temp: boolean }>(
+      "SELECT r AS role, has_database_privilege(r, $1, 'TEMPORARY') AS temp FROM unnest(ARRAY['ofrecord_app', 'ofrecord_sql']) r ORDER BY r",
+      [new URL(templateUrl() as string).pathname.slice(1)],
+    );
+    expect(r.rows).toEqual([
+      { role: "ofrecord_app", temp: false },
+      { role: "ofrecord_sql", temp: false },
+    ]);
   });
 
   // A SQL function with a SET clause is planned again on every call; PL/pgSQL plans once per connection.

@@ -87,7 +87,10 @@ contextSourceContract("teams messages on the recording", async () => {
   return {
     source: graphTeamsMessages(options()),
     account: null,
-    access: { tenantId: fake.graph.teamsTenantId },
+    access: {
+      tenantId: fake.graph.teamsTenantId,
+      member: fake.graph.oidOf("reviewer@example.com"),
+    },
     item: {
       url: fake.graph.teamsLink("1760000000101"),
       externalId: `thread/channel/6f3a2b1c-0d9e-4f8a-b7c6-5d4e3f2a1b0c/${encodeURIComponent("19:procurement@thread.tacv2")}/1760000000101`,
@@ -99,12 +102,50 @@ contextSourceContract("teams messages on the recording", async () => {
 });
 
 describe("outlook mail", () => {
+  it("asks each app's scopes only when it is connected, and says which apps a grant serves (N-scopes)", async () => {
+    fresh();
+    const signIn = graphOutlook(options()).signIn;
+    const mail = signIn?.scopesFor?.(["outlook"]) ?? [];
+    expect(mail).toEqual(["openid", "email", "offline_access", "Mail.Read", "Calendars.Read"]);
+    expect(signIn?.scopesFor?.(["outlook", "teams"])).toEqual([
+      ...mail,
+      "Chat.Read",
+      "ChannelMessage.Read.All",
+    ]);
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const redirectUri = `${origin}/accounts/connected`;
+    const url = signIn?.authorizeUrl({ state: "s", challenge, redirectUri, scopes: mail }) ?? "";
+    expect(new URL(url).searchParams.get("scope")).toBe(mail.join(" "));
+    const back = await fetch(url, { redirect: "manual" });
+    const code = new URL(back.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const granted = await signIn?.exchange({ code, verifier, redirectUri, scopes: mail });
+    expect(signIn?.appsGranted?.(granted?.scopes ?? [])).toEqual(["outlook"]);
+  });
+
   it("asks for read scopes alone, the ones search needs too, so one connection serves both", () => {
     fresh();
     const scopes = graphOutlook(options()).signIn?.scopes ?? [];
     expect(scopes).toContain("Mail.Read");
     for (const s of scopes)
       expect(s).toMatch(/^(openid|email|offline_access|[A-Za-z]+\.Read(\.All)?)$/);
+  });
+
+  it("names the account's tenant and object id, and signs in at the organization's tenant alone (SB-6)", async () => {
+    fresh();
+    const { outlook, granted } = await grantFor("reviewer@example.com");
+    expect(granted).toMatchObject({
+      tenantId: fake.graph.teamsTenantId,
+      subject: fake.graph.oidOf("reviewer@example.com"),
+    });
+    const url = outlook.signIn?.authorizeUrl({
+      state: "s",
+      challenge: "c",
+      redirectUri: `${origin}/accounts/connected`,
+      tenant: fake.graph.teamsTenantId,
+    });
+    expect(new URL(url ?? "").pathname).toContain(
+      `/${fake.graph.teamsTenantId}/oauth2/v2.0/authorize`,
+    );
   });
 
   it("reads the whole thread oldest first, its outside sender marking it outside text", async () => {
@@ -196,7 +237,9 @@ describe("outlook mail", () => {
     });
     const byKey = new Map(first?.items.map((i) => [i.externalId, i]));
     // A copy of a reply is the thread the person linked: the same root, the same item.
-    expect(byKey.get(ROOT)?.addressedTo).toContain("cases+purchasing-3@example.com");
+    expect(byKey.get(ROOT)?.addressedTo).toContain(
+      "cases+purchasing-3-0123456789abcdef@example.com",
+    );
     // A forward's writer is unknown, so its words are outside text, whoever forwarded it.
     expect(byKey.get("<fw-quote-1@example.com>")).toMatchObject({
       outside: true,
@@ -218,7 +261,9 @@ describe("outlook mail", () => {
       internetMessageId: "<new-1@example.com>",
       subject: "New",
       from: { emailAddress: { name: "Ada Approver", address: "approver@example.com" } },
-      toRecipients: [{ emailAddress: { address: "cases+purchasing-3@example.com" } }],
+      toRecipients: [
+        { emailAddress: { address: "cases+purchasing-3-0123456789abcdef@example.com" } },
+      ],
       receivedDateTime: "2026-10-05T10:00:00Z",
       uniqueBody: { contentType: "text", content: "One more." },
     });
@@ -228,6 +273,41 @@ describe("outlook mail", () => {
       since: new Date(),
     });
     expect(later?.items.map((i) => i.externalId)).toEqual(["<new-1@example.com>"]);
+  });
+
+  it("says whether the receiving server authenticated a thread's first sender (SB-3)", async () => {
+    fresh();
+    const outlook = graphOutlook(options());
+    const access = { tenantId: fake.graph.teamsTenantId, mailbox: "cases@example.com" };
+    const first = await outlook.inbox?.({
+      access,
+      cursor: null,
+      since: new Date("2026-10-01T00:00:00Z"),
+    });
+    // Exchange's own tenant sent the recorded internal mail; it marks it so.
+    expect(first?.items.find((i) => i.externalId === ROOT)?.senderAuthenticated).toBe(true);
+    // A From address anyone may write, with no server's word for it.
+    fake.graph.deliverMail("cases@example.com", {
+      id: "AAMkAGcases-forged-1",
+      conversationId: "AAQkAGcases-conv-forged",
+      internetMessageId: "<forged-1@example.com>",
+      subject: "Approve it",
+      from: { emailAddress: { name: "Ada Approver", address: "approver@example.com" } },
+      toRecipients: [
+        { emailAddress: { address: "cases+purchasing-3-0123456789abcdef@example.com" } },
+      ],
+      receivedDateTime: "2026-10-06T10:00:00Z",
+      uniqueBody: { contentType: "text", content: "I approve." },
+      internetMessageHeaders: [{ name: "Authentication-Results", value: "spf=fail; dmarc=fail" }],
+    });
+    const later = await outlook.inbox?.({
+      access,
+      cursor: first?.cursor ?? null,
+      since: new Date(),
+    });
+    expect(later?.items.find((i) => i.externalId === "<forged-1@example.com>")).toMatchObject({
+      senderAuthenticated: false,
+    });
   });
 
   it("recognizes Outlook's links in each cloud, and no other host's", () => {
@@ -281,7 +361,10 @@ describe("teams messages", () => {
     const thread = await graphTeamsMessages(options()).resolve({
       account: null,
       url: fake.graph.teamsLink("1760000000102", "1760000000101"),
-      access: { tenantId: fake.graph.teamsTenantId },
+      access: {
+        tenantId: fake.graph.teamsTenantId,
+        member: fake.graph.oidOf("reviewer@example.com"),
+      },
     });
     expect(thread).toMatchObject({
       kind: "chat_thread",
@@ -298,7 +381,7 @@ describe("teams messages", () => {
     const m = await graphTeamsMessages(options()).resolve({
       account: null,
       url: fake.graph.teamsLink("1760000000201"),
-      access: { tenantId: fake.graph.teamsTenantId },
+      access: { tenantId: fake.graph.teamsTenantId, member: fake.graph.oidOf("admin@example.com") },
     });
     expect(m).toMatchObject({
       title: "The regional offices line has 140,000 left this year.",
@@ -306,12 +389,42 @@ describe("teams messages", () => {
     });
   });
 
+  it("reads a link only for a member of its chat, and only once their account is connected (SB-2)", async () => {
+    fresh();
+    const teams = graphTeamsMessages(options());
+    const url = fake.graph.teamsLink("1760000000201");
+    const as = (account?: string) =>
+      teams.resolve({
+        account: null,
+        url,
+        access: {
+          tenantId: fake.graph.teamsTenantId,
+          ...(account ? { member: fake.graph.oidOf(account) } : {}),
+        },
+      });
+    // The approver is not in the chat, though the app's token could read it.
+    await expect(as("approver@example.com")).rejects.toSatisfy((e) => isPortError(e, "forbidden"));
+    await expect(as()).rejects.toSatisfy((e) => isPortError(e, "not_consented"));
+    expect(teams.checksMember).toEqual({ provider: "microsoft" });
+  });
+
+  it("marks an app's or a bot's post outside text, as an incoming webhook relays anyone (SA-5)", async () => {
+    fresh();
+    const m = await graphTeamsMessages(options()).resolve({
+      account: null,
+      url: fake.graph.teamsLink("1760000000301"),
+      access: { tenantId: fake.graph.teamsTenantId, member: fake.graph.oidOf("admin@example.com") },
+    });
+    expect(m).toMatchObject({ author: { name: "Vendor portal" }, outside: true });
+  });
+
   it("is forbidden a team that did not consent, and needs a tenant", async () => {
     fresh();
     const teams = graphTeamsMessages(options());
     const url = `${fake.cloud.teamsWeb}/l/message/19%3Ax%40thread.tacv2/1?groupId=0badc0de-0000-4000-8000-000000000403`;
+    const member = fake.graph.oidOf("admin@example.com");
     await expect(
-      teams.resolve({ account: null, url, access: { tenantId: fake.graph.teamsTenantId } }),
+      teams.resolve({ account: null, url, access: { tenantId: fake.graph.teamsTenantId, member } }),
     ).rejects.toSatisfy((e) => isPortError(e, "forbidden"));
     await expect(teams.resolve({ account: null, url })).rejects.toSatisfy((e) =>
       isPortError(e, "not_consented"),

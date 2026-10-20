@@ -21,12 +21,6 @@ export interface TableGrant {
    * role, the owner included. Lists the columns the owner writes besides `update`.
    */
   freeze?: readonly string[];
-  /**
-   * Commands only the owner's records functions run on the table (wave 6, slice F): a policy is
-   * rendered for each, open only inside those functions (`app_records_function()`), and
-   * `ofrecord_app` gains no grant.
-   */
-  owner?: readonly ("update" | "delete")[];
 }
 
 export const tableGrants = {
@@ -53,6 +47,9 @@ export const tableGrants = {
       "assistant_enabled",
       "calendar_reading",
       "teams_tenant_id",
+      "teams_tenant_claimed_at",
+      "teams_tenant_claimed_by_actor_id",
+      "teams_tenant_state_nonce",
       "case_mailbox",
     ],
     delete: false,
@@ -544,14 +541,14 @@ export const tableGrants = {
   meeting_consent_events: { policy: "project", update: [], delete: false },
   /**
    * Final segments, insert-only for the application role; the redaction and disposal functions
-   * (wave 6, slice F) are the owner's, which alone clear `text` and set `redacted_at`, and delete.
+   * (wave 6, slice F) alone clear `text` and set `redacted_at`, and delete, as the records role
+   * (`recordsAccess` in policies.ts).
    */
   transcript_segments: {
     policy: "project",
     update: [],
     delete: false,
     freeze: ["text", "redacted_at"],
-    owner: ["update", "delete"],
   },
   /**
    * Your notes (ADR 0018, section 4): their writer's alone; the document and its save instant
@@ -562,7 +559,6 @@ export const tableGrants = {
     update: ["content", "client_at", "added_document_version_id", "deleted_at"],
     delete: false,
     freeze: [],
-    owner: ["delete"],
   },
   /** A platform's own AI summary as fetched; append-only, a newer fetch a new row. */
   platform_summaries: { policy: "project", update: [], delete: false },

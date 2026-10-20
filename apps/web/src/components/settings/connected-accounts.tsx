@@ -63,6 +63,11 @@ function ProviderRow({ account }: { account: Account }) {
   const disconnect = useWrite("disconnect-context-account", {
     invalidates: [keys.contextAccounts()],
   });
+  // Each app's access is asked when the person first wants it (static review N-scopes): Connect
+  // asks for the first, and the row's menu adds each other.
+  const authorize = (apps: string[]) => async () =>
+    (await apiFetch("connect-context-account", { provider: account.provider, apps })).authorize_url;
+  const missing = account.apps.filter((a) => !account.granted_apps.includes(a));
   return (
     <AccountRow
       name={`${providerName(account.provider)} account`}
@@ -70,9 +75,9 @@ function ProviderRow({ account }: { account: Account }) {
       account={account.account}
       connectedAt={account.connected_at}
       available={account.available}
-      authorizeUrl={async () =>
-        (await apiFetch("connect-context-account", { provider: account.provider })).authorize_url
-      }
+      authorizeUrl={authorize(account.apps.slice(0, 1))}
+      serves={account.granted_apps.length ? appsIn(account.granted_apps) : undefined}
+      adds={missing.map((a) => ({ label: `Add ${appsIn([a])}`, authorizeUrl: authorize([a]) }))}
       disconnect={{
         run: (done) => disconnect.mutate({ provider: account.provider }, { onSuccess: done }),
         pending: disconnect.isPending,

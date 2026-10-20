@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
-export { databaseTime, poolReadiness } from "./health.ts";
+export { databaseTime, poolReadiness, searchScanNote } from "./health.ts";
 
 /**
  * How long one database session may wait or idle (docs/deployment-profiles.md, Database pool), so

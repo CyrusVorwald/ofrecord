@@ -585,28 +585,36 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("transcript_segments", fx.B.system)).not.toContain(segment);
   });
 
-  it("opens the records functions' branch to the owner with the variable on, never to ofrecord_app (slice F)", async () => {
-    const copies = new Set(fx.rows.filter((r) => r.table === "held_copies").map((r) => r.id));
-    // ofrecord_app with the variable set itself: nothing, whoever it is bound to.
-    const app = await as(fx.A.admin).tx(async (c) => {
-      await c.query("SELECT set_config('app.records_function', 'on', true)");
-      return (await c.query<{ id: string }>("SELECT id FROM held_copies")).rows;
-    });
-    expect(app).toEqual([]);
-    // The owner without it: nothing either, since row security binds the owner too.
-    const owner = async (on: boolean) => {
+  it("opens the records role's policies to that role alone, bound to the session's Organization (DB-2 to DB-4)", async () => {
+    const copiesOf = (org: string) =>
+      new Set(
+        fx.rows
+          .filter((r) => r.table === "held_copies" && r.organizationId === org)
+          .map((r) => r.id),
+      );
+    const a = copiesOf(fx.A.id);
+    expect(a.size).toBeGreaterThan(0);
+    const read = async (role: string | null, session: Session | null, variable = false) => {
       await client.query("BEGIN");
       try {
-        if (on) await client.query("SELECT set_config('app.records_function', 'on', true)");
-        return (await client.query<{ id: string }>("SELECT id FROM held_copies")).rows
-          .map((r) => r.id)
-          .filter((id) => copies.has(id));
+        if (role) await client.query(`SET LOCAL ROLE ${role}`);
+        if (session) await applySession(client, session);
+        // The variable that opened the old branch opens nothing now, whoever sets it.
+        if (variable) await client.query("SELECT set_config('app.records_function', 'on', true)");
+        return (await client.query<{ id: string }>("SELECT id FROM held_copies")).rows.map(
+          (r) => r.id,
+        );
       } finally {
         await client.query("ROLLBACK");
       }
     };
-    expect(await owner(false)).toEqual([]);
-    expect((await owner(true)).sort()).toEqual([...copies].sort());
+    expect(await read("ofrecord_app", fx.A.admin, true)).toEqual([]);
+    await expect(read("ofrecord_sql", fx.A.admin, true)).rejects.toThrow(/permission denied/);
+    // The owner, which row security binds too.
+    expect(await read(null, fx.A.admin, true)).toEqual([]);
+    expect(await read("ofrecord_records", null)).toEqual([]);
+    expect((await read("ofrecord_records", fx.A.admin)).sort()).toEqual([...a].sort());
+    expect((await read("ofrecord_records", fx.B.admin)).filter((id) => a.has(id))).toEqual([]);
   });
 
   it("keeps Your notes and a calendar their owner's alone, and lets the System read a Teams transcript it fetches (wave 6, slice C)", async () => {

@@ -52,6 +52,13 @@ const httpsUrl = (url: string) => {
   }
 };
 
+/**
+ * A link back an app gave, as OfRecord answers it to a browser: an https address, else none, so a
+ * `javascript:` or `data:` link never reaches an `href` (static review N-href).
+ */
+export const linkBack = (url: string | null | undefined): string | null =>
+  url && url.length <= CONTEXT_LIMITS.url && httpsUrl(url) ? url : null;
+
 const within = (value: string, max: number) => value.trim().length > 0 && value.length <= max;
 
 /** What is wrong with a candidate, as a connector gave it, for the kinds its app gives. */
@@ -135,31 +142,46 @@ export function linkStep(existing: ExistingLink | undefined, by: ContextLinkMode
 }
 
 /**
- * The Case mailbox (ADR 0014, section 7): mail forwarded or copied to `<local>+<project>-<number>@<domain>`
- * lands on that Case, Exchange's plus addressing delivering it to the shared mailbox itself. The
- * address a Case shows, from the mailbox's and the Case's Project slug and number.
+ * The Case mailbox (ADR 0014, section 7): mail forwarded or copied to
+ * `<local>+<project>-<number>-<token>@<domain>` lands on that Case, Exchange's plus addressing
+ * delivering it to the shared mailbox itself. The token is the Case's own, random, so an address
+ * cannot be guessed from a case number (static review SB-4), as GitHub's reply-by-email address
+ * carries a token. The address a Case shows, from the mailbox's and the Case's.
  */
-export function caseMailboxAddress(mailbox: string, projectSlug: string, number: number): string {
+export function caseMailboxAddress(
+  mailbox: string,
+  projectSlug: string,
+  number: number,
+  token: string,
+): string {
   const [local, domain] = mailbox.split("@");
-  return `${local}+${projectSlug}-${number}@${domain}`;
+  return `${local}+${projectSlug}-${number}-${token}@${domain}`;
 }
 
+/** A Case's mailbox token: 16 lowercase hexadecimal characters, 64 random bits. */
+const TOKEN = /^([a-z0-9][a-z0-9-]*)-([1-9]\d{0,8})-([0-9a-f]{16})$/;
+
 /**
- * The Cases an item's addresses name at the mailbox, each once, by Project slug and number; an
- * address of another mailbox, or the mailbox's own with no plus part, names none.
+ * The Cases an item's addresses name at the mailbox, each once, by Project slug, number, and
+ * token; an address of another mailbox, the mailbox's own with no plus part, or one with no token
+ * names none.
  */
 export function casesAddressed(
   mailbox: string,
   addresses: readonly string[],
-): { projectSlug: string; number: number }[] {
+): { projectSlug: string; number: number; token: string }[] {
   const [local = "", domain = ""] = mailbox.toLowerCase().split("@");
-  const found = new Map<string, { projectSlug: string; number: number }>();
+  const found = new Map<string, { projectSlug: string; number: number; token: string }>();
   for (const address of addresses) {
     const [user = "", at = ""] = address.trim().toLowerCase().split("@");
     if (at !== domain || !user.startsWith(`${local}+`)) continue;
-    const named = /^([a-z0-9][a-z0-9-]*)-([1-9]\d{0,8})$/.exec(user.slice(local.length + 1));
-    if (!named?.[1] || !named[2]) continue;
-    found.set(`${named[1]}-${named[2]}`, { projectSlug: named[1], number: Number(named[2]) });
+    const named = TOKEN.exec(user.slice(local.length + 1));
+    if (!named?.[1] || !named[2] || !named[3]) continue;
+    found.set(`${named[1]}-${named[2]}`, {
+      projectSlug: named[1],
+      number: Number(named[2]),
+      token: named[3],
+    });
   }
   return [...found.values()];
 }

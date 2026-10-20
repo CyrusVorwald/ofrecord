@@ -9,6 +9,7 @@ import {
   casesAddressed,
   contextKey,
   excerptOf,
+  linkBack,
   linkStep,
   mergeCandidates,
   searchCoverage,
@@ -46,6 +47,22 @@ describe("contextKey", () => {
         );
       }),
     );
+  });
+});
+
+describe("a link back", () => {
+  it("is an https address alone (N-href)", () => {
+    expect(linkBack("https://outlook.office.com/mail/id/1")).toBe(
+      "https://outlook.office.com/mail/id/1",
+    );
+    for (const bad of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "http://a.example",
+      "not a url",
+      null,
+    ])
+      expect(linkBack(bad)).toBeNull();
   });
 });
 
@@ -138,27 +155,30 @@ describe("linkStep", () => {
 });
 
 describe("the case mailbox", () => {
-  it("gives each case its own plus address", () => {
-    expect(caseMailboxAddress("cases@agency.gov", "purchasing", 3)).toBe(
-      "cases+purchasing-3@agency.gov",
+  const token = "0123456789abcdef";
+  it("gives each case its own plus address, with its own token (SB-4)", () => {
+    expect(caseMailboxAddress("cases@agency.gov", "purchasing", 3, token)).toBe(
+      "cases+purchasing-3-0123456789abcdef@agency.gov",
     );
   });
 
-  it("finds the cases an item's addresses name, each once, and nothing else", () => {
+  it("finds the cases an item's addresses name with their token, each once, and nothing else", () => {
     expect(
       casesAddressed("cases@agency.gov", [
-        "Cases+Purchasing-3@Agency.gov",
+        "Cases+Purchasing-3-0123456789ABCDEF@Agency.gov",
+        "cases+purchasing-3-0123456789abcdef@agency.gov",
+        "cases+fy-2026-12-fedcba9876543210@agency.gov",
+        // A guess from the case number alone, with no token, or one too short.
         "cases+purchasing-3@agency.gov",
-        "cases+fy-2026-12@agency.gov",
+        "cases+purchasing-4-0123@agency.gov",
         "cases@agency.gov",
-        "cases+purchasing-3@other.gov",
-        "other+purchasing-4@agency.gov",
-        "cases+purchasing-0@agency.gov",
-        "cases+purchasing@agency.gov",
+        "cases+purchasing-3-0123456789abcdef@other.gov",
+        "other+purchasing-4-0123456789abcdef@agency.gov",
+        "cases+purchasing-0-0123456789abcdef@agency.gov",
       ]),
     ).toEqual([
-      { projectSlug: "purchasing", number: 3 },
-      { projectSlug: "fy-2026", number: 12 },
+      { projectSlug: "purchasing", number: 3, token },
+      { projectSlug: "fy-2026", number: 12, token: "fedcba9876543210" },
     ]);
   });
 });

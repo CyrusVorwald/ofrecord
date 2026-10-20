@@ -11,6 +11,7 @@ import { uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, memberColumns, projectColumns } from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
 import { metaOperations } from "./meta.ts";
+import { microsoftTenantOperations } from "./microsoft-tenant.ts";
 import { settingsOperations } from "./settings.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
@@ -106,6 +107,7 @@ export const organizationOperations = [
   ...adminOperations,
   ...participantOperations,
   ...settingsOperations,
+  ...microsoftTenantOperations,
   ...auditWatchOperations,
   ...metaOperations,
 ];

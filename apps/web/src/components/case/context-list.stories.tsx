@@ -243,11 +243,16 @@ export const WithMailbox: Story = {
     queries: [
       ...caseQueries(),
       [keys.session(), writer],
-      [listKey, { ...listed([item(1)]), mailbox: "cases+purchasing-35@example.com" }],
+      [
+        listKey,
+        { ...listed([item(1)]), mailbox: "cases+purchasing-35-0123456789abcdef@example.com" },
+      ],
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("cases+purchasing-35@example.com")).toBeVisible();
+    await expect(
+      await canvas.findByText("cases+purchasing-35-0123456789abcdef@example.com"),
+    ).toBeVisible();
     await expect(canvas.getByText(/Forward or copy mail to/)).toBeVisible();
   },
 };

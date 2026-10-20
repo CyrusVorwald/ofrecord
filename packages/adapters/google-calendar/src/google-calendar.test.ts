@@ -42,6 +42,17 @@ calendarContract("google calendar on the recording", async () => {
 });
 
 describe("google calendar", () => {
+  it("revokes a grant at Google when the person disconnects (N-revoke)", async () => {
+    const redirectUri = `${origin}/api/v1/calendar/callback`;
+    const google = port();
+    const grant = await google.exchange({ code: await signIn(redirectUri), verifier, redirectUri });
+    const from = new Date("2026-01-01T00:00:00Z");
+    const to = new Date("2027-01-01T00:00:00Z");
+    await google.events({ refreshToken: grant.refreshToken, from, to });
+    await google.revoke?.(grant.refreshToken);
+    await expect(google.events({ refreshToken: grant.refreshToken, from, to })).rejects.toThrow();
+  });
+
   it("asks offline access and the read-only events scope alone", () => {
     const url = new URL(port().authorizeUrl({ state: "s", challenge, redirectUri: origin }));
     expect(url.searchParams.get("access_type")).toBe("offline");

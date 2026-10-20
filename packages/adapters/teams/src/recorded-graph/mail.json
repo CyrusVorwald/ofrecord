@@ -8,6 +8,10 @@
           "internetMessageId": "<CAJ7cedar-coi-1@mail.cedarpike.example>",
           "internetMessageHeaders": [
             {
+              "name": "Authentication-Results",
+              "value": "spf=pass (sender IP is 203.0.113.7) smtp.mailfrom=cedarpike.example; dkim=pass header.d=cedarpike.example; dmarc=pass action=none header.from=cedarpike.example;compauth=pass reason=100"
+            },
+            {
               "name": "Message-ID",
               "value": "<CAJ7cedar-coi-1@mail.cedarpike.example>"
             }
@@ -62,6 +66,10 @@
           "internetMessageId": "<rowan-reply-1@example.com>",
           "internetMessageHeaders": [
             {
+              "name": "X-MS-Exchange-Organization-AuthAs",
+              "value": "Internal"
+            },
+            {
               "name": "In-Reply-To",
               "value": "<CAJ7cedar-coi-1@mail.cedarpike.example>"
             },
@@ -95,7 +103,7 @@
             {
               "emailAddress": {
                 "name": "Purchasing case 3",
-                "address": "cases+purchasing-3@example.com"
+                "address": "cases+purchasing-3-0123456789abcdef@example.com"
               }
             }
           ],
@@ -111,7 +119,12 @@
           "id": "AAMkAGreviewer-budget-1",
           "conversationId": "AAQkAGconv-budget",
           "internetMessageId": "<budget-1@example.com>",
-          "internetMessageHeaders": [],
+          "internetMessageHeaders": [
+            {
+              "name": "X-MS-Exchange-Organization-AuthAs",
+              "value": "Internal"
+            }
+          ],
           "subject": "Regional offices budget",
           "from": {
             "emailAddress": {
@@ -146,6 +159,10 @@
           "internetMessageId": "<rowan-reply-1@example.com>",
           "internetMessageHeaders": [
             {
+              "name": "X-MS-Exchange-Organization-AuthAs",
+              "value": "Internal"
+            },
+            {
               "name": "In-Reply-To",
               "value": "<CAJ7cedar-coi-1@mail.cedarpike.example>"
             },
@@ -179,7 +196,7 @@
             {
               "emailAddress": {
                 "name": "Purchasing case 3",
-                "address": "cases+purchasing-3@example.com"
+                "address": "cases+purchasing-3-0123456789abcdef@example.com"
               }
             }
           ],
@@ -195,7 +212,12 @@
           "id": "AAMkAGcases-quote-1",
           "conversationId": "AAQkAGcases-conv-quote",
           "internetMessageId": "<fw-quote-1@example.com>",
-          "internetMessageHeaders": [],
+          "internetMessageHeaders": [
+            {
+              "name": "X-MS-Exchange-Organization-AuthAs",
+              "value": "Internal"
+            }
+          ],
           "subject": "FW: Quote from Cedar & Pike",
           "from": {
             "emailAddress": {
@@ -207,7 +229,7 @@
             {
               "emailAddress": {
                 "name": "Purchasing case 3",
-                "address": "cases+purchasing-3@example.com"
+                "address": "cases+purchasing-3-0123456789abcdef@example.com"
               }
             }
           ],
@@ -235,7 +257,12 @@
           "id": "AAMkAGcases-stray-1",
           "conversationId": "AAQkAGcases-conv-stray",
           "internetMessageId": "<stray-1@example.com>",
-          "internetMessageHeaders": [],
+          "internetMessageHeaders": [
+            {
+              "name": "X-MS-Exchange-Organization-AuthAs",
+              "value": "Internal"
+            }
+          ],
           "subject": "Lunch on Friday?",
           "from": {
             "emailAddress": {

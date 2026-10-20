@@ -1,7 +1,13 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CAPTURE_PROTOCOL, type CaptureServer, captureServer } from "./capture.ts";
+import {
+  CAPTURE_PROTOCOL,
+  type CaptureServer,
+  captureServer,
+  EARLY_BYTES,
+  earlyFrames,
+} from "./capture.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 const BYTES_PER_MS = 32;
@@ -43,6 +49,21 @@ function client(url: string, protocols: string[]) {
   };
   return { ws, messages, opened, done, until, closed: () => closed };
 }
+
+describe("frames sent before the capture opens (N-capture-buffer)", () => {
+  it("are held in order up to a bound, and refused past it", () => {
+    const early = earlyFrames(10);
+    expect(early.push(new Uint8Array(6), true)).toBe(true);
+    expect(early.push(new Uint8Array(4), false)).toBe(true);
+    expect(early.push(new Uint8Array(1), true)).toBe(false);
+    expect(early.take().map(([f, b]) => [f.byteLength, b])).toEqual([
+      [6, true],
+      [4, false],
+    ]);
+    expect(early.push(new Uint8Array(10), true)).toBe(true);
+    expect(EARLY_BYTES).toBe(16 * 64_005);
+  });
+});
 
 /**
  * The capture socket (docs/api-surface.md, Workspace and meetings): the dev profile's fixture

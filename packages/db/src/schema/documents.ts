@@ -158,7 +158,7 @@ export const renditions = pgTable(
       c.unique(t.documentVersionId, t.kind),
       c.index(t.fileId),
       // Only a text rendition has words; the others' vectors are empty and never match.
-      index("renditions_search_vector_idx").using("gin", t.searchVector),
+      index("renditions_project_search_idx").using("gin", t.projectId, t.searchVector),
     ];
   },
 );

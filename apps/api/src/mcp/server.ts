@@ -13,7 +13,7 @@ import { getDraft } from "@ofrecord/schemas/contracts/drafts";
 import { whoami } from "@ofrecord/schemas/contracts/organization";
 import type { CallerContext, ResolvedToken, Service } from "@ofrecord/service";
 import { z } from "zod";
-import { apiErrorOf } from "../caller.ts";
+import { apiErrorOf, logFailure } from "../caller.ts";
 import { visibleDeep } from "./invisible.ts";
 import { readResource, servedKinds } from "./resources.ts";
 import { type Tool, toolsOf } from "./tools.ts";
@@ -159,7 +159,7 @@ const opensUrls = (server: Server) =>
  */
 function failed(error: unknown, warning: Text[], requestId: string): CallToolResult {
   const failure = apiErrorOf(error);
-  if (failure.status >= 500) console.error(requestId, error);
+  logFailure(requestId, error);
   return {
     isError: true,
     content: [{ type: "text", text: failure.message }, ...warning],

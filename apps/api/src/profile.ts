@@ -35,6 +35,7 @@ import {
   graphSearch,
   graphTeamsMessages,
   microsoftCalendar,
+  microsoftTenantConsent,
   teamsChat,
   teamsTab,
 } from "@ofrecord/adapter-teams";
@@ -562,6 +563,25 @@ async function buildMeetingPlatforms(l: Loading, kms: KmsPort) {
   };
 }
 
+/**
+ * How an Organization claims its Microsoft tenant (static review SB-1): where the Teams app's
+ * registration serves many tenants, SaaS and the dev profile's fake, by its administrator's
+ * consent on the registration in the profile's cloud. A deployment the customer runs reads its own
+ * TEAMS_TENANT_ID and offers none.
+ */
+async function buildMicrosoftTenant(l: Loading, kms: KmsPort) {
+  const place = l.spec.meeting_platforms.teams ?? l.spec.chat.teams;
+  const microsoftApps =
+    l.spec.adapters.meeting_platforms.includes("teams") ||
+    l.spec.adapters.calendars.includes("microsoft") ||
+    l.spec.adapters.context_sources.some((s) => s === "outlook" || s === "teams") ||
+    l.spec.adapters.context_search.includes("microsoft");
+  if (!(place && microsoftApps && (l.spec.shape === "saas" || l.dev))) return undefined;
+  const { cloud, appId } = teamsRegistration(l, place.cloud);
+  const appSecret = await kms.getSecret("teams-app-secret");
+  return microsoftTenantConsent({ cloud, appId, appSecret, clock: l.clock });
+}
+
 /** People's Google calendars, read only, on the OAuth client the environment names; the fake's in dev. */
 async function buildGoogleCalendar(l: Loading, kms: KmsPort) {
   if (!l.spec.adapters.calendars.includes("google")) return undefined;
@@ -744,6 +764,7 @@ export async function loadProfile({
   const { teams: meetingTeams, microsoft } = await buildMeetingPlatforms(l, kms);
   const google = await buildGoogleCalendar(l, kms);
   const calendars = { ...(microsoft && { microsoft }), ...(google && { google }) };
+  const microsoftTenant = await buildMicrosoftTenant(l, kms);
   // identity_external, email_in, and logs select no adapter yet: magic links are built in the
   // service, and identity_external only turns External Participants' links on or off
   // (`external_participant_links`); inbound mail is Phase 2, and logs go to stdout. Every
@@ -772,6 +793,7 @@ export async function loadProfile({
     transcripts: (platform) => platformTranscription({ platform }),
     ...(meetingTeams && { meetingPlatforms: { teams: meetingTeams } }),
     ...(Object.keys(calendars).length && { calendars }),
+    ...(microsoftTenant && { microsoftTenant }),
   };
   const shape = shapes[spec.shape];
   return {

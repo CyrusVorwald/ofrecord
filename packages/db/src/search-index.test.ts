@@ -1,35 +1,37 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { searchScanNote } from "./health.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { actingAs } from "./testing/session.ts";
 
 /**
- * OfRecord's own search (wave 6, slice K2; packages/service/src/context/search.ts) reads each kind
- * through the GIN index on its generated `search_vector`, so a search never computes a document's
- * words per row. With sequential scans off, as a large table would choose, each query's plan reads
- * the index.
+ * OfRecord's own search (wave 6, slice K2; packages/service/src/context/search.ts) matches each
+ * kind on its generated `search_vector`, so a search never computes a document's words per row. By
+ * default the match filters the rows row security leaves, since Postgres ships it as not leakproof;
+ * once marked, with sequential scans off as a large table would choose, each query's plan reads the
+ * kind's one index of Project and words (btree_gin, static review DB-5).
  */
 const queries: [string, string, string][] = [
   [
     "policy text",
     "SELECT v.id FROM policies p JOIN policy_versions v ON v.id = p.current_version_id WHERE v.search_vector @@ websearch_to_tsquery('english', 'retention')",
-    "policy_versions_search_vector_idx",
+    "policy_versions_project_search_idx",
   ],
   [
     "decisions and their reasons",
     "SELECT d.id FROM decisions d WHERE d.search_vector @@ websearch_to_tsquery('english', 'retention')",
-    "decisions_search_vector_idx",
+    "decisions_project_search_idx",
   ],
   [
     "evidence text",
     "SELECT e.id FROM evidence e JOIN renditions r ON r.document_version_id = e.document_version_id WHERE r.search_vector @@ websearch_to_tsquery('english', 'retention')",
-    "renditions_search_vector_idx",
+    "renditions_project_search_idx",
   ],
   [
     "closed cases",
     "SELECT c.id FROM cases c WHERE c.final_state IS NOT NULL AND c.search_vector @@ websearch_to_tsquery('english', 'retention')",
-    "cases_search_vector_idx",
+    "cases_project_search_idx",
   ],
 ];
 
@@ -47,20 +49,13 @@ describe.skipIf(!databaseUrl())("search indexes", () => {
   let fx: Fixture;
   beforeAll(async () => {
     ({ client, fixture: fx } = await connectAndSeed());
-    // As the deployment's database administrator does once (docs/deployment-profiles.md, Database):
-    // row security puts a policy's conditions before any that is not leakproof, so only a leakproof
-    // match may use the index.
-    const admin = new Client({ connectionString: asAdministrator() });
-    await admin.connect();
-    await admin.query("ALTER FUNCTION ts_match_vq(tsvector, tsquery) LEAKPROOF");
-    await admin.end();
   });
   afterAll(async () => {
     await client.end();
   });
 
-  it.each(queries)("reads %s through its GIN index", async (_what, query, index) => {
-    const plan = await actingAs(client, fx.A.admin).tx(
+  const planOf = (query: string) =>
+    actingAs(client, fx.A.admin).tx(
       async (c) => {
         await c.query("SET LOCAL enable_seqscan = off");
         await c.query("SET LOCAL enable_indexscan = off");
@@ -69,6 +64,35 @@ describe.skipIf(!databaseUrl())("search indexes", () => {
       },
       { commit: false },
     );
-    expect(plan).toContain(index);
+
+  // The default, on every Postgres: the match filters what the Project policy leaves, after it.
+  it.each(queries)(
+    "finds %s under row security with the match not leakproof",
+    async (_w, query) => {
+      const marked = await client.query<{ leakproof: boolean }>(
+        "SELECT proleakproof AS leakproof FROM pg_proc WHERE oid = 'ts_match_vq(tsvector, tsquery)'::regprocedure",
+      );
+      expect(marked.rows[0]?.leakproof).toBe(false);
+      expect(await planOf(query)).toMatch(/Filter: .*search_vector @@/);
+    },
+  );
+
+  describe("once a database administrator marks the match leakproof", () => {
+    beforeAll(async () => {
+      // As the deployment's database administrator may, on a self-managed Postgres only
+      // (docs/deployment-profiles.md, Database): this file's clone alone.
+      const admin = new Client({ connectionString: asAdministrator() });
+      await admin.connect();
+      await admin.query("ALTER FUNCTION ts_match_vq(tsvector, tsquery) LEAKPROOF");
+      await admin.end();
+    });
+
+    it.each(queries)("reads %s through its Project and words index", async (_w, query, index) => {
+      expect(await planOf(query)).toContain(index);
+    });
+
+    it("then says nothing at start", async () => {
+      expect(await searchScanNote(client)).toBeNull();
+    });
   });
 });

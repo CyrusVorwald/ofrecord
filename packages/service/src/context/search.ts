@@ -1,4 +1,4 @@
-import { searchCoverage } from "@ofrecord/engine";
+import { linkBack, searchCoverage } from "@ofrecord/engine";
 import {
   type ContextCandidate,
   type ContextLead,
@@ -42,6 +42,8 @@ interface Asked {
   searched: string[];
   notAllowed: string[];
   failed: string[];
+  /** Apps it covers that the person has not granted. */
+  notConnected: string[];
   kept(ctx: Ctx): Promise<void>;
 }
 
@@ -59,9 +61,21 @@ async function askProvider(
 ): Promise<Asked | "not_connected"> {
   const g = await grantFor(deps, caller, port.provider, "search-context");
   if (!g) return "not_connected";
+  // Only the apps the person granted are searched; the rest are not connected (N-scopes).
+  const granted = port.signIn.appsGranted
+    ? port.covers.filter((a) => port.signIn.appsGranted?.(g.scopes).includes(a))
+    : [...port.covers];
+  const ungranted = port.covers.filter((a) => !granted.includes(a));
+  if (!granted.length) return { ...emptyAsked(port, g.kept), notConnected: ungranted };
   try {
-    const found = await port.search({ grant: g.grant, query: q, limit: LEADS_MAX });
+    const found = await port.search({
+      grant: g.grant,
+      query: q,
+      limit: LEADS_MAX,
+      ...(ungranted.length ? { sources: granted } : {}),
+    });
     return {
+      notConnected: ungranted,
       provider: port.provider,
       leads: found.leads,
       searched: found.searched,
@@ -75,16 +89,20 @@ async function askProvider(
       return "not_connected";
     }
     if (!isPortError(error)) throw error;
-    return {
-      provider: port.provider,
-      leads: [],
-      searched: [],
-      notAllowed: [],
-      failed: [...port.covers],
-      kept: g.kept,
-    };
+    return { ...emptyAsked(port, g.kept), failed: granted, notConnected: ungranted };
   }
 }
+
+/** A provider asked and answering nothing. */
+const emptyAsked = (port: ContextSearchPort, kept: Asked["kept"]): Asked => ({
+  provider: port.provider,
+  leads: [],
+  searched: [],
+  notAllowed: [],
+  failed: [],
+  notConnected: [],
+  kept,
+});
 
 async function federate(
   deps: ServiceDeps,
@@ -100,7 +118,10 @@ async function federate(
   for (const port of Object.values(deps.ports.contextSearch ?? {})) {
     const asked = await askProvider(deps, caller, port, input.q);
     if (asked === "not_connected") out.notConnected.push(...port.covers);
-    else out.asked.push(asked);
+    else {
+      out.asked.push(asked);
+      out.notConnected.push(...asked.notConnected);
+    }
   }
   return out;
 }
@@ -121,7 +142,7 @@ const unmarked = (s: string | null) =>
 
 /**
  * OfRecord's own decision-critical content, as the caller reads it (the row policies decide), each
- * kind matched on its generated `search_vector` through its GIN index (packages/db, migration 0110):
+ * kind matched on its generated `search_vector` (packages/db, migrations 0110 and 0115; filtered after row security unless the match is marked leakproof):
  * the current text of policies, Decisions with their Requirement, Outcome, and reason, the text of
  * Evidence, and closed cases as precedent, each kind's best matches by rank.
  */
@@ -199,7 +220,8 @@ const searchContext = implement(contracts.searchContext, {
           source: l.source,
           kind: l.kind,
           ref: l.ref,
-          url: l.url,
+          // A provider's link reaches a browser's href only as an https address (N-href).
+          url: linkBack(l.url),
           title: l.title,
           excerpt: l.excerpt,
           author: l.author,

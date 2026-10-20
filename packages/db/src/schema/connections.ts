@@ -25,6 +25,13 @@ export const accountConnections = pgTable(
     tokenSealed: text("token_sealed"),
     scopes: text("scopes").array().notNull(),
     stateNonce: text("state_nonce").notNull(),
+    /**
+     * The account's own id at the provider, which never changes where the provider signs one
+     * (Entra's object id): what a Teams link's members are checked against (static review SB-2).
+     */
+    subject: text("subject"),
+    /** The provider's tenant the account belongs to (Entra's `tid`), the Organization's own (SB-6). */
+    tenantId: text("tenant_id"),
     revokedAt: timestamptz("revoked_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

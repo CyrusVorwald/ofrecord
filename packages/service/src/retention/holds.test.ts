@@ -1,5 +1,8 @@
+import { sessionSettings } from "@ofrecord/db/session";
+import { databaseUrl } from "@ofrecord/db/testing";
 import type { ContextCandidate } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readZipEntry } from "../audit-package/zip.ts";
 import { recordContext } from "../context/store.ts";
@@ -319,6 +322,36 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     expect(await h.auditDetails("legal_hold.protection_ended", hold.id)).toHaveLength(1);
   });
 
+  it("dates a release by the database's clock, which judges the hold, whatever the server's says (F11)", async () => {
+    const m = await meeting("Clock check");
+    const hold = await place({ meeting_ids: [m.id] });
+    const was = h.clock.now();
+    // The server's clock 40 days behind the database's, as the dev clock control can set it.
+    h.clock.set(new Date(was.getTime() - 40 * DAY));
+    try {
+      const released = await release(hold.id);
+      const [db] = await h.sql("admin", (tx) => rows<{ now: Date }>(tx, sql`SELECT now() AS now`));
+      const resumes = new Date(released.deletion_resumes_at as string).getTime();
+      // Thirty days from the database's now, as the hold check counts them, and still protecting.
+      expect(Math.abs(resumes - (db?.now.getTime() ?? 0) - 30 * DAY)).toBeLessThan(60_000);
+      expect(released.state).toBe("released");
+      expect(await held("meeting", m.id)).toBe(true);
+    } finally {
+      h.clock.set(was);
+    }
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+  });
+
+  it("lists holds without sending a query on its transaction's client while another runs (F2)", async () => {
+    const m = await meeting("Queue check");
+    const hold = await place({ meeting_ids: [m.id] });
+    const listed = await h.run<{ items: Hold[] }>("list-legal-holds", "admin", {});
+    expect(listed.items.some((x) => x.id === hold.id)).toBe(true);
+    // The setup file fails any test that sent one (packages/db/src/testing/one-query.ts).
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+  });
+
   describe("the disposal job", () => {
     it("removes an unadded transcript 30 days after its meeting, recording ids and hashes, and nothing held", async () => {
       const free = await meeting("Kickoff");
@@ -345,6 +378,36 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
       await h.drain();
       expect(await h.auditDetails("retention.disposed", free.id)).toHaveLength(1);
       await release(hold.id);
+    });
+
+    it("removes each meeting's in a transaction of its own, so one that fails keeps no other back (F12)", async () => {
+      const first = await meeting("Planning");
+      h.clock.advance(60_000);
+      const stuck = await meeting("Budget review");
+      h.clock.advance(31 * DAY);
+      // Another session holds the second meeting's segments past the lock timeout.
+      const blocker = new Client({ connectionString: databaseUrl() });
+      await blocker.connect();
+      try {
+        await blocker.query("BEGIN");
+        await blocker.query("SET LOCAL ROLE ofrecord_records");
+        const settings = sessionSettings({
+          actorId: h.people.admin.id,
+          organizationId: h.organization.organizationId,
+        });
+        for (const [name, value] of settings)
+          await blocker.query("SELECT set_config($1, $2, true)", [name, value]);
+        await blocker.query("SELECT id FROM transcript_segments WHERE meeting_id = $1 FOR UPDATE", [
+          stuck.id,
+        ]);
+        await h.worker.maintenance();
+        await h.drain();
+        expect(await segmentsOf(first)).toBe(0);
+        expect(await segmentsOf(stuck)).toBe(1);
+      } finally {
+        await blocker.query("ROLLBACK").catch(() => undefined);
+        await blocker.end();
+      }
     });
 
     it("prints the case's holds and removed transcripts in its Audit package", async () => {

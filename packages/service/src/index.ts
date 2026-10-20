@@ -95,6 +95,10 @@ import { oauthOperations } from "./oauth/operations.ts";
 import { organizationsOf } from "./oauth/organizations.ts";
 import { organizationOperations } from "./organization/index.ts";
 import { deploymentMeta } from "./organization/meta.ts";
+import {
+  consentedMicrosoftTenant,
+  finishMicrosoftTenant,
+} from "./organization/microsoft-tenant.ts";
 import type { MemberInput } from "./organization/writes.ts";
 import { pageOperations } from "./pages/operations.ts";
 import { deniedOperations, permissionOperations } from "./permissions/operations.ts";
@@ -245,6 +249,18 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     contextAccounts: {
       finish: (caller: CallerContext, input: { code: string; state: string }) =>
         finishContextAccount(options, caller, input),
+    },
+    /**
+     * The Organization's Microsoft tenant claimed through its administrator's consent (SB-1):
+     * Entra's consent page's return, which goes on to a sign-in to the tenant, and that sign-in's.
+     */
+    microsoftTenant: {
+      consented: (
+        caller: CallerContext,
+        input: { state: string; tenant: string; adminConsent: boolean },
+      ) => consentedMicrosoftTenant(options, caller, input),
+      finish: (caller: CallerContext, input: { code: string; state: string }) =>
+        finishMicrosoftTenant(options, caller, input),
     },
     /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
     deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),

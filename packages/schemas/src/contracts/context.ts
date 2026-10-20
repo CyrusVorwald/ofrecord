@@ -285,6 +285,11 @@ const ContextAccount = z
     /** The account connected, or null. */
     account: z.string().nullable(),
     connected_at: z.string().nullable(),
+    /**
+     * The apps its grant serves now: each is asked for when the person first connects it (static
+     * review N-scopes); empty when not connected.
+     */
+    granted_apps: z.array(z.string()),
   })
   .meta({ id: "ContextAccount" });
 
@@ -316,7 +321,14 @@ export const connectContextAccount = contract({
   tier: 1,
   method: "POST",
   path: "/context/accounts",
-  input: z.strictObject({ provider: z.string().min(1).max(40) }),
+  input: z.strictObject({
+    provider: z.string().min(1).max(40),
+    /**
+     * The apps to connect now, kept with those already granted: only their scopes are asked
+     * (static review N-scopes). Left out, every app the provider serves.
+     */
+    apps: z.array(z.string().min(1).max(40)).min(1).max(10).optional(),
+  }),
   output: z.object({
     /** Where the browser goes to grant read-only access; it returns to OfRecord. */
     authorize_url: z.string(),

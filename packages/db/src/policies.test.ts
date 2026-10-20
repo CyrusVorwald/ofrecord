@@ -12,6 +12,9 @@ import {
   policyCommands,
   policyExtras,
   READ_ALL,
+  RECORDS_ROLE,
+  recordsAccess,
+  recordsPolicy,
   renderPolicy,
   renderTriggers,
   tableConfig,
@@ -26,6 +29,18 @@ interface PolicyRow {
   roles: string[];
   qual: string | null;
   with_check: string | null;
+}
+
+/** How one policy differs from its rendering: its name, command, kind, and role. */
+function policyMismatch(p: PolicyRow, expected: string[], records: string[]): string[] {
+  const out: string[] = [];
+  const role = records.includes(p.policyname) ? RECORDS_ROLE : "public";
+  const command = p.policyname.slice(p.policyname.lastIndexOf("_") + 1);
+  if (!expected.includes(p.policyname)) out.push(`${p.policyname} is not rendered`);
+  else if (p.cmd !== command.toUpperCase()) out.push(`${p.policyname} is for ${p.cmd}`);
+  if (p.permissive !== "PERMISSIVE") out.push(`${p.policyname} is ${p.permissive}`);
+  if (p.roles.join() !== role) out.push(`${p.policyname} is for ${p.roles.join()}`);
+  return out;
 }
 
 /**
@@ -54,18 +69,11 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
    * everyone per rendered command, named `{table}_{command}`. An extra permissive policy widens
    * access, so any policy the rendering does not name is a difference.
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async function policyMismatches(table: TableName): Promise<string[]> {
     const found = await policies(table);
-    const expected = policyCommands(table).map((c) => `${table}_${c}`);
-    const out: string[] = [];
-    for (const p of found) {
-      if (!expected.includes(p.policyname)) out.push(`${p.policyname} is not rendered`);
-      else if (p.cmd !== p.policyname.slice(table.length + 1).toUpperCase())
-        out.push(`${p.policyname} is for ${p.cmd}`);
-      if (p.permissive !== "PERMISSIVE") out.push(`${p.policyname} is ${p.permissive}`);
-      if (p.roles.join() !== "public") out.push(`${p.policyname} is for ${p.roles.join()}`);
-    }
+    const records = (recordsAccess[table]?.commands ?? []).map((c) => `${table}_records_${c}`);
+    const expected = [...policyCommands(table).map((c) => `${table}_${c}`), ...records];
+    const out = found.flatMap((p) => policyMismatch(p, expected, records));
     for (const name of expected) {
       if (!found.some((p) => p.policyname === name)) out.push(`${name} is missing`);
     }
@@ -103,6 +111,15 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
           renderPolicy(table, `render_probe_${command}`, command as never, spec).replace(/;$/, ""),
         );
       }
+      for (const command of recordsAccess[table]?.commands ?? []) {
+        const name = `render_probe_records_${command}`;
+        await client.query(
+          renderPolicy(table, name, command, recordsPolicy(command), RECORDS_ROLE).replace(
+            /;$/,
+            "",
+          ),
+        );
+      }
       const probes = await policies(table, "render_probe_");
       const actual = (await policies(table)).filter(
         (p) => !p.policyname.startsWith("render_probe_"),
@@ -119,6 +136,28 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
       await client.query("ROLLBACK");
     }
   });
+
+  it.each(tableNames)(
+    "%s grants the records role reading and exactly its writes",
+    async (table) => {
+      const access = recordsAccess[table];
+      const onTable = await client.query<{ privilege_type: string }>(
+        "SELECT x.privilege_type FROM pg_class c, aclexplode(c.relacl) x WHERE c.oid = ('public.' || $1)::regclass AND x.grantee = $2::regrole",
+        [table, RECORDS_ROLE],
+      );
+      const writes = (access?.commands ?? []).filter((c) => c === "insert" || c === "delete");
+      expect(onTable.rows.map((r) => r.privilege_type).sort()).toEqual(
+        ["SELECT", ...writes.map((c) => c.toUpperCase())].sort(),
+      );
+      const onColumns = await client.query<{ attname: string; privilege_type: string }>(
+        "SELECT a.attname, x.privilege_type FROM pg_attribute a, aclexplode(a.attacl) x WHERE a.attrelid = ('public.' || $1)::regclass AND x.grantee = $2::regrole",
+        [table, RECORDS_ROLE],
+      );
+      expect(onColumns.rows.map((r) => `${r.privilege_type} ${r.attname}`).sort()).toEqual(
+        (access?.updateColumns ?? []).map((c) => `UPDATE ${c}`).sort(),
+      );
+    },
+  );
 
   it.each(tableNames)("%s grants ofrecord_app exactly its shape", async (table) => {
     const shape = grantShape(table);
@@ -181,13 +220,14 @@ function split(condition: string, joiner: " OR " | " AND "): string[] {
 
 const PROJECTS_BRANCH = "project_id = ANY((SELECT visible_project_ids())::uuid[])";
 
-/** A branch only an unbound session or the worker can satisfy; `split` unwraps the worker test. */
+/**
+ * A branch only an unbound session or the worker can satisfy, or none (`false`, what only the
+ * records role's own policy opens); `split` unwraps the worker test.
+ */
 const unboundOrWorker = (branch: string) =>
   split(branch, " AND ").some(
     (c) =>
-      c === "(SELECT app_actor_id()) IS NULL" ||
-      c === "SELECT app_is_worker()" ||
-      c === "SELECT app_records_function()",
+      c === "false" || c === "(SELECT app_actor_id()) IS NULL" || c === "SELECT app_is_worker()",
   );
 
 /** Extras that widen access for a bound session, each reviewed. */
@@ -243,7 +283,6 @@ describe("policy extras", () => {
     expect(split("(a) AND (b)", " AND ")).toEqual(["a", "b"]);
     expect(unboundOrWorker("(SELECT app_is_worker()) AND expires_at < now()")).toBe(true);
     expect(unboundOrWorker("(SELECT app_actor_id()) IS NULL AND x = y")).toBe(true);
-    expect(unboundOrWorker("(SELECT app_records_function())")).toBe(true);
     expect(unboundOrWorker("organization_id = (SELECT session_organization_id())")).toBe(false);
   });
 

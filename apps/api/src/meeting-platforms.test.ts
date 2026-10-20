@@ -57,4 +57,21 @@ describe.skipIf(!hasDatabase())("meeting platforms' and calendars' paths", () =>
     });
     expect(cancelled.headers.get("location")).toBe("/settings/calendar");
   });
+
+  it("sends the tenant consent's returns to sign-in without a session, and declined, forged, or unavailable to the settings (SB-1)", async () => {
+    const anonymous = await t.app.request(
+      "/microsoft/consented?tenant=x&state=s&admin_consent=True",
+    );
+    expect(anonymous.headers.get("location")).toContain("/auth/sign-in");
+    const cookie = await t.cookieFor("admin");
+    const at = (path: string) => t.app.request(path, { headers: { cookie } });
+    const declined = await at("/microsoft/consented?error=access_denied&state=s");
+    expect(declined.headers.get("location")).toBe("/settings/organization?tenant=declined");
+    const forged = await at(
+      "/microsoft/consented?tenant=11111111-2222-4333-8444-555555555555&state=forged&admin_consent=True",
+    );
+    expect(forged.headers.get("location")).toBe("/settings/organization?tenant=expired");
+    const signedIn = await at("/microsoft/signed-in?code=c&state=forged");
+    expect(signedIn.headers.get("location")).toBe("/settings/organization?tenant=expired");
+  });
 });

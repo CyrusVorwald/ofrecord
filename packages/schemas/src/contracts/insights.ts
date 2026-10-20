@@ -269,7 +269,7 @@ export const QueryRun = z
     basis: z.object({
       permissions: z.array(z.string()),
       read: z.enum(["all", "own"]),
-      /** Whose access it was read under: the runner's, or for a replay the original runner's. */
+      /** Whose access it was read under: the runner's, a replay's the person who replayed it. */
       actor_id: z.string(),
     }),
     /** The permission rule that let an outside client read, when one did. */
@@ -343,7 +343,7 @@ export const replayQueryRun = contract({
   permissions: ["project.read"],
   archived: "allowed",
   description:
-    "Replays a stored query run: reads its query again at its instant, with the access its runner holds now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the runner can no longer read, those that no longer match, those that match now, and whether the numbers are the same.",
+    "Replays a stored query run: reads its query again at its instant, as the caller with the access they hold now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the caller cannot read, those that no longer match, those that match now, and whether the numbers are the same.",
 });
 
 export const insightContracts = [

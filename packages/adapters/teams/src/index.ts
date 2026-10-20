@@ -7,3 +7,4 @@ export { graphSearch } from "./search.ts";
 export { applicationIdUri, type TeamsTabOptions, teamsTab, WORK_TAB } from "./tab.ts";
 export { type TeamsOptions, teamsChat } from "./teams.ts";
 export { type GraphTeamsMessagesOptions, graphTeamsMessages } from "./teams-messages.ts";
+export { type MicrosoftTenantConsentOptions, microsoftTenantConsent } from "./tenant-consent.ts";

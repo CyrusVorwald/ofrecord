@@ -252,7 +252,7 @@ export const decisions = pgTable(
       c.oneOf(t.signInFactors, signInFactors),
       c.index(t.caseRequirementId),
       c.index(t.reconfirmsDecisionId),
-      index("decisions_search_vector_idx").using("gin", t.searchVector),
+      index("decisions_project_search_idx").using("gin", t.projectId, t.searchVector),
       c.index(t.caseId),
       c.unique(t.historyId),
       c.index(t.actorId),

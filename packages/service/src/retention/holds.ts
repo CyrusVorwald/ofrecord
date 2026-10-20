@@ -62,20 +62,19 @@ type Labels = Map<string, string>;
 /** How the caller sees each Case, Meeting, and person a hold names; one it cannot read is absent. */
 async function labelsOf(ctx: OperationContext, holds: readonly HoldRow[]) {
   const all = (pick: (h: HoldRow) => string[]) => uuidArray([...new Set(holds.flatMap(pick))]);
-  const [cases, meetings, people] = await Promise.all([
-    rows<{ id: string; number: number }>(
-      ctx.tx,
-      sql`SELECT id, number FROM cases WHERE id = ANY(${all((h) => h.case_ids)})`,
-    ),
-    rows<{ id: string; title: string }>(
-      ctx.tx,
-      sql`SELECT id, title FROM meetings WHERE id = ANY(${all((h) => h.meeting_ids)})`,
-    ),
-    rows<{ id: string; display_name: string }>(
-      ctx.tx,
-      sql`SELECT id, display_name FROM actors WHERE id = ANY(${all((h) => h.custodian_actor_ids)})`,
-    ),
-  ]);
+  // In turn: a transaction's one client runs one statement at a time (exploratory F2).
+  const cases = await rows<{ id: string; number: number }>(
+    ctx.tx,
+    sql`SELECT id, number FROM cases WHERE id = ANY(${all((h) => h.case_ids)})`,
+  );
+  const meetings = await rows<{ id: string; title: string }>(
+    ctx.tx,
+    sql`SELECT id, title FROM meetings WHERE id = ANY(${all((h) => h.meeting_ids)})`,
+  );
+  const people = await rows<{ id: string; display_name: string }>(
+    ctx.tx,
+    sql`SELECT id, display_name FROM actors WHERE id = ANY(${all((h) => h.custodian_actor_ids)})`,
+  );
   return {
     cases: new Map(cases.map((c) => [c.id, caseLabel(c.number)])) as Labels,
     meetings: new Map(meetings.map((m) => [m.id, m.title])) as Labels,
@@ -90,7 +89,7 @@ const named = (ids: string[], labels: Labels, unread: string) =>
   });
 
 function shown(
-  ctx: OperationContext,
+  now: Date,
   h: HoldRow,
   labels: Awaited<ReturnType<typeof labelsOf>>,
   exports: readonly ExportRow[],
@@ -98,7 +97,7 @@ function shown(
   const standing = holdStanding({
     releasedAt: h.released_at,
     protectionEndedAt: h.protection_ended_at,
-    now: ctx.now,
+    now,
   });
   return {
     id: h.id,
@@ -144,7 +143,9 @@ async function holdsOf(ctx: OperationContext, id?: string): Promise<LegalHold[]>
          WHERE legal_hold_id = ANY(${uuidArray(found.map((h) => h.id))}) ORDER BY created_at DESC, id DESC`,
   );
   const labels = await labelsOf(ctx, found);
-  return found.map((h) => shown(ctx, h, labels, exports));
+  // A hold is dated and judged by the database's clock, as the one hold check judges it (F11).
+  const now = (await one<{ now: Date }>(ctx.tx, sql`SELECT now() AS now`))?.now ?? ctx.now;
+  return found.map((h) => shown(now, h, labels, exports));
 }
 
 async function holdOf(ctx: OperationContext, id: string): Promise<LegalHold> {
@@ -204,7 +205,7 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
             ${uuidArray([...new Set(input.case_ids)])}, ${uuidArray([...new Set(input.meeting_ids)])},
             ${uuidArray([...new Set(input.custodian_actor_ids)])}, ${input.whole_organization},
             ${input.starts_on ?? null}::date,
-            ${input.ends_on ?? null}::date, ${ctx.now}, ${ctx.actor.id})`,
+            ${input.ends_on ?? null}::date, now(), ${ctx.actor.id})`,
     );
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "legal_hold.placed",
@@ -257,7 +258,7 @@ const releaseLegalHold = implement(contracts.releaseLegalHold, {
   scope: "organization",
   handler: (ctx, input) =>
     standing(ctx, input.legal_hold_id, {
-      set: sql`released_at = ${ctx.now}, released_by_actor_id = ${ctx.actor.id}`,
+      set: sql`released_at = now(), released_by_actor_id = ${ctx.actor.id}`,
       where: sql`released_at IS NULL`,
       kind: "released",
     }),
@@ -288,10 +289,10 @@ const endHoldProtection = implement(contracts.endHoldProtection, {
         code: "hold-in-force",
         message: "Release this hold before ending its protection.",
       });
-    const since = new Date(ctx.now.getTime() - HOLD_RELEASE_DELAY_DAYS * 86_400_000);
+    const days = `${HOLD_RELEASE_DELAY_DAYS} days`;
     return standing(ctx, hold.id, {
-      set: sql`protection_ended_at = ${ctx.now}, protection_ended_by_actor_id = ${ctx.actor.id}`,
-      where: sql`released_at IS NOT NULL AND protection_ended_at IS NULL AND released_at > ${since}`,
+      set: sql`protection_ended_at = now(), protection_ended_by_actor_id = ${ctx.actor.id}`,
+      where: sql`released_at IS NOT NULL AND protection_ended_at IS NULL AND released_at > now() - ${days}::interval`,
       kind: "protection_ended",
     });
   },

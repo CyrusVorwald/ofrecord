@@ -51,6 +51,8 @@ export const refusalCodes = [
   "invalid-requirement",
   "last-administrator",
   "mandatory",
+  "microsoft-tenant-taken",
+  "microsoft-tenant-unavailable",
   "no-delegation",
   "no-policy-version",
   "not-a-person",

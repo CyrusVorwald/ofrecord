@@ -14,6 +14,7 @@ import type { MeetingPlatformPort } from "./meeting-platform.ts";
 import type { ModelPort } from "./model.ts";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
+import type { TenantConsentPort } from "./tenant-consent.ts";
 import type { TextCompletionPort } from "./text-completion.ts";
 import type { TimestampPort } from "./timestamps.ts";
 import type { TranscriptionPort } from "./transcription.ts";
@@ -83,6 +84,7 @@ export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export { isJsonObject, type JsonObject, jsonAt, textOf } from "./json.ts";
 export type { KmsPort, SigningKey } from "./kms.ts";
+export { mailSenderAuthenticated, sesSenderAuthenticated } from "./mail-authentication.ts";
 export * from "./meeting-platform.ts";
 export * from "./model.ts";
 export { authorizationUrl, calendarRefusal, idTokenClaims, tokenGrant } from "./oauth.ts";
@@ -94,6 +96,7 @@ export {
   type ValidationData,
 } from "./revocation.ts";
 export { isStorageKey, type SignedUpload, type StoragePort } from "./storage.ts";
+export type { TenantConsentPort } from "./tenant-consent.ts";
 export * from "./text-completion.ts";
 export {
   readTimestampResponse,
@@ -161,4 +164,9 @@ export interface Ports {
   meetingPlatforms?: Partial<Record<string, MeetingPlatformPort>>;
   /** People's own calendars, read only (ADR 0018, section 9), by provider; absent when none is set up. */
   calendars?: Partial<Record<string, CalendarPort>>;
+  /**
+   * How an Organization claims its Microsoft tenant, by its administrator's consent (static review
+   * SB-1); absent where the deployment serves one tenant of its own, or no Microsoft app.
+   */
+  microsoftTenant?: TenantConsentPort;
 }

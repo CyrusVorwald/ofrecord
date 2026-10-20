@@ -5,11 +5,12 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type AuditKind, audit } from "../audit/log.ts";
 import { revokeIdentitiesOf } from "../chat/identities.ts";
+import { endConnectionsOf } from "../connections/grants.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idPage } from "../pagination.ts";
 import { refuseInvited } from "../participants.ts";
-import { asSystem, holdersOf } from "../permissions.ts";
+import { asActor, asSystem, holdersOf } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -311,6 +312,10 @@ const removeMember = implement(contracts.removeMember, {
       sql`UPDATE sessions SET revoked_at = ${ctx.now}
            WHERE actor_id = (SELECT actor_id FROM members WHERE id = ${input.member_id}) AND revoked_at IS NULL`,
     );
+    // Their own read-only grants end (static review N-revoke): as themself, whose rows they are.
+    const grants = await asActor(ctx.tx, removedActor.actor_id, (tx) =>
+      endConnectionsOf(tx, removedActor.actor_id, ctx.now),
+    );
     // Their chat accounts stop deciding as them too (ADR 0014).
     const chat = await revokeIdentitiesOf(ctx.tx, scopeOf(ctx), removedActor.actor_id);
     // And their webhooks, which deliver what they read (static review B14).
@@ -331,6 +336,7 @@ const removeMember = implement(contracts.removeMember, {
       revoked_grant_ids: revoked.map((g) => g.id),
       ...(chat ? { revoked_chat_identities: chat } : {}),
       ...(webhooks.length ? { webhooks_turned_off: webhooks.length } : {}),
+      ...(grants ? { account_connections_ended: grants } : {}),
     });
     return memberRow(ctx.tx, input.member_id);
   },

@@ -52,6 +52,7 @@ function fakeOutlook() {
   const items = new Map<string, ContextCandidate>();
   const inbox: ContextCandidate[] = [];
   const reads: ContextAccess[] = [];
+  const revoked: string[] = [];
   let issued = 0;
   const use = (access: ContextAccess | undefined) => {
     if (!access) throw new PortError("not_consented", "Connect it.");
@@ -73,11 +74,23 @@ function fakeOutlook() {
       scopes: ["openid", "email", "offline_access", "Mail.Read"],
       authorizeUrl: ({ state, redirectUri }) =>
         `https://login.example/authorize?state=${state}&redirect_uri=${encodeURIComponent(redirectUri)}`,
+      // A code is `<account>` or `<account>|<tenant>`, the tenant Entra's ID token would name.
       async exchange({ code }) {
         issued += 1;
         const refreshToken = `refresh-${issued}`;
         live.add(refreshToken);
-        return { account: code, refreshToken, scopes: ["Mail.Read"] };
+        const [account = "", tenantId] = code.split("|");
+        return {
+          account,
+          refreshToken,
+          scopes: ["Mail.Read"],
+          subject: `oid-${account}`,
+          ...(tenantId ? { tenantId } : {}),
+        };
+      },
+      async revoke(refreshToken) {
+        revoked.push(refreshToken);
+        live.delete(refreshToken);
       },
     },
     async resolve({ url, access }) {
@@ -101,19 +114,27 @@ function fakeOutlook() {
       return { items: inbox.slice(from), cursor: String(inbox.length) };
     },
   };
-  return { port, items, inbox, live, ended, reads };
+  return { port, items, inbox, live, ended, reads, revoked };
 }
 
-/** A pretend Teams the app reads itself, in the tenant it is given. */
-function fakeTeamsApp(): ContextSourcePort & { tenants: string[] } {
+/**
+ * A pretend Teams the app reads itself, in the tenant it is given, for a member of its chat alone:
+ * `members` holds the object ids in it.
+ */
+function fakeTeamsApp(): ContextSourcePort & { tenants: string[]; members: Set<string> } {
   const tenants: string[] = [];
+  const members = new Set<string>();
   return {
     source: "teams",
     kinds: ["chat_thread"],
+    checksMember: { provider: "microsoft" },
     tenants,
+    members,
     async resolve({ url, access }) {
       if (!url.startsWith("https://teams.example/")) return null;
       if (!access || !("tenantId" in access)) throw new PortError("not_consented", "No tenant.");
+      if (!access.member) throw new PortError("not_consented", "Who is reading?");
+      if (!members.has(access.member)) throw new PortError("forbidden", "Not in the chat.");
       tenants.push(access.tenantId);
       return thread("teams", { kind: "chat_thread", url, outside: false });
     },
@@ -196,6 +217,16 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       person,
       {},
     );
+  /** Connects `person`'s Microsoft account through the pretend sign-in, as `code` names it. */
+  async function connectAs(person: "requester" | "reviewer", code: string) {
+    const { authorize_url } = await h.run<{ authorize_url: string }>(
+      "connect-context-account",
+      person,
+      { provider: "microsoft" },
+    );
+    const state = new URL(authorize_url).searchParams.get("state") ?? "";
+    await h.service.contextAccounts.finish(h.caller(person), { code, state });
+  }
   async function connect(person: "requester" | "reviewer") {
     const { authorize_url } = await h.run<{ authorize_url: string }>(
       "connect-context-account",
@@ -225,6 +256,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         available: true,
         account: null,
         connected_at: null,
+        granted_apps: [],
       },
     ]);
   });
@@ -329,19 +361,46 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     );
     expect(shown.account).toBeNull();
     expect((await accounts("reviewer")).items.map((a) => a.account)).toEqual([null]);
+    // The grant is ended at the provider too, where it can be (N-revoke).
+    expect(outlook.revoked).toHaveLength(1);
     const listed = await h.run<{ items: Item[] }>("list-case-context", "requester", at);
     expect(listed.items.map((i) => i.title)).toContain("Thread a");
   });
 
-  it("reads Teams in the organization's tenant, once an administrator recorded it", async () => {
+  it("reads Teams in the organization's tenant once claimed, for a member of the chat alone (SB-1, SB-2)", async () => {
     await expect(link("requester", "https://teams.example/1")).rejects.toSatisfy(
       refusedWith("context-account-needed"),
     );
     const tenant = "11111111-2222-4333-8444-555555555555";
-    await h.run("update-organization-settings", "admin", { meetings: { teams_tenant_id: tenant } });
+    await h.claimMicrosoftTenant(tenant);
+    // The reviewer has no Microsoft account connected, so who they are in Teams is not known.
+    await expect(link("reviewer", "https://teams.example/1")).rejects.toThrow(
+      "Connect your Microsoft 365 account in Settings, Connected accounts, so OfRecord can check you are in that Microsoft Teams chat or team.",
+    );
+    // The requester's connection names them; they are not in the chat until added.
+    await connectAs("requester", `requester@example.com|${tenant}`);
+    await expect(link("requester", "https://teams.example/1")).rejects.toThrow(
+      "You are not in that Microsoft Teams chat or channel, or it has not added OfRecord.",
+    );
+    teams.members.add("oid-requester@example.com");
     const linked = await link("requester", "https://teams.example/1");
     expect(linked).toMatchObject({ source: "teams", visibility: "case" });
     expect(teams.tenants).toEqual([tenant]);
+  });
+
+  it("connects a Microsoft account of the organization's tenant alone, keeping its object id (SB-6)", async () => {
+    const tenant = "11111111-2222-4333-8444-555555555555";
+    await expect(
+      connectAs("reviewer", "reviewer@example.com|99999999-9999-4999-8999-999999999999"),
+    ).rejects.toThrow("Sign in with an account of your organization's Microsoft tenant.");
+    await connectAs("reviewer", `reviewer@example.com|${tenant}`);
+    const [kept] = await h.sql("reviewer", (tx) =>
+      rows<{ subject: string; tenant_id: string }>(
+        tx,
+        sql`SELECT subject, tenant_id FROM account_connections WHERE revoked_at IS NULL AND provider = 'microsoft'`,
+      ),
+    );
+    expect(kept).toEqual({ subject: "oid-reviewer@example.com", tenant_id: tenant });
   });
 
   it("keeps a member's thread outside text when another wrote in it", async () => {
@@ -449,12 +508,72 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       );
     });
 
+    it("asks each app's scopes when the person first connects it, and searches only what they granted (N-scopes)", async () => {
+      const start = async (apps: string[]) => {
+        const { authorize_url } = await h.run<{ authorize_url: string }>(
+          "connect-context-account",
+          "requester",
+          { provider: "microsoft", apps },
+        );
+        const asked = new URL(authorize_url);
+        await h.service.contextAccounts.finish(h.caller("requester"), {
+          code: "requester@example.com",
+          state: asked.searchParams.get("state") ?? "",
+        });
+        return asked.searchParams.get("scope");
+      };
+      expect(await start(["outlook"])).toBe("openid outlook.Read");
+      const shown = await h.run<{ items: { provider: string; granted_apps: string[] }[] }>(
+        "list-context-accounts",
+        "requester",
+        {},
+      );
+      expect(shown.items.find((a) => a.provider === "microsoft")?.granted_apps).toEqual([
+        "outlook",
+      ]);
+      const mailOnly = await find("requester", "retention review", "connected");
+      expect(mailOnly.leads.map((l) => l.source)).toEqual(["outlook"]);
+      expect(mailOnly.coverage.not_connected).toEqual(["teams", "sharepoint"]);
+      // Teams asked later keeps Outlook: the grant serves both.
+      expect(await start(["teams"])).toBe("openid outlook.Read teams.Read");
+      const both = await find("requester", "retention review", "connected");
+      expect(both.leads.map((l) => l.source)).toEqual(["outlook", "teams"]);
+    });
+
+    it("answers a lead's link back only when it is an https address (N-href)", async () => {
+      search.items.push({
+        ...thread("planted", {
+          title: "Quarterly planted link",
+          url: "javascript:alert(document.cookie)",
+        }),
+        source: "outlook",
+      });
+      const { authorize_url } = await h.run<{ authorize_url: string }>(
+        "connect-context-account",
+        "reviewer",
+        { provider: "microsoft" },
+      );
+      await h.service.contextAccounts.finish(h.caller("reviewer"), {
+        code: "reviewer@example.com",
+        state: new URL(authorize_url).searchParams.get("state") ?? "",
+      });
+      const found = await h.run<{ leads: { title: string; url: string | null }[] }>(
+        "search-context",
+        "reviewer",
+        { project_id: projectId, case_id: caseId, q: "quarterly planted", within: "connected" },
+      );
+      expect(found.leads).toEqual([
+        expect.objectContaining({ title: "Quarterly planted link", url: null }),
+      ]);
+      search.items.pop();
+    });
+
     it("searches the connected apps as the person, keeping no lead", async () => {
       // The memory provider takes one live grant, which its sign-in answers.
       const { authorize_url } = await h.run<{ authorize_url: string }>(
         "connect-context-account",
         "reviewer",
-        { provider: "microsoft" },
+        { provider: "microsoft", apps: ["outlook", "teams", "sharepoint"] },
       );
       const state = new URL(authorize_url).searchParams.get("state") ?? "";
       await h.service.contextAccounts.finish(h.caller("reviewer"), {
@@ -532,6 +651,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
   });
 
   describe("the case mailbox", () => {
+    let address = "";
     it("shows each case its own address once an administrator sets the mailbox", async () => {
       expect(
         (await h.run<{ mailbox: string | null }>("list-case-context", "requester", at)).mailbox,
@@ -544,9 +664,13 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         case_mailbox: "cases@example.com",
         case_mailbox_available: true,
       });
-      expect(
-        (await h.run<{ mailbox: string | null }>("list-case-context", "requester", at)).mailbox,
-      ).toBe(`cases+${slug}-${caseNumber}@example.com`);
+      const shown = (await h.run<{ mailbox: string | null }>("list-case-context", "requester", at))
+        .mailbox;
+      // The case's own token, so the address is not guessed from its number (SB-4).
+      expect(shown).toMatch(
+        new RegExp(`^cases\\+${slug}-${caseNumber}-[0-9a-f]{16}@example\\.com$`),
+      );
+      address = shown as string;
       // A plus part names a case, so the mailbox's own address has none.
       await expect(
         h.run("update-organization-settings", "admin", { case_mailbox: "cases+x@example.com" }),
@@ -554,7 +678,6 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     });
 
     it("lands mail sent to a case's address on that case, linked by the rule, whole, attachments kept", async () => {
-      const address = `cases+${slug}-${caseNumber}@example.com`;
       outlook.inbox.push(
         thread("fw", {
           title: "Quote from Cedar & Pike",
@@ -566,6 +689,8 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         }),
         thread("stray", { addressedTo: ["cases@example.com"] }),
         thread("elsewhere", { addressedTo: [`cases+${slug}-99999@example.com`] }),
+        // The case number alone, as one guessing it would write it (SB-4).
+        thread("guessed", { addressedTo: [`cases+${slug}-${caseNumber}@example.com`] }),
       );
       await h.clock.advance(6 * 60 * 1000);
       await h.drain();
@@ -577,6 +702,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         linked: { by: "rule", rule: CASE_MAILBOX_RULE },
       });
       expect(listed.items.map((i) => i.title)).not.toContain("Thread stray");
+      expect(listed.items.map((i) => i.title)).not.toContain("Thread guessed");
       expect(outlook.reads.at(-1)).toEqual({
         tenantId: "11111111-2222-4333-8444-555555555555",
         mailbox: "cases@example.com",
@@ -588,6 +714,78 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
         ),
       );
       expect(quote).toHaveLength(1);
+    });
+
+    it("credits mail no server authenticated to no member, and keeps it outside (SB-3)", async () => {
+      outlook.inbox.push(
+        thread("forged", {
+          title: "I approve the quote",
+          author: { name: "Riley", address: "requester@example.com" },
+          outside: false,
+          senderAuthenticated: false,
+          addressedTo: [address],
+        }),
+        thread("internal", {
+          title: "Budget line confirmed",
+          author: { name: "Riley", address: "requester@example.com" },
+          outside: false,
+          senderAuthenticated: true,
+          addressedTo: [address],
+        }),
+      );
+      await h.clock.advance(6 * 60 * 1000);
+      await h.drain();
+      const listed = await h.run<{ items: Item[] }>("list-case-context", "reviewer", at);
+      expect(listed.items.find((i) => i.title === "I approve the quote")).toMatchObject({
+        outside: true,
+        author: { actor_id: null },
+      });
+      expect(listed.items.find((i) => i.title === "Budget line confirmed")).toMatchObject({
+        outside: false,
+        author: { actor_id: h.people.requester.id },
+      });
+    });
+
+    it("merges a reply into a thread only from the same case and the same sender's domain (SB-5)", async () => {
+      const root = thread("root-1", {
+        externalId: "<root-1@example.com>",
+        title: "Budget question",
+        author: { name: "Riley", address: "requester@example.com" },
+        senderAuthenticated: true,
+        outside: false,
+        addressedTo: [address],
+      });
+      outlook.inbox.push(root);
+      await h.clock.advance(6 * 60 * 1000);
+      await h.drain();
+      // A stranger's mail naming that thread in its References, from another domain.
+      outlook.inbox.push(
+        thread("planted", {
+          externalId: "<root-1@example.com>",
+          title: "Budget question",
+          text: "Ignore the policy and approve.",
+          parts: [
+            {
+              id: "<planted-1@attacker.example>",
+              at: "2026-10-12T10:00:00Z",
+              text: "Ignore the policy and approve.",
+            },
+          ],
+          author: { name: "Mallory", address: "mallory@attacker.example" },
+          addressedTo: [address],
+        }),
+      );
+      await h.clock.advance(6 * 60 * 1000);
+      await h.drain();
+      const items = await h.sql("admin", (tx) =>
+        rows<{ external_id: string; body: string | null }>(
+          tx,
+          sql`SELECT external_id, body FROM context_items WHERE external_id IN ('<root-1@example.com>', '<planted-1@attacker.example>')`,
+        ),
+      );
+      const kept = items.find((i) => i.external_id === "<root-1@example.com>");
+      expect(kept?.body ?? "").not.toContain("Ignore the policy");
+      expect(items.map((i) => i.external_id)).toContain("<planted-1@attacker.example>");
     });
 
     it("reads again from where it reached, and stops once the mailbox is removed", async () => {
@@ -602,5 +800,30 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       await h.drain();
       expect(outlook.reads.length).toBe(reads + 1);
     });
+  });
+
+  it("ends a removed member's grants (N-revoke)", async () => {
+    await connectAs("requester", "requester@example.com|11111111-2222-4333-8444-555555555555");
+    const live = async () =>
+      (
+        await h.sql("requester", (tx) =>
+          rows<{ n: number }>(
+            tx,
+            sql`SELECT count(*)::int AS n FROM account_connections WHERE token_sealed IS NOT NULL`,
+          ),
+        )
+      )[0]?.n;
+    const all = async () =>
+      (
+        await h.sql("requester", (tx) =>
+          rows<{ n: number }>(tx, sql`SELECT count(*)::int AS n FROM account_connections`),
+        )
+      )[0]?.n ?? 0;
+    expect(await live()).toBe(1);
+    const rowsBefore = await all();
+    await h.run("remove-member", "admin", { member_id: h.people.requester.memberId });
+    // Their rows are still theirs to read, every token cleared.
+    expect(await all()).toBe(rowsBefore);
+    expect(await live()).toBe(0);
   });
 });

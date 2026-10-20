@@ -18,6 +18,7 @@ export * from "./pki.ts";
 export * from "./serve.ts";
 export * from "./services.ts";
 export * from "./storage.ts";
+export * from "./tenant-consent.ts";
 export * from "./text-completion.ts";
 export * from "./timestamps.ts";
 export * from "./transcription.ts";
