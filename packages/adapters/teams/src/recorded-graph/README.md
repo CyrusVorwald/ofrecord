@@ -7,3 +7,14 @@ recorded. `recording.json` names each meeting's tenant, organizer, join link, an
 for it; the `.vtt` files are transcript bodies as `/content?$format=text/vtt` and the unattributed
 format return them. The fake Graph (`../fake-graph.ts`) serves them to the adapter's contract test
 and to the dev profile's fake Teams.
+
+`mail.json` holds two mailboxes as Graph's `message` and `fileAttachment` resources record them
+(graph-rest-1.0: user-list-messages, message-get, message-list-attachments, attachment-get,
+message-delta): a person's own (`reviewer@example.com`, read with their delegated token as `me`)
+and the Case mailbox (`cases@example.com`, read with the app's token as `users/{mailbox}`). The
+thread from Cedar & Pike is in both, its reply copied to `cases+purchasing-3@example.com`, so the
+two reads find one item; its first message carries a planted instruction, to show it reaches the
+assistant only as outside text. `teams-messages.json` holds a channel post with replies (one by a
+guest of another tenant) and a chat message as chatmessage-get and chatmessage-list-replies
+record them, and a team that never consented, which Graph answers 403. Bodies are `uniqueBody` as
+text, the way `Prefer: outlook.body-content-type="text"` returns them.

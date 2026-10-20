@@ -22,8 +22,13 @@ export interface TeamsCloud {
    * (https://learn.microsoft.com/en-us/graph/deployments, national cloud endpoints).
    */
   graph: string;
-  /** The Teams web client, whose `/l/entity/` deep links open the app's tab. */
+  /** The Teams web client, whose `/l/entity/` deep links open the app's tab and `/l/message/` a message. */
   teamsWeb: string;
+  /**
+   * Outlook on the web, whose message links (`?ItemID=`, `/mail/.../id/<id>`) a person pastes; the
+   * first is where Graph's `webLink` points in the cloud.
+   */
+  outlookWeb: string[];
   /**
    * The Teams clients that may frame OfRecord's tab, its `frame-ancestors`
    * (https://learn.microsoft.com/en-us/microsoftteams/platform/tabs/how-to/tab-requirements).
@@ -56,12 +61,23 @@ const commercialFrames = [
   "https://*.office.com",
 ];
 
+/**
+ * Outlook on the web in the commercial cloud and GCC
+ * (https://learn.microsoft.com/en-us/microsoft-365/enterprise/urls-and-ip-address-ranges).
+ */
+const commercialOutlook = [
+  "https://outlook.office365.com",
+  "https://outlook.office.com",
+  "https://outlook.cloud.microsoft",
+];
+
 export const clouds: Record<TeamsCloudName, TeamsCloud> = {
   commercial: {
     ...commercial,
     proactiveServiceUrl: "https://smba.trafficmanager.net/teams/",
     graph: "https://graph.microsoft.com",
     teamsWeb: "https://teams.microsoft.com",
+    outlookWeb: commercialOutlook,
     frameAncestors: commercialFrames,
   },
   gcc: {
@@ -69,6 +85,7 @@ export const clouds: Record<TeamsCloudName, TeamsCloud> = {
     proactiveServiceUrl: "https://smba.infra.gcc.teams.microsoft.com/teams/",
     graph: "https://graph.microsoft.com",
     teamsWeb: "https://teams.microsoft.com",
+    outlookWeb: commercialOutlook,
     frameAncestors: commercialFrames,
   },
   "gcc-high": {
@@ -76,6 +93,7 @@ export const clouds: Record<TeamsCloudName, TeamsCloud> = {
     proactiveServiceUrl: "https://smba.infra.gov.teams.microsoft.us/teams/",
     graph: "https://graph.microsoft.us",
     teamsWeb: "https://gov.teams.microsoft.us",
+    outlookWeb: ["https://outlook.office365.us"],
     frameAncestors: ["https://gov.teams.microsoft.us", "https://*.gov.teams.microsoft.us"],
   },
   dod: {
@@ -83,6 +101,7 @@ export const clouds: Record<TeamsCloudName, TeamsCloud> = {
     proactiveServiceUrl: "https://smba.infra.dod.teams.microsoft.us/teams/",
     graph: "https://dod-graph.microsoft.us",
     teamsWeb: "https://dod.teams.microsoft.us",
+    outlookWeb: ["https://outlook-dod.office365.us", "https://webmail.apps.mil"],
     frameAncestors: ["https://dod.teams.microsoft.us", "https://*.dod.teams.microsoft.us"],
   },
 };

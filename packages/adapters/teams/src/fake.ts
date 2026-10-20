@@ -39,6 +39,9 @@ export interface FakeTeams {
 }
 
 type Json = Record<string, unknown>;
+/** Outlook on the web as the fake writes its links; `.test` is reserved, so nothing calls it. */
+const FAKE_OUTLOOK_WEB = "https://outlook.ofrecord.test";
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const notFound = () => json({ error: { code: "NotFound" } }, 404);
@@ -59,6 +62,8 @@ export function fakeTeams(options: {
     proactiveServiceUrl: `${base}/service/`,
     graph: `${base}/graph`,
     teamsWeb: `${base}/web`,
+    // Outlook's links are only parsed, never opened: a reserved host stands for it.
+    outlookWeb: [FAKE_OUTLOOK_WEB],
     frameAncestors: [new URL(options.publicUrl).origin],
   };
   const keys = (async () => {
