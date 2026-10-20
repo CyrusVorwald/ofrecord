@@ -100,9 +100,22 @@ export async function grantFor(
     (await liveConnections(ctx.tx, ctx.actor.id, PURPOSE)).find((c) => c.provider === provider),
   );
   if (!row) return null;
+  // A grant sealed under a key this deployment no longer holds is of no use: it is ended, and the
+  // person connects again, as after the provider ended it.
+  const sealed = await refreshTokenOf(deps.ports.kms, PURPOSE, caller.actor.id, row).catch(
+    (error: unknown) => {
+      // The KMS refuses the key, or what it answers is not the token sealed.
+      if (isPortError(error) || error instanceof SyntaxError) return null;
+      throw error;
+    },
+  );
+  if (sealed === null) {
+    await runAs(deps, caller, operation, (ctx) => endConnection(ctx.tx, row.id, ctx.now));
+    return null;
+  }
   let rotated: string | undefined;
   const grant = {
-    refreshToken: await refreshTokenOf(deps.ports.kms, PURPOSE, caller.actor.id, row),
+    refreshToken: sealed,
     // The next read of this request, such as an attachment's, uses the newest token too.
     rotated: (next: string) => {
       rotated = next;

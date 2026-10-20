@@ -11,7 +11,10 @@ import { startPurchase } from "./support/purchase.ts";
 test("connects Microsoft 365, searches a case as the person, and attaches a lead", async ({
   page,
   person,
-}) => {
+}, testInfo) => {
+  // One reviewer's grant: the desktop run alone connects it, so two runs never race over it; the
+  // panel at phone width is its stories' (context-list.stories.tsx, SearchPhone).
+  test.skip(testInfo.project.name !== "desktop", "The reviewer's one grant is desktop's.");
   test.setTimeout(120_000);
   const requester = await person("requester");
   const reviewer = await person("reviewer");
@@ -21,7 +24,14 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   await page.goto("/settings/accounts");
   const accounts = page.getByRole("list", { name: "Accounts" });
   await expect(accounts).toContainText("Microsoft 365 account");
-  await accounts.getByRole("button", { name: "Connect" }).click();
+  // An earlier run's grant is let go first, so this one connects afresh.
+  const connect = accounts.getByRole("button", { name: "Connect" });
+  if (!(await connect.isVisible())) {
+    await accounts.getByRole("button", { name: "Actions for Microsoft 365 account" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
+    await page.getByRole("button", { name: "Disconnect" }).click();
+  }
+  await connect.click();
   // The fake's sign-in passes the work account at once and sends the browser back.
   await expect(page.getByText("Your account is connected.")).toBeVisible();
   await expect(accounts).toContainText("reviewer@example.com");

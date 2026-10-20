@@ -304,6 +304,19 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     expect((await accounts("requester")).items.map((a) => a.account)).toEqual([null]);
   });
 
+  it("ends a grant it can no longer unseal, and asks the person to connect again", async () => {
+    await connect("reviewer");
+    await h.sql("reviewer", (tx) =>
+      tx.execute(
+        sql`UPDATE account_connections SET token_sealed = 'bm90LXNlYWxlZA' WHERE actor_id = ${h.people.reviewer.id} AND revoked_at IS NULL`,
+      ),
+    );
+    await expect(link("reviewer", "https://outlook.example/mail/id/a")).rejects.toSatisfy(
+      refusedWith("context-account-needed"),
+    );
+    expect((await accounts("reviewer")).items.map((a) => a.account)).toEqual([null]);
+  });
+
   it("disconnects, forgetting the grant and keeping what was linked", async () => {
     await connect("reviewer");
     const shown = await h.run<{ account: string | null }>(

@@ -147,6 +147,20 @@ function leadOf(type: EntityType, hit: JsonObject): ContextLead | null {
   return id ? leadBuilders[type]({ r, id, excerpt: plain(hit.summary) }) : null;
 }
 
+/**
+ * Each hit as a lead, a mail thread's messages as one lead (its newest, as Graph sorts mail by
+ * date), since attaching any of them attaches the thread.
+ */
+function oncePerThread(type: EntityType, hits: JsonObject[]): ContextLead[] {
+  const seen = new Set<string>();
+  return hits.flatMap((h) => {
+    const thread = type === "message" ? textOf(jsonAt(h, "resource", "conversationId")) : undefined;
+    if (thread && seen.has(thread)) return [];
+    if (thread) seen.add(thread);
+    return leadOf(type, h) ?? [];
+  });
+}
+
 export function graphSearch(options: GraphReaderOptions): ContextSearchPort {
   const ms = microsoftContext(options);
   const { graph } = ms;
@@ -167,7 +181,7 @@ export function graphSearch(options: GraphReaderOptions): ContextSearchPort {
       const hits = listOf(answered.value).flatMap((v) =>
         listOf(v.hitsContainers).flatMap((c) => listOf(c.hits)),
       );
-      return { leads: hits.flatMap((h) => leadOf(type, h) ?? []) };
+      return { leads: oncePerThread(type, hits) };
     } catch (error) {
       if (error instanceof PortError && error.code === "access_revoked") throw error;
       if (error instanceof PortError && ["forbidden", "not_found"].includes(error.code))

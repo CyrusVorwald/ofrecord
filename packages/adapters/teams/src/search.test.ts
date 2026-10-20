@@ -75,7 +75,8 @@ describe("graph search", () => {
     expect(found.searched).toEqual(["outlook", "teams", "sharepoint", "onedrive"]);
     expect(found.gaps).toEqual([]);
     const by = (s: string) => found.leads.filter((l) => l.source === s).map((l) => l.kind);
-    expect(by("outlook").sort()).toEqual(["mail_thread", "mail_thread", "meeting"]);
+    // The Cedar & Pike thread's two messages are one lead; the budget mail does not match.
+    expect(by("outlook").sort()).toEqual(["mail_thread", "meeting"]);
     expect(by("teams")).toContain("chat_thread");
     expect(by("sharepoint")).toEqual(["document"]);
     expect(by("onedrive")).toEqual(["document"]);
