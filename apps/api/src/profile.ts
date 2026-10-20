@@ -110,6 +110,12 @@ export interface TeamsApp {
   surface: "bot" | "tab";
   /** The Teams clients that may frame the tab. */
   frameAncestors: string[];
+  /**
+   * Whether OfRecord reads a pasted Teams link with the app's own access (`context_sources` names
+   * `teams`): the package then asks resource-specific consent, granted by a team's or chat's owner
+   * when they add the app there (wave 6, slice K2).
+   */
+  readsMessages: boolean;
 }
 
 interface LoadProfileOptions {
@@ -495,6 +501,7 @@ async function buildTeams(
     appId,
     surface: tab ? "tab" : "bot",
     frameAncestors: cloud.frameAncestors,
+    readsMessages: l.spec.adapters.context_sources.includes("teams"),
   };
   return { port, surfaces: [], teamsApp };
 }

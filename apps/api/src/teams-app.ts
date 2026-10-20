@@ -6,7 +6,8 @@ import type { TeamsApp } from "./profile.ts";
  * profiles.md, Teams): a manifest, schema 1.19, with OfRecord's two personal tabs, My work and
  * Inbox, loading the deployment's own `/teams` page; Teams single sign-on for the app
  * (`webApplicationInfo`, its application ID URI on the deployment's host); the deployment's host as
- * its one valid domain; and, where the profile draws cards, the bot. Two icons, drawn here, and
+ * its one valid domain; where the profile draws cards, the bot; and where it reads pasted Teams
+ * links, resource-specific consent to the messages of the teams and chats that add the app. Two icons, drawn here, and
  * zipped as Teams takes it, so the deployment kit needs no other tool.
  */
 export const TEAMS_TAB_PATH = "/teams";
@@ -47,11 +48,28 @@ function teamsManifest(app: TeamsApp, publicUrl: string) {
           bots: [
             {
               botId: app.appId,
-              scopes: ["personal"],
+              // A team or group chat adds the app, and so grants its resource-specific consent,
+              // only where the bot may be added there; it answers nothing posted there.
+              scopes: app.readsMessages ? ["personal", "team", "groupChat"] : ["personal"],
               supportsFiles: false,
               isNotificationOnly: false,
             },
           ],
+        }
+      : {}),
+    // Least privilege for a pasted Teams link (wave 6, slice K2): the messages of a team or chat
+    // that added the app, read only, granted by its owner, never a tenant-wide permission
+    // (https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/rsc/resource-specific-consent).
+    ...(app.readsMessages
+      ? {
+          authorization: {
+            permissions: {
+              resourceSpecific: [
+                { name: "ChannelMessage.Read.Group", type: "Application" },
+                { name: "ChatMessage.Read.Chat", type: "Application" },
+              ],
+            },
+          },
         }
       : {}),
     permissions: ["identity"],
