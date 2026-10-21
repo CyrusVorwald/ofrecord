@@ -5,6 +5,7 @@ import {
   type QuerySubject,
 } from "@ofrecord/schemas/query";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { namingAttribute } from "./record-display";
 import { type Attribute, attributeList, processList } from "./tables";
 
 // The fields a filter of a list may name (docs/client-architecture.md, Filters): a subject's
@@ -77,22 +78,32 @@ export function useCaseFields(projectId: string, enabled: boolean) {
 }
 
 /**
- * The fields an Object's record list may filter by. Where an Attribute names each record, the
- * built-in Name is left out of the menu, so a Party lists one Name (wave 7); a filter saved on
- * either still reads as its chip.
+ * The fields an Object's record list may filter by. Where a text Attribute names each record, the
+ * built-in Name is left out of the menu, which lists that Attribute, so a Party lists one Name
+ * (wave 7); where the name comes from a reference, or no Attribute names records, the built-in
+ * Name, the name each record shows, stays. A filter saved on either still reads as its chip.
  */
-export function useRecordQueryFields(objectId: string, enabled = true) {
+export function useRecordQueryFields(
+  objectId: string,
+  enabled = true,
+  titleAttributeId: string | null = null,
+) {
   const attributes = useQuery({ ...attributeList({ object_id: objectId }), enabled }).data?.items;
   const { fields, fieldOf } = useFields("records", attributes ?? []);
-  return { fields: withoutBuiltInName(fields, attributes ?? []), fieldOf };
+  return {
+    fields: withoutBuiltInName(fields, attributes ?? [], titleAttributeId),
+    fieldOf,
+  };
 }
 
-/** A records list's fields less the built-in Name, where an Attribute of the Object names records. */
-export function withoutBuiltInName(fields: ListField[], attributes: readonly Attribute[]) {
-  const named = attributes.some(
-    (a) => !a.archived_at && (a.type === "text" || a.type === "record_reference"),
-  );
-  return named ? fields.filter((f) => f.key !== "title") : fields;
+/** A records list's fields less the built-in Name, where a text Attribute names each record. */
+export function withoutBuiltInName(
+  fields: ListField[],
+  attributes: readonly Attribute[],
+  titleAttributeId: string | null,
+) {
+  const naming = namingAttribute({ title_attribute_id: titleAttributeId }, attributes);
+  return naming?.type === "text" ? fields.filter((f) => f.key !== "title") : fields;
 }
 
 /** A subject's fields: its built-in ones, then each Attribute once, in the order read. */

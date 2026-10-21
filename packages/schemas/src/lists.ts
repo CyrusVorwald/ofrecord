@@ -20,7 +20,8 @@ export const sortDirections = ["asc", "desc"] as const;
 
 /**
  * The orders `list-records` offers (wave 7): the order the Records were made, or one Attribute's
- * value, which `sort_attribute` names, a Record with none last.
+ * value, which `sort_attribute` names, a Record with none last; by the Attribute that names each
+ * Record, the name each shows.
  */
 export const recordSorts = ["created", "attribute"] as const;
 

@@ -3,7 +3,7 @@ import type { APIRequestContext } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette, phone } from "./support/page.ts";
+import { axe, openPalette, openValueHistory, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -162,6 +162,68 @@ test("the palette finds a record by name, and a record's side column is held at 
       }
     }
     expect(await axe(page)).toEqual([]);
+
+    // An earlier value, used again from the value's own history, is one change.
+    await calls.patch(`/api/v1/records/${recordId}`, { values: { vendor: `Later ${run}` } });
+    await page.reload();
+    const vendors = await openValueHistory(page, "Vendor");
+    await vendors.getByRole("button", { name: "Use this value" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
+  } finally {
+    await cleanUp(admin.ctx, started?.casePath, slug);
+  }
+});
+
+test("Set default for everyone makes the reader's order a records View's, once the server has it", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "The table and its column menu are the desktop's.");
+  const admin = await signedIn("admin");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Default");
+  const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
+    `/api/v1/objects?project_id=${projectId}`,
+  );
+  const objectId = objects.items.find((o) => o.slug === "purchase-request")?.id;
+  const attributes = await calls.get<ListPage<{ id: string; slug: string }>>(
+    `/api/v1/attributes?object_id=${objectId}`,
+  );
+  const amount = attributes.items.find((a) => a.slug === "amount")?.id;
+  let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
+  try {
+    started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
+    const view = await calls.post<{ id: string }>(`/api/v1/projects/${projectId}/views`, {
+      name: `Requests ${run}`,
+      target: "records",
+      object_id: objectId,
+      is_shared: true,
+      definition: { sort: "created", direction: "asc", group: "none" },
+    });
+    await page.goto(`/projects/${slug}/objects/purchase-request?view=${view.id}`);
+    const table = page.getByRole("table", { name: "Purchase requests" });
+    await table.getByRole("button", { name: "Amount" }).click();
+    await page.getByRole("menuitem", { name: "Sort descending" }).click();
+    await expect(table.getByRole("columnheader", { name: /Amount/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    await page.getByRole("button", { name: /^Display/ }).click();
+    await page.getByRole("button", { name: "Set default for everyone" }).click();
+    await page.getByRole("button", { name: "Set as default" }).click();
+    await expect
+      .poll(async () => {
+        const views = await calls.get<{
+          items: { id: string; definition: Record<string, unknown> }[];
+        }>(`/api/v1/projects/${projectId}/views?target=records&object_id=${objectId}`);
+        return views.items.find((v) => v.id === view.id)?.definition;
+      })
+      .toMatchObject({
+        sort: "attribute",
+        sort_attribute: `attribute:${amount}`,
+        direction: "desc",
+      });
+    // The reader's own display went back to the View's, which is now theirs too.
+    await expect(page.getByRole("img", { name: "Your own display" })).toHaveCount(0);
   } finally {
     await cleanUp(admin.ctx, started?.casePath, slug);
   }

@@ -754,9 +754,6 @@
                 "label": {
                   "type": "string"
                 },
-                "reference": {
-                  "$ref": "#/components/schemas/RecordLink"
-                },
                 "text": {
                   "type": "string"
                 }
@@ -7329,9 +7326,6 @@
           "label": {
             "type": "string"
           },
-          "reference": {
-            "$ref": "#/components/schemas/RecordLink"
-          },
           "slug": {
             "type": "string"
           },
@@ -11840,7 +11834,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "updated_at": {
             "type": "string"
@@ -20244,14 +20239,23 @@
             ]
           },
           "reference": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RecordLink"
+            "properties": {
+              "object_slug": {
+                "type": "string"
               },
-              {
-                "type": "null"
+              "record_id": {
+                "type": "string"
               }
-            ]
+            },
+            "required": [
+              "record_id",
+              "object_slug"
+            ],
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "text": {
             "type": "string"
@@ -38737,7 +38741,8 @@
                     "type": [
                       "string",
                       "null"
-                    ]
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "type": "object"
@@ -66303,12 +66308,12 @@
             }
           },
           {
-            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
             "required": false,
             "schema": {
-              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
               "type": "string"
             }
           }
@@ -66441,7 +66446,7 @@
         ],
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
-        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },
@@ -67782,8 +67787,17 @@
                 "additionalProperties": false,
                 "properties": {
                   "view_key": {
-                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "^records:[0-9a-f-]{36}$",
+                        "type": "string",
+                        "x-ofrecord-since": "2026-10-21"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -68144,8 +68158,17 @@
                     ]
                   },
                   "view_key": {
-                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "^records:[0-9a-f-]{36}$",
+                        "type": "string",
+                        "x-ofrecord-since": "2026-10-21"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -71028,7 +71051,8 @@
                 "created",
                 "attribute"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -71037,7 +71061,8 @@
             "required": false,
             "schema": {
               "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -71050,7 +71075,8 @@
                 "asc",
                 "desc"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -71065,7 +71091,8 @@
                 {
                   "type": "string"
                 }
-              ]
+              ],
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -71111,13 +71138,37 @@
                           "items": {
                             "$ref": "#/components/schemas/RecordCase"
                           },
-                          "type": "array"
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
                         },
                         "items": {
                           "items": {
                             "$ref": "#/components/schemas/RecordRow"
                           },
                           "type": "array"
+                        },
+                        "links": {
+                          "items": {
+                            "properties": {
+                              "record_id": {
+                                "type": "string"
+                              },
+                              "reference": {
+                                "$ref": "#/components/schemas/RecordLink"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "record_id",
+                              "slug",
+                              "reference"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
                         },
                         "next_cursor": {
                           "type": [
@@ -71129,7 +71180,8 @@
                           "type": [
                             "integer",
                             "null"
-                          ]
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
@@ -71428,7 +71480,7 @@
     },
     "/api/v1/records/by-ids": {
       "post": {
-        "description": "Records by id, with their values; ids the caller cannot see are left out. A party's record lists the people invited for it.",
+        "description": "Records by id, with their values; ids the caller cannot see are left out. A party's record lists the people invited for it. `links` names, for each value that refers to a record the caller can read, that record and its object.",
         "operationId": "get-records-by-ids",
         "parameters": [
           {
@@ -71484,6 +71536,29 @@
                             "$ref": "#/components/schemas/RecordWithPeople"
                           },
                           "type": "array"
+                        },
+                        "links": {
+                          "items": {
+                            "properties": {
+                              "record_id": {
+                                "type": "string"
+                              },
+                              "reference": {
+                                "$ref": "#/components/schemas/RecordLink"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "record_id",
+                              "slug",
+                              "reference"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
@@ -71587,7 +71662,7 @@
     },
     "/api/v1/records/{record_id}": {
       "patch": {
-        "description": "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409.",
+        "description": "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated once for the whole change. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409, and so does a value that no longer holds what `expected` says, naming who changed it.",
         "operationId": "update-record",
         "parameters": [
           {
@@ -71624,6 +71699,11 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "expected": {
+                    "additionalProperties": {},
+                    "type": "object",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "values": {
                     "additionalProperties": {},
                     "type": "object"
@@ -71855,12 +71935,6 @@
                             "null"
                           ]
                         },
-                        "open_total": {
-                          "type": [
-                            "integer",
-                            "null"
-                          ]
-                        },
                         "projects": {
                           "items": {
                             "properties": {
@@ -71889,6 +71963,28 @@
                             "array",
                             "null"
                           ]
+                        },
+                        "rechecks": {
+                          "properties": {
+                            "any": {
+                              "type": "boolean"
+                            },
+                            "count": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "any",
+                            "count"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
                         },
                         "total": {
                           "type": [
@@ -72014,6 +72110,17 @@
             "schema": {
               "format": "date-time",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attribute",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {

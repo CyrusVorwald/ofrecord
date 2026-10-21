@@ -1,14 +1,16 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
+import { Sheet, SheetContent } from "@ofrecord/ui/components/sheet";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { textLink } from "@/components/tab-link";
+import { useMedium } from "@/hooks/use-medium";
 import { formatAgo, formatInstant } from "@/lib/format";
 import { type Act, actsOf, listed, madeIt } from "@/lib/history-groups";
 import { projectList, recordHistory } from "@/lib/tables";
@@ -27,11 +29,13 @@ const how = (channel: string) => (channel === "web" ? "" : (channels[channel] ??
 type HistoryRow = ReturnType<typeof useHistory>["rows"][number];
 
 /** The record's value history, newest first, 50 at a time, as `get-record-history` answers it. */
-function useHistory(recordId: string, asOf: string | undefined) {
+function useHistory(recordId: string, asOf: string | undefined, attribute?: string) {
   const query = useInfiniteQuery(
     recordHistory.infiniteListOptions({
       record_id: recordId,
       ...(asOf ? { as_of: asOf } : {}),
+      // One value's own history is read on the server, so every value it held is there (M2).
+      ...(attribute ? { attribute } : {}),
       limit: 50,
     }),
   );
@@ -200,6 +204,7 @@ export function AttributeHistory({
   slug,
   name,
   projectSlug,
+  asOf,
   onUse,
   open,
   onOpenChange,
@@ -208,11 +213,44 @@ export function AttributeHistory({
   slug: string;
   name: string;
   projectSlug: string;
+  /** As of an instant, the values it had held by then. */
+  asOf?: string | undefined;
   /** Sets the attribute to an earlier value; absent where the reader may not, or it holds several. */
   onUse?: ((value: unknown) => void) | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const medium = useMedium();
+  const leaving = useRef(false);
+  const values = open && (
+    <AttributeValues
+      onLeave={() => {
+        leaving.current = true;
+      }}
+      recordId={recordId}
+      slug={slug}
+      name={name}
+      projectSlug={projectSlug}
+      asOf={asOf}
+      onUse={onUse}
+    />
+  );
+  // On a phone the value's menu opens it as a sheet from the foot of the screen, with no clock.
+  if (!medium)
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        {/* No focus back to the value once a link here left the page: the next page puts it on
+            the record's name. */}
+        <SheetContent
+          side="bottom"
+          aria-label={`History of ${name}`}
+          className="p-4"
+          finalFocus={() => !leaving.current}
+        >
+          {values}
+        </SheetContent>
+      </Sheet>
+    );
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
@@ -221,22 +259,14 @@ export function AttributeHistory({
             variant="ghost"
             size="icon-sm"
             aria-label={`History of ${name}`}
-            className="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 max-md:hidden"
+            className="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
           />
         }
       >
         <HistoryIcon aria-hidden />
       </PopoverTrigger>
       <PopoverContent align="start" aria-label={`History of ${name}`} className="w-96">
-        {open && (
-          <AttributeValues
-            recordId={recordId}
-            slug={slug}
-            name={name}
-            projectSlug={projectSlug}
-            onUse={onUse}
-          />
-        )}
+        {values}
       </PopoverContent>
     </Popover>
   );
@@ -247,17 +277,21 @@ function AttributeValues({
   slug,
   name,
   projectSlug,
+  asOf,
   onUse,
+  onLeave,
 }: {
   recordId: string;
   slug: string;
   name: string;
   projectSlug: string;
+  asOf?: string | undefined;
   onUse?: ((value: unknown) => void) | undefined;
+  /** Told when a link in it leaves the page. */
+  onLeave?: () => void;
 }) {
-  const { query, rows, slugById } = useHistory(recordId, undefined);
+  const { query, rows: values, slugById } = useHistory(recordId, asOf, slug);
   if (!query.data) return <Pending error={query.error} what="history" />;
-  const values = rows.filter((v) => v.attribute === slug);
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p className="font-medium">History of {name}</p>
@@ -293,6 +327,7 @@ function AttributeValues({
                       to="."
                       search={{ as_of: v.active_from }}
                       aria-label={`${name} as of ${formatInstant(v.active_from)}`}
+                      onClick={onLeave}
                       className={textLink}
                     >
                       <time dateTime={v.active_from}>{formatInstant(v.active_from)}</time>

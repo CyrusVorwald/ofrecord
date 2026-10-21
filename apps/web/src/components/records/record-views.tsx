@@ -42,6 +42,7 @@ export function RecordViewsBar({
   definition,
   search,
   actions,
+  titleAttributeId = null,
 }: {
   projectId: string;
   objectId: string;
@@ -57,10 +58,12 @@ export function RecordViewsBar({
   };
   /** At the end of the filter row: the display and New record, as Attio's toolbar ends. */
   actions?: ReactNode;
+  /** The Attribute the Object names its records by, which decides whether Name is its own field. */
+  titleAttributeId?: string | null;
 }) {
   const session = useSession();
   const saved = useQuery(recordViews(projectId, objectId)).data?.items ?? [];
-  const { fields, fieldOf } = useRecordQueryFields(objectId);
+  const { fields, fieldOf } = useRecordQueryFields(objectId, true, titleAttributeId);
   const writes = useViewWrites(projectId, session);
   const [naming, setNaming] = useState(false);
   const [choosing, setChoosing] = useState(false);

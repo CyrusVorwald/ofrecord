@@ -39,6 +39,7 @@ One `system` Actor exists per Organization, and one `check` Actor (A), created w
 | Table | Key fields | Scope | Phase |
 |---|---|---|---|
 | `objects` | `project_id` (null = Organization-level), `name`, `plural_name`, `slug`, `is_builtin`, `title_attribute_id` (wave 7: the Attribute that names each Record, null for the rule; no foreign key, since attributes reference objects, and `update-object` checks it), `archived_at` | org (+project) | 1 |
+| `object_namings` | `project_id` (the Object's), `object_id`, `attribute_id` (null = the rule), `active_from`, `active_until` (wave 7: which Attribute named the Object's Records, from when until when, so reads as of an instant and the Audit package use the choice in force then) | org (+project) | 1 |
 | `attributes` | `owner_kind` (`object` \| `process`), `object_id` or `process_id`, `name`, `slug`, `type`, `is_required`, `is_unique`, `is_multi_value`, `is_builtin`, `default_value`, `config` (jsonb), `archived_at` | follows owner | 1 |
 | `records` | `object_id`, `project_id` (null for Records of Organization-level Objects), `archived_at` | org (+project) | 1 |
 | `attribute_values` | below | follows record or case | 1 |
@@ -381,6 +382,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `organization_settings` (A) | in a visible Organization, or the worker across Organizations | its home Organization | `checks_ceiling`, `profile_ceiling_seen`, the four calendar columns, and the four reminder columns, in its home Organization | no |
 | `members` | yes | yes | `idp_issuer`, `idp_subject`, `status`, `time_zone` | no |
 | `objects` | yes | yes | `name`, `plural_name`, `title_attribute_id` | no |
+| `object_namings` | yes | yes | `active_until` | no |
 | `attributes` | yes | yes | `name`, `is_required`, `is_unique`, `default_value`, `config`, `archived_at` | no |
 | `records` | yes | yes | `updated_at`, which its trigger sets whatever is written, so a Record can be locked | no |
 | `processes`, `forms`, `policies` | yes | yes | `current_version_id` | no |

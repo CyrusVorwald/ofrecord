@@ -128,6 +128,11 @@ export const auditKinds = [
   /** A shared View's default filter or display for everyone changed (wave 6). */
   "view.default_changed",
   /**
+   * Which Attribute names an Object's Records changed (wave 7): chosen by an admin, or the rule
+   * again once the chosen one was archived; from and to, and how many cases it retitles.
+   */
+  "object.naming_changed",
+  /**
    * A legal hold placed, released, reactivated, or its protection after release ended early by a
    * records officer, its placing with its scope; an export under one,
    * with what it read by kind and the export's hash; and what the disposal job removed, by class,

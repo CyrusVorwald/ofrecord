@@ -1,6 +1,9 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
+import { retitleCases } from "./display-name.ts";
 
 /**
  * A records list as a table (wave 7): its order by an Attribute, its count, the case shown beside
@@ -11,7 +14,7 @@ import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../tes
 interface Row {
   id: string;
   title: string | null;
-  facts: { slug: string; text: string; reference?: { record_id: string; object_slug: string } }[];
+  facts: { slug: string; text: string }[];
 }
 interface Listed {
   items: Row[];
@@ -176,19 +179,25 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
-  it("links a reference the reader can see to the record it names, in the facts and the history", async () => {
-    const [bridge] = (
-      await h.run<{ items: Row[] }>("get-records-by-ids", "reviewer", {
-        ids: [ids["Bridge repair"]],
-      })
-    ).items;
-    expect(bridge?.facts.find((f) => f.slug === "party")).toEqual({
-      slug: "party",
-      label: "Party",
-      text: "Zephyr Trust",
-      reference: { record_id: parties["Zephyr Trust"], object_slug: "party" },
-    });
-    expect(bridge?.facts.find((f) => f.slug === "code")?.reference).toBeUndefined();
+  it("links a reference the reader can see to the record it names, beside the rows and in the history", async () => {
+    const read = await h.run<{
+      items: Row[];
+      links: {
+        record_id: string;
+        slug: string;
+        reference: { record_id: string; object_slug: string };
+      }[];
+    }>("get-records-by-ids", "reviewer", { ids: [ids["Bridge repair"]] });
+    expect(read.items[0]?.facts.find((f) => f.slug === "party")?.text).toBe("Zephyr Trust");
+    expect(read.links).toEqual([
+      {
+        record_id: ids["Bridge repair"],
+        slug: "party",
+        reference: { record_id: parties["Zephyr Trust"], object_slug: "party" },
+      },
+    ]);
+    const listed = await list();
+    expect((listed as unknown as { links: unknown[] }).links).toHaveLength(2);
     const history = await h.run<{
       items: { attribute: string; reference: { record_id: string } | null }[];
     }>("get-record-history", "reviewer", { record_id: ids["Bridge repair"] });
@@ -267,22 +276,25 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     expect(titles(await list())).toEqual(["Bridge repair", "Arts week", "Clinic roof"]);
   });
 
-  it("retitles the cases about an object's records when its naming attribute changes", async () => {
+  it("records who changed the naming attribute, retitles each case in a job, and reads titles as named then", async () => {
     const purchase = await h.installPurchaseRequest();
     const started = await h.submittedPurchase({ vendor: "Northwind" });
-    const titleOf = async () =>
-      (
-        await h.run<{ items: { id: string; title: string }[] }>("list-cases", "reviewer", {
-          project_id: purchase.projectId,
-        })
-      ).items.find((c) => c.id === started.id)?.title;
+    const titleOf = async (asOf?: string) =>
+      asOf
+        ? (
+            await h.run<{ title: string }>("get-case", "reviewer", {
+              project_id: purchase.projectId,
+              case_id: started.id,
+              as_of: asOf,
+            })
+          ).title
+        : (
+            await h.run<{ items: { id: string; title: string }[] }>("list-cases", "reviewer", {
+              project_id: purchase.projectId,
+            })
+          ).items.find((c) => c.id === started.id)?.title;
     expect(await titleOf()).toBe("Northwind");
-    const attributes = await h.run<{ items: { id: string; slug: string }[] }>(
-      "list-attribute-definitions",
-      "reviewer",
-      { object_id: purchase.objectId },
-    );
-    const describe = await h.run<{ id: string }>("create-attribute", "admin", {
+    const item = await h.run<{ id: string }>("create-attribute", "admin", {
       object_id: purchase.objectId,
       name: "Item",
       slug: "item",
@@ -292,30 +304,211 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
       record_id: started.record_id,
       values: { item: "Laptops" },
     });
+    h.clock.advance(60_000);
+    const before = h.clock.now().toISOString();
+    h.clock.advance(60_000);
     await h.run("update-object", "admin", {
       object_id: purchase.objectId,
-      title_attribute_id: describe.id,
+      title_attribute_id: item.id,
     });
+    // The request answers before any case is retitled: each is a job under its own lock.
+    expect(await titleOf()).toBe("Northwind");
+    await h.drain();
     expect(await titleOf()).toBe("Laptops");
+    // As of an instant before the change, the case is named as it was then.
+    expect(await titleOf(before)).toBe("Northwind");
+    expect(await titleOf(h.clock.now().toISOString())).toBe("Laptops");
+    const logged = await h.sql("admin", (tx) =>
+      rows<{ kind: string; actor_id: string; detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT kind, actor_id, detail FROM audit_events WHERE kind = 'object.naming_changed' ORDER BY occurred_at`,
+      ),
+    );
+    expect(logged.at(-1)).toEqual({
+      kind: "object.naming_changed",
+      actor_id: h.people.admin.id,
+      detail: expect.objectContaining({ from: null, to: "Item", why: "chosen" }),
+    });
     await h.run("update-object", "admin", {
       object_id: purchase.objectId,
       title_attribute_id: null,
     });
+    await h.drain();
     expect(await titleOf()).toBe("Northwind");
-    expect(attributes.items.length).toBeGreaterThan(0);
+  });
 
-    // The records list shows each record's case beside it, and the record's open cases are counted.
-    const listed = await h.run<Listed>("list-records", "reviewer", {
+  it("a re-check that titled a case with the earlier naming is corrected by the naming's own job", async () => {
+    const purchase = await h.installPurchaseRequest();
+    const started = await h.submittedPurchase({ vendor: "Racer" });
+    const item = await h.run<{ id: string }>("create-attribute", "admin", {
       object_id: purchase.objectId,
-      cases: true,
+      name: "Thing",
+      slug: "thing",
+      type: "text",
     });
-    expect(listed.cases).toEqual([
-      expect.objectContaining({ record_id: started.record_id, more: 0 }),
-    ]);
-    expect(listed.cases?.[0]?.case.id).toBe(started.id);
-    const cases = await h.run<{ open_total: number | null }>("list-record-cases", "reviewer", {
+    await h.run("update-record", "requester", {
       record_id: started.record_id,
+      values: { thing: "Chairs" },
     });
-    expect(cases.open_total).toBe(1);
+    await h.drain();
+    // A re-check writes the title from the naming it read; the naming changes while it runs.
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stale = h.sql("admin", async (tx) => {
+      await retitleCases(tx, started.record_id, sql`id = ${started.id}`);
+      await held;
+    });
+    const change = h.run("update-object", "admin", {
+      object_id: purchase.objectId,
+      title_attribute_id: item.id,
+    });
+    // The change waits for the re-check holding the object's row, then commits after it.
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await Promise.all([stale, change]);
+    await h.drain();
+    const title = (
+      await h.run<{ items: { id: string; title: string }[] }>("list-cases", "reviewer", {
+        project_id: purchase.projectId,
+      })
+    ).items.find((c) => c.id === started.id)?.title;
+    expect(title).toBe("Chairs");
+  });
+
+  it("shows each record's case and what a change re-checks, never what the reader cannot read", async () => {
+    const purchase = await h.installPurchaseRequest();
+    const mine = await h.submittedPurchase({ vendor: "Mine" });
+    // A second case on the requester's record, which only its starter and readers of all cases see.
+    await h.startPurchase({
+      amount: "30000",
+      vendor: "Mine",
+      by: "admin",
+      recordId: mine.record_id,
+    });
+    const listed = (person: "requester" | "reviewer") =>
+      h.run<Listed>("list-records", person, { object_id: purchase.objectId, cases: true });
+    const own = (await listed("requester")).cases?.find((c) => c.record_id === mine.record_id);
+    expect(own?.case.id).toBe(mine.id);
+    expect(own?.more).toBe(0);
+    expect(
+      (await listed("reviewer")).cases?.find((c) => c.record_id === mine.record_id)?.more,
+    ).toBe(1);
+    const rechecks = async (person: "requester" | "reviewer") =>
+      (
+        await h.run<{ rechecks: { any: boolean; count: number | null } }>(
+          "list-record-cases",
+          person,
+          { record_id: mine.record_id },
+        )
+      ).rechecks;
+    // Both open cases are re-checked; the requester, who reads one, is told no number.
+    expect(await rechecks("requester")).toEqual({ any: true, count: null });
+    expect(await rechecks("reviewer")).toEqual({ any: true, count: 2 });
+  });
+
+  it("leaves out of search and links the records the reader cannot read", async () => {
+    const parent = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Parent",
+      slug: "parent",
+      type: "record_reference",
+      config: { object_id: objectId },
+    });
+    expect(parent.id).toBeTruthy();
+    const theirs = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { title: "Hidden harbour" },
+    });
+    const own = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: objectId,
+      values: { title: "Harbour visible" },
+    });
+    const found = await h.run<{ items: { id: string }[] }>("search-records", "requester", {
+      project_id: h.organization.projectId,
+      q: "harbour",
+    });
+    expect(found.items.map((r) => r.id)).toEqual([own.id]);
+    // The requester's record names one they cannot read: its value is text, with no link.
+    await h.run("update-record", "admin", {
+      record_id: own.id,
+      values: { parent: { record_id: theirs.id } },
+    });
+    const linkOf = async (person: "requester" | "reviewer") =>
+      (
+        await h.run<{ links: { slug: string; reference: { record_id: string } }[] }>(
+          "get-records-by-ids",
+          person,
+          { ids: [own.id] },
+        )
+      ).links.find((l) => l.slug === "parent");
+    expect(await linkOf("requester")).toBeUndefined();
+    expect((await linkOf("reviewer"))?.reference.record_id).toBe(theirs.id);
+  });
+
+  it("reads one attribute's history on the server, every value however many the record holds", async () => {
+    const made = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { title: "Busy", code: "Z-0" },
+    });
+    for (let n = 1; n <= 60; n++) {
+      h.clock.advance(1_000);
+      await h.run("update-record", "admin", { record_id: made.id, values: { amount: n } });
+    }
+    const page = await h.run<{ items: { attribute: string }[] }>("get-record-history", "reviewer", {
+      record_id: made.id,
+      limit: 50,
+    });
+    expect(page.items.some((v) => v.attribute === "code")).toBe(false);
+    const codes = await h.run<{ items: { attribute: string; text: string }[] }>(
+      "get-record-history",
+      "reviewer",
+      { record_id: made.id, attribute: "code", limit: 50 },
+    );
+    expect(codes.items.map((v) => [v.attribute, v.text])).toEqual([["code", "Z-0"]]);
+  });
+
+  it("refuses an undo whose value someone changed since, naming who", async () => {
+    const made = await h.run<{ id: string; values: Record<string, unknown> }>(
+      "create-record",
+      "admin",
+      { object_id: objectId, values: { title: "Undo me", code: "U-1" } },
+    );
+    const mine = await h.run<{ values: Record<string, unknown> }>("update-record", "admin", {
+      record_id: made.id,
+      values: { code: "U-2" },
+    });
+    await h.run("update-record", "reviewer", { record_id: made.id, values: { code: "U-3" } });
+    await expect(
+      h.run("update-record", "admin", {
+        record_id: made.id,
+        values: { code: "U-1" },
+        expected: { code: mine.values.code },
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        e.message === "Rowan Reviewer changed Code after you. Undo would replace their change.",
+    );
+    // Held as sent, the undo applies.
+    const back = await h.run<{ values: Record<string, unknown> }>("update-record", "reviewer", {
+      record_id: made.id,
+      values: { code: "U-2" },
+      expected: { code: "U-3" },
+    });
+    expect(back.values.code).toBe("U-2");
+  });
+
+  it("orders by the name each record shows, accents with their letter", async () => {
+    await h.run("create-record", "admin", { object_id: objectId, values: { title: "Émile fund" } });
+    const names = (
+      await list({ sort: "attribute", sort_attribute: `attribute:${attribute.title}` })
+    ).items.map((r) => r.title);
+    const sorted = [...names].sort((a, b) =>
+      (a ?? "\uffff").localeCompare(b ?? "\uffff", "und", { sensitivity: "base" }),
+    );
+    expect(names).toEqual(sorted);
+    expect(names.indexOf("Émile fund")).toBeLessThan(names.indexOf("Hidden harbour"));
   });
 });

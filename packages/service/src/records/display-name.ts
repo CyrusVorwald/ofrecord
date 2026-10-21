@@ -52,11 +52,17 @@ export const recordDisplayName = (
 /**
  * Whether value `v` of Attribute `a` is held now, or at `asOf`, among the Attributes that may title
  * a Record: the one its Object chose, else any text or record Attribute. As of an instant, an
- * Attribute archived since still names the Record; the choice is read as it is now.
+ * Attribute archived since still names the Record, and the choice is the one in force then
+ * (`object_namings`, wave 7).
  */
 const titling = (v: SQL, a: SQL, asOf: Date | null) =>
   sql`${a}.type IN ('text', 'record_reference') AND ${a}.object_id IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM objects o WHERE o.id = ${a}.object_id AND o.title_attribute_id IS NOT NULL AND o.title_attribute_id <> ${a}.id)
+    AND NOT EXISTS (${
+      asOf
+        ? sql`SELECT 1 FROM object_namings n WHERE n.object_id = ${a}.object_id AND n.attribute_id IS NOT NULL AND n.attribute_id <> ${a}.id
+                AND n.active_from <= ${asOf} AND (n.active_until IS NULL OR n.active_until > ${asOf})`
+        : sql`SELECT 1 FROM objects o WHERE o.id = ${a}.object_id AND o.title_attribute_id IS NOT NULL AND o.title_attribute_id <> ${a}.id`
+    })
     AND ${
       asOf
         ? sql`${v}.active_from <= ${asOf} AND (${v}.active_until IS NULL OR ${v}.active_until > ${asOf}) AND (${a}.archived_at IS NULL OR ${a}.archived_at > ${asOf})`
@@ -156,6 +162,12 @@ export async function retitleCases(
   recordId: string,
   where: SQL,
 ): Promise<{ id: string; project_id: string }[]> {
+  // Holds the Object's row while it titles, so a change of the naming attribute waits for this
+  // write, and this write, once that change commits, reads the new choice; that change's own jobs
+  // then title the case again (records/index.ts, `changeNaming`).
+  await tx.execute(
+    sql`SELECT 1 FROM objects WHERE id = (SELECT object_id FROM records WHERE id = ${recordId}) FOR SHARE`,
+  );
   const text = (await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null)).text(
     recordId,
   );

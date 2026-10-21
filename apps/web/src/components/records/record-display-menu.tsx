@@ -26,12 +26,13 @@ export interface RecordDisplayProps {
 
 /** An order as the select names it: its sort, its Attribute, and its direction. */
 const orderValue = (d: RecordDisplay) =>
-  d.sort === "attribute" ? `${d.sort_attribute}|${d.direction}` : `created|${d.direction}`;
+  d.sort === "attribute" ? `${d.sort_attribute}|${d.direction}` : `${d.sort}|${d.direction}`;
 const orderChange = (value: string): Partial<RecordDisplay> => {
   const [sort = "created", direction = "asc"] = value.split("|");
+  const way = direction as "asc" | "desc";
   return sort === "created"
-    ? { sort: "created", sort_attribute: undefined, direction: direction as "asc" | "desc" }
-    : { sort: "attribute", sort_attribute: sort, direction: direction as "asc" | "desc" };
+    ? { sort, sort_attribute: undefined, direction: way }
+    : { sort: "attribute", sort_attribute: sort, direction: way };
 };
 
 /**
@@ -64,6 +65,7 @@ export function RecordDisplayMenu(props: RecordDisplayProps) {
       onOpenChange={setOpen}
       words={orderName(display, attributes)}
       differs={props.differs}
+      onPhone
     >
       <div className="flex flex-col gap-3 text-sm">
         <Row label="Ordering" id={`${id}-order`}>

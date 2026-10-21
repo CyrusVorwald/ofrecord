@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { QueryFilter } from "../case-query.ts";
 import {
   clientId,
@@ -451,12 +452,19 @@ export const ViewPreferenceRow = z
   .meta({ id: "ViewPreferenceRow" });
 
 /** A list's key: a saved View's, or a built-in list's. */
-const viewKey = z
-  .string()
-  .regex(
-    /^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$/,
-    "Name a view as view:<id>, builtin:<key>, or records:<object id>.",
-  );
+const viewKey = z.union([
+  z
+    .string()
+    .regex(
+      /^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$/,
+      "Name a view as view:<id> or builtin:<key>.",
+    ),
+  // All of an Object's Records (wave 7), since the API version that added the records list's display.
+  since(
+    z.string().regex(/^records:[0-9a-f-]{36}$/, "Name an object's records as records:<object id>."),
+    "2026-10-21",
+  ),
+]);
 
 export const listViewPreferences = contract({
   name: "list-view-preferences",

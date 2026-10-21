@@ -34,7 +34,7 @@ import {
   viewFrom,
   withoutFilters,
 } from "@/lib/case-list";
-import { shownDisplay, useListDisplay, viewPreferences } from "@/lib/display";
+import { shownDisplay, useListDisplay, useSetDefault, viewPreferences } from "@/lib/display";
 import { useFilterMemory } from "@/lib/filter-memory";
 import { formatInstant } from "@/lib/format";
 import { useHiddenByFilters } from "@/lib/hidden";
@@ -44,7 +44,7 @@ import { QueryWhenContext, queryWhen } from "@/lib/query-when";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { cases, processList, useProject } from "@/lib/tables";
-import { useViewRows, useViewWrites, viewList } from "@/lib/views";
+import { useViewRows, viewList } from "@/lib/views";
 
 /**
  * A Project's cases as the address says: which View, which search and filters, what order and
@@ -343,10 +343,8 @@ function useDisplay(
   search: CasesSearch,
   go: (next: CasesSearch, options?: { replace?: boolean }) => void,
 ) {
-  const session = useSession();
   const project = useProject();
   const own = useListDisplay(projectId, view);
-  const writes = useViewWrites(projectId, session);
   const fields = useCaseFields(projectId, true).fields;
   const display = displayOf(search, own.display);
   const linked = Object.keys(displayOf(search, {} as ListDisplay)).length > 0;
@@ -364,6 +362,11 @@ function useDisplay(
     return rest;
   };
   const row = view.row;
+  // The reader's own display goes back to the View's once the server has made it everyone's.
+  const setDefault = useSetDefault(projectId, project.name, row, () => {
+    own.reset();
+    if (linked) go(unlinked(), { replace: true });
+  });
   const displayProps: DisplayProps = {
     display,
     differs: own.differs || linked,
@@ -378,24 +381,11 @@ function useDisplay(
       own.reset();
       if (linked) go(unlinked(), { replace: true });
     },
-    defaultFor: row && {
-      whom: row.is_shared
-        ? `everyone who opens ${row.name} in ${project.name}`
-        : `you alone, since ${row.name} is a private view`,
-      shared: row.is_shared,
-    },
-    onSetDefault: row?.may_change
-      ? () => {
-          writes.update.mutate({
-            project_id: projectId,
-            view_id: row.id,
-            expected_updated_at: row.updated_at,
-            definition: { ...row.definition, ...display },
-          });
-          own.reset();
-          if (linked) go(unlinked(), { replace: true });
-        }
-      : undefined,
+    defaultFor: setDefault.defaultFor,
+    onSetDefault:
+      setDefault.setDefault && row
+        ? () => setDefault.setDefault?.({ ...row.definition, ...display })
+        : undefined,
   };
   return { display, displayProps, fields };
 }

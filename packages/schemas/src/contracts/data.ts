@@ -36,7 +36,7 @@ export const ObjectRow = z
      * The Attribute whose value names each Record (wave 7), chosen in the Object's settings; null
      * keeps the rule, its first text or record Attribute, in the order they were made, that holds a value.
      */
-    title_attribute_id: z.string().nullable(),
+    title_attribute_id: since(z.string().nullable(), "2026-10-21"),
     archived_at: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
@@ -140,7 +140,7 @@ export const ValueRow = z
     /** The Project of the Case that held the value, or null when the Record held it. */
     project_id: z.string().nullable(),
     /** For a reference the reader can see, the Record it names, so the value links to it (wave 7). */
-    reference: RecordLink.nullable(),
+    reference: since(RecordLink.nullable(), "2026-10-21"),
   })
   .meta({ id: "ValueRow" });
 
@@ -228,7 +228,7 @@ export const updateObject = contract({
      * The text or record Attribute of the object whose value names each record; null goes back to
      * the rule, its first such Attribute that holds a value. Left as it is when absent.
      */
-    title_attribute_id: rowId.nullable().optional(),
+    title_attribute_id: since(rowId.nullable().optional(), "2026-10-21"),
   }),
   output: ObjectRow,
   permissions: ["project.definitions.manage"],
@@ -305,6 +305,16 @@ export const archiveAttribute = contract({
     "Archives an attribute; built-in attributes cannot be archived, nor one the current version of a process or of an intake form uses.",
 });
 
+/**
+ * The link of each reference value on a page of Records (wave 7): the Record holding it, the
+ * Attribute's key, and the Record it names, one the caller can read. Beside the rows, which the
+ * change feed replicates unchanged.
+ */
+const ReferenceLinks = since(
+  z.array(z.object({ record_id: z.string(), slug: z.string(), reference: RecordLink })).optional(),
+  "2026-10-21",
+);
+
 /** The case a records list shows beside a record (wave 7): its latest open case, else its latest. */
 const RecordCase = z
   .object({
@@ -335,19 +345,23 @@ export const listRecords = contract({
     filter: filterFor("records").optional(),
     as_of: optionalInstant,
     /** The order: as the records were made, or by one attribute's value, which `sort_attribute` names (wave 7). */
-    sort: z.enum(recordSorts).default("created"),
-    sort_attribute: attributeKey.optional(),
-    direction: z.enum(sortDirections).default("asc"),
+    sort: since(z.enum(recordSorts).default("created"), "2026-10-21"),
+    sort_attribute: since(attributeKey.optional(), "2026-10-21"),
+    direction: since(z.enum(sortDirections).default("asc"), "2026-10-21"),
     /** Whether each record on the page comes with the case shown for it in `cases` (wave 7). */
-    cases: queryBoolean.optional(),
+    cases: since(queryBoolean.optional(), "2026-10-21"),
     ...pageInput,
   }),
-  output: countedPage(RecordRow).extend({
+  output: page(RecordRow).extend({
+    /** On the first page, how many records the filter and search keep; null on later pages. */
+    total: since(z.int().nullable(), "2026-10-21"),
     /**
      * With `cases`, for each record on the page that has a case the caller can read: its latest
      * open case, else its latest, and how many more it has.
      */
-    cases: z.array(RecordCase).optional(),
+    cases: since(z.array(RecordCase).optional(), "2026-10-21"),
+    /** The link of each reference value on the page the caller can follow. */
+    links: ReferenceLinks,
   }),
   permissions: ["project.read"],
   description:
@@ -363,6 +377,7 @@ export const searchRecords = contract({
   group: "data",
   kind: "read",
   tier: 1,
+  since: "2026-10-21",
   method: "GET",
   path: "/projects/{project_id}/record-search",
   input: z.strictObject({
@@ -394,10 +409,10 @@ export const getRecordsByIds = contract({
   method: "POST",
   path: "/records/by-ids",
   input: z.strictObject({ ids: z.array(rowId).min(1).max(200), as_of: optionalInstant }),
-  output: z.object({ items: z.array(RecordWithPeople) }),
+  output: z.object({ items: z.array(RecordWithPeople), links: ReferenceLinks }),
   permissions: ["project.read"],
   description:
-    "Records by id, with their values; ids the caller cannot see are left out. A party's record lists the people invited for it.",
+    "Records by id, with their values; ids the caller cannot see are left out. A party's record lists the people invited for it. `links` names, for each value that refers to a record the caller can read, that record and its object.",
 });
 
 export const getRecordHistory = contract({
@@ -407,7 +422,13 @@ export const getRecordHistory = contract({
   tier: 1,
   method: "GET",
   path: "/records/{record_id}/history",
-  input: z.strictObject({ record_id: rowId, as_of: optionalInstant, ...pageInput }),
+  input: z.strictObject({
+    record_id: rowId,
+    as_of: optionalInstant,
+    /** Only the values of the Attribute with this key, as a value's own history reads them (wave 7). */
+    attribute: since(slug.optional(), "2026-10-21"),
+    ...pageInput,
+  }),
   output: page(ValueRow),
   permissions: ["project.read"],
   description:
@@ -423,8 +444,15 @@ export const listRecordCases = contract({
   path: "/records/{record_id}/cases",
   input: z.strictObject({ record_id: rowId, ...pageInput }),
   output: countedPage(CaseListItem).extend({
-    /** On the first page, how many of the cases are still open, which a change to the record re-evaluates (wave 7). */
-    open_total: z.int().nullable().optional(),
+    /**
+     * On the first page, whether a change to the record re-checks open cases (wave 7): every open
+     * case about it or naming it, counted as the System counts them, with how many only when the
+     * caller can read every one of them; null on later pages.
+     */
+    rechecks: since(
+      z.object({ any: z.boolean(), count: z.int().nullable() }).nullable().optional(),
+      "2026-10-21",
+    ),
     /** On the first page, each Project the cases are in, with how many, in the order the rows run. */
     projects: z
       .array(z.object({ id: z.string(), name: z.string(), slug: z.string(), total: z.int() }))
@@ -461,13 +489,21 @@ export const updateRecord = contract({
   tier: 2,
   method: "PATCH",
   path: "/records/{record_id}",
-  input: z.strictObject({ record_id: rowId, values: z.record(z.string(), z.unknown()) }),
+  input: z.strictObject({
+    record_id: rowId,
+    values: z.record(z.string(), z.unknown()),
+    /**
+     * What each named value must hold now for the change to apply, as an Undo sends it (wave 7):
+     * a value someone changed since answers 409, naming who.
+     */
+    expected: since(z.record(z.string(), z.unknown()).optional(), "2026-10-21"),
+  }),
   output: RecordRow,
   permissions: ["project.write"],
   confirmation: "Change the record's values. Earlier values are kept.",
   errors: ["project-archived"],
   description:
-    "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409.",
+    "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated once for the whole change. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409, and so does a value that no longer holds what `expected` says, naming who changed it.",
 });
 
 /**

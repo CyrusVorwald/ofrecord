@@ -7,7 +7,7 @@ import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { inGroup, useActions } from "@/lib/actions";
-import { useKeyedDisplay } from "@/lib/display";
+import { useKeyedDisplay, useSetDefault } from "@/lib/display";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import {
   namingAttribute,
@@ -17,12 +17,10 @@ import {
   recordViewDisplay,
   shownColumns,
 } from "@/lib/record-display";
-import { useSession } from "@/lib/session";
 import { attributeList, type DataObject, type Project, processList, records } from "@/lib/tables";
-import { useViewWrites } from "@/lib/views";
 import { RecordDisplayMenu, type RecordDisplayProps } from "./record-display-menu";
 import { RecordForm } from "./record-form";
-import { RecordTable, type ShownCase } from "./record-table";
+import { linksOf, RecordTable, type ShownCase } from "./record-table";
 import { type RecordListState, RecordViewsBar, recordViews } from "./record-views";
 
 const NEW = "new-record";
@@ -110,6 +108,7 @@ export function RecordList({
           display={display}
           onDisplay={(change) => shape.own.change(change)}
           cases={read.cases}
+          links={read.links}
           total={data.pages[0]?.total ?? null}
           itemProps={itemProps}
           onOpen={(id) => void open(id)}
@@ -127,6 +126,7 @@ export function RecordList({
         state={shown}
         onChange={setShown}
         definition={recordDefinition(display)}
+        titleAttributeId={object.title_attribute_id}
         search={{
           value: q,
           onChange: setSearch,
@@ -176,7 +176,9 @@ function useRecordDisplay(project: Project, object: DataObject, viewId: string |
     recordListKey(object.id, viewId),
     recordViewDisplay(row, object, attributes),
   );
-  const writes = useViewWrites(project.id, useSession());
+  // The View's filter with the reader's order and columns, and nothing a records list has no
+  // place for, even from a View saved before records had a display of their own (N7).
+  const setDefault = useSetDefault(project.id, project.name, row, own.reset);
   const menu: RecordDisplayProps = {
     display: own.display,
     onChange: (change: Partial<RecordDisplay>) => own.change(change),
@@ -184,23 +186,15 @@ function useRecordDisplay(project: Project, object: DataObject, viewId: string |
     naming,
     differs: own.differs,
     onReset: own.reset,
-    onSetDefault: row?.may_change
-      ? () => {
-          writes.update.mutate({
-            project_id: project.id,
-            view_id: row.id,
-            expected_updated_at: row.updated_at,
-            definition: { ...row.definition, ...recordDefinition(own.display) },
-          });
-          own.reset();
-        }
-      : undefined,
-    defaultFor: row && {
-      whom: row.is_shared
-        ? `everyone who opens ${row.name} in ${project.name}`
-        : `you alone, since ${row.name} is a private view`,
-      shared: row.is_shared,
-    },
+    onSetDefault:
+      setDefault.setDefault && row
+        ? () =>
+            setDefault.setDefault?.({
+              ...(row.definition.filter ? { filter: row.definition.filter } : {}),
+              ...recordDefinition(own.display),
+            })
+        : undefined,
+    defaultFor: setDefault.defaultFor,
   };
   return { attributes, naming, own, menu };
 }
@@ -236,7 +230,12 @@ function useRecordRows(
         pages.flatMap((page) => (page.cases ?? []).map((c) => [c.record_id, c] as const)),
       )
     : undefined;
-  return { query, rows: pages.flatMap((page) => page.items), cases };
+  return {
+    query,
+    rows: pages.flatMap((page) => page.items),
+    cases,
+    links: linksOf(pages.flatMap((page) => page.links ?? [])),
+  };
 }
 
 /** What an empty list says: nothing matches, or nothing yet, with New record for who may. */

@@ -24,6 +24,7 @@ import { RecordDetails, valueId } from "./record-details";
 import { useRecordFields } from "./record-form";
 import { RECORD_HEADING } from "./record-list";
 import { RecordPeople } from "./record-people";
+import { linksOf } from "./record-table";
 import { ValueHistory } from "./value-history";
 
 const EDIT = "edit-record";
@@ -43,17 +44,17 @@ export function RecordPage({
   invite?: boolean;
 }) {
   // Found by the loader, which answers not found for a record the reader cannot see.
-  const { items } = useSuspenseQuery(recordOptions(recordId, asOf)).data;
+  const { items, links } = useSuspenseQuery(recordOptions(recordId, asOf)).data;
   const record = items[0] as (typeof items)[number];
   const fields = useRecordFields(object.id);
   const editable = useMayChange(project, object, "update-record") && !asOf;
   // A Party's cases are the assistant's scope here; no other record offers it.
   const assistant = useAssistantOpen(!!record.people && !asOf);
   const { name } = recordName(record, object.name);
-  // How many open cases a change re-evaluates, from the first page of the record's cases.
-  const openCases =
+  // Whether a change re-checks open cases, from the first page of the record's cases.
+  const rechecks =
     useInfiniteQuery(recordCases.infiniteListOptions({ record_id: record.id, limit: 50 })).data
-      ?.pages[0]?.open_total ?? null;
+      ?.pages[0]?.rechecks ?? null;
   useActions(
     useMemo(
       () =>
@@ -120,8 +121,10 @@ export function RecordPage({
                   name={name}
                   fields={fields}
                   editable={editable}
-                  openCases={openCases}
+                  rechecks={rechecks}
+                  links={linksOf(links ?? []).get(record.id) ?? new Map()}
                   projectSlug={project.slug}
+                  asOf={asOf}
                 />
               </Section>
               {/* The Views pinned on a Party's page, in each Project (wave 6). */}

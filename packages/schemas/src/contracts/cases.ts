@@ -243,8 +243,6 @@ export const Fact = z
     slug: z.string(),
     label: z.string(),
     text: z.string(),
-    /** For a value that names one Record the reader can see, that Record, so the value links to it. */
-    reference: RecordLink.optional(),
   })
   .meta({ id: "Fact" });
 

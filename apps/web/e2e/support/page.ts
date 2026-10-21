@@ -155,3 +155,18 @@ export async function addToContext(page: Page, act: string) {
   await page.getByRole("button", { name: "Add to the case's context" }).click();
   await page.getByRole("menuitem", { name: act }).click();
 }
+
+/**
+ * Opens one value's history on a record's page, as a reader does: from the value's menu on a phone,
+ * where no clock is drawn, else its clock; gives the history.
+ */
+export async function openValueHistory(page: Page, label: string) {
+  if (phone(page)) {
+    await page
+      .getByRole("term")
+      .filter({ hasText: new RegExp(`^${label}$`) })
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "View history" }).click();
+  } else await page.getByRole("button", { name: `History of ${label}` }).click();
+  return page.getByRole("dialog", { name: `History of ${label}` });
+}

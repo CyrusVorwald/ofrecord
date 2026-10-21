@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
 import { Toaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
@@ -81,7 +82,7 @@ const queries = (
           items: [caseRow(4)],
           next_cursor: null,
           total: 1,
-          open_total: openCases,
+          rechecks: { any: openCases > 0, count: openCases },
           projects: [{ id: PROJECT_ID, name: "Purchasing", slug: "purchasing", total: 1 }],
         },
       ],
@@ -131,28 +132,60 @@ export const Details: Story = {
 };
 
 const vendorValue = /^Sentinel vendor: Sentinel vendor 1\. Edit$/;
+const amountValue = /^Sentinel amount: /;
+
+/** Types into the vendor's field, then presses the page's heading, leaving the field. */
+async function typeAndLeave(
+  canvas: ReturnType<typeof within>,
+  userEvent: {
+    click: (e: Element) => Promise<void>;
+    type: (e: Element, t: string) => Promise<void>;
+  },
+) {
+  await typeIntoVendor(canvas, userEvent, " Ltd");
+  await userEvent.click(canvas.getByRole("heading", { name: "Sentinel vendor 1", level: 1 }));
+}
+
+/** Opens the vendor's field in place and types `text` into it. */
+async function typeIntoVendor(
+  canvas: ReturnType<typeof within>,
+  userEvent: {
+    click: (e: Element) => Promise<void>;
+    type: (e: Element, t: string) => Promise<void>;
+  },
+  text: string,
+) {
+  await userEvent.click(canvas.getByRole("button", { name: vendorValue }));
+  await userEvent.type(canvas.getByRole("textbox", { name: /Sentinel vendor/ }), text);
+}
+
+/** The toasts, which a story shows beside the page. */
+const withToaster = [
+  (Story: () => ReactNode) => (
+    <>
+      <Story />
+      <Toaster />
+    </>
+  ),
+];
 
 /**
- * A value is edited where it stands: a press opens its field with its value; Enter sends that
- * value alone, focus returns to it, and a toast says what changed, with Undo, which sets it back.
+ * With an open case using the record, a value is edited where it stands and the change waits:
+ * Enter saves it, in one write, focus returns to the value, and a toast says what changed, with
+ * Undo, which sets back the value it replaced, sending what it set as expected.
  */
 export const EditInPlace: Story = {
   name: "Edit in place",
-  decorators: [
-    (Story) => (
-      <>
-        <Story />
-        <Toaster />
-      </>
-    ),
-  ],
+  decorators: withToaster,
   beforeEach: () => saving(),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: vendorValue }));
     const vendor = canvas.getByRole("textbox", { name: /Sentinel vendor/ });
     await expect(vendor).toHaveFocus();
     await expect(vendor).toHaveValue("Vendor 1");
-    await expect(canvas.getByText(/Saving re-evaluates 1 open case\./)).toBeVisible();
+    await expect(
+      canvas.getByText("Saving re-checks the 1 open case that uses this record."),
+    ).toBeVisible();
     await userEvent.clear(vendor);
     await userEvent.type(vendor, "Acme{Enter}");
     await waitFor(() => expect(sent).toEqual([{ values: { vendor: "Acme" } }]));
@@ -162,7 +195,68 @@ export const EditInPlace: Story = {
       await body.findByText("Changed Sentinel vendor of Sentinel vendor 1"),
     ).toBeVisible();
     await userEvent.click(body.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(sent.at(-1)).toEqual({ values: { vendor: "Vendor 1" } }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual({
+        values: { vendor: "Vendor 1" },
+        expected: { vendor: "Vendor 1" },
+      }),
+    );
+  },
+};
+
+/**
+ * Two values changed while an open case uses the record are one change: "Save 2 changes" sends
+ * them in one write, so the case is re-checked once against the whole new record.
+ */
+export const SeveralChangesTogether: Story = {
+  name: "Several changes together",
+  beforeEach: () => saving(),
+  play: async ({ canvas, userEvent }) => {
+    await typeIntoVendor(canvas, userEvent, " Ltd");
+    await userEvent.click(canvas.getByRole("button", { name: amountValue }));
+    const amount = canvas.getByRole("textbox", { name: /Sentinel amount/ });
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "900");
+    await expect(sent).toEqual([]);
+    await userEvent.click(canvas.getByRole("button", { name: "Save 2 changes" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          values: {
+            vendor: "Vendor 1 Ltd",
+            amount: expect.objectContaining({ amount: "900" }),
+          },
+        },
+      ]),
+    );
+  },
+};
+
+/** An Undo of a value someone changed since is refused in the server's sentence, in its toast. */
+export const UndoRefused: Story = {
+  name: "Undo refused",
+  decorators: withToaster,
+  beforeEach: () =>
+    saving((body) =>
+      body.expected
+        ? json(
+            409,
+            failure(
+              "conflict",
+              "Sam Lee changed Sentinel vendor after you. Undo would replace their change.",
+            ),
+          )
+        : undefined,
+    ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await typeIntoVendor(canvas, userEvent, " Ltd{Enter}");
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("button", { name: "Undo" }));
+    await expect(
+      await body.findByText(
+        "Sam Lee changed Sentinel vendor after you. Undo would replace their change.",
+      ),
+    ).toBeVisible();
   },
 };
 
@@ -171,52 +265,48 @@ export const EscapeCancels: Story = {
   name: "Escape cancels",
   beforeEach: () => saving(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: vendorValue }));
-    await userEvent.type(canvas.getByRole("textbox", { name: /Sentinel vendor/ }), " Ltd{Escape}");
+    await typeIntoVendor(canvas, userEvent, " Ltd{Escape}");
     await waitFor(() => expect(canvas.getByRole("button", { name: vendorValue })).toHaveFocus());
     await expect(sent).toEqual([]);
   },
 };
 
 /**
- * Leaving a changed field sends nothing while an open case is about the record, since a change
- * re-evaluates it (product principle 8): the field stays open until Enter or Escape.
+ * Leaving a changed field sends nothing while an open case uses the record, since a change
+ * re-checks it (product principle 8): the field stays open until Enter, Save, or Escape.
  */
 export const LeavingWithOpenCases: Story = {
   name: "Leaving with open cases",
   beforeEach: () => saving(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: vendorValue }));
-    await userEvent.type(canvas.getByRole("textbox", { name: /Sentinel vendor/ }), " Ltd");
-    await userEvent.click(canvas.getByRole("heading", { name: "Sentinel vendor 1", level: 1 }));
+    await typeAndLeave(canvas, userEvent);
     await expect(canvas.getByRole("textbox", { name: /Sentinel vendor/ })).toHaveValue(
       "Vendor 1 Ltd",
     );
+    await expect(canvas.getByRole("button", { name: "Save 1 change" })).toBeVisible();
     await expect(sent).toEqual([]);
   },
 };
 
-/** With no open case about the record, leaving a changed field sends it, as Linear's fields do. */
+/** With no open case using the record, leaving a changed field saves it, as Attio's fields do. */
 export const LeavingWithNoOpenCase: Story = {
   name: "Leaving with no open case",
   parameters: { queries: queries(commenter(), recordRow(1), recordAttributes, 0) },
   beforeEach: () => saving(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: vendorValue }));
-    await userEvent.type(canvas.getByRole("textbox", { name: /Sentinel vendor/ }), " Ltd");
-    await userEvent.click(canvas.getByRole("heading", { name: "Sentinel vendor 1", level: 1 }));
+    await typeAndLeave(canvas, userEvent);
     await waitFor(() => expect(sent).toEqual([{ values: { vendor: "Vendor 1 Ltd" } }]));
   },
 };
 const sent: Record<string, unknown>[] = [];
-function saving() {
+function saving(answer?: (body: Record<string, unknown>) => Response | undefined) {
   sent.length = 0;
   return mockApi([
     [
       /PATCH .*\/records\/[^/]+$/,
       (_request, body) => {
-        sent.push({ values: body.values });
-        return json(200, recordRow(1));
+        sent.push({ values: body.values, ...(body.expected ? { expected: body.expected } : {}) });
+        return answer?.(body) ?? json(200, recordRow(1));
       },
     ],
   ]);
@@ -241,7 +331,7 @@ export const ProblemAtAField: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /^Sentinel amount: / }));
+    await userEvent.click(canvas.getByRole("button", { name: amountValue }));
     const amount = canvas.getByRole("textbox", { name: /Sentinel amount/ });
     await userEvent.clear(amount);
     await userEvent.type(amount, "99{Enter}");
@@ -256,8 +346,7 @@ export const ProblemAtAField: Story = {
 export const Pending: Story = {
   beforeEach: () => mockApi([[/PATCH /, never]]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: vendorValue }));
-    await userEvent.type(canvas.getByRole("textbox", { name: /Sentinel vendor/ }), " Ltd{Enter}");
+    await typeIntoVendor(canvas, userEvent, " Ltd{Enter}");
     await waitFor(() =>
       expect(canvas.getByRole("form", { name: "Edit Sentinel vendor" })).toHaveAttribute(
         "aria-busy",
