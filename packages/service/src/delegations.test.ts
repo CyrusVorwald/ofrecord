@@ -8,6 +8,7 @@ import type {
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadCase } from "./cases/load-state.ts";
+import { ensureRole } from "./organization/writes.ts";
 import { rows } from "./session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase, type Person } from "./testing/harness.ts";
 
@@ -449,6 +450,53 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     const after = (await h.run<{ items: DelegationRow[] }>("list-delegations", "approver", {}))
       .items.length;
     expect(after).toBe(before);
+  });
+
+  it("a manager of one project revoking the group's member there ends only that one", async () => {
+    const scope = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
+    const managerRole = await h.sql("admin", (tx) =>
+      ensureRole(tx, scope, "Assignments manager", ["project.read", "project.assignments.manage"]),
+    );
+    await h.run("grant-role", "admin", {
+      member_id: h.people.requester.memberId,
+      role_id: managerRole,
+      project_id: second,
+    });
+    const made = (await across([first, second], { starts_at: undefined })).items;
+    const there = made.find((d) => d.project_id === second);
+    await h.run("revoke-delegation", "requester", {
+      project_id: second,
+      delegation_id: there?.id,
+    });
+    const after = (
+      await h.run<{ items: DelegationRow[] }>("list-delegations", "approver", {})
+    ).items
+      .filter((d) => d.group_id === made[0]?.group_id)
+      .map((d) => [d.project_id, d.standing]);
+    expect(after).toEqual([
+      [first, "in_force"],
+      [second, "revoked"],
+    ]);
+    await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made[0]?.id });
+  });
+
+  it("names its days in the zone they were named in (a New York evening)", async () => {
+    // 21:00 in New York on 23 October: the start, 24 October, is still ahead there.
+    const evening = new Date("2026-10-24T01:00:00Z");
+    h.clock.set(evening);
+    const made = (
+      await across([first], {
+        starts_at: "2026-10-24T04:00:00.000Z",
+        ends_at: "2026-10-31T04:00:00.000Z",
+        time_zone: "America/New_York",
+      })
+    ).items[0];
+    expect(made?.standing).toBe("scheduled");
+    expect(made?.time_zone).toBe("America/New_York");
+    expect(made?.text).toBe(
+      "You delegated approvals to Rowan Reviewer from 24 October 2026 until 30 October 2026.",
+    );
+    await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made?.id });
   });
 
   it("says when a member is away while a delegation of theirs is in force", async () => {

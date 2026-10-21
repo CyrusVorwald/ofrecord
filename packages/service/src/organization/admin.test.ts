@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { ensureRole } from "../organization/writes.ts";
+import { ensureRole, REVOKE_HOLD_MS } from "../organization/writes.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -544,9 +544,51 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         await h.run("revoke-role", "admin", { role_grant_id: g.id });
     await fails(h.decide("approver", at.case.id, "approval", "Approve"), "not-eligible");
     expect(await approval()).toEqual([{ status: "open" }]);
+    // The repair waits out the Undo window (wave 7, SA-1), then runs.
+    await h.drain();
+    expect(await approval()).toEqual([{ status: "open" }]);
+    h.clock.advance(REVOKE_HOLD_MS);
     await h.drain();
     expect(await approval()).toEqual([{ status: "no_longer_needed" }]);
     await h.grantRole("approver", "Approver");
+  });
+
+  it("an Undo inside the window re-routes nothing and sends nothing (wave 7, SA-1)", async () => {
+    const at = await h.purchaseToApproval();
+    await h.run("reassign", "admin", {
+      project_id: projectId,
+      case_id: at.case.id,
+      requirement_id: "approval",
+      assignee_actor_ids: [h.people.approver.id],
+    });
+    await h.drain();
+    const state = () =>
+      h.sql("system", (tx) =>
+        rows<{ assignments: string; notices: number }>(
+          tx,
+          sql`SELECT (SELECT string_agg(a.id::text || a.status, ',' ORDER BY a.id) FROM assignments a WHERE a.case_id = ${at.case.id}) AS assignments,
+                     (SELECT count(*)::int FROM notifications n WHERE n.case_id = ${at.case.id}) AS notices`,
+        ),
+      );
+    const before = await state();
+    const revoked: { role_grant_id: string; role_id: string; project_id: string | null }[] = [];
+    for (const g of await grantsOf(h.people.approver.memberId))
+      if (g.role_id === roles.Approver) {
+        await h.run("revoke-role", "admin", { role_grant_id: g.id });
+        revoked.push({ role_grant_id: g.id, role_id: g.role_id, project_id: g.project_id });
+      }
+    h.clock.advance(3_000);
+    await h.drain();
+    for (const g of revoked)
+      await h.run("grant-role", "admin", {
+        member_id: h.people.approver.memberId,
+        role_id: g.role_id,
+        project_id: g.project_id,
+        reason: "Undo of the revoke a moment before.",
+      });
+    h.clock.advance(REVOKE_HOLD_MS);
+    await h.drain();
+    expect(await state()).toEqual(before);
   });
 
   it("revoking an invited member's grant repairs no case", async () => {

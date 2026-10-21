@@ -493,6 +493,11 @@ export const delegations = pgTable(
      * for one made alone.
      */
     groupId: uuid("group_id"),
+    /**
+     * The IANA time zone its days were named in, whose local midnights it starts and ends at; null
+     * for UTC (wave 7, SA-6).
+     */
+    timeZone: text("time_zone"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -511,6 +516,9 @@ export const delegations = pgTable(
       c.index(t.projectId),
       c.index(t.toActorId, t.projectId),
       c.index(t.groupId),
+      // A member's delegations in force, for when they are away (wave 7, SA-6).
+      c.index(t.fromActorId, t.endsAt),
+      c.check("time_zone", sql`length(${t.timeZone}) between 1 and 64`),
     ];
   },
 );

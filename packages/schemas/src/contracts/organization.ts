@@ -49,7 +49,8 @@ export const MemberRow = z
     joined_at: since(z.string().nullable(), "2026-10-21"),
     /**
      * When they were last seen signed in: the newest of their sessions' activity and their last
-     * sign-in; null before their first, and to a caller who administers no member.
+     * sign-in; null before their first, and to a caller who does not hold `org.members.manage`
+     * across the organization.
      */
     last_seen_at: since(z.string().nullable(), "2026-10-21"),
     /**
@@ -57,6 +58,8 @@ export const MemberRow = z
      * someone decides for them (wave 7, SA-6); null otherwise, and where the caller reads none.
      */
     away_until: since(z.string().nullable(), "2026-10-21"),
+    /** When they were last invited: an invitation sent again or a removed member invited again; null for one never invited. */
+    invited_at: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "MemberRow" });
 
@@ -459,6 +462,8 @@ export const exportMembers = contract({
   tier: 2,
   since: "2026-10-21",
   method: "POST",
+  // It sends every member's address out of the organization, so an outside client's call is drafted.
+  sensitive: ["outside"],
   path: "/members/export",
   input: exportInput,
   output: z
@@ -483,6 +488,8 @@ export const updateOrganization = contract({
   kind: "write",
   tier: 2,
   since: "2026-10-21",
+  // The name every invitation and notice carries: drafted, as the organization's settings are.
+  sensitive: ["access"],
   idempotent: true,
   method: "PATCH",
   path: "/organization",

@@ -22,6 +22,7 @@ import {
   insertProject,
   nameFromEmail,
   placeholder,
+  REVOKE_HOLD_MS,
   reprojectForGrants,
 } from "./writes.ts";
 
@@ -42,7 +43,9 @@ export const memberColumns = (
   CASE WHEN m.status = 'invited' THEN NULL ELSE COALESCE(${signIn("min")}, m.created_at) END AS joined_at,
   GREATEST(${signIn("max")}, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.actor_id = m.actor_id)) AS last_seen_at,
   (SELECT max(d.ends_at) FROM delegations d WHERE d.from_actor_id = m.actor_id AND d.revoked_at IS NULL
-      AND d.starts_at <= ${now} AND d.ends_at > ${now}) AS away_until`;
+      AND d.starts_at <= ${now} AND d.ends_at > ${now}) AS away_until,
+  COALESCE((SELECT max(e.occurred_at) FROM audit_events e WHERE e.kind = 'member.invited' AND e.subject_id = m.id),
+      CASE WHEN m.status = 'invited' THEN m.created_at END) AS invited_at`;
 const grantColumns = sql`id, member_id, role_id, project_id, created_at, revoked_at`;
 export const projectColumns = sql`id, name, slug, archived_at, created_at, updated_at`;
 
@@ -56,15 +59,17 @@ const memberRow = async (ctx: OperationContext, id: string) =>
     ),
   );
 
-/** Whether the caller administers members anywhere: the one who may read when others were last seen. */
-const administersMembers = (ctx: OperationContext) =>
-  ctx.permissions.organization.has("org.members.manage") ||
-  ctx.permissions.organization.has("project.manage") ||
-  Object.values(ctx.permissions.projects()).some((held) => held.includes("project.manage"));
+/**
+ * Whether the caller may read when others were last seen: who manages members across the
+ * Organization, as who may export them (wave 7, SA-2). A project's administrator reads when each
+ * joined, never when they were last signed in.
+ */
+const readsLastSeen = (ctx: OperationContext) =>
+  ctx.permissions.organization.has("org.members.manage");
 
-/** A member row as the caller may read it: when they were last seen only to an administrator. */
+/** A member row as the caller may read it: when they were last seen only to who manages members. */
 export const seenBy = <R extends { last_seen_at?: unknown }>(ctx: OperationContext, row: R): R =>
-  administersMembers(ctx) ? row : { ...row, last_seen_at: null };
+  readsLastSeen(ctx) ? row : { ...row, last_seen_at: null };
 type Rows = { projects: z.input<typeof ProjectRow>; role_grants: z.input<typeof RoleGrantRow> };
 const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
   exactlyOne<Rows[K]>(
@@ -299,12 +304,18 @@ const inviteMember = implement(contracts.inviteMember, {
       });
       memberId = created.memberId;
     }
-    const member = await memberRow(ctx, memberId);
+    // Recorded first, so the row answered says when they were last invited.
+    const { email } = await exactlyOne<{ email: string }>(
+      ctx.tx,
+      sql`SELECT email FROM members WHERE id = ${memberId}`,
+      "member",
+    );
     const invitation = await record(ctx, "member.invited", "member", memberId, {
-      email: member.email,
+      email,
       returning: existing?.status === "removed",
       grants: input.grants,
     });
+    const member = await memberRow(ctx, memberId);
     await createNotice(ctx.tx, scope, {
       kind: "invited",
       key: noticeKey.invited(invitation),
@@ -444,8 +455,11 @@ const revokeRole = implement(contracts.revokeRole, {
     if (grant.project_id === null && permissions.includes(MANAGE_MEMBERS))
       await requireAnAdministrator(ctx.tx);
     // As a grant does: only an active member's grants change who the open cases ask.
+    // Held for the Undo window: an Undo's re-grant within it leaves nothing to re-route.
     if (member_status === "active")
-      await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }]);
+      await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }], {
+        runAt: new Date(ctx.now.getTime() + REVOKE_HOLD_MS),
+      });
     await record(ctx, "role.revoked", "role_grant", input.role_grant_id, {
       ...detail,
       ...(input.reason ? { reason: input.reason } : {}),

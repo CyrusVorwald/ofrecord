@@ -11,9 +11,11 @@ interface Member {
   email: string;
   display_name: string;
   status: string;
+  created_at: string;
   joined_at: string | null;
   last_seen_at: string | null;
   away_until: string | null;
+  invited_at: string | null;
 }
 type Page<T> = { items: T[] };
 
@@ -58,6 +60,9 @@ describe.skipIf(!hasDatabase())("the members table", () => {
       grants: [{ role_id: roleId, project_id: projectId }],
     });
     expect(invited).toMatchObject({ display_name: "Jane Doe", status: "invited", joined_at: null });
+    expect(invited.invited_at).toBe(h.clock.now().toISOString());
+    // She signs in an hour after the invitation: joined is the sign-in, not when she was invited.
+    h.clock.advance(3_600_000);
     const signedIn = await h.service.signIn({
       organizationSlug: h.slug,
       claims: {
@@ -71,11 +76,34 @@ describe.skipIf(!hasDatabase())("the members table", () => {
     const jane = (await members()).find((m) => m.email === "jane.doe@example.com");
     expect(jane?.status).toBe("active");
     expect(jane?.joined_at).toBe(h.clock.now().toISOString());
+    expect(jane?.joined_at).not.toBe(invited.created_at);
     expect(jane?.last_seen_at).toBe(h.clock.now().toISOString());
-    // Only who administers members reads when others were last seen.
+    // Only who manages members reads when others were last seen; a requester and a project's
+    // administrator read when each joined alone.
     const read = (await members("requester")).find((m) => m.email === "jane.doe@example.com");
     expect(read?.last_seen_at).toBeNull();
     expect(read?.joined_at).toBe(jane?.joined_at);
+    await h.grantRole("reviewer", "Project admin", projectId);
+    const byProjectAdmin = (await h.run<Page<Member>>("list-members", "reviewer", {})).items;
+    expect(byProjectAdmin.every((m) => m.last_seen_at === null)).toBe(true);
+    expect(byProjectAdmin.find((m) => m.email === "jane.doe@example.com")?.joined_at).toBe(
+      jane?.joined_at,
+    );
+  });
+
+  it("says when a removed member was last invited, once invited again", async () => {
+    const pat = await h.run<Member>("invite-member", "admin", {
+      email: "pat.again@example.com",
+      grants: [{ role_id: roleId, project_id: projectId }],
+    });
+    await h.run("remove-member", "admin", { member_id: pat.id });
+    h.clock.advance(86_400_000);
+    const again = await h.run<Member>("invite-member", "admin", {
+      email: "pat.again@example.com",
+      grants: [{ role_id: roleId, project_id: projectId }],
+    });
+    expect(again.invited_at).toBe(h.clock.now().toISOString());
+    expect(again.invited_at).not.toBe(pat.invited_at);
   });
 
   it("revoke-role and grant-role keep their reason in the audit entry", async () => {
@@ -116,6 +144,36 @@ describe.skipIf(!hasDatabase())("the members table", () => {
       actor_id: h.people.admin.id,
     });
     await fails(h.run("export-members", "requester", {}), "not_permitted");
+  });
+
+  it("export-members leads every field a spreadsheet would read as a formula with a quote", async () => {
+    for (const [n, name] of ["=HYPERLINK(1)", "+1", "-2", "@SUM(A1)"].entries())
+      await h.run("invite-member", "admin", {
+        email: `formula${n}@example.com`,
+        display_name: name,
+        grants: [{ role_id: roleId, project_id: projectId }],
+      });
+    const { csv } = await h.run<{ csv: string }>("export-members", "admin", { q: "formula" });
+    const names = csv
+      .trim()
+      .split("\r\n")
+      .slice(1)
+      .map((line) => line.split(",")[0]);
+    expect(names.sort()).toEqual(["'+1", "'-2", "'=HYPERLINK(1)", "'@SUM(A1)"].sort());
+  });
+
+  it("revoking the last administrator's grant is refused with a reason given too", async () => {
+    const grants = (
+      await h.run<
+        Page<{ id: string; member_id: string; role_id: string; project_id: string | null }>
+      >("list-role-grants", "admin", { member_id: h.people.admin.memberId })
+    ).items;
+    const admin = await h.roleId("Admin");
+    const own = grants.find((g) => g.role_id === admin && g.project_id === null);
+    await fails(
+      h.run("revoke-role", "admin", { role_grant_id: own?.id, reason: "Leaving" }),
+      "last-administrator",
+    );
   });
 
   it("update-organization renames it, keeps its slug, and is for whoever manages it", async () => {
