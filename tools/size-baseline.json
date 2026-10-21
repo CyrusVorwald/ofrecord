@@ -16,36 +16,36 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 8198,
-      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, split into handlers within the complexity limit, and a recorded decision whose page after cannot be kept still said as recorded"
+      "lines": 8217,
+      "reason": "Wave 7 case page: the unsent-words notice names an intake form's process on the event stream."
     },
     "@ofrecord/db": {
-      "lines": 5583,
-      "reason": "wave 7 case lists and its review: the remind and no_one_able kinds, each case requirement's name and stored no-one-can-act verdict, and the case search's trigram indexes"
+      "lines": 5586,
+      "reason": "Wave 7 case page: the intake form's process on unsent words, its policy and owner-scope checks."
     },
     "@ofrecord/engine": {
-      "lines": 9538,
-      "reason": "wave 7 case lists and its review: the short waiting on with its joiner, noOneCanAct and its causes, the remind command naming a pool by its role, and the sender in a reminder"
+      "lines": 9563,
+      "reason": "Wave 7 case page: one helper joins whom a requirement waits on (or, and, 2 of) from the decisions it still needs, for the full and short forms; who may reassign a requirement no one can act on; a history row names an App once."
     },
     "@ofrecord/ports": {
       "lines": 2466,
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 14818,
-      "reason": "wave 7 case lists and its review: waiting_on_short and the verdict on rows, started_by, following and no_one_able fields, remind, mark-case-unread with the inbox's Undo, and the verdict event"
+      "lines": 14850,
+      "reason": "Wave 7 case page: unsent words on a process, a case's values and its requirements no one can act on, and a field ask's attribute, each since 2026-10-21."
     },
     "@ofrecord/service": {
-      "lines": 48968,
-      "reason": "wave 7 case lists and its review: the stored verdict with its notice per requirement, one case search, manual reminders apart from the schedule, mark-case-unread, and the Requirements list's order"
+      "lines": 49111,
+      "reason": "Wave 7 case page: the kept intake form cleared by its start, decided counts for the list rows, a case's no one can act with why and who may, a field ask's attribute, and the audit watch locking records before cases."
     },
     "@ofrecord/ui": {
       "lines": 3992,
       "reason": "wave 7 shell: forced colours mark the palette's highlighted item, a list's current row, and the sidebar's current place"
     },
     "@ofrecord/web": {
-      "lines": 50934,
-      "reason": "wave 7 case lists and its review: one-line requirement units, the phone line, gated Views, the selection's Actions and palette scope, Remind per requirement, and Decisions and Requirements as working lists"
+      "lines": 51870,
+      "reason": "Wave 7 case page: comments on the case, Reassign where no one can act, the start's dry run and kept intake, the next item after a decision, a case's facts edited in place through the record's write, history as activity, and the meeting page for someone who did not attend."
     },
     "tools": {
       "lines": 2336,
