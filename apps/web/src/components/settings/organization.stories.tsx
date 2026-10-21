@@ -489,8 +489,9 @@ export const TenantNotConnected: Story = {
     }),
   },
   play: async ({ canvas }) => {
+    await expect(canvas.getByText("Not connected")).toBeVisible();
     await expect(
-      canvas.getByText("Not connected. This deployment's tenant is sentinel-tenant."),
+      canvas.getByText("This deployment's own tenant is sentinel-tenant."),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Connect Microsoft tenant" })).toBeVisible();
   },

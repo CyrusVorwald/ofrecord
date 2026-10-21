@@ -210,7 +210,7 @@ export function MembersPage() {
         <div className="flex flex-col">
           <div
             aria-hidden
-            className={`hidden px-3 pb-1 text-xs text-muted-foreground ${columns} md:grid`}
+            className={`-mx-3 hidden px-3 pb-1 text-xs text-muted-foreground ${columns} md:grid`}
           >
             <span>Name</span>
             <span>Roles</span>
@@ -286,7 +286,7 @@ function ExportButton({ search }: { search: MembersSearch }) {
         }
       >
         <DownloadIcon aria-hidden />
-        Export CSV
+        <span className="max-md:sr-only">Export CSV</span>
       </CommandButton>
       {write.error && <ErrorMessage error={write.error} />}
     </>
@@ -513,7 +513,7 @@ function MemberRow({
         aria-label={[member.display_name, member.email, standing].filter(Boolean).join(", ")}
         className={`flex-wrap items-start gap-1 ${columns} ${member.status === "removed" ? "text-muted-foreground" : ""}`}
       >
-        <div className="flex min-w-0 basis-full flex-col md:basis-auto">
+        <div className="flex min-w-0 basis-full flex-col max-md:pr-10 md:basis-auto">
           <span className="truncate font-medium">
             {member.display_name}
             {you && <span className="font-normal text-muted-foreground"> (you)</span>}
@@ -544,6 +544,8 @@ function MemberRow({
           <ActionsMenu
             label={`Actions for ${member.display_name}`}
             onRow
+            menuClassName="min-w-72"
+            className="max-md:absolute max-md:top-1 max-md:right-1"
             actions={actions.map((a) => ({
               label: a.label,
               run: () => void a.run(),

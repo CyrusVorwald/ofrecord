@@ -34,6 +34,7 @@ export function ActionsMenu({
   hidden = false,
   onRow = false,
   className,
+  menuClassName,
 }: {
   id?: string;
   label: string;
@@ -46,6 +47,8 @@ export function ActionsMenu({
    */
   onRow?: boolean;
   className?: string;
+  /** The menu's own width, where its items are long, as a member's revokes are. */
+  menuClassName?: string;
 }) {
   const opening = useRef(false);
   return (
@@ -74,7 +77,11 @@ export function ActionsMenu({
       >
         <MoreHorizontalIcon aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44" finalFocus={() => !opening.current}>
+      <DropdownMenuContent
+        align="end"
+        className={cn("min-w-44", menuClassName)}
+        finalFocus={() => !opening.current}
+      >
         {actions.map((action, index) => (
           <Fragment key={action.label}>
             {action.destructive && index > 0 && <DropdownMenuSeparator />}

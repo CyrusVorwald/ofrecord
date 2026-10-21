@@ -1,5 +1,5 @@
 import type { DelegationRow } from "@ofrecord/schemas";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatShortDate } from "@/lib/format";
 import type { Undo } from "@/lib/writes";
 
 // Delegations as the settings and the user menu show them (wave 7, SA-6): those made together
@@ -110,7 +110,7 @@ export function awayOf(
   delegations: readonly DelegationRow[],
   me: string,
   nameOf: (id: string) => string | null | undefined,
-): { sentence: string; delegations: DelegationRow[] } | undefined {
+): { sentence: string; short: string; delegations: DelegationRow[] } | undefined {
   const mine = delegations.filter((d) => d.from_actor_id === me && d.standing === "in_force");
   if (mine.length === 0) return undefined;
   const last = mine.reduce((a, b) => (a.ends_at > b.ends_at ? a : b));
@@ -122,6 +122,7 @@ export function awayOf(
       : `${delegates.slice(0, -1).join(", ")} and ${delegates.at(-1)}`;
   return {
     sentence: `Away until ${formatDate(lastDay)}. ${who} ${delegates.length === 1 ? "decides" : "decide"} for you.`,
+    short: `Away until ${formatShortDate(lastDay)}`,
     delegations: mine,
   };
 }

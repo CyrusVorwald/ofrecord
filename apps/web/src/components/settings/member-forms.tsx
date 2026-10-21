@@ -41,7 +41,9 @@ async function inviteEach(
   let first: string | undefined;
   for (const email of addresses) {
     try {
-      first ??= (await send(email)).id;
+      // Sent before `??=` reads it: `first ??= await send(…)` would skip every send after the first.
+      const made = await send(email);
+      first ??= made.id;
     } catch (e) {
       failed.push({ email, message: e instanceof Error ? e.message : "It was refused." });
     }
