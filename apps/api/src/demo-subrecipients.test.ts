@@ -315,13 +315,17 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       // Marrow Hill's year, its single audit in the FAC but not yet obtained, is overdue and
       // escalated; its next year, which the System started, waits on the grants manager; so do
       // Marrow Hill's Quarter 1 reports, escalated with no one invited. The Admin starts each
-      // case, so the grants manager is told of what it asks of them and the Admin of nothing.
-      // What each was asked days before, by the seed's clock, is reminded once besides.
+      // case, so the grants manager is told of what it asks of them. What each was asked days
+      // before, by the seed's clock, is reminded once besides. Two cases' Site visit is asked of
+      // the Program officer role, which no one there may act on, so the Admin, who manages
+      // assignments, is told once of each that no one can act on it (wave 7, CL-1).
       reviewer: 10,
       approver: 6,
       requester: 0,
-      admin: 0,
+      admin: 2,
     });
+    for (const mail of await t.harness.mailTo("admin"))
+      expect(mail.text).toMatch(/^No one can act on Site visit\. /);
     // Each participant's open asks, from the organization, the first introducing who added them;
     // a quarter's reports are asked once it has ended, so the later quarters send nothing yet.
     const org = (await run<{ organization: { name: string } }>("whoami", {})).organization.name;
