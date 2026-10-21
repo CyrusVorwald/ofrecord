@@ -98,6 +98,7 @@ export {
   formatInstant,
   formatOffset,
   groupDigits,
+  humanizeKey,
   joinNames,
   stop,
 } from "./text.ts";

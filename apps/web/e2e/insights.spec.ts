@@ -74,10 +74,14 @@ test("the Decisions list shows how each decision was made, filtered by evidence 
   const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
   // The requester's submission and the reviewer's two approvals.
   await expect(rows).toHaveCount(3);
-  await expect(rows.filter({ hasText: "Budget review · Approve by Rowan Reviewer" })).toBeVisible();
+  await expect(rows.filter({ hasText: /Budget review.*Approve by Rowan Reviewer/ })).toBeVisible();
   await expect(page.getByText(/Counted over 3 decisions you can read now/)).toBeVisible();
-  await page.getByLabel("Evidence").selectOption({ label: "No evidence named" });
+  // Evidence opened is one of the fields of the list's Filter menu (wave 7, CL-6).
+  await page.getByRole("combobox", { name: "Filter" }).click();
+  await page.getByRole("combobox", { name: "Filter by" }).fill("No evidence");
+  await page.getByRole("option", { name: "No evidence named" }).click();
   await expect(page).toHaveURL(/evidence/);
+  await expect(page.getByRole("button", { name: /Evidence/ }).first()).toBeVisible();
   await axe(page);
 });
 
@@ -107,4 +111,38 @@ test("a requirements bar opens the Requirements list, and the pane goes fullscre
   await page.keyboard.press("Escape");
   await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeVisible();
   await expect(pane(page)).toBeVisible();
+});
+
+test("the Requirements and Decisions lists answer the keys from load and open the requirement (CL-2)", async ({
+  page,
+  atApproval,
+}) => {
+  const ofCase = encodeURIComponent(
+    JSON.stringify({
+      field: "case",
+      op: "matches",
+      value: { field: "title", op: "contains", value: atApproval.run },
+    }),
+  );
+  for (const subject of ["requirements", "decisions"]) {
+    await page.goto(`/projects/purchasing/${subject}?filter=${ofCase}`);
+    const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
+    await expect(rows.first()).toBeVisible();
+    // j from load puts focus on the first row, and on the next.
+    await page.keyboard.press("j");
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press("j");
+    await expect(rows.nth(1)).toBeFocused();
+    const name = (await rows.nth(1).locator("span").first().textContent()) ?? "";
+    // Enter opens the case with the requirement open; Back returns to the row it left.
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/cases\/[^?]+\?requirement=/);
+    await expect(page.getByRole("heading", { name, exact: true }).first()).toBeVisible();
+    await page.goBack();
+    await expect(rows.nth(1)).toBeFocused();
+  }
+  // A row's menu opens from the keys, with Open and Copy link.
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  await page.keyboard.press("Escape");
 });

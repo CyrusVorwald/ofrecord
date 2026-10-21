@@ -9,11 +9,20 @@ import {
   formatInstant,
   formatOffset,
   groupDigits,
+  humanizeKey,
   literalType,
   lower,
   renderLiteral,
   stop,
 } from "./text.ts";
+
+describe("a key nothing names", () => {
+  it("reads as words, never as the raw key (principle 10)", () => {
+    expect(humanizeKey("expedited-sign-off")).toBe("Expedited sign off");
+    expect(humanizeKey("site_visit")).toBe("Site visit");
+    expect(humanizeKey("budget")).toBe("Budget");
+  });
+});
 
 describe("a moment in a meeting", () => {
   it("prints minutes and seconds, and hours only past the first", () => {

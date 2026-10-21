@@ -37,7 +37,9 @@ type FieldSql = Omit<SqlField, keyof QueryField>;
 const requirementSql: Record<string, FieldSql> = {
   requirement: column(sql`cr.requirement_id`),
   requirement_kind: column(sql`cr.kind`),
-  status: { column: (env) => (env.asOf ? sql`(${statusAt(env, sql`cr`)})` : sql`cr.status`) },
+  // As the last history entry says it, now as at an earlier instant: the projection stores a
+  // blocked requirement as open, and leaves one open when its case ends (ended, in the glossary).
+  status: { column: (env) => sql`COALESCE((${statusAt(env, sql`cr`)}), cr.status)` },
   process: column(sql`c.process_id::text`),
   opened: column(sql`cr.opened_at`),
   due: column(sql`cr.due_at`),

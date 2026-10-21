@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { filterFor, QueryCoverage, QueryFilter } from "../case-query.ts";
 import { Channel } from "../history.ts";
 import { instant, optionalInstant, rowId } from "../inputs.ts";
@@ -231,6 +232,8 @@ export const RequirementListItem = z
     due_at: z.string().nullable(),
     closed_at: z.string().nullable(),
     timeliness: z.enum(timelinessValues),
+    /** Whom an open one waits on, from the engine, short: "Finance role"; null once it is not open. */
+    waiting_on_short: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "RequirementListItem" });
 
@@ -245,7 +248,7 @@ export const listRequirements = contract({
   output: subjectListOutput(RequirementListItem),
   permissions: ["project.read"],
   description:
-    "The case requirements a filter keeps, in the order they were added to their cases, each with its case, name, kind, status, when it opened, was due, and closed, and how it stands against its due time, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
+    "The case requirements a filter keeps, the open ones past due first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
 });
 
 /** Why a run was kept: a number left the screen (owner, 2026-10-15). */
