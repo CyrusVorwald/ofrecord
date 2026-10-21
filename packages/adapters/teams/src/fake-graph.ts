@@ -30,6 +30,23 @@ interface Recording {
   calendarView: { value: Json[] };
 }
 
+/**
+ * A meeting whose transcript Teams makes later ended an hour before the fake started, its length
+ * kept, as the recording's own dates would pass: OfRecord stops waiting a day after a meeting
+ * ends (`platformStateAfter`), so a fixed date would turn the meeting "not transcribed" once it is
+ * a day old.
+ */
+function endedLately(meetings: RecordedMeeting[]): void {
+  const ended = Date.now() - 3_600_000;
+  for (const m of meetings) {
+    if (!m.transcribesLater) continue;
+    const start = Date.parse(String(m.onlineMeeting.startDateTime));
+    const end = Date.parse(String(m.onlineMeeting.endDateTime));
+    m.onlineMeeting.startDateTime = new Date(ended - (end - start)).toISOString();
+    m.onlineMeeting.endDateTime = new Date(ended).toISOString();
+  }
+}
+
 const recorded = (file: string) => new URL(`./recorded-graph/${file}`, import.meta.url);
 
 /** The recording, read afresh, so each fake starts from it. */
@@ -92,6 +109,7 @@ export const REVOKED_REFRESH_TOKEN = "revoked-refresh-token";
 
 export function fakeGraph(options: FakeGraphOptions) {
   const recording = graphRecording();
+  endedLately(recording.meetings);
   /** App tokens by the tenant they were issued in; delegated tokens by account. */
   const appTokens = new Map<string, string>();
   const delegated = new Map<string, string>();

@@ -64,8 +64,8 @@
       "reason": "merge of wave 6 slice B after A and D: each slice's recorded growth together (the assistant's turn, conversations, MCP resources and text completion; meetings and pages)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 3047,
-      "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
+      "lines": 3058,
+      "reason": "The fake Graph's meeting transcribed later ends an hour before the fake starts, so the meetings e2e does not expire a day after the recording's date"
     },
     "@ofrecord/adapter-ses": {
       "lines": 578,
