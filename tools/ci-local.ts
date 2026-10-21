@@ -3,13 +3,14 @@
  * (tools/lib/workflow.ts), on this worktree's slot, in a clean checkout of the commit at HEAD
  * (tools/lib/checkout.ts), as `actions/checkout` gives a runner: a file never added, a change not
  * committed, and `.env` are left out, and the setup action's frozen install runs there, so a
- * lockfile that does not match fails here as it does in CI. Only the slot's database and ports come
- * from `.env`. The checks job runs against the slot's database; the browser tests against
- * `<db>_e2e`, dropped and created again first, then migrated and seeded by the workflow's own
- * steps. Runner-only steps are skipped and listed with the reason; the oracle job runs when `go` is
- * installed. A failed step runs once more on its own, and the summary marks each step pass, fail,
- * flaky (failed, then passed alone), or skipped. Exits 1 on any failure that is not flaky. The
- * checkout is removed when every step passed, and kept, with its path printed, when one did not.
+ * lockfile that does not match fails here as it does in CI. Only the slot's database and ports, and
+ * the test-worker cap, come from `.env`. The checks job runs against the slot's database; the
+ * browser tests against `<db>_e2e`, dropped and created again first, then migrated and seeded by
+ * the workflow's own steps. Runner-only steps are skipped and listed with the reason; the oracle
+ * job runs when `go` is installed. A failed step runs once more on its own, and the summary marks
+ * each step pass, fail, flaky (failed, then passed alone), or skipped. Exits 1 on any failure that
+ * is not flaky. The checkout is removed when every step passed, and kept, with its path printed,
+ * when one did not.
  *
  * Turbo's cache is one folder outside every checkout, `~/.cache/ofrecord/turbo`
  * (`OFRECORD_TURBO_CACHE` moves it, a relative path read from where ci:local starts), which every
@@ -62,9 +63,12 @@ if (fromAt !== -1 && !from) {
 
 const root = resolve(".");
 const dotenv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
-/** The slot's ports, which a runner has to itself and a worktree here shares with others. */
+/**
+ * The slot's ports, which a runner has to itself and a worktree here shares with others, and the
+ * test-worker cap that lets several worktrees test at once.
+ */
 const slot = Object.fromEntries(
-  ["OFRECORD_SLOT", "WEB_PORT", "API_PORT"].flatMap((k) =>
+  ["OFRECORD_SLOT", "WEB_PORT", "API_PORT", "OFRECORD_TEST_WORKERS"].flatMap((k) =>
     dotenv[k] === undefined ? [] : [[k, dotenv[k] as string]],
   ),
 );

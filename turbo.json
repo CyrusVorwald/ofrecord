@@ -34,12 +34,14 @@
     },
     "test": {
       "dependsOn": ["transit"],
-      "env": ["DATABASE_URL", "CI"]
+      "env": ["DATABASE_URL", "CI"],
+      "passThroughEnv": ["OFRECORD_TEST_WORKERS"]
     },
     "test:e2e": {
       "dependsOn": ["build"],
       "cache": false,
-      "env": ["CI", "PORT", "WEB_PORT", "WEB_DIST", "OFRECORD_PROFILE", "DATABASE_URL"]
+      "env": ["CI", "PORT", "WEB_PORT", "WEB_DIST", "OFRECORD_PROFILE", "DATABASE_URL"],
+      "passThroughEnv": ["OFRECORD_TEST_WORKERS"]
     },
     "dev": {
       "cache": false,
