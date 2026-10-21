@@ -378,6 +378,8 @@ const definition: ProcessDefinition = {
   ],
   tables: [monitoringLevel],
   returnAsks: { setting: "advise" },
+  // What a decider reads first in a notice, a card, and the top of the emailed page.
+  keyFacts: ["amount_obligated", "period_of_performance_end", "latest_audit", "entity_type"],
   // Page skeletons (ADR 0016, section 7): the risk determination 2 CFR 200.332(c) asks for, and minutes.
   outlines: [
     {

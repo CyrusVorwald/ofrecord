@@ -15086,6 +15086,15 @@
             "minLength": 1,
             "type": "string"
           },
+          "keyFacts": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "meetings": {
             "$ref": "#/components/schemas/ProcessMeetingSettingsRead"
           },
@@ -61623,6 +61632,15 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "keyFacts": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 4,
+                        "type": "array",
+                        "x-ofrecord-since": "2026-10-21"
+                      },
                       "meetings": {
                         "$ref": "#/components/schemas/ProcessMeetingSettings"
                       },
@@ -64666,6 +64684,15 @@
                       "intake": {
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "keyFacts": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 4,
+                        "type": "array",
+                        "x-ofrecord-since": "2026-10-21"
                       },
                       "meetings": {
                         "$ref": "#/components/schemas/ProcessMeetingSettings"

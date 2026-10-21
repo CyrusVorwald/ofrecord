@@ -48,6 +48,7 @@ const view: LandingView = {
       { label: "Amount", value: "30,000.00 USD" },
       { label: "Vendor", value: "Northwind" },
     ],
+    moreFacts: [],
   },
   requirement: {
     id: "approval",
@@ -254,6 +255,7 @@ app.get("/used", (c) =>
       decided: "You chose Approve on 27 September 2026.",
       next: { open: [] },
       facts: [],
+      moreFacts: [],
     },
   }),
 );
@@ -299,6 +301,18 @@ app.get("/landing/cannot-decide", (c) =>
   }),
 );
 app.get("/landing/outcomes", (c) => landingPage(c, 200, "s", view));
+app.get("/landing/more-facts", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    case: {
+      ...view.case,
+      moreFacts: [
+        { label: "Urgent", value: "No" },
+        { label: "Category", value: "Equipment" },
+      ],
+    },
+  }),
+);
 app.get("/landing/replacing", (c) =>
   landingPage(c, 200, "s", {
     ...view,
@@ -430,6 +444,7 @@ app.get("/decided", (c) =>
     next: { ended: "This case ended on 27 September 2026 as approved.", open: [] },
     reason: "Within budget.",
     facts: view.case.facts,
+    moreFacts: [{ label: "Urgent", value: "No" }],
   }),
 );
 const org = "Kettle Basin Community Action Agency";
@@ -624,6 +639,7 @@ const paths = [
   "/decided",
   "/participant",
   "/participant/one-missing",
+  "/landing/more-facts",
   "/participant/stuck",
   "/landing/blocked",
   "/landing/blocked-here",
@@ -706,6 +722,22 @@ describe("the decision page", () => {
       "This link works once, until 27 October 2026.",
       "Not Ada Approver? Close this page.",
     ]);
+  });
+
+  it("shows the key facts, then every other folded under how many, before the Evidence", async () => {
+    const page = await text("/landing/more-facts");
+    inOrder(page, [
+      ">30,000.00 USD</dd>",
+      ">Northwind</dd>",
+      "<details><summary",
+      ">2 more facts</summary>",
+      ">Urgent</dt>",
+      ">Equipment</dd>",
+      ">Evidence</h2>",
+    ]);
+    expect(await text("/landing/outcomes")).not.toContain("more fact");
+    // The page after a decision keeps every fact the decision was made on, folded the same way.
+    inOrder(await text("/decided"), [">Northwind</dd>", ">1 more fact</summary>", ">No</dd>"]);
   });
 
   it("leaves out the intake answers and groups the Evidence by Requirement, those toward none first", async () => {

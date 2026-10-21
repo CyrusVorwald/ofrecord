@@ -210,6 +210,9 @@ export const findings = {
       "outline-unknown-fact",
       `The outline ${outline} fills the fact ${slug}, which is not an attribute of this object.`,
     ),
+  /** A key fact naming something that is not an Attribute of the Object (wave 7). */
+  keyFactUnknown: (slug: string) =>
+    blocking("key-fact-unknown", `The key fact ${slug} is not an attribute of this object.`),
   duplicateId: (parts: string, id: string) =>
     blocking("duplicate-id", `Two ${parts} share the id ${id}.`),
   /** A Requirement that takes an id a Condition's Requirements are given (2). */

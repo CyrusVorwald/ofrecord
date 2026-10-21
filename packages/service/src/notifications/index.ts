@@ -15,7 +15,7 @@ import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { caseFacts, participantHeading, readCaseHeading } from "../cases/summary.ts";
+import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
 import { commentNow } from "../comments/reads.ts";
 import type { OutboundEvent } from "../events.ts";
@@ -450,10 +450,15 @@ const hostOf = (publicUrl: string) => new URL(publicUrl).host;
 /** Text bound for a mail header, without the control characters that could end the header. */
 const headerText = (text: string) => text.replace(/\p{Cc}/gu, "");
 
-/** The case as the notice names it, its facts read as `recipient`, so it names only what they may read. */
+/**
+ * The case as the notice names it, its facts read as `recipient`, so it names only what they may
+ * read, and only the key few its Process names, as Brex's approval email shows the amount and
+ * vendor alone: the rest are a press away (wave 7).
+ */
 async function noticeCase(tx: Tx, loaded: LoadedCase, recipient: string): Promise<NoticeCase> {
   const facts = await asActor(tx, recipient, (inner) => caseFacts(inner, loaded));
-  return { ...(await readCaseHeading(tx, loaded.row.id)), facts };
+  const { key } = keyFactsOf(facts, loaded.definition.keyFacts);
+  return { ...(await readCaseHeading(tx, loaded.row.id)), facts: key };
 }
 
 /**

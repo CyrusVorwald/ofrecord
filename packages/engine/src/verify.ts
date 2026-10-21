@@ -663,6 +663,9 @@ export function verify(definition: ProcessDefinition, references: References): V
     ...structureFindings(n, references),
     ...checkFindings(n, references),
     ...outlineFindings(definition, references),
+    ...(definition.keyFacts ?? [])
+      .filter((slug) => !attributeOf(references, slug))
+      .map((slug) => findings.keyFactUnknown(slug)),
   ]);
 }
 
