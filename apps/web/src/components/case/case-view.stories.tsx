@@ -427,6 +427,7 @@ export const FromThePalette: Story = {
       "Webhooks",
       "Connected accounts",
       "Connected clients",
+      "Add webhook",
       "Sign out",
     ]);
     // Once the palette has grown in.

@@ -142,6 +142,8 @@ const openInvite = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userE
 };
 /** Opens a member's "..." menu and chooses `item`. */
 const choose = async (userEvent: Context["userEvent"], name: string, item: string | RegExp) => {
+  // A menu still closing covers the page for a moment.
+  await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
   await userEvent.click(within(document.body).getByRole("button", { name: `Actions for ${name}` }));
   await userEvent.click(await body.findByRole("menuitem", { name: item }));
 };

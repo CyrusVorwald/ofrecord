@@ -56,7 +56,14 @@ const FILTER_ID = "members-filter";
 /** The reason an Undo of a revoke records, so the audit log says why the grant came back. */
 const UNDONE = "Undo of the revoke a moment before.";
 /** The table's columns from 768 px: who, their roles, joined, last seen, and the row's menu. */
-const columns = "md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_5rem_6.5rem_2rem] md:gap-3";
+const columns = "md:flex md:flex-nowrap md:gap-3";
+const col = {
+  who: "md:w-52 md:shrink-0",
+  roles: "md:min-w-0 md:flex-1",
+  joined: "md:w-20 md:shrink-0",
+  seen: "md:w-28 md:shrink-0",
+  menu: "md:w-8 md:shrink-0",
+};
 
 /** A grant as its line says it: "Approver in Purchasing", "Admin across the organization". */
 const grantLine = (grant: Grant, roles: Role[], projects: Project[]) => {
@@ -210,12 +217,13 @@ export function MembersPage() {
         <div className="flex flex-col">
           <div
             aria-hidden
-            className={`-mx-3 hidden px-3 pb-1 text-xs text-muted-foreground ${columns} md:grid`}
+            className={`-mx-3 hidden px-3 pb-1 text-xs text-muted-foreground ${columns}`}
           >
-            <span>Name</span>
-            <span>Roles</span>
-            <span>Joined</span>
-            <span>Last seen</span>
+            <span className={col.who}>Name</span>
+            <span className={col.roles}>Roles</span>
+            <span className={col.joined}>Joined</span>
+            <span className={col.seen}>Last seen</span>
+            <span className={col.menu} />
           </div>
           {groups.map((group) => (
             <section key={group.status} aria-label={memberStatusNames[group.status]}>
@@ -310,9 +318,11 @@ function AppMembers() {
               }
               className={`${columns} items-center`}
             >
-              <span className="min-w-0 truncate font-medium">{app.name}</span>
-              <span className="text-muted-foreground">App</span>
-              <span className="text-muted-foreground">{formatMonth(app.installed_at)}</span>
+              <span className={`min-w-0 truncate font-medium ${col.who}`}>{app.name}</span>
+              <span className={`text-muted-foreground ${col.roles}`}>App</span>
+              <span className={`text-muted-foreground ${col.joined}`}>
+                {formatMonth(app.installed_at)}
+              </span>
             </ListRow>
           </li>
         ))}
@@ -513,7 +523,7 @@ function MemberRow({
         aria-label={[member.display_name, member.email, standing].filter(Boolean).join(", ")}
         className={`flex-wrap items-start gap-1 ${columns} ${member.status === "removed" ? "text-muted-foreground" : ""}`}
       >
-        <div className="flex min-w-0 basis-full flex-col max-md:pr-10 md:basis-auto">
+        <div className={`flex min-w-0 basis-full flex-col max-md:pr-10 md:basis-auto ${col.who}`}>
           <span className="truncate font-medium">
             {member.display_name}
             {you && <span className="font-normal text-muted-foreground"> (you)</span>}
@@ -524,7 +534,7 @@ function MemberRow({
           )}
           {standing && <span className="text-muted-foreground">{standing}</span>}
         </div>
-        <ul aria-label="Roles" className="flex min-w-0 flex-1 flex-col md:flex-none">
+        <ul aria-label="Roles" className={`flex min-w-0 flex-1 flex-col ${col.roles}`}>
           {lines.map(({ grant, line }) => (
             <li key={grant.id} className="truncate">
               {line}
@@ -532,11 +542,11 @@ function MemberRow({
           ))}
           {lines.length === 0 && <li className="text-muted-foreground">No roles</li>}
         </ul>
-        <span className="text-muted-foreground max-md:hidden">
+        <span className={`text-muted-foreground max-md:hidden ${col.joined}`}>
           <span className="sr-only">Joined </span>
           {member.joined_at ? formatMonth(member.joined_at) : "Not yet"}
         </span>
-        <span className="text-muted-foreground max-md:hidden">
+        <span className={`text-muted-foreground max-md:hidden ${col.seen}`}>
           <span className="sr-only">Last seen </span>
           {lastSeenText(member)}
         </span>
@@ -545,7 +555,7 @@ function MemberRow({
             label={`Actions for ${member.display_name}`}
             onRow
             menuClassName="min-w-72"
-            className="max-md:absolute max-md:top-1 max-md:right-1"
+            className="max-md:absolute max-md:top-1 max-md:right-1 md:shrink-0"
             actions={actions.map((a) => ({
               label: a.label,
               run: () => void a.run(),
