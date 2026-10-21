@@ -32,6 +32,7 @@ import {
   reconcileAssignments,
 } from "./projections.ts";
 import { historyColumns } from "./rows.ts";
+import { writeUnattended } from "./unattended.ts";
 
 export interface PersistInput {
   ctx: OperationContext;
@@ -131,6 +132,13 @@ export async function persistResult(input: PersistInput): Promise<string> {
     historyId: w.historyId,
   };
   const done = await reconcileAssignments(w.tx, w.scope, reconcile);
+  // Whether no one can act on each requirement now, the engine's verdict (CL-1).
+  await writeUnattended(ctx, w.scope, {
+    caseId: w.caseId,
+    projectId: w.projectId,
+    evaluation: result.after,
+    at: input.now,
+  });
   await noticeOpenedAssignments(w.tx, w.scope, {
     projectId: w.projectId,
     caseId: w.caseId,
@@ -394,14 +402,15 @@ async function upsertCaseRequirements(
     spec: r.origin === "definition" ? null : (catalog.changedSpec(r.id) ?? null),
     opened_at: result.state.openedAt[r.id] ?? null,
     due_at: r.dueAt ?? null,
+    name: r.name,
   }));
   const inserts = wanted.filter((r) => !existing.has(r.requirement_id));
   if (inserts.length) {
     await w.tx.execute(
-      sql`INSERT INTO case_requirements (id, organization_id, project_id, case_id, requirement_id, kind, enforcement, status, awaiting_reconfirmation, origin, spec, opened_at, due_at, created_by_history_id, closed_by_history_id, created_by_actor_id)
-          SELECT n.id, ${w.scope.organizationId}::uuid, ${w.projectId}::uuid, ${w.caseId}::uuid, n.requirement_id, n.kind, n.enforcement, n.status, n.awaiting, n.origin, n.spec, n.opened_at, n.due_at, ${w.historyId}::uuid,
+      sql`INSERT INTO case_requirements (id, organization_id, project_id, case_id, requirement_id, kind, enforcement, status, awaiting_reconfirmation, origin, spec, opened_at, due_at, name, created_by_history_id, closed_by_history_id, created_by_actor_id)
+          SELECT n.id, ${w.scope.organizationId}::uuid, ${w.projectId}::uuid, ${w.caseId}::uuid, n.requirement_id, n.kind, n.enforcement, n.status, n.awaiting, n.origin, n.spec, n.opened_at, n.due_at, n.name, ${w.historyId}::uuid,
                  CASE WHEN n.status IN ('open', 'not_applicable') THEN NULL ELSE ${w.historyId}::uuid END, ${w.scope.actorId}::uuid
-            FROM jsonb_to_recordset(${jsonb(inserts)}) AS n(id uuid, requirement_id text, kind text, enforcement text, status text, awaiting boolean, origin text, spec jsonb, opened_at timestamptz, due_at timestamptz)`,
+            FROM jsonb_to_recordset(${jsonb(inserts)}) AS n(id uuid, requirement_id text, kind text, enforcement text, status text, awaiting boolean, origin text, spec jsonb, opened_at timestamptz, due_at timestamptz, name text)`,
     );
   }
   const updates = wanted.filter((r) => existing.has(r.requirement_id));
@@ -409,14 +418,14 @@ async function upsertCaseRequirements(
   await w.tx.execute(
     sql`UPDATE case_requirements cr
            SET status = u.status, awaiting_reconfirmation = u.awaiting, enforcement = u.enforcement, kind = u.kind, origin = u.origin,
-               spec = COALESCE(u.spec, cr.spec), opened_at = u.opened_at, due_at = u.due_at,
+               spec = COALESCE(u.spec, cr.spec), opened_at = u.opened_at, due_at = u.due_at, name = u.name,
                closed_by_history_id = CASE WHEN u.status IN ('open', 'not_applicable') THEN NULL
                  WHEN cr.status IN ('open', 'not_applicable') OR cr.closed_by_history_id IS NULL THEN ${w.historyId}::uuid
                  ELSE cr.closed_by_history_id END
-          FROM jsonb_to_recordset(${jsonb(updates)}) AS u(id uuid, status text, awaiting boolean, enforcement text, kind text, origin text, spec jsonb, opened_at timestamptz, due_at timestamptz)
+          FROM jsonb_to_recordset(${jsonb(updates)}) AS u(id uuid, status text, awaiting boolean, enforcement text, kind text, origin text, spec jsonb, opened_at timestamptz, due_at timestamptz, name text)
          WHERE cr.id = u.id
-           AND ((cr.status, cr.awaiting_reconfirmation, cr.enforcement, cr.kind, cr.origin, cr.opened_at, cr.due_at, cr.closed_by_history_id IS NULL)
-                  IS DISTINCT FROM (u.status, u.awaiting, u.enforcement, u.kind, u.origin, u.opened_at, u.due_at, u.status IN ('open', 'not_applicable'))
+           AND ((cr.status, cr.awaiting_reconfirmation, cr.enforcement, cr.kind, cr.origin, cr.opened_at, cr.due_at, cr.name, cr.closed_by_history_id IS NULL)
+                  IS DISTINCT FROM (u.status, u.awaiting, u.enforcement, u.kind, u.origin, u.opened_at, u.due_at, u.name, u.status IN ('open', 'not_applicable'))
                 OR (u.spec IS NOT NULL AND cr.spec IS DISTINCT FROM u.spec))`,
   );
 }

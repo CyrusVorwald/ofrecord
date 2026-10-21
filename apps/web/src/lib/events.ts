@@ -1,5 +1,6 @@
 import type { EventMessage, EventType } from "@ofrecord/schemas";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { NO_ONE_VIEW } from "./case-list";
 import { keys } from "./keys";
 import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
@@ -44,6 +45,12 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // A case's row changed outside a command: its title, which the store gives My work's rows too,
   // or a repair.
   "case.updated": caseChanged,
+  // Whether no one can act on a requirement changed (CL-1): the case's row, which the delta reads,
+  // and whether its Project's No one can act View shows.
+  "case.requirement_unattended": (event) => [
+    ...caseChanged(event),
+    keys.lists("view-shown", { ...ofProject(event), view: NO_ONE_VIEW }),
+  ],
   "assignment.created": caseChanged,
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,

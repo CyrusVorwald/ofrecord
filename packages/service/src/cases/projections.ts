@@ -29,6 +29,7 @@ import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { repairInstant } from "./instant.ts";
 import { type LoadedCase, loadCase } from "./load-state.ts";
+import { writeUnattended } from "./unattended.ts";
 
 /**
  * The projections (docs/data-model.md, Projections): `case_requirements.status`, open
@@ -391,6 +392,13 @@ export async function repairProjections(
     );
   }
   await applyAssignments(tx, rowsAt, reconcile, report.assignments);
+  // Whether no one can act on each requirement now: a grant or a member changed may have moved it.
+  await writeUnattended(ctx, scope, {
+    caseId: loaded.row.id,
+    projectId: loaded.row.project_id,
+    evaluation,
+    at: rowsAt.now,
+  });
   if (report.case.final_state) {
     await tx.execute(
       sql`UPDATE cases SET final_state = ${report.case.final_state.expected}, ended_at = ${report.case.final_state.endedAt} WHERE id = ${loaded.row.id}`,

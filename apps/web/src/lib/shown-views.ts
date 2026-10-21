@@ -1,7 +1,14 @@
 import { useQueries } from "@tanstack/react-query";
 import { apiFetch } from "./api";
-import { builtInViews, DELIVERY_FAILED_VIEW, gatedViews, listInput } from "./case-list";
+import {
+  builtInViews,
+  DELIVERY_FAILED_VIEW,
+  gatedViews,
+  listInput,
+  NO_ONE_VIEW,
+} from "./case-list";
 import { keys } from "./keys";
+import { mayRun, useSession } from "./session";
 
 /**
  * Whether a Project holds a case a gated built-in View lists, so the View shows only then, as
@@ -27,18 +34,25 @@ export const deliveryFailingKey = (projectId: string | undefined) =>
     view: DELIVERY_FAILED_VIEW,
   });
 
-/** The built-in Views a Project's list offers: a gated one only while it holds a case or is open. */
+/**
+ * The built-in Views a Project's list offers: a gated one only while it holds a case or is open;
+ * No one can act only to whoever manages assignments there, who can fix what it lists (CL-1).
+ */
 export function useShownBuiltInViews<V extends { id: string }>(
   views: V[],
   projectId: string | undefined,
   currentId?: string,
 ): V[] {
+  const session = useSession();
+  const manages = projectId !== undefined && mayRun(session, "reassign", projectId);
+  const gated = gatedViews.filter((view) => view !== NO_ONE_VIEW || manages);
   const shown = useQueries({
-    queries: gatedViews.map((view) => ({
+    queries: gated.map((view) => ({
       ...viewShown(projectId ?? "", view),
       enabled: projectId !== undefined,
     })),
   });
-  const holds = new Map(gatedViews.map((view, i) => [view, shown[i]?.data === true]));
+  const holds = new Map<string, boolean>(gatedViews.map((view) => [view, false]));
+  for (const [i, view] of gated.entries()) holds.set(view, shown[i]?.data === true);
   return views.filter((v) => !holds.has(v.id) || holds.get(v.id) || v.id === currentId);
 }

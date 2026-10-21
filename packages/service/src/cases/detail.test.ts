@@ -19,7 +19,7 @@ import {
   isClean,
 } from "../testing/harness.ts";
 import { projectionReport, repairProjections } from "./projections.ts";
-import { caseSearch } from "./reads.ts";
+import { caseTitleSearch } from "./reads.ts";
 
 /**
  * The web client's reads (docs/api-surface.md): the one Case representation that `get-case`, every
@@ -380,7 +380,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         waiting_on_you: true,
         waiting_on: "waiting on you and anyone else with the Legal role",
         due_short: expect.stringMatching(/^\d{1,2} [A-Z][a-z]{2}( \d{4})?$/),
-        waiting_on_short: "You and Legal role",
+        waiting_on_short: "You and the Legal role",
         no_one_able: false,
         no_one_able_reason: null,
       },
@@ -395,7 +395,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         waiting_on_role: "Legal",
         waiting_on_you: true,
         waiting_on: "waiting on you and anyone else with the Legal role",
-        waiting_on_short: "You and Legal role",
+        waiting_on_short: "You and the Legal role",
         no_one_able: false,
         no_one_able_reason: null,
       },
@@ -541,7 +541,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     const plan = await h.sql("admin", (tx) =>
       rows<{ "QUERY PLAN": unknown }>(
         tx,
-        sql`EXPLAIN (FORMAT JSON) SELECT c.id FROM cases c WHERE ${caseSearch("north")}`,
+        sql`EXPLAIN (FORMAT JSON) SELECT c.id FROM cases c WHERE ${caseTitleSearch("north")}`,
       ),
     );
     const text = JSON.stringify(plan);

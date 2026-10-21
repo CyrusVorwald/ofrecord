@@ -1463,6 +1463,13 @@ describe("how the engine writes", () => {
     expect(short({ actorIds: ["sam", "lee", "kim"], role: "Approver" })).toBe(
       "Sam Lee, 2 others, and the Approver role",
     );
+    // Where any one's decision settles it, the people join with "or".
+    expect(
+      waitingOnShort(
+        { actorIds: ["sam", "kim"], role: null, poolAsksReader: false, actors: names.actors },
+        "or",
+      ),
+    ).toBe("Sam Lee or Kim Chen");
     expect(short({})).toBe("No one");
   });
 

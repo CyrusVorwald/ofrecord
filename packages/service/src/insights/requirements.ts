@@ -1,8 +1,17 @@
-import { byCodeUnit, humanizeKey, joinNames, waitingOnShort } from "@ofrecord/engine";
+import {
+  byCodeUnit,
+  humanizeKey,
+  joinNames,
+  permissions,
+  waitingOnPhrase,
+  waitingOnShort,
+} from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { asksAnyone, uuid, waitingOn } from "../cases/eligibility.ts";
+import { causeSentence, type StoredCause } from "../cases/no-one.ts";
+import { unattendedAt, unattendedCauseAt } from "../cases/unattended.ts";
 import { actorNames } from "../members.ts";
 import { idKey, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { assignmentOpenAt } from "../query/case-fields.ts";
@@ -39,11 +48,16 @@ const sort = {
 /** Epoch microseconds of an instant, for an order key. */
 const micros = (at: SQL) => sql`(extract(epoch FROM ${at}) * 1000000)::bigint`;
 
-type Row = Omit<Item, "requirement_name" | "waiting_on_short"> & {
+type Row = Omit<
+  Item,
+  "requirement_name" | "waiting_on_short" | "waiting_on" | "no_one_able" | "no_one_able_reason"
+> & {
   own_name: string | null;
   actor_ids: string[];
   roles: string[];
   waiting_on_you: boolean;
+  unattended: boolean;
+  cause: StoredCause | null;
 };
 
 const listRequirements = implement(contracts.listRequirements, {
@@ -59,14 +73,13 @@ const listRequirements = implement(contracts.listRequirements, {
     const at = sql`CASE WHEN ${open} AND cr.due_at IS NOT NULL THEN ${micros(sql`cr.due_at`)}
                         WHEN NOT ${open} AND (${field("status")}) <> 'blocked' THEN -${micros(sql`COALESCE(${field("closed")}, cr.opened_at, c.created_at)`)}
                         ELSE 0 END`;
-    // The name its own case's version gives it, else one added by command, else any version of
-    // its Process, as an amendment adds one.
-    const ownName = sql`COALESCE(
-        (SELECT x->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
-          WHERE pv.id = c.process_version_id AND x->>'id' = cr.requirement_id LIMIT 1),
-        cr.spec->>'name',
+    // The name the evaluation stored with the row, as every list reads it (`requirementNameOf`),
+    // else any version of its Process names it, as an amendment adds one.
+    const ownName = sql`COALESCE(cr.name,
         (SELECT x->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
           WHERE pv.process_id = c.process_id AND x->>'id' = cr.requirement_id ORDER BY pv.created_at DESC LIMIT 1))`;
+    const asOf = env.asOf ? env.at : undefined;
+    const manages = ctx.permissions.project(input.project_id).has(permissions.manageAssignments);
     // Whom an open one waits on, as the case list reads it.
     const waits = sql`LEFT JOIN LATERAL (
           SELECT COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
@@ -83,7 +96,8 @@ const listRequirements = implement(contracts.listRequirements, {
               SELECT cr.id, c.id AS case_id, c.number AS case_number, c.title AS case_title, cr.requirement_id,
                      cr.kind, ${field("status")} AS status, cr.opened_at, cr.due_at, ${field("closed")} AS closed_at,
                      ${field("timeliness")} AS timeliness, ${ownName} AS own_name,
-                     w.actor_ids, w.roles, w.waiting_on_you, ${rank} AS rank, ${at} AS at
+                     w.actor_ids, w.roles, w.waiting_on_you, ${unattendedAt(asOf)} AS unattended,
+                     ${unattendedCauseAt(asOf)} AS cause, ${rank} AS rank, ${at} AS at
                 FROM ${subjectFrom("requirements")} ${waits}
                WHERE ${where}) x
              WHERE ${p.after} ${p.tail}`,
@@ -97,31 +111,60 @@ const listRequirements = implement(contracts.listRequirements, {
           catalog: query.catalog,
         })
       : new Map<string, string>();
-    const actors = await actorNames(ctx.tx, [...new Set(found.items.flatMap((r) => r.actor_ids))]);
+    const actors = await actorNames(ctx.tx, [
+      ...new Set(
+        found.items.flatMap((r) => [
+          ...r.actor_ids,
+          ...(r.cause?.kind === "starter_only" ? [r.cause.starter_actor_id] : []),
+        ]),
+      ),
+    ]);
     return {
       next_cursor: found.next_cursor,
       ...head,
-      items: found.items.map(({ own_name, actor_ids, roles, waiting_on_you, ...r }) => {
-        const named = names.get(r.requirement_id);
-        const isOpen = r.status === "open" || r.status === "needs_reconfirmation";
-        return {
-          ...r,
-          requirement_name:
-            own_name ??
-            (named && named !== r.requirement_id ? named : humanizeKey(r.requirement_id)),
-          waiting_on_short: isOpen
-            ? waitingOnShort({
-                actorIds: [...actor_ids].sort(byCodeUnit),
-                role: roles.length ? joinNames([...roles].sort(byCodeUnit), "or") : null,
-                poolAsksReader: waiting_on_you,
-                reader: ctx.actor.id,
-                actors,
-              })
-            : null,
-        };
-      }),
+      items: found.items.map(
+        ({ own_name, actor_ids, roles, waiting_on_you, unattended, cause, ...r }) => {
+          const named = names.get(r.requirement_id);
+          return {
+            ...r,
+            requirement_name:
+              own_name ??
+              (named && named !== r.requirement_id ? named : humanizeKey(r.requirement_id)),
+            ...waitsOf(
+              { ...r, actor_ids, roles, waiting_on_you, unattended, cause },
+              { reader: ctx.actor.id, actors, manages },
+            ),
+          };
+        },
+      ),
     };
   },
 });
+
+/**
+ * Whom an open requirement waits on, in short and in full, and whether no one can act and why, as
+ * the case row words it: no one, by the engine's verdict, whatever the pools say; why only for
+ * whoever manages assignments, who can fix it. Nothing once it is not open.
+ */
+function waitsOf(
+  r: Pick<Row, "status" | "actor_ids" | "roles" | "waiting_on_you" | "unattended" | "cause">,
+  env: { reader: string; actors: Record<string, string>; manages: boolean },
+) {
+  const isOpen = r.status === "open" || r.status === "needs_reconfirmation";
+  const noOne = isOpen && r.unattended;
+  const waiting = {
+    actorIds: noOne ? [] : [...r.actor_ids].sort(byCodeUnit),
+    role: !noOne && r.roles.length ? joinNames([...r.roles].sort(byCodeUnit), "or") : null,
+    poolAsksReader: !noOne && r.waiting_on_you,
+    reader: env.reader,
+    actors: env.actors,
+  };
+  return {
+    waiting_on_short: isOpen ? waitingOnShort(waiting) : null,
+    waiting_on: isOpen ? waitingOnPhrase(waiting) : null,
+    no_one_able: noOne,
+    no_one_able_reason: noOne && r.cause && env.manages ? causeSentence(r.cause, env.actors) : null,
+  };
+}
 
 export const requirementListOperations = [listRequirements];

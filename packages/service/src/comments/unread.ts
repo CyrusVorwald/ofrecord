@@ -5,7 +5,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { inMyWork } from "../cases/eligibility.ts";
 import { caseIn } from "../cases/rows.ts";
-import { readCaseGroup } from "../inbox/state.ts";
+import { readCaseGroup, writeStates } from "../inbox/state.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
@@ -54,18 +54,24 @@ const markCaseRead = implement(contracts.markCaseRead, {
           RETURNING read_through`,
       "case read",
     );
+    const inbox = await one<{ read_through: unknown }>(
+      ctx.tx,
+      sql`SELECT read_through FROM inbox_states WHERE actor_id = ${ctx.actor.id} AND group_key = ${`case:${found.id}`}`,
+    );
     // Viewing the case reads its inbox group, but what asks the reader to act (ADR 0012).
     await readCaseGroup(ctx.tx, scopeOf(ctx), found.id, { sparing: true, through: read_through });
     return {
       read_through: read_through.toISOString(),
       was_read_through: instantOrNull(was?.read_through),
+      was_inbox_read_through: instantOrNull(inbox?.read_through),
     };
   },
 });
 
 /**
  * Mark as read's Undo (CL-3): the caller's marker goes back to `read_through`, never forward, and
- * with none to before the case began, so every comment by someone else is unread again.
+ * with none to before the case began, so every comment by someone else is unread again; given
+ * `inbox_read_through`, the case's inbox group goes back where Mark as read found it too.
  */
 const markCaseUnread = implement(contracts.markCaseUnread, {
   scope: "project",
@@ -86,6 +92,18 @@ const markCaseUnread = implement(contracts.markCaseUnread, {
            RETURNING read_through`,
     );
     await ctx.tx.execute(sql`SELECT set_config('ofrecord.read_marker_back', 'off', true)`);
+    // The case's inbox group goes back to where Mark as read found it, never forward.
+    const inbox = input.inbox_read_through;
+    if (inbox !== undefined)
+      await writeStates(ctx.tx, scopeOf(ctx), [`case:${found.id}`], (g) => ({
+        ...g.marks,
+        read_through:
+          inbox === null
+            ? null
+            : g.marks.read_through && g.marks.read_through < new Date(inbox)
+              ? g.marks.read_through
+              : new Date(inbox),
+      }));
     return {
       read_through: input.read_through === null ? null : instantOrNull(moved?.read_through),
     };

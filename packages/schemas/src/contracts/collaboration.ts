@@ -204,12 +204,14 @@ export const markCaseRead = contract({
     read_through: z.string(),
     /** Where the marker stood before, null when the caller had read nothing: what an Undo puts back. */
     was_read_through: since(z.string().nullable(), "2026-10-21"),
+    /** Where the case's inbox group was read through before, null for not at all: the Undo's too. */
+    was_inbox_read_through: since(z.string().nullable(), "2026-10-21"),
   }),
   permissions: ["project.read"],
   // A read marker is the reader's own and changes no record.
   archived: "allowed",
   description:
-    "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now. The answer says where it stood before.",
+    "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now. The answer says where it stood before, and where the case's inbox group was read through.",
 });
 
 /**
@@ -230,12 +232,17 @@ export const markCaseUnread = contract({
     case_id: rowId,
     /** Where the marker goes back to, as `mark-case-read` answered it; null for nothing read. */
     read_through: instant.nullable(),
+    /**
+     * Where the case's inbox group goes back to, as `mark-case-read` answered it; null for unread.
+     * Left out, the inbox is left as it is.
+     */
+    inbox_read_through: instant.nullable().optional(),
   }),
   output: z.object({ read_through: z.string().nullable() }),
   permissions: ["project.read"],
   archived: "allowed",
   description:
-    "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null. The marker only moves back. The inbox's own read state is left as it is.",
+    "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null. The marker only moves back. Given where the case's inbox group was read through, it goes back there too.",
 });
 
 /** A followed case with comments the caller has not read. */

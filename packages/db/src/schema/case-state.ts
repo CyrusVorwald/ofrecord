@@ -92,6 +92,19 @@ export const caseRequirements = pgTable(
     spec: jsonb("spec").$type<Record<string, unknown>>(),
     openedAt: timestamptz("opened_at"),
     dueAt: timestamptz("due_at"),
+    /**
+     * Its name as the evaluation reads it (the added spec's, else its version's), written with the
+     * status: the one name a list shows and a search matches (wave 7).
+     */
+    name: text("name"),
+    /**
+     * Since when the evaluation reads it as pending and asking no one, so no one can act on it; null
+     * otherwise (wave 7, CL-1). Each change is also a `case.requirement_unattended` event, which a
+     * read as of an instant follows.
+     */
+    unattendedSince: timestamptz("unattended_since"),
+    /** Why, as the service found it when it began or last changed (`StoredCause` in the service). */
+    unattendedCause: jsonb("unattended_cause").$type<Record<string, unknown>>(),
     createdByHistoryId: uuid("created_by_history_id").notNull(),
     closedByHistoryId: uuid("closed_by_history_id"),
     createdAt: createdAt(),
@@ -112,6 +125,10 @@ export const caseRequirements = pgTable(
       c.unique(t.caseId, t.requirementId),
       c.index(t.createdByHistoryId),
       c.index(t.closedByHistoryId),
+      // The case search's open requirement names (wave 7), Project first as the title's is.
+      index("case_requirements_open_name_trgm_idx")
+        .using("gin", t.projectId, t.name.op("gin_trgm_ops"))
+        .where(sql`${t.status} = 'open'`),
     ];
   },
 );
@@ -173,6 +190,10 @@ export const assignments = pgTable(
       c.index(t.assigneeActorId, t.status),
       c.index(t.caseRequirementId),
       c.index(t.caseId),
+      // The case search's Roles an open pool waits on (wave 7).
+      index("assignments_open_role_trgm_idx")
+        .using("gin", t.projectId, t.assigneeRole.op("gin_trgm_ops"))
+        .where(sql`${t.status} = 'open'`),
       c.index(t.completedByHistoryId),
       // My work and its count page the open few among mostly closed rows.
       index("assignments_open_idx").on(t.id).where(sql`${t.status} = 'open'`),

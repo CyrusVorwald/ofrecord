@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authorities } from "./actors.ts";
+import { authorityEnum } from "./actors.ts";
 import { finalStates } from "./lists.ts";
 import {
   ConditionSpec,
@@ -213,7 +213,7 @@ export const Action = z
     requirementId: z.string().optional(),
     decisionId: z.string().optional(),
     outcomes: z.array(z.string()).optional(),
-    authority: z.enum(authorities).optional(),
+    authority: authorityEnum().optional(),
     /** The Requirement's name, where the Case does not show it: a discretionary one not yet added. */
     name: z.string().optional(),
     /** On `claim-assignment` (2): giving back the reader's own claim, not taking one. */

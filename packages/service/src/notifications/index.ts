@@ -13,9 +13,9 @@ import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
-import { caseReaders, noOneAble } from "../cases/eligibility.ts";
+import { caseReaders, starterOf } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { unattendedCause } from "../cases/no-one.ts";
+import { causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
 import { commentNow } from "../comments/reads.ts";
@@ -29,7 +29,7 @@ import {
   type Recipient,
   recipientsIn,
 } from "../members.ts";
-import { activeGrants, asActor, asSystem, holds, systemActorOf } from "../permissions.ts";
+import { asActor, asSystem, holds, systemActorOf } from "../permissions.ts";
 import { writeEvents } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -312,49 +312,7 @@ export async function noticeOpenedAssignments(
       }));
   });
   const told = (await createNotices(tx, scope, notices)).length;
-  return told + (await noticeUnattended(tx, scope, input));
-}
-
-/**
- * What no one can act on (wave 7, CL-1): for each Assignment just opened that names no one and
- * whose requirement the evaluation says waits on no one, one `no_one_able` notice, about the case,
- * to each active Member who manages assignments in its Project, with why in the engine's words.
- * The person who could fix it hears of it as it happens, as Ramp tells its admins of an unactioned
- * bill; the case list's mark and View show it for as long as it lasts. Keyed by the Assignment, so
- * a repair that tells again tells no one twice.
- */
-async function noticeUnattended(
-  tx: Tx,
-  scope: Scope,
-  input: { projectId: string; caseId: string; opened: OpenedAssignment[]; after: Evaluation },
-): Promise<number> {
-  const nobody = input.opened.filter((o) => {
-    const requirement = input.after.requirements.find((r) => r.id === o.requirementId);
-    return o.assigneeActorId === null && requirement && requirement.waitingOn.length === 0;
-  });
-  if (nobody.length === 0) return 0;
-  const managers = await rows<{ actor_id: string }>(
-    tx,
-    sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
-         WHERE (g.project_id IS NULL OR g.project_id = ${input.projectId})
-           AND 'project.assignments.manage' = ANY(g.permissions)`,
-  );
-  const notices = [];
-  for (const o of nobody) {
-    const what = await unattendedCause(tx, o.id);
-    const name = input.after.requirements.find((r) => r.id === o.requirementId)?.name;
-    for (const { actor_id: actorId } of managers)
-      notices.push({
-        kind: "no_one_able" as const,
-        key: `no_one_able:${o.id}:${actorId}`,
-        actorId,
-        projectId: input.projectId,
-        caseId: input.caseId,
-        assignmentId: null,
-        detail: { requirement_id: o.requirementId, requirement_name: name, what },
-      });
-  }
-  return (await createNotices(tx, scope, notices)).length;
+  return told;
 }
 
 /**
@@ -784,30 +742,34 @@ async function viewMatchedContent(
 
 /**
  * Why a notice that no one can act on a requirement no longer applies at send time, or what it says
- * and the case page it opens, at the requirement: dropped once the case holds no such requirement
- * (someone now holds its Role, or it was reassigned or closed), once the recipient has read the
- * case since, and once they can no longer read it.
+ * and the case page it opens, at the requirement: dropped once someone can act on that requirement,
+ * by the verdict the evaluation stored (it may be another of the case's requirements that is still
+ * stuck, which has a notice of its own), once the recipient has read the case since, and once they
+ * can no longer read it. Why no one can act is read now, as the case list says it.
  */
 async function unattendedContent(
   ctx: OperationContext,
   notice: NoticeRow,
 ): Promise<CaseNoticeRead> {
   const caseId = notice.case_id as string;
-  const still = await one<{ stuck: boolean }>(
+  const requirementId = String(notice.detail.requirement_id);
+  const still = await one<{ cause: StoredCause | null; starter: string }>(
     ctx.tx,
-    sql`SELECT ${noOneAble} AS stuck FROM cases c WHERE c.id = ${caseId}`,
+    sql`SELECT cr.unattended_cause AS cause, ${starterOf(sql`c`)} AS starter
+          FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+         WHERE cr.case_id = ${caseId} AND cr.requirement_id = ${requirementId}
+           AND cr.unattended_since IS NOT NULL AND c.final_state IS NULL`,
   );
-  if (!still?.stuck) return { drop: "closed" };
+  if (!still?.cause) return { drop: "closed" };
   const shown = await unreadCase(ctx, notice);
   if ("drop" in shown) return shown;
   const { heading, path } = shown;
-  const requirementId = String(notice.detail.requirement_id);
   return {
     content: {
       kind: "no_one_able",
       case: heading,
       requirement: String(notice.detail.requirement_name ?? requirementId),
-      cause: String(notice.detail.what ?? ""),
+      cause: causeSentence(still.cause, await actorNames(ctx.tx, [still.starter])),
     },
     page: `${path}?${new URLSearchParams({ requirement: requirementId })}`,
   };

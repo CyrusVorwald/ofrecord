@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authorities } from "./actors.ts";
+import { authorityEnum } from "./actors.ts";
 import { enumSince } from "./api-versions.ts";
 import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
@@ -75,7 +75,7 @@ export const HistoryEntryPublic = z
     decision_id: z.string().nullable(),
     attribute_value_id: z.string().nullable(),
     actor_id: z.string(),
-    authority: enumSince(z.enum(authorities), { "project.read": "2026-10-21" }),
+    authority: authorityEnum(),
     on_behalf_of_actor_id: z.string().nullable(),
     channel: Channel,
     reason: z.string().nullable(),

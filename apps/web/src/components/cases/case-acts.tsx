@@ -75,6 +75,12 @@ export const remindItem = (row: Row, requirement: { id: string; name: string }):
   requirementName: requirement.name,
 });
 
+/** An Undo that did not go through for every case says so, in the bulk sentence (principle 4). */
+function undoFailed(undone: Parameters<typeof settled>[0]) {
+  const { skipped } = settled(undone);
+  if (skipped.length) say(bulkSentence({ done: "", failed: "undone" }, 0, skipped));
+}
+
 /**
  * The acts, and the dialog Remind opens, which the page draws once. `projectSlug` is where a case
  * opens on Reassign.
@@ -109,13 +115,14 @@ export function useCaseActs(projectSlug: string): {
       ...(ok.length
         ? {
             undo: async () => {
-              await writeEach(
+              const undone = await writeEach(
                 queryClient,
                 ok,
                 verb.undo as "follow-case" | "unfollow-case",
                 body,
                 lists,
               );
+              undoFailed(undone);
             },
           }
         : {}),
@@ -131,7 +138,7 @@ export function useCaseActs(projectSlug: string): {
       (r) => ({ project_id: r.project_id, case_id: r.id, read_through: now }),
       lists,
     );
-    const was = new Map(sent.flatMap((s) => (s.ok ? [[s.row.id, s.output.was_read_through]] : [])));
+    const was = new Map(sent.flatMap((s) => (s.ok ? [[s.row.id, s.output] as const] : [])));
     const { ok: read, skipped } = settled(sent);
     say(
       read.length
@@ -140,17 +147,20 @@ export function useCaseActs(projectSlug: string): {
       read.length
         ? {
             undo: async () => {
-              await writeEach(
+              // The comments' marker and the case's inbox group, each back where it stood.
+              const undone = await writeEach(
                 queryClient,
                 read,
                 "mark-case-unread",
                 (r) => ({
                   project_id: r.project_id,
                   case_id: r.id,
-                  read_through: was.get(r.id) ?? null,
+                  read_through: was.get(r.id)?.was_read_through ?? null,
+                  inbox_read_through: was.get(r.id)?.was_inbox_read_through ?? null,
                 }),
-                lists,
+                [...lists, keys.lists("inbox"), keys.inboxCount()],
               );
+              undoFailed(undone);
             },
           }
         : {},

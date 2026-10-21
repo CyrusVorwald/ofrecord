@@ -300,7 +300,11 @@ export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): st
  * leads; past two people, the first and how many more; a pool is its Role, never counted as a
  * person: "Ada Approver, 2 others, and the Approver role".
  */
-export const waitingOnShort = (input: Parameters<typeof waitingOnWords>[0]): string => {
+export const waitingOnShort = (
+  input: Parameters<typeof waitingOnWords>[0],
+  /** How the people join: "and" where each is asked; "or" where any one's decision settles it. */
+  conjunction = "and",
+): string => {
   const { actorIds, role, reader, actors } = input;
   const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
   const people = ids.map((id) => actorName(actors, id, reader));
@@ -308,9 +312,9 @@ export const waitingOnShort = (input: Parameters<typeof waitingOnWords>[0]): str
     people.unshift("you");
   const [first, ...rest] = people;
   const named = first && rest.length >= 2 ? [first, count(rest.length, "other")] : people;
-  if (role === null) return named.length ? capitalize(joinNames(named)) : "No one";
+  if (role === null) return named.length ? capitalize(joinNames(named, conjunction)) : "No one";
   return named.length
-    ? capitalize(joinNames([...named, `the ${role} role`]))
+    ? capitalize(joinNames([...named, `the ${role} role`], conjunction))
     : `${capitalize(role)} role`;
 };
 
@@ -318,7 +322,9 @@ export const waitingOnShort = (input: Parameters<typeof waitingOnWords>[0]): str
 export type NoOneAbleCause =
   | { kind: "no_holder"; role: string }
   | { kind: "starter_only"; role: string; starter: string }
-  | { kind: "barred"; role: string | null };
+  | { kind: "barred"; role: string | null }
+  /** A Party is asked and has no one invited: the evaluation's own sentence says so. */
+  | { kind: "uninvited"; sentence: string };
 
 /**
  * What a Project admin would fix where no one can act: "No one holds the Program officer role.",
@@ -331,6 +337,8 @@ export function noOneAbleCause(cause: NoOneAbleCause): string {
       return `No one holds the ${cause.role} role.`;
     case "starter_only":
       return `No one with the ${cause.role} role may read this case, which ${cause.starter} started.`;
+    case "uninvited":
+      return cause.sentence;
     default:
       return cause.role
         ? `Everyone asked with the ${cause.role} role has decided or is kept out by separation of duties.`

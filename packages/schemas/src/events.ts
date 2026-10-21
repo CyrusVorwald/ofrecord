@@ -11,6 +11,8 @@ export const eventTypes = [
   "case.ended",
   "case.reopened",
   "case.updated",
+  // Whether no one can act on an open requirement, each time that changes (wave 7, CL-1).
+  "case.requirement_unattended",
   "assignment.created",
   "assignment.reassigned",
   "assignment.closed",

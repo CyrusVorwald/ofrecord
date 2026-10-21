@@ -208,6 +208,7 @@
               "assignments.manage",
               "assignee",
               "project.write",
+              "project.read",
               "system",
               "check",
               "override",
@@ -215,6 +216,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "project.read": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "command": {
@@ -2656,6 +2660,10 @@
           "started_at": {
             "type": "string"
           },
+          "started_by_actor_id": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "summary": {
             "$ref": "#/components/schemas/CaseListSummary"
           },
@@ -2691,7 +2699,8 @@
           "title",
           "process_name",
           "summary",
-          "unread_comments"
+          "unread_comments",
+          "started_by_actor_id"
         ],
         "type": "object"
       },
@@ -5677,6 +5686,7 @@
               "assignments.manage",
               "assignee",
               "project.write",
+              "project.read",
               "system",
               "check",
               "override",
@@ -5684,6 +5694,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "project.read": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "case_id": {
@@ -8439,10 +8452,17 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "roles": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [
-              "actor_ids"
+              "actor_ids",
+              "roles"
             ],
             "type": "object",
             "x-ofrecord-since": "2026-10-21"
@@ -8501,6 +8521,7 @@
               "assignments.manage",
               "assignee",
               "project.write",
+              "project.read",
               "system",
               "check",
               "override",
@@ -8508,6 +8529,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "project.read": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "case_id": {
@@ -16822,7 +16846,6 @@
               "record-attribute",
               "references-unresolved",
               "registry-unavailable",
-              "remind-capped",
               "remind-no-one",
               "remind-not-allowed",
               "remind-too-soon",
@@ -17802,6 +17825,17 @@
           "kind": {
             "type": "string"
           },
+          "no_one_able": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "no_one_able_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "opened_at": {
             "type": [
               "string",
@@ -17831,6 +17865,13 @@
             "type": "string",
             "x-ofrecord-open-enum": true
           },
+          "waiting_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "waiting_on_short": {
             "type": [
               "string",
@@ -17852,7 +17893,10 @@
           "due_at",
           "closed_at",
           "timeliness",
-          "waiting_on_short"
+          "waiting_on_short",
+          "waiting_on",
+          "no_one_able",
+          "no_one_able_reason"
         ],
         "type": "object"
       },
@@ -18896,6 +18940,7 @@
               "case.ended",
               "case.reopened",
               "case.updated",
+              "case.requirement_unattended",
               "assignment.created",
               "assignment.reassigned",
               "assignment.closed",
@@ -18942,6 +18987,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "case.requirement_unattended": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           }
         },
@@ -53874,7 +53922,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/read": {
       "post": {
-        "description": "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now. The answer says where it stood before.",
+        "description": "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now. The answer says where it stood before, and where the case's inbox group was read through.",
         "operationId": "mark-case-read",
         "parameters": [
           {
@@ -53945,6 +53993,13 @@
                         "read_through": {
                           "type": "string"
                         },
+                        "was_inbox_read_through": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
+                        },
                         "was_read_through": {
                           "type": [
                             "string",
@@ -53955,7 +54010,8 @@
                       },
                       "required": [
                         "read_through",
-                        "was_read_through"
+                        "was_read_through",
+                        "was_inbox_read_through"
                       ],
                       "type": "object"
                     },
@@ -55181,7 +55237,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remind": {
       "post": {
-        "description": "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, once a day, and never past the reminders cap of its assignments. A dry run names whom it would remind.",
+        "description": "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members. A dry run names whom it would remind.",
         "operationId": "remind",
         "parameters": [
           {
@@ -55403,7 +55459,6 @@
           "remind-not-allowed",
           "remind-no-one",
           "remind-too-soon",
-          "remind-capped",
           "case-ended",
           "project-archived"
         ],
@@ -57049,7 +57104,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/unread": {
       "post": {
-        "description": "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null. The marker only moves back. The inbox's own read state is left as it is.",
+        "description": "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null. The marker only moves back. Given where the case's inbox group was read through, it goes back there too.",
         "operationId": "mark-case-unread",
         "parameters": [
           {
@@ -57095,6 +57150,13 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "inbox_read_through": {
+                    "format": "date-time",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "read_through": {
                     "format": "date-time",
                     "type": [
@@ -75491,6 +75553,7 @@
                         "case.ended",
                         "case.reopened",
                         "case.updated",
+                        "case.requirement_unattended",
                         "assignment.created",
                         "assignment.reassigned",
                         "assignment.closed",
@@ -75531,9 +75594,12 @@
                         "inbox_state.changed",
                         "page.changed"
                       ],
-                      "type": "string"
+                      "type": "string",
+                      "x-ofrecord-enum-since": {
+                        "case.requirement_unattended": "2026-10-21"
+                      }
                     },
-                    "maxItems": 47,
+                    "maxItems": 48,
                     "type": "array"
                   },
                   "url": {
@@ -76041,6 +76107,7 @@
                         "case.ended",
                         "case.reopened",
                         "case.updated",
+                        "case.requirement_unattended",
                         "assignment.created",
                         "assignment.reassigned",
                         "assignment.closed",
@@ -76081,9 +76148,12 @@
                         "inbox_state.changed",
                         "page.changed"
                       ],
-                      "type": "string"
+                      "type": "string",
+                      "x-ofrecord-enum-since": {
+                        "case.requirement_unattended": "2026-10-21"
+                      }
                     },
-                    "maxItems": 47,
+                    "maxItems": 48,
                     "type": "array"
                   },
                   "url": {

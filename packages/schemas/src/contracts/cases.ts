@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authorities } from "../actors.ts";
+import { authorityEnum } from "../actors.ts";
 import { since } from "../api-versions.ts";
 import {
   attributeKey,
@@ -115,7 +115,7 @@ export const DecisionRow = z
     effect: z.enum(outcomeEffects),
     actor_id: z.string(),
     actor_display_name_snapshot: z.string(),
-    authority: z.enum(authorities),
+    authority: authorityEnum(),
     on_behalf_of_actor_id: z.string().nullable(),
     channel: z.string(),
     /** The decision as the engine says it to the reader: "You chose Approve on 27 September 2026." */

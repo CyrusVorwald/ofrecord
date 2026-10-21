@@ -239,7 +239,8 @@ function RequirementLine({
 export function caseMarks(row: CaseListItem, requirementsShown = true) {
   const requirements = row.summary.open_requirements;
   const waitsOnYou = requirements.some((r) => r.waiting_on_you);
-  const noOne = requirements.some((r) => r.no_one_able);
+  // The server says why only to whoever manages assignments, who alone sees the mark (CL-1).
+  const noOne = requirements.some((r) => r.no_one_able && r.no_one_able_reason !== null);
   const overdue =
     row.summary.overdue && !(requirementsShown && requirements.some((r) => r.overdue));
   return (

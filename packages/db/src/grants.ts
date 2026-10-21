@@ -123,6 +123,10 @@ export const tableGrants = {
       "opened_at",
       "due_at",
       "closed_by_history_id",
+      // Its name and whether no one can act on it, as the evaluation reads them (wave 7, 0126).
+      "name",
+      "unattended_since",
+      "unattended_cause",
     ],
     delete: false,
   },

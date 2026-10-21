@@ -1,4 +1,4 @@
-import { type HistoryNameFields, historyNameFields } from "@ofrecord/engine";
+import { type HistoryNameFields, historyNameFields, humanizeKey } from "@ofrecord/engine";
 import { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { one, type Tx } from "../session/index.ts";
@@ -128,3 +128,13 @@ export async function loadRequirementSpec(
     found.requirement_id,
   );
 }
+
+/**
+ * A Case Requirement's name, the one rule every list follows (wave 7): as the evaluation stored it
+ * with the row, else as its catalog names it, else its id made readable, never the raw id.
+ */
+export const requirementNameOf = (
+  stored: string | null,
+  catalog: { name: (id: string) => string | undefined },
+  id: string,
+): string => stored ?? catalog.name(id) ?? humanizeKey(id);

@@ -185,7 +185,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("overdue", "Overdue", "yes_no", { operators: ["is"] }),
     field("delivery_failed", "Delivery failed", "yes_no", { operators: ["is"], now_only: true }),
     // An open requirement no one is able to act on: no open assignment names or asks anyone (CL-1).
-    field("no_one_able", "No one can act", "yes_no", { operators: ["is"], now_only: true }),
+    field("no_one_able", "No one can act", "yes_no", { operators: ["is"] }),
     // Who started the case: the Member an App filed it for, else who started it (CMP-1).
     field("started_by", "Started by", "person"),
     // Whether the reader follows the case (ADR 0012).
