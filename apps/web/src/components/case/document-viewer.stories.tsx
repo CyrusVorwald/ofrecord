@@ -602,7 +602,7 @@ export const Phone: Story = {
     const name = viewer.getByRole("heading", { name: northwind.document_name });
     await expect(name).toBeVisible();
     await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-    const controls = ["Zoom, ", "Search", "Download", "Go to", "Close"].map((label) =>
+    const controls = ["Zoom, ", "Search$", "Download", "Search or go to", "Close"].map((label) =>
       viewer.getByRole(label === "Close" ? "link" : "button", { name: new RegExp(`^${label}`) }),
     );
     controls.splice(2, 0, viewer.getByRole("tablist"));

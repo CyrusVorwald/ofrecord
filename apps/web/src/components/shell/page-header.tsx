@@ -186,7 +186,7 @@ export function PageHeader({
       {children}
       <div className="ml-auto flex items-center gap-2">
         {actions}
-        <PaletteButton className={palette} />
+        <PaletteButton className={palette} header />
       </div>
     </header>
   );
