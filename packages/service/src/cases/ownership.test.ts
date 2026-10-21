@@ -219,6 +219,27 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       { project_id: purchase.projectId, field: "no_one_able", values: ["true"] },
     );
     expect(counted.items[0]?.count).toBeGreaterThanOrEqual(1);
+    // Who manages assignments in the Project is told at once, in the engine's words, in the inbox.
+    const told = await h.sql("system", (tx) =>
+      rows<{ kind: string; actor_id: string; detail: { what?: string; requirement_id?: string } }>(
+        tx,
+        sql`SELECT kind, actor_id, detail FROM notifications WHERE case_id = ${started.case.id} AND kind = 'no_one_able'`,
+      ),
+    );
+    expect(told.map((n) => n.actor_id)).toContain(h.people.admin.id);
+    expect(told[0]?.detail).toMatchObject({
+      requirement_id: "documents",
+      what: "Avery Admin started this case, so no one with the Requester role may act on it.",
+    });
+    type Notice = { kind: string; reason: string };
+    const inbox = await h.run<{ items: { main: Notice; others: Notice[] }[] }>(
+      "list-inbox",
+      "admin",
+      {},
+    );
+    expect(inbox.items.flatMap((g) => [g.main, ...g.others]).map((n) => n.reason)).toContain(
+      "No one can act on Quote and justification. Avery Admin started this case, so no one with the Requester role may act on it.",
+    );
     const detail = await h.run<{
       evaluation: { requirements: { id: string; explanation: string }[] };
     }>("get-case", "admin", { project_id: purchase.projectId, case_id: started.case.id });

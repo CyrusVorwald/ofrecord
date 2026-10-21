@@ -430,6 +430,8 @@ export const notificationKinds = [
   "meeting_invited",
   /** A Case newly matching a View the recipient subscribes to (wave 6). */
   "view_matched",
+  /** An open requirement no one is able to act on, told to who manages assignments (wave 7). */
+  "no_one_able",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -544,7 +546,7 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able')) = (${t.assignmentId} is null)`,
       ),
       c.check(
         "held",

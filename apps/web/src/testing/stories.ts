@@ -801,7 +801,6 @@ export const openRequirement = (
 /** A case as `list-cases` lists it: active, in the Sentinel process, with nothing open. */
 export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseListItem {
   return {
-    following: false,
     id: `0190a000-0000-7000-8000-0000000c0${String(n).padStart(3, "0")}`,
     project_id: PROJECT_ID,
     process_id: PROCESS_ID,
@@ -819,7 +818,7 @@ export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseList
     external_ref: null,
     title: `Sentinel case title ${n}`,
     process_name: "Sentinel purchase",
-    summary: { active_stages: [], open_requirements: [], overdue: false },
+    summary: { active_stages: [], open_requirements: [], overdue: false, following: false },
     unread_comments: 0,
     ...fields,
   };

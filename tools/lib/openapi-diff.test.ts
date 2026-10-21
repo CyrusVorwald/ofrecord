@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { closedEnumWidenings, type Finding, unmarkedAdditions } from "./openapi-diff.ts";
+import {
+  closedEnumWidenings,
+  type Finding,
+  unmarkedAdditions,
+  withOpenEnumsWidened,
+} from "./openapi-diff.ts";
 
 const V = "2026-10-11";
 const LATER = "2027-03-31";
@@ -169,5 +174,34 @@ describe("the committed snapshot", () => {
     const snapshot = JSON.parse(readFileSync(`apps/api/openapi/${V}.json`, "utf8"));
     const current = JSON.parse(readFileSync("apps/api/openapi.json", "utf8"));
     assert.deepEqual(unmarkedAdditions(snapshot, current, V), []);
+  });
+});
+
+describe("a snapshot's open enums, widened to the current document's", () => {
+  const kind = (values: string[], open = true) => ({
+    type: "string",
+    enum: [...values, "unknown"],
+    ...(open ? { "x-ofrecord-open-enum": true } : {}),
+  });
+  const row = (values: string[], open = true) => ({
+    oneOf: [object({ model: { enum: ["inbox"] }, kind: kind(values, open) })],
+  });
+
+  it("takes the current values of an open enum that only gained some, inside a oneOf too", () => {
+    const widened = withOpenEnumsWidened(
+      doc(body, row(["assigned"])),
+      doc(body, row(["assigned", "no_one_able"])),
+    );
+    assert.deepEqual(widened, doc(body, row(["assigned", "no_one_able"])));
+  });
+
+  it("leaves a closed enum, and one that lost a value, as the snapshot has them", () => {
+    const closed = doc(body, row(["assigned"], false));
+    assert.deepEqual(
+      withOpenEnumsWidened(closed, doc(body, row(["assigned", "x"], false))),
+      closed,
+    );
+    const lost = doc(body, row(["assigned", "returned"]));
+    assert.deepEqual(withOpenEnumsWidened(lost, doc(body, row(["assigned", "x"]))), lost);
   });
 });

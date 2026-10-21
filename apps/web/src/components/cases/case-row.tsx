@@ -191,13 +191,13 @@ function RequirementLine({
         }
       >
         {/* The name keeps up to its share of the line; whom it waits on takes the rest. */}
-        <span className="max-w-[35%] shrink-0 truncate text-foreground @3xl:max-w-64 @3xl:shrink">
+        <span className="max-w-1/3 shrink-0 truncate text-foreground @3xl:max-w-64 @3xl:shrink-4">
           {r.name}
         </span>
         {waiting && (
           <>
             <Separator />
-            <span aria-hidden className="min-w-0 truncate @3xl:shrink-[0.25]">
+            <span aria-hidden className="min-w-0 truncate">
               {r.waiting_on_short}
             </span>
             <span className="sr-only">{r.waiting_on}</span>

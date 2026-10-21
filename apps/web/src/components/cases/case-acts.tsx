@@ -39,9 +39,9 @@ export const sorted = (rows: Row[], reasonOf: (row: Row) => string | undefined):
   sortRows(rows, numberOf, reasonOf);
 
 export const toFollow = (rows: Row[]) =>
-  sorted(rows, (r) => (r.following ? `You already follow Case ${r.number}.` : undefined));
+  sorted(rows, (r) => (r.summary.following ? `You already follow Case ${r.number}.` : undefined));
 export const toUnfollow = (rows: Row[]) =>
-  sorted(rows, (r) => (r.following ? undefined : `You do not follow Case ${r.number}.`));
+  sorted(rows, (r) => (r.summary.following ? undefined : `You do not follow Case ${r.number}.`));
 export const toRead = (rows: Row[]) =>
   sorted(rows, (r) =>
     r.unread_comments > 0 ? undefined : `Case ${r.number} has no comments you have not read.`,

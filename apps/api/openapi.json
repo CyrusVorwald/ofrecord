@@ -2626,10 +2626,6 @@
             ],
             "x-ofrecord-open-enum": true
           },
-          "following": {
-            "type": "boolean",
-            "x-ofrecord-since": "2026-10-21"
-          },
           "id": {
             "type": "string"
           },
@@ -2695,8 +2691,7 @@
           "title",
           "process_name",
           "summary",
-          "unread_comments",
-          "following"
+          "unread_comments"
         ],
         "type": "object"
       },
@@ -2719,6 +2714,10 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "following": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
           },
           "open_requirements": {
             "items": {
@@ -2811,7 +2810,8 @@
         "required": [
           "active_stages",
           "open_requirements",
-          "overdue"
+          "overdue",
+          "following"
         ],
         "type": "object"
       },
@@ -9104,9 +9104,13 @@
               "job_failed",
               "checks_ceiling_raised",
               "view_matched",
+              "no_one_able",
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "no_one_able": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "outcome": {
@@ -11689,9 +11693,13 @@
                 "invited",
                 "job_failed",
                 "meeting_invited",
+                "no_one_able",
                 "unknown"
               ],
               "type": "string",
+              "x-ofrecord-enum-since": {
+                "no_one_able": "2026-10-21"
+              },
               "x-ofrecord-open-enum": true
             },
             "type": "array"
@@ -32771,9 +32779,13 @@
                   "decided",
                   "job_failed",
                   "checks_ceiling_raised",
-                  "view_matched"
+                  "view_matched",
+                  "no_one_able"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-ofrecord-enum-since": {
+                  "no_one_able": "2026-10-21"
+                }
               },
               "type": "array"
             }

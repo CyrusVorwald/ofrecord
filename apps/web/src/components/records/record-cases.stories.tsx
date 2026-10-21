@@ -76,6 +76,7 @@ export const OneProject: Story = {
             active_stages: [{ id: "review", name: "Sentinel review" }],
             open_requirements: [openRequirement({ id: "budget", name: "Sentinel budget" })],
             overdue: false,
+            following: false,
           },
         }),
         caseRow(2, { final_state: "approved" }),

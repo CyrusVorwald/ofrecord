@@ -139,6 +139,7 @@ const waitingOnFinance: Partial<CaseListItem> = {
   summary: {
     active_stages: [],
     overdue: false,
+    following: false,
     open_requirements: [
       {
         id: "look",

@@ -13,8 +13,9 @@ import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
-import { caseReaders } from "../cases/eligibility.ts";
+import { caseReaders, noOneAble } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
+import { unattendedCause } from "../cases/no-one.ts";
 import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
 import { commentNow } from "../comments/reads.ts";
@@ -28,7 +29,7 @@ import {
   type Recipient,
   recipientsIn,
 } from "../members.ts";
-import { asActor, asSystem, holds, systemActorOf } from "../permissions.ts";
+import { activeGrants, asActor, asSystem, holds, systemActorOf } from "../permissions.ts";
 import { writeEvents } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -53,6 +54,7 @@ import {
   type NoticeContent,
   type ParticipantNotice,
   renderNotice,
+  type UnattendedNotice,
   type ViewMatchedNotice,
 } from "./templates.ts";
 
@@ -309,6 +311,49 @@ export async function noticeOpenedAssignments(
         ...(sendAfter ? { sendAfter } : {}),
       }));
   });
+  const told = (await createNotices(tx, scope, notices)).length;
+  return told + (await noticeUnattended(tx, scope, input));
+}
+
+/**
+ * What no one can act on (wave 7, CL-1): for each Assignment just opened that names no one and
+ * whose requirement the evaluation says waits on no one, one `no_one_able` notice, about the case,
+ * to each active Member who manages assignments in its Project, with why in the engine's words.
+ * The person who could fix it hears of it as it happens, as Ramp tells its admins of an unactioned
+ * bill; the case list's mark and View show it for as long as it lasts. Keyed by the Assignment, so
+ * a repair that tells again tells no one twice.
+ */
+async function noticeUnattended(
+  tx: Tx,
+  scope: Scope,
+  input: { projectId: string; caseId: string; opened: OpenedAssignment[]; after: Evaluation },
+): Promise<number> {
+  const nobody = input.opened.filter((o) => {
+    const requirement = input.after.requirements.find((r) => r.id === o.requirementId);
+    return o.assigneeActorId === null && requirement && requirement.waitingOn.length === 0;
+  });
+  if (nobody.length === 0) return 0;
+  const managers = await rows<{ actor_id: string }>(
+    tx,
+    sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
+         WHERE (g.project_id IS NULL OR g.project_id = ${input.projectId})
+           AND 'project.assignments.manage' = ANY(g.permissions)`,
+  );
+  const notices = [];
+  for (const o of nobody) {
+    const what = await unattendedCause(tx, o.id);
+    const name = input.after.requirements.find((r) => r.id === o.requirementId)?.name;
+    for (const { actor_id: actorId } of managers)
+      notices.push({
+        kind: "no_one_able" as const,
+        key: `no_one_able:${o.id}:${actorId}`,
+        actorId,
+        projectId: input.projectId,
+        caseId: input.caseId,
+        assignmentId: null,
+        detail: { requirement_id: o.requirementId, requirement_name: name, what },
+      });
+  }
   return (await createNotices(tx, scope, notices)).length;
 }
 
@@ -645,7 +690,8 @@ type CaseNoticeRead =
       content:
         | Omit<CommentNotice, keyof Addressed | "link">
         | Omit<DecisionNotice, keyof Addressed | "link">
-        | Omit<ViewMatchedNotice, keyof Addressed | "link">;
+        | Omit<ViewMatchedNotice, keyof Addressed | "link">
+        | Omit<UnattendedNotice, keyof Addressed | "link">;
       page: string;
     };
 
@@ -737,13 +783,45 @@ async function viewMatchedContent(
   };
 }
 
-/** What a notice about a comment, a decision, or a view match says, or why it is dropped; undefined for another kind. */
+/**
+ * Why a notice that no one can act on a requirement no longer applies at send time, or what it says
+ * and the case page it opens, at the requirement: dropped once the case holds no such requirement
+ * (someone now holds its Role, or it was reassigned or closed), once the recipient has read the
+ * case since, and once they can no longer read it.
+ */
+async function unattendedContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+): Promise<CaseNoticeRead> {
+  const caseId = notice.case_id as string;
+  const still = await one<{ stuck: boolean }>(
+    ctx.tx,
+    sql`SELECT ${noOneAble} AS stuck FROM cases c WHERE c.id = ${caseId}`,
+  );
+  if (!still?.stuck) return { drop: "closed" };
+  const shown = await unreadCase(ctx, notice);
+  if ("drop" in shown) return shown;
+  const { heading, path } = shown;
+  const requirementId = String(notice.detail.requirement_id);
+  return {
+    content: {
+      kind: "no_one_able",
+      case: heading,
+      requirement: String(notice.detail.requirement_name ?? requirementId),
+      cause: String(notice.detail.what ?? ""),
+    },
+    page: `${path}?${new URLSearchParams({ requirement: requirementId })}`,
+  };
+}
+
+/** What a notice about a comment, a decision, a view match, or what no one can act on says, or why it is dropped; undefined for another kind. */
 export const caseNoticeContent = (
   ctx: OperationContext,
   notice: NoticeRow,
 ): Promise<CaseNoticeRead> | undefined => {
   if (aboutComment(notice.kind)) return commentContent(ctx, notice);
   if (notice.kind === "decided") return decisionContent(ctx, notice);
+  if (notice.kind === "no_one_able") return unattendedContent(ctx, notice);
   return notice.kind === "view_matched" ? viewMatchedContent(ctx, notice) : undefined;
 };
 
@@ -886,6 +964,8 @@ const digestLine = (c: Extract<CaseNoticeRead, { content: unknown }>["content"])
     return inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement });
   if (c.kind === "view_matched")
     return inboxReason("view_matched", { what: c.view, status: c.status });
+  if (c.kind === "no_one_able")
+    return inboxReason("no_one_able", { requirement: c.requirement, what: c.cause });
   const said = c.quote.join(" ");
   const words = said.length > 140 ? `${said.slice(0, 140).replace(/\s+\S*$/, "")}…` : said;
   return commentNotice.summaryLine(c.kind, c.byName, words);

@@ -27,6 +27,7 @@ const summary = (open_requirements = [budget], overdue = false) => ({
   active_stages: review,
   open_requirements,
   overdue,
+  following: false,
 });
 
 const meta = {
