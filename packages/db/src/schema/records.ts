@@ -49,6 +49,12 @@ export const legalHolds = pgTable(
     custodianActorIds: uuid("custodian_actor_ids").array().notNull().default(emptyUuidArray),
     /** Every Case, Meeting, and person of the Organization, private notes included. */
     wholeOrganization: boolean("whole_organization").notNull().default(false),
+    /**
+     * Words the material must hold, a standing query as Purview's and Vault's query holds: judged
+     * against each item when it would be deleted or changed (`hold_ids_covering`), so what is
+     * written later is covered too; within the named scope, or the whole Organization with none.
+     */
+    searchTerms: text("search_terms"),
     startsOn: date("starts_on", { mode: "string" }),
     endsOn: date("ends_on", { mode: "string" }),
     releasedAt: timestamptz("released_at"),
@@ -70,8 +76,12 @@ export const legalHolds = pgTable(
       c.check("name_length", sql`length(${t.name}) between 1 and 200`),
       c.check("reason_length", sql`length(${t.reason}) between 1 and 2000`),
       c.check(
+        "search_terms_length",
+        sql`${t.searchTerms} is null or length(${t.searchTerms}) between 1 and 500`,
+      ),
+      c.check(
         "scope",
-        sql`case when ${t.wholeOrganization} then cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) = 0 else cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) between 1 and 300 end`,
+        sql`case when ${t.wholeOrganization} then cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) = 0 when ${t.searchTerms} is not null then cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) between 0 and 300 else cardinality(${t.caseIds}) + cardinality(${t.meetingIds}) + cardinality(${t.custodianActorIds}) between 1 and 300 end`,
       ),
       c.check(
         "dates",

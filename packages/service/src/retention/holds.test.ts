@@ -37,6 +37,7 @@ type Hold = {
   protection_ended_at: string | null;
   deletion_resumes_at: string | null;
   exports: { id: string; counts: Record<string, number> }[];
+  search_terms: string | null;
 };
 type Exported = {
   export: { id: string; file_id: string };
@@ -279,6 +280,33 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     expect((await exportOf(hold.id)).counts.personal_notes).toBeGreaterThanOrEqual(1);
     await release(hold.id);
     await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+  });
+
+  it("holds by words as a standing query: what matches now and what matches later, nothing else", async () => {
+    const hold = await place({ search_terms: "zebra crossing" });
+    expect(hold).toMatchObject({ search_terms: "zebra crossing", whole_organization: false });
+    const m = await meeting("Plain call");
+    await notes(m, "the zebra crossing on Main Street");
+    // Notes written after the hold was placed match its words, and are held.
+    expect(await held("personal_notes", await notesId(m))).toBe(true);
+    // The transcript's lines have none of the words, so the hold does not cover them.
+    const [line] = await h.sql("reviewer", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM transcript_segments WHERE meeting_id = ${m.id} LIMIT 1`,
+      ),
+    );
+    expect(await held("transcript_segment", line?.id as string)).toBe(false);
+    // Words and a case together hold only what is on the case and matches.
+    const other = await meeting("Other call");
+    await notes(other, "a zebra crossing again");
+    const both = await place({ search_terms: "zebra", case_ids: [await newCase()] });
+    expect(both.search_terms).toBe("zebra");
+    await release(hold.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
+    expect(await held("personal_notes", await notesId(other))).toBe(false);
+    await release(both.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: both.id });
   });
 
   it("reactivates a released hold, audited, and it holds again", async () => {

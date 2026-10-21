@@ -10,7 +10,7 @@ describe("placing a legal hold", () => {
 
   it("needs a case, a meeting, or a person to hold", () => {
     expect(messages(placeLegalHold.input.safeParse(base))).toEqual([
-      "Choose at least one case, meeting, or person to hold.",
+      "Choose at least one case, meeting, or person, or words, to hold.",
     ]);
     expect(placeLegalHold.input.safeParse({ ...base, custodian_actor_ids: [id] }).success).toBe(
       true,

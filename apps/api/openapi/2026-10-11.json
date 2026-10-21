@@ -10472,6 +10472,12 @@
               "null"
             ]
           },
+          "search_terms": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "starts_on": {
             "type": [
               "string",
@@ -10497,6 +10503,7 @@
           "kind",
           "reason",
           "whole_organization",
+          "search_terms",
           "cases",
           "meetings",
           "custodians",
@@ -21049,54 +21056,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 6 fixes merged: G1, G2 and G3",
-      "date": "2026-10-21",
-      "allowed_breaking": {
-        "reason": "pre-production; merging the fix slices",
-        "changes": [
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "request-property-any-of-removed",
-          "request-property-any-of-removed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "request-property-any-of-removed",
-          "request-property-any-of-removed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "request-property-any-of-removed",
-          "request-property-any-of-removed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed"
-        ]
-      }
+      "reason": "wave 6 fixes: a hold by words, a standing query",
+      "date": "2026-10-21"
     }
   },
   "openapi": "3.1.0",
@@ -35719,6 +35680,11 @@
                   },
                   "reason": {
                     "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "search_terms": {
+                    "maxLength": 500,
                     "minLength": 1,
                     "type": "string"
                   },

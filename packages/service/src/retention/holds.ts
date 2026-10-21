@@ -39,6 +39,7 @@ interface HoldRow {
   released_by_actor_id: string | null;
   protection_ended_at: Date | null;
   whole_organization: boolean;
+  search_terms: string | null;
   created_at: Date;
   created_by_actor_id: string;
 }
@@ -54,7 +55,7 @@ interface ExportRow {
 
 const holdColumns = sql`id, name, kind, reason, case_ids, meeting_ids, custodian_actor_ids,
   starts_on::text AS starts_on, ends_on::text AS ends_on, released_at, released_by_actor_id,
-  protection_ended_at, whole_organization,
+  protection_ended_at, whole_organization, search_terms,
   created_at, created_by_actor_id`;
 
 type Labels = Map<string, string>;
@@ -105,6 +106,7 @@ function shown(
     kind: h.kind,
     reason: h.reason,
     whole_organization: h.whole_organization,
+    search_terms: h.search_terms,
     cases: named(h.case_ids, labels.cases, "A case you cannot read"),
     meetings: named(h.meeting_ids, labels.meetings, "A meeting you cannot read"),
     custodians: named(h.custodian_actor_ids, labels.people, "Someone you cannot see"),
@@ -200,10 +202,11 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO legal_holds (id, organization_id, name, kind, reason, case_ids, meeting_ids,
-            custodian_actor_ids, whole_organization, starts_on, ends_on, created_at, created_by_actor_id)
+            custodian_actor_ids, whole_organization, search_terms, starts_on, ends_on, created_at, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${input.name}, ${input.kind}, ${input.reason},
             ${uuidArray([...new Set(input.case_ids)])}, ${uuidArray([...new Set(input.meeting_ids)])},
             ${uuidArray([...new Set(input.custodian_actor_ids)])}, ${input.whole_organization},
+            ${input.search_terms ?? null},
             ${input.starts_on ?? null}::date,
             ${input.ends_on ?? null}::date, now(), ${ctx.actor.id})`,
     );
@@ -217,6 +220,7 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
         name: input.name,
         kind: input.kind,
         whole_organization: input.whole_organization,
+        search_terms: input.search_terms ?? null,
         case_ids: input.case_ids,
         meeting_ids: input.meeting_ids,
         custodian_actor_ids: input.custodian_actor_ids,

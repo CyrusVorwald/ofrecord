@@ -31,6 +31,16 @@ describe("a legal hold in words", () => {
     ).toBe("2 cases, Risk review and Rowan Reviewer");
   });
 
+  it("says a hold's words, alone or with what it names", () => {
+    const none = { whole_organization: false, cases: [], meetings: [], custodians: [] };
+    expect(holdScope({ ...none, search_terms: "zebra crossing" })).toBe(
+      "Anything with the words zebra crossing",
+    );
+    expect(holdScope({ ...none, cases: [named("Case 35")], search_terms: "zebra" })).toBe(
+      "Case 35, with the words zebra",
+    );
+  });
+
   it("says a whole-organization hold as such", () => {
     expect(holdScope({ whole_organization: true, cases: [], meetings: [], custodians: [] })).toBe(
       "The whole organization",

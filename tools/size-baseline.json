@@ -20,8 +20,8 @@
       "reason": "wave 6 fixes merged: security and database, the assistant and search, web and UX"
     },
     "@ofrecord/db": {
-      "lines": 5525,
-      "reason": "wave 6 fixes merged: security and database, the assistant and search, web and UX"
+      "lines": 5530,
+      "reason": "wave 6 fixes: a hold by words is a standing query"
     },
     "@ofrecord/engine": {
       "lines": 9361,
@@ -32,20 +32,20 @@
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 14512,
-      "reason": "wave 6 fixes merged: security and database, the assistant and search, web and UX"
+      "lines": 14515,
+      "reason": "wave 6 fixes: a hold by words is a standing query"
     },
     "@ofrecord/service": {
-      "lines": 47735,
-      "reason": "wave 6 fixes merged: security and database, the assistant and search, web and UX"
+      "lines": 47739,
+      "reason": "wave 6 fixes: a hold by words is a standing query"
     },
     "@ofrecord/ui": {
       "lines": 3969,
       "reason": "merge of wave 6 slice V2 onto K1: each slice's recorded growth together (insights, the decisions and requirements lists, query runs; the context item)"
     },
     "@ofrecord/web": {
-      "lines": 47716,
-      "reason": "wave 6 fixes merged: security and database, the assistant and search, web and UX"
+      "lines": 47634,
+      "reason": "wave 6 fixes: a hold by words is a standing query"
     },
     "tools": {
       "lines": 2292,

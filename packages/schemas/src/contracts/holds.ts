@@ -42,6 +42,8 @@ export const LegalHold = z
     reason: z.string(),
     /** Every Case, Meeting, and person of the Organization, private notes included. */
     whole_organization: z.boolean(),
+    /** Words the material must hold, matched as it is when it would go: a standing query. */
+    search_terms: z.string().nullable(),
     cases: z.array(Named),
     meetings: z.array(Named),
     custodians: z.array(Named),
@@ -96,6 +98,12 @@ export const placeLegalHold = contract({
       custodian_actor_ids: ids("people"),
       /** Every Case, Meeting, and person of the Organization, private notes included; names nothing else. */
       whole_organization: z.boolean().default(false),
+      /**
+       * Words the material must hold, as a web search writes them ("zebra crossing", "-draft"):
+       * a standing query, so what is written later is held too; within the cases, meetings, and
+       * people named, or across the Organization with none named.
+       */
+      search_terms: z.string().trim().min(1).max(500).optional(),
       starts_on: isoDate.nullable().optional(),
       ends_on: isoDate.nullable().optional(),
     })

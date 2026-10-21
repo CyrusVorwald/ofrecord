@@ -38,6 +38,7 @@ const hold = (n: number, fields: Partial<LegalHold> = {}): LegalHold => ({
   kind: "litigation",
   reason: "A notice of claim on 3 May.",
   whole_organization: false,
+  search_terms: null,
   cases: [named(caseId, "Case 35")],
   meetings: [],
   custodians: [named(people.rowan.id, "Rowan Reviewer"), named(people.riley.id, "Riley Requester")],
@@ -245,7 +246,7 @@ export const Checked: Story = {
     const form = await dialog();
     await userEvent.click(form.getByRole("button", { name: "Place hold" }));
     await expect(
-      await form.findByText("Choose at least one case, meeting, or person to hold."),
+      await form.findByText("Choose at least one case, meeting, or person, or words, to hold."),
     ).toBeVisible();
     await expect(sent).toEqual([]);
   },
@@ -277,18 +278,22 @@ export const Refused: Story = {
   },
 };
 
-/** Words find the cases and meetings whose titles hold them, added for the reader to trim. */
+/** Words alone are a hold: a standing query over everything written now or later. */
 export const ByWords: Story = {
   name: "By words",
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Place hold" }));
-    const form = await dialog();
-    await userEvent.type(form.getByLabelText("Find by words"), "ferncliff");
-    await userEvent.click(form.getByRole("button", { name: "Add matches" }));
-    await expect(
-      await form.findByText("Added 2 cases and 1 meeting with ferncliff in the title."),
-    ).toBeVisible();
-    await expect(form.getByText("Ferncliff site visit, 4 March 2026")).toBeVisible();
+  beforeEach: api(
+    [[/POST \/api\/v1\/legal-holds$/, () => json(201, hold(5, { search_terms: "zebra" }))]],
+    [hold(5, { search_terms: "zebra" }), ...holds],
+  ),
+  play: async (context) => {
+    const { userEvent } = context;
+    const form = await placing(context, "Zebra request");
+    await userEvent.type(form.getByLabelText("Reason"), "A records request naming words.");
+    await userEvent.type(form.getByLabelText("Words"), "zebra");
+    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+    await waitFor(() =>
+      expect(sent).toEqual([expect.objectContaining({ search_terms: "zebra", case_ids: [] })]),
+    );
   },
 };
 

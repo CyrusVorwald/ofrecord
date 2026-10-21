@@ -20,8 +20,19 @@ function part(named: LegalHold["cases"], one: string, many: string): string | nu
 
 /** "Case 35 and 2 people": what a hold names, each part by its one name or how many. */
 export function holdScope(
-  hold: Pick<LegalHold, "whole_organization" | "cases" | "meetings" | "custodians">,
+  hold: Pick<LegalHold, "whole_organization" | "cases" | "meetings" | "custodians"> &
+    Partial<Pick<LegalHold, "search_terms">>,
 ): string {
+  const words = hold.search_terms ? `with the words ${hold.search_terms}` : null;
+  const where = scopeOf(hold);
+  if (!words) return where;
+  // Words alone hold wherever they are written (a standing query).
+  return where ? `${where}, ${words}` : `Anything ${words}`;
+}
+
+function scopeOf(
+  hold: Pick<LegalHold, "whole_organization" | "cases" | "meetings" | "custodians">,
+) {
   if (hold.whole_organization) return "The whole organization";
   const parts = [
     part(hold.cases, "case", "cases"),

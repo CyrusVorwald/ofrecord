@@ -10472,6 +10472,12 @@
               "null"
             ]
           },
+          "search_terms": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "starts_on": {
             "type": [
               "string",
@@ -10497,6 +10503,7 @@
           "kind",
           "reason",
           "whole_organization",
+          "search_terms",
           "cases",
           "meetings",
           "custodians",
@@ -35669,6 +35676,11 @@
                   },
                   "reason": {
                     "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "search_terms": {
+                    "maxLength": 500,
                     "minLength": 1,
                     "type": "string"
                   },

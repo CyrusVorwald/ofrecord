@@ -6,9 +6,15 @@ const none = { whole_organization: false, case_ids: [], meeting_ids: [], custodi
 describe("what a legal hold must name", () => {
   it("asks for one case, meeting, or person, or the whole organization, never both", () => {
     expect(holdScopeProblems(none)).toEqual([
-      { path: "case_ids", message: "Choose at least one case, meeting, or person to hold." },
+      {
+        path: "case_ids",
+        message: "Choose at least one case, meeting, or person, or words, to hold.",
+      },
     ]);
     expect(holdScopeProblems({ ...none, meeting_ids: ["m"] })).toEqual([]);
+    // Words alone are enough: a standing query across the Organization.
+    expect(holdScopeProblems({ ...none, search_terms: "zebra" })).toEqual([]);
+    expect(holdScopeProblems({ ...none, search_terms: "  " })).toHaveLength(1);
     expect(holdScopeProblems({ ...none, whole_organization: true })).toEqual([]);
     expect(holdScopeProblems({ ...none, whole_organization: true, case_ids: ["c"] })).toEqual([
       {

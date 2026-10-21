@@ -9,6 +9,8 @@ export interface HoldScope {
   case_ids: readonly string[];
   meeting_ids: readonly string[];
   custodian_actor_ids: readonly string[];
+  /** Words held wherever they are written, which alone is enough to name. */
+  search_terms?: string | null | undefined;
   starts_on?: string | null | undefined;
   ends_on?: string | null | undefined;
 }
@@ -26,10 +28,10 @@ export function holdScopeProblems(v: HoldScope): HoldScopeProblem[] {
       path: "whole_organization",
       message: "A hold on the whole organization names no cases, meetings, or people.",
     });
-  if (!v.whole_organization && !named)
+  if (!v.whole_organization && !named && !v.search_terms?.trim())
     problems.push({
       path: "case_ids",
-      message: "Choose at least one case, meeting, or person to hold.",
+      message: "Choose at least one case, meeting, or person, or words, to hold.",
     });
   if (v.starts_on && v.ends_on && v.ends_on < v.starts_on)
     problems.push({ path: "ends_on", message: "The last day is on or after the first." });

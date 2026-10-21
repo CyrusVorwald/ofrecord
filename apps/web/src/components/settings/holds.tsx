@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@ofrecord/ui/components/dialog";
 import { useForm } from "@tanstack/react-form";
-import { useQueries, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -33,7 +33,6 @@ import {
 } from "@/lib/legal-holds";
 import {
   holdCaseChoices,
-  holdCaseMatches,
   holdMeetingChoices,
   legalHoldList,
   memberList,
@@ -305,15 +304,6 @@ function AskFirst({ hold, ask, onDone }: { hold: LegalHold; ask: Ask; onDone: ()
 
 const kinds = Object.keys(holdKindLabels) as LegalHold["kind"][];
 
-type Option = { value: string; label: string; group?: string };
-
-/** The options of both, each once. */
-const union = (a: Option[], b: Option[]) => [
-  ...a,
-  ...b.filter((o) => !a.some((x) => x.value === o.value)),
-];
-const addIds = (ids: string[], more: string[]) => [...new Set([...ids, ...more])];
-
 type Project = { id: string; name: string };
 type CaseChoice = { id: string; number: number; title: string | null };
 type MeetingChoice = { id: string; title: string; starts_at: string };
@@ -347,83 +337,9 @@ function useChoices() {
 }
 
 /**
- * Holding by words, as a records request names words, not cases (Purview and Vault scope a hold
- * by a query): the cases and meetings whose titles hold every word, in every Project the reader
- * reads, are added to the hold's choices, which the reader then sees and may trim. The hold names
- * what matched when it is placed (DECISIONS.md, holds by words).
- */
-function FindByWords({
-  projects,
-  several,
-  onFound,
-}: {
-  projects: Project[];
-  several: boolean;
-  onFound: (found: { cases: Option[]; meetings: Option[] }) => void;
-}) {
-  const id = useId();
-  const queryClient = useQueryClient();
-  const [words, setWords] = useState("");
-  const [said, setSaid] = useState<string | null>(null);
-  const find = async () => {
-    const q = words.trim();
-    if (!q) return;
-    const read = await Promise.all(
-      projects.map(async (p) => ({
-        cases: (await queryClient.fetchQuery(holdCaseMatches(p.id, q))).items.map(
-          caseOption(p, several),
-        ),
-        meetings: (await queryClient.fetchQuery(holdMeetingChoices(p.id, q))).items.map(
-          meetingOption(p),
-        ),
-      })),
-    );
-    const found = {
-      cases: read.flatMap((r) => r.cases),
-      meetings: read.flatMap((r) => r.meetings),
-    };
-    onFound(found);
-    setSaid(foundWords(found.cases.length, found.meetings.length, q));
-  };
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-end gap-2">
-        <TextField
-          id={`${id}-words`}
-          label="Find by words"
-          problem={undefined}
-          className="flex-1"
-          value={words}
-          onChange={(e) => setWords(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            void find();
-          }}
-        />
-        <Button type="button" variant="outline" touch onClick={() => void find()}>
-          Add matches
-        </Button>
-      </div>
-      {said && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {said}
-        </p>
-      )}
-    </div>
-  );
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const foundWords = (cases: number, meetings: number, q: string) =>
-  cases + meetings === 0
-    ? `Nothing has a title with ${q}.`
-    : `Added ${plural(cases, "case", "cases")} and ${plural(meetings, "meeting", "meetings")} with ${q} in the title.`;
-
-/**
  * Places a hold: its name, whether it is for litigation or a records request, why, and what it
- * covers: cases, meetings, people (custodians), or what has words in its title, and the days of
- * their material, either end open. What it must name is checked here before it is sent, by the
+ * covers: cases, meetings, people (custodians), and words the material must hold, a standing
+ * query, and the days of their material, either end open. What it must name is checked here before it is sent, by the
  * API's rule; anything else the server names shows at its field.
  */
 function PlaceHoldDialog({
@@ -455,12 +371,8 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
   const id = useId();
   const offline = useOfflineReason();
   const choices = useChoices();
-  const [found, setFound] = useState<{ cases: Option[]; meetings: Option[] }>({
-    cases: [],
-    meetings: [],
-  });
-  const caseOptions = union(choices.cases, found.cases);
-  const meetingOptions = union(choices.meetings, found.meetings);
+  const caseOptions = choices.cases;
+  const meetingOptions = choices.meetings;
   const [checked, setChecked] = useState<HoldScopeProblem[]>([]);
   const people = useSuspenseQuery(memberList)
     .data.items.map((m) => ({ value: m.actor_id, label: m.display_name }))
@@ -476,6 +388,7 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
       case_ids: [] as string[],
       meeting_ids: [] as string[],
       custodian_actor_ids: [] as string[],
+      search_terms: "",
       starts_on: "",
       ends_on: "",
     },
@@ -495,6 +408,7 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
         case_ids: whole ? [] : value.case_ids,
         meeting_ids: whole ? [] : value.meeting_ids,
         custodian_actor_ids: whole ? [] : value.custodian_actor_ids,
+        search_terms: value.search_terms.trim() || undefined,
         starts_on: value.starts_on || null,
         ends_on: value.ends_on || null,
       });
@@ -511,6 +425,7 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
     "case_ids",
     "meeting_ids",
     "custodian_actor_ids",
+    "search_terms",
     "starts_on",
     "ends_on",
   ];
@@ -612,28 +527,6 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
                     />
                   )}
                 </form.Field>
-                <FindByWords
-                  projects={choices.projects}
-                  several={choices.projects.length > 1}
-                  onFound={(more) => {
-                    setFound((was) => ({
-                      cases: union(was.cases, more.cases),
-                      meetings: union(was.meetings, more.meetings),
-                    }));
-                    form.setFieldValue("case_ids", (ids) =>
-                      addIds(
-                        ids,
-                        more.cases.map((o) => o.value),
-                      ),
-                    );
-                    form.setFieldValue("meeting_ids", (ids) =>
-                      addIds(
-                        ids,
-                        more.meetings.map((o) => o.value),
-                      ),
-                    );
-                  }}
-                />
                 <form.Field name="custodian_actor_ids">
                   {(field) => (
                     <ReferencePicker
@@ -650,6 +543,19 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
             )
           }
         </form.Subscribe>
+        <form.Field name="search_terms">
+          {(field) => (
+            <TextField
+              id={`${id}-words`}
+              label="Words"
+              description="Hold what holds these words, written now or later, within what is chosen above or across the organization."
+              placeholder="zebra crossing -draft"
+              value={field.state.value}
+              onChange={(e) => field.handleChange(e.target.value)}
+              problem={problem("search_terms")}
+            />
+          )}
+        </form.Field>
         <div className="flex flex-col gap-3 md:flex-row">
           <form.Field name="starts_on">
             {(field) => (
