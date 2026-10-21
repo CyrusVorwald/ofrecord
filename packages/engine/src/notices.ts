@@ -137,15 +137,15 @@ export function noticeLead(
 
 /**
  * What a Member's notice of an open Assignment offers as its one button, by what the Requirement
- * asks of them, as DocuSign's "Review document": the Requirement's name is in the lead already.
+ * asks of them, as DocuSign's "Review document": the Requirement's name is in the lead already. An
+ * acknowledgement that may also be sent back, as a Condition's verification may, is a decision.
  */
-export const noticeAction = (kind: (typeof requirementKinds)[number]): string =>
-  ({
-    review: "Review and decide",
-    approval: "Review and decide",
-    submission: "Add what is asked",
-    acknowledgement: "Review and acknowledge",
-  })[kind];
+export const noticeAction = (kind: (typeof requirementKinds)[number], outcomes = 1): string =>
+  kind === "submission"
+    ? "Add what is asked"
+    : kind === "acknowledgement" && outcomes === 1
+      ? "Review and acknowledge"
+      : "Review and decide";
 
 /**
  * The line in an emailed page's decision bar while files are missing (docs/api-surface.md, Emailed

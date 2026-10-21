@@ -2869,13 +2869,17 @@ describe("how the engine writes", () => {
     );
     // A button's label, not a sentence: what each kind asks of the reader.
     expect(
-      (["approval", "review", "submission", "acknowledgement"] as const).map(noticeAction),
+      (["approval", "review", "submission", "acknowledgement"] as const).map((k) =>
+        noticeAction(k),
+      ),
     ).toEqual([
       "Review and decide",
       "Review and decide",
       "Add what is asked",
       "Review and acknowledge",
     ]);
+    // A Condition's verification, Accept or Return, is a decision.
+    expect(noticeAction("acknowledgement", 2)).toBe("Review and decide");
     // The approval card's own lines (ADR 0014), which the same rules hold; its status while a press
     // is recorded is a status, ADR 0014's words, not a sentence.
     const { recording, ...cardLines } = approvalCard;

@@ -549,6 +549,7 @@ async function assignmentDrop(
     requirement: {
       name: requirement.name,
       kind: requirement.kind,
+      outcomes: requirement.outcomes.length,
       // A raised acknowledgement's addition recorded the failure as its reason (raise.ts).
       ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
         ? { raised: requirement.changedBy.reason }
