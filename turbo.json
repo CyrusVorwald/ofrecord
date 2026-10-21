@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
-  "cacheMaxSize": "3.5GB",
+  "cacheMaxSize": "1GB",
   "globalEnv": [
     "OFRECORD_PUBLIC_URL",
     "OFRECORD_ORGANIZATION",

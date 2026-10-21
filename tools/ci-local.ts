@@ -12,8 +12,13 @@
  * checkout is removed when every step passed, and kept, with its path printed, when one did not.
  *
  * Turbo's cache is one folder outside every checkout, `~/.cache/ofrecord/turbo`
- * (`OFRECORD_TURBO_CACHE` moves it), which every step's turbo uses through `TURBO_CACHE_DIR`, so
- * a task whose inputs are unchanged replays its result in any checkout. Turbo itself keeps the
+ * (`OFRECORD_TURBO_CACHE` moves it, a relative path read from where ci:local starts), which every
+ * step's turbo uses through `TURBO_CACHE_DIR`, so a typecheck or build whose inputs are unchanged
+ * replays its result in any worktree's gate run; a test result replays only in its own worktree,
+ * since the test task hashes the slot's `DATABASE_URL`. Only ci:local uses this folder: a
+ * worktree's own `pnpm turbo` uses turbo's default, the main worktree's `.turbo/cache`, and so does
+ * `--here`, which never writes the gate's cache, since turbo does not hash a working copy's
+ * `node_modules` or ignored files. Turbo itself keeps the
  * folder sound: it saves only a task that ran and succeeded, writes each entry under a unique
  * temporary name and renames it into place, so several runs share the folder at once, and at the
  * start of each run removes the oldest entries past `cacheMaxSize` in `turbo.json`. `pnpm
@@ -33,6 +38,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { cleanCheckout, uncommitted } from "./lib/checkout.ts";
+import { stepEnv, turboCacheDir, turboEnv } from "./lib/step-env.ts";
 import {
   type PlannedStep,
   planWorkflow,
@@ -64,12 +70,9 @@ const slot = Object.fromEntries(
 );
 const checksDb = dotenv.DATABASE_URL ?? "postgres://ofrecord:ofrecord@localhost:5432/ofrecord";
 const e2eName = `${new URL(checksDb).pathname.slice(1)}_e2e`;
-/** Turbo's cache, shared by every checkout's runs, as `TURBO_CACHE_DIR` gives it to turbo. */
-const turboCache = process.env.OFRECORD_TURBO_CACHE || join(homedir(), ".cache/ofrecord/turbo");
-const turboEnv = {
-  TURBO_CACHE_DIR: turboCache,
-  ...(flag("--no-cache") ? { TURBO_FORCE: "true" } : {}),
-};
+/** Turbo's cache, shared by the gate's runs in every worktree (tools/lib/step-env.ts). */
+const turboCache = turboCacheDir(process.env, homedir());
+const turbo = turboEnv({ cacheDir: turboCache, here: flag("--here"), noCache: flag("--no-cache") });
 /**
  * What the chromium-shell action sets on a runner: CHROMIUM_PATH, the newest headless shell
  * Playwright installed (`pnpm --filter @ofrecord/adapter-chromium exec playwright-core install
@@ -145,13 +148,7 @@ function run(base: string, step: PlannedStep, command: string): boolean {
   const cwd = step.cwd && isAbsolute(step.cwd) ? step.cwd : join(base, step.cwd ?? ".");
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
     cwd,
-    env: {
-      ...process.env,
-      ...slot,
-      ...(chromium ? { CHROMIUM_PATH: chromium } : {}),
-      ...turboEnv,
-      ...step.env,
-    },
+    env: stepEnv(process.env, slot, chromium ? { CHROMIUM_PATH: chromium } : {}, turbo, step.env),
     stdio: "inherit",
   });
   return result.status === 0;
@@ -159,7 +156,7 @@ function run(base: string, step: PlannedStep, command: string): boolean {
 
 const steps = plan();
 console.log(
-  `Turbo's cache: ${turboCache}${flag("--no-cache") ? ", not read (--no-cache), so every task runs" : ""}.`,
+  `Turbo's cache: ${turbo.TURBO_CACHE_DIR ?? "turbo's default (--here never writes the gate's shared cache)"}${flag("--no-cache") ? ", not read (--no-cache), so every task runs" : ""}.`,
 );
 if (flag("--list")) {
   for (const s of steps)
