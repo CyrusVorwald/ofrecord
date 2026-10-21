@@ -18,11 +18,12 @@ import { slugOf } from "@ofrecord/schemas/slug";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Decorator } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import { ENGINE_IDLE_MS, endPdfEngine } from "@/components/case/pdf-viewer";
 import { EditProcess } from "@/components/process/editor";
 import { CommandPalette } from "@/components/shell/command-palette";
+import { Toaster } from "@/components/toaster";
 import type { Output } from "@/lib/api";
 import { utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
@@ -1385,6 +1386,31 @@ export const editorApi =
     ]);
     return () => localStorage.removeItem(draftKey());
   };
+
+/** The toasts beside the page, for a story whose write says itself in one, with Undo. */
+export const withToaster: Decorator = (Story) =>
+  createElement(Fragment, null, createElement(Story), createElement(Toaster));
+
+/**
+ * Offline, a settings page says why once, and the write `item` in the menu `menu` opens is
+ * disabled with that line as its reason; the menu is closed again after.
+ */
+export async function offlineInMenu(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (e: Element) => Promise<void>; keyboard: (k: string) => Promise<void> },
+  menu: string,
+  item: RegExp,
+) {
+  const why = "You are offline. Changes need a connection.";
+  await expect(canvas.getByText(why)).toBeVisible();
+  await userEvent.click(canvas.getByRole("button", { name: menu }));
+  const found = await within(document.body).findByRole("menuitem", { name: item });
+  await expect(found).toHaveAttribute("aria-disabled", "true");
+  await expect(found).toHaveTextContent(why);
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
+  return why;
+}
 
 /** The shell around a page: the sidebar's context and the column it lays the page out in. */
 export const withShell: Decorator = (Story) =>

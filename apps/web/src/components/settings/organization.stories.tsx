@@ -1,7 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
-import { Toaster } from "@/components/toaster";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { zoneLabel } from "@/lib/time-zones";
@@ -12,6 +10,7 @@ import {
   offline,
   projectAdministrator,
   withShell,
+  withToaster,
 } from "@/testing/stories";
 import { OrganizationPage } from "./organization";
 
@@ -86,15 +85,7 @@ const meta = {
       [/GET \/api\/v1\/organization\/settings$/, () => json(200, current)],
     ]);
   },
-  decorators: [
-    withShell,
-    (Story: () => ReactNode) => (
-      <>
-        <Story />
-        <Toaster />
-      </>
-    ),
-  ],
+  decorators: [withShell, withToaster],
 } satisfies Meta<typeof OrganizationPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;

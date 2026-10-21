@@ -195,7 +195,7 @@ function DelegationItem({
  * planned ahead; the day it ends; and why, for the record. The server checks everything; the
  * problems it names show at their fields, with focus on the first.
  */
-export function DelegateForm({
+function DelegateForm({
   projects,
   everywhere = false,
   onDone,

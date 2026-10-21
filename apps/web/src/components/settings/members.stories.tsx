@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
 import { GlobalKeys } from "@/components/shell/shortcut-help";
-import { Toaster } from "@/components/toaster";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { grantList, installationList, memberList, projectList, roleList } from "@/lib/tables";
@@ -11,6 +10,7 @@ import {
   administrator,
   mockApi,
   offline,
+  offlineInMenu,
   PROJECT_ID,
   page,
   people,
@@ -19,6 +19,7 @@ import {
   type Route,
   session,
   withShell,
+  withToaster,
 } from "@/testing/stories";
 import { MembersPage } from "./members";
 import { SettingsLoading } from "./settings-layout";
@@ -119,15 +120,7 @@ const meta = {
   component: MembersPage,
   parameters: { layout: "fullscreen", queries: queries(everyone) },
   beforeEach: api(),
-  decorators: [
-    withShell,
-    (Story: () => ReactNode) => (
-      <>
-        <Story />
-        <Toaster />
-      </>
-    ),
-  ],
+  decorators: [withShell, withToaster],
 } satisfies Meta<typeof MembersPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -613,14 +606,12 @@ export const Export: Story = {
 export const Offline: Story = {
   beforeEach: offline,
   play: async ({ canvas, userEvent }) => {
-    const why = "You are offline. Changes need a connection.";
-    await expect(canvas.getByText(why)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Actions for Rowan Reviewer" }));
-    const revoke = await body.findByRole("menuitem", { name: /Revoke Approver in Purchasing/ });
-    await expect(revoke).toHaveAttribute("aria-disabled", "true");
-    await expect(revoke).toHaveTextContent(why);
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+    const why = await offlineInMenu(
+      canvas,
+      userEvent,
+      "Actions for Rowan Reviewer",
+      /Revoke Approver in Purchasing/,
+    );
     const form = await openInvite({ canvas, userEvent });
     await expect(form.getByRole("button", { name: "Invite" })).toHaveAccessibleDescription(why);
   },

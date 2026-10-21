@@ -1,6 +1,7 @@
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
+import { delegateApprovals } from "./support/delegations.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import { isDecide } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
@@ -55,22 +56,8 @@ test("an approver delegates approvals in settings, and the delegate decides for 
         .getByRole("link", { name: "Delegations" })
         .click();
       await expect(page).toHaveURL(/\/settings\/delegations$/);
-      await page.getByRole("button", { name: "Delegate", expanded: false }).click();
-      const form = page.getByRole("form", { name: "Delegate decisions" });
-      const projects = form.getByRole("combobox", { name: "Project" });
-      if (await projects.count()) await projects.selectOption({ label: projectName });
-      await form.getByRole("combobox", { name: "To" }).selectOption({ label: "Rowan Reviewer" });
-      await form.getByRole("checkbox", { name: "Approvals" }).check();
       const ends = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-      await form.getByLabel("Until").fill(ends);
-      const [answer] = await Promise.all([
-        page.waitForResponse(
-          (r) => r.url().endsWith("/delegations") && r.request().method() === "POST",
-        ),
-        form.getByRole("button", { name: "Delegate" }).click(),
-      ]);
-      expect(answer.status()).toBe(201);
-      delegationId = ((await answer.json()) as { id: string }).id;
+      delegationId = await delegateApprovals(page, { projectName, until: ends });
       const row = page.locator(`#delegation-${delegationId}-row`);
       await expect(row).toBeFocused();
       await expect(row).toContainText(
