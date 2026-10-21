@@ -190,13 +190,18 @@ export function useUnsentText(
   // `draft_update`), a send there included.
   const shown = useRef(text);
   shown.current = text;
+  // Read as they are now when the read arrives, so a new callback or slot asks nothing again.
+  const arrive = useRef(onArrive);
+  arrive.current = onArrive;
+  const slotNow = useRef(slot);
+  slotNow.current = slot;
   useEffect(() => {
-    if (!kept.data || !newerElsewhere(slot, kept.data.readAt)) return;
-    const stored = bodyIn(kept.data) ?? "";
+    if (!kept.data || !newerElsewhere(slotNow.current, kept.data.readAt)) return;
+    const stored = kept.data.items.find((u) => u.place === place)?.body ?? "";
     if (stored === shown.current) return;
     setText(stored);
-    onArrive?.(stored);
-  }, [kept.data]);
+    arrive.current?.(stored);
+  }, [kept.data, place]);
   // A field closed before its second is up still sends what it held.
   useEffect(() => () => slot && flush(slot), [slot]);
 

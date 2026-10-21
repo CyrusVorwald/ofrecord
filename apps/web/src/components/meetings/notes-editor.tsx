@@ -96,11 +96,14 @@ function Loaded({ at, initial }: { at: OnMeeting; initial: Record<string, unknow
       void save(e.getJSON());
     },
   });
+  // The save as it is now, which the flush on leaving calls.
+  const saveNow = useRef(save);
+  saveNow.current = save;
   useEffect(
     () => () => {
       if (timer.current && editor) {
         clearTimeout(timer.current);
-        void save(editor.getJSON());
+        void saveNow.current(editor.getJSON());
       }
     },
     [editor],

@@ -216,7 +216,7 @@ test("a requirement no one can act on offers its manager Reassign, which opens t
   await page.goto(casePage(atApproval.caseId));
   await expect(page.getByText(`No one is currently able to act on ${name}.`).first()).toBeVisible();
   await expect(
-    page.getByText("Someone who manages assignments in this project can reassign it."),
+    page.getByText(`Someone who manages assignments in Purchasing can reassign ${name}.`),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: `Reassign ${name}` })).toHaveCount(0);
 

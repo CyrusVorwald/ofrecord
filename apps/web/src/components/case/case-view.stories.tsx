@@ -667,9 +667,9 @@ export const CaseActionsMenu: Story = {
 };
 
 /** The story case with Budget review asking no one, so no one can act on it. */
-const unattendedCase = (actions: CaseDetail["evaluation"]["actions"]) => {
+const unattendedCase = (actions: CaseDetail["evaluation"]["actions"], manages = true) => {
   const base = storyCase();
-  return storyCase({
+  const detail = storyCase({
     evaluation: {
       requirements: base.evaluation.requirements.map((r) =>
         r.id === "budget" ? { ...r, waitingOn: [], eligible: [], overdue: false } : r,
@@ -680,11 +680,23 @@ const unattendedCase = (actions: CaseDetail["evaluation"]["actions"]) => {
       actions,
     },
   });
+  // The engine's stored verdict, with why for a reader who manages assignments.
+  return {
+    ...detail,
+    no_one_able: [
+      {
+        requirement_id: "budget",
+        reason: manages ? "Sentinel no one holds the Finance role." : null,
+        who_may_fix:
+          "Sentinel someone who manages assignments in Purchasing can reassign Budget review.",
+      },
+    ],
+  };
 };
 
 /**
  * A case no one can act on names its way out beside the headline, as GitHub's blocked merge box
- * names its fix: to a reader who may reassign, Reassign, which opens the reassign form.
+ * names its fix: to a reader who may reassign, why, then Reassign, which opens the reassign form.
  */
 export const NoOneCanActForAManager: Story = {
   name: "No one can act, to a manager",
@@ -694,6 +706,7 @@ export const NoOneCanActForAManager: Story = {
     await expect(
       canvas.getByText("Sentinel no one is currently able to act on Budget review."),
     ).toBeVisible();
+    await expect(canvas.getByText("Sentinel no one holds the Finance role.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Reassign Budget review" }));
     await expect(await canvas.findByRole("group", { name: "Reassign" })).toBeVisible();
   },
@@ -702,11 +715,14 @@ export const NoOneCanActForAManager: Story = {
 /** To a reader who may not reassign, the line says who may; there is nothing to press. */
 export const NoOneCanActForARequester: Story = {
   name: "No one can act, to a requester",
-  args: { detail: unattendedCase([{ command: "add-evidence" }]) },
+  args: { detail: unattendedCase([{ command: "add-evidence" }], false) },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText("Someone who manages assignments in this project can reassign it."),
+      canvas.getByText(
+        "Sentinel someone who manages assignments in Purchasing can reassign Budget review.",
+      ),
     ).toBeVisible();
+    await expect(canvas.queryByText("Sentinel no one holds the Finance role.")).toBeNull();
     await expect(canvas.queryByRole("button", { name: /^Reassign/ })).toBeNull();
   },
 };

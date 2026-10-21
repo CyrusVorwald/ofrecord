@@ -91,11 +91,17 @@ export function IntakeForm({
   const stale = error instanceof ApiError && error.refusal?.code === "check-stale";
 
   // Once, on arrival: a schema read again is a new object, and not an arrival.
-  useEffect(() => focusShown(document.getElementById(`${id}-${schema.fields[0]?.slug}`)), []);
-  // A stale start's message stands in place of the list, which is asked for again.
+  const first = schema.fields[0]?.slug;
+  useEffect(() => focusShown(document.getElementById(`${id}-${first}`)), [id, first]);
+  // A stale start's message stands in place of the list, which is asked for again, once a refusal.
+  const askedFor = useRef<unknown>(null);
+  const read = useRef(valuesNow);
+  read.current = valuesNow;
   useEffect(() => {
-    if (stale) live.ask(valuesNow(), { again: true });
-  }, [error]);
+    if (!stale || askedFor.current === error) return;
+    askedFor.current = error;
+    live.ask(read.current(), { again: true });
+  }, [stale, error, live]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -228,9 +234,12 @@ function useKeptIntake(processId: string, id: string) {
   // What the fields are drawn with: only a field drawn again takes a value read later.
   const [values, setValues] = useState(() => keptIntake(unsent.text).values);
   useEffect(() => {
-    if (refocus.current) focusShown(document.getElementById(`${id}-${refocus.current}`));
+    const slug = refocus.current;
+    // Once the field it had is drawn again.
+    if (!slug || !draws[slug]) return;
+    focusShown(document.getElementById(`${id}-${slug}`));
     refocus.current = undefined;
-  }, [draws]);
+  }, [draws, id]);
   return {
     values,
     elsewhere,

@@ -36,6 +36,7 @@ import {
   pendingOf,
   waitingOnPhrase,
   waitingOnShort,
+  whoMayReassign,
 } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { addedByOrganization, disableConfirmation, participantLabel } from "./evaluate/names.ts";
@@ -1527,6 +1528,10 @@ describe("how the engine writes", () => {
       "Everyone asked has decided or is kept out by separation of duties.",
     ]);
     expectWritten(causes, ["Program officer", "Requester", "Expense sync", "Approver"]);
+    // Who may fix it, for a reader who may not, naming the project and the requirement.
+    const who = whoMayReassign("Purchasing", "Site visit");
+    expect(who).toBe("Someone who manages assignments in Purchasing can reassign Site visit.");
+    expectWritten([who], ["Purchasing", "Site visit"]);
   });
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)

@@ -379,13 +379,13 @@ function Explanation({
   detail: CaseDetail;
   requirement: RequirementEvaluation;
 }) {
+  const projectSlug = useQuery(projectList).data?.items.find(
+    (p) => p.id === detail.case.project_id,
+  )?.slug;
   const failed = detail.delivery_failures[requirement.id];
   if (failed) return <DeliveryFailed failed={failed} detail={detail} />;
   const text = requirement.explanation;
   const uninvited = requirement.noOneInvited;
-  const projectSlug = useQuery(projectList).data?.items.find(
-    (p) => p.id === detail.case.project_id,
-  )?.slug;
   const at = uninvited ? text.indexOf(uninvited.sentence) : -1;
   if (!uninvited || at < 0 || !projectSlug) return <p className="text-pretty">{text}</p>;
   return (
