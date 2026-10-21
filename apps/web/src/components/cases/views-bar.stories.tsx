@@ -10,6 +10,7 @@ import {
   STARTED_VIEW,
   validateCasesSearch,
 } from "@/lib/case-list";
+import { keys } from "@/lib/keys";
 import { viewShown } from "@/lib/shown-views";
 import { failure, json } from "@/testing/fixtures";
 import {
@@ -19,6 +20,7 @@ import {
   PROJECT_ID,
   people,
   type Route,
+  session,
   viewRow,
   wide,
 } from "@/testing/stories";
@@ -43,6 +45,17 @@ const listed = (items: ViewRow[]): Route => [
   /GET .*\/views\?/,
   () => json(200, { items, next_cursor: null }),
 ];
+
+/** Started by me, Following, and No one can act each holding a case. */
+const gatedHolding = [STARTED_VIEW, FOLLOWING_VIEW, NO_ONE_VIEW].map((view) => [
+  viewShown(PROJECT_ID, view).queryKey,
+  { items: [{}], total: 1, next_cursor: null },
+]);
+
+const manager = session(people.ada, {
+  organization: [],
+  projects: { [PROJECT_ID]: ["project.read", "project.assignments.manage"] },
+});
 
 const meta = {
   title: "Cases/Views",
@@ -560,10 +573,9 @@ export const GatedViews: Story = {
   parameters: {
     queries: [
       ...listQueries([]),
-      ...[STARTED_VIEW, FOLLOWING_VIEW, NO_ONE_VIEW].map((view) => [
-        viewShown(PROJECT_ID, view).queryKey,
-        { items: [{}], total: 1, next_cursor: null },
-      ]),
+      // Whoever manages assignments, who alone is offered No one can act (CL-1).
+      [keys.session(), manager],
+      ...gatedHolding,
     ],
   },
   play: async ({ canvas, userEvent }) => {
@@ -613,5 +625,21 @@ export const Phone: Story = {
     await expect(address(canvas)).toHaveTextContent(
       "?view=overdue&overdue=true&final_state=active",
     );
+  },
+};
+
+/** A reader who does not manage assignments is not offered No one can act, though it holds a case. */
+export const GatedViewsNotAManager: Story = {
+  name: "Gated views, not a manager",
+  globals: wide,
+  parameters: {
+    queries: [...listQueries([]), ...gatedHolding],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      tabs(canvas)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Active", "Waiting on me", "Started by me", "Following", "Overdue", "All"]);
   },
 };

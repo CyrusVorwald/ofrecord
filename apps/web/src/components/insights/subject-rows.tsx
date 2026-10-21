@@ -10,23 +10,6 @@ type RequirementItem = Output<"list-requirements">["items"][number];
 type DecisionItem = Output<"list-decisions">["items"][number];
 
 /**
- * What a screen reader hears of a Requirements row, its link's name: the requirement, its status,
- * whom it waits on in full, why no one can act where no one can (for whoever manages assignments),
- * and its case: "Budget review, Open, waiting on you and Sam Lee, on Case 12".
- */
-export function requirementLabel(r: RequirementItem): string {
-  const status =
-    requirementStatusLabels[r.status as keyof typeof requirementStatusLabels] ?? r.status;
-  return [
-    r.requirement_name,
-    status,
-    ...(r.waiting_on ? [r.waiting_on] : []),
-    ...(r.no_one_able_reason ? [r.no_one_able_reason.replace(/\.$/, "")] : []),
-    `on Case ${r.case_number}`,
-  ].join(", ");
-}
-
-/**
  * "Budget review · Open · Overdue · Finance role · opened 3d", then, quieter at the end, "Case 12
  * Harbor Office Supply": the requirement leads, with its status, so one not started does not read
  * as open, and the case it is on follows (CL-6).
@@ -46,6 +29,12 @@ export function RequirementLine({ requirement: r }: { requirement: RequirementIt
         ? [`opened ${formatAge(r.opened_at)}`]
         : []),
   ];
+  // A screen reader hears whom it waits on in full, and why no one can act, as the case row says.
+  const heard = [
+    ...parts.filter((p) => p !== r.waiting_on_short),
+    ...(r.waiting_on ? [r.waiting_on] : []),
+    ...(r.no_one_able_reason ? [r.no_one_able_reason.replace(/\.$/, "")] : []),
+  ];
   return (
     <>
       <span className="min-w-0 truncate font-medium md:max-w-80 md:shrink-0">
@@ -54,7 +43,10 @@ export function RequirementLine({ requirement: r }: { requirement: RequirementIt
       <span className="flex min-w-0 items-baseline gap-x-2 text-muted-foreground">
         {overdue && <Overdue />}
         {r.no_one_able_reason && <NoOneCanAct />}
-        <span className="truncate">{parts.join(" · ")}</span>
+        <span aria-hidden className="truncate">
+          {parts.join(" · ")}
+        </span>
+        <span className="sr-only">{heard.join(", ")}</span>
       </span>
       <OnCase number={r.case_number} title={r.case_title} />
     </>

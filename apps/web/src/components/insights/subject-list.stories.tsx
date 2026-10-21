@@ -12,7 +12,7 @@ import {
   subjectInput,
   useSubjectList,
 } from "./subject-list";
-import { RequirementLine, requirementLabel } from "./subject-rows";
+import { RequirementLine } from "./subject-rows";
 
 type Item = Output<"list-requirements">["items"][number];
 
@@ -82,7 +82,7 @@ function Page({ search, onFilter }: { search: SubjectSearch; onFilter: () => voi
       fields={fields}
       onFilter={onFilter}
       row={(r) => ({
-        label: requirementLabel(r),
+        label: `${r.requirement_name} on Case ${r.case_number}`,
         href: `/cases/${r.case_id}`,
         link: (props) => (
           <Link to="/" {...props} className={rowClasses}>
@@ -129,16 +129,16 @@ type Story = StoryObj<typeof meta>;
 export const Requirements: Story = {
   globals: wide,
   play: async ({ canvas, userEvent }) => {
-    const rows = canvas.getAllByRole("link", { name: /on Case/ });
+    const rows = canvas.getAllByRole("link", { name: /Sentinel case/ });
     await expect(rows).toHaveLength(4);
     // A screen reader hears whom it waits on in full, and why no one can act (CL-6, CL-1).
     await expect(rows[0]).toHaveAccessibleName(
-      "Sentinel budget review, Open, sentinel waiting on anyone with the Finance role, on Case 12",
+      /Sentinel budget review.*sentinel waiting on anyone with the Finance role/,
     );
     const stuck = rows[3] as HTMLElement;
     await expect(within(stuck).getByText("No one can act")).toBeVisible();
     await expect(stuck).toHaveAccessibleName(
-      /no one is currently able to act on this, No one holds the Sentinel officer role, on Case 8/,
+      /no one is currently able to act on this, No one holds the Sentinel officer role/,
     );
     const first = rows[0] as HTMLElement;
     await expect(within(first).getByText("Overdue")).toBeVisible();
@@ -170,7 +170,7 @@ export const RequirementsOnAPhone: Story = {
   name: "Requirements, phone",
   globals: phone,
   play: async ({ canvas }) => {
-    await expect(canvas.getAllByRole("link", { name: /on Case/ })).toHaveLength(4);
+    await expect(canvas.getAllByRole("link", { name: /Sentinel case/ })).toHaveLength(4);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };

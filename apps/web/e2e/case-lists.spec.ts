@@ -26,7 +26,7 @@ test("a case no one can act on is marked, says why, and has its own View and fil
   await expect(row.getByText("No one can act").filter({ visible: true })).toHaveCount(1);
   await expect(row).toContainText("No one");
   await expect(row).toContainText(
-    "Avery Admin started this case, so no one with the Requester role may act on it.",
+    "No one with the Requester role may read this case, which Avery Admin started.",
   );
   // The View shows while the Project holds such a case, and lists it.
   await openView(page, "No one can act");
