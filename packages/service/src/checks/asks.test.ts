@@ -25,8 +25,6 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     "document:justification",
     "field:amount",
     "field:vendor",
-    "field:urgent",
-    "field:category",
   ];
   const no = { type: "yes_no", yes: 0.05, confidence: 0.95 } as const;
   const yes = { type: "yes_no", yes: 0.95, confidence: 0.95 } as const;
@@ -211,8 +209,6 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       [{ document: "justification" }, "Justification", "Replace the justification.", false],
       [{ field: "amount" }, "Amount", "Change Amount.", false],
       [{ field: "vendor" }, "Vendor", "Change Vendor.", false],
-      [{ field: "urgent" }, "Urgent", "Change Urgent.", false],
-      [{ field: "category" }, "Category", "Change Category.", false],
     ]);
     const runs = await runsOf(c.id);
     expect(runs.map((r) => r.check_id)).toEqual(candidateKeys.map((k) => `suggest:${k}`));
@@ -232,7 +228,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     }
     const kinds = { check: "check", document: "document", field: "field" } as const;
     const calls = m.calls.filter((call) => call.questions[0]?.id.startsWith("suggest:"));
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(candidateKeys.length);
     for (const call of calls) {
       // One question, picked by kind, and no steering probe: the state is the reason and a label.
       expect(call.questions).toHaveLength(1);
@@ -260,11 +256,31 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     for (const rationale of [undefined, "   "]) {
       const answer = await suggest(c.id, rationale);
       expect(answer.line).toBe(LINE);
-      expect(answer.candidates).toHaveLength(7);
+      expect(answer.candidates).toHaveLength(candidateKeys.length);
       expect(answer.candidates.every((x) => !x.suggested && x.check_run_id === null)).toBe(true);
     }
     expect(m.calls.length).toBe(calls);
     expect(await runsOf(c.id)).toEqual([]);
+  });
+
+  it("offers a field to change only while the case holds a value for it", async () => {
+    model();
+    const c = (await h.purchaseToApproval()).case;
+    const fields = async () =>
+      (await suggest(c.id)).candidates.flatMap((x) => ("field" in x.about ? [x.about.field] : []));
+    // The intake left Urgent and Category empty: there is nothing of the requester's to change.
+    expect(await fields()).toEqual(["amount", "vendor"]);
+    await setRecord(c.id, { urgent: true });
+    expect(await fields()).toEqual(["amount", "vendor", "urgent"]);
+    // Cleared again, it leaves the closed list, so a Return may not ask for it.
+    await setRecord(c.id, { urgent: null });
+    const refused = await failure(
+      h.decide("approver", c.id, "approval", "Return", {
+        rationale: "Wrong.",
+        asks: [{ about: { field: "urgent" }, origin: "named" }],
+      }),
+    );
+    expect(refused.code).toBe("invalid");
   });
 
   it("suggests nothing and says so when no model answers; with checks off it stores nothing", async () => {
@@ -590,7 +606,8 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     model();
     const c = (await h.purchaseToApproval()).case;
     h.clock.advance(61_000);
-    for (let i = 0; i < 17; i++) await suggest(c.id, `The quote is wrong ${i}.`);
+    // Five candidates a suggestion: 24 of them are 120 runs.
+    for (let i = 0; i < 24; i++) await suggest(c.id, `The quote is wrong ${i}.`);
     expect(
       (await failure(suggest(c.id, "The quote is wrong again."))).details.refusal,
     ).toMatchObject({ code: "checks-limited" });

@@ -1,5 +1,5 @@
 import type { AskStanding } from "@ofrecord/schemas";
-import { count, lower } from "./text.ts";
+import { count, lower, stop } from "./text.ts";
 
 /**
  * Return asks as people read them (docs/assisted-submission.md, Return asks): the template that
@@ -16,9 +16,12 @@ export type AskSubject =
   /** An intake field by its label. */
   | { field: string };
 
-/** "Replace the quote.", "Add the quote.", "Change Vendor.", or a Check's advice, else "Fix: {name}." */
+/**
+ * "Replace the quote.", "Add the quote.", "Change Vendor.", or a Check's advice, else "Fix: {name}."
+ * A field's label that already ends a sentence, "Is it for research?", takes no second stop.
+ */
 export function askText(subject: AskSubject): string {
-  if ("field" in subject) return `Change ${subject.field}.`;
+  if ("field" in subject) return stop(`Change ${subject.field}`);
   if ("document" in subject)
     return `${subject.bound ? "Replace" : "Add"} the ${lower(subject.document)}.`;
   return subject.advice || `Fix: ${subject.check}.`;

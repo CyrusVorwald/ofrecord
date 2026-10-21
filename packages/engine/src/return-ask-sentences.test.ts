@@ -14,6 +14,7 @@ describe("how a return's asks read", () => {
     expect(askText({ document: "Quote", bound: false })).toBe("Add the quote.");
     expect(askText({ document: "NDA", bound: false })).toBe("Add the NDA.");
     expect(askText({ field: "Vendor name" })).toBe("Change Vendor name.");
+    expect(askText({ field: "Is it for research?" })).toBe("Change Is it for research?");
     expect(askText({ check: "Vendor on quote", advice: "Name the vendor on the quote." })).toBe(
       "Name the vendor on the quote.",
     );
