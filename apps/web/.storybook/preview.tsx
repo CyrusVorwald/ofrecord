@@ -13,8 +13,19 @@ import { forgetRecents } from "../src/components/shell/command-palette";
 import { retryTransient } from "../src/lib/api";
 import { hold } from "../src/lib/replica";
 
-// The first answer a story checks loads its contract to parse it, which can take a second.
+// A story's waits allow 5 s, as its file runs in Chromium beside the other test projects' workers.
 configure({ asyncUtilTimeout: 5000 });
+
+/**
+ * Every answer is parsed by its contract in development (`apiFetch`), which loads all of
+ * `@ofrecord/schemas` the first time, hundreds of modules: a second when the machine is idle, and
+ * past a story's waits when the build and the type check run beside the tests. Loaded before the
+ * story renders, it is paid once per file, inside the test's own budget, not inside a wait.
+ */
+const contractsLoaded = async () => {
+  await import("@ofrecord/schemas");
+  return {};
+};
 
 const withTheme: Decorator = (Story, { globals }) => {
   document.documentElement.classList.toggle("dark", globals.theme === "dark");
@@ -57,6 +68,7 @@ const withApp: Decorator = (Story, { parameters }) => {
 
 const preview: Preview = {
   decorators: [withApp, withTheme],
+  loaders: [contractsLoaded],
   // The palette's recent choices last as long as the tab; each story is a new one.
   beforeEach: forgetRecents,
   globalTypes: {

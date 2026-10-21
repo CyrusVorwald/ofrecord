@@ -120,8 +120,13 @@ export const ColumnMenu: Story = {
         },
       }),
     );
+    // The column's own control, by its whole name: the Display control says the order too, as
+    // "Display · Sentinel amount descending", once the reader's display is saved.
     await expect(
-      await canvas.findByRole("button", { name: /Sentinel amount descending/ }),
+      await canvas.findByRole("button", { name: "Sentinel amount descending" }),
+    ).toBeVisible();
+    await expect(
+      await canvas.findByRole("button", { name: /^Display · Sentinel amount descending/ }),
     ).toBeVisible();
   },
 };

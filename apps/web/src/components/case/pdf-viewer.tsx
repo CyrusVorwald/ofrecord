@@ -1,4 +1,4 @@
-import { createPluginRegistration } from "@embedpdf/core";
+import { createPluginRegistration, type PluginRegistry } from "@embedpdf/core";
 import { EmbedPDF, useDocumentState } from "@embedpdf/core/react";
 import { createPdfiumEngine } from "@embedpdf/engines/pdfium-worker-engine";
 import type { PdfEngine, Rect, Size } from "@embedpdf/models";
@@ -228,11 +228,24 @@ export function PdfViewer({
   const [engine, setEngine] = useState<PdfEngine | null>(null);
   const [failed, setFailed] = useState(false);
   const opened = useRef<() => void>(() => {});
+  // EmbedPDF's own teardown, which closes the document in the engine and leaves its promise
+  // unawaited: the engine is released once it has settled, so ending the engine never cuts off
+  // that close, which would reject with no one to hear it.
+  const teardown = useRef<Promise<unknown>>(Promise.resolve());
+  const heardTeardown = useCallback(async (registry: PluginRegistry) => {
+    const destroy = registry.destroy.bind(registry);
+    registry.destroy = () => {
+      const done = destroy();
+      teardown.current = done.catch(() => {});
+      return done;
+    };
+  }, []);
   useEffect(() => {
     const held = acquireEngine(() => setFailed(true));
     opened.current = held.opened;
     setEngine(held.engine);
-    return held.release;
+    // EmbedPDF, inside this viewer, tears down after this cleanup within the same commit.
+    return () => queueMicrotask(() => void teardown.current.then(held.release));
   }, []);
   // Its identity kept, as `onOpen`'s, since the document hears it once it has loaded.
   const loaded = useCallback(() => {
@@ -261,7 +274,7 @@ export function PdfViewer({
   if (failed) throw new Error("The PDF engine could not start.");
   if (!engine) return null;
   return (
-    <EmbedPDF engine={engine} plugins={plugins}>
+    <EmbedPDF engine={engine} plugins={plugins} onInitialized={heardTeardown}>
       {({ activeDocumentId }) =>
         activeDocumentId && (
           <Document
