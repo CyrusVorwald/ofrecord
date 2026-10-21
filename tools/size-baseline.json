@@ -20,36 +20,36 @@
       "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, split into handlers within the complexity limit, and a recorded decision whose page after cannot be kept still said as recorded"
     },
     "@ofrecord/db": {
-      "lines": 5564,
-      "reason": "Wave 7 records: the naming attribute's dated rows and its grants, an object's naming column, and a records list's preference key."
+      "lines": 5583,
+      "reason": "wave 7 case lists and its review: the remind and no_one_able kinds, each case requirement's name and stored no-one-can-act verdict, and the case search's trigram indexes"
     },
     "@ofrecord/engine": {
-      "lines": 9398,
-      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
+      "lines": 9538,
+      "reason": "wave 7 case lists and its review: the short waiting on with its joiner, noOneCanAct and its causes, the remind command naming a pool by its role, and the sender in a reminder"
     },
     "@ofrecord/ports": {
       "lines": 2466,
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 14702,
-      "reason": "Main fix: list-organization-processes and list-hold-choices, one read each where My work and the Place hold dialog read once per project and queued the page's own requests behind them."
+      "lines": 14818,
+      "reason": "wave 7 case lists and its review: waiting_on_short and the verdict on rows, started_by, following and no_one_able fields, remind, mark-case-unread with the inbox's Undo, and the verdict event"
     },
     "@ofrecord/service": {
-      "lines": 48357,
-      "reason": "Main fix: list-organization-processes and list-hold-choices, one read each where My work and the Place hold dialog read once per project and queued the page's own requests behind them."
+      "lines": 48968,
+      "reason": "wave 7 case lists and its review: the stored verdict with its notice per requirement, one case search, manual reminders apart from the schedule, mark-case-unread, and the Requirements list's order"
     },
     "@ofrecord/ui": {
       "lines": 3992,
       "reason": "wave 7 shell: forced colours mark the palette's highlighted item, a list's current row, and the sidebar's current place"
     },
     "@ofrecord/web": {
-      "lines": 50037,
-      "reason": "The test-worker cap: the jsdom and story projects take half of OFRECORD_TEST_WORKERS each, the PDF stories all of it, and Playwright's workers"
+      "lines": 50934,
+      "reason": "wave 7 case lists and its review: one-line requirement units, the phone line, gated Views, the selection's Actions and palette scope, Remind per requirement, and Decisions and Requirements as working lists"
     },
     "tools": {
-      "lines": 2309,
-      "reason": "ci:local uses turbo's own cache in one shared folder (TURBO_CACHE_DIR, cacheMaxSize), the gate's alone (--here keeps turbo's default) through tools/lib/step-env.ts: tools/lib/turbo-cache.ts, its restore and save steps, and their tests removed, since turbo already saves only tasks that succeeded, writes atomically, and caps its size"
+      "lines": 2336,
+      "reason": "wave 7 case lists: api-compat reads an enum value added since a version, so remind and no_one_able date themselves"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,
