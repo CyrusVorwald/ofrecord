@@ -50,7 +50,10 @@ const ownerOf = (organizationId: string, webhookId: string) => ({ organizationId
 const withState = (now: Date, where: SQL) =>
   sql`SELECT w.id, w.owner_actor_id, w.installation_id, w.url, w.description, w.events, w.api_version, w.status,
              w.disabled_reason, w.disabled_at, w.deleted_at, w.created_at,
-             s.hint AS secret_hint, s.previous_expires_at, l.status AS last_status, l.at AS last_at, l.status_code AS last_status_code
+             s.hint AS secret_hint, s.previous_expires_at, l.status AS last_status, l.at AS last_at, l.status_code AS last_status_code,
+             -- A delivery still being tried after a failed try; three days on, it turns the webhook off.
+             CASE WHEN w.status = 'active' THEN (SELECT min(f.created_at) FROM webhook_deliveries f
+                WHERE f.webhook_id = w.id AND f.status = 'pending' AND f.attempts > 0) END AS failing_since
         FROM webhooks w
         LEFT JOIN LATERAL (
           SELECT (array_agg(hint ORDER BY id DESC))[1] AS hint,
@@ -71,6 +74,7 @@ interface StatedRow extends WebhookDbRow {
   last_status: string | null;
   last_at: Date | null;
   last_status_code: number | null;
+  failing_since: Date | null;
 }
 
 /** A webhook in its wire shape, from a row `withState` read. */
@@ -96,6 +100,7 @@ const webhookRow = (row: StatedRow): WebhookRow => ({
           status_code: row.last_status_code,
         }
       : null,
+  failing_since: row.failing_since?.toISOString() ?? null,
 });
 
 /** The webhooks `where` names, each in its wire shape, by one query. */

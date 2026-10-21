@@ -66,6 +66,17 @@ export interface MemberInput {
  * An invited Member has no claims yet; the placeholders keep `(issuer, subject)` unique per
  * Organization and stay non-empty, since the pre-session policy reads settings through NULLIF.
  */
+/**
+ * A name from an address, for a person invited without one (wave 7, SA-2): the part before the @,
+ * split at dots, dashes, underscores, and pluses, each word capitalized: "jane.doe@" is Jane Doe.
+ */
+export const nameFromEmail = (email: string): string =>
+  (email.split("@")[0] ?? email)
+    .split(/[._+-]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ") || email;
+
 export const placeholder = (email: string) => ({ issuer: "invited", subject: email.toLowerCase() });
 
 /**

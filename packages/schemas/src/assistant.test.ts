@@ -42,6 +42,7 @@ describe("the assistant field", () => {
         "create-comment",
         "create-page",
         "delegate",
+        "delegate-across-projects",
         "delete-comment",
         "disconnect-microsoft-tenant",
         "delete-view",

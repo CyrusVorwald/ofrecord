@@ -8,8 +8,9 @@ import { participantOperations } from "../participants.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import { uuidArray, visibleProject } from "../sql.ts";
-import { adminOperations, memberColumns, projectColumns } from "./admin.ts";
+import { adminOperations, memberColumns, projectColumns, seenBy } from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
+import { memberExportOperations } from "./members-export.ts";
 import { metaOperations } from "./meta.ts";
 import { microsoftTenantOperations } from "./microsoft-tenant.ts";
 import { settingsOperations } from "./settings.ts";
@@ -42,15 +43,17 @@ const whoami = implement(contracts.whoami, {
 
 const listMembers = implement(contracts.listMembers, {
   scope: "organization",
-  handler: (ctx, input) =>
-    idPage<z.input<typeof MemberRow>>(
+  async handler(ctx, input) {
+    const found = await idPage<z.input<typeof MemberRow>>(
       ctx.tx,
       input,
       contracts.listMembers.name,
-      sql`${memberColumns} FROM members m JOIN actors a ON a.id = m.actor_id`,
+      sql`${memberColumns(ctx.now)} FROM members m JOIN actors a ON a.id = m.actor_id`,
       sql`true`,
       sql`m.id`,
-    ),
+    );
+    return { ...found, items: found.items.map((row) => seenBy(ctx, row)) };
+  },
 });
 
 /**
@@ -105,6 +108,7 @@ export const organizationOperations = [
   listProjects,
   getProject,
   ...adminOperations,
+  ...memberExportOperations,
   ...participantOperations,
   ...settingsOperations,
   ...microsoftTenantOperations,

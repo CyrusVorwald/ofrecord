@@ -1,6 +1,15 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { RequirementEvaluation } from "../evaluation.ts";
-import { emailAddress, idOf, instantOf, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
+import {
+  emailAddress,
+  idOf,
+  instantOf,
+  optionalInstant,
+  queryBoolean,
+  recordedReason,
+  rowId,
+} from "../inputs.ts";
 import {
   assignmentDueGroups,
   assignmentSorts,
@@ -135,6 +144,11 @@ export const DelegationRow = z
     text: z.string(),
     /** Whether the caller may revoke it: its delegator, or whoever manages the project's assignments, while it holds or waits to. */
     may_revoke: z.boolean(),
+    /**
+     * The delegations made together across projects (wave 7, SA-6), which revoke together; null
+     * for one made alone.
+     */
+    group_id: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "DelegationRow" });
 export type DelegationRow = z.infer<typeof DelegationRow>;
@@ -153,6 +167,24 @@ export const listDelegations = contract({
     "Delegations: those the caller made or holds, and every one of a project where the caller manages assignments, in one project when named, in the order they were made.",
 });
 
+/** What a delegation names besides its project: from whom, to whom, which kinds, and when. */
+const delegationFields = {
+  /** The delegator: the caller when absent; another member only for whoever manages assignments. */
+  from_actor_id: rowId.optional(),
+  to_actor_id: idOf("Choose a member."),
+  requirement_kinds: z
+    .array(z.enum(delegableKinds, { error: "Choose review, approval, or submission." }), {
+      error: "Choose at least one kind of requirement.",
+    })
+    .min(1, "Choose at least one kind of requirement."),
+  /** When it starts; now when absent or earlier. */
+  starts_at: optionalInstant,
+  /** When it stops holding: the next midnight UTC after the last day it holds, within five years. */
+  ends_at: instantOf("Choose when it ends.").transform((d) => new Date(d)),
+  /** Why, kept in the audit entry: "Annual leave" (wave 7, SA-6). */
+  reason: since(recordedReason, "2026-10-21"),
+};
+
 export const delegate = contract({
   name: "delegate",
   group: "assignments",
@@ -163,18 +195,7 @@ export const delegate = contract({
   path: "/projects/{project_id}/delegations",
   input: z.strictObject({
     project_id: rowId,
-    /** The delegator: the caller when absent; another member only for whoever manages assignments. */
-    from_actor_id: rowId.optional(),
-    to_actor_id: idOf("Choose a member."),
-    requirement_kinds: z
-      .array(z.enum(delegableKinds, { error: "Choose review, approval, or submission." }), {
-        error: "Choose at least one kind of requirement.",
-      })
-      .min(1, "Choose at least one kind of requirement."),
-    /** When it starts; now when absent or earlier. */
-    starts_at: optionalInstant,
-    /** When it stops holding: the next midnight UTC after the last day it holds, within five years. */
-    ends_at: instantOf("Choose when it ends.").transform((d) => new Date(d)),
+    ...delegationFields,
   }),
   output: DelegationRow,
   status: 201,
@@ -182,7 +203,37 @@ export const delegate = contract({
   confirmation: "Delegate these decisions.",
   errors: ["delegate-not-permitted", "project-archived"],
   description:
-    "Lets another member decide requirements of the kinds named for the delegator, in one project, until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments.",
+    "Lets another member decide requirements of the kinds named for the delegator, in one project, from `starts_at` until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments, and the delegator is still asked.",
+});
+
+/**
+ * One delegation in each project named, made together and revoked together (wave 7, SA-6), as
+ * ServiceNow's delegate covers every assignment of a person: for a leave across projects.
+ */
+export const delegateAcrossProjects = contract({
+  name: "delegate-across-projects",
+  group: "assignments",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  method: "POST",
+  path: "/delegations",
+  input: z.strictObject({
+    project_ids: z
+      .array(rowId, { error: "Choose at least one project." })
+      .min(1, "Choose at least one project.")
+      .max(50, "Choose 50 or fewer projects.")
+      .refine((ids) => new Set(ids).size === ids.length, "Name each project once."),
+    ...delegationFields,
+  }),
+  output: z.object({ items: z.array(DelegationRow) }).meta({ id: "DelegationGroup" }),
+  status: 201,
+  permissions: ["project.assignments.complete"],
+  confirmation: "Delegate these decisions in every project named.",
+  errors: ["delegate-not-permitted", "project-archived"],
+  description:
+    "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all.",
 });
 
 export const revokeDelegation = contract({
@@ -193,7 +244,12 @@ export const revokeDelegation = contract({
   sensitive: ["access"],
   method: "POST",
   path: "/projects/{project_id}/delegations/{delegation_id}/revoke",
-  input: z.strictObject({ project_id: rowId, delegation_id: rowId }),
+  input: z.strictObject({
+    project_id: rowId,
+    delegation_id: rowId,
+    /** Why, kept in the audit entry (wave 7, SA-6). */
+    reason: since(recordedReason, "2026-10-21"),
+  }),
   output: DelegationRow,
   permissions: ["project.read"],
   // Ending someone's authority is always open, the project archived or not.
@@ -201,7 +257,7 @@ export const revokeDelegation = contract({
   confirmation: "Revoke this delegation.",
   destructive: true,
   description:
-    "Ends a delegation now, by its delegator or whoever manages the project's assignments. Decisions made under it stand.",
+    "Ends a delegation now, by its delegator or whoever manages the project's assignments, with every delegation made together with it that the caller may end. Decisions made under it stand.",
 });
 
 /**
@@ -246,6 +302,7 @@ export const assignmentContracts = [
   getAssignment,
   listDelegations,
   delegate,
+  delegateAcrossProjects,
   revokeDelegation,
   sendNoticeAgain,
 ];
