@@ -71,3 +71,18 @@ describe("outlines", () => {
     ]);
   });
 });
+
+/** A Process's key facts (wave 7): each an Attribute of its Object, or the version is refused. */
+describe("key facts", () => {
+  const keyed = (keyFacts: string[]) =>
+    verify({ ...purchaseRequest, keyFacts }, references)
+      .findings.filter((f) => f.code === "key-fact-unknown")
+      .map((f) => [f.level, f.message]);
+
+  it("passes attributes and refuses anything else", () => {
+    expect(keyed(["amount", "vendor"])).toEqual([]);
+    expect(keyed(["amount", "colour"])).toEqual([
+      ["blocking", "The key fact colour is not an attribute of this object."],
+    ]);
+  });
+});

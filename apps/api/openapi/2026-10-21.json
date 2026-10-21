@@ -15086,6 +15086,15 @@
             "minLength": 1,
             "type": "string"
           },
+          "keyFacts": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "meetings": {
             "$ref": "#/components/schemas/ProcessMeetingSettingsRead"
           },
@@ -21126,7 +21135,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "Wave 7: additions only. search-cases (shell); search-records, list-records' order, count, case beside each record, and reference links, an object's naming attribute, a value's history by attribute, the open cases a record's change re-checks, an undo's expected values, and the records list's preference key (records).",
+      "reason": "wave 7: a Process's key facts",
       "date": "2026-10-21"
     }
   },
@@ -61627,6 +61636,15 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "keyFacts": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 4,
+                        "type": "array",
+                        "x-ofrecord-since": "2026-10-21"
+                      },
                       "meetings": {
                         "$ref": "#/components/schemas/ProcessMeetingSettings"
                       },
@@ -64670,6 +64688,15 @@
                       "intake": {
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "keyFacts": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 4,
+                        "type": "array",
+                        "x-ofrecord-since": "2026-10-21"
                       },
                       "meetings": {
                         "$ref": "#/components/schemas/ProcessMeetingSettings"

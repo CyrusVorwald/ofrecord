@@ -526,10 +526,23 @@ const dueLine = (r: { due?: string; overdue: boolean }) =>
       : html`<p>${r.due}</p>`
     : "";
 
+type Fact = { label: string; value: string };
+
 /** The facts as a list of labels and values, divided. */
-const facts = (items: { label: string; value: string }[]) =>
-  items.length
-    ? html`<dl class="divide-y border-t">${items.map((f) => html`<div class="flex flex-col gap-0.5 py-3"><dt class="text-sm text-muted-foreground">${f.label}</dt><dd class="wrap-anywhere">${f.value}</dd></div>`)}</dl>`
+const factList = (items: Fact[]) =>
+  html`<dl class="divide-y border-t">${items.map((f) => html`<div class="flex flex-col gap-0.5 py-3"><dt class="text-sm text-muted-foreground">${f.label}</dt><dd class="wrap-anywhere">${f.value}</dd></div>`)}</dl>`;
+
+/**
+ * The key few facts, then every other folded under how many there are, so nothing leaves the page
+ * and the decision is not buried under them (Brex's approval shows the amount and vendor first).
+ */
+const facts = (key: Fact[], more: Fact[]) =>
+  key.length || more.length
+    ? html`<div class="flex flex-col gap-2">${key.length ? factList(key) : ""}${
+        more.length
+          ? html`<details><summary class="${textLink} flex min-h-11 cursor-pointer items-center">${more.length === 1 ? "1 more fact" : `${more.length} more facts`}</summary>${factList(more)}</details>`
+          : ""
+      }</div>`
     : "";
 
 /**
@@ -623,7 +636,7 @@ export function landingPage(
 ${caseHeading(view.case)}
 ${view.case.ended ? alert("default", view.case.ended) : ""}
 ${asked(view)}
-${facts(view.case.facts)}
+${facts(view.case.facts, view.case.moreFacts)}
 ${evidence(secret, view)}
 ${comments(secret, view, typed, !other && !(view.signIn.required && !view.signIn.satisfied))}
 ${actions(secret, view, typed, other)}
@@ -664,7 +677,7 @@ ${
     ? html`<dl class="flex flex-col gap-0.5"><dt class="text-sm text-muted-foreground">Reason</dt><dd class="text-pretty wrap-anywhere whitespace-pre-line">${view.reason}</dd></dl>`
     : ""
 }
-${facts(view.facts)}
+${facts(view.facts, view.moreFacts)}
 ${thanks}`,
   );
 }

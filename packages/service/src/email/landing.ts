@@ -43,6 +43,7 @@ import { requiresSignIn } from "../cases/sign-in.ts";
 import {
   type CaseHeading,
   caseFacts,
+  keyFactsOf,
   participantHeading,
   readCaseHeading,
 } from "../cases/summary.ts";
@@ -82,7 +83,10 @@ export interface LandingView {
   organization: { name: string; slug: string };
   case: CaseHeading & {
     id: string;
+    /** The key few facts its Process names (`keyFacts`), else the first four, in that order. */
     facts: { label: string; value: string }[];
+    /** Every other fact, which the page folds under them and a card leaves to OfRecord. */
+    moreFacts: { label: string; value: string }[];
     /** The sentence saying how the Case ended, when it has. */
     ended?: string;
   };
@@ -503,7 +507,7 @@ export async function landingFor(
       case: {
         id: loaded.row.id,
         ...heading,
-        facts: await caseFacts(tx, loaded),
+        ...splitFacts(await caseFacts(tx, loaded), loaded),
         ...(evaluation.ended && evaluation.blockers[0] ? { ended: evaluation.blockers[0] } : {}),
       },
       requirement: {
@@ -800,6 +804,13 @@ async function submissionChecks(
     : null;
 }
 
+/** The facts as a page shows them: the key few, then the rest (`keyFactsOf`). */
+function splitFacts(facts: { slug: string; label: string; value: string }[], loaded: LoadedCase) {
+  const { key, rest } = keyFactsOf(facts, loaded.definition.keyFacts);
+  const shown = ({ label, value }: { label: string; value: string }) => ({ label, value });
+  return { facts: key.map(shown), moreFacts: rest.map(shown) };
+}
+
 /** A decision tried for the page alone, which records nothing. */
 const TRIED = "00000000-0000-7000-8000-000000000000";
 
@@ -885,7 +896,9 @@ export interface UsedLinkView {
   /** The Case's end, or each Requirement still to be worked with who it waits on. */
   next: { ended?: string; open: { name: string; explanation: string }[] };
   reason?: string;
+  /** The key few facts the decision was made on, then every other, as the page before showed them. */
   facts: { label: string; value: string }[];
+  moreFacts: { label: string; value: string }[];
 }
 
 /** What happens next, as the evaluation says it to the reader. */
@@ -950,7 +963,7 @@ export async function emailUsedLink(
       case: await readCaseHeading(tx, target.case_id),
       next,
       ...(reason ? { reason } : {}),
-      facts: await caseFacts(tx, loaded),
+      ...splitFacts(await caseFacts(tx, loaded), loaded),
       ...(decided
         ? {
             decided: decisionSentence(

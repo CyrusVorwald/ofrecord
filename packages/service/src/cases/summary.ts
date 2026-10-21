@@ -91,6 +91,23 @@ function heldFacts(
   ];
 }
 
+/** How many facts a notice, a chat card, and the top of an emailed page show without a choice. */
+const KEY_FACTS = 4;
+
+/**
+ * The key few of a Case's facts and the rest (wave 7): those its Process names, in that order, else
+ * the first four; the rest stay for the record, folded on a page. Facts not held are not shown.
+ */
+export function keyFactsOf<F extends { slug: string }>(
+  facts: F[],
+  keyFacts: readonly string[] | undefined,
+): { key: F[]; rest: F[] } {
+  const key = keyFacts?.length
+    ? keyFacts.flatMap((slug) => facts.filter((f) => f.slug === slug))
+    : facts.slice(0, KEY_FACTS);
+  return { key, rest: facts.filter((f) => !key.includes(f)) };
+}
+
 /** How the emailed pages and notices name a Case: its title, then its Process, number, and start. */
 export interface CaseHeading {
   /** The Record's display name (DECISIONS.md, a Record's display name is its first text value). */

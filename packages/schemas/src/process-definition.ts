@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "./api-versions.ts";
 import { dayOf, key, named } from "./inputs.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
@@ -458,6 +459,14 @@ export const ProcessDefinition = z
     forms: z.array(FormChecks).optional(),
     documentTypes: z.array(DocumentTypeChecks).optional(),
     returnAsks: z.strictObject({ setting: z.enum(["advise", "require"]) }).optional(),
+    /**
+     * The few Attributes a notice, a chat card, and the top of an emailed page show of a Case,
+     * by slug, in order (wave 7); absent, the first four facts. The rest stay on the record.
+     */
+    keyFacts: since(
+      z.array(z.string().min(1)).max(4, "Choose at most 4 key facts.").optional(),
+      "2026-10-21",
+    ),
     /** Absent: the Organization's default reminders. */
     reminders: Reminders.optional(),
     /** Absent: the Organization's meeting settings, which these only lower (wave 6; ADR 0018). */
