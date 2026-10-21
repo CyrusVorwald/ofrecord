@@ -132,20 +132,21 @@ export function CaseRow({
               key={r.id}
               className={cn(
                 "flex min-w-0 items-baseline",
-                // Narrower, the first one's parts flow on the line after the marks.
-                i > 0 ? "@max-3xl:hidden" : "@max-3xl:contents",
+                // Narrower, the first one reads as one sentence after the marks, wrapping.
+                i > 0 ? "@max-3xl:hidden" : "@max-3xl:block @max-3xl:flex-auto",
               )}
             >
-              {/* Narrower, the name gives way at the line's end and whom it waits on wraps. */}
-              <span className="min-w-0 @max-3xl:contents">
-                <span className="@max-3xl:max-w-full @max-3xl:min-w-0 @max-3xl:truncate">
-                  <span className="text-foreground">{r.name}</span>
-                  {shows("waiting_on") && <Separator />}
-                </span>
-                {shows("waiting_on") && <span className="@max-3xl:min-w-0">{r.waiting_on}</span>}
+              <span className="min-w-0">
+                <span className="text-foreground">{r.name}</span>
+                {shows("waiting_on") && (
+                  <>
+                    <Separator />
+                    <span>{r.waiting_on}</span>
+                  </>
+                )}
               </span>
               {r.due_text && shows("due") && (
-                <span className="shrink-0 whitespace-pre">
+                <span className="shrink-0 whitespace-pre @max-3xl:whitespace-normal">
                   <Separator />
                   {r.overdue ? <Overdue /> : <span className="tabular-nums">{r.due_text}</span>}
                 </span>

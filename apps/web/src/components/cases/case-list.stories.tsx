@@ -179,8 +179,7 @@ export const Overdue: Story = {
 };
 
 /**
- * At 390 px a long first requirement ends in an ellipsis before its overdue mark, which keeps its
- * room on the second line.
+ * At 390 px a long first requirement wraps, its overdue mark after it, nothing cut.
  */
 export const OverdueLongNameOnAPhone: Story = {
   name: "Overdue, long requirement name, phone",
@@ -207,8 +206,9 @@ export const OverdueLongNameOnAPhone: Story = {
     await expect(box.width).toBeGreaterThan(0);
     await expect(box.right).toBeLessThanOrEqual(line.getBoundingClientRect().right + 1);
     await expect(box.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().top);
-    const name = within(row).getByText(/^Sentinel budget review by/);
-    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    // The requirement wraps rather than being cut, whom it waits on included (wave 7).
+    await expect(within(row).getByText(/^Sentinel budget review by/)).toBeVisible();
+    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
@@ -244,20 +244,21 @@ export const SeveralProcessesOverdueOnAPhone: Story = {
     const row = canvas.getAllByRole("link")[0] as HTMLElement;
     const box = (text: string) =>
       (shown(within(row).getAllByText(text))[0] as HTMLElement).getBoundingClientRect();
-    const process = within(row).getByText("Sentinel single audit follow-up");
-    const line = (process.parentElement as HTMLElement).getBoundingClientRect();
-    // On the line and inside it: the mark, the process, the overdue mark, and the requirement's name begun.
+    // Inside the row, nothing cut: the mark, the process, the requirement, and the overdue mark,
+    // whom it waits on wrapping onto the next line (wave 7).
     const inside = (text: string) => {
       const b = box(text);
-      return b.width > 0 && b.left < line.right && b.bottom <= line.bottom + 1;
+      const r = row.getBoundingClientRect();
+      return b.width > 0 && b.right <= r.right + 1 && b.bottom <= r.bottom + 1;
     };
-    for (const text of ["Waiting on you", process.textContent ?? "", "Sentinel budget review"])
-      await expect([text, inside(text)]).toEqual([text, true]);
-    await expect(["Overdue", inside("Overdue"), box("Overdue").right <= line.right + 1]).toEqual([
+    for (const text of [
+      "Waiting on you",
+      "Sentinel single audit follow-up",
+      "Sentinel budget review",
       "Overdue",
-      true,
-      true,
-    ]);
+    ])
+      await expect([text, inside(text)]).toEqual([text, true]);
+    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
