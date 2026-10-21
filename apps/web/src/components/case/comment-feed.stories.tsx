@@ -195,7 +195,7 @@ export const NewSinceRead: Story = {
         /POST .*\/cases\/.*\/read$/,
         (_, body) => {
           marked.push(body.read_through);
-          return json(200, { read_through: body.read_through });
+          return json(200, { read_through: body.read_through, was_read_through: null });
         },
       ],
     ]);

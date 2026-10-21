@@ -93,7 +93,7 @@ describe.skipIf(!hasDatabase())("reminders", () => {
       dryRun: true,
     });
     expect(dry.confirmation).toBe(
-      "Reminding Rowan Reviewer about Budget review sends each of them a notice now.",
+      "Reminding Rowan Reviewer about Budget review sends a notice now.",
     );
     expect(await reminded(c.id)).toEqual([]);
     // Someone who neither started the case nor manages assignments may not.

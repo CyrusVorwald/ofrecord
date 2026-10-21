@@ -400,6 +400,7 @@ function actorIdsNamed(parts: {
     ...parts.details.flatMap(({ detail }) => [
       ...detail.changes.map((c) => c.by),
       ...(detail.reassignment?.actor_ids ?? []),
+      ...(detail.reminded?.actor_ids ?? []),
     ]),
     ...parts.decisions.flatMap((d) => [d.actor_id, d.on_behalf_of_actor_id]),
     ...parts.evidence.map((e) => e.created_by_actor_id),

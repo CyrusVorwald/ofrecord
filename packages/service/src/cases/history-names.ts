@@ -143,6 +143,7 @@ async function sentenceNames(
       present([
         ...entries.flatMap((e) => [e.actor_id, e.on_behalf_of_actor_id]),
         ...details.flatMap((d) => d.reassignment?.actor_ids ?? []),
+        ...details.flatMap((d) => d.reminded?.actor_ids ?? []),
       ]),
     ));
   const decisions = present(entries.map((e) => e.decision_id));

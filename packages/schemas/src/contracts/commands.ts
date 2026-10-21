@@ -372,7 +372,7 @@ export const remind = commandContract({
   tier: 2,
   since: "2026-10-21",
   permissions: ["project.read"],
-  confirmation: "Reminding {recipients} about {requirement} sends each of them a notice now.",
+  confirmation: "Reminding {recipients} about {requirement} sends a notice now.",
   description:
     "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, once a day, and never past the reminders cap of its assignments. A dry run names whom it would remind.",
   errors: [
