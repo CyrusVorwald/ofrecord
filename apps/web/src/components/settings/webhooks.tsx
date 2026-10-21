@@ -33,9 +33,17 @@ import {
   webhookList,
 } from "@/lib/tables";
 import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
+import { failingText, lastDeliveryText, lastFailed } from "@/lib/webhook-health";
 import { useWrite } from "@/lib/writes";
+import { LinkRowMenu } from "./link-row";
 import { SecretOnce } from "./secret-once";
-import { SettingsLayout, useOfflineReason } from "./settings-layout";
+import {
+  SECTION_ACTION_KEY,
+  SettingsLayout,
+  useAskedToOpen,
+  useOfflineReason,
+  useSectionAction,
+} from "./settings-layout";
 
 const invalidates = [keys.lists("webhooks"), keys.lists("webhook-deliveries")];
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -63,7 +71,8 @@ const statusText = (w: Webhook) =>
  */
 export function WebhooksPage() {
   const hooks = useSuspenseQuery(webhookList).data.items;
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useAskedToOpen(true);
+  useSectionAction("Webhooks", true, () => setAdding(true));
   const addButton = useRef<HTMLButtonElement>(null);
   const close = () => {
     setAdding(false);
@@ -84,6 +93,7 @@ export function WebhooksPage() {
           variant="outline"
           touch
           aria-expanded={adding}
+          aria-keyshortcuts={SECTION_ACTION_KEY.aria}
           onClick={() => setAdding(true)}
         >
           <PlusIcon aria-hidden />
@@ -100,27 +110,83 @@ export function WebhooksPage() {
       {hooks.length > 0 && (
         <ListGroup name="Webhooks" layout="plain">
           {hooks.map((w) => (
-            <li key={w.id}>
-              <ListRow
-                layout="plain"
-                render={<Link to="/settings/webhooks/$webhookId" params={{ webhookId: w.id }} />}
-                {...itemProps(w.id)}
-                className="flex-col items-start gap-0.5 max-md:min-h-11"
-              >
-                <span className="w-full min-w-0 truncate font-medium">
-                  {w.description || w.url}
-                </span>
-                <span className="w-full min-w-0 truncate text-xs text-muted-foreground">
-                  {[...(w.description ? [w.url] : []), eventsText(w.events), statusText(w)].join(
-                    " · ",
-                  )}
-                </span>
-              </ListRow>
-            </li>
+            <WebhookItem key={w.id} hook={w} item={itemProps(w.id)} />
           ))}
         </ListGroup>
       )}
     </SettingsLayout>
+  );
+}
+
+/**
+ * One webhook: its description or address, then the address, its events, its standing, and how its
+ * last delivery went with its glyph, as GitHub's hooks list marks each (wave 7, SA-7); its menu
+ * opens it, turns it off or on, sends a test, or copies its link.
+ */
+function WebhookItem({
+  hook,
+  item,
+}: {
+  hook: Webhook;
+  item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+}) {
+  const update = useWrite("update-webhook", { invalidates });
+  const ping = useWrite("ping-webhook", { invalidates });
+  const on = hook.status === "active";
+  const failed = lastFailed(hook);
+  const { Icon, tone } = failed
+    ? glyph.failed
+    : hook.last_delivery?.status === "delivered"
+      ? glyph.delivered
+      : glyph.pending;
+  return (
+    <LinkRowMenu
+      label={hook.description || hook.url}
+      href={`/settings/webhooks/${hook.id}`}
+      actions={[
+        {
+          id: "toggle",
+          label: on ? "Turn off" : "Turn on",
+          scope: "row",
+          kind: "soft",
+          run: () => update.mutate({ webhook_id: hook.id, active: !on }),
+        },
+        {
+          id: "ping",
+          label: "Send a test",
+          scope: "row",
+          kind: "soft",
+          run: () => ping.mutate({ webhook_id: hook.id }),
+        },
+      ]}
+    >
+      <ListRow
+        layout="plain"
+        render={<Link to="/settings/webhooks/$webhookId" params={{ webhookId: hook.id }} />}
+        {...item}
+        className="flex-col items-start gap-0.5 max-md:min-h-11"
+      >
+        <span className="w-full min-w-0 truncate font-medium">{hook.description || hook.url}</span>
+        <span className="w-full min-w-0 truncate text-xs text-muted-foreground">
+          {[
+            ...(hook.description ? [hook.url] : []),
+            eventsText(hook.events),
+            statusText(hook),
+          ].join(" · ")}
+        </span>
+        <span
+          className={`flex w-full min-w-0 items-center gap-1.5 text-xs ${failed && on ? "text-destructive" : "text-muted-foreground"}`}
+        >
+          <Icon aria-hidden className={`size-3.5 shrink-0 ${tone}`} />
+          <span className="truncate">{lastDeliveryText(hook)}</span>
+        </span>
+      </ListRow>
+      {(update.error ?? ping.error) && (
+        <div className="px-3 pb-2">
+          <ErrorMessage error={update.error ?? ping.error} />
+        </div>
+      )}
+    </LinkRowMenu>
   );
 }
 
@@ -289,7 +355,7 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
       </span>,
     ],
     ["Events", hook.events.length ? hook.events.join(", ") : "All events"],
-    ["Status", statusText(hook)],
+    ["Status", failingText(hook) ?? statusText(hook)],
     [
       "Secret",
       <span key="secret">

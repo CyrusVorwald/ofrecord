@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
+import { Toaster } from "@/components/toaster";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { delegationList, memberList, projectList } from "@/lib/tables";
@@ -31,6 +33,10 @@ const member = (n: number, who: { id: string; name: string }) => ({
   display_name: who.name,
   status: "active" as const,
   created_at: at,
+  email_state: null,
+  joined_at: at,
+  last_seen_at: at,
+  away_until: null,
 });
 const members = [member(1, people.ada), member(2, people.rowan), member(3, people.sam)];
 
@@ -47,6 +53,7 @@ const delegation = (n: number, fields: Partial<Delegation> = {}): Delegation => 
   standing: "in_force",
   text: `Sentinel delegation ${n}.`,
   may_revoke: true,
+  group_id: null,
   ...fields,
 });
 const delegations = [
@@ -101,7 +108,15 @@ const meta = {
   component: DelegationsPage,
   parameters: { layout: "fullscreen", queries: queries(delegations) },
   beforeEach: api(),
-  decorators: [withShell],
+  decorators: [
+    withShell,
+    (Story: () => ReactNode) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
 } satisfies Meta<typeof DelegationsPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -110,22 +125,29 @@ const rows = (canvas: HTMLElement) =>
   within(canvas)
     .getAllByRole("listitem")
     .filter((li) => li.id.startsWith("delegation-"));
+const body = within(document.body);
+const lineOf = (rowKey: string) => document.getElementById(`delegation-${rowKey}-row`);
 
 /**
- * Each delegation in the server's sentence, composing nothing, with Revoke, named for it, on the
- * ones the reader may revoke; Delegations is under "Your account" with Notifications, the reader's
- * own settings, once.
+ * Each delegation in the server's sentence, composing nothing, with Revoke, named for it, in the
+ * menu of the ones the reader may revoke, which Enter opens; Delegations is under "Your account"
+ * with Notifications, the reader's own settings, once.
  */
 export const List: Story = {
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(rows(canvasElement).map((row) => row.textContent)).toEqual([
-      "Sentinel delegation 1.Revoke",
+      "Sentinel delegation 1.",
       "Sentinel delegation 2.",
       "Sentinel delegation 3.",
     ]);
+    await expect(canvas.getAllByRole("button", { name: /^Actions for/ })).toHaveLength(1);
+    lineOf(id(1))?.focus();
+    await userEvent.keyboard("{Enter}");
     await expect(
-      canvas.getByRole("button", { name: "Revoke your delegation to Rowan Reviewer" }),
+      await body.findByRole("menuitem", { name: "Revoke your delegation to Rowan Reviewer" }),
     ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
     await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
       "Notifications",
@@ -143,7 +165,26 @@ export const SeveralProjects: Story = {
   parameters: { queries: queries([delegation(1)], decider, [purchasing(), grants]) },
   play: async ({ canvasElement }) => {
     await expect(rows(canvasElement).map((row) => row.textContent)).toEqual([
-      "Sentinel delegation 1. · PurchasingRevoke",
+      "Sentinel delegation 1. · Purchasing",
+    ]);
+  },
+};
+
+/** Made together across projects, the delegations are one row naming each project. */
+export const AcrossProjects: Story = {
+  parameters: {
+    queries: queries(
+      [
+        delegation(1, { group_id: id(90) }),
+        delegation(2, { group_id: id(90), project_id: grants.id }),
+      ],
+      decider,
+      [purchasing(), grants],
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(rows(canvasElement).map((row) => row.textContent)).toEqual([
+      "Sentinel delegation 1. · Purchasing, Sentinel grants",
     ]);
   },
 };
@@ -170,7 +211,7 @@ export const DelegateApprovals: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
     const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
-    await expect(form.queryByRole("combobox", { name: "From" })).toBeNull();
+    await expect(form.queryByRole("combobox", { name: "Whose decisions" })).toBeNull();
     const to = form.getByRole("combobox", { name: "To" });
     await expect(
       within(to)
@@ -179,18 +220,22 @@ export const DelegateApprovals: Story = {
     ).toEqual(["Choose a member", "Rowan Reviewer", "Sam Lee"]);
     await userEvent.selectOptions(to, people.rowan.id);
     await userEvent.click(form.getByRole("checkbox", { name: "Approvals" }));
+    await userEvent.type(form.getByLabelText("Starting"), "2026-10-14");
     await userEvent.type(form.getByLabelText("Until"), "2026-10-20");
+    await userEvent.type(form.getByRole("textbox", { name: "Reason (optional)" }), "Leave");
     await userEvent.click(form.getByRole("button", { name: "Delegate" }));
     await waitFor(() =>
       expect(sent).toEqual([
         {
           to_actor_id: people.rowan.id,
           requirement_kinds: ["approval"],
+          starts_at: "2026-10-14T00:00:00.000Z",
           ends_at: "2026-10-21T00:00:00.000Z",
+          reason: "Leave",
         },
       ]),
     );
-    await waitFor(() => expect(document.getElementById(`delegation-${id(4)}`)).toHaveFocus());
+    await waitFor(() => expect(lineOf(id(4))).toHaveFocus());
   },
 };
 
@@ -200,7 +245,10 @@ export const ForSomeoneElse: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
     const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "From" }), people.sam.id);
+    await userEvent.selectOptions(
+      form.getByRole("combobox", { name: "Whose decisions" }),
+      people.sam.id,
+    );
     await expect(
       within(form.getByRole("combobox", { name: "To" }))
         .getAllByRole("option")
@@ -235,7 +283,10 @@ export const Refused: Story = {
   },
 };
 
-/** Revoke sends the delegation's revoke, the list read again shows it revoked, and the row keeps focus. */
+/**
+ * Revoke, from the row's menu, sends the delegation's revoke and says so in a toast, whose Undo
+ * delegates the rest of its time again, with why (SA-6).
+ */
 export const Revoke: Story = {
   beforeEach: api(
     [
@@ -243,18 +294,51 @@ export const Revoke: Story = {
         /POST \/api\/v1\/projects\/[^/]+\/delegations\/[^/]+\/revoke$/,
         () => json(200, delegations[1]),
       ],
+      [/POST \/api\/v1\/projects\/[^/]+\/delegations$/, () => json(201, delegation(5))],
     ],
     [delegation(1, { standing: "revoked", may_revoke: false, text: "Sentinel revoked." })],
   ),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Revoke your delegation to Rowan Reviewer" }),
-    );
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for your delegation" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Revoke" }));
     await expect(await canvas.findByText("Sentinel revoked.")).toBeVisible();
-    await expect(
-      canvas.queryByRole("button", { name: "Revoke your delegation to Rowan Reviewer" }),
-    ).toBeNull();
-    await waitFor(() => expect(document.getElementById(`delegation-${id(1)}`)).toHaveFocus());
+    await expect(await body.findByText("Revoked your delegation to Rowan Reviewer")).toBeVisible();
+    await userEvent.click(body.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual({
+        from_actor_id: people.ada.id,
+        to_actor_id: people.rowan.id,
+        requirement_kinds: ["approval"],
+        starts_at: at,
+        ends_at: "2026-10-20T00:00:00.000Z",
+        reason: "Undo of the revoke a moment before.",
+      }),
+    );
+  },
+};
+
+/** Set yourself away opens the form on All my projects with every kind ticked. */
+export const SetAway: Story = {
+  parameters: {
+    url: "/?open=true&away=true",
+    queries: queries(
+      delegations,
+      session(people.ada, {
+        organization: [],
+        projects: {
+          [PROJECT_ID]: ["project.read", "project.assignments.complete"],
+          [grants.id]: ["project.read", "project.assignments.complete"],
+        },
+      }),
+      [purchasing(), grants],
+    ),
+  },
+  play: async ({ canvas }) => {
+    const form = within(await canvas.findByRole("form", { name: "Delegate decisions" }));
+    await expect(form.getByRole("combobox", { name: "Project" })).toHaveDisplayValue(
+      "All my projects (2)",
+    );
+    await expect(form.getByRole("checkbox", { name: "Approvals" })).toBeChecked();
   },
 };
 
@@ -294,9 +378,12 @@ export const Offline: Story = {
   play: async ({ canvas, userEvent }) => {
     const why = "You are offline. Changes need a connection.";
     await expect(canvas.getByText(why)).toBeVisible();
-    const revoke = canvas.getByRole("button", { name: "Revoke your delegation to Rowan Reviewer" });
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for your delegation" }));
+    const revoke = await body.findByRole("menuitem", { name: /Revoke/ });
     await expect(revoke).toHaveAttribute("aria-disabled", "true");
-    await expect(revoke).toHaveAccessibleDescription(why);
+    await expect(revoke).toHaveTextContent(why);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
     const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
     await expect(form.getByRole("button", { name: "Delegate" })).toHaveAccessibleDescription(why);

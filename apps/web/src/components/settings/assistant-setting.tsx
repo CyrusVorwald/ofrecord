@@ -1,99 +1,94 @@
-import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { useState } from "react";
-import { CommandButton } from "@/components/command-button";
+import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
-import { Facts } from "@/components/facts";
-import { Select } from "@/components/fields";
-import { Section } from "@/components/section";
+import { InlineConfirm } from "@/components/inline-confirm";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { useWrite } from "@/lib/writes";
+import { assistantLine, assistantWith } from "@/lib/organization-settings";
+import { useUndoableWrite } from "@/lib/writes";
+import { SettingRow } from "./setting-row";
 import { useOfflineReason } from "./settings-layout";
 
 type Settings = Output<"get-organization-settings">;
-const onOff = (on: boolean) => (on ? "On" : "Off");
 const choices = { "": "Not set", on: "On", off: "Off" } as const;
 type Choice = keyof typeof choices;
 const choiceOf = (setting: boolean | null): Choice =>
   setting === null ? "" : setting ? "on" : "off";
+const settingOf = (choice: Choice): boolean | null => (choice === "" ? null : choice === "on");
 
 /**
- * Whether the assistant serves the Organization (wave 6; DECISIONS.md, `assistant_enabled`), under
- * the deployment's: what not set means, whether this deployment serves it, and what is in force;
- * the choice made by a reader who manages the Organization, read as text by anyone else. Off, the
- * panel and Draft my reason are not offered, and the assistant's operations refuse.
+ * Whether the assistant serves the Organization (wave 6; DECISIONS.md, `assistant_enabled`; wave 7,
+ * SA-8): one row, what is in force in a line and the select at its end for a reader who manages
+ * the Organization. Turning it off is saved as chosen, said in a toast with Undo; turning it on
+ * asks once first, naming what it will start doing. Off, the panel and Draft my reason are not
+ * offered, and the assistant's operations refuse.
  */
-export function AssistantSection({ settings, manages }: { settings: Settings; manages: boolean }) {
-  return (
-    <Section title="Assistant">
-      <Facts
-        facts={[
-          ["When not set", onOff(settings.assistant_enabled_default)],
-          [
-            "This deployment",
-            settings.assistant_available ? "Serves the assistant" : "Has no assistant",
-          ],
-          ["In force", onOff(settings.assistant_in_force)],
-          ...(manages
-            ? []
-            : [["Assistant", choices[choiceOf(settings.assistant_enabled)]] as [string, string]]),
-        ]}
-      />
-      {manages && settings.assistant_available && (
-        <AssistantForm stored={settings.assistant_enabled} />
-      )}
-    </Section>
-  );
-}
-
-function AssistantForm({ stored }: { stored: boolean | null }) {
-  const [chosen, setChosen] = useState<Choice>();
-  const value = chosen ?? choiceOf(stored);
+export function AssistantRow({ settings, manages }: { settings: Settings; manages: boolean }) {
+  const stored = settings.assistant_enabled;
+  const before = useRef(stored);
+  const [asking, setAsking] = useState<Choice>();
   const offline = useOfflineReason();
-  const save = useWrite("update-organization-settings", {
+  const save = useUndoableWrite("update-organization-settings", {
     // What the page offers follows the setting: the panel and Draft my reason read the meta.
     invalidates: [keys.organizationSettings(), keys.meta()],
+    undo: (input) => {
+      const was = before.current;
+      return {
+        title: `Assistant set to ${choices[choiceOf(input.assistant_enabled ?? null)].toLowerCase()}`,
+        revert: (send) => send("update-organization-settings", { assistant_enabled: was }),
+      };
+    },
   });
-  const send = () =>
-    save.mutate(
-      { assistant_enabled: value === "" ? null : value === "on" },
-      { onSuccess: () => setChosen(undefined) },
-    );
+  const send = (choice: Choice) => {
+    before.current = stored;
+    setAsking(undefined);
+    save.mutate({ assistant_enabled: settingOf(choice) });
+  };
+  const choose = (choice: Choice) => {
+    if (choice === choiceOf(stored)) return;
+    const turnsOn = !settings.assistant_in_force && assistantWith(settings, settingOf(choice));
+    if (turnsOn) setAsking(choice);
+    else send(choice);
+  };
   return (
-    <form
-      noValidate
-      aria-label="Assistant"
-      className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        send();
-      }}
+    <SettingRow
+      id="assistant-row"
+      label="Assistant"
+      line={assistantLine(settings)}
+      control={
+        manages &&
+        settings.assistant_available && (
+          <NativeSelect
+            id="assistant-enabled"
+            aria-labelledby="assistant-row-label"
+            aria-describedby={offline ? `assistant-row-line ${offline}` : "assistant-row-line"}
+            value={asking ?? choiceOf(stored)}
+            disabled={save.isPending}
+            onChange={(event) => choose(event.target.value as Choice)}
+            data-touch
+            className="w-full"
+          >
+            {(Object.keys(choices) as Choice[]).map((c) => (
+              <NativeSelectOption key={c} value={c}>
+                {choices[c]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )
+      }
     >
-      <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <Select
-          id="assistant-enabled"
-          label="Assistant"
-          value={value}
-          onChange={(v) => setChosen(v as Choice)}
-        >
-          {(Object.keys(choices) as Choice[]).map((c) => (
-            <NativeSelectOption key={c} value={c}>
-              {choices[c]}
-            </NativeSelectOption>
-          ))}
-        </Select>
-        <CommandButton
-          type="submit"
-          touch
+      {asking !== undefined && (
+        <InlineConfirm
+          text="From now on: the assistant answers members and drafts reasons when asked."
+          action="Turn on"
+          destructive={false}
           pending={save.isPending}
-          disabled={value === choiceOf(stored)}
-          aria-describedby={offline || undefined}
-          aria-label="Save assistant setting"
-        >
-          Save
-        </CommandButton>
-      </div>
+          describedBy={offline}
+          onConfirm={() => send(asking)}
+          onCancel={() => setAsking(undefined)}
+        />
+      )}
       {save.error && <ErrorMessage error={save.error} />}
-    </form>
+    </SettingRow>
   );
 }

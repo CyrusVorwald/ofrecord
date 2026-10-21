@@ -1,28 +1,96 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { Link, Outlet, useMatchRoute } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, Outlet, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
+import { type Action, bind, useActions } from "@/lib/actions";
 import { useNativeMeetings } from "@/lib/meetings";
 import { useOnline } from "@/lib/online";
-import { seesSettings, useSession } from "@/lib/session";
+import { isMember, seesSettings, useSession } from "@/lib/session";
 import {
   ALL_SECTIONS,
+  actionOf,
   SETTINGS_SECTIONS,
   type SettingsSection,
   sectionsFor,
 } from "@/lib/settings-sections";
+import { webhookList } from "@/lib/tables";
+import { isFailing } from "@/lib/webhook-health";
 
 const OFFLINE = "settings-offline";
 const groupHeading = "hidden px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground md:block";
 
 /** What a settings write's control is described by while offline: the layout's one line saying why. */
 export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
+
+/**
+ * Whether a section's form is open: at first when the address asks (`key`, as the palette's page
+ * actions and the Organization's menu do) and the reader `may`; the address then forgets it, so a
+ * reload does not reopen it.
+ */
+export function useAskedToOpen(
+  may: boolean,
+  key: "open" | "invite" | "away" = "open",
+  initially = false,
+) {
+  const navigate = useNavigate();
+  const asked = useSearch({
+    strict: false,
+    select: (search: Record<string, unknown>) => search[key] === true,
+  });
+  const [open, setOpen] = useState(initially || (asked && may));
+  if (asked && !open && may) setOpen(true);
+  useEffect(() => {
+    if (!asked) return;
+    void navigate({
+      to: ".",
+      search: (was: Record<string, unknown>) =>
+        Object.fromEntries(Object.entries(was).filter(([k]) => k !== key)),
+      replace: true,
+    } as Parameters<typeof navigate>[0]);
+  }, [asked, key, navigate]);
+  return [open, setOpen] as const;
+}
+
+/** C does a section's page action, as Linear's C creates where the reader is. */
+export const SECTION_ACTION_KEY = bind("c");
+
+/**
+ * Registers a section's page action while its page shows (wave 7, SET-X1), so the palette lists it
+ * under Settings and "?" with the page's keys, C: `run` opens its form, as the header's button does.
+ */
+export function useSectionAction(section: SettingsSection, may: boolean, run: () => void) {
+  const action = actionOf(section);
+  const run_ = useRef(run);
+  run_.current = run;
+  useActions(
+    useMemo<Action[]>(
+      () =>
+        action && may
+          ? [
+              {
+                id: `settings-action:${section}`,
+                label: action.label,
+                group: "Settings",
+                keywords: [...action.keywords],
+                key: SECTION_ACTION_KEY,
+                scope: "page",
+                kind: "focus",
+                opens: true,
+                run: () => run_.current(),
+              },
+            ]
+          : [],
+      [action, may, section],
+    ),
+  );
+}
 
 /**
  * The settings area: the section the address names to whoever sees it, and `/settings` to whoever
@@ -97,8 +165,13 @@ export function SettingsLayout({
 }) {
   const to = SETTINGS_SECTIONS[section].path;
   const offline = useOfflineReason();
-  const shown = sectionsFor(useSession(), useNativeMeetings());
+  const session = useSession();
+  const shown = sectionsFor(session, useNativeMeetings());
   const strip = useCurrentInView(to);
+  // How many of the reader's webhooks are failing, beside Webhooks (wave 7, SA-7).
+  const failing = (
+    useQuery({ ...webhookList, enabled: isMember(session) }).data?.items ?? []
+  ).filter(isFailing).length;
   return (
     <>
       <PageHeader
@@ -129,10 +202,16 @@ export function SettingsLayout({
                 to={SETTINGS_SECTIONS[label].path}
                 className={cn(
                   tabLink,
-                  "shrink-0 whitespace-nowrap md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
+                  "shrink-0 gap-2 whitespace-nowrap md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
                 )}
               >
                 {label}
+                {label === "Webhooks" && failing > 0 && (
+                  <span className="text-xs text-destructive tabular-nums md:ml-auto">
+                    <span aria-hidden>{failing}</span>
+                    <span className="sr-only">{failing} failing</span>
+                  </span>
+                )}
               </Link>
             </Fragment>
           ))}

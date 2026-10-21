@@ -2,10 +2,23 @@ import {
   administers,
   isMember,
   mayDelegate,
+  mayGrant,
   mayRun,
   type Session,
   setsPermissions,
 } from "@/lib/session";
+
+/**
+ * A section's page action (wave 7, SET-X1): what its header's button does, which the palette offers
+ * from anywhere and the section's page registers while shown, so "?" lists it. Chosen from the
+ * palette, it opens the section with `search`, which opens the form.
+ */
+export interface SectionAction {
+  label: string;
+  search: { invite: true } | { open: true };
+  sees: (session: Session) => boolean;
+  keywords: readonly string[];
+}
 
 /**
  * The settings' sections, each a page of its own under the area's navigation: its path, who sees
@@ -18,11 +31,23 @@ export const SETTINGS_SECTIONS = {
     path: "/settings/members",
     sees: administers,
     keywords: ["people", "invite", "roles", "grant", "remove"],
+    action: {
+      label: "Invite people",
+      search: { invite: true },
+      sees: mayGrant,
+      keywords: ["invite", "member", "people", "add", "email"],
+    },
   },
   Projects: {
     path: "/settings/projects",
     sees: administers,
     keywords: ["new project", "processes", "templates", "archive", "forms", "policies"],
+    action: {
+      label: "New project",
+      search: { open: true },
+      sees: (s: Session) => mayRun(s, "create-project"),
+      keywords: ["new", "create", "project"],
+    },
   },
   Organization: {
     path: "/settings/organization",
@@ -33,6 +58,12 @@ export const SETTINGS_SECTIONS = {
     path: "/settings/apps",
     sees: (s: Session) => mayRun(s, "install-app"),
     keywords: ["install", "integrations", "scopes", "teams", "slack"],
+    action: {
+      label: "Install app",
+      search: { open: true },
+      sees: (s: Session) => mayRun(s, "install-app"),
+      keywords: ["install", "app", "manifest", "integration"],
+    },
   },
   Permissions: {
     path: "/settings/permissions",
@@ -44,6 +75,12 @@ export const SETTINGS_SECTIONS = {
     path: "/settings/holds",
     sees: (s: Session) => mayRun(s, "list-legal-holds"),
     keywords: ["hold", "records", "custodian", "retention"],
+    action: {
+      label: "Place hold",
+      search: { open: true },
+      sees: (s: Session) => mayRun(s, "place-legal-hold"),
+      keywords: ["hold", "legal", "records request", "preserve"],
+    },
   },
   Notifications: {
     path: "/settings/notifications",
@@ -64,6 +101,12 @@ export const SETTINGS_SECTIONS = {
     sees: mayDelegate,
     account: true,
     keywords: ["delegate", "away", "leave", "on behalf"],
+    action: {
+      label: "Delegate",
+      search: { open: true },
+      sees: mayDelegate,
+      keywords: ["delegate", "away", "leave", "out of office"],
+    },
   },
   // A Member's own; an administrator reads every one there too (ADR 0014).
   Webhooks: {
@@ -71,6 +114,12 @@ export const SETTINGS_SECTIONS = {
     sees: isMember,
     account: true,
     keywords: ["webhook", "events", "deliveries", "signing secret"],
+    action: {
+      label: "Add webhook",
+      search: { open: true },
+      sees: isMember,
+      keywords: ["webhook", "add", "endpoint", "events"],
+    },
   },
   // The reader's own accounts a case searches and reads as them (wave 6, slice K2).
   "Connected accounts": {
@@ -99,3 +148,20 @@ export const sectionsFor = (session: Session, native = false) =>
 /** The first section the reader sees, which `/settings` opens. */
 export const firstSection = (session: Session) =>
   SETTINGS_SECTIONS[sectionsFor(session)[0] ?? "Members"].path;
+
+/** A section's page action, if it has one. */
+export const actionOf = (section: SettingsSection): SectionAction | undefined => {
+  const entry = SETTINGS_SECTIONS[section];
+  return "action" in entry ? entry.action : undefined;
+};
+
+/** The page actions of the sections the reader sees, each with its section. */
+export const sectionActions = (session: Session, native = false) =>
+  sectionsFor(session, native).flatMap((section) => {
+    const action = actionOf(section);
+    return action?.sees(session) ? [{ section, action }] : [];
+  });
+
+/** A section's address search: `open` opens its page action's form, once (`useAskedToOpen`). */
+export const openSearch = (search: Record<string, unknown>): { open?: true } =>
+  search.open === true || search.open === "true" ? { open: true } : {};

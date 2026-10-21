@@ -62,6 +62,7 @@ import { forgetShell, recall, remember } from "@/lib/remembered";
 import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { ROUTE_ANNOUNCER } from "@/lib/title";
+import { AwayItems, useAway } from "./away-status";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavouriteViews } from "./favourite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
@@ -541,18 +542,27 @@ function ConnectionPill({
 
 /** Who is signed in, and signing out, which needs a connection: offline it would clear the drafts and fail. */
 function UserMenu({ session, offline }: { session: Session; offline: boolean }) {
+  // Away, the trigger says so where the email was, as Slack's avatar shows a status (wave 7, SA-6).
+  const away = useAway(session);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}>
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{session.actor.display_name}</span>
-          {session.member && (
-            <span className="truncate text-xs text-muted-foreground">{session.member.email}</span>
+          {away ? (
+            <span className="truncate text-xs text-muted-foreground">
+              {away.sentence.split(". ")[0]}
+            </span>
+          ) : (
+            session.member && (
+              <span className="truncate text-xs text-muted-foreground">{session.member.email}</span>
+            )
           )}
         </span>
         <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="min-w-56">
+        <AwayItems session={session} offline={offline} />
         <DropdownMenuItem
           render={<button type="submit" form="sign-out" />}
           nativeButton

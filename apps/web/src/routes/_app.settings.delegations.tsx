@@ -3,10 +3,17 @@ import { RouteLoadError } from "@/components/error-message";
 import { DelegationsPage } from "@/components/settings/delegations";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { mayDelegate } from "@/lib/session";
+import { openSearch } from "@/lib/settings-sections";
 import { delegationList, memberList, projectList } from "@/lib/tables";
 
 /** Delegating one's decisions for a period, and revoking a delegation (2). */
 export const Route = createFileRoute("/_app/settings/delegations")({
+  // `open` opens the page action's form, as the palette asks (wave 7, SET-X1).
+  // `away` opens it on All my projects, as the user menu's Set yourself away does (SA-6).
+  validateSearch: (search: Record<string, unknown>): { open?: true; away?: true } => ({
+    ...openSearch(search),
+    ...(search.away === true || search.away === "true" ? { away: true as const } : {}),
+  }),
   loader: async ({ context: { queryClient, session } }) => {
     if (!mayDelegate(session)) return;
     await Promise.all([

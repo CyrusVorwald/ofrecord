@@ -19,6 +19,8 @@ export interface MenuAction {
   run: () => void;
   opens?: boolean;
   destructive?: boolean;
+  /** Why it cannot be chosen now, said under its label; absent, it can. */
+  disabledReason?: string | undefined;
 }
 
 /**
@@ -78,12 +80,23 @@ export function ActionsMenu({
             {action.destructive && index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
               variant={action.destructive ? "destructive" : "default"}
+              disabled={action.disabledReason !== undefined}
               onClick={() => {
                 opening.current = action.opens === true;
                 action.run();
               }}
+              className={cn(
+                action.disabledReason && "flex-col items-start data-disabled:opacity-100",
+              )}
             >
-              {action.label}
+              <span className={cn(action.disabledReason && "text-muted-foreground")}>
+                {action.label}
+              </span>
+              {action.disabledReason && (
+                <span className="text-xs text-pretty text-muted-foreground">
+                  {action.disabledReason}
+                </span>
+              )}
             </DropdownMenuItem>
           </Fragment>
         ))}
