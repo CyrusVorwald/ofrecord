@@ -15,7 +15,7 @@ import { formatDateTime } from "@/lib/format";
 import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
 import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
-import { timeline } from "@/lib/timeline";
+import { type FeedItem, folded, timeline } from "@/lib/timeline";
 import { say } from "@/lib/toasts";
 import { useHeldWrite, useWrite } from "@/lib/writes";
 import { CommentBody } from "./comment-body";
@@ -25,7 +25,7 @@ import {
   type CommentPlace,
   prefetchEditor,
 } from "./comment-composer";
-import { HistoryRow } from "./history-row";
+import { HistoryRow, HistoryRun } from "./history-row";
 
 /** The history as read so far, page by page. */
 export interface HistoryPages {
@@ -127,6 +127,9 @@ export function CommentFeed({
       {...(onReply ? { onReply } : {})}
     />
   );
+  /** The reason an entry gives, or the reason its decision was given with. */
+  const reasonOf = (entry: HistoryEntryPublic) =>
+    entry.reason ?? (entry.decision_id ? rationales?.get(entry.decision_id) : undefined);
   const topLevel = items.flatMap((item) => (item.kind === "entry" ? [] : [item.comment]));
   const shown = items.flatMap((item) =>
     item.kind === "entry" ? [] : [item.comment, ...item.replies],
@@ -148,16 +151,9 @@ export function CommentFeed({
   return (
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col divide-y">
-        {items.map((item) =>
-          item.kind === "entry" ? (
-            <HistoryRow
-              key={item.entry.id}
-              entry={item.entry}
-              reason={
-                item.entry.reason ??
-                (item.entry.decision_id && rationales?.get(item.entry.decision_id))
-              }
-            />
+        {folded(items).map((item) =>
+          item.kind !== "comment" ? (
+            entryRow(item, reasonOf)
           ) : (
             <li key={item.comment.id} className="flex flex-col gap-3 py-3">
               {fresh === item.comment.id && newRule}
@@ -211,6 +207,17 @@ export function CommentFeed({
     </div>
   );
 }
+
+/** An entry's row, or a run's, folded under its first. */
+const entryRow = (
+  item: Exclude<FeedItem, { kind: "comment" }>,
+  reasonOf: (entry: HistoryEntryPublic) => string | null | undefined,
+) =>
+  item.kind === "run" ? (
+    <HistoryRun key={item.entries[0]?.id} entries={item.entries} reasonOf={reasonOf} />
+  ) : (
+    <HistoryRow key={item.entry.id} entry={item.entry} reason={reasonOf(item.entry)} />
+  );
 
 /** Scrolls the comment `id` into the middle of its pane once it shows, once for each comment. */
 function useOutlinedInView(id: string | undefined) {

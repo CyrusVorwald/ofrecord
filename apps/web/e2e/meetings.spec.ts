@@ -156,6 +156,37 @@ test("Your notes are their writer's alone: another attendee reads none of them",
   await other.close();
 });
 
+test("someone who did not attend reads that the transcript is the attendees', with no notes or minutes", async ({
+  page,
+  person,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const admin = await person("admin");
+  const run = marker();
+  await onMeetings(page, await person("requester"));
+  await addMeeting(page, `Upload ${run}`);
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "upload.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT) });
+  await expect(page.getByText("Uploaded transcript").first()).toBeVisible({ timeout: 15_000 });
+  const meetingUrl = page.url();
+
+  const other = await browser.newContext({ viewport: page.viewportSize() });
+  await other.addCookies((await admin.ctx.storageState()).cookies);
+  const theirs = await other.newPage();
+  await theirs.goto(meetingUrl);
+  await expect(theirs.getByRole("heading", { level: 1, name: `Upload ${run}` })).toBeVisible();
+  const transcript = await openTranscript(theirs);
+  await expect(
+    transcript.getByText("The transcript is for the people who attended."),
+  ).toBeVisible();
+  await expect(theirs.getByText("Listening…")).toHaveCount(0);
+  await expect(theirs.getByRole("textbox", { name: "Your notes" })).toHaveCount(0);
+  await expect(theirs.getByRole("region", { name: "Minutes" })).toHaveCount(0);
+  await other.close();
+});
+
 // Drafted minutes are written on the brief's stream and reviewed as the page they make, in the page
 // editor, never as the editor's stored form, then sent as the reader's own page.
 test("drafted minutes are reviewed as a page in the page editor, then sent", async ({

@@ -12,6 +12,7 @@ import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { DraftMyReason } from "@/components/assistant/draft-my-reason";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
+import { KeyHint } from "@/components/key-hint";
 import { CitedByCount } from "@/components/pages/cited-by";
 import { ReasonText } from "@/components/pages/reason-text";
 import { Section } from "@/components/section";
@@ -29,7 +30,7 @@ import { projectList } from "@/lib/tables";
 import { AddFile } from "./add-file";
 import { OwnershipLine } from "./claim-button";
 import { DecisionConditions } from "./decision-conditions";
-import { DecisionPanel } from "./decision-panel";
+import { DECIDE_KEY, DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
 import { RequirementCommand, RequirementMenu } from "./requirement-actions";
@@ -105,6 +106,7 @@ export function RequirementDetail({
   menu = true,
   decisionOnly = false,
   ownership = true,
+  next,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
@@ -120,6 +122,8 @@ export function RequirementDetail({
   menu?: boolean;
   /** Whose it is with Take or Release (2), which My work's pane shows in its header instead. */
   ownership?: boolean;
+  /** On the case page, what waits on the reader next once they decide here, offered with D. */
+  next?: ((evaluation: CaseDetail["evaluation"]) => Next | undefined) | undefined;
 }) {
   const navigate = useNavigate();
   const reader = useSession().actor.id;
@@ -176,6 +180,7 @@ export function RequirementDetail({
       target ? { version: result.case.version, target } : { version: result.case.version },
     );
   };
+  const { decided, following } = useNextAfter(next, detail, deciding, announce);
   const close = closeRequirement(navigate, requirement.id);
   const hide = decisionOnly ? "hidden" : undefined;
   const onKeyDown = onEscape(onClose, close);
@@ -203,6 +208,7 @@ export function RequirementDetail({
           deadlineBelow={conditionsSayDeadline(requirement, deciding, barredReader)}
         />
         <Announcement lines={announcement} />
+        <NextLine next={following} />
       </div>
 
       <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
@@ -263,7 +269,7 @@ export function RequirementDetail({
         conditionsClassName={hide}
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
-        onDecided={onDecided ?? announce}
+        onDecided={onDecided ?? decided}
         quietReason={aboutNotice}
       />
 
@@ -299,6 +305,66 @@ export function RequirementDetail({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * After a decision here, what waits on the reader next, once the case shows the answer and the
+ * reader no longer decides here: `decided` announces the decision with it, and `following` is it.
+ */
+function useNextAfter(
+  next: ((evaluation: CaseDetail["evaluation"]) => Next | undefined) | undefined,
+  detail: CaseDetail,
+  deciding: boolean,
+  announce: (result: CaseDetail, lines?: string[]) => void,
+) {
+  // The case's version once the reader decided here.
+  const [decidedAt, setDecidedAt] = useState<number | null>(null);
+  const decided = (result: CaseDetail) => {
+    const then = next?.(result.evaluation);
+    announce(result, then ? [`Next: ${then.name}`] : []);
+    setDecidedAt(result.case.version);
+  };
+  const shows = decidedAt !== null && detail.case.version >= decidedAt && !deciding;
+  return { decided, following: shows ? next?.(detail.evaluation) : undefined };
+}
+
+/** What waits on the reader next: its name and the turn to it. */
+interface Next {
+  name: string;
+  turn: Action;
+}
+
+/**
+ * After a decision on the case page, what else waits on the reader, as Linear's triage moves on and
+ * My work chooses the next row: "Next:" and its name, which opens it with focus on its decision, as
+ * D does while the line shows.
+ */
+function NextLine({ next }: { next: Next | undefined }) {
+  const run = () => void next?.turn.run();
+  useActions(
+    next
+      ? [
+          {
+            id: "next-turn",
+            label: `Next: ${next.name}`,
+            key: DECIDE_KEY,
+            scope: "page",
+            kind: "focus",
+            run,
+          },
+        ]
+      : [],
+  );
+  if (!next) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-sm">
+      <span className="text-muted-foreground">Next:</span>
+      <Button variant="outline" size="sm" touch onClick={run} aria-keyshortcuts={DECIDE_KEY.aria}>
+        {next.name}
+      </Button>
+      <KeyHint bound={DECIDE_KEY} className="max-md:hidden" />
+    </p>
   );
 }
 

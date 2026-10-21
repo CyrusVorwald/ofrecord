@@ -40,17 +40,28 @@ test("a requester starts a case from the list's header and lands on it", async (
   await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
   await page.getByRole("button", { name: "Start case" }).click();
 
-  await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/[0-9a-f-]{36}$/);
+  // It opens on what it asks of the requester first.
+  await expect(page).toHaveURL(
+    /\/projects\/purchasing\/cases\/[0-9a-f-]{36}\?requirement=documents$/,
+  );
   await expect(page.getByRole("heading", { level: 1, name: `Northwind ${run}` })).toBeVisible();
-  const caseId = page.url().split("/").pop() as string;
+  const caseId = new URL(page.url()).pathname.split("/").pop() as string;
   const purchasing = await projectId(requester.ctx, "purchasing");
   const started = await api(requester.ctx).get<CaseDetail>(
     `/api/v1/projects/${purchasing}/cases/${caseId}`,
   );
   expect(started.evaluation.headline).not.toBeNull();
+  // The engine's headline, exactly, in the one place the width shows it: the case's header, or on a
+  // phone above the requirement it opens on.
   await expect(
-    page.getByText(started.evaluation.headline as string, { exact: true }),
+    page
+      .getByText(started.evaluation.headline as string, { exact: true })
+      .filter({ visible: true }),
   ).toBeVisible();
+  // The requirement it opens on says what it asks, in its own region.
+  const documents = started.evaluation.requirements.find((r) => r.id === "documents");
+  const opened = page.getByRole("region", { name: documents?.name as string });
+  await expect(opened.getByText(documents?.explanation as string, { exact: true })).toBeVisible();
 
   // The form is spent: Back returns to the list.
   await page.goBack();
@@ -109,4 +120,62 @@ test("an archived project offers no new case, in its list or at its address", as
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }
+});
+
+test.describe("the intake form kept and the start's dry run", () => {
+  test.use({ keepIntake: true });
+
+  test("Start case says what starting does, a reload keeps what was typed, and the case opens on the file it needs", async ({
+    page,
+    signedIn,
+  }) => {
+    const requester = await signedIn("requester");
+    const run = marker();
+    const listed = page.waitForResponse(/\/api\/v1\/unsent-texts\?process_id=/);
+    await page.goto(`${list}/new`);
+    await expect(page.getByRole("textbox", { name: "Amount" })).toBeFocused();
+    const processId = new URL((await listed).url()).searchParams.get("process_id") as string;
+    // What another run of this test left is cleared first.
+    await api(requester.ctx).post("/api/v1/unsent-texts", {
+      process_id: processId,
+      place: "intake",
+      body: "",
+    });
+    await page.reload();
+
+    await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
+    await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
+    await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
+    // Hovering Start case asks what starting does: what it introduces and whom it asks.
+    const startButton = page.getByRole("button", { name: "Start case" });
+    await startButton.hover();
+    await expect(startButton).toHaveAccessibleDescription(/introduces .*Waiting on you for /);
+
+    // A reload opens the form with what was typed, kept on the server a second after typing.
+    await expect
+      .poll(
+        async () =>
+          (
+            await api(requester.ctx).get<{ items: { body: string }[] }>(
+              `/api/v1/unsent-texts?process_id=${processId}`,
+            )
+          ).items[0]?.body ?? "",
+      )
+      .toContain(`Chairs ${run}`);
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
+    await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
+      `Chairs ${run}`,
+    );
+
+    await page.getByRole("button", { name: "Start case" }).click();
+    await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/[0-9a-f-]{36}\?requirement=/);
+    // The case opens on what it asks of the requester first, the file it needs.
+    await expect(page.getByRole("button", { name: "Choose file" })).toBeFocused();
+    // The start spent what was kept.
+    const kept = await api(requester.ctx).get<{ items: unknown[] }>(
+      `/api/v1/unsent-texts?process_id=${processId}`,
+    );
+    expect(kept.items).toEqual([]);
+  });
 });

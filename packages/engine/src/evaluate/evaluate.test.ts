@@ -826,8 +826,21 @@ describe("evaluate", () => {
     expect(
       evaluate(both, now, undefined, "lee").requirements.find((r) => r.id === "approval")
         ?.explanation,
-    ).toBe("Waiting on you and Kim Chen.");
-    expect(req(both, "approval")?.explanation).toBe("Waiting on Kim Chen and Lee Park.");
+    ).toBe("Waiting on you or Kim Chen.");
+    expect(req(both, "approval")?.explanation).toBe("Waiting on Kim Chen or Lee Park.");
+    // Where each of them must still decide, "and"; where one more decision settles it, "or".
+    const each = (satisfiedBy: { all: true } | { atLeast: number }) =>
+      req(
+        caseWith({ ...both, definition: withRequirement("approval", { satisfiedBy }) }),
+        "approval",
+      )?.explanation;
+    expect(each({ all: true })).toBe(
+      "Waiting on Kim Chen and Lee Park. 0 of 2 approvals; 2 pending.",
+    );
+    expect(each({ atLeast: 2 })).toBe(
+      "Waiting on Kim Chen and Lee Park. 0 of 2 approvals; 2 pending.",
+    );
+    expect(each({ atLeast: 1 })).toBe("Waiting on Kim Chen or Lee Park.");
   });
 
   it("names who is waiting under a Role policy and after a reassignment", () => {

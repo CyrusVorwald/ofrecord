@@ -97,6 +97,8 @@ export type EventMessage =
       type: "unsent_text.changed";
       case_id: string | null;
       record_id: string | null;
+      /** A Process's intake form (wave 7). */
+      process_id?: string | null;
       place: string;
       occurred_at: string;
     }

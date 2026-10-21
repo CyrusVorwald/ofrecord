@@ -162,6 +162,23 @@ describe("registry binding", async () => {
     expect(bodyOf("create-view", "422")).toBe("#/components/schemas/Error");
   });
 
+  it("adds a later API version's field set as an alternative of its own, the earlier ones as they were", () => {
+    const saved = documented.find((d) => d.id === "save-unsent-text");
+    const body = (
+      saved?.op.requestBody as
+        | { content: { "application/json": { schema: { oneOf: unknown[] } } } }
+        | undefined
+    )?.content["application/json"].schema.oneOf;
+    expect(body).toEqual([
+      { required: ["case_id"], not: { anyOf: [{ required: ["record_id"] }] } },
+      { required: ["record_id"], not: { anyOf: [{ required: ["case_id"] }] } },
+      {
+        required: ["process_id"],
+        not: { anyOf: [{ required: ["case_id"] }, { required: ["record_id"] }] },
+      },
+    ]);
+  });
+
   it("carries each operation's confirmation text, which a tier 2 client shows", () => {
     const create = operations.find((o) => o.name === "create-view");
     expect(create?.confirmation).toBeTruthy();

@@ -587,7 +587,12 @@ export const unsentTexts = pgTable(
     projectId: uuid("project_id"),
     caseId: uuid("case_id"),
     recordId: uuid("record_id"),
-    /** `comment`, `reply:<comment id>`, `reason:<requirement id>`, or `asks:<requirement id>`. */
+    /** The Process whose intake form was being filled, before any case exists (wave 7, CP-5). */
+    processId: uuid("process_id"),
+    /**
+     * `comment`, `reply:<comment id>`, `reason:<requirement id>`, or `asks:<requirement id>` on a
+     * case or Record; `intake` on a Process, the form's values as JSON.
+     */
     place: text("place").notNull(),
     /** What was typed; empty once sent or cleared, kept so a save older than the send is refused. */
     body: text("body").notNull(),
@@ -607,14 +612,15 @@ export const unsentTexts = pgTable(
       c.ref(t.caseId, (): Scoped => cases),
       c.ref(t.recordId, (): Scoped => records),
       c.actor(t.actorId),
-      c.check("subject", sql`(${t.caseId} is null) <> (${t.recordId} is null)`),
+      c.ref(t.processId, (): Scoped => processes),
+      c.check("subject", sql`num_nonnulls(${t.caseId}, ${t.recordId}, ${t.processId}) = 1`),
       c.check(
         "place",
-        sql`${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$'`,
+        sql`(${t.processId} is null and ${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$') or (${t.processId} is not null and ${t.place} = 'intake')`,
       ),
       c.check("body", sql`length(${t.body}) between 0 and 20000`),
       unique("unsent_texts_place_unique")
-        .on(t.organizationId, t.actorId, t.caseId, t.recordId, t.place)
+        .on(t.organizationId, t.actorId, t.caseId, t.recordId, t.processId, t.place)
         .nullsNotDistinct(),
       index("unsent_texts_updated_at_idx").on(t.updatedAt),
     ];

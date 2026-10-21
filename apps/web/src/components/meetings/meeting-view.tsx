@@ -14,6 +14,7 @@ import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { keys } from "@/lib/keys";
 import {
+  emptyWords,
   type Meeting,
   meetingOptions,
   meetingWhen,
@@ -47,13 +48,6 @@ export function MeetingView({ at, focus }: { at: OnMeeting; focus?: string | und
   return meeting ? <Loaded at={at} meeting={meeting} focus={focus} /> : null;
 }
 
-/** What the transcript says while it has no line, by where the meeting's transcript comes from. */
-function emptyWords(m: Meeting): string {
-  if (m.source === "teams") return sourceWords(m);
-  if (m.capture_state === "scheduled") return "No transcript yet. Upload the meeting's transcript.";
-  return "Listening…";
-}
-
 function Loaded({
   at,
   meeting,
@@ -85,7 +79,7 @@ function Loaded({
       me={me}
       live={capture.finals}
       interim={capture.interim}
-      empty={emptyWords(meeting)}
+      empty={emptyWords(meeting, mine !== undefined)}
       focus={focus}
       mayRemove={mine !== undefined || meeting.capture_actor_id === me}
     />
@@ -95,7 +89,8 @@ function Loaded({
       <div className="flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto">
         <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
           <MeetingHead at={at} meeting={meeting} capturer={meeting.capture_actor_id === me} />
-          {meeting.case_ids[0] && (
+          {/* The minutes are drafted from the transcript, which only those who attended read. */}
+          {meeting.case_ids[0] && mine && (
             <DraftMinutes
               projectId={at.project_id}
               caseId={meeting.case_ids[0]}
@@ -106,26 +101,29 @@ function Loaded({
           {native && live && mine && meeting.capture_actor_id !== me && !acknowledged && (
             <Acknowledge capture={capture} />
           )}
-          <Tabs defaultValue="notes" className="gap-4">
-            {summaries.length > 0 && (
-              <TabsList variant="line" className="-ml-1.5">
-                <TabsTrigger value="notes" className="max-md:h-11">
-                  Your notes
-                </TabsTrigger>
-                <TabsTrigger value="summary" className="max-md:h-11">
-                  {summaries[0]?.product}
-                </TabsTrigger>
-              </TabsList>
-            )}
-            <TabsContent value="notes">
-              <NotesEditor at={at} editable={mine !== undefined} />
-            </TabsContent>
-            {summaries[0] && (
-              <TabsContent value="summary">
-                <PlatformSummary summary={summaries[0]} />
+          {/* Your notes and the platform's summary are an attendee's to read. */}
+          {mine && (
+            <Tabs defaultValue="notes" className="gap-4">
+              {summaries.length > 0 && (
+                <TabsList variant="line" className="-ml-1.5">
+                  <TabsTrigger value="notes" className="max-md:h-11">
+                    Your notes
+                  </TabsTrigger>
+                  <TabsTrigger value="summary" className="max-md:h-11">
+                    {summaries[0]?.product}
+                  </TabsTrigger>
+                </TabsList>
+              )}
+              <TabsContent value="notes">
+                <NotesEditor at={at} />
               </TabsContent>
-            )}
-          </Tabs>
+              {summaries[0] && (
+                <TabsContent value="summary">
+                  <PlatformSummary summary={summaries[0]} />
+                </TabsContent>
+              )}
+            </Tabs>
+          )}
           <div className="xl:hidden">
             <Button size="sm" variant="ghost" touch onClick={() => setSheet(true)}>
               <CaptionsIcon aria-hidden />

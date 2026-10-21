@@ -3,7 +3,7 @@ import { Badge } from "@ofrecord/ui/components/badge";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
@@ -23,9 +23,15 @@ type AuditPackageRow = Output<"list-audit-packages">["items"][number];
 const HEADING = "audit-package";
 const GENERATE = "generate-audit-package";
 
-/** Puts focus on Generate when it is shown, else on the section's heading. */
-export const focusAuditPackage = () =>
-  focusShown(document.getElementById(GENERATE) ?? document.getElementById(HEADING));
+/** Focus was asked for before the section showed, as it shows only once the history has read. */
+let focusPending = false;
+
+/** Puts focus on Generate when it is shown, else on the section's heading, else once it shows. */
+export const focusAuditPackage = () => {
+  const target = document.getElementById(GENERATE) ?? document.getElementById(HEADING);
+  focusPending = !target;
+  focusShown(target);
+};
 
 /**
  * The case's audit packages as a list of runs (docs/client-architecture.md, The audit package):
@@ -41,12 +47,17 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
   const { data, error } = useQuery(list);
   const generate = useWrite("generate-audit-package", { invalidates: [list.queryKey] });
   const [latest, ...earlier] = data?.items ?? [];
+  useEffect(() => {
+    if (!focusPending) return;
+    focusPending = false;
+    focusAuditPackage();
+  }, []);
   // The package this reader last asked for here, whose changes the status region announces.
   const asked = data?.items.find((row) => row.id === generate.data?.id);
   if (!may && data && !latest) return null;
 
   return (
-    <section aria-labelledby={HEADING} className="flex flex-col gap-3 border-b pb-6">
+    <section aria-labelledby={HEADING} className="flex flex-col gap-3 border-t pt-6">
       <h3
         id={HEADING}
         tabIndex={-1}

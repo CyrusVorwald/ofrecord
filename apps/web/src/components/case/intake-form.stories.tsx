@@ -1,7 +1,10 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
+import { keptText } from "@/lib/kept-intake";
+import { keys } from "@/lib/keys";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   attributeRow,
@@ -21,6 +24,7 @@ import {
   recordRow,
   release,
   storyCase,
+  unsentSaved,
   vendorNamed,
 } from "@/testing/stories";
 import { IntakeForm } from "./intake-form";
@@ -439,6 +443,134 @@ export const Phone: Story = {
   },
 };
 
+/**
+ * Hovering Start case asks what starting would do, as GitHub's new pull request names its reviewers
+ * before it exists: the requirements it introduces and whom each asks, under the button and as its
+ * description, with nothing started.
+ */
+export const WhatStartingDoes: Story = {
+  name: "What starting does",
+  beforeEach: () => {
+    sent = undefined;
+    mockApi([
+      [
+        /POST .*\/cases\?dry_run=true$/,
+        () =>
+          json(
+            200,
+            preview(
+              "Sentinel starting introduces Quote and justification and Approval. Waiting on you for Quote and justification.",
+            ),
+          ),
+      ],
+      [
+        /POST .*\/projects\/[^/]+\/cases$/,
+        (_request, body) => {
+          sent = body;
+          return json(201, commandResult(started));
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Vendor" }), "Northwind");
+    await userEvent.hover(canvas.getByRole("button", start));
+    const line = await canvas.findByText(/Sentinel starting introduces Quote and justification/);
+    await expect(line).toBeVisible();
+    await expect(canvas.getByRole("button", start)).toHaveAccessibleDescription(
+      line.textContent ?? "",
+    );
+    await expect(sent).toBeUndefined();
+  },
+};
+
+/** What was typed and not started opens the form again, on a reload or another device. */
+export const KeptFromBefore: Story = {
+  name: "Kept from before",
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [
+        keys.lists("unsent", { process_id: PROCESS_ID }),
+        {
+          items: [
+            {
+              case_id: null,
+              record_id: null,
+              process_id: PROCESS_ID,
+              place: "intake",
+              body: keptText(
+                { vendor: "Sentinel Northwind", reason: "Sentinel laptops" },
+                "another-tab",
+              ),
+              updated_at: "2026-09-26T09:00:00.000Z",
+            },
+          ],
+          readAt: 0,
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("textbox", { name: "Vendor" })).toHaveValue("Sentinel Northwind");
+    await expect(canvas.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
+      "Sentinel laptops",
+    );
+  },
+};
+
+let intakeClient: QueryClient | undefined;
+const keptKey = keys.lists("unsent", { process_id: PROCESS_ID });
+const keptRead = (body: string) => ({
+  items: [
+    {
+      case_id: null,
+      record_id: null,
+      process_id: PROCESS_ID,
+      place: "intake",
+      body,
+      updated_at: "2026-09-26T09:00:00.000Z",
+    },
+  ],
+  readAt: Number.POSITIVE_INFINITY,
+});
+
+/**
+ * The form typed in another tab while this one is being filled: nothing typed here is drawn over,
+ * focus stays, and the form says it is open in another tab.
+ */
+export const OpenInAnotherTab: Story = {
+  name: "Open in another tab",
+  render: function Render(args) {
+    intakeClient = useQueryClient();
+    return <IntakeForm {...args} />;
+  },
+  play: async ({ canvas, userEvent }) => {
+    const vendor = canvas.getByRole("textbox", { name: "Vendor" });
+    await userEvent.type(vendor, "Sentinel mine");
+    // Once this tab's words are saved, the other tab's arrive.
+    await waitFor(() => expect(unsentSaved.length).toBeGreaterThan(0), { timeout: 3000 });
+    intakeClient?.setQueryData(
+      keptKey,
+      keptRead(keptText({ vendor: "Sentinel theirs", reason: "Sentinel theirs" }, "another-tab")),
+    );
+    await expect(await canvas.findByText("This form is open in another tab.")).toBeVisible();
+    await expect(vendor).toHaveValue("Sentinel mine");
+    await expect(vendor).toHaveFocus();
+    await expect(canvas.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue("");
+  },
+};
+
+/** A form past what the server keeps says so, rather than being lost unsaid. */
+export const TooLongToKeep: Story = {
+  name: "Too long to keep",
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("textbox", { name: "Reason for the purchase" }));
+    await userEvent.paste("x".repeat(20_001));
+    await expect(await canvas.findByText("Not kept: the form is too long to keep.")).toBeVisible();
+  },
+};
+
 // The form's Checks (A): run as it is filled, listed before the start, and holding it.
 
 const concern = "Sentinel concern from Vendor named.";
@@ -737,7 +869,8 @@ export const OverrideConfirmation: Story = {
     await userEvent.click(canvas.getByRole("button", start));
     await userEvent.click(await canvas.findByRole("radio", { name: "The check is wrong" }));
     await userEvent.click(canvas.getByRole("button", start));
-    await waitFor(() => expect(dried).toHaveLength(1));
+    // Every intent asks what starting would do; the start past the held Check asks with its reason.
+    await waitFor(() => expect(dried.filter((b) => b.check_overrides)).toHaveLength(1));
     await expect(starts).toHaveLength(1);
     release();
     const confirmation = await canvas.findByText("Sentinel this submits past Vendor named.");

@@ -46,6 +46,7 @@ export {
   explanationWithDue,
   type NoOneAbleCause,
   noOneAbleCause,
+  pendingOf,
   waitingOnPhrase,
   waitingOnShort,
 } from "./evaluate/explain.ts";

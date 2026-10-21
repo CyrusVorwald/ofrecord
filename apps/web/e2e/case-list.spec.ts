@@ -80,7 +80,7 @@ test("the list shows each case's stage, every open requirement, whom each waits 
   ).toHaveCount(1);
   await expect(approval).toContainText("Decision");
   await expect(approval).toContainText("Approval");
-  await expect(approval).toContainText("waiting on you and anyone else with the Approver role");
+  await expect(approval).toContainText("waiting on you or anyone else with the Approver role");
   const reviews = rowOf(page, atReviews.caseNumber);
   await expect(reviews).toContainText("Review");
   await expect(reviews).toContainText("Budget review");

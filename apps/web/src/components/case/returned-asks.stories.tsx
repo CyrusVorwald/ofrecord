@@ -1,6 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
-import { returnedAsks, storyCase } from "@/testing/stories";
+import { keys } from "@/lib/keys";
+import {
+  attributeRow,
+  caseQueries,
+  commenter,
+  factFieldQueries,
+  returnedAsks,
+  storyCase,
+} from "@/testing/stories";
 import { ReturnedAsks } from "./returned-asks";
 
 const withAsks = (asked: ReturnType<typeof returnedAsks>) =>
@@ -121,5 +129,53 @@ export const NotYetResubmitted: Story = {
   args: { requirementId: "budget" },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.textContent).toBe("");
+  },
+};
+
+/** The requester's case, its Vendor asked for, the reader one who may change the record's values. */
+const fieldAsked = (() => {
+  const asked = returnedAsks(["to_do"]);
+  const base = storyCase();
+  return {
+    ...storyCase({
+      returned_asks: {
+        documents: {
+          ...asked,
+          asks: asked.asks.map((a) => ({
+            ...a,
+            about: { field: "vendor" },
+            attribute: "vendor",
+            sentence: "Sentinel still to do: change Vendor.",
+          })),
+        },
+      },
+    }),
+    values: { vendor: "Northwind" },
+    evaluation: base.evaluation,
+  };
+})();
+
+/**
+ * An ask about a field offers "Change" and the field's name, which opens that fact in place under
+ * the ask, so the requester answers it where it is read (wave 7, CMP-2). Vendor is the record's,
+ * so the field opens with the bar that saves the record's changes together.
+ */
+export const ChangeTheField: Story = {
+  name: "Change the field",
+  args: { detail: fieldAsked },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      ...factFieldQueries([attributeRow(2, "vendor", "text", {}, { name: "Vendor" })]),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Change Vendor" }));
+    await expect(await canvas.findByRole("form", { name: "Edit Vendor" })).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: /^Vendor/ })).toHaveValue("Northwind");
+    await expect(
+      canvas.getByText("Saving re-checks the open cases that use this record."),
+    ).toBeVisible();
   },
 };

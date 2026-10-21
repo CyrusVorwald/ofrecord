@@ -283,3 +283,13 @@ async function partyPeople(
     ),
   };
 }
+
+/**
+ * How many have decided a Case Requirement in a way that counts toward it, each person once: its
+ * satisfying Decisions not superseded, as of `at`. With its rule, it says how many
+ * decisions it still needs, which joins the people it waits on as the case page does (`pendingOf`).
+ */
+export const decidedOn = (at: Date) =>
+  sql`(SELECT count(DISTINCT COALESCE(d.on_behalf_of_actor_id, d.actor_id))::int FROM decisions d
+        WHERE d.case_requirement_id = cr.id AND d.effect IN ('satisfies', 'satisfies_with_condition')
+          AND d.superseded_by_history_id IS NULL AND d.created_at <= ${at})`;

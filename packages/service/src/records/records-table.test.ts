@@ -489,7 +489,7 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "conflict") &&
-        e.message === "Rowan Reviewer changed Code after you. Undo would replace their change.",
+        e.message === "Rowan Reviewer changed Code since. This would replace their change.",
     );
     // Held as sent, the undo applies.
     const back = await h.run<{ values: Record<string, unknown> }>("update-record", "reviewer", {

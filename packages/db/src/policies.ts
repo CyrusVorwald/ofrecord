@@ -149,7 +149,7 @@ const EVENT_SUBJECT = [
 const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;
 /** An unsent text's case or Record, which its writer reads. */
 const UNSENT_SUBJECT =
-  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records))";
+  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records)) AND (process_id IS NULL OR process_id IN (SELECT id FROM processes))";
 /**
  * The worker, on a try made 30 days ago, or a delivery last tried then (each try moves its
  * `updated_at`): the delivery log's retention.
@@ -675,8 +675,8 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * Unsent words are their writer's alone, the System Actor's jobs included: written only about a
-   * case or Record the writer reads; the worker reads and deletes a row 30 days after it last
-   * changed, and nothing sooner (wave 4).
+   * case, Record, or Process the writer reads (a Process for an intake form not yet sent, wave 7);
+   * the worker reads and deletes a row 30 days after it last changed, and nothing sooner (wave 4).
    */
   unsent_texts: {
     select: read(`(${OWN_KEY}) OR (${WORKER_STALE})`),
@@ -1073,6 +1073,7 @@ export const ownerScopes: Partial<
   unsent_texts: [
     ["case_id", "cases", "case"],
     ["record_id", "records", "record"],
+    ["process_id", "processes", "process"],
   ],
   delivery_failures: [
     ["case_id", "cases", "case"],

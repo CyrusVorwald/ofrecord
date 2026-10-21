@@ -125,7 +125,7 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await expect(field).not.toHaveAttribute("aria-invalid", "true");
       await button.hover();
       await expect(button).toHaveAccessibleDescription(
-        `Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer and Ada Approver for Legal review. Reason: ${reason}.`,
+        `Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer or Ada Approver for Legal review. Reason: ${reason}.`,
       );
       await button.click();
       await expect(form).toHaveCount(0);

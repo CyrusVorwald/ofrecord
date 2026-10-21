@@ -1,7 +1,8 @@
-// History read as acts (wave 7, OR-5): the values one person set together, in one channel and one
-// case, within a second of each other, are one act, as Attio's Activity reads "changed 3
-// attributes" and Linear's history folds one person's edits. Unlike Attio's, an act keeps every
-// value it set, so nothing in between is hidden: the act opens to its values.
+// History read as acts (wave 7, OR-5, CMP-4): the values one person set together, in one channel and
+// one case, within a second of each other, are one act, as Attio's Activity reads "changed 3
+// attributes" and Linear's history folds one person's edits; a case's history folds a person's run
+// of entries the same way (`runsOf`). Unlike Attio's, an act keeps every value it set, so nothing in
+// between is hidden: the act opens to its values.
 
 /** What a value says about how it was set, as `get-record-history` answers each row. */
 export interface SetValue {
@@ -28,38 +29,78 @@ export interface Act<V extends SetValue> {
 /** How far apart two values of one act may be set. */
 const ACT_MS = 1_000;
 
+/** What says who did a row, how, where, and when, for folding rows into runs. */
+export interface RunOf<R> {
+  actor: (row: R) => string;
+  channel: (row: R) => string;
+  /** The case, or whatever else a run stays within; null for none. */
+  scope: (row: R) => string | null;
+  at: (row: R) => string;
+  /** Whether the row may join a run at all; one that may not stands alone. */
+  joins?: (row: R) => boolean;
+}
+
+/**
+ * Consecutive rows in the order given, folded into runs, the one grouping Case history and record
+ * history share: a row joins the run before it when the same person did it through the same channel
+ * in the same scope within `windowMs` of the run's last row, both may join, and the run holds fewer
+ * than `most` rows.
+ */
+export function runsOf<R>(
+  rows: readonly R[],
+  of: RunOf<R>,
+  windowMs: number,
+  most = Number.POSITIVE_INFINITY,
+): R[][] {
+  const joins = of.joins ?? (() => true);
+  const runs: R[][] = [];
+  for (const row of rows) {
+    const run = runs.at(-1);
+    const last = run?.at(-1);
+    const near =
+      last !== undefined && Math.abs(Date.parse(of.at(last)) - Date.parse(of.at(row))) <= windowMs;
+    if (
+      run &&
+      last !== undefined &&
+      run.length < most &&
+      near &&
+      joins(last) &&
+      joins(row) &&
+      of.actor(last) === of.actor(row) &&
+      of.channel(last) === of.channel(row) &&
+      of.scope(last) === of.scope(row)
+    )
+      run.push(row);
+    else runs.push([row]);
+  }
+  return runs;
+}
+
+const valueRun: RunOf<SetValue> = {
+  actor: (v) => v.created_by_actor_id,
+  channel: (v) => v.channel,
+  scope: (v) => v.case_id,
+  at: (v) => v.active_from,
+};
+
 /**
  * Consecutive values, newest first as the history reads them, folded into acts: a value joins the
  * act before it when the same person set it through the same channel in the same case within
- * `ACT_MS` of that act's latest value.
+ * `ACT_MS` of that act's last value.
  */
 export function actsOf<V extends SetValue>(values: readonly V[]): Act<V>[] {
-  const acts: Act<V>[] = [];
-  for (const v of values) {
-    const last = acts.at(-1);
-    const near =
-      last !== undefined && Math.abs(Date.parse(last.at) - Date.parse(v.active_from)) <= ACT_MS;
-    if (
-      last &&
-      near &&
-      last.actor === v.created_by_actor_id &&
-      last.channel === v.channel &&
-      last.caseId === v.case_id
-    ) {
-      last.values.push(v);
-      if (!last.attributes.includes(v.attribute_name)) last.attributes.push(v.attribute_name);
-    } else
-      acts.push({
-        key: v.id,
-        actor: v.created_by_actor_id,
-        channel: v.channel,
-        caseId: v.case_id,
-        at: v.active_from,
-        values: [v],
-        attributes: [v.attribute_name],
-      });
-  }
-  return acts;
+  return runsOf(values, valueRun, ACT_MS).map((run) => {
+    const first = run[0] as V;
+    return {
+      key: first.id,
+      actor: first.created_by_actor_id,
+      channel: first.channel,
+      caseId: first.case_id,
+      at: first.active_from,
+      values: run,
+      attributes: [...new Set(run.map((v) => v.attribute_name))],
+    };
+  });
 }
 
 /** "Amount", "Amount and Category", "Amount, Category, and Vendor". */

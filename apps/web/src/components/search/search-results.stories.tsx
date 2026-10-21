@@ -28,8 +28,8 @@ const waiting = caseRow(6, {
         id: "approval",
         name: "Approval",
         due_text: "Due 21 October 2026",
-        waiting_on: "waiting on you and anyone else with the Approver role",
-        waiting_on_short: "You and the Approver role",
+        waiting_on: "waiting on you or anyone else with the Approver role",
+        waiting_on_short: "You or the Approver role",
         waiting_on_you: true,
       }),
     ],
@@ -100,7 +100,7 @@ export const Results: Story = {
     const row = within(lists[1] as HTMLElement).getAllByRole("link")[0] as HTMLElement;
     await expect(row).toHaveTextContent("Mosaic Learning");
     await expect(row).toHaveAttribute("href", `/projects/purchasing/cases/${waiting.id}`);
-    await expect(within(row).getByText("You and the Approver role")).toBeVisible();
+    await expect(within(row).getByText("You or the Approver role")).toBeVisible();
     // One line of the case list's height, the deadline beside whom it waits on.
     await expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(40);
   },

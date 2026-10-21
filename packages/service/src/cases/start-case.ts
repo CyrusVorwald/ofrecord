@@ -50,6 +50,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
+import { clearIntake } from "../unsent/index.ts";
 import { checkCallback, createCallback } from "../webhooks/callbacks.ts";
 import { actorFor } from "./actor.ts";
 import { refusedWithAudit } from "./command.ts";
@@ -398,6 +399,8 @@ async function start(
     now: ctx.now,
     checks,
   });
+  // The starter's intake form kept unsent is spent, as a sent comment's words are (wave 7, CP-5).
+  await clearIntake(ctx, process.id);
   // The new Case as `get-case` reads it, from this transaction.
   const detail = await caseDetail(ctx, {
     loaded: await loadCase(ctx, { caseId: row.id }),

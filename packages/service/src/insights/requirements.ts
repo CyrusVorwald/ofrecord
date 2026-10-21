@@ -2,14 +2,16 @@ import {
   byCodeUnit,
   humanizeKey,
   joinNames,
+  pendingOf,
   permissions,
   waitingOnPhrase,
   waitingOnShort,
 } from "@ofrecord/engine";
+import type { Requirement } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { asksAnyone, uuid, waitingOn } from "../cases/eligibility.ts";
+import { asksAnyone, decidedOn, uuid, waitingOn } from "../cases/eligibility.ts";
 import { causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { unattendedAt, unattendedCauseAt } from "../cases/unattended.ts";
 import { actorNames } from "../members.ts";
@@ -58,6 +60,9 @@ type Row = Omit<
   waiting_on_you: boolean;
   unattended: boolean;
   cause: StoredCause | null;
+  /** Its rule and how many have decided it, which join whom it waits on as the case page does. */
+  satisfied_by: Requirement["satisfiedBy"] | null;
+  decided: number;
 };
 
 const listRequirements = implement(contracts.listRequirements, {
@@ -78,6 +83,10 @@ const listRequirements = implement(contracts.listRequirements, {
     const ownName = sql`COALESCE(cr.name,
         (SELECT x->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
           WHERE pv.process_id = c.process_id AND x->>'id' = cr.requirement_id ORDER BY pv.created_at DESC LIMIT 1))`;
+    // Its rule, as it was added or as the case's version defines it.
+    const satisfiedBy = sql`COALESCE(cr.spec->'satisfiedBy',
+        (SELECT x->'satisfiedBy' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
+          WHERE pv.id = c.process_version_id AND x->>'id' = cr.requirement_id LIMIT 1))`;
     const asOf = env.asOf ? env.at : undefined;
     const manages = ctx.permissions.project(input.project_id).has(permissions.manageAssignments);
     // Whom an open one waits on, as the case list reads it.
@@ -97,7 +106,8 @@ const listRequirements = implement(contracts.listRequirements, {
                      cr.kind, ${field("status")} AS status, cr.opened_at, cr.due_at, ${field("closed")} AS closed_at,
                      ${field("timeliness")} AS timeliness, ${ownName} AS own_name,
                      w.actor_ids, w.roles, w.waiting_on_you, ${unattendedAt(asOf)} AS unattended,
-                     ${unattendedCauseAt(asOf)} AS cause, ${rank} AS rank, ${at} AS at
+                     ${unattendedCauseAt(asOf)} AS cause, ${satisfiedBy} AS satisfied_by,
+                     ${decidedOn(env.at)} AS decided, ${rank} AS rank, ${at} AS at
                 FROM ${subjectFrom("requirements")} ${waits}
                WHERE ${where}) x
              WHERE ${p.after} ${p.tail}`,
@@ -123,7 +133,17 @@ const listRequirements = implement(contracts.listRequirements, {
       next_cursor: found.next_cursor,
       ...head,
       items: found.items.map(
-        ({ own_name, actor_ids, roles, waiting_on_you, unattended, cause, ...r }) => {
+        ({
+          own_name,
+          actor_ids,
+          roles,
+          waiting_on_you,
+          unattended,
+          cause,
+          satisfied_by,
+          decided,
+          ...r
+        }) => {
           const named = names.get(r.requirement_id);
           return {
             ...r,
@@ -131,7 +151,7 @@ const listRequirements = implement(contracts.listRequirements, {
               own_name ??
               (named && named !== r.requirement_id ? named : humanizeKey(r.requirement_id)),
             ...waitsOf(
-              { ...r, actor_ids, roles, waiting_on_you, unattended, cause },
+              { ...r, actor_ids, roles, waiting_on_you, unattended, cause, satisfied_by, decided },
               { reader: ctx.actor.id, actors, manages },
             ),
           };
@@ -147,7 +167,17 @@ const listRequirements = implement(contracts.listRequirements, {
  * whoever manages assignments, who can fix it. Nothing once it is not open.
  */
 function waitsOf(
-  r: Pick<Row, "status" | "actor_ids" | "roles" | "waiting_on_you" | "unattended" | "cause">,
+  r: Pick<
+    Row,
+    | "status"
+    | "actor_ids"
+    | "roles"
+    | "waiting_on_you"
+    | "unattended"
+    | "cause"
+    | "satisfied_by"
+    | "decided"
+  >,
   env: { reader: string; actors: Record<string, string>; manages: boolean },
 ) {
   const isOpen = r.status === "open" || r.status === "needs_reconfirmation";
@@ -158,6 +188,7 @@ function waitsOf(
     poolAsksReader: !noOne && r.waiting_on_you,
     reader: env.reader,
     actors: env.actors,
+    pending: pendingOf(r.satisfied_by ?? undefined, r.decided),
   };
   return {
     waiting_on_short: isOpen ? waitingOnShort(waiting) : null,

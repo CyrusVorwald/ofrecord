@@ -188,7 +188,9 @@ export const EditInPlace: Story = {
     ).toBeVisible();
     await userEvent.clear(vendor);
     await userEvent.type(vendor, "Acme{Enter}");
-    await waitFor(() => expect(sent).toEqual([{ values: { vendor: "Acme" } }]));
+    await waitFor(() =>
+      expect(sent).toEqual([{ values: { vendor: "Acme" }, expected: { vendor: "Vendor 1" } }]),
+    );
     await waitFor(() => expect(canvas.getByRole("button", { name: vendorValue })).toHaveFocus());
     const body = within(canvasElement.ownerDocument.body);
     await expect(
@@ -226,6 +228,8 @@ export const SeveralChangesTogether: Story = {
             vendor: "Vendor 1 Ltd",
             amount: expect.objectContaining({ amount: "900" }),
           },
+          // What each field opened with, so a change made since is not replaced unseen.
+          expected: { vendor: "Vendor 1", amount: expect.anything() },
         },
       ]),
     );
@@ -238,12 +242,13 @@ export const UndoRefused: Story = {
   decorators: withToaster,
   beforeEach: () =>
     saving((body) =>
-      body.expected
+      // The Undo, which sets Vendor back.
+      (body.values as { vendor?: string }).vendor === "Vendor 1"
         ? json(
             409,
             failure(
               "conflict",
-              "Sam Lee changed Sentinel vendor after you. Undo would replace their change.",
+              "Sam Lee changed Sentinel vendor since. This would replace their change.",
             ),
           )
         : undefined,
@@ -254,7 +259,7 @@ export const UndoRefused: Story = {
     await userEvent.click(await body.findByRole("button", { name: "Undo" }));
     await expect(
       await body.findByText(
-        "Sam Lee changed Sentinel vendor after you. Undo would replace their change.",
+        "Sam Lee changed Sentinel vendor since. This would replace their change.",
       ),
     ).toBeVisible();
   },
@@ -295,7 +300,11 @@ export const LeavingWithNoOpenCase: Story = {
   beforeEach: () => saving(),
   play: async ({ canvas, userEvent }) => {
     await typeAndLeave(canvas, userEvent);
-    await waitFor(() => expect(sent).toEqual([{ values: { vendor: "Vendor 1 Ltd" } }]));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { values: { vendor: "Vendor 1 Ltd" }, expected: { vendor: "Vendor 1" } },
+      ]),
+    );
   },
 };
 const sent: Record<string, unknown>[] = [];

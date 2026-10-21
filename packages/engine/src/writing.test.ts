@@ -33,6 +33,7 @@ import {
   dueShort,
   dueText,
   noOneAbleCause,
+  pendingOf,
   waitingOnPhrase,
   waitingOnShort,
 } from "./evaluate/explain.ts";
@@ -950,7 +951,10 @@ describe("how the engine writes", () => {
         `${r} was added to this case and must be satisfied, waived, or withdrawn before the case can be closed. The conditions ${name.other} and ${name.field} must be met before the case can be closed.`,
       ],
       ["unknown-attribute", `There is no attribute ${name.attribute} on this case.`],
-      ["record-attribute", `${name.attribute} belongs to the record; change it on the record.`],
+      [
+        "record-attribute",
+        `${name.attribute} is the record's value; change it as the record's value.`,
+      ],
       ["version-not-ready", "Only a ready version can be added as evidence."],
       ["document-archived", "An archived document cannot be added as evidence."],
       ["not-newer", "This case already runs under version 3 or later."],
@@ -1401,11 +1405,27 @@ describe("how the engine writes", () => {
         ...fields,
       });
     expect(phrase({ actorIds: ["ana"], reader: "ana" })).toBe("waiting on you");
-    expect(phrase({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("waiting on you and Kim Chen");
-    expect(phrase({ actorIds: ["sam", "lee"] })).toBe("waiting on Sam Lee and Lee Park");
+    expect(phrase({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("waiting on you or Kim Chen");
+    expect(phrase({ actorIds: ["sam", "lee"] })).toBe("waiting on Sam Lee or Lee Park");
+    // Where each must still decide, as under an `all` rule, "and".
+    expect(phrase({ actorIds: ["sam", "lee"], pending: pendingOf({ all: true }, 0) })).toBe(
+      "waiting on Sam Lee and Lee Park",
+    );
+    // Two of two still needed under `atLeast: 2` says "and", as the case page does.
+    expect(phrase({ actorIds: ["sam", "lee"], pending: pendingOf({ atLeast: 2 }, 0) })).toBe(
+      "waiting on Sam Lee and Lee Park",
+    );
+    // Two of three, plainly.
+    expect(phrase({ actorIds: ["sam", "lee", "kim"], pending: pendingOf({ atLeast: 2 }, 0) })).toBe(
+      "waiting on 2 of Sam Lee, Lee Park, and Kim Chen",
+    );
+    // One of two decided under `atLeast: 2`: one more settles it.
+    expect(phrase({ actorIds: ["sam", "lee"], pending: pendingOf({ atLeast: 2 }, 1) })).toBe(
+      "waiting on Sam Lee or Lee Park",
+    );
     expect(phrase({ role: "Approver" })).toBe("waiting on anyone with the Approver role");
     expect(phrase({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
-      "waiting on you and anyone else with the Approver role",
+      "waiting on you or anyone else with the Approver role",
     );
     // A pool that asks no one, as the case page says of it.
     expect(phrase({})).toBe("no one is currently able to act on this");
@@ -1449,19 +1469,23 @@ describe("how the engine writes", () => {
       });
     expect(short({ actorIds: ["ana"], reader: "ana" })).toBe("You");
     expect(short({ actorIds: ["sam"] })).toBe("Sam Lee");
-    expect(short({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("You and Kim Chen");
+    expect(short({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("You or Kim Chen");
     expect(short({ role: "Approver" })).toBe("Approver role");
     expect(short({ role: "Approver or Finance" })).toBe("Approver or Finance role");
     expect(short({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
-      "You and the Approver role",
+      "You or the Approver role",
     );
-    expect(short({ actorIds: ["sam", "lee", "kim"] })).toBe("Sam Lee and 2 others");
+    expect(short({ actorIds: ["sam", "lee", "kim"] })).toBe("Sam Lee or 2 others");
+    // Where each must decide, "and", from the decisions it still needs, as the full sentence.
+    expect(short({ actorIds: ["sam", "lee", "kim"], pending: pendingOf({ all: true }, 0) })).toBe(
+      "Sam Lee and 2 others",
+    );
     // A Role is never counted as one of the others.
     expect(
       short({ actorIds: ["sam"], role: "Approver", poolAsksReader: true, reader: "kim" }),
-    ).toBe("You, Sam Lee, and the Approver role");
+    ).toBe("You, Sam Lee, or the Approver role");
     expect(short({ actorIds: ["sam", "lee", "kim"], role: "Approver" })).toBe(
-      "Sam Lee, 2 others, and the Approver role",
+      "Sam Lee, 2 others, or the Approver role",
     );
     // Where any one's decision settles it, the people join with "or".
     expect(

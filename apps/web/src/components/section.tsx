@@ -11,7 +11,7 @@ export function Section({
 }: {
   /** The section's own id, for an address to open it at. */
   id?: string;
-  title: string;
+  title: ReactNode;
   level?: 2 | 3;
   actions?: ReactNode;
   className?: string;

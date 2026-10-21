@@ -38,9 +38,9 @@ const register: Record<string, Path> = {
     proof: "holds.test.ts: passes a held unsent text over in the maintenance purge",
   },
   "unsent/index.ts": {
-    sites: 1,
+    sites: 2,
     verdict: "kept",
-    why: "A writer clearing or rewriting unsent words: the trigger unsent_texts_hold_update keeps the earlier words of held ones.",
+    why: "A writer clearing or rewriting unsent words, and a started case clearing its intake form's words in the start's transaction: the trigger unsent_texts_hold_update keeps the earlier words of held ones.",
     proof: "holds.test.ts: keeps a held writer's cleared unsent words",
   },
   "meetings/case-meetings.ts": {

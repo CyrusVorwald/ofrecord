@@ -76,6 +76,34 @@ async function forgetFilters(page: Page) {
 }
 
 /**
+ * Keeps nothing a test types on an intake form: the people every worker signs in as are shared, so
+ * an intake form one test filled and left would open filled on another's new case (wave 7, CP-5).
+ * Its read answers nothing kept; a save is answered as cleared and never sent.
+ */
+async function forgetIntake(page: Page) {
+  await page.route(/\/api\/v1\/unsent-texts(\?|$)/, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "GET")
+      return url.searchParams.has("process_id")
+        ? route.fulfill({ json: { items: [] } })
+        : route.continue();
+    const body = request.postDataJSON() as { process_id?: string; place: string };
+    if (!body.process_id) return route.continue();
+    return route.fulfill({
+      json: {
+        case_id: null,
+        record_id: null,
+        process_id: body.process_id,
+        place: body.place,
+        body: "",
+        updated_at: null,
+      },
+    });
+  });
+}
+
+/**
  * The cases the case page's tests start from, each driven through the API by the people the dev
  * seed grants Roles to, with the page signed in as the one who decides next: a case at its
  * Approval, open to the approver, and one at its two reviews, open to the reviewer. Every session
@@ -91,6 +119,12 @@ export const test = base.extend<{
    * one test left would come back on another's plain list; the test of the memory turns it on.
    */
   rememberFilters: boolean;
+  /**
+   * Whether the page keeps what a test types on an intake form on the server (wave 7, CP-5). Off by
+   * default, as filters are, since the people every worker signs in as are shared; the test of
+   * the kept form turns it on.
+   */
+  keepIntake: boolean;
   origin: string;
   person: (username: string, organization?: string) => Promise<SignedIn>;
   signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
@@ -98,9 +132,11 @@ export const test = base.extend<{
   atReviews: DrivenCase & { reviewer: SignedIn; run: string };
 }>({
   rememberFilters: [false, { option: true }],
+  keepIntake: [false, { option: true }],
   // A list read that other workers' events start can still be in flight as a test ends.
-  page: async ({ page, rememberFilters }, use) => {
+  page: async ({ page, rememberFilters, keepIntake }, use) => {
     if (!rememberFilters) await forgetFilters(page);
+    if (!keepIntake) await forgetIntake(page);
     await use(page);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   },

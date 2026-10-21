@@ -3,12 +3,13 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { ErrorMessage } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { history } from "@/lib/tables";
+import { AuditPackages } from "./audit-packages";
 import { Comments, FeedLoading } from "./comments";
 
 /**
  * The case's history and its comments, one story in time order (docs/client-architecture.md,
- * Comments): every command applied, each in the engine's sentence with its ids folded away, and
- * what people said. The entries show without the comments while those are read; a read that fails,
+ * Comments): every command applied, each in the engine's sentence with its ids behind its menu, a
+ * person's run folded under its first, and what people said; then, at its foot, the audit package. The entries show without the comments while those are read; a read that fails,
  * the first or a later page, says so here and leaves the rest of the case.
  */
 export function HistoryList({ detail }: { detail: CaseDetail }) {
@@ -22,11 +23,15 @@ export function HistoryList({ detail }: { detail: CaseDetail }) {
   const { data, error } = query;
   if (!data) return error ? <ErrorMessage error={error} /> : <FeedLoading />;
   return (
-    <Comments
-      place={{ subject: { case_id: detail.case.id }, projectId: detail.case.project_id }}
-      rationales={new Map(detail.decisions.map((d) => [d.id, d.rationale]))}
-      history={{ ...query, entries: data.pages.flatMap((page) => page.items) }}
-      more={<ShowMore pages={query} />}
-    />
+    <>
+      <Comments
+        place={{ subject: { case_id: detail.case.id }, projectId: detail.case.project_id }}
+        rationales={new Map(detail.decisions.map((d) => [d.id, d.rationale]))}
+        history={{ ...query, entries: data.pages.flatMap((page) => page.items) }}
+        more={<ShowMore pages={query} />}
+      />
+      {/* At the foot, once the story it seals has read, so it never moves under the reader. */}
+      <AuditPackages detail={detail} />
+    </>
   );
 }

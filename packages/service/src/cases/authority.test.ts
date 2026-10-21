@@ -91,7 +91,7 @@ describe.skipIf(!hasDatabase())("authority before the body", () => {
     expect(await stored()).toBe(before);
   });
 
-  it("refuses setting a record's attribute, not saying it belongs to the record", async () => {
+  it("refuses setting a record's attribute, not saying it is the record's value", async () => {
     const before = await stored();
     await expect(
       h.run("set-fact", "reviewer", { ...at(), attribute: "amount", value: "5" }),

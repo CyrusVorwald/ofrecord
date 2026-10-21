@@ -192,6 +192,6 @@ test("each open requirement keeps to one line, and a phone's row says whom it wa
   }
   if (phone(page)) await expect(row.getByText("+1", { exact: true })).toBeVisible();
   // The engine's full sentence stays the row's to a screen reader.
-  await expect(row).toContainText("waiting on you and anyone else with the Finance role");
+  await expect(row).toContainText("waiting on you or anyone else with the Finance role");
   await expect(row).toContainText("Finance role");
 });

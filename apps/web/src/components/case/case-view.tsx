@@ -1,4 +1,5 @@
 import type { CaseDetail } from "@ofrecord/schemas";
+import { Button } from "@ofrecord/ui/components/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -33,12 +34,14 @@ import { mayRun, useSession } from "@/lib/session";
 import { scopeOf } from "@/lib/store";
 import { type Comment, commentList, objectList, packageList, processList } from "@/lib/tables";
 import { AddRequirement } from "./add-requirement";
-import { AuditPackages, focusAuditPackage } from "./audit-packages";
+import { focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CaseBrief } from "./case-brief";
 import { CASE_HEADING, CaseCommand } from "./case-command";
+import { useFactCells } from "./case-facts";
+import { Comments } from "./comments";
 import { ContextList } from "./context-list";
-import { claimTurns, DecideControl, leadKey, turnsTo } from "./decide-control";
+import { claimTurns, DecideControl, leadKey, nextTurn, turnsTo } from "./decide-control";
 import { DecisionContext } from "./decision-context";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
@@ -140,15 +143,23 @@ const tabActions = (tab: string, brief: boolean, navigate: UseNavigateResult<str
       },
     }));
 
-/** What opens on History: the audit package where it is offered, and a comment where allowed. */
+/**
+ * The audit package, on History where it is offered, and a comment where allowed: in the field
+ * shown, on Requirements or History, else on Requirements, where the case opens.
+ */
 function historyActions(
   navigate: UseNavigateResult<string>,
+  tab: string,
   offer: boolean,
   mayComment: boolean,
 ): Item[] {
   const onHistory = (then: () => void) => async () => {
     await showTab(navigate, "history");
     then();
+  };
+  const toComment = async () => {
+    if (tab !== "requirements" && tab !== "history") await showTab(navigate, "requirements");
+    focusComposer();
   };
   const audit: Item = {
     id: "audit-package",
@@ -161,7 +172,7 @@ function historyActions(
     label: "Comment",
     keywords: ["comment", "note", "discuss", "message", "reply"],
     kind: "focus",
-    run: onHistory(focusComposer),
+    run: toComment,
   };
   return [...(offer ? [audit] : []), ...(mayComment ? [comment] : [])];
 }
@@ -215,7 +226,7 @@ function caseActions(
       ...requirementActions(detail, navigate),
       ...caseActActions(detail, newer, navigate),
       ...tabActions(search.tab ?? "requirements", brief, navigate),
-      ...historyActions(navigate, offer, mayComment),
+      ...historyActions(navigate, search.tab ?? "requirements", offer, mayComment),
     ]),
     ...inGroup("Requirements", requirementOpeners(detail, search, navigate)),
     ...inGroup("Documents", documentOpeners(detail, search, navigate)),
@@ -281,6 +292,8 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
       ? evaluation.requirements.find((r) => r.id === search.requirement)
       : undefined;
   const facts = detail.facts.map((fact): Fact => [fact.label, fact.text]);
+  // The facts the reader may change, each changed in place (wave 7, CMP-2).
+  const { cells, bar } = useFactCells(detail);
   const found = detail.evidence.find((item) => item.id === search.file);
   const file = found && canOpen(found) ? found : undefined;
 
@@ -319,7 +332,8 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             <CaseTitle detail={detail} headingId={CASE_HEADING} />
             <Standing detail={detail} />
             <CaseCommandOpen detail={detail} act={search.act} onAnnounce={setAnnouncement} />
-            <Facts facts={facts.slice(0, HEADING_FACTS)} />
+            <Facts facts={cells("heading", detail.facts.slice(0, HEADING_FACTS))} />
+            {bar("heading")}
             <CaseTabs
               detail={detail}
               tab={tab}
@@ -349,9 +363,11 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 detail={detail}
                 requirement={selected}
                 act={search.act}
+                next={(now) => nextTurn(now, selected.id, navigate)}
                 facts={
                   <div className="@5xl/case:hidden">
-                    <Facts facts={facts} />
+                    <Facts facts={cells("requirement", detail.facts)} />
+                    {bar("requirement")}
                   </div>
                 }
                 context={
@@ -371,7 +387,11 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
           ) : (
             <>
               <FileCitedBy versionId={file?.document_version_id} />
-              <CaseRecord detail={detail} facts={facts.slice(HEADING_FACTS)} />
+              <CaseRecord
+                detail={detail}
+                facts={cells("details", detail.facts.slice(HEADING_FACTS))}
+                bar={bar("details")}
+              />
             </>
           )}
         </div>
@@ -447,6 +467,7 @@ function Standing({ detail }: { detail: CaseDetail }) {
         ) : (
           <p className="text-base text-pretty">{headline}</p>
         ))}
+      <NoOneAble detail={detail} />
       {(blockers.length > 1 || !headline) && blockers.length > 0 && (
         <Section title="Where it stands">
           <ul className="flex flex-col gap-1 text-sm">
@@ -462,6 +483,43 @@ function Standing({ detail }: { detail: CaseDetail }) {
   );
 }
 
+/** A requirement still to be worked on that asks no one and no Party, so no one can act on it. */
+const unattended = (detail: CaseDetail) =>
+  detail.evaluation.requirements.find(
+    (r) =>
+      (r.status === "open" || r.status === "needs_reconfirmation") &&
+      r.waitingOn.length === 0 &&
+      r.eligible.length === 0 &&
+      !r.noOneInvited,
+  );
+
+/**
+ * The way out of a case no one can act on, beside the headline that says so, as GitHub's blocked
+ * merge box names its fix: Reassign, which opens the reassign form, to a reader the engine offers
+ * it; to anyone else, who may do it.
+ */
+function NoOneAble({ detail }: { detail: CaseDetail }) {
+  const navigate = useNavigate();
+  const r = unattended(detail);
+  if (!r || detail.evaluation.ended) return null;
+  const reassign = offeredActs(detail, r.id).some((item) => item.act === "reassign");
+  return reassign ? (
+    <Button
+      variant="outline"
+      size="sm"
+      touch
+      className="w-fit"
+      onClick={() => void openAct(navigate, "reassign", r.id)}
+    >
+      Reassign {r.name}
+    </Button>
+  ) : (
+    <p className="text-sm text-pretty text-muted-foreground">
+      Someone who manages assignments in this project can reassign it.
+    </p>
+  );
+}
+
 const stageMarks = {
   complete: <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />,
   active: <CircleDotIcon aria-hidden className="mt-0.5 size-4 shrink-0" />,
@@ -470,7 +528,16 @@ const stageMarks = {
 };
 
 /** The record beside the case: its details, then where it stands by stage and milestone. */
-function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
+function CaseRecord({
+  detail,
+  facts,
+  bar,
+}: {
+  detail: CaseDetail;
+  facts: Fact[];
+  /** The Save bar of the Record's values opened in Details. */
+  bar: ReactNode;
+}) {
   const { case: row, evaluation } = detail;
   return (
     <div className="flex flex-col gap-6 text-sm">
@@ -495,12 +562,21 @@ function CaseRecord({ detail, facts }: { detail: CaseDetail; facts: Fact[] }) {
               <time dateTime={row.ended_at}>{formatDate(row.ended_at)}</time>
             </Detail>
           )}
-          {facts.map(([label, text]) => (
-            <Detail key={label} term={label}>
-              {text}
-            </Detail>
-          ))}
+          {facts.map(([label, text, options]) =>
+            options?.wide ? (
+              // A field open to change its value names it with its own label.
+              <div key={label} className="flex flex-col">
+                <dt className="sr-only">{label}</dt>
+                <dd>{text}</dd>
+              </div>
+            ) : (
+              <Detail key={label} term={label}>
+                {text}
+              </Detail>
+            ),
+          )}
         </dl>
+        {bar}
       </Section>
       {evaluation.stages.length > 0 && (
         <Section title="Stages">
@@ -692,7 +768,6 @@ function CaseTabs({
         <ContextTrigger detail={detail} />
         <TabsTrigger value="history" className="max-md:h-11">
           History
-          {comments ? <span className="text-muted-foreground tabular-nums">{comments}</span> : null}
         </TabsTrigger>
       </TabsList>
       <TabsContent value="requirements" className={panel}>
@@ -701,6 +776,7 @@ function CaseTabs({
           <RequirementList detail={detail} />
           {adding && <AddRequirement key={detail.case.id} detail={detail} onDone={onAnnounce} />}
         </div>
+        <CaseComments detail={detail} count={comments} />
       </TabsContent>
       <TabsContent value="evidence" className={panel}>
         <h2 className="sr-only">Evidence</h2>
@@ -737,12 +813,53 @@ function CaseTabs({
       <TabsContent value="history" className={panel}>
         <h2 className="sr-only">History</h2>
         <div className="flex flex-col gap-6">
-          <AuditPackages detail={detail} />
           <h3 className="sr-only">Entries</h3>
           <HistoryList detail={detail} />
         </div>
       </TabsContent>
     </Tabs>
+  );
+}
+
+/** The case's History, from its Requirements, over any open form. */
+const fullHistory = ({ act: _act, ...prev }: CaseSearch): CaseSearch => ({
+  ...prev,
+  tab: "history",
+});
+
+/**
+ * The case's conversation where the case opens, as GitHub's Conversation and Linear's issue end in
+ * their comments and the field to leave one: the comments with their count, the composer at their
+ * foot, and the way to the full history, where they stand among the entries. A reader who may not
+ * comment on a case with none sees nothing here.
+ */
+function CaseComments({ detail, count }: { detail: CaseDetail; count: number | undefined }) {
+  const mayComment = useMayComment(detail.case.project_id);
+  if (!mayComment && !count) return null;
+  return (
+    <Section
+      title={
+        <>
+          Comments
+          {count ? <span className="tabular-nums"> {count}</span> : null}
+        </>
+      }
+      level={3}
+      className="mt-6 flex flex-col gap-2"
+      actions={
+        <Link
+          to="."
+          search={fullHistory}
+          className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+        >
+          Show the full history
+        </Link>
+      }
+    >
+      <Comments
+        place={{ subject: { case_id: detail.case.id }, projectId: detail.case.project_id }}
+      />
+    </Section>
   );
 }
 

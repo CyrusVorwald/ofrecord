@@ -97,3 +97,36 @@ export function useFocusKept(
   });
   return (id: string) => setKept({ id, until: Date.now() + ms });
 }
+
+/** How long a decision is kept in view as the parts of its page arrive around it. */
+const SETTLING_MS = 2000;
+/** What the reader does that ends the keeping: they have taken over. */
+const READER_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+/** The keeping under way for each element, which a new one for it stops first. */
+const keeping = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * Brings `element` into view and keeps it there while `body` changes size, as the later parts of a
+ * page arrive above it, for two seconds or until the reader scrolls, types, or presses anywhere;
+ * answers a function that stops it sooner. One keeping per element: asking again stops the one
+ * before. As Linear's pane lands on the comment a notice is about.
+ */
+export function keepInView(element: HTMLElement, body: HTMLElement): () => void {
+  keeping.get(element)?.();
+  const bring = () => element.scrollIntoView?.({ block: "nearest" });
+  bring();
+  const observer = new ResizeObserver(bring);
+  observer.observe(body);
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    for (const type of READER_MOVES) window.removeEventListener(type, stop, true);
+    if (keeping.get(element) === stop) keeping.delete(element);
+  };
+  const timer = setTimeout(stop, SETTLING_MS);
+  for (const type of READER_MOVES)
+    window.addEventListener(type, stop, { passive: true, capture: true });
+  keeping.set(element, stop);
+  return stop;
+}

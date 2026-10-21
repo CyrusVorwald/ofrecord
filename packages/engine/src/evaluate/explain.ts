@@ -4,6 +4,7 @@ import type {
   ConditionEvaluation,
   DecisionRef,
   OutcomeEffect,
+  Requirement,
   RequirementEvaluation,
   RuleTable,
   Stage,
@@ -256,12 +257,38 @@ export const waitingOn = (a: RequirementAnalysis): string[] =>
   a.asked.filter((id) => !a.decisions.placed.has(id) && !a.barred.has(id));
 
 /**
+ * How the people asked for one Requirement are joined, decided once for every surface by how many
+ * decisions it still needs (`pending`): "or" when one more decision settles it ("Sam Lee or Rowan
+ * Reviewer"), "and" when each one named must decide ("Sam Lee and Rowan Reviewer"), and plainly
+ * how many when some but not all must ("2 of Ada Approver, Sam Lee, and Lee Park").
+ */
+function joinAsked(named: string[], pending: number): string {
+  if (named.length < 2 || pending <= 1) return joinNames(named, "or");
+  if (pending >= named.length) return joinNames(named);
+  return `${pending} of ${joinNames(named)}`;
+}
+
+/**
+ * The decisions a Requirement still needs, from its rule and how many have decided, as a list row
+ * knows them: one for `any`, the rest of `atLeast`, and every one asked for `all`.
+ */
+export const pendingOf = (
+  satisfiedBy: Requirement["satisfiedBy"] | undefined,
+  decided: number,
+): number => {
+  if (!satisfiedBy || "any" in satisfiedBy) return 1;
+  if ("atLeast" in satisfiedBy) return Math.max(1, satisfiedBy.atLeast - decided);
+  return Number.MAX_SAFE_INTEGER;
+};
+
+/**
  * Whom a Requirement waits on, the one wording for the Case page and a list row: the Actors asked,
- * the reader first as "you", then the pools' Roles. "Sam Lee and Rowan Reviewer"; to Ada Approver,
- * "you and Sam Lee"; a pool, "anyone with the Approver role", or several, "anyone with the Approver
- * or Finance role", and to a reader one asks, "you and anyone else with the Approver role". A list
- * row knows only the Actors its open Assignments name, the Roles of the pools that ask someone, and
- * whether a pool asks the reader (`poolAsksReader`).
+ * the reader first as "you", then the pools' Roles, joined by `joinAsked` from the decisions it
+ * still needs (`pending`, one unless said): "Sam Lee or Rowan Reviewer"; to Ada Approver, "you or
+ * Sam Lee"; a pool, "anyone with the Approver role", or several, "anyone with the Approver or
+ * Finance role", and to a reader one asks, "you or anyone else with the Approver role". A list row
+ * knows only the Actors its open Assignments name, the Roles of the pools that ask someone, whether
+ * a pool asks the reader (`poolAsksReader`), and its rule with how many have decided.
  * Null when it waits on no one.
  */
 function waitingOnWords(input: {
@@ -270,6 +297,8 @@ function waitingOnWords(input: {
   poolAsksReader: boolean;
   reader?: string | undefined;
   actors: Record<string, string>;
+  /** The decisions it still needs; one unless said. */
+  pending?: number | undefined;
 }): string | null {
   const { actorIds, role, reader, actors } = input;
   const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
@@ -277,7 +306,7 @@ function waitingOnWords(input: {
   const pooled = input.poolAsksReader && reader !== undefined && !actorIds.includes(reader);
   if (pooled) named.unshift("you");
   if (role !== null) named.push(anyoneWith([role], pooled));
-  return named.length ? joinNames(named) : null;
+  return named.length ? joinAsked(named, input.pending ?? 1) : null;
 }
 
 /**
@@ -287,7 +316,7 @@ function waitingOnWords(input: {
 const NO_ONE_ABLE = "no one is currently able to act on";
 export const noOneAble = (names: string): string => `${capitalize(NO_ONE_ABLE)} ${names}.`;
 
-/** A list row's "waiting on you and Sam Lee", which follows the Requirement's name. */
+/** A list row's "waiting on you or Sam Lee", which follows the Requirement's name. */
 export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): string => {
   const who = waitingOnWords(input);
   return who ? `waiting on ${who}` : `${NO_ONE_ABLE} this`;
@@ -296,14 +325,18 @@ export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): st
 /**
  * The short form of `waitingOnPhrase` that a table cell or a one-line row shows, from the same
  * input, the full sentence kept on the Case and in the row's tooltip: "You", "Ada Approver",
- * "Approver role", "You and the Approver role", "Ada Approver and 2 others", "No one". The reader
+ * "Approver role", "You or the Approver role", "Ada Approver or 2 others" (where each must decide,
+ * "Ada Approver and 2 others"), "No one". The reader
  * leads; past two people, the first and how many more; a pool is its Role, never counted as a
- * person: "Ada Approver, 2 others, and the Approver role".
+ * person: "Ada Approver, 2 others, or the Approver role".
  */
 export const waitingOnShort = (
   input: Parameters<typeof waitingOnWords>[0],
-  /** How the people join: "and" where each is asked; "or" where any one's decision settles it. */
-  conjunction = "and",
+  /**
+   * How the people join: "or" where one more decision settles it, else "and", from the decisions
+   * it still needs as `joinAsked` decides the full sentence's (`pending`, one unless said).
+   */
+  conjunction = (input.pending ?? 1) <= 1 ? "or" : "and",
 ): string => {
   const { actorIds, role, reader, actors } = input;
   const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
@@ -354,11 +387,14 @@ const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): 
     poolAsksReader: false,
     reader,
     actors: state.names.actors,
+    pending: remaining(a).pending,
   });
 
 /**
- * "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam
- * Lee."; asking a Party with no one invited, "No one at Ferncliff Housing Alliance is invited.",
+ * "Waiting on Sam Lee or Ada Approver."; to Ada Approver as the reader, "Waiting on you or Sam
+ * Lee."; where both must decide, "Waiting on Sam Lee and Ada Approver."; where two of three must,
+ * "Waiting on 2 of Sam Lee, Ada Approver, and Lee Park."; asking a Party with no one invited, "No
+ * one at Ferncliff Housing Alliance is invited.",
  * after "Waiting on Rowan Reviewer." once its escalation asks them (2).
  */
 function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string): string {
