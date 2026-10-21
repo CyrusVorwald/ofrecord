@@ -245,6 +245,27 @@ const listProcesses = implement(contracts.listProcesses, {
   },
 });
 
+/**
+ * Every Process of the Projects the caller reads, archived ones too, as the Process filter of a
+ * list across Projects offers them: one read where one per Project queued the page behind them.
+ */
+const listOrganizationProcesses = implement(contracts.listOrganizationProcesses, {
+  scope: "handler",
+  handler(ctx, input) {
+    return pagedRows<z.input<typeof ProcessRow>>(
+      ctx.tx,
+      input,
+      contracts.listOrganizationProcesses.name,
+      sql`processes.id`,
+      (p) =>
+        sql`SELECT ${processColumns} FROM processes
+             WHERE processes.organization_id = ${ctx.session.organizationId}
+               AND ${ctx.permissions.projectFilter("project.read", sql`processes.project_id`)}
+               AND ${p.after} ${p.tail}`,
+    );
+  },
+});
+
 const getProcess = implement(contracts.getProcess, {
   scope: "project",
   async handler(ctx, input) {
@@ -530,6 +551,7 @@ async function installTemplate(ctx: OperationContext, projectId: string, t: Temp
 
 export const processOperations = [
   listProcesses,
+  listOrganizationProcesses,
   getProcess,
   listProcessVersions,
   getProcessVersion,

@@ -11,7 +11,12 @@ type Event = Extract<EventMessage, { type: EventType }>;
 /** The reads a definition's change makes stale, by its kind, in the Project it names. */
 const byKind: Record<string, (project: Record<string, string>) => QueryKey[]> = {
   // A template's row says whether it installed the process.
-  process: (project) => [keys.lists("processes", project), keys.lists("templates", project)],
+  // The processes of every Project, which a list across them offers, are one read of their own.
+  process: (project) => [
+    keys.lists("processes", project),
+    keys.lists("organization-processes"),
+    keys.lists("templates", project),
+  ],
   // A form's versions are read under the forms; its fields are what the new case page asks.
   form: (project) => [keys.lists("forms"), keys.lists("processes", project)],
   // A policy's own read is under the policies too.

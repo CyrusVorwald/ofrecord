@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { processList } from "@/lib/tables";
+import { organizationProcessList } from "@/lib/tables";
 import type { WorkPatch, WorkSearch } from "@/lib/work";
 import {
   GRANT_ID,
@@ -43,10 +43,12 @@ const meta = {
     layout: "fullscreen",
     queries: [
       projectsQuery(grants),
-      [processList(PROJECT_ID).queryKey, page([processListItem({ name: "Sentinel purchase" })])],
       [
-        processList(grants.id).queryKey,
-        page([processListItem({ id: GRANT_ID, project_id: grants.id, name: "Sentinel grant" })]),
+        organizationProcessList.queryKey,
+        page([
+          processListItem({ name: "Sentinel purchase" }),
+          processListItem({ id: GRANT_ID, project_id: grants.id, name: "Sentinel grant" }),
+        ]),
       ],
     ],
   },

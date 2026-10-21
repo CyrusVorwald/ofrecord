@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@ofrecord/ui/components/dialog";
 import { useForm } from "@tanstack/react-form";
-import { useQueries, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -21,6 +21,7 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { RadioChoice } from "@/components/radio-choice";
 import { useListNavigation } from "@/hooks/use-list-navigation";
+import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
@@ -31,14 +32,7 @@ import {
   holdStanding,
   stillProtects,
 } from "@/lib/legal-holds";
-import {
-  holdCaseChoices,
-  holdMeetingChoices,
-  legalHoldList,
-  memberList,
-  projectList,
-  useActorNames,
-} from "@/lib/tables";
+import { holdChoices, legalHoldList, memberList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
@@ -305,34 +299,37 @@ function AskFirst({ hold, ask, onDone }: { hold: LegalHold; ask: Ask; onDone: ()
 const kinds = Object.keys(holdKindLabels) as LegalHold["kind"][];
 
 type Project = { id: string; name: string };
-type CaseChoice = { id: string; number: number; title: string | null };
-type MeetingChoice = { id: string; title: string; starts_at: string };
+type Choices = Output<"list-hold-choices">;
 
 /**
  * A case as a hold's chip names it: with its Project's name where there are several, since case
  * numbers repeat across Projects, as Linear leads an issue's number with its team's key.
  */
-const caseOption = (p: Project, several: boolean) => (c: CaseChoice) => ({
+const caseOption = (p: Project, several: boolean) => (c: Choices["cases"][number]) => ({
   value: c.id,
   label: `Case ${c.number}${several ? ` in ${p.name}` : ""}${c.title ? `: ${c.title}` : ""}`,
   group: p.name,
 });
-const meetingOption = (p: Project) => (m: MeetingChoice) => ({
+const meetingOption = (p: Project) => (m: Choices["meetings"][number]) => ({
   value: m.id,
   label: `${m.title}, ${formatDate(m.starts_at)}`,
   group: p.name,
 });
 
-/** Each Project's newest cases and meetings, grouped by Project, to choose what a hold covers. */
+/**
+ * Each Project's newest cases and meetings, grouped by Project, to choose what a hold covers, in
+ * one read: two reads for every Project queued the dialog's own write behind them.
+ */
 function useChoices() {
   const projects = useSuspenseQuery(projectList).data.items;
   const several = projects.length > 1;
-  const cases = useQueries({ queries: projects.map((p) => holdCaseChoices(p.id)) });
-  const meetings = useQueries({ queries: projects.map((p) => holdMeetingChoices(p.id)) });
+  const choices = useQuery(holdChoices).data;
+  const of = <T extends { project_id: string }>(rows: T[] | undefined, p: Project) =>
+    (rows ?? []).filter((r) => r.project_id === p.id);
   return {
     projects,
-    cases: projects.flatMap((p, i) => (cases[i]?.data?.items ?? []).map(caseOption(p, several))),
-    meetings: projects.flatMap((p, i) => (meetings[i]?.data?.items ?? []).map(meetingOption(p))),
+    cases: projects.flatMap((p) => of(choices?.cases, p).map(caseOption(p, several))),
+    meetings: projects.flatMap((p) => of(choices?.meetings, p).map(meetingOption(p))),
   };
 }
 

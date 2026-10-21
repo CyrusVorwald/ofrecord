@@ -49,6 +49,14 @@ export const views = defineCollection("views", "list-views", {
 export const processes = defineCollection("processes", "list-processes");
 export const processList = (projectId: string) =>
   processes.listOptions({ project_id: projectId, limit: 200 });
+/**
+ * The processes of every Project the reader reads, in one read (`list-organization-processes`),
+ * where a list across Projects offers them; a process's change reads it again (`src/lib/events.ts`).
+ */
+export const organizationProcessList = defineCollection(
+  "organization-processes",
+  "list-organization-processes",
+).listOptions({ limit: 200 });
 export type ProcessListItem = Output<"list-processes">["items"][number];
 export type ProcessVersion = Output<"list-process-versions">["items"][number];
 export const versionList = (projectId: string, processId: string) =>
@@ -227,21 +235,14 @@ export const organizationSettingsOptions = queryOptions({
 
 /** The Organization's legal holds, for records officers (wave 6, slice F). */
 export const legalHoldList = readUnder("legal-holds", "list-legal-holds", {});
-/** A Project's 200 newest cases, to choose what a legal hold covers. */
-export const holdCaseChoices = (projectId: string) =>
-  readUnder("cases", "list-cases", {
-    project_id: projectId,
-    limit: 200,
-    sort: "created",
-    direction: "desc",
-  });
-
-/** A Project's meetings the reader reads, newest first, to hold one alone; `q` the title's words. */
-export const holdMeetingChoices = (projectId: string, q?: string) =>
-  readUnder("meetings", "list-project-meetings", {
-    project_id: projectId,
-    ...(q ? { q } : {}),
-  });
+/**
+ * What a legal hold can name, in one read: each Project's newest cases and meetings the reader
+ * reads (`list-hold-choices`). No event names it, so the Place hold dialog reads it again as it opens.
+ */
+export const holdChoices = queryOptions({
+  ...readUnder("hold-choices", "list-hold-choices", {}),
+  staleTime: 0,
+});
 
 /** The templates a Project can enable, each with the process it installed there, in one read. */
 export const templateList = (projectId: string) =>
