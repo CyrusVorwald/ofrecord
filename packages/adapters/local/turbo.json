@@ -4,7 +4,13 @@
   "tags": ["adapter"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/compose.yaml"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/compose.yaml",
+        "$TURBO_ROOT$/dev/assistant-replies.json",
+        "$TURBO_ROOT$/dev/context-items.json",
+        "$TURBO_ROOT$/dev/model-answers.json"
+      ]
     }
   }
 }
