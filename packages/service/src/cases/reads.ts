@@ -52,6 +52,7 @@ import {
 import { assignmentOpenAt, endedAt, overdueAt } from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import { coverageOf, queryWhere } from "../query/index.ts";
+import { displayNameOf } from "../records/display-name.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, startingWith, uuidArray } from "../sql.ts";
@@ -112,6 +113,27 @@ export const caseSearch = (q: string | undefined): SQL => {
   if (q === undefined) return sql`true`;
   if (/^\d{1,9}$/.test(q)) return sql`c.number = ${Number(q)}`;
   return sql`(c.title ILIKE ${containing(q)} OR c.search_vector @@ websearch_to_tsquery('english', ${q}))`;
+};
+
+/**
+ * What a Project's case list searches beside `caseSearch` (CL-7): the Parties a case names, by
+ * their display names now; its open requirements' names; and whom they wait on, a person asked by
+ * name or a Role's name. Linear's list search covers an issue's content the same way. Read under
+ * the caller's row security, so a Record they cannot see matches nothing.
+ */
+export const caseContentSearch = (q: string | undefined): SQL => {
+  if (q === undefined || /^\d{1,9}$/.test(q)) return caseSearch(q);
+  const like = containing(q);
+  const party = sql`EXISTS (SELECT 1 FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = 'party'
+      WHERE (r.id = c.record_id OR r.id IN (SELECT v.reference_record_id FROM attribute_values v
+               WHERE v.active_until IS NULL AND (v.case_id = c.id OR v.record_id = c.record_id)))
+        AND ${displayNameOf(sql`r.id`, null)} ILIKE ${like})`;
+  const requirement = sql`EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND r.status = 'open'
+      AND COALESCE(r.spec->>'name', (SELECT x->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
+            WHERE pv.id = c.process_version_id AND x->>'id' = r.requirement_id LIMIT 1)) ILIKE ${like})`;
+  const waited = sql`EXISTS (SELECT 1 FROM assignments a LEFT JOIN actors ac ON ac.id = a.assignee_actor_id
+      WHERE a.case_id = c.id AND a.status = 'open' AND (ac.display_name ILIKE ${like} OR a.assignee_role ILIKE ${like}))`;
+  return sql`(${caseSearch(q)} OR ${party} OR ${requirement} OR ${waited})`;
 };
 
 /** A state's name as a group heading reads it. */
@@ -389,7 +411,7 @@ export async function caseListWhere(
   });
   return {
     ...query,
-    where: sql`c.project_id = ${projectId} AND ${query.where} AND ${caseSearch(input.q)}`,
+    where: sql`c.project_id = ${projectId} AND ${query.where} AND ${caseContentSearch(input.q)}`,
   };
 }
 

@@ -691,11 +691,12 @@ const unsentRoute: Route = [
 ];
 
 /**
- * Whether the Project has a delivery failure, the one-row read that shows its View: none, answered
- * apart from a story's own case lists, which a story counts.
+ * Whether the Project holds a case a gated built-in View lists (started by the reader, no one can
+ * act, a delivery failure), the one-row read that shows the View: none, answered apart from a
+ * story's own case lists, which a story counts.
  */
 const deliveryFailingRoute: Route = [
-  /GET .*\/cases\?.*delivery_failed=true.*limit=1/,
+  /GET .*\/cases\?.*(delivery_failed=true|no_one_able=true|started_by=me|following=true).*limit=1$/,
   () =>
     json(200, { items: [], next_cursor: null, total: 0, group_totals: null, ...caseListExtras }),
 ];

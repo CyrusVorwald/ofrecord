@@ -227,6 +227,21 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     );
   });
 
+  it("searches a project's cases by their open requirements and whom they wait on (CL-7)", async () => {
+    const started = await h.startPurchase({ amount: "130", vendor: "Searchable Co" });
+    const found = async (q: string) =>
+      (
+        await h.run<Page<{ id: string }>>("list-cases", "admin", {
+          project_id: purchase.projectId,
+          q,
+        })
+      ).items.map((c) => c.id);
+    // Its title does not hold these words, its open requirement and its pool's Role do.
+    expect(await found("justification")).toContain(started.case.id);
+    expect(await found("requester")).toContain(started.case.id);
+    expect(await found("nothing holds this")).not.toContain(started.case.id);
+  });
+
   it("lists the cases a person started and the cases they follow (CMP-1)", async () => {
     const mine = await h.startPurchase({ amount: "120", vendor: "Started Co" });
     const admins = await startAsAdmin();

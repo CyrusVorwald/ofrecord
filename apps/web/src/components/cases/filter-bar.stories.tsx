@@ -86,15 +86,46 @@ export const ChoosingAFilter: Story = {
     const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
     await waitFor(() => expect(find).toHaveFocus());
     await userEvent.keyboard("Sam");
-    await waitFor(() => expect(screen.getByRole("option", { name: "Sam Lee" })).toBeVisible());
+    // A person is a value of Waiting on and of Started by, each under its field's name.
+    const under = (field: string) =>
+      within(screen.getByRole("group", { name: field })).getByRole("option", { name: "Sam Lee" });
+    await waitFor(() => expect(under("Waiting on")).toBeVisible());
+    await expect(under("Started by")).toBeVisible();
     await waitFor(() =>
       expect([...document.querySelectorAll("[role=option]")].map((o) => o.textContent)).toEqual([
+        "Sam Lee",
         "Sam Lee",
       ]),
     );
     await userEvent.keyboard("{Enter}");
     await expect(args.go).toHaveBeenLastCalledWith({ assignee_actor_id: people.sam.id }, undefined);
     await expect(canvas.getByText("Waiting on: Sam Lee")).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** "No one" is the last value of Waiting on, the cases where no one can act (CL-1); one value at a time. */
+export const WaitingOnNoOne: Story = {
+  name: "Waiting on no one",
+  globals: wide,
+  args: { search: { assignee_actor_id: "me" } },
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = canvas.getByRole("combobox", { name: "Filter" });
+    await userEvent.click(trigger);
+    const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
+    await waitFor(() => expect(find).toHaveFocus());
+    await userEvent.keyboard("No one");
+    const option = await screen.findByRole("option", { name: "No one" });
+    await expect(
+      within(screen.getByRole("group", { name: "Waiting on" })).getByRole("option", {
+        name: "No one",
+      }),
+    ).toBe(option);
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { assignee_actor_id: undefined, no_one_able: true },
+      undefined,
+    );
     await waitFor(() => expect(trigger).toHaveFocus());
   },
 };

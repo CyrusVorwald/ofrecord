@@ -33,11 +33,11 @@ import {
   viewFrom,
   viewOf,
 } from "@/lib/case-list";
-import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { useFocusOn } from "@/lib/focus";
 import { useViewFollows } from "@/lib/follows";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
+import { useShownBuiltInViews } from "@/lib/shown-views";
 import { say } from "@/lib/toasts";
 import { namedView, pendingRow, useViewRows, useViewWrites, viewList } from "@/lib/views";
 

@@ -48,7 +48,15 @@ import {
   openDrafts,
   subjectWords,
 } from "@/lib/act-drafts";
-import { type Action, bind, GO_KEYS, nearestFirst, ofCurrentRow, registered } from "@/lib/actions";
+import {
+  type Action,
+  bind,
+  GO_KEYS,
+  NEW_CASE_KEY,
+  nearestFirst,
+  ofCurrentRow,
+  registered,
+} from "@/lib/actions";
 import {
   builtInViews,
   caseQuery,
@@ -58,7 +66,6 @@ import {
   searchOf,
   viewFrom,
 } from "@/lib/case-list";
-import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { focusShown } from "@/lib/focus";
 import { useNativeMeetings } from "@/lib/meetings";
 import { useOnline } from "@/lib/online";
@@ -68,6 +75,7 @@ import { useStoredRows } from "@/lib/replica";
 import { apple } from "@/lib/send-keys";
 import { mayGrant, mayStartCase, type Session, useSession } from "@/lib/session";
 import { ALL_SECTIONS, SETTINGS_SECTIONS, sectionsFor } from "@/lib/settings-sections";
+import { useShownBuiltInViews } from "@/lib/shown-views";
 import { caseSearchOptions, type Project } from "@/lib/tables";
 import { useViewRows, viewList } from "@/lib/views";
 
@@ -369,7 +377,11 @@ function builtInGroups({
             "New case",
             // The form, where the case is started; the palette sends no command.
             go({ to: "/projects/$projectSlug/cases/new", params: { projectSlug: project.slug } }),
-            { detail: project.name, keywords: ["new", "start", "create"] },
+            {
+              detail: project.name,
+              keywords: ["new", "start", "create"],
+              ...(listShown(project) ? { hint: NEW_CASE_KEY } : {}),
+            },
           ),
         ]
       : [];

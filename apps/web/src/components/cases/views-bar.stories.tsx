@@ -3,8 +3,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { Toaster } from "@/components/toaster";
-import { validateCasesSearch } from "@/lib/case-list";
-import { deliveryFailing } from "@/lib/delivery-failing";
+import {
+  DELIVERY_FAILED_VIEW,
+  FOLLOWING_VIEW,
+  NO_ONE_VIEW,
+  STARTED_VIEW,
+  validateCasesSearch,
+} from "@/lib/case-list";
+import { viewShown } from "@/lib/shown-views";
 import { failure, json } from "@/testing/fixtures";
 import {
   listQueries,
@@ -523,7 +529,10 @@ export const DeliveryFailed: Story = {
   parameters: {
     queries: [
       ...listQueries([mine, shared]),
-      [deliveryFailing(PROJECT_ID).queryKey, { items: [{}], total: 1, next_cursor: null }],
+      [
+        viewShown(PROJECT_ID, DELIVERY_FAILED_VIEW).queryKey,
+        { items: [{}], total: 1, next_cursor: null },
+      ],
     ],
   },
   play: async ({ canvas, userEvent }) => {
@@ -537,6 +546,43 @@ export const DeliveryFailed: Story = {
     await userEvent.click(tab);
     await expect(address(canvas)).toHaveTextContent(
       "?view=delivery-failed&delivery_failed=true&final_state=active",
+    );
+  },
+};
+
+/**
+ * No one can act, Started by me, and Following show while the Project holds a case they list, each
+ * in its place among the built-in Views (CL-1, CMP-1).
+ */
+export const GatedViews: Story = {
+  name: "Gated views",
+  globals: wide,
+  parameters: {
+    queries: [
+      ...listQueries([]),
+      ...[STARTED_VIEW, FOLLOWING_VIEW, NO_ONE_VIEW].map((view) => [
+        viewShown(PROJECT_ID, view).queryKey,
+        { items: [{}], total: 1, next_cursor: null },
+      ]),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      tabs(canvas)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "Active",
+      "Waiting on me",
+      "Started by me",
+      "Following",
+      "Overdue",
+      "No one can act",
+      "All",
+    ]);
+    await userEvent.click(tabs(canvas).getByRole("link", { name: "No one can act" }));
+    await expect(address(canvas)).toHaveTextContent(
+      "?view=no-one&no_one_able=true&final_state=active",
     );
   },
 };

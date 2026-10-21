@@ -114,6 +114,9 @@ export const GO_KEYS = {
   cases: bind("c", { sequence: ["g"] }),
 };
 
+/** C on a Project's case list opens New case, as Linear's C opens a new issue (CL-7). */
+export const NEW_CASE_KEY = bind("c");
+
 /** The keys pressed in turn: the sequence's, then the key's own. */
 export const keyParts = (key: ActionKey) => [
   ...(key.sequence ?? []).map((k) => k.toUpperCase()),

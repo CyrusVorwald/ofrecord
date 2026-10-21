@@ -17,11 +17,14 @@ export function SearchField({
   value,
   onChange,
   label = "Search cases",
+  placeholder = label,
 }: {
   value: string | undefined;
   onChange: (q: string | undefined, replace: boolean) => void;
   /** What it searches, as its name and placeholder say: "Search cases", "Search parties". */
   label?: string;
+  /** What the empty field says, where it searches more than its name says. */
+  placeholder?: string;
 }) {
   const [text, setText] = useState(value ?? "");
   const [open, setOpen] = useState(false);
@@ -84,7 +87,7 @@ export function SearchField({
           role="searchbox"
           aria-label={label}
           aria-keyshortcuts={SEARCH_KEY.aria}
-          placeholder={label}
+          placeholder={placeholder}
           maxLength={MAX_SLUG_LENGTH}
           value={text}
           onChange={(event) => setText(event.target.value)}
