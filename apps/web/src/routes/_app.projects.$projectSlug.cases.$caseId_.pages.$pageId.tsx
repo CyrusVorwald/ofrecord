@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { CaseChildFrame, loadOrNotFound } from "@/components/case/case-child";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageView } from "@/components/pages/page-view";
 import { caseOptions } from "@/lib/case";
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId_
   ),
   errorComponent: ({ error }) => (
     <Frame>
-      <LoadError what="The page" error={error} level={1} />
+      <RouteLoadError what="The page" error={error} level={1} />
     </Frame>
   ),
   component: function CasePage() {

@@ -135,12 +135,17 @@ type CaseProps = {
  */
 function PaneCase(props: CaseProps) {
   const { row } = props.chosen;
-  const { settled, options, state } = useSettledCase(row.project_id, row.case_id);
+  const { settled, options, retry, state } = useSettledCase(row.project_id, row.case_id);
   return (
     <>
       {settled && <Read options={options} />}
       {state?.status === "error" && state.data === undefined ? (
-        <LoadError what={`Case ${row.case_number}`} error={state.error} className="md:px-6" />
+        <LoadError
+          what={`Case ${row.case_number}`}
+          error={state.error}
+          retry={retry}
+          className="md:px-6"
+        />
       ) : (
         <PaneBody {...props} detail={state?.data} live={settled} />
       )}
@@ -159,7 +164,10 @@ export function useSettledCase(projectId: string, caseId: string) {
     return () => clearTimeout(later);
   }, []);
   const options = caseOptions(projectId, caseId);
-  return { settled, options, state: useCachedState<CaseDetail>(options.queryKey) };
+  const queryClient = useQueryClient();
+  // Read again by Try again; a failure shows from the cache as the first one did.
+  const retry = () => queryClient.fetchQuery(options).catch(() => {});
+  return { settled, options, retry, state: useCachedState<CaseDetail>(options.queryKey) };
 }
 
 /**

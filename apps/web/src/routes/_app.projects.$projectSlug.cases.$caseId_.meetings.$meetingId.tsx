@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { CaseChildFrame, loadOrNotFound } from "@/components/case/case-child";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { MeetingView } from "@/components/meetings/meeting-view";
 import { PageLoading } from "@/components/page-loading";
 import { caseOptions } from "@/lib/case";
@@ -41,7 +41,7 @@ export const Route = createFileRoute(
   ),
   errorComponent: ({ error }) => (
     <Frame>
-      <LoadError what="The meeting" error={error} level={1} />
+      <RouteLoadError what="The meeting" error={error} level={1} />
     </Frame>
   ),
   component: function MeetingPage() {

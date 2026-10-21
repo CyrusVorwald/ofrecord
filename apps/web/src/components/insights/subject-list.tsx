@@ -106,7 +106,7 @@ export function SubjectListPage<I extends { id: string }>({
       >
         {!query.data ? (
           query.error ? (
-            <LoadError what={`The ${noun[1]}`} error={query.error} />
+            <LoadError what={`The ${noun[1]}`} error={query.error} retry={() => query.refetch()} />
           ) : (
             <PageLoading />
           )

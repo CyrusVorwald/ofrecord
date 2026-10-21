@@ -4,13 +4,14 @@ import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
-import { ErrorMessage } from "./components/error-message";
 import { PageLoading } from "./components/page-loading";
+import { PageError } from "./components/shell/page-error";
 import { retryTransient } from "./lib/api";
 import { noteArrival } from "./lib/back";
 import { focusArrival, noteNavigationStart } from "./lib/focus";
 import { LoaderQueryClient } from "./lib/query-client";
 import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
+import { announceArrival } from "./lib/title";
 import { routeTree } from "./routeTree.gen";
 
 /** The response's Content Security Policy nonce, which the router puts on every inline script. */
@@ -51,11 +52,7 @@ export function getRouter() {
     defaultPendingMs: 1000,
     defaultPendingMinMs: 500,
     defaultPendingComponent: PageLoading,
-    defaultErrorComponent: ({ error }) => (
-      <div className="p-4">
-        <ErrorMessage error={error} />
-      </div>
-    ),
+    defaultErrorComponent: PageError,
     ...(nonce ? { ssr: { nonce } } : {}),
   });
 
@@ -67,7 +64,11 @@ export function getRouter() {
   router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
     noteArrival(fromLocation, toLocation);
     if (loadFoundSignedOut(router.state.matches)) window.location.assign(signInHere(queryClient));
-    else if (fromLocation) focusArrival(fromLocation.pathname !== toLocation.pathname);
+    else if (fromLocation) {
+      const another = fromLocation.pathname !== toLocation.pathname;
+      // Focus on the page's name says where the reader is; anywhere else, the title is said.
+      if (!focusArrival(another) && another) announceArrival();
+    }
   });
   return router;
 }

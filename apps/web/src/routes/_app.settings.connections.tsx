@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { ConnectionsPage, connectionList } from "@/components/settings/connections";
 import { oauthClientList, permissionRules } from "@/components/settings/permissions";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_app/settings/connections")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Connected clients">
-      <LoadError what="Your connected clients" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="Your connected clients" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Connected clients" />,

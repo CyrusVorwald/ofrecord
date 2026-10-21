@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { DelegationsPage } from "@/components/settings/delegations";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { mayDelegate } from "@/lib/session";
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_app/settings/delegations")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Delegations">
-      <LoadError what="The delegations" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="The delegations" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Delegations" />,

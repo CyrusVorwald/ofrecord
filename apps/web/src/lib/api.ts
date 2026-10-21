@@ -71,9 +71,13 @@ export class ApiError extends Error {
   }
 }
 
-/** A read, or a write sent again with its key, is tried once more after a failure the server or the network may not repeat; never after a refusal. */
+/** A failure the server or the network may not repeat: the server never reached, or its own fault. Never a refusal. */
+export const isTransient = (error: unknown): error is ApiError =>
+  error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
+/** A read, or a write sent again with its key, is tried once more after a transient failure. */
 export const retryTransient = (failures: number, error: Error) =>
-  failures < 1 && error instanceof ApiError && (error.status === 0 || error.status >= 500);
+  failures < 1 && isTransient(error);
 
 export interface FetchOptions {
   idempotencyKey?: string;
@@ -142,7 +146,7 @@ export async function apiFetch<N extends OperationName>(
         : {
             error: {
               code: "unreadable",
-              message: "The server sent an answer the app could not read. Try again.",
+              message: "The server sent an answer the app could not read.",
               request_id: response.headers.get("x-request-id"),
             },
           },

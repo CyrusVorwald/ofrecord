@@ -1,9 +1,11 @@
+import { Button } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
 import { textLink } from "@/components/tab-link";
-import { ApiError } from "@/lib/api";
+import { ApiError, isTransient } from "@/lib/api";
 import { isSignedOut, signInHere } from "@/lib/session";
 
 /** The answers that are the reader's own to act on, which have nothing to report. */
@@ -53,26 +55,50 @@ export function ErrorMessage({ error, children }: { error: unknown; children?: R
 
 /**
  * A page's read that failed, in place of its content. Its heading is the page's when `level` is
- * 1, else it sits under the page's own.
+ * 1, else it sits under the page's own. Where trying again can help, a failure of the network or
+ * the server's own, `retry` puts a Try again button under it, as Slack offers Resend only when a
+ * resend can work; it reads "Trying again" while the read is out.
  */
 export function LoadError({
   what,
   error,
   level = 2,
   className,
+  retry,
 }: {
   what: string;
   error: unknown;
   level?: 1 | 2;
   className?: string;
+  retry?: (() => unknown) | undefined;
 }) {
   const Heading = level === 1 ? "h1" : "h2";
+  const [trying, setTrying] = useState(false);
+  const again = async () => {
+    setTrying(true);
+    try {
+      await retry?.();
+    } finally {
+      setTrying(false);
+    }
+  };
   return (
-    <div className={cn("flex flex-col gap-2 px-4 py-6 md:px-8", className)}>
+    <div className={cn("flex flex-col items-start gap-2 px-4 py-6 md:px-8", className)}>
       <Heading className="text-sm font-medium">{what} could not be loaded</Heading>
       <ErrorMessage error={error} />
+      {retry && isTransient(error) && (
+        <Button variant="outline" size="sm" touch disabled={trying} onClick={again}>
+          {trying ? "Trying again" : "Try again"}
+        </Button>
+      )}
     </div>
   );
+}
+
+/** A route's read that failed: `LoadError`, whose Try again reads the route again. */
+export function RouteLoadError(props: Omit<Parameters<typeof LoadError>[0], "retry">) {
+  const router = useRouter();
+  return <LoadError {...props} retry={() => router.invalidate()} />;
 }
 
 /** Sign-in in a new tab, coming back to the page as it is when pressed. */

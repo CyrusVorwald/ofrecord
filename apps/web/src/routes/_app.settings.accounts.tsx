@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { ConnectedAccountsPage, contextAccounts } from "@/components/settings/connected-accounts";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { isMember } from "@/lib/session";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_app/settings/accounts")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Connected accounts">
-      <LoadError what="Your connected accounts" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="Your connected accounts" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Connected accounts" />,

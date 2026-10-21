@@ -103,3 +103,57 @@ export const LoadFailed: StoryObj = {
     await expect(canvas.getByText("req-9")).toBeVisible();
   },
 };
+
+const failedOnce = new ApiError(503, {
+  error: { code: "internal", message: "Sentinel the server is busy.", request_id: "req-7" },
+});
+
+/**
+ * A failure trying again can help with, the server's own or the network's, offers Try again, as
+ * Slack offers Resend only when a resend can work; it reads "Trying again" while the read is out.
+ */
+let release = () => {};
+export const TryAgain: StoryObj = {
+  name: "Try again",
+  render: () => (
+    <LoadError
+      what="The cases"
+      error={failedOnce}
+      retry={() =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        })
+      }
+    />
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(canvas.getByRole("button", { name: "Trying again" })).toBeDisabled();
+    release();
+    await expect(await canvas.findByRole("button", { name: "Try again" })).toBeEnabled();
+  },
+};
+
+/** A refusal is the same however often it is asked, so no Try again is offered. */
+export const NoTryAgainForARefusal: StoryObj = {
+  name: "No Try again for a refusal",
+  render: () => (
+    <LoadError
+      what="The cases"
+      error={
+        new ApiError(403, {
+          error: {
+            code: "not_permitted",
+            message: "Sentinel you cannot read these.",
+            request_id: null,
+          },
+        })
+      }
+      retry={() => {}}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Sentinel you cannot read these.")).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
