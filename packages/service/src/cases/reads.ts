@@ -122,7 +122,7 @@ export const caseSearch = (q: string | undefined): SQL => {
  * name or a Role's name. Linear's list search covers an issue's content the same way. Read under
  * the caller's row security, so a Record they cannot see matches nothing.
  */
-export const caseContentSearch = (q: string | undefined): SQL => {
+const caseContentSearch = (q: string | undefined): SQL => {
   if (q === undefined || /^\d{1,9}$/.test(q)) return caseSearch(q);
   const like = containing(q);
   const party = sql`EXISTS (SELECT 1 FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = 'party'

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { axe, openView, phone, toast } from "./support/page.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 
 // Wave 7, case lists, against the running app: a case no one can act on, the cases a person started
@@ -12,15 +12,6 @@ const rowOf = (page: Page, caseNumber: number) =>
   page
     .getByRole("link")
     .filter({ hasText: new RegExp(`^(Unread comments )?Case ${caseNumber}\\D`) });
-
-/** On a phone the Views are a select; on a desktop, tabs. */
-async function openView(page: Page, name: string) {
-  if (phone(page)) {
-    await page.getByRole("combobox", { name: "View" }).selectOption({ label: name });
-  } else {
-    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name }).click();
-  }
-}
 
 test("a case no one can act on is marked, says why, and has its own View and filter value (CL-1)", async ({
   signedIn,

@@ -20,7 +20,7 @@ const permits = (permission: string) => sql`${permission} = ANY(g.permissions)`;
  * grants in force now or at `at`. The one predicate for eligibility and for what waits on a person
  * in the inbox and the case list.
  */
-export const poolAsks = (actor: SQL, role: SQL, projectId: SQL, starterId: SQL, at?: Date): SQL =>
+const poolAsks = (actor: SQL, role: SQL, projectId: SQL, starterId: SQL, at?: Date): SQL =>
   sql`(${granted(actor, projectId, sql`g.role = ${role}`, at)}
     AND (${actor} = ${starterId} OR ${granted(actor, projectId, permits(readAllCases), at)}))`;
 

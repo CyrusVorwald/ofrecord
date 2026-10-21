@@ -1,12 +1,22 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { axe, phone, stepTwoRows } from "./support/page.ts";
 
 // Insights beside the case list, and the Decisions list a drill lands on (wave 6), against the
 // running app. Each test reads only its own case by searching for its marker.
 
 const list = "/projects/purchasing/cases";
 const reading = (r: object) => Buffer.from(JSON.stringify(r)).toString("base64url");
+
+/** A Decisions or Requirements list's filter to the cases whose title holds `run`, for its address. */
+const ofRun = (run: string) =>
+  encodeURIComponent(
+    JSON.stringify({
+      field: "case",
+      op: "matches",
+      value: { field: "title", op: "contains", value: run },
+    }),
+  );
 
 /** The pane: a column beside the list on a desktop, a sheet over it on a phone. */
 const pane = (page: Page) =>
@@ -63,13 +73,7 @@ test("the Decisions list shows how each decision was made, filtered by evidence 
   page,
   atApproval,
 }) => {
-  const ofCase = encodeURIComponent(
-    JSON.stringify({
-      field: "case",
-      op: "matches",
-      value: { field: "title", op: "contains", value: atApproval.run },
-    }),
-  );
+  const ofCase = ofRun(atApproval.run);
   await page.goto(`/projects/purchasing/decisions?filter=${ofCase}`);
   const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
   // The requester's submission and the reviewer's two approvals.
@@ -116,22 +120,13 @@ test("the Requirements and Decisions lists answer the keys from load and open th
   page,
   atApproval,
 }) => {
-  const ofCase = encodeURIComponent(
-    JSON.stringify({
-      field: "case",
-      op: "matches",
-      value: { field: "title", op: "contains", value: atApproval.run },
-    }),
-  );
+  const ofCase = ofRun(atApproval.run);
   for (const subject of ["requirements", "decisions"]) {
     await page.goto(`/projects/purchasing/${subject}?filter=${ofCase}`);
     const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
     await expect(rows.first()).toBeVisible();
     // j from load puts focus on the first row, and on the next.
-    await page.keyboard.press("j");
-    await expect(rows.first()).toBeFocused();
-    await page.keyboard.press("j");
-    await expect(rows.nth(1)).toBeFocused();
+    await stepTwoRows(page, rows);
     const name = (await rows.nth(1).locator("span").first().textContent()) ?? "";
     // Enter opens the case with the requirement open; Back returns to the row it left.
     await page.keyboard.press("Enter");
