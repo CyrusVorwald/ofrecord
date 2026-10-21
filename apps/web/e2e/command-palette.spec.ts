@@ -58,7 +58,7 @@ test("leaves out the page already shown and marks the view in force", async ({
   // No row is current, so no row's Take is offered (Linear lists the focused issue's alone).
   await expect(page.getByRole("option", { name: /^Take/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("combobox", { name: "Go to" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Search or go to" })).toHaveCount(0);
   if (!phone(page)) {
     // With a row current, its actions lead under its case, Take among them, sent as t sends it.
     await page.keyboard.press("j");
@@ -125,7 +125,7 @@ test("Ctrl or Cmd with K pressed as the app loads opens the palette", async ({
   await page.goto(casePage(atApproval.caseId));
   await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(page.getByRole("combobox", { name: "Go to" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Search or go to" })).toBeFocused();
 });
 
 test("j in the open palette types into it, and leaves the list behind it alone", async ({

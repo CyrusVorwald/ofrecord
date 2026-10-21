@@ -204,7 +204,8 @@ test("with a document open, the session's end is said in view until a read succe
 
   await page.context().addCookies(cookies);
   await search("zzzz");
-  await expect(page.getByText("Nothing matches.")).toBeVisible();
+  // The search was read: it found nothing.
+  await expect(page.getByRole("dialog").getByText("0 cases match")).toBeAttached();
   await page.keyboard.press("Escape");
   await expect(page.getByText("Your session ended.")).toHaveCount(0);
 });
@@ -331,7 +332,7 @@ test("text selected on a page copies", async ({ page, context, atApproval, perso
   const viewer = page.getByRole("region", { name });
 
   // The search's outline finds the words on the page; a drag across them selects them.
-  await viewer.getByRole("button", { name: "Search" }).click();
+  await viewer.getByRole("button", { name: "Search", exact: true }).click();
   await viewer.getByRole("searchbox", { name: "Search in the document" }).fill("Docking station");
   const match = page.locator("[data-active-match]").first();
   await expect(match).toBeVisible();
