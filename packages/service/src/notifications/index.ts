@@ -550,6 +550,13 @@ async function assignmentDrop(
       name: requirement.name,
       kind: requirement.kind,
       outcomes: requirement.outcomes.length,
+      ...(requirement.evidence.missing.length
+        ? {
+            missing: {
+              types: requirement.evidence.accepts.filter((t) => t.missing).map((t) => t.name),
+            },
+          }
+        : {}),
       // A raised acknowledgement's addition recorded the failure as its reason (raise.ts).
       ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
         ? { raised: requirement.changedBy.reason }

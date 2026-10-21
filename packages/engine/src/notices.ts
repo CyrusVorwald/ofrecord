@@ -137,15 +137,25 @@ export function noticeLead(
 
 /**
  * What a Member's notice of an open Assignment offers as its one button, by what the Requirement
- * asks of them, as DocuSign's "Review document": the Requirement's name is in the lead already. An
- * acknowledgement that may also be sent back, as a Condition's verification may, is a decision.
+ * asks of them, as DocuSign's "Review document": the Requirement's name is in the lead already.
+ * While files are missing the job is to add them: "Add the single audit reporting package", or
+ * "Add what is asked" when no type is named. An acknowledgement that may also be sent back, as a
+ * Condition's verification may, is a decision.
  */
-export const noticeAction = (kind: (typeof requirementKinds)[number], outcomes = 1): string =>
-  kind === "submission"
-    ? "Add what is asked"
-    : kind === "acknowledgement" && outcomes === 1
-      ? "Review and acknowledge"
-      : "Review and decide";
+export function noticeAction(
+  kind: (typeof requirementKinds)[number],
+  outcomes = 1,
+  missing?: { types: string[] },
+): string {
+  if (missing)
+    return missing.types.length
+      ? `Add the ${joinNames(missing.types.map(lower))}`
+      : "Add what is asked";
+  if (kind === "submission") return "Add what is asked";
+  return kind === "acknowledgement" && outcomes === 1
+    ? "Review and acknowledge"
+    : "Review and decide";
+}
 
 /**
  * The line in an emailed page's decision bar while files are missing (docs/api-surface.md, Emailed

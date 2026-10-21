@@ -464,7 +464,11 @@ export const ProcessDefinition = z
      * by slug, in order (wave 7); absent, the first four facts. The rest stay on the record.
      */
     keyFacts: since(
-      z.array(z.string().min(1)).max(4, "Choose at most 4 key facts.").optional(),
+      z
+        .array(z.string().min(1))
+        .max(4, "Choose at most 4 key facts.")
+        .refine((slugs) => new Set(slugs).size === slugs.length, "Choose each key fact once.")
+        .optional(),
       "2026-10-21",
     ),
     /** Absent: the Organization's default reminders. */

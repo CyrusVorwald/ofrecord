@@ -13,18 +13,25 @@ export type AskSubject =
   | { check: string; advice?: string | undefined }
   /** A document entry by its role or its type's name; `bound` when a current file of it is added. */
   | { document: string; bound: boolean }
-  /** An intake field by its label. */
-  | { field: string };
+  /** An intake field by its label; `filled` when the Case holds a value for it. */
+  | { field: string; filled?: boolean };
 
 /**
  * "Replace the quote.", "Add the quote.", "Change Vendor.", or a Check's advice, else "Fix: {name}."
- * A field's label that already ends a sentence, "Is it for research?", takes no second stop.
+ * A field left empty is "Fill in Tax ID."; a field whose label is a question is answered, "Answer
+ * again: Is the vendor new?", or "Answer: Is the vendor new?" while it is empty.
  */
 export function askText(subject: AskSubject): string {
-  if ("field" in subject) return stop(`Change ${subject.field}`);
+  if ("field" in subject) return fieldAsk(subject.field, subject.filled !== false);
   if ("document" in subject)
     return `${subject.bound ? "Replace" : "Add"} the ${lower(subject.document)}.`;
   return subject.advice || `Fix: ${subject.check}.`;
+}
+
+/** An intake field's ask, by whether its label is a question and whether it holds a value. */
+function fieldAsk(label: string, filled: boolean): string {
+  if (label.trimEnd().endsWith("?")) return `${filled ? "Answer again" : "Answer"}: ${label}`;
+  return stop(`${filled ? "Change" : "Fill in"} ${label}`);
 }
 
 /** Above the asks while suggestions run. */

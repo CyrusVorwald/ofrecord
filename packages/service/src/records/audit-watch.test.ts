@@ -655,7 +655,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       });
       expect(history.items[0]?.sentence).toBe("System started the case.");
       const heading = await h.sql("admin", (tx) => readCaseHeading(tx, c.case.id));
-      expect(heading.started).toBe("Opened automatically on 1 July 2027.");
+      expect(heading.started).toBe("Started automatically on 1 July 2027.");
       // No filing and no Federal expenditures: a single audit is expected and its clock runs (R5).
       expect(c.evaluation.requirements.find((r) => r.id === "audit-obtained")).toMatchObject({
         status: "open",

@@ -53,6 +53,8 @@ export interface AssignmentNotice extends Addressed {
     /** What it asks of the reader, and how many Outcomes it has, which its button says: "Review and decide". */
     kind: RequirementKind;
     outcomes?: number;
+    /** The document types still missing, by name, when files are; the button then asks for them. */
+    missing?: { types: string[] };
     /**
      * Why OfRecord added this acknowledgement, for one raised because a job failed (raise.ts): the
      * failure's sentence its addition recorded.
@@ -464,7 +466,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
     const own = "said" in f ? f.said.slice(0, -1) : jobFailure.couldNot(f.what);
     return { subject: k ? subjectOf(k) : own, lead: leadOf(c), heading, facts: [], footer };
   }
-  const { kind, outcomes, due, overdue } = c.requirement;
+  const { kind, outcomes, missing, due, overdue } = c.requirement;
   return {
     subject: subjectOf(c.case),
     lead: leadOf(c),
@@ -473,7 +475,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
     facts: c.case.facts,
     action: {
       // The lead names the Requirement; the button says what to do (DocuSign's "Review document").
-      label: noticeAction(kind, outcomes),
+      label: noticeAction(kind, outcomes, missing),
       url: c.link.url,
       life: linkLife(c.link.expiresAt),
     },

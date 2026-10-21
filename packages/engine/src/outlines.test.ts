@@ -79,6 +79,14 @@ describe("key facts", () => {
       .findings.filter((f) => f.code === "key-fact-unknown")
       .map((f) => [f.level, f.message]);
 
+  it("refuses a key fact named twice", () => {
+    expect(
+      verify({ ...purchaseRequest, keyFacts: ["amount", "amount"] }, references)
+        .findings.filter((f) => f.code === "key-fact-duplicate")
+        .map((f) => f.message),
+    ).toEqual(["The key fact amount is named twice. Name each once."]);
+  });
+
   it("passes attributes and refuses anything else", () => {
     expect(keyed(["amount", "vendor"])).toEqual([]);
     expect(keyed(["amount", "colour"])).toEqual([

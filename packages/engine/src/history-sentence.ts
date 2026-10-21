@@ -402,8 +402,11 @@ export const openSentence = (open: string[]): string =>
 export const standingSentence = (stages: string[], open: string[]): string =>
   `${stages.length ? `Active stage${stages.length === 1 ? "" : "s"}: ${joinNames(stages)}.` : "No active stage."} ${openSentence([...open].sort(byCodeUnit))}`;
 
-/** "Opened automatically on 1 October 2026.": a Case the System started, by a schedule or a rule. */
-export const automaticStart = (at: Date): string => `Opened automatically on ${formatDate(at)}.`;
+/**
+ * "Started automatically on 1 October 2026.": a Case the System started, by a schedule or a rule;
+ * the day as `startSentence` gives it (UTC, until dates read in the reader's zone).
+ */
+export const automaticStart = (at: Date): string => `Started automatically on ${formatDate(at)}.`;
 
 /** "Started by Riley Requester on 1 October 2026.": who started a Case, and when. */
 export const startSentence = (actors: Record<string, string>, by: string, at: Date): string =>

@@ -663,9 +663,7 @@ export function verify(definition: ProcessDefinition, references: References): V
     ...structureFindings(n, references),
     ...checkFindings(n, references),
     ...outlineFindings(definition, references),
-    ...(definition.keyFacts ?? [])
-      .filter((slug) => !attributeOf(references, slug))
-      .map((slug) => findings.keyFactUnknown(slug)),
+    ...keyFactFindings(definition.keyFacts ?? [], references),
   ]);
 }
 
@@ -689,6 +687,18 @@ function outlineFindings(d: ProcessDefinition, references: References): Finding[
         .map((slug) => findings.outlineUnknownFact(o.name, slug)),
     ];
   });
+}
+
+/** A Process's key facts (wave 7): each an Attribute of the Object, each named once. */
+function keyFactFindings(keyFacts: string[], references: References): Finding[] {
+  return [
+    ...keyFacts
+      .filter((slug) => !attributeOf(references, slug))
+      .map((slug) => findings.keyFactUnknown(slug)),
+    ...[...new Set(keyFacts.filter((slug, i) => keyFacts.indexOf(slug) !== i))].map((slug) =>
+      findings.keyFactDuplicate(slug),
+    ),
+  ];
 }
 
 /** The per-Requirement subset, for a Requirement added inline to a Case. */

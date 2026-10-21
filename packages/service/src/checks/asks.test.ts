@@ -25,6 +25,8 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     "document:justification",
     "field:amount",
     "field:vendor",
+    "field:urgent",
+    "field:category",
   ];
   const no = { type: "yes_no", yes: 0.05, confidence: 0.95 } as const;
   const yes = { type: "yes_no", yes: 0.95, confidence: 0.95 } as const;
@@ -209,6 +211,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       [{ document: "justification" }, "Justification", "Replace the justification.", false],
       [{ field: "amount" }, "Amount", "Change Amount.", false],
       [{ field: "vendor" }, "Vendor", "Change Vendor.", false],
+      // Left empty at intake: the requester's to fill.
+      [{ field: "urgent" }, "Urgent", "Fill in Urgent.", false],
+      [{ field: "category" }, "Category", "Fill in Category.", false],
     ]);
     const runs = await runsOf(c.id);
     expect(runs.map((r) => r.check_id)).toEqual(candidateKeys.map((k) => `suggest:${k}`));
@@ -263,24 +268,22 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     expect(await runsOf(c.id)).toEqual([]);
   });
 
-  it("offers a field to change only while the case holds a value for it", async () => {
+  it("asks to fill a field left empty and to change one that holds a value", async () => {
     model();
     const c = (await h.purchaseToApproval()).case;
-    const fields = async () =>
-      (await suggest(c.id)).candidates.flatMap((x) => ("field" in x.about ? [x.about.field] : []));
-    // The intake left Urgent and Category empty: there is nothing of the requester's to change.
-    expect(await fields()).toEqual(["amount", "vendor"]);
+    const urgent = async () =>
+      (await suggest(c.id)).candidates.find((x) => "field" in x.about && x.about.field === "urgent")
+        ?.text;
+    // The intake left Urgent empty: still the requester's to give.
+    expect(await urgent()).toBe("Fill in Urgent.");
     await setRecord(c.id, { urgent: true });
-    expect(await fields()).toEqual(["amount", "vendor", "urgent"]);
-    // Cleared again, it leaves the closed list, so a Return may not ask for it.
+    expect(await urgent()).toBe("Change Urgent.");
+    // A Return may ask for it either way.
     await setRecord(c.id, { urgent: null });
-    const refused = await failure(
-      h.decide("approver", c.id, "approval", "Return", {
-        rationale: "Wrong.",
-        asks: [{ about: { field: "urgent" }, origin: "named" }],
-      }),
-    );
-    expect(refused.code).toBe("invalid");
+    await returnWith(c.id, [{ about: { field: "urgent" }, origin: "named" }]);
+    expect((await asksOn(c.id))?.asks.map((a) => a.sentence)).toEqual([
+      "Still to do: Fill in Urgent.",
+    ]);
   });
 
   it("suggests nothing and says so when no model answers; with checks off it stores nothing", async () => {
@@ -606,8 +609,8 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     model();
     const c = (await h.purchaseToApproval()).case;
     h.clock.advance(61_000);
-    // Five candidates a suggestion: 24 of them are 120 runs.
-    for (let i = 0; i < 24; i++) await suggest(c.id, `The quote is wrong ${i}.`);
+    // Seven candidates a suggestion: 17 of them are 119 runs.
+    for (let i = 0; i < 17; i++) await suggest(c.id, `The quote is wrong ${i}.`);
     expect(
       (await failure(suggest(c.id, "The quote is wrong again."))).details.refusal,
     ).toMatchObject({ code: "checks-limited" });
