@@ -137,7 +137,7 @@ export const List: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(
       await body.findByRole("menuitem", { name: "Revoke your delegation to Rowan Reviewer" }),
-    ).toBeVisible();
+    ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));

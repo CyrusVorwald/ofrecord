@@ -48,7 +48,7 @@ export function SettingRow({
             {line}
           </span>
         </div>
-        {control && <div className="shrink-0 md:w-44">{control}</div>}
+        {control && <div className="flex shrink-0 md:w-44 md:justify-end">{control}</div>}
       </div>
       {children}
       {loosening && (

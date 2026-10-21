@@ -100,9 +100,7 @@ function NameRow({ manages }: { manages: boolean }) {
           <Button
             ref={renameButton}
             variant="outline"
-            size="sm"
             touch
-            className="w-full"
             aria-label="Rename the organization"
             onClick={() => setRenaming(true)}
           >

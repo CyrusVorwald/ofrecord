@@ -53,9 +53,10 @@ describe("delegations as the settings show them (SA-6)", () => {
 
   it("says the reader is away while a delegation they made is in force, and by whom they are covered", () => {
     const names = (id: string) => ({ lee: "Lee Park", sam: "Sam Lee" })[id];
-    expect(awayOf([delegation(1)], "me", names)?.sentence).toBe(
-      "Away until 24 October 2026. Lee Park decides for you.",
-    );
+    expect(awayOf([delegation(1)], "me", names)).toMatchObject({
+      sentence: "Away until 24 October 2026. Lee Park decides for you.",
+      short: "Away until 24 Oct",
+    });
     expect(
       awayOf(
         [delegation(1), delegation(2, { to_actor_id: "sam", ends_at: "2026-10-30T00:00:00.000Z" })],

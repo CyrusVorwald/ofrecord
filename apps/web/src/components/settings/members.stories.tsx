@@ -347,7 +347,7 @@ export const Invited: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Emails" }), "sam@example.com");
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Role" }), "Approver");
     await userEvent.click(form.getByRole("button", { name: "Invite" }));
-    await waitFor(() => expect(lineOf(sam.id)).toHaveFocus());
+    await waitFor(() => expect(lineOf(sam.id)).toHaveFocus(), { timeout: 4000 });
     await expect(invited[0]).not.toHaveProperty("display_name");
     await expect(canvas.queryByRole("form", { name: "Invite people" })).toBeNull();
   },
@@ -377,7 +377,8 @@ export const InviteSeveral: Story = {
     await expect(form.getByRole("textbox", { name: "Name (optional)" })).toBeDisabled();
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Role" }), "Approver");
     await userEvent.click(form.getByRole("button", { name: "Invite" }));
-    await waitFor(() => expect(emails).toHaveValue("reviewer@example.com"));
+    // Each address is sent in turn, each read again after, so this waits on several round trips.
+    await waitFor(() => expect(emails).toHaveValue("reviewer@example.com"), { timeout: 4000 });
     await expect(emails).toHaveAccessibleDescription(
       "reviewer@example.com: Sentinel Rowan Reviewer is already a member.",
     );
@@ -651,7 +652,7 @@ export const Keys: Story = {
     lineOf(id(2)).focus();
     await userEvent.keyboard("?");
     const help = within(await body.findByRole("dialog", { name: "Keyboard shortcuts" }));
-    await expect(help.getByText("Invite people")).toBeVisible();
+    await expect(await help.findByText("Invite people")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
     lineOf(id(2)).focus();

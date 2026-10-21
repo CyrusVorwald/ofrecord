@@ -550,9 +550,7 @@ function UserMenu({ session, offline }: { session: Session; offline: boolean }) 
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{session.actor.display_name}</span>
           {away ? (
-            <span className="truncate text-xs text-muted-foreground">
-              {away.sentence.split(". ")[0]}
-            </span>
+            <span className="truncate text-xs text-muted-foreground">{away.short}</span>
           ) : (
             session.member && (
               <span className="truncate text-xs text-muted-foreground">{session.member.email}</span>

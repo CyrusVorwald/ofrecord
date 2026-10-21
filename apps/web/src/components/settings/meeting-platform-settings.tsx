@@ -51,19 +51,18 @@ export function MeetingPlatformSection({
             : []),
           // The organization's own tenant, else "Not connected" with the deployment's as a hint,
           // never shown as the value beside Connect (wave 7, SA-8).
-          [
-            "Microsoft tenant",
-            meetings.teams_tenant_id ??
-              (fallback.teams_tenant_id
-                ? `Not connected. This deployment's tenant is ${fallback.teams_tenant_id}.`
-                : "Not connected"),
-          ],
+          ["Microsoft tenant", meetings.teams_tenant_id ?? "Not connected"],
           ...(settings.case_mailbox_available
             ? [["Case mailbox", settings.case_mailbox ?? "Not set"] as [string, string]]
             : []),
         ]}
       />
       {manages && <TenantControl settings={settings} />}
+      {!meetings.teams_tenant_id && fallback.teams_tenant_id && (
+        <p className="text-sm text-muted-foreground">
+          This deployment's own tenant is {fallback.teams_tenant_id}.
+        </p>
+      )}
       {manages && <MeetingPlatformForm settings={settings} native={native} />}
     </Section>
   );
@@ -179,7 +178,7 @@ function TenantControl({ settings }: { settings: Settings }) {
       <CommandButton
         type="button"
         touch
-        variant={claimed ? "outline" : "default"}
+        variant="outline"
         className="self-start"
         pending={claimed ? disconnect.isPending : starting}
         aria-describedby={offline || undefined}
