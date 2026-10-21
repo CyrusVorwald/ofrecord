@@ -289,6 +289,43 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(await documentName(added.documentId)).toBe(`quote${"q".repeat(246)}.txt`);
   });
 
+  it("adds a page's file once, however often its post repeats, and in a race of two", async () => {
+    const { link } = await submissionLink();
+    const uploadKey = "Page-key-0123456789abcdef";
+    const post = () =>
+      h.service.emailAddEvidence(link, {
+        file: emailFile("The same quote."),
+        documentTypeSlug: "quote",
+        uploadKey,
+      });
+    const first = await post();
+    expect(first.repeated).toBe(false);
+    const again = await post();
+    expect(again).toEqual({ ...first, repeated: true });
+    // Two at once, with a new key: one adds, the other answers the same file.
+    const raced = await Promise.all([
+      h.service.emailAddEvidence(link, {
+        file: emailFile("A raced quote."),
+        documentTypeSlug: "quote",
+        uploadKey: "Raced-key-0123456789abcdef",
+      }),
+      h.service.emailAddEvidence(link, {
+        file: emailFile("A raced quote."),
+        documentTypeSlug: "quote",
+        uploadKey: "Raced-key-0123456789abcdef",
+      }),
+    ]);
+    expect(raced[0].evidenceId).toBe(raced[1].evidenceId);
+    expect(raced.map((r) => r.repeated).sort()).toEqual([false, true]);
+    // Another page's key adds a new Version.
+    const other = await h.service.emailAddEvidence(link, {
+      file: emailFile("A third quote."),
+      documentTypeSlug: "quote",
+      uploadKey: "Other-key-0123456789abcdef",
+    });
+    expect(other.evidenceId).not.toBe(raced[0].evidenceId);
+  });
+
   it("reads the file with no lock on the Case, so a decision on the Case waits for nothing", async () => {
     const { link } = await submissionLink();
     const extracting = Promise.withResolvers<void>();

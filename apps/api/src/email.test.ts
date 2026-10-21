@@ -40,15 +40,35 @@ const messageTo = async (
   return found;
 };
 
-/** The decision form's hidden fields and the reason, with `fields` beside them, posted. */
-const postDecision = (t: TestApp, page: string, fields: [string, string][], rationale = "") => {
+/**
+ * Where a post that changed something sends the browser (post, redirect, get): the page it names,
+ * with the one-time cookie it set; any other answer as it came.
+ */
+const followed = async (t: TestApp, response: Response) => {
+  if (response.status !== 303) return response;
+  const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
+  return t.app.request(response.headers.get("location") ?? "", {
+    headers: cookie ? { cookie } : {},
+  });
+};
+
+/** The decision form's hidden fields and the reason, with `fields` beside them, posted and followed. */
+const postDecision = async (
+  t: TestApp,
+  page: string,
+  fields: [string, string][],
+  rationale = "",
+) => {
   const form = /<form method="post" action="([^"#]+\/decide)[^"]*"[^>]*>([\s\S]*?)<\/form>/.exec(
     page,
   );
   const hidden = [
     ...(form?.[2] ?? "").matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g),
   ].map((m) => [m[1] ?? "", m[2] ?? ""] as [string, string]);
-  return t.postForm(form?.[1] ?? "", [...hidden, ["rationale", rationale], ...fields]);
+  return followed(
+    t,
+    await t.postForm(form?.[1] ?? "", [...hidden, ["rationale", rationale], ...fields]),
+  );
 };
 
 /**
@@ -87,7 +107,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
    * fields, the reason as typed, and the pressed button's own name and value. The buttons sit in
    * the bar at the foot of the page and name the form by its id.
    */
-  const press = (page: string, outcome: string, rationale = "") => {
+  const press = async (page: string, outcome: string, rationale = "") => {
     const form =
       /<form method="post" action="([^"#]+\/decide)(?:#decision)?" id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(
         page,
@@ -104,7 +124,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       ["rationale", rationale],
       [button[1] ?? "", button[2] ?? ""],
     ];
-    return t.postForm(form[1] ?? "", fields);
+    return followed(t, await t.postForm(form[1] ?? "", fields));
   };
   const lastTo = async (match: (m: OutboundEmail) => boolean) =>
     t.harness.linkIn(await messageTo(t, match));
@@ -578,9 +598,11 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(signedIn.status).toBe(200);
     const signedInPage = await signedIn.text();
     expect(signedInPage).toContain('name="outcome" value="Acknowledge"');
-    const decided = await t.postForm(`/email/${signOff}/decide`, [["outcome", "Acknowledge"]], {
+    const posted = await t.postForm(`/email/${signOff}/decide`, [["outcome", "Acknowledge"]], {
       cookie: approver,
     });
+    expect(posted.status).toBe(303);
+    const decided = await followed(t, posted);
     expect(decided.status).toBe(200);
     expect(await decided.text()).toMatch(/>You chose Acknowledge on \d+ \w+ \d{4}\.</);
     const recorded = await decisions(other.case.id, "sign-off");
@@ -675,9 +697,10 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
       () => t.postForm(`/email/${secret}/decide`, [["outcome", "Return"]]),
     ],
     [
-      "a recorded decision",
+      "a recorded decision, the page it redirects to",
       200,
-      () => t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"]]),
+      async () =>
+        followed(t, await t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"]])),
     ],
     [
       "a post on a used link",
@@ -785,23 +808,24 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     await t?.close();
   });
 
-  it("shows the upload in the decision's form, above its reason, saying what each file replaces", async () => {
+  it("shows the file card above the comments, posting with the decision's form, saying what each file replaces", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     const form =
-      /<form method="post" action="([^"]+)" id="decision" enctype="multipart\/form-data"[^>]*>([\s\S]*?)<\/form>/.exec(
+      /<form method="post" action="([^"]+)" id="decision" enctype="multipart\/form-data"/.exec(
         page,
       );
     expect(form?.[1]).toBe(`/email/${secret}/decide#decision`);
-    expect(form?.[2]).toContain(`formaction="/email/${secret}/evidence"`);
-    expect([...(form?.[2] ?? "").matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
+    const card = /<div id="upload"[^>]*>([\s\S]*?)<section/.exec(page)?.[1] ?? "";
+    expect(card).toContain(`form="decision" formaction="/email/${secret}/evidence"`);
+    expect([...card.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
       "quote",
       "justification",
     ]);
-    expect(form?.[2]).toContain('type="file" name="file" required');
-    expect(form?.[2]).toContain("File, up to 32 MB");
-    expect(form?.[2]).toContain("Any quote added becomes a new version of Quote.");
-    expect(form?.[2]).toContain("Any justification added becomes a new version of Justification.");
-    expect(page.indexOf("enctype=")).toBeLessThan(page.indexOf('name="outcome"'));
+    expect(card).toContain('type="file" name="file" form="decision" required');
+    expect(card).toContain("File, up to 32 MB");
+    expect(card).toContain("Any quote added becomes a new version of Quote.");
+    expect(card).toContain("Any justification added becomes a new version of Justification.");
+    expect(page.indexOf('id="upload"')).toBeLessThan(page.indexOf('name="outcome"'));
     expect(page).not.toContain("<script");
   });
 
@@ -876,9 +900,9 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       document_type_slug: "quote",
     });
     expect(response.status).toBe(303);
-    // The page opens at the form, where "File added" shows, however long the page above it is.
-    expect(response.headers.get("location")).toBe(`/email/${secret}?done=file#upload`);
-    const page = await (await t.app.request(`/email/${secret}?done=file`)).text();
+    // The page opens at the file card, where "File added" shows, however long the page above it is.
+    expect(response.headers.get("location")).toBe(`/email/${secret}#upload`);
+    const page = await (await followed(t, response)).text();
     // A new version of the quote the case already had, which keeps its name.
     expect(page).toMatch(/id="upload"[^>]*>[^<]*<div[^>]*role="status">[\s\S]*?>File added<\/div>/);
     expect(page).toContain("Version 2, replaces version 1");
@@ -901,49 +925,185 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     ).toBeTruthy();
   });
 
-  /** A decision posted from the page with a file chosen, as one press of an Outcome sends it. */
-  const decideWith = async (outcome: string, file: File) => {
-    const page = await (await t.app.request(`/email/${secret}`)).text();
-    const form = /id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(page)?.[1] ?? "";
+  it("keeps what was typed in the decision's fields when Add file is pressed", async () => {
     const body = new FormData();
-    for (const m of form.matchAll(/<input type="hidden" name="evidence_id" value="([^"]*)">/g))
-      body.append("evidence_id", m[1] ?? "");
-    body.set("file", file);
+    body.set("file", new File(["A typed quote."], "typed.txt", { type: "text/plain" }));
+    body.set("document_type_slug", "quote");
+    body.set("rationale", "Kept across Add file.");
+    const response = await t.app.request(`/email/${secret}/evidence`, {
+      method: "POST",
+      headers: { origin },
+      body,
+    });
+    expect(response.status).toBe(303);
+    const page = await (await followed(t, response)).text();
+    expect(page).toContain(">File added</div>");
+    expect(page).toContain(">Kept across Add file.</textarea>");
+    // Shown once: the page read again has neither.
+    const again = await (await t.app.request(`/email/${secret}`)).text();
+    expect(again).not.toContain(">File added</div>");
+    expect(again).not.toContain("Kept across Add file.");
+  });
+
+  /** The page's decision fields as a press of `outcome` sends them, with a file chosen. */
+  const pressWith = (
+    page: string,
+    outcome: string,
+    file: File | undefined,
+    change: (shown: string[]) => string[] = (shown) => shown,
+  ) => {
+    const shown = [
+      ...(/id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(page)?.[1] ?? "").matchAll(
+        /<input type="hidden" name="evidence_id" value="([^"]*)">/g,
+      ),
+    ].map((m) => m[1] ?? "");
+    const body = new FormData();
+    for (const id of change(shown)) body.append("evidence_id", id);
+    body.set("upload_key", /name="upload_key" value="([^"]+)"/.exec(page)?.[1] ?? "");
+    if (file) body.set("file", file);
     body.set("document_type_slug", "quote");
     body.set("rationale", "The second quote.");
     body.set("outcome", outcome);
-    return t.app.request(`/email/${secret}/decide`, { method: "POST", headers: { origin }, body });
+    return { shown, body };
   };
+  const post = (body: FormData, path = secret) =>
+    t.app.request(`/email/${path}/decide`, { method: "POST", headers: { origin }, body });
+  const quoteFile = (text: string) => new File([text], "quote.txt", { type: "text/plain" });
 
-  it("keeps a file chosen with a decision refused, and says both", async () => {
+  it("keeps a file added with a decision refused, says both, and adds nothing on a reload", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    // A stale list of what was shown, so the decision is refused once the file is added.
+    const { body } = pressWith(page, "Submit", quoteFile("Second quote."), (s) => s.slice(1));
     const before = (await documentEvidence()).length;
-    const response = await decideWith(
-      "Nope",
-      new File(["Second quote."], "second.txt", { type: "text/plain" }),
-    );
-    expect(response.status).toBe(422);
-    const page = await response.text();
-    expect(page).toContain(">Not recorded</div>");
-    expect(page).toContain(">File added</div>");
-    // What was typed is kept.
-    expect(page).toContain(">The second quote.</textarea>");
+    const response = await post(body);
+    // The post changed something, so the browser is sent to the page, which says both.
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`/email/${secret}#decision`);
+    const shown = await (await followed(t, response)).text();
+    expect(shown).toContain(">Not recorded</div>");
+    expect(shown).toContain(">File added</div>");
+    expect(shown).toContain(">The second quote.</textarea>");
+    expect((await documentEvidence()).length).toBe(before + 1);
+    // A reload of that post sends the same body: the page's key answers the file already added.
+    const reloaded = await post(body);
+    expect(reloaded.status).toBe(303);
+    expect((await documentEvidence()).length).toBe(before + 1);
+    // The back button reads the page again, which shows what the post said only once.
+    const back = await (await t.app.request(`/email/${secret}`)).text();
+    expect(back).not.toContain(">File added</div>");
     expect((await documentEvidence()).length).toBe(before + 1);
   });
 
-  it("adds the file chosen and decides citing it, in one press", async () => {
-    const response = await decideWith(
-      "Submit",
-      new File(["Third quote, 180 each."], "third.txt", { type: "text/plain" }),
+  it("says the file was added and the decision was not when the decision fails for any reason", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const { body } = pressWith(page, "Submit", quoteFile("Fourth quote."));
+    const failing = vi
+      .spyOn(t.service, "execute")
+      .mockRejectedValueOnce(new Error("Lost the database."));
+    const before = (await documentEvidence()).length;
+    try {
+      const response = await post(body);
+      expect(response.status).toBe(500);
+      const said = await response.text();
+      expect(said).toContain(
+        "The file was added. The decision was not recorded: Something went wrong. Try again later.",
+      );
+      expect(said).not.toContain("Nothing was recorded");
+    } finally {
+      failing.mockRestore();
+    }
+    expect((await documentEvidence()).length).toBe(before + 1);
+  });
+
+  it("adds the file chosen and decides citing exactly what was shown, less what it replaced, plus it, once", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const { shown, body } = pressWith(page, "Submit", quoteFile("Third quote, 180 each."));
+    const response = await post(body);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`/email/${secret}/decided`);
+    const after = await followed(t, response);
+    expect(after.status).toBe(200);
+    expect(await after.text()).toContain("Decision recorded");
+    const [added] = await query<{ id: string; supersedes_evidence_id: string | null }>(
+      t,
+      sql`SELECT e.id, e.supersedes_evidence_id FROM evidence e WHERE e.case_id = ${caseId} ORDER BY e.id DESC LIMIT 1`,
     );
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain("Decision recorded");
-    const added = (await documentEvidence()).at(-1);
     const cited = await query<{ evidence_ids: string[] }>(
       t,
       sql`SELECT d.evidence_ids FROM decisions d WHERE d.case_id = ${caseId} AND d.outcome = 'Submit'
            ORDER BY d.id DESC LIMIT 1`,
     );
-    expect(cited[0]?.evidence_ids).toContain(added?.id);
+    expect(added?.supersedes_evidence_id).toBeTruthy();
+    expect(cited[0]?.evidence_ids).toEqual([
+      ...shown.filter((id) => id !== added?.supersedes_evidence_id),
+      added?.id,
+    ]);
+    // The same press again: the link is used, nothing more is added or recorded.
+    const count = (await documentEvidence()).length;
+    const twice = await post(body);
+    expect(twice.status).toBe(409);
+    expect(await twice.text()).not.toContain("The file was added");
+    expect((await documentEvidence()).length).toBe(count);
+    // The page after is shown once, to the browser that decided; asked for again, the link's own page.
+    const later = await t.app.request(`/email/${secret}/decided`);
+    expect(later.status).toBe(303);
+    expect(later.headers.get("location")).toBe(`/email/${secret}`);
+  });
+
+  it("records a Return without the file chosen with it, and says the file was not added", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Return With File" });
+    await t.harness.drain();
+    const approval = t.harness.linkIn(
+      await messageTo(t, (m) => m.text.includes("Return With File")),
+    );
+    const page = await (await t.app.request(`/email/${approval}`)).text();
+    const { shown, body } = pressWith(page, "Return", quoteFile("Not for a return."));
+    const count = async () =>
+      (
+        await query<{ n: number }>(
+          t,
+          sql`SELECT count(*)::int AS n FROM evidence WHERE case_id = ${other.case.id}`,
+        )
+      )[0]?.n;
+    const before = await count();
+    const response = await post(body, approval);
+    expect(response.status).toBe(303);
+    const after = await (await followed(t, response)).text();
+    expect(after).toContain("Decision recorded");
+    expect(after).toContain(">The file you chose was not added</div>");
+    expect(await count()).toBe(before);
+    const [returned] = await query<{ outcome: string; evidence_ids: string[] }>(
+      t,
+      sql`SELECT outcome, evidence_ids FROM decisions WHERE case_id = ${other.case.id} AND outcome = 'Return'`,
+    );
+    expect(returned).toEqual({ outcome: "Return", evidence_ids: shown });
+  });
+
+  it("decides with no file after a file was refused", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Refused Then Decided" });
+    await t.harness.drain();
+    const approval = t.harness.linkIn(
+      await messageTo(t, (m) => m.text.includes("Refused Then Decided")),
+    );
+    const page = await (await t.app.request(`/email/${approval}`)).text();
+    // Approval asks for no file: the one chosen is refused, and nothing is recorded or added.
+    const refused = await post(pressWith(page, "Approve", quoteFile("Not asked.")).body, approval);
+    expect(refused.status).toBe(422);
+    const said = await refused.text();
+    expect(said).toContain(">Not added</div>");
+    expect(said).toContain(">The second quote.</textarea>");
+    const recorded = () =>
+      query<{ outcome: string }>(
+        t,
+        sql`SELECT outcome FROM decisions WHERE case_id = ${other.case.id}`,
+      );
+    const before = (await recorded()).length;
+    expect(await recorded()).toHaveLength(before);
+    // Pressed again with no file, it records.
+    const response = await post(pressWith(said, "Approve", undefined).body, approval);
+    expect(response.status).toBe(303);
+    expect(await (await followed(t, response)).text()).toContain("Decision recorded");
+    expect(await recorded()).toHaveLength(before + 1);
   });
 });
 
@@ -1214,11 +1374,13 @@ describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => 
     const fields = [
       ...ready.matchAll(/<input type="hidden" name="evidence_id" value="([^"]+)">/g),
     ].map((m): [string, string] => ["evidence_id", m[1] ?? ""]);
-    const sent = await t.postForm(`/email/${secret}/decide`, [
+    const posted = await t.postForm(`/email/${secret}/decide`, [
       ...fields,
       ["rationale", "Both reports are attached."],
       ["outcome", "Submit"],
     ]);
+    expect(posted.status).toBe(303);
+    const sent = await followed(t, posted);
     expect(sent.status).toBe(200);
     const done = await sent.text();
     expect(done).toContain("<title>Sent</title>");

@@ -50,6 +50,11 @@ export interface EmailEvidenceInput {
   documentTypeSlug: string;
   /** The Document's name; the file's name when absent. Ignored for a newer Version. */
   name?: string;
+  /**
+   * The page's one-time key, rendered into its form: a post that repeats it (a reload, a second
+   * press, the back button) answers the file already added and adds no new Version.
+   */
+  uploadKey?: string;
 }
 
 interface EmailAdded {
@@ -59,6 +64,24 @@ interface EmailAdded {
   /** The Evidence item the file replaced as a new Version of its Document, if any. */
   supersedes: string | null;
 }
+
+/** The file added from a page, and whether a repeat of the page's post found it already added. */
+export type EmailAddedFile = EmailAdded & { repeated: boolean };
+
+/** A page's one-time key as the history entry keeps it, for this link alone; none when malformed. */
+const keyOf = (link: ResolvedLink, uploadKey: string | undefined) =>
+  uploadKey && /^[A-Za-z0-9_-]{16,64}$/.test(uploadKey)
+    ? `email-upload:${link.id}:${uploadKey}`
+    : undefined;
+
+/** The file a post with this key already added: its entry is this person's, on this Case. */
+const priorAdd = (ctx: OperationContext, link: ResolvedLink, key: string) =>
+  one<EmailAdded>(
+    ctx.tx,
+    sql`SELECT e.id AS "evidenceId", dv.document_id AS "documentId", e.document_version_id AS "documentVersionId", e.supersedes_evidence_id AS supersedes
+          FROM case_history h JOIN evidence e ON e.history_id = h.id JOIN document_versions dv ON dv.id = e.document_version_id
+         WHERE h.case_id = ${link.caseId} AND h.actor_id = ${link.actor.id} AND h.idempotency_key = ${key}`,
+  );
 
 /** Refuses a type the Requirement does not take, by the engine's rule, before any bytes are stored. */
 async function requireType(ctx: OperationContext, link: ResolvedLink, slug: string) {
@@ -71,16 +94,25 @@ export async function emailAddEvidence(
   executor: ServiceDeps,
   link: ResolvedLink,
   input: EmailEvidenceInput,
-): Promise<EmailAdded> {
+): Promise<EmailAddedFile> {
   const { file } = input;
   checkFileSize(file.sizeBytes, EMAIL_UPLOAD_MAX_BYTES);
   const contentType = file.contentType.trim() || UNKNOWN_CONTENT_TYPE;
   const slug = input.documentTypeSlug;
+  const key = keyOf(link, input.uploadKey);
   const caller: CallerContext = { session: link.session, actor: link.actor, channel: "email" };
   const check = (ctx: OperationContext) => checkMagicLink(ctx, link, input.signedInAs);
+  const again = async () =>
+    key
+      ? await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, (ctx) =>
+          priorAdd(ctx, link, key),
+        )
+      : undefined;
 
   const reserved = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
     await check(ctx);
+    const prior = key ? await priorAdd(ctx, link, key) : undefined;
+    if (prior) return { prior };
     // A participant adds by being asked, which add-evidence's own check holds them to (2).
     if (link.actor.kind !== "external_participant") ctx.require("project.write", link.projectId);
     await requireType(ctx, link, slug);
@@ -92,9 +124,12 @@ export async function emailAddEvidence(
     });
   });
 
+  if ("prior" in reserved) return { ...reserved.prior, repeated: true };
   const stored = await putAndReadBack(executor.ports, reserved.key, file.body, contentType);
 
-  const recorded = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
+  // The entry carries the page's key, unique per person, so two posts racing add the file once.
+  const keyed: CallerContext = key ? { ...caller, idempotencyKey: key } : caller;
+  const recorded = await runAs(executor, keyed, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
     ctx.onRollback(() => ctx.ports.storage.delete(reserved.key));
     await check(ctx);
     await refuseArchived(ctx.tx, link.projectId);
@@ -123,11 +158,17 @@ export async function emailAddEvidence(
         : undefined;
     if (!added) throw new Error("The added file is not on the case.");
     return added;
+  }).catch(async (error: unknown) => {
+    // The other post of the race added it first; this one answers that file.
+    const prior = await again();
+    if (prior) return { ...prior, repeated: true as const };
+    throw error;
   });
+  if ("repeated" in recorded) return recorded;
   await checkUpload(executor, caller, link, recorded.documentVersionId).catch((error: unknown) =>
     console.error("The added file's checks did not run.", cleanError(error)),
   );
-  return recorded;
+  return { ...recorded, repeated: false };
 }
 
 /** The Checks on an added file's type, on the link's Case, after its transaction committed. */

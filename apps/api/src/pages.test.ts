@@ -595,10 +595,12 @@ app.get("/participant/chosen", (c) =>
   }),
 );
 app.get("/participant/sent", (c) => participantDonePage(c, ready));
+app.get("/participant/sent-without-file", (c) =>
+  participantDonePage(c, { ...ready, fileNotAdded: true }),
+);
 app.get("/participant/acknowledged", (c) =>
   participantDonePage(c, {
     ...ready,
-    requirement: { ...ready.requirement, kind: "acknowledgement" },
     evidence: [],
     next: `${org} has your acknowledgement.`,
     done: "Acknowledged",
@@ -639,6 +641,7 @@ const paths = [
   "/decided",
   "/participant",
   "/participant/one-missing",
+  "/participant/sent-without-file",
   "/landing/more-facts",
   "/participant/stuck",
   "/landing/blocked",
@@ -820,7 +823,7 @@ describe("the decision form", () => {
   const buttons = (form: string) =>
     [
       ...form.matchAll(
-        /<button type="submit" form="decision" name="outcome" value="([^"]+)"[^>]*? class="([^"]+)">([^<]+)<\/button>/g,
+        /<button type="submit" form="decision" name="outcome" value="([^"]+)"[^>]*? class="([^"]+)"><span class="truncate">([^<]+)<\/span><\/button>/g,
       ),
     ].map((m) => ({
       value: m[1],
@@ -868,9 +871,15 @@ describe("the decision form", () => {
     const page = await text("/landing/blocked-here");
     inOrder(page, [
       "The quote is missing.",
+      // The file card stands under the Evidence, above the comments, near what is asked.
+      ">Evidence</h2>",
+      '<div id="upload"',
+      ">Comments</h2>",
       'id="decision"',
-      '<p id="decide-line" class="text-sm text-pretty">Add the quote above, then Approve.</p>',
-      'value="Approve"',
+      // The bar's line leads to it, and describes Approve.
+      '<p id="decide-line" class="line-clamp-2 text-sm text-pretty"><a href="#upload"',
+      ">Add the quote above, then Approve.</a></p>",
+      'value="Approve" formnovalidate aria-describedby="decide-line"',
     ]);
     // The checklist says what is missing; "Still needed" does not say it again.
     expect(page).not.toContain("Still needed:");
@@ -881,8 +890,9 @@ describe("the decision form", () => {
   it("disables Approve while what is missing is not this page's to add, and says why", async () => {
     const page = await text("/landing/blocked");
     expect(page).toMatch(/value="Approve" formnovalidate disabled aria-describedby="decide-line"/);
+    expect(page).not.toContain('href="#upload"');
     expect(page).toContain(
-      '<p id="decide-line" class="text-sm text-pretty">The quote is missing.</p>',
+      '<p id="decide-line" class="line-clamp-2 text-sm text-pretty">The quote is missing.</p>',
     );
     // Return and Reject stay.
     expect(page).not.toMatch(/value="(Return|Reject)" formnovalidate disabled/);
@@ -946,16 +956,26 @@ describe("the decision form", () => {
       );
     }
     const page = await text("/landing/outcomes");
-    // One multipart form: the file, Add file posting it alone, and the Outcomes posting it too.
+    // One multipart form, the file card's fields tied to it by its id from above the comments:
+    // Add file posts it alone, an Outcome with it. The card opens with a button that posts nothing,
+    // so Enter in its Name field adds nothing.
     expect(page.match(/<form /g)).toHaveLength(2);
     expect(page).toMatch(/id="decision" enctype="multipart\/form-data"/);
-    inOrder(await formOf("/landing/outcomes"), [
-      'id="upload"',
-      'name="file" required',
-      '<button type="submit" formaction="/email/s/evidence" class=',
+    inOrder(page, [
+      '<div id="upload"',
+      '<button type="submit" form="decision" formmethod="dialog" formnovalidate hidden></button>',
+      '<input type="hidden" name="upload_key" value="',
+      'name="document_type_slug" form="decision"',
+      'name="file" form="decision" required',
+      'name="name" form="decision"',
+      '<button type="submit" form="decision" formaction="/email/s/evidence" class=',
       ">Add file</button>",
+      ">Comments</h2>",
       'name="rationale"',
     ]);
+    // A page with nothing to add posts a small form.
+    expect(await text("/landing/replacing")).toMatch(/id="decision" enctype/);
+    expect(await text("/landing/blocked")).toMatch(/id="decision" class=/);
     // Return and Reject never wait on the file field's own check.
     expect(page.match(/name="outcome" value="[^"]+" formnovalidate/g)).toHaveLength(3);
     // With no decision to make, the file is added on a form of its own.
@@ -1077,8 +1097,9 @@ describe("the decision form", () => {
     expect(form).toMatch(
       /name="rationale"[^>]*>Over &lt;b&gt;&quot;budget&quot;&lt;\/b&gt; &amp; late\.<\/textarea>/,
     );
-    // Only the file, which was refused, is marked.
-    expect(form.match(/aria-invalid="true"/g)).toHaveLength(1);
+    // Only the file, which was refused, is marked, at its card above the comments.
+    expect(form).not.toContain('aria-invalid="true"');
+    expect(page.match(/aria-invalid="true"/g)).toHaveLength(1);
     inOrder(page, ["The evidence cited has been replaced.", 'action="/email/s/decide#decision"']);
   });
 });
@@ -1162,12 +1183,13 @@ describe("an External Participant's page", () => {
       "Add the financial report and performance report above, then Submit.",
       ">Note</label>",
       `Anything ${org} should know.`,
-      ">Submit</button>",
+      ">Submit</span></button>",
       "Avery Admin at",
       "This link works once",
     ]);
     // Two types missing: the type, the file, Add file, Submit, and the note.
-    expect(controls(page)).toHaveLength(5);
+    // And the line over Note, a link to the file.
+    expect(controls(page)).toHaveLength(6);
     expect(page).not.toMatch(/>Name<|Evidence|Comments|Reason|Everything asked for/);
     expect(page.match(/, still needed</g)).toHaveLength(2);
     // Two missing and none asked again: no type is chosen for her.
@@ -1185,7 +1207,7 @@ describe("an External Participant's page", () => {
       '<input type="hidden" name="document_type_slug" value="financial-report">',
     );
     expect(page).toContain(">Financial report, up to 10 MB</label>");
-    expect(controls(page)).toHaveLength(4);
+    expect(controls(page)).toHaveLength(5);
     inOrder(page, [
       'Performance report<span class="sr-only">, added',
       "performance.pdf",
@@ -1203,7 +1225,7 @@ describe("an External Participant's page", () => {
       "</details>",
       ready.ready as string,
       ">Note</label>",
-      ">Submit</button>",
+      ">Submit</span></button>",
     ]);
     expect(page).toContain('href="/email/s/evidence/e1"');
     expect(page).not.toContain('href="/email/s/evidence/e2"');
@@ -1228,7 +1250,7 @@ describe("an External Participant's page", () => {
       "The financial report is missing.",
       '<p id="upload-error" class="text-sm font-medium text-destructive">Choose a file to add.</p>',
       '<input id="upload-file" type="file" name="file" required aria-describedby="upload-error" aria-invalid="true"',
-      ">Submit</button>",
+      ">Submit</span></button>",
     ]);
   });
 
@@ -1249,14 +1271,14 @@ describe("an External Participant's page", () => {
       '<option value="financial-report">Financial report</option>',
       '<option value="performance-report">Performance report</option>',
       ">Add file</button>",
-      ">Submit</button>",
+      ">Submit</span></button>",
     ]);
     expect(page).not.toMatch(/Asked for|still needed/);
   });
 
   it("offers an acknowledgement's button and no upload", async () => {
     const page = await text("/participant/acknowledge");
-    expect(page).toContain(">Acknowledge</button>");
+    expect(page).toContain(">Acknowledge</span></button>");
     expect(page).not.toMatch(/Asked for|Add file|type="file"/);
   });
 
@@ -1272,6 +1294,13 @@ describe("an External Participant's page", () => {
       "Thank you. You can close this page.",
     ]);
     expect(page).not.toMatch(/Decision recorded|You chose|<form/);
+  });
+
+  it("says when a file chosen with an outcome that takes none was not added", async () => {
+    expect(await text("/participant/sent-without-file")).toContain(
+      ">The file you chose was not added</div>",
+    );
+    expect(await text("/participant/sent")).not.toContain("was not added");
   });
 
   it("is titled Acknowledged after an acknowledgement, which the organization has", async () => {
