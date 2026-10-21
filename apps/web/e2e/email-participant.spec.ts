@@ -1,3 +1,4 @@
+import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
@@ -283,7 +284,12 @@ test("an external participant adds her reports and submits from her emailed page
       });
       await page.getByRole("button", { name: "Submit" }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sent");
-      await expect(page.getByText("performance-whole-quarter.pdf")).toBeVisible();
+      // The file went with Submit, a new version of her performance report, which Submit cites.
+      const sent = await api(reviewer.ctx).get<CaseDetail>(casePath as string);
+      const whole = sent.evidence.find((e) => e.original_name === "performance-whole-quarter.pdf");
+      expect(whole, "the file chosen was added").toBeDefined();
+      const q1 = sent.decisions.filter((d) => d.requirement_id === "q1-reports").at(-1);
+      expect(q1?.evidence_ids).toContain(whole?.id);
     });
 
     await test.step("the first link answers that it was used", async () => {

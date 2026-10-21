@@ -74,8 +74,10 @@ export function page(
 ) {
   if (options.csp) c.header("Content-Security-Policy", options.csp);
   return c.html(
+    // The emailed page's decision bar is held at the foot of the screen: whatever takes focus or is
+    // scrolled to stops above it, never under it (WCAG 2.4.11, focus not obscured).
     html`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" class="scroll-pb-36"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title><style>${raw(pageCss)}</style></head>
 <body class="antialiased"><main class="mx-auto flex max-w-xl flex-col gap-8 px-5 pt-8 pb-12">${body}</main></body></html>`,
     status,
