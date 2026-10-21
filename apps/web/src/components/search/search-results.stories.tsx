@@ -29,6 +29,7 @@ const waiting = caseRow(6, {
         name: "Approval",
         due_text: "Due 21 October 2026",
         waiting_on: "waiting on you and anyone else with the Approver role",
+        waiting_on_short: "You and Approver role",
         waiting_on_you: true,
       }),
     ],
@@ -85,7 +86,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * At 1440 px each case is the case list's row, one line: the Project whose best match ranks first
- * leads, and the waiting sentence and its deadline never wrap a word per line.
+ * leads, and whom it waits on, in the engine's short form, and its deadline hold one line.
  */
 export const Results: Story = {
   globals: wide,
@@ -99,7 +100,8 @@ export const Results: Story = {
     const row = within(lists[1] as HTMLElement).getAllByRole("link")[0] as HTMLElement;
     await expect(row).toHaveTextContent("Mosaic Learning");
     await expect(row).toHaveAttribute("href", `/projects/purchasing/cases/${waiting.id}`);
-    // One line of the case list's height, the deadline beside the sentence.
+    await expect(within(row).getByText("You and Approver role")).toBeVisible();
+    // One line of the case list's height, the deadline beside whom it waits on.
     await expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(40);
   },
 };

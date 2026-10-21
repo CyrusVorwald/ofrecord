@@ -876,6 +876,13 @@
       "when": 1792575326382,
       "tag": "0124_records_table",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1792596779930,
+      "tag": "0125_case_lists",
+      "breakpoints": true
     }
   ]
 }

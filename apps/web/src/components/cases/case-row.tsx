@@ -184,20 +184,23 @@ function RequirementLine({
         render={
           <span
             className={cn(
-              "flex min-w-0 flex-1 items-baseline whitespace-nowrap @3xl:max-w-full @3xl:flex-none",
+              "flex min-w-0 flex-1 items-baseline @3xl:max-w-full @3xl:flex-none @3xl:whitespace-nowrap",
               className,
             )}
           />
         }
       >
-        {/* The name keeps up to its share of the line; whom it waits on takes the rest. */}
+        {/*
+         * The name keeps up to its share of the line; whom it waits on takes the rest, and where
+         * narrower than 48rem wraps rather than being cut (product principle 1).
+         */}
         <span className="max-w-1/3 shrink-0 truncate text-foreground @3xl:max-w-64 @3xl:shrink-4">
           {r.name}
         </span>
         {waiting && (
           <>
             <Separator />
-            <span aria-hidden className="min-w-0 truncate">
+            <span aria-hidden className="min-w-0 @3xl:truncate">
               {r.waiting_on_short}
             </span>
             <span className="sr-only">{r.waiting_on}</span>

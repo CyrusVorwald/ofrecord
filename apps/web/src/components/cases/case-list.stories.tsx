@@ -144,6 +144,46 @@ export const OneLinePerRequirementWide: Story = {
   },
 };
 
+/**
+ * On a phone a long role pair beside the overdue mark and "+2" wraps onto a second line rather than
+ * ending in an ellipsis, so whom it waits on is never cut (product principle 1, CL-X1).
+ */
+export const LongRolePairOnAPhone: Story = {
+  name: "Long role pair, phone",
+  globals: phone,
+  args: oneRow({
+    summary: summary(
+      [
+        {
+          ...budget,
+          waiting_on: "sentinel waiting on anyone with the Finance director or Grants manager role",
+          waiting_on_short: "Sentinel Finance director or Grants manager role",
+          overdue: true,
+        },
+        legal,
+        approval,
+      ],
+      true,
+    ),
+  }),
+  play: async ({ canvas }) => {
+    const row = canvas.getByRole("link");
+    const who = shown(
+      within(row).getAllByText("Sentinel Finance director or Grants manager role"),
+    )[0] as HTMLElement;
+    await expect(who.scrollWidth).toBeLessThanOrEqual(who.clientWidth);
+    for (const text of ["Overdue", "+2"]) {
+      const box = (shown(within(row).getAllByText(text))[0] as HTMLElement).getBoundingClientRect();
+      await expect([
+        text,
+        box.width > 0,
+        box.right <= row.getBoundingClientRect().right + 1,
+      ]).toEqual([text, true, true]);
+    }
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
 /** A requirement no one can act on marks its case and says why, for the admin who can fix it (CL-1). */
 export const NoOneCanAct: Story = {
   name: "No one can act",
