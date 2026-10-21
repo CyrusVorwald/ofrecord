@@ -1,6 +1,6 @@
 {
-  "id": "a7a36601-5494-465a-8444-e9f76447f929",
-  "prevId": "72ac9431-ce71-440c-8813-3043f79017b3",
+  "id": "f87a132b-14d6-418e-9b2c-67b8cfe45128",
+  "prevId": "5263dce9-4dee-4685-9d31-a9589ed228fb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5829,6 +5829,28 @@
           ],
           "isUnique": false,
           "where": "\"cases\".\"final_state\" is not null",
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "cases_project_title_trgm_idx": {
+          "name": "cases_project_title_trgm_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "title",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "gin",
           "with": {}
