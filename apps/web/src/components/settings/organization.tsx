@@ -6,7 +6,6 @@ import { type FormEvent, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
 import { ceilingLabels } from "@/lib/format";
@@ -215,19 +214,18 @@ function CeilingRow({ settings, manages }: { settings: Settings; manages: boolea
           </NativeSelect>
         )
       }
-    >
-      {asking !== undefined && (
-        <InlineConfirm
-          text={`From now on: ${ceilingSentences[ceilingWith(settings, asking)]}`}
-          action="Allow"
-          destructive={false}
-          pending={save.isPending}
-          describedBy={offline}
-          onConfirm={() => send(asking)}
-          onCancel={() => setAsking(undefined)}
-        />
-      )}
-      {save.error && <ErrorMessage error={save.error} />}
-    </SettingRow>
+      error={save.error}
+      loosening={
+        asking === undefined
+          ? undefined
+          : {
+              text: `From now on: ${ceilingSentences[ceilingWith(settings, asking)]}`,
+              action: "Allow",
+              pending: save.isPending,
+              onConfirm: () => send(asking),
+              onCancel: () => setAsking(undefined),
+            }
+      }
+    />
   );
 }

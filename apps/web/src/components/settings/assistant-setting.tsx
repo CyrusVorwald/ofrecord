@@ -1,7 +1,5 @@
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useRef, useState } from "react";
-import { ErrorMessage } from "@/components/error-message";
-import { InlineConfirm } from "@/components/inline-confirm";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { assistantLine, assistantWith } from "@/lib/organization-settings";
@@ -76,19 +74,18 @@ export function AssistantRow({ settings, manages }: { settings: Settings; manage
           </NativeSelect>
         )
       }
-    >
-      {asking !== undefined && (
-        <InlineConfirm
-          text="From now on: the assistant answers members and drafts reasons when asked."
-          action="Turn on"
-          destructive={false}
-          pending={save.isPending}
-          describedBy={offline}
-          onConfirm={() => send(asking)}
-          onCancel={() => setAsking(undefined)}
-        />
-      )}
-      {save.error && <ErrorMessage error={save.error} />}
-    </SettingRow>
+      error={save.error}
+      loosening={
+        asking === undefined
+          ? undefined
+          : {
+              text: "From now on: the assistant answers members and drafts reasons when asked.",
+              action: "Turn on",
+              pending: save.isPending,
+              onConfirm: () => send(asking),
+              onCancel: () => setAsking(undefined),
+            }
+      }
+    />
   );
 }

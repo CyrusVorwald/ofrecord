@@ -1,7 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
-import { Toaster } from "@/components/toaster";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { delegationList, memberList, projectList } from "@/lib/tables";
@@ -11,6 +9,7 @@ import {
   grants,
   mockApi,
   offline,
+  offlineInMenu,
   PROJECT_ID,
   page,
   people,
@@ -18,6 +17,7 @@ import {
   type Route,
   session,
   withShell,
+  withToaster,
 } from "@/testing/stories";
 import { DelegationsPage } from "./delegations";
 import { SettingsLoading } from "./settings-layout";
@@ -108,15 +108,7 @@ const meta = {
   component: DelegationsPage,
   parameters: { layout: "fullscreen", queries: queries(delegations) },
   beforeEach: api(),
-  decorators: [
-    withShell,
-    (Story: () => ReactNode) => (
-      <>
-        <Story />
-        <Toaster />
-      </>
-    ),
-  ],
+  decorators: [withShell, withToaster],
 } satisfies Meta<typeof DelegationsPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -376,14 +368,7 @@ export const Problems: Story = {
 export const Offline: Story = {
   beforeEach: offline,
   play: async ({ canvas, userEvent }) => {
-    const why = "You are offline. Changes need a connection.";
-    await expect(canvas.getByText(why)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Actions for your delegation" }));
-    const revoke = await body.findByRole("menuitem", { name: /Revoke/ });
-    await expect(revoke).toHaveAttribute("aria-disabled", "true");
-    await expect(revoke).toHaveTextContent(why);
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+    const why = await offlineInMenu(canvas, userEvent, "Actions for your delegation", /Revoke/);
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
     const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
     await expect(form.getByRole("button", { name: "Delegate" })).toHaveAccessibleDescription(why);

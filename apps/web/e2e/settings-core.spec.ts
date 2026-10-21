@@ -1,4 +1,5 @@
 import { api } from "./support/api.ts";
+import { delegateApprovals } from "./support/delegations.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { openSidebar, phone } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
@@ -56,23 +57,12 @@ test("a delegation planned ahead waits, and one in force today sets the reader a
 
     const delegate = async (starts: string | undefined, until: string) => {
       await page.goto("/settings/delegations");
-      await page.getByRole("button", { name: "Delegate", expanded: false }).click();
-      const form = page.getByRole("form", { name: "Delegate decisions" });
-      const projects = form.getByRole("combobox", { name: "Project" });
-      if (await projects.count()) await projects.selectOption({ label: projectName });
-      await form.getByRole("combobox", { name: "To" }).selectOption({ label: "Rowan Reviewer" });
-      await form.getByRole("checkbox", { name: "Approvals" }).check();
-      if (starts) await form.getByLabel("Starting").fill(starts);
-      await form.getByLabel("Until").fill(until);
-      await form.getByRole("textbox", { name: "Reason (optional)" }).fill("Leave");
-      const [answer] = await Promise.all([
-        page.waitForResponse(
-          (r) => r.url().endsWith("/delegations") && r.request().method() === "POST",
-        ),
-        form.getByRole("button", { name: "Delegate" }).click(),
-      ]);
-      expect(answer.status()).toBe(201);
-      return ((await answer.json()) as { id: string }).id;
+      return delegateApprovals(page, {
+        projectName,
+        ...(starts ? { starts } : {}),
+        until,
+        reason: "Leave",
+      });
     };
 
     ahead = await delegate(day(2), day(9));
