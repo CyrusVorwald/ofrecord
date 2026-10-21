@@ -78,6 +78,7 @@ const commandInput = <B extends z.ZodRawShape>(body: z.ZodObject<B>) =>
 function commandContract<const N extends CaseCommandName>(
   spec: { name: N; tier: 2 | 3 | 4; confirmation: string } & Pick<
     OperationDefinition,
+    | "since"
     | "tierByRequirementKind"
     | "overridesChecks"
     | "permissions"
@@ -360,6 +361,32 @@ export const migrateCase = commandContract({
   errors: ["not-permitted", "not-newer", "condition-blocks-missing", "case-ended"],
 });
 
+/**
+ * Ramp's Remind (wave 7, CL-3): tells the people a requirement waits on that it still does, by a
+ * notice now, recorded on the case. Whoever started the case or someone who manages assignments,
+ * once a day, counted against the organization's cap on the requirement's assignments. A dry run
+ * names whom it would remind.
+ */
+export const remind = commandContract({
+  name: "remind",
+  tier: 2,
+  since: "2026-10-21",
+  permissions: ["project.read"],
+  confirmation: "Reminding {recipients} about {requirement} sends each of them a notice now.",
+  description:
+    "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, once a day, and never past the reminders cap of its assignments. A dry run names whom it would remind.",
+  errors: [
+    "unknown-requirement",
+    "requirement-removed",
+    "not-open",
+    "remind-not-allowed",
+    "remind-no-one",
+    "remind-too-soon",
+    "remind-capped",
+    "case-ended",
+  ],
+});
+
 export const commandContracts = [
   startCase,
   decide,
@@ -376,4 +403,5 @@ export const commandContracts = [
   closeCase,
   reopenCase,
   migrateCase,
+  remind,
 ];

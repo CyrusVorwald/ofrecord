@@ -70,6 +70,17 @@ export type CommandInput =
   /** `claim-assignment` (2): the Actor takes the pool, or gives back their own claim. */
   | { command: "reassign"; requirementId: string; claim: "take" | "release" }
   | { command: "reopen-requirement"; requirementId: string; reason: string }
+  /**
+   * A person's reminder to the people a Requirement waits on (wave 7, CL-3), as Ramp's Remind: who
+   * started the case, or someone who manages assignments, once a day, within the cap of its open
+   * Assignments, which the service reads under the Case lock.
+   */
+  | {
+      command: "remind";
+      requirementId: string;
+      startedByActor: boolean;
+      reminders: { sent: number; max: number; lastAt: Date | null };
+    }
   | { command: "close-case"; reason: string }
   /** `changedAttributes`: the Attributes whose values changed while the Case was ended. */
   | { command: "reopen-case"; reason: string; changedAttributes: string[] }
@@ -117,6 +128,8 @@ export interface Applied {
   supersedesEvidenceId?: string;
   changedAttributes?: string[];
   reassignment?: { actorIds: string[] | null };
+  /** Whom a `remind` reminded. */
+  reminded?: string[];
   migration?: Migration;
   /** Sentences the difference ends with: what a migration does to the Checks. */
   notes?: string[];

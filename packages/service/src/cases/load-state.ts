@@ -73,7 +73,7 @@ interface HistoryRow {
 const calendarPart = (calendar: WorkingCalendar | null) => (calendar ? { calendar } : {});
 
 /** Whom a Case's pools ask as its starter: the Member an App filed it for, else who started it. */
-const starterIdOf = (row: CaseRow & { requested_for_actor_id?: string | null }): string =>
+export const starterIdOf = (row: CaseRow & { requested_for_actor_id?: string | null }): string =>
   row.requested_for_actor_id ?? row.created_by_actor_id;
 
 /** A Case's row as `loadCase` reads it, with its Process's object, its name, and the stored title. */

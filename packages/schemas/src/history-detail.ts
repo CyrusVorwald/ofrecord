@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "./api-versions.ts";
 import { Difference } from "./difference.ts";
 import { RuleRef } from "./drafts.ts";
 import { chatIdentityBases, chatPlatforms, finalStates, holidaySets } from "./lists.ts";
@@ -99,6 +100,8 @@ export const HistoryDetail = z
     changes: z.array(HistoryChange),
     opened: z.array(z.object({ requirement_id: z.string(), at: z.string() })).optional(),
     reassignment: z.object({ actor_ids: z.array(z.string()).nullable() }).optional(),
+    /** On a `remind` (wave 7, CL-3): the people it reminded, whom the Requirement waited on then. */
+    reminded: since(z.object({ actor_ids: z.array(z.string()) }).optional(), "2026-10-21"),
     changed_attributes: z.array(z.string()).optional(),
     migration: z
       .object({

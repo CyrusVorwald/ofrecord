@@ -384,6 +384,50 @@ export async function noticeReminder(
 }
 
 /**
+ * A person's reminder (wave 7, `remind`): one `reminder` notice to each person the Requirement
+ * waits on, on the open Assignment that asks them, the first that does, keyed by the history entry
+ * that records it, so each is told once however many Assignments ask them.
+ */
+export async function noticeManualReminder(
+  ctx: OperationContext,
+  input: {
+    loaded: LoadedCase;
+    requirement: Evaluation["requirements"][number];
+    assignments: { id: string; assignee_actor_id: string | null }[];
+    historyId: string;
+    number: number;
+    max: number;
+  },
+): Promise<string[]> {
+  const asking = new Map<string, string>();
+  for (const a of input.assignments)
+    for (const actorId of recipientsOf(a.assignee_actor_id, input.requirement))
+      if (!asking.has(actorId)) asking.set(actorId, a.id);
+  const recipients = await deadlineRecipientsOf(ctx, input.loaded, input.requirement.id, [
+    ...asking.keys(),
+  ]);
+  const first = input.assignments[0]?.id;
+  const notices = recipients.flatMap((actorId) => {
+    const assignmentId = asking.get(actorId) ?? first;
+    return assignmentId
+      ? [
+          {
+            kind: "reminder" as const,
+            key: `reminder:${input.historyId}:${actorId}`,
+            actorId,
+            projectId: input.loaded.projectId,
+            caseId: input.loaded.row.id,
+            assignmentId,
+            detail: { number: input.number, max: input.max, by: ctx.actor.id },
+          },
+        ]
+      : [];
+  });
+  await createNotices(ctx.tx, scopeOf(ctx), notices);
+  return recipients;
+}
+
+/**
  * The resend a used, expired, or revoked link's page offers: one `resent` notice per link, to the
  * link's own recipient, recorded as the System. The answer is the same whatever the link's state,
  * so the form tells a visitor nothing; the send job drops the notice if the Assignment has closed.

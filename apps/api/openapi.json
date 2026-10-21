@@ -2724,6 +2724,13 @@
                     "null"
                   ]
                 },
+                "due_short": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "due_text": {
                   "type": [
                     "string",
@@ -2735,6 +2742,17 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "no_one_able": {
+                  "type": "boolean",
+                  "x-ofrecord-since": "2026-10-21"
+                },
+                "no_one_able_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-ofrecord-since": "2026-10-21"
                 },
                 "overdue": {
                   "type": "boolean"
@@ -2754,6 +2772,10 @@
                     "null"
                   ]
                 },
+                "waiting_on_short": {
+                  "type": "string",
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "waiting_on_you": {
                   "type": "boolean"
                 }
@@ -2763,11 +2785,15 @@
                 "name",
                 "due_at",
                 "due_text",
+                "due_short",
                 "overdue",
                 "waiting_on_actor_ids",
                 "waiting_on_role",
                 "waiting_on_you",
-                "waiting_on"
+                "waiting_on",
+                "waiting_on_short",
+                "no_one_able",
+                "no_one_able_reason"
               ],
               "type": "object"
             },
@@ -8401,6 +8427,21 @@
             ],
             "type": "object"
           },
+          "reminded": {
+            "properties": {
+              "actor_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "actor_ids"
+            ],
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "separation_bypassed": {
             "properties": {
               "requirement_id": {
@@ -8529,9 +8570,13 @@
               "close_case",
               "reopen_case",
               "migrate_case",
+              "remind",
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "remind": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "decision_id": {
@@ -16764,6 +16809,10 @@
               "record-attribute",
               "references-unresolved",
               "registry-unavailable",
+              "remind-capped",
+              "remind-no-one",
+              "remind-not-allowed",
+              "remind-too-soon",
               "requirement-removed",
               "requirement-unnamed",
               "separation-of-duties",
@@ -17768,6 +17817,13 @@
             ],
             "type": "string",
             "x-ofrecord-open-enum": true
+          },
+          "waiting_on_short": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -17782,7 +17838,8 @@
           "opened_at",
           "due_at",
           "closed_at",
-          "timeliness"
+          "timeliness",
+          "waiting_on_short"
         ],
         "type": "object"
       },
@@ -43322,10 +43379,32 @@
                         ],
                         "type": "string"
                       },
+                      "following": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "x-ofrecord-since": "2026-10-21"
+                      },
                       "milestone_id": {
                         "maxLength": 100,
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "no_one_able": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "x-ofrecord-since": "2026-10-21"
                       },
                       "overdue": {
                         "anyOf": [
@@ -43363,6 +43442,21 @@
                         "maxLength": 100,
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "started_by": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "me"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        ],
+                        "x-ofrecord-since": "2026-10-21"
                       },
                       "started_from": {
                         "format": "date-time",
@@ -44273,6 +44367,58 @@
           },
           {
             "in": "query",
+            "name": "no_one_able",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "me"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "following",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
             "name": "stage_id",
             "required": false,
             "schema": {
@@ -44657,6 +44803,58 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_one_able",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "me"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "following",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -53659,7 +53857,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/read": {
       "post": {
-        "description": "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now.",
+        "description": "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now. The answer says where it stood before.",
         "operationId": "mark-case-read",
         "parameters": [
           {
@@ -53729,10 +53927,18 @@
                       "properties": {
                         "read_through": {
                           "type": "string"
+                        },
+                        "was_read_through": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
-                        "read_through"
+                        "read_through",
+                        "was_read_through"
                       ],
                       "type": "object"
                     },
@@ -54954,6 +55160,238 @@
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/remind": {
+      "post": {
+        "description": "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, once a day, and never past the reminders cap of its assignments. A dry run names whom it would remind.",
+        "operationId": "remind",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "requirement_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CommandOutput"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictError"
+                }
+              }
+            },
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The command was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "cases"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Reminding {recipients} about {requirement} sends each of them a notice now.",
+        "x-ofrecord-kind": "command",
+        "x-ofrecord-refusals": [
+          "unknown-requirement",
+          "requirement-removed",
+          "not-open",
+          "remind-not-allowed",
+          "remind-no-one",
+          "remind-too-soon",
+          "remind-capped",
+          "case-ended",
+          "project-archived"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remove-requirement": {
@@ -56589,6 +57027,231 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/unread": {
+      "post": {
+        "description": "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null. The marker only moves back. The inbox's own read state is left as it is.",
+        "operationId": "mark-case-unread",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "read_through": {
+                    "format": "date-time",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "read_through"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "read_through": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "read_through"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },
@@ -58777,6 +59440,58 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_one_able",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "me"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "following",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -65966,6 +66681,17 @@
                     ],
                     "type": "string"
                   },
+                  "following": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "measure": {
                     "enum": [
                       "cases",
@@ -65986,6 +66712,17 @@
                     "maxLength": 100,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "no_one_able": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "overdue": {
                     "anyOf": [
@@ -66052,6 +66789,21 @@
                     "maxLength": 100,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "started_by": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "me"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      }
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "started_from": {
                     "format": "date-time",
@@ -66780,7 +67532,7 @@
     },
     "/api/v1/projects/{project_id}/requirements": {
       "get": {
-        "description": "The case requirements a filter keeps, in the order they were added to their cases, each with its case, name, kind, status, when it opened, was due, and closed, and how it stands against its due time, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
+        "description": "The case requirements a filter keeps, the open ones past due first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
         "operationId": "list-requirements",
         "parameters": [
           {

@@ -12,11 +12,12 @@ import {
   separationBypass,
   waiveRefusal,
 } from "../evaluate/actions.ts";
+import { waitingOn } from "../evaluate/explain.ts";
 import { actorName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Change } from "../state.ts";
-import { isReopenable } from "../status.ts";
+import { isPending, isReopenable } from "../status.ts";
 import { byCodeUnit } from "../text.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
@@ -30,6 +31,45 @@ import {
   stamp,
   withChanges,
 } from "./context.ts";
+
+/** A day, the least time between two reminders about one Requirement (Ramp's Remind). */
+const REMIND_EVERY_MS = 24 * 3_600_000;
+
+/**
+ * `remind` (wave 7, CL-3): tells the people a Requirement waits on that it still does, recorded on
+ * the Case. Only while it is open and waits on someone; by whoever started the case or someone who
+ * manages assignments; once a day, and never past the cap its open Assignments keep. It changes no
+ * status and no deadline.
+ */
+export const remind: Handler<Input<"remind">> = {
+  check(ctx) {
+    const a = requirementOf(ctx, ctx.input.requirementId);
+    if (isRefusal(a)) return a;
+    const name = a.spec.name;
+    if (!isPending(a.status)) return refusals.notOpen(name, "reminded", statusPhrase[a.status]);
+    const mayRemind =
+      ctx.input.startedByActor || ctx.actor.permissions.includes(permissions.manageAssignments);
+    if (!mayRemind)
+      return refusals.remindNotAllowed(actorName(ctx.state.names.actors, ctx.actor.id), name);
+    if (waitingOn(a).length === 0) return refusals.remindNoOne(name);
+    const { sent, max, lastAt } = ctx.input.reminders;
+    if (sent >= max) return refusals.remindCapped(name, max);
+    if (lastAt && ctx.now.getTime() - lastAt.getTime() < REMIND_EVERY_MS)
+      return refusals.remindTooSoon(name);
+    return null;
+  },
+  apply(ctx) {
+    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
+    return {
+      state: { ...ctx.state, lastSequence: ctx.sequence },
+      authority: ctx.actor.permissions.includes(permissions.manageAssignments)
+        ? "assignments.manage"
+        : "project.write",
+      requirementId: a.id,
+      reminded: [...waitingOn(a)].sort(byCodeUnit),
+    };
+  },
+};
 
 export const addRequirement: Handler<Input<"add-requirement">> = {
   check(ctx) {

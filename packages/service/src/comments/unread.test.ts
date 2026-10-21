@@ -117,6 +117,45 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
     expect(await readThrough("requester", caseId)).toBe(read.read_through);
   });
 
+  it("marks a case read and back, as Mark as read and its Undo do (CL-3)", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Undone" })).case.id;
+    h.clock.advance(1000);
+    await comment("admin", caseId, "One.");
+    h.clock.advance(1000);
+    await comment("reviewer", caseId, "Two.");
+    expect(await unreadIn("requester", caseId)).toBe(2);
+    const read = await h.run<{ read_through: string; was_read_through: string | null }>(
+      "mark-case-read",
+      "requester",
+      { project_id: project_id(), case_id: caseId, read_through: h.clock.now().toISOString() },
+    );
+    expect(await unreadIn("requester", caseId)).toBe(0);
+    expect(read.was_read_through).toBeNull();
+    const undone = await h.run<{ read_through: string | null }>("mark-case-unread", "requester", {
+      project_id: project_id(),
+      case_id: caseId,
+      read_through: read.was_read_through,
+    });
+    expect(undone.read_through).toBeNull();
+    expect(await unreadIn("requester", caseId)).toBe(2);
+    // It never moves the marker forward.
+    const again = await markRead("requester", caseId, h.clock.now().toISOString());
+    await h.run("mark-case-unread", "requester", {
+      project_id: project_id(),
+      case_id: caseId,
+      read_through: new Date(h.clock.now().getTime() + 60_000).toISOString(),
+    });
+    expect(await readThrough("requester", caseId)).toBe(again.read_through);
+    // Another project's case is not found.
+    await expect(
+      h.run("mark-case-unread", "requester", {
+        project_id: project_id(),
+        case_id: "0190a000-0000-7000-8000-00000000dead",
+        read_through: null,
+      }),
+    ).rejects.toSatisfy(isNotFound);
+  });
+
   it("follows a case asked on, decided, or answered on, and leaves it with the project", async () => {
     const caseId = (await h.purchaseToApproval({ vendor: "Asked" })).case.id;
     await h.run("add-requirement", "admin", {

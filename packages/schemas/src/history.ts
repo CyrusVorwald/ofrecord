@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { authorities } from "./actors.ts";
+import { enumSince } from "./api-versions.ts";
 import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
 import { channels, checkOverrideReasonKinds, identificationMethods } from "./lists.ts";
@@ -26,6 +27,7 @@ export const historyCommands = [
   "close_case",
   "reopen_case",
   "migrate_case",
+  "remind",
 ] as const;
 export type HistoryCommand = (typeof historyCommands)[number];
 
@@ -65,7 +67,7 @@ export const HistoryEntryPublic = z
     id: z.string(),
     case_id: z.string(),
     sequence: z.int(),
-    command: z.enum(historyCommands),
+    command: enumSince(z.enum(historyCommands), { remind: "2026-10-21" }),
     process_version_id: z.string(),
     requirement_id: z.string().nullable(),
     /** The Requirement's name as the version in force at the entry named it. */

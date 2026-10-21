@@ -187,6 +187,8 @@ const ClaimAssignment = z.strictObject({
   requirement_id: requirementId,
   release: z.boolean({ error: "Choose whether to release it." }).optional(),
 });
+/** Reminding the people a Requirement waits on (wave 7, CL-3): which Requirement. */
+const Remind = z.strictObject({ requirement_id: requirementId });
 /** Closing or reopening a Case: why. */
 const CaseWithReason = z.strictObject({ reason });
 export const MigrateCase = z.strictObject({ process_version_id: rowId });
@@ -207,4 +209,5 @@ export const commandBodies = {
   "close-case": CaseWithReason,
   "reopen-case": CaseWithReason,
   "migrate-case": MigrateCase,
+  remind: Remind,
 } as const;

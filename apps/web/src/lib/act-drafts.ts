@@ -92,6 +92,7 @@ const caseCommands = [
   "close-case",
   "reopen-case",
   "migrate-case",
+  "remind",
 ] as const satisfies readonly CaseCommandName[];
 // Every case command is listed: a contract added without a line here fails typecheck.
 const _every: Exclude<CaseCommandName, (typeof caseCommands)[number]> extends never ? true : false =

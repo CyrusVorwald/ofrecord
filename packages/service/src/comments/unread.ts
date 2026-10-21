@@ -10,7 +10,7 @@ import { followedCases } from "../notifications/follow.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne } from "../session/index.ts";
+import { exactlyOne, one } from "../session/index.ts";
 
 /**
  * Unread comments (docs/api-surface.md, Collaboration; DECISIONS.md, the unread model). A person
@@ -27,6 +27,10 @@ const unreadOn = (actorId: string, caseId: SQL) =>
 export const unreadCount = (actorId: string, caseId: SQL): SQL =>
   sql`CASE WHEN ${caseId} IN ${followedCases(actorId)} THEN (SELECT count(*)::int FROM ${unreadOn(actorId, caseId)}) ELSE 0 END`;
 
+/** A marker's instant, or null for none. */
+const instantOrNull = (at: unknown): string | null =>
+  at instanceof Date && Number.isFinite(at.getTime()) ? at.toISOString() : null;
+
 /**
  * The caller's marker moves to the newest comment they were shown, never back and never past now,
  * so every instant comes from the server's clock and nothing posted after they looked is read. A
@@ -37,6 +41,10 @@ const markCaseRead = implement(contracts.markCaseRead, {
   scope: "project",
   async handler(ctx, input) {
     const found = await caseIn(ctx.tx, input);
+    const was = await one<{ read_through: unknown }>(
+      ctx.tx,
+      sql`SELECT read_through FROM case_reads WHERE case_id = ${found.id} AND actor_id = ${ctx.actor.id} FOR UPDATE`,
+    );
     const { read_through } = await exactlyOne<{ read_through: Date }>(
       ctx.tx,
       sql`INSERT INTO case_reads (id, organization_id, project_id, case_id, actor_id, read_through, created_by_actor_id)
@@ -48,7 +56,39 @@ const markCaseRead = implement(contracts.markCaseRead, {
     );
     // Viewing the case reads its inbox group, but what asks the reader to act (ADR 0012).
     await readCaseGroup(ctx.tx, scopeOf(ctx), found.id, { sparing: true, through: read_through });
-    return { read_through: read_through.toISOString() };
+    return {
+      read_through: read_through.toISOString(),
+      was_read_through: instantOrNull(was?.read_through),
+    };
+  },
+});
+
+/**
+ * Mark as read's Undo (CL-3): the caller's marker goes back to `read_through`, never forward, and
+ * with none to before the case began, so every comment by someone else is unread again.
+ */
+const markCaseUnread = implement(contracts.markCaseUnread, {
+  scope: "project",
+  async handler(ctx, input) {
+    const found = await caseIn(ctx.tx, input);
+    // Nothing read goes back to before the case began, so every comment on it is unread again.
+    // The marker's guard lets it back only where this transaction says so (migration 0124).
+    const back =
+      input.read_through === null
+        ? sql`(SELECT LEAST(c.created_at, (SELECT min(u.created_at) FROM comments u WHERE u.case_id = c.id)) - interval '1 microsecond'
+                 FROM cases c WHERE c.id = ${found.id})`
+        : sql`${input.read_through}::timestamptz`;
+    await ctx.tx.execute(sql`SELECT set_config('ofrecord.read_marker_back', 'on', true)`);
+    const moved = await one<{ read_through: unknown }>(
+      ctx.tx,
+      sql`UPDATE case_reads SET read_through = LEAST(read_through, ${back})
+           WHERE case_id = ${found.id} AND actor_id = ${ctx.actor.id}
+           RETURNING read_through`,
+    );
+    await ctx.tx.execute(sql`SELECT set_config('ofrecord.read_marker_back', 'off', true)`);
+    return {
+      read_through: input.read_through === null ? null : instantOrNull(moved?.read_through),
+    };
   },
 });
 
@@ -89,4 +129,4 @@ const listUnreadCases = implement(contracts.listUnreadCases, {
   },
 });
 
-export const unreadOperations = [markCaseRead, listUnreadCases];
+export const unreadOperations = [markCaseRead, markCaseUnread, listUnreadCases];

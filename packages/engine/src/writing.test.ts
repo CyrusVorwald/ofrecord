@@ -802,6 +802,12 @@ describe("how the engine writes", () => {
       refusals.reassignNoOne(r),
       refusals.reassignAll(r),
       refusals.reassignNotAllowed(name.actor, r),
+      refusals.remindNoOne(r),
+      refusals.remindTooSoon(r),
+      refusals.remindCapped(r, 3),
+      refusals.remindCapped(r, 1),
+      refusals.remindCapped(r, 0),
+      refusals.remindNotAllowed(name.actor, r),
       refusals.closeBlocked([r], []),
       refusals.closeBlocked([r, name.other], []),
       refusals.closeBlocked([], [name.other]),
@@ -925,6 +931,15 @@ describe("how the engine writes", () => {
       [
         "reassign-not-allowed",
         `${name.actor} cannot reassign ${r}. Only someone who manages assignments can.`,
+      ],
+      ["remind-no-one", `${r} waits on no one, so there is no one to remind.`],
+      ["remind-too-soon", `${r} was reminded less than a day ago. Remind again tomorrow.`],
+      ["remind-capped", `${r} has had its 3 reminders.`],
+      ["remind-capped", `${r} has had its 1 reminder.`],
+      ["remind-capped", `Reminders are off for ${r}.`],
+      [
+        "remind-not-allowed",
+        `${name.actor} cannot remind anyone about ${r}. Whoever started the case, or someone who manages assignments, can.`,
       ],
       [
         "close-blocked",
