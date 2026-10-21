@@ -50,7 +50,7 @@ import type { QueryTime } from "../query/compile.ts";
 import { coverageOf, queryWhere } from "../query/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { containing, uuidArray } from "../sql.ts";
+import { containing, startingWith, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import {
@@ -912,7 +912,41 @@ const getAssignment = implement(contracts.getAssignment, {
   },
 });
 
-export const caseReadOperations = [listCases];
+/**
+ * How well a case matches `q`, lowest first, the one order `search-cases` ranks by across Projects:
+ * the number typed, a title starting with the text, a title holding it, the words in any order.
+ */
+const searchRank = (q: string): SQL => {
+  if (/^\d{1,9}$/.test(q)) return sql`0`;
+  return sql`CASE WHEN c.title ILIKE ${startingWith(q)} THEN 1 WHEN c.title ILIKE ${containing(q)} THEN 2 ELSE 3 END`;
+};
+
+const searchCases = implement(contracts.searchCases, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const where = sql`${caseSearch(input.q)} AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}`;
+    const found = await rows<ListedRow & { search_rank: number }>(
+      ctx.tx,
+      sql`${caseListRows(ctx, sql`, ${searchRank(input.q)} AS search_rank`)}
+           WHERE ${where}
+           ORDER BY search_rank, (c.final_state IS NOT NULL), c.updated_at DESC, c.id
+           LIMIT ${input.limit}`,
+    );
+    const counted = await one<{ total: number }>(
+      ctx.tx,
+      sql`SELECT count(*)::int AS total FROM cases c WHERE ${where}`,
+    );
+    return {
+      items: await caseListItems(
+        ctx,
+        found.map(({ search_rank: _r, ...row }) => row),
+      ),
+      total: counted?.total ?? 0,
+    };
+  },
+});
+
+export const caseReadOperations = [listCases, searchCases];
 
 /** The reads of one Case and of its rows, after `count-case-values` (value-counts.ts). */
 export const caseRowReadOperations = [
