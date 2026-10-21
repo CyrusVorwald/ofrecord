@@ -3,7 +3,7 @@ import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/fie
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
-import { type ComponentProps, type ReactNode, useEffect } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useEffectEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
@@ -137,17 +137,33 @@ export function Check({
   label,
   checked,
   onChange,
+  disabled,
+  description,
 }: {
   id: string;
   label: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean | undefined;
+  /** Why it is as it is, muted after its label: a choice it cannot take says why here. */
+  description?: string | undefined;
 }) {
   return (
-    <Field orientation="horizontal" className="md:w-auto">
-      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+    <Field orientation="horizontal" className="md:w-auto" data-disabled={disabled || undefined}>
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+        aria-describedby={description ? `${id}-description` : undefined}
+      />
       <FieldLabel htmlFor={id} className="items-center font-normal max-md:min-h-11">
         {label}
+        {description && (
+          <span id={`${id}-description`} className="text-muted-foreground">
+            {description}
+          </span>
+        )}
       </FieldLabel>
     </Field>
   );
@@ -167,9 +183,14 @@ export function useProblems(error: Error | null, fields: [path: string, id: stri
   const problems: Record<string, string | undefined> = Object.fromEntries(
     fields.map(([path]) => [path, problemAt(error, path)]),
   );
-  useEffect(() => {
+  // Once per answer: the fields and their problems as they stand when it arrives.
+  const focusFirst = useEffectEvent((answer: Error | null) => {
+    if (!answer) return;
     const first = fields.find(([path]) => problems[path]);
     if (first) focusShown(document.getElementById(first[1]));
+  });
+  useEffect(() => {
+    focusFirst(error);
   }, [error]);
   return { problems, unshown: Object.values(problems).some(Boolean) ? null : error };
 }

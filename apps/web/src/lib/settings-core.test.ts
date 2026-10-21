@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { Webhook } from "@/lib/tables";
 import {
   awayOf,
+  cannotDelegateTo,
   delegationFields,
   delegationGroups,
-  startOfDay,
   undoDelegation,
+  zonedMidnight,
 } from "./delegations";
 import { assistantLine, ceilingLine, ceilingWith, loosens } from "./organization-settings";
 import { failingText, isFailing, lastDeliveryText, lastFailed } from "./webhook-health";
@@ -27,6 +28,7 @@ const delegation = (n: number, fields: Partial<DelegationRow> = {}): DelegationR
   text: `Delegation ${n}.`,
   may_revoke: true,
   group_id: null,
+  time_zone: null,
   ...fields,
 });
 const projects = [
@@ -68,15 +70,20 @@ describe("delegations as the settings show them (SA-6)", () => {
     expect(awayOf([delegation(1, { from_actor_id: "sam" })], "me", names)).toBeUndefined();
   });
 
-  it("undoes a revoke by delegating the rest of its time again, together for a group", async () => {
+  it("undoes a revoke by delegating again only what it ended, together for a group", async () => {
     const sent: [string, unknown][] = [];
     const send = async (operation: string, input: unknown) => {
       sent.push([operation, input]);
       return {};
     };
     const [group] = delegationGroups(
-      [delegation(1, { group_id: "g" }), delegation(2, { group_id: "g", project_id: "p2" })],
-      projects,
+      [
+        delegation(1, { group_id: "g" }),
+        delegation(2, { group_id: "g", project_id: "p2" }),
+        // Ended before by a manager of its project: the Undo never brings it back.
+        delegation(3, { group_id: "g", project_id: "p3", standing: "revoked", may_revoke: false }),
+      ],
+      [...projects, { id: "p3", name: "Facilities" }],
     );
     await undoDelegation(group as NonNullable<typeof group>, "Revoked").revert?.(send as never);
     expect(sent).toEqual([
@@ -88,18 +95,64 @@ describe("delegations as the settings show them (SA-6)", () => {
         }),
       ],
     ]);
-    expect(startOfDay("2026-10-14")).toBe("2026-10-14T00:00:00.000Z");
-    const data = new FormData();
-    data.set("to_actor_id", "lee");
-    data.set("starts", "2026-10-14");
-    data.set("until", "2026-10-20");
-    data.set("reason", " ");
-    expect(delegationFields(data, { from: undefined, kinds: ["approval"] })).toEqual({
+  });
+
+  it("names days at their local midnight in the reader's zone, so tomorrow never starts today", () => {
+    expect(zonedMidnight("2026-10-24", "America/New_York")).toBe("2026-10-24T04:00:00.000Z");
+    expect(zonedMidnight("2026-11-02", "America/New_York")).toBe("2026-11-02T05:00:00.000Z");
+    expect(zonedMidnight("2026-10-24", "UTC")).toBe("2026-10-24T00:00:00.000Z");
+    const data = { to: "lee", starts: "2026-10-24", until: "2026-10-30", reason: " " };
+    const sent = delegationFields(data, {
+      from: undefined,
+      kinds: ["approval"],
+      timeZone: "America/New_York",
+    });
+    expect(sent).toEqual({
       to_actor_id: "lee",
       requirement_kinds: ["approval"],
-      starts_at: "2026-10-14T00:00:00.000Z",
-      ends_at: "2026-10-21T00:00:00.000Z",
+      starts_at: "2026-10-24T04:00:00.000Z",
+      ends_at: "2026-10-31T04:00:00.000Z",
+      time_zone: "America/New_York",
     });
+    // Planned at 21:00 in New York on 23 October, it has not started yet.
+    expect(Date.parse(sent.starts_at ?? "") > Date.parse("2026-10-24T01:00:00Z")).toBe(true);
+  });
+
+  it("says the away line's day in the zone it was named in", () => {
+    const names = (id: string) => ({ lee: "Lee Park" })[id];
+    expect(
+      awayOf(
+        [delegation(1, { ends_at: "2026-10-31T04:00:00.000Z", time_zone: "America/New_York" })],
+        "me",
+        names,
+      ),
+    ).toMatchObject({
+      sentence: "Away until 30 October 2026. Lee Park decides for you.",
+      short: "Away until 30 Oct",
+    });
+  });
+
+  it("says why a delegate cannot act in a project, as the server would refuse them", () => {
+    const directory = {
+      members: [{ id: "m-lee", actor_id: "lee", display_name: "Lee Park", status: "active" }],
+      grants: [
+        { member_id: "m-lee", role_id: "finance", project_id: "p1" },
+        { member_id: "m-lee", role_id: "viewer", project_id: "p2" },
+      ],
+      roles: [
+        { id: "finance", permissions: ["project.cases.read_all", "project.assignments.complete"] },
+        { id: "viewer", permissions: ["project.cases.read_all"] },
+      ],
+    };
+    expect(
+      cannotDelegateTo("lee", projects[0] as { id: string; name: string }, directory),
+    ).toBeUndefined();
+    expect(cannotDelegateTo("lee", projects[1] as { id: string; name: string }, directory)).toBe(
+      "Lee Park cannot decide in Grants.",
+    );
+    expect(cannotDelegateTo("lee", { id: "p3", name: "Facilities" }, directory)).toBe(
+      "Lee Park cannot read every case or decide in Facilities.",
+    );
   });
 });
 

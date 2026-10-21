@@ -4,7 +4,7 @@ import { DelegationsPage } from "@/components/settings/delegations";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { mayDelegate } from "@/lib/session";
 import { openSearch } from "@/lib/settings-sections";
-import { delegationList, memberList, projectList } from "@/lib/tables";
+import { delegationList, grantList, memberList, projectList, roleList } from "@/lib/tables";
 
 /** Delegating one's decisions for a period, and revoking a delegation (2). */
 export const Route = createFileRoute("/_app/settings/delegations")({
@@ -19,6 +19,9 @@ export const Route = createFileRoute("/_app/settings/delegations")({
     await Promise.all([
       queryClient.ensureQueryData(delegationList),
       queryClient.ensureQueryData(memberList),
+      // Whom a delegate can act for in each project, from their grants (the Delegate form).
+      queryClient.ensureQueryData(grantList),
+      queryClient.ensureQueryData(roleList),
       queryClient.ensureQueryData(projectList),
     ]);
   },

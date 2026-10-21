@@ -572,23 +572,25 @@ export const NeedsAttention: Story = {
 };
 
 /**
- * The settings come from the one map the settings area reads: on Members an administrator is
- * offered every other section they see, each found by its words ("webhook"), and not Members, the
- * page they are on; Invite people opens Members with its form. One case found is said in the
- * singular.
+ * The settings come from the one map the settings area reads: on Projects an administrator is
+ * offered every other section they see, each found by its words ("webhook"), and not Projects, the
+ * page they are on, nor its New project, which the page offers itself; Invite people opens Members
+ * with its form. One case found is said in the singular.
  */
 export const OnSettings: Story = {
   name: "On the settings pages",
   parameters: {
-    url: "/settings/members",
+    url: "/settings/projects",
     queries: [...listQueries(), [keys.session(), administrator()]],
   },
   beforeEach: () => mockApi([found(/7/, [caseRow(7)])]),
   play: async ({ userEvent }) => {
     await opened(userEvent);
-    const seen = sectionsFor(administrator()).filter((s) => s !== "Members");
+    const seen = sectionsFor(administrator()).filter((s) => s !== "Projects");
     for (const section of seen) await expect(options()).toContain(section);
-    await expect(options()).not.toContain("Members");
+    await expect(options()).not.toContain("Projects");
+    // The page shown offers its own action, New project, with its key; the palette does not repeat it.
+    await expect(options()).not.toContain("New project");
     await userEvent.keyboard("webhook");
     await waitFor(() => expect(highlighted()).toBe("Webhooks"));
     await userEvent.clear(field());
