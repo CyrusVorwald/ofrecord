@@ -188,6 +188,8 @@ const schemasOwned: Record<string, string> = {
   refusalCodes:
     "The codes the engine and the service refuse with; the scan in refusal-codes.test.ts holds each to an operation, and nothing stores them.",
   sortDirections: "The directions a sorted list offers; nothing stores them.",
+  recordSorts:
+    "The orders list-records offers (wave 7); a Records View stores one as JSON under the case list's schema.",
   caseColumns:
     "The columns a case list shows; a View stores its choice as JSON under its own schema.",
   caseTimeliness:

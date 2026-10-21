@@ -30,6 +30,7 @@ const listing = (all: ReturnType<typeof vendor>[]): Route => [
     return json(200, {
       items: matching.slice(0, limit),
       next_cursor: matching.length > limit ? "sentinel-cursor" : null,
+      total: params.get("cursor") ? null : matching.length,
     });
   },
 ];
