@@ -57,10 +57,10 @@ export function SelectionBar({
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
         <section
           aria-label="Selected rows"
-          className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg max-md:w-full"
+          className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg max-md:w-full max-md:gap-0"
         >
           <p
-            className="shrink-0 px-2 font-medium whitespace-nowrap tabular-nums"
+            className="shrink-0 px-2 font-medium whitespace-nowrap tabular-nums max-md:px-1"
             aria-live="polite"
           >
             {count} selected
@@ -110,7 +110,8 @@ function BarButton({ action, describedBy }: { action: Action; describedBy: strin
           id={barControlId(action.id)}
           variant="ghost"
           size="sm"
-          className="shrink-0"
+          // On a phone the count, Decide on N, Actions, and Clear keep to one line.
+          className="shrink-0 max-md:px-2"
           touch
           disabled={disabled}
           focusableWhenDisabled

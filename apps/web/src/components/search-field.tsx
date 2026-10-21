@@ -77,7 +77,7 @@ export function SearchField({
         </Button>
       )}
       <InputGroup
-        className={shown ? "w-full max-md:order-last max-md:h-11 md:w-60" : "w-60 max-md:hidden"}
+        className={shown ? "w-full max-md:order-last max-md:h-11 md:w-64" : "w-64 max-md:hidden"}
       >
         <InputGroupAddon>
           <SearchIcon aria-hidden />

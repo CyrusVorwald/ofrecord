@@ -105,7 +105,11 @@ export const EveryOpenRequirementOnAPhone: Story = {
     await expect(due.scrollWidth).toBeLessThanOrEqual(due.clientWidth);
     await expect(canvas.getByRole("link")).toHaveAccessibleName(/and 2 more open requirements/);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-    await expect(canvas.getByRole("link").getBoundingClientRect().height).toBeLessThanOrEqual(64);
+    // Whom it waits on wraps rather than being cut (product principle 1).
+    const who = shown(
+      canvas.getAllByText("Sentinel Sentinel budget review role"),
+    )[0] as HTMLElement;
+    await expect(who.scrollWidth).toBeLessThanOrEqual(who.clientWidth);
   },
 };
 
