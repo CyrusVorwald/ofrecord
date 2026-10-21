@@ -533,6 +533,20 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     });
     const leads = (await t.harness.mailTo("approver")).map((m) => m.text.split("\n")[0]);
     expect(leads).toContain("Single audit obtained is overdue and was escalated to you.");
+    // A subaward's notice shows the four key facts its Process names, never its two dozen.
+    const subaward = (await t.harness.mailTo("approver")).find((m) =>
+      m.text.includes("Subaward monitoring, Case"),
+    );
+    const factLines = (subaward?.text ?? "")
+      .split("\n\n")
+      .find((block) => block.startsWith("Amount obligated:"))
+      ?.split("\n");
+    expect(factLines?.map((l) => l.split(":")[0])).toEqual([
+      "Amount obligated",
+      "Period of performance end",
+      "Latest audit",
+      "Entity type",
+    ]);
     const held = quillon["subaward-monitoring"]?.evaluation.conditions ?? [];
     expect(held.map((c) => [c.status, c.sentence])).toEqual([
       [

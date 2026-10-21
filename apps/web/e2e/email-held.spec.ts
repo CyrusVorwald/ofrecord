@@ -130,7 +130,8 @@ test("a requester submits past a held check from the emailed page with JavaScrip
         .getByRole("group", { name: "Vendor on quote" })
         .getByLabel("More about the reason")
         .fill(reason);
-      await decided(200);
+      // Recorded, the post sends the browser on to the page after it.
+      await decided(303);
       await expect(page.getByRole("status")).toContainText("Decision recorded");
     });
 

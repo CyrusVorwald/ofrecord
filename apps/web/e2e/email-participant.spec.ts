@@ -200,7 +200,7 @@ test("an external participant adds her reports and submits from her emailed page
         "Add file",
         "Add the financial report and performance report above, then Submit.",
         ">Note</label>",
-        ">Submit</button>",
+        ">Submit</span></button>",
         `Avery Admin at ${org} added you for ${partyName}.`,
         "This link works once",
       ];
@@ -276,6 +276,10 @@ test("an external participant adds her reports and submits from her emailed page
         const url = `${href.slice(0, href.lastIndexOf("/"))}/${id}`;
         expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(404);
       }
+      // What the page shows the decision citing, before the press.
+      const shownIds = await page
+        .locator('#decision input[type="hidden"][name="evidence_id"]')
+        .evaluateAll((inputs) => inputs.map((i) => (i as HTMLInputElement).value));
       // One press: the file chosen goes with Submit, as DocuSign's Finish takes what was filled.
       await page.locator('input[type="file"]').setInputFiles({
         name: "performance-whole-quarter.pdf",
@@ -289,7 +293,11 @@ test("an external participant adds her reports and submits from her emailed page
       const whole = sent.evidence.find((e) => e.original_name === "performance-whole-quarter.pdf");
       expect(whole, "the file chosen was added").toBeDefined();
       const q1 = sent.decisions.filter((d) => d.requirement_id === "q1-reports").at(-1);
-      expect(q1?.evidence_ids).toContain(whole?.id);
+      // Exactly what was shown, less the report it replaced, plus it.
+      expect(q1?.evidence_ids).toEqual([
+        ...shownIds.filter((id) => id !== whole?.supersedes_evidence_id),
+        whole?.id,
+      ]);
     });
 
     await test.step("the first link answers that it was used", async () => {
