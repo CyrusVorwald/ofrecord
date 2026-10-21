@@ -62,6 +62,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Opens the Filter menu, as a press does, and waits for its search to take focus; answers its trigger. */
+async function openFilter(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  const trigger = canvas.getByRole("combobox", { name: "Filter" });
+  await userEvent.click(trigger);
+  const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
+  await waitFor(() => expect(find).toHaveFocus());
+  return trigger;
+}
+
 /** Nothing set: the search, one Filter control, and the display with its order. */
 export const NoFilters: Story = {
   name: "No filters",
@@ -81,10 +93,7 @@ export const ChoosingAFilter: Story = {
   name: "Choosing a filter",
   globals: wide,
   play: async ({ canvas, args, userEvent }) => {
-    const trigger = canvas.getByRole("combobox", { name: "Filter" });
-    await userEvent.click(trigger);
-    const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
-    await waitFor(() => expect(find).toHaveFocus());
+    const trigger = await openFilter(canvas, userEvent);
     await userEvent.keyboard("Sam");
     // A person is a value of Waiting on and of Started by, each under its field's name.
     const under = (field: string) =>
@@ -110,10 +119,7 @@ export const WaitingOnNoOne: Story = {
   globals: wide,
   args: { search: { assignee_actor_id: "me" } },
   play: async ({ canvas, args, userEvent }) => {
-    const trigger = canvas.getByRole("combobox", { name: "Filter" });
-    await userEvent.click(trigger);
-    const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
-    await waitFor(() => expect(find).toHaveFocus());
+    const trigger = await openFilter(canvas, userEvent);
     await userEvent.keyboard("No one");
     const option = await screen.findByRole("option", { name: "No one" });
     await expect(
@@ -187,10 +193,7 @@ export const PartyFilter: Story = {
     ],
   },
   play: async ({ canvas, args, userEvent }) => {
-    const trigger = canvas.getByRole("combobox", { name: "Filter" });
-    await userEvent.click(trigger);
-    const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
-    await waitFor(() => expect(find).toHaveFocus());
+    const trigger = await openFilter(canvas, userEvent);
     await userEvent.keyboard("Globex");
     await waitFor(() =>
       expect(screen.getByRole("option", { name: "Sentinel Globex" })).toBeVisible(),

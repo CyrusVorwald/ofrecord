@@ -170,3 +170,20 @@ export async function openValueHistory(page: Page, label: string) {
   } else await page.getByRole("button", { name: `History of ${label}` }).click();
   return page.getByRole("dialog", { name: `History of ${label}` });
 }
+
+/** On a phone the Views are a select; on a desktop, tabs. */
+export async function openView(page: Page, name: string) {
+  if (phone(page)) {
+    await page.getByRole("combobox", { name: "View" }).selectOption({ label: name });
+  } else {
+    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name }).click();
+  }
+}
+
+/** j from the page puts focus on the first of `rows`, and again on the second, no Tab first. */
+export async function stepTwoRows(page: Page, rows: Locator) {
+  await page.keyboard.press("j");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(rows.nth(1)).toBeFocused();
+}

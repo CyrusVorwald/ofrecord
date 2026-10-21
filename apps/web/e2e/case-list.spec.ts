@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { axe, openView, phone, stepTwoRows, toast } from "./support/page.ts";
 import { projectId } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -28,14 +28,6 @@ async function chooseFilter(page: Page, filter: string, value: string) {
   await page.getByRole("combobox", { name: "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: "Filter by" }).fill(value);
   await page.getByRole("option", { name: value, exact: true }).click();
-}
-/** On a phone the Views are a select; on a desktop, tabs. */
-async function openView(page: Page, name: string) {
-  if (phone(page)) {
-    await page.getByRole("combobox", { name: "View" }).selectOption({ label: name });
-  } else {
-    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name }).click();
-  }
 }
 const viewIsCurrent = (page: Page, name: string) =>
   phone(page)
@@ -373,10 +365,7 @@ test("j and Enter open a case from the page as it loads, and Back returns to its
   const rows = page.getByRole("list", { name: "Cases" }).getByRole("link");
   await expect(rows).toHaveCount(2);
   // No Tab first: the list takes j from the page.
-  await page.keyboard.press("j");
-  await expect(rows.first()).toBeFocused();
-  await page.keyboard.press("j");
-  await expect(rows.nth(1)).toBeFocused();
+  await stepTwoRows(page, rows);
   const second = (await rows.nth(1).getAttribute("href")) as string;
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`${second}$`));

@@ -35,7 +35,7 @@ const settled = <O,>(sent: Wrote<Row, O>[]): Sorted<Row> => ({
 });
 
 /** Which rows an act applies to, each one that does not with why, in the client's own words. */
-export const sorted = (rows: Row[], reasonOf: (row: Row) => string | undefined): Sorted<Row> =>
+const sorted = (rows: Row[], reasonOf: (row: Row) => string | undefined): Sorted<Row> =>
   sortRows(rows, numberOf, reasonOf);
 
 export const toFollow = (rows: Row[]) =>
