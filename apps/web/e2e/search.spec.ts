@@ -45,8 +45,11 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
       await page.keyboard.press("Escape");
       break;
     }
+    const app = ((await add.textContent()) ?? "").replace(/^Add /, "");
     await add.click();
-    await expect(page.getByText("Your account is connected.")).toBeVisible();
+    // Back from the fake's sign-in, the row says the grant now serves the app.
+    await expect(accounts).toContainText(app, { timeout: 15_000 });
+    await page.waitForLoadState("networkidle");
   }
   await axe(page);
 
