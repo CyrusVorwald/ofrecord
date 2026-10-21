@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { CalendarConnectionsPage } from "@/components/settings/calendar-connections";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { calendarConnections } from "@/lib/meetings";
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_app/settings/calendar")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Calendar">
-      <LoadError what="Your calendars" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="Your calendars" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Calendar" />,

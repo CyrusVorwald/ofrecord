@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { DraftPage } from "@/components/drafts/draft-page";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { draftLink, draftOptions } from "@/lib/act-drafts";
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_app/drafts/$draftId")({
   errorComponent: ({ error }) => (
     <>
       <PageHeader crumbs={[{ label: "Draft" }]} />
-      <LoadError what="This draft" error={error} />
+      <RouteLoadError what="This draft" error={error} />
     </>
   ),
   component: DraftRoute,

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { HoldsPage } from "@/components/settings/holds";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { mayRun } from "@/lib/session";
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_app/settings/holds")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Legal holds">
-      <LoadError what="The legal holds" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="The legal holds" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Legal holds" />,

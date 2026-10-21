@@ -2,7 +2,7 @@ import { useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-quer
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { DraftsGroup } from "@/components/drafts/draft-rows";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { WorkTools } from "@/components/work/work-tools";
@@ -45,7 +45,7 @@ export const Route = createFileRoute("/_app/work")({
   ),
   errorComponent: ({ error }) => (
     <Page>
-      <LoadError what="Your work" error={error} />
+      <RouteLoadError what="Your work" error={error} />
     </Page>
   ),
   component: WorkPage,

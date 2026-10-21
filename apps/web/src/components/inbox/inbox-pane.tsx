@@ -147,7 +147,7 @@ function PaneCase({
   onFocused: () => void;
   onDecided: (result: CaseDetail) => void;
 }) {
-  const { settled, options, state } = useSettledCase(row.case.project_id, row.case.id);
+  const { settled, options, retry, state } = useSettledCase(row.case.project_id, row.case.id);
   const detail = state?.data;
   const anchor = anchorOf(row);
   const shown = settled && detail !== undefined;
@@ -191,6 +191,7 @@ function PaneCase({
         <LoadError
           what={caseLabel(row.case.number, project)}
           error={state.error}
+          retry={retry}
           className="md:px-6"
         />
       ) : (

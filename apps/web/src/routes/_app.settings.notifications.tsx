@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { NotificationsPage } from "@/components/settings/notifications";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { chatIdentitiesOptions, notificationPreferencesOptions } from "@/lib/notifications";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_app/settings/notifications")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Notifications">
-      <LoadError what="Your notification settings" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="Your notification settings" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Notifications" />,

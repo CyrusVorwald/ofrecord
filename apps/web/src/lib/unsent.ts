@@ -1,6 +1,6 @@
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, apiFetch } from "./api";
+import { apiFetch, isTransient } from "./api";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
 
@@ -86,10 +86,6 @@ const inputOf = (slot: Outgoing) => ({
   client_at: new Date(slot.at).toISOString(),
 });
 
-/** Never reached the server, or it failed: sent again once the connection is back. */
-const transient = (error: unknown) =>
-  error instanceof ApiError && (error.status === 0 || error.status >= 500);
-
 function pump(slot: Outgoing) {
   if (slot.sending || !slot.waiting || !onlineManager.isOnline()) return;
   slot.sending = true;
@@ -104,7 +100,7 @@ function pump(slot: Outgoing) {
     (error: unknown) => {
       slot.sending = false;
       // A refusal is not sent again; words that never arrived are, once connected.
-      if (!transient(error)) return pump(slot);
+      if (!isTransient(error)) return pump(slot);
       if (slot.at === at) slot.waiting = true;
     },
   );

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { OrganizationPage } from "@/components/settings/organization";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { administers } from "@/lib/session";
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_app/settings/organization")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Organization">
-      <LoadError what="The settings" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="The settings" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Organization" />,

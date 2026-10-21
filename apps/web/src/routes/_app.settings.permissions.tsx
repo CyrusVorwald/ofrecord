@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import {
   oauthClientList,
   PermissionsPage,
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_app/settings/permissions")({
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Permissions">
-      <LoadError what="The permissions" error={error} className="p-0 md:p-0" />
+      <RouteLoadError what="The permissions" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Permissions" />,
