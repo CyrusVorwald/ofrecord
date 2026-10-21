@@ -11,7 +11,7 @@ ALTER TABLE "case_history" ADD CONSTRAINT "case_history_command_check" CHECK ("c
 ALTER TABLE "notifications" ADD CONSTRAINT "notifications_kind_check" CHECK ("notifications"."kind" in ('assigned', 'reassigned', 'returned', 'overdue', 'resent', 'job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'reminder', 'due_soon', 'meeting_invited', 'view_matched', 'no_one_able'));--> statement-breakpoint
 ALTER TABLE "notifications" ADD CONSTRAINT "notifications_subject_check" CHECK (("notifications"."kind" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able')) = ("notifications"."assignment_id" is null));--> statement-breakpoint
 CREATE OR REPLACE FUNCTION case_reads_guard_update() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
 BEGIN
   IF NEW.read_through < OLD.read_through
      AND COALESCE(current_setting('ofrecord.read_marker_back', true), '') <> 'on' THEN
