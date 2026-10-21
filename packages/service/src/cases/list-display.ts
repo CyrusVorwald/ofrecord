@@ -1,7 +1,7 @@
 import { caseStates, caseTimeliness } from "@ofrecord/schemas/lists";
 import { attributeRef } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
-import { invalid } from "../errors.ts";
+import { invalid, ServiceError } from "../errors.ts";
 import { idKey, instantKey, type KeysetSort, type SortKey, textKey } from "../pagination.ts";
 import { inForce, type QueryAttribute } from "../query/attributes.ts";
 import { endedAt, requirementOpenAt } from "../query/case-fields.ts";
@@ -97,16 +97,23 @@ const stateOf = (time: QueryTime) =>
     ? sql`(CASE WHEN ${endedAt(time)} THEN c.final_state ELSE 'active' END)`
     : sql`COALESCE(c.final_state, 'active')`;
 
-/** The one value an Attribute holds for Case `c` at the list's instant, as text. */
-const oneValue = (a: QueryAttribute, time: QueryTime, part: SQL) => {
-  const holder = a.owner_kind === "object" ? sql`v.record_id = c.record_id` : sql`v.case_id = c.id`;
+/**
+ * The one value an Attribute holds at the list's instant, as `part`: for Case `c`, or, where
+ * `record` names one, for that Record (the records list's own rows).
+ */
+const oneValue = (a: QueryAttribute, time: QueryTime, part: SQL, record = sql`c.record_id`) => {
+  const holder = a.owner_kind === "object" ? sql`v.record_id = ${record}` : sql`v.case_id = c.id`;
   return sql`(SELECT ${part} FROM attribute_values v WHERE v.attribute_id = ${a.id}::uuid AND ${holder} AND ${inForce(time)} ORDER BY v.ordinal LIMIT 1)`;
 };
 
 const refuse = (path: string, message: string) => invalid(message, [{ path: [path], message }]);
 
 /** The Attribute a key names, refusing one the list cannot group or order by. */
-function attributeOf(catalog: QueryCatalog, key: string | undefined, path: string): QueryAttribute {
+export function attributeOf(
+  catalog: QueryCatalog,
+  key: string | undefined,
+  path: string,
+): QueryAttribute {
   if (key === undefined)
     throw refuse(
       path,
@@ -245,25 +252,73 @@ export const numberKey: SortKey = {
   parse: (v) => (/^\d{1,9}$/.test(v) ? sql`${Number(v)}::int` : null),
 };
 
-/** An Attribute's value as an order: a number, an amount, a date, or a time. */
-function attributeOrder(a: QueryAttribute, time: QueryTime, direction: "asc" | "desc"): SortKey {
-  if (["number", "rating", "currency"].includes(a.type)) {
-    const value = oneValue(
-      a,
-      time,
-      sql`CASE WHEN jsonb_typeof(v.value) = 'number' THEN (v.value #>> '{}')::numeric ELSE (v.value->>'amount')::numeric END`,
+/**
+ * An Attribute's value as an order: a number, an amount, a date, or a time. A records list
+ * (`record`, wave 7) also orders by a text, by a choice in its options' order, by yes or no, and by
+ * a reference's display name, as Attio's table sorts any column.
+ */
+function attributeOrder(
+  a: QueryAttribute,
+  time: QueryTime,
+  direction: "asc" | "desc",
+  record?: SQL,
+): SortKey {
+  const value = (part: SQL) => oneValue(a, time, part, record);
+  if (["number", "rating", "currency"].includes(a.type))
+    return nullableNumberKey(
+      value(
+        sql`CASE WHEN jsonb_typeof(v.value) = 'number' THEN (v.value #>> '{}')::numeric ELSE (v.value->>'amount')::numeric END`,
+      ),
+      direction,
     );
-    return nullableNumberKey(value, direction);
-  }
-  if (a.type === "date")
-    return nullableTextKey(oneValue(a, time, sql`v.value #>> '{}'`), direction);
+  if (a.type === "date") return nullableTextKey(value(sql`v.value #>> '{}'`), direction);
   if (a.type === "timestamp")
-    return nullableInstantKey(oneValue(a, time, sql`(v.value #>> '{}')::timestamptz`), direction);
+    return nullableInstantKey(value(sql`(v.value #>> '{}')::timestamptz`), direction);
+  const more = record ? recordOnlyOrder(a, time, direction, value) : null;
+  if (more) return more;
   throw refuse(
     "sort_attribute",
-    `${a.name} has no order; choose a number, an amount, a date, or a time.`,
+    record
+      ? `${a.name} has no order; choose a value of one text, number, amount, date, time, choice, or record.`
+      : `${a.name} has no order; choose a number, an amount, a date, or a time.`,
   );
 }
+
+/** The orders a records list adds: a text, a choice, yes or no, and a reference by its name. */
+function recordOnlyOrder(
+  a: QueryAttribute,
+  time: QueryTime,
+  direction: "asc" | "desc",
+  value: (part: SQL) => SQL,
+): SortKey | null {
+  if (["text", "email", "phone"].includes(a.type))
+    return nullableTextKey(value(sql`lower(v.value #>> '{}')`), direction);
+  if (a.type === "checkbox")
+    return nullableNumberKey(value(sql`(v.value)::boolean::int`), direction);
+  if (a.type === "select") {
+    const order = optionsOf(a.config).map((o) => o.id);
+    return nullableNumberKey(
+      value(sql`array_position(${textArray(order)}, v.value ->> 'option_id')`),
+      direction,
+    );
+  }
+  if (a.type === "record_reference")
+    return nullableTextKey(
+      // The id is read first: the display name's own query binds `v` again.
+      sql`lower(${displayNameOf(sql`(${value(sql`v.value ->> 'record_id'`)})::uuid`, time.asOf ? time.at : null)})`,
+      direction,
+    );
+  return null;
+}
+
+/** A records list's order by an Attribute of Record `records.id` (wave 7). */
+export const recordValueOrder = (
+  catalog: QueryCatalog,
+  key: string | undefined,
+  time: QueryTime,
+  direction: "asc" | "desc",
+): SortKey =>
+  attributeOrder(attributeOf(catalog, key, "sort_attribute"), time, direction, sql`records.id`);
 
 /** The keys an order sorts by, at the list's instant. */
 function orderKeys(
@@ -365,4 +420,54 @@ export function caseListDisplay(
       keys: [...(group?.keys ?? []), ...(subGroup?.keys ?? []), ...orderKeys(input, time, catalog)],
     },
   };
+}
+
+/**
+ * A records list's display as a View or a reader's preference holds it (wave 7, the schema's
+ * `RecordViewDefinition`): an order as made or by an Attribute the list can order by, no grouping,
+ * sub-grouping, or finished cases, and columns that are the Object's Attributes; each refusal at
+ * its path under `at`.
+ */
+export function recordListDisplay(
+  display: RecordDisplayInput,
+  catalog: QueryCatalog,
+  time: QueryTime,
+  at: string[],
+): void {
+  const fail = (key: string, message: string) =>
+    invalid(message, [{ path: [...at, key], message }]);
+  const shapeProblem = recordDisplayShape(display);
+  if (shapeProblem) throw fail(...shapeProblem);
+  if (display.sort === "attribute")
+    try {
+      recordValueOrder(catalog, display.sort_attribute, time, display.direction ?? "asc");
+    } catch (error) {
+      throw error instanceof ServiceError ? fail("sort_attribute", error.message) : error;
+    }
+  const known = new Set(catalog.attributes.map((a) => `attribute:${a.id}`));
+  if ((display.columns ?? []).some((column) => !known.has(column.toLowerCase())))
+    throw fail("columns", "A list of records shows only its object's attributes as columns.");
+}
+
+interface RecordDisplayInput {
+  sort?: string | undefined;
+  sort_attribute?: string | undefined;
+  direction?: "asc" | "desc" | undefined;
+  group?: string | undefined;
+  sub_group?: string | undefined;
+  finished?: string | undefined;
+  columns?: string[] | undefined;
+  insight?: unknown;
+}
+
+/** What a records display holds that a records list has no place for, as a path and a sentence. */
+function recordDisplayShape(display: RecordDisplayInput): [string, string] | null {
+  if (display.sort !== undefined && display.sort !== "created" && display.sort !== "attribute")
+    return ["sort", "A list of records is ordered as made or by an attribute."];
+  if (display.group !== undefined && display.group !== "none")
+    return ["group", "A list of records has no grouping."];
+  const extra = (["sub_group", "finished", "insight"] as const).find(
+    (key) => display[key] !== undefined,
+  );
+  return extra ? [extra, "A list of records has no such setting."] : null;
 }

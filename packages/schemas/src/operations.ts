@@ -203,7 +203,7 @@ export const operations = {
     path: "/objects/{object_id}",
     pathFields: ["object_id"],
     permissions: ["project.definitions.manage"],
-    confirmation: "Change the object's names.",
+    confirmation: "Change the object's names, or which attribute names each record.",
   },
   "create-attribute": {
     method: "POST",
@@ -231,6 +231,12 @@ export const operations = {
     method: "GET",
     path: "/records",
     pathFields: [],
+    permissions: ["project.read"],
+  },
+  "search-records": {
+    method: "GET",
+    path: "/projects/{project_id}/record-search",
+    pathFields: ["project_id"],
     permissions: ["project.read"],
   },
   "get-records-by-ids": {

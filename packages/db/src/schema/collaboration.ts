@@ -252,7 +252,10 @@ export const viewPreferences = pgTable(
         t.viewKey,
       ),
       c.actor(t.actorId),
-      c.check("view_key", sql`${t.viewKey} ~ '^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$'`),
+      c.check(
+        "view_key",
+        sql`${t.viewKey} ~ '^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$'`,
+      ),
       c.index(t.projectId),
     ];
   },

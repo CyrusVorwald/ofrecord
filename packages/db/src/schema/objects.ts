@@ -14,6 +14,12 @@ export const objects = pgTable(
     pluralName: text("plural_name").notNull(),
     slug: text("slug").notNull(),
     isBuiltin: boolean("is_builtin").notNull().default(false),
+    /**
+     * The Attribute whose value names each Record (wave 7, Attio's record label), a text or record
+     * Attribute of this Object; null keeps the rule, its first such Attribute that holds a value.
+     * No foreign key: attributes reference objects, and the service checks it on write.
+     */
+    titleAttributeId: uuid("title_attribute_id"),
     archivedAt: archivedAt(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

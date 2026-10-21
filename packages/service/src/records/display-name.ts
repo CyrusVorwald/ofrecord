@@ -6,7 +6,8 @@ import { uuidArray } from "../sql.ts";
 
 /**
  * A Record's display name (DECISIONS.md, a Record's display name is its first text value): the
- * value of the first `text` or `record_reference` Attribute of its Object, not archived, in
+ * value of the Attribute its Object names records by (`title_attribute_id`, wave 7) when one is
+ * chosen, else of the first `text` or `record_reference` Attribute of its Object, not archived, in
  * creation order, that holds one, on one line, else the Case's own label. A reference reads as the
  * display name of the Record it names, one hop. The Audit package names the Record by it, and every
  * Case read titles the Case by it.
@@ -50,14 +51,17 @@ export const recordDisplayName = (
 
 /**
  * Whether value `v` of Attribute `a` is held now, or at `asOf`, among the Attributes that may title
- * a Record. As of an instant, an Attribute archived since still names the Record.
+ * a Record: the one its Object chose, else any text or record Attribute. As of an instant, an
+ * Attribute archived since still names the Record; the choice is read as it is now.
  */
 const titling = (v: SQL, a: SQL, asOf: Date | null) =>
-  sql`${a}.type IN ('text', 'record_reference') AND ${a}.object_id IS NOT NULL AND ${
-    asOf
-      ? sql`${v}.active_from <= ${asOf} AND (${v}.active_until IS NULL OR ${v}.active_until > ${asOf}) AND (${a}.archived_at IS NULL OR ${a}.archived_at > ${asOf})`
-      : sql`${v}.active_until IS NULL AND ${a}.archived_at IS NULL`
-  }`;
+  sql`${a}.type IN ('text', 'record_reference') AND ${a}.object_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM objects o WHERE o.id = ${a}.object_id AND o.title_attribute_id IS NOT NULL AND o.title_attribute_id <> ${a}.id)
+    AND ${
+      asOf
+        ? sql`${v}.active_from <= ${asOf} AND (${v}.active_until IS NULL OR ${v}.active_until > ${asOf}) AND (${a}.archived_at IS NULL OR ${a}.archived_at > ${asOf})`
+        : sql`${v}.active_until IS NULL AND ${a}.archived_at IS NULL`
+    }`;
 
 /** The title values the Records hold, now or at `asOf`, by Record. */
 async function titleValues(tx: Tx, recordIds: readonly string[], asOf: Date | null) {

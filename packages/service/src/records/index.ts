@@ -12,7 +12,7 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/data";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { nameKeys, numberKey } from "../cases/list-display.ts";
+import { nameKeys, numberKey, recordValueOrder } from "../cases/list-display.ts";
 import { caseListItems, caseListRows, type ListedRow } from "../cases/reads.ts";
 import {
   databaseCode,
@@ -34,12 +34,12 @@ import { idKey, idPage, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { peopleOf } from "../participants.ts";
 import { asSystem } from "../permissions.ts";
 import { mayDefine, refuseArchived } from "../projects.ts";
-import { builtInWhere, queryWhere } from "../query/index.ts";
+import { builtInWhere, queryCatalog, queryWhere } from "../query/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from "../sql.ts";
-import { displayNameOf, recordDisplayNames } from "./display-name.ts";
+import { caseUpdated, displayNameOf, recordDisplayNames, retitleCases } from "./display-name.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -92,7 +92,7 @@ export function recordValueHistory(tx: Tx, input: ValueHistoryInput) {
   );
 }
 
-const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, archived_at, created_at, updated_at`;
+const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, title_attribute_id, archived_at, created_at, updated_at`;
 export const attributeRowColumns = sql`id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at, created_at, updated_at`;
 const recordColumns = sql`id, object_id, project_id, archived_at, created_at`;
 type RecordColumns = Omit<z.input<typeof RecordRow>, "values" | "title" | "title_slug" | "facts">;
@@ -118,6 +118,34 @@ async function loadRecord(ctx: OperationContext, recordId: string, lock = sql``)
   return record;
 }
 
+/** The Record a single reference value names, or null for any other value. */
+const referencedId = (type: string, value: unknown): string | null => {
+  if (type !== "record_reference" || Array.isArray(value)) return null;
+  const id = (value as { record_id?: unknown } | null)?.record_id;
+  return typeof id === "string" ? id : null;
+};
+
+/**
+ * The Records the caller can read among `ids`, each with its Object's slug, so a reference to it
+ * links to its page (wave 7); one they cannot read is left out and stays text.
+ */
+async function recordLinks(ctx: OperationContext, ids: readonly (string | null)[]) {
+  const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
+  if (!wanted.length) return new Map<string, string>();
+  const found = await rows<{ id: string; slug: string }>(
+    ctx.tx,
+    sql`SELECT r.id, o.slug FROM records r JOIN objects o ON o.id = r.object_id
+         WHERE r.id = ANY(${uuidArray(wanted)}) AND (r.project_id IS NULL OR ${ctx.permissions.projectFilter("project.read", sql`r.project_id`)})`,
+  );
+  return new Map(found.map((r) => [r.id, r.slug]));
+}
+
+/** A value's link to the Record it names, if the caller can read it. */
+const linkOf = (links: Map<string, string>, id: string | null) => {
+  const slug = id === null ? undefined : links.get(id);
+  return id !== null && slug !== undefined ? { record_id: id, object_slug: slug } : null;
+};
+
 /**
  * Records with their values, now or at `at`, each with its display name and its values as a person
  * reads them (DECISIONS.md, reads made for a caller carry the sentences a page needs), read with
@@ -140,6 +168,10 @@ const withValues = async (ctx: OperationContext, records: RecordColumns[], at: D
     records.map((r) => ({ record_id: r.id, number: 0 })),
     at,
   );
+  const links = await recordLinks(
+    ctx,
+    read.flatMap((r, i) => r.attributes.map((a) => referencedId(a.type, values[i]?.[a.slug]))),
+  );
   return read.map(({ attributes, ...record }, i): z.input<typeof RecordRow> => {
     const held = values[i] ?? {};
     const titled = titles.attribute(record.id);
@@ -150,7 +182,10 @@ const withValues = async (ctx: OperationContext, records: RecordColumns[], at: D
       title_slug: attributes.find((a) => a.id === titled)?.slug ?? null,
       facts: attributes.flatMap((a) => {
         const text = a.archived_at ? "" : textOf(a, held[a.slug]);
-        return text ? [{ slug: a.slug, label: a.name, text }] : [];
+        const reference = linkOf(links, referencedId(a.type, held[a.slug]));
+        return text
+          ? [{ slug: a.slug, label: a.name, text, ...(reference ? { reference } : {}) }]
+          : [];
       }),
     };
   });
@@ -202,13 +237,55 @@ const updateObject = implement(contracts.updateObject, {
   async handler(ctx, input) {
     const object = await loadObject(ctx, input.object_id);
     await mayDefine(ctx, object.project_id);
+    const naming = input.title_attribute_id;
+    if (naming) await requireNamingAttribute(ctx, object.id, naming);
     await ctx.tx.execute(
-      sql`UPDATE objects SET name = COALESCE(${input.name ?? null}, name), plural_name = COALESCE(${input.plural_name ?? null}, plural_name) WHERE id = ${input.object_id}`,
+      sql`UPDATE objects SET name = COALESCE(${input.name ?? null}, name), plural_name = COALESCE(${input.plural_name ?? null}, plural_name),
+            title_attribute_id = ${naming === undefined ? sql`title_attribute_id` : sql`${naming}::uuid`}
+          WHERE id = ${input.object_id}`,
     );
+    if (naming !== undefined && naming !== object.title_attribute_id)
+      await retitleObjectCases(ctx, object.id);
     definitionChanged(ctx, "object", object.id, object.project_id);
     return loadObject(ctx, input.object_id);
   },
 });
+
+/** The Attribute an Object names its Records by: one of its own, text or a record, not archived. */
+async function requireNamingAttribute(
+  ctx: OperationContext,
+  objectId: string,
+  attributeId: string,
+) {
+  const a = await one<{ type: string; archived_at: Date | null; is_multi_value: boolean }>(
+    ctx.tx,
+    sql`SELECT type, archived_at, is_multi_value FROM attributes WHERE id = ${attributeId} AND object_id = ${objectId}`,
+  );
+  const fail = (message: string) => invalid(message, [{ path: ["title_attribute_id"], message }]);
+  if (!a) throw fail("That attribute is not one of this object's.");
+  if (a.archived_at) throw fail("That attribute is archived.");
+  if (!["text", "record_reference"].includes(a.type) || a.is_multi_value)
+    throw fail("Only a text or a record attribute of one value can name each record.");
+}
+
+/**
+ * Titles every case about the Object's Records again after the Attribute that names them changed,
+ * as the System, since the caller may not read every case; each retitled case is announced.
+ */
+async function retitleObjectCases(ctx: OperationContext, objectId: string) {
+  const retitled = await asSystem(ctx.tx, ctx.session, async (tx) => {
+    const named = await rows<{ record_id: string }>(
+      tx,
+      sql`SELECT DISTINCT c.record_id FROM cases c JOIN records r ON r.id = c.record_id
+           WHERE r.object_id = ${objectId} ORDER BY c.record_id`,
+    );
+    const all: { id: string; project_id: string }[] = [];
+    for (const { record_id } of named)
+      all.push(...(await retitleCases(tx, record_id, sql`record_id = ${record_id}`)));
+    return all;
+  });
+  ctx.emit(caseUpdated(retitled, ["title"], { system: true }));
+}
 
 const createAttribute = implement(contracts.createAttribute, {
   scope: "handler",
@@ -463,6 +540,12 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = ${ctx.clock.now()} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
+    // An archived Attribute names no record: its Object goes back to the rule.
+    const unnamed = await rows(
+      ctx.tx,
+      sql`UPDATE objects SET title_attribute_id = NULL WHERE title_attribute_id = ${input.attribute_id} RETURNING id`,
+    );
+    if (unnamed.length && row.object_id) await retitleObjectCases(ctx, row.object_id);
     definitionChanged(ctx, "attribute", row.id, row.project_id);
     // A text attribute may title its object's open cases; the projections' repair titles them
     // again, in every project with a process on it, those the caller cannot see among them.
@@ -525,6 +608,7 @@ const rankKey = (column: SQL): SortKey => ({
   column,
   cursor: { text: sql`${column}::text` },
   parse: (v) => (/^[012]$/.test(v) ? sql`${Number(v)}::int` : null),
+  direction: "asc",
 });
 
 /**
@@ -540,51 +624,145 @@ export const recordListScope = (
         AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`;
 
 /**
- * An object's Records in the order they were made; with `q`, those whose display name contains it,
- * whatever its case, ranked by `matchRank` and then made order. The display name is read per
- * Record, so the search is a filter over the object's Records, and Postgres's just-in-time
- * compilation, which its cost estimate turns on, adds more time than it saves (DECISIONS.md).
+ * An object's Records in the order they were made, or by one Attribute's value (wave 7), a Record
+ * with none last and then made order; with `q`, those whose display name contains it, whatever its
+ * case, ranked by `matchRank` first. The display name is read per Record, so the search is a
+ * filter over the object's Records, and Postgres's just-in-time compilation, which its cost
+ * estimate turns on, adds more time than it saves (DECISIONS.md). The first page counts them all.
  */
 const listRecords = implement(contracts.listRecords, {
   scope: "handler",
   async handler(ctx, input) {
     const asOf = input.as_of ?? null;
+    const place = { objectId: input.object_id };
     const query = input.filter
       ? (
           await queryWhere(ctx, {
             subject: "records",
-            place: { objectId: input.object_id },
+            place,
             filters: [{ filter: input.filter, path: ["filter"] }],
             asOf,
           })
         ).where
       : sql`true`;
-    const where = sql`${recordListScope(ctx, input)} AND ${query}`;
     const { q } = input;
+    const searched = q === undefined ? sql`true` : sql`t.title ILIKE ${containing(q)}`;
+    const where = sql`${recordListScope(ctx, input)} AND ${query} AND ${searched}`;
+    const title = sql`CROSS JOIN LATERAL (SELECT ${q === undefined ? sql`NULL::text` : displayNameOf(sql`records.id`, asOf)} AS title) t`;
     if (q !== undefined) await ctx.tx.execute(sql`SET LOCAL jit = off`);
-    const found =
-      q === undefined
-        ? await idPage<RecordColumns>(
-            ctx.tx,
-            input,
-            contracts.listRecords.name,
-            sql`${recordColumns} FROM records`,
-            where,
-          )
-        : await pagedRowsBy<RecordColumns>(
-            ctx.tx,
-            input,
-            {
-              name: `${contracts.listRecords.name}:q`,
-              direction: "asc",
-              keys: [rankKey(matchRank(sql`t.title`, q)), idKey(sql`records.id`)],
-            },
-            (p) =>
-              sql`SELECT ${recordColumns}${p.keys} FROM records
-                    CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`records.id`, asOf)} AS title) t
-                   WHERE ${where} AND t.title ILIKE ${containing(q)} AND ${p.after} ${p.tail}`,
-          );
-    return { ...found, items: await withValues(ctx, found.items, asOf) };
+    const order =
+      input.sort === "attribute"
+        ? [
+            recordValueOrder(
+              await queryCatalog(ctx, place),
+              input.sort_attribute,
+              { at: asOf ?? ctx.now, asOf: asOf !== null },
+              input.direction,
+            ),
+          ]
+        : [];
+    const keys = [
+      ...(q === undefined ? [] : [rankKey(matchRank(sql`t.title`, q))]),
+      ...order,
+      idKey(sql`records.id`, order.length ? undefined : input.direction),
+    ];
+    const name = [
+      contracts.listRecords.name,
+      q === undefined ? "" : "q",
+      input.sort,
+      input.sort_attribute ?? "",
+      input.direction,
+    ].join(":");
+    const found = await pagedRowsBy<RecordColumns>(
+      ctx.tx,
+      input,
+      { name, direction: input.direction, keys },
+      (p) =>
+        sql`SELECT ${recordColumns}${p.keys} FROM records ${title}
+             WHERE ${where} AND ${p.after} ${p.tail}`,
+    );
+    const total =
+      input.cursor === undefined
+        ? ((
+            await one<{ total: number }>(
+              ctx.tx,
+              sql`SELECT count(*)::int AS total FROM records ${title} WHERE ${where}`,
+            )
+          )?.total ?? 0)
+        : null;
+    const items = await withValues(ctx, found.items, asOf);
+    return {
+      ...found,
+      total,
+      items,
+      ...(input.cases
+        ? {
+            cases: await casesShown(
+              ctx,
+              items.map((r) => r.id),
+            ),
+          }
+        : {}),
+    };
+  },
+});
+
+/**
+ * The case a records list shows beside each Record (wave 7): its latest open case the caller can
+ * read, else its latest, as the case list's row, and how many more it has.
+ */
+async function casesShown(ctx: OperationContext, recordIds: string[]) {
+  if (!recordIds.length) return [];
+  const extra = sql`, pj.slug AS project_slug,
+    row_number() OVER (PARTITION BY c.record_id ORDER BY (c.final_state IS NULL) DESC, c.created_at DESC, c.id DESC)::int AS place,
+    count(*) OVER (PARTITION BY c.record_id)::int AS of_record`;
+  const found = await rows<ListedRow & { project_slug: string; place: number; of_record: number }>(
+    ctx.tx,
+    sql`SELECT * FROM (${caseListRows(ctx, extra, sql`JOIN projects pj ON pj.id = c.project_id`)}
+          WHERE c.record_id = ANY(${uuidArray(recordIds)})
+            AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}) shown
+        WHERE place = 1`,
+  );
+  const listed = await caseListItems(
+    ctx,
+    found.map(({ project_slug, place, of_record, ...row }) => row),
+  );
+  return found.map((row, i) => ({
+    record_id: row.record_id,
+    case: listed[i] as (typeof listed)[number],
+    project_slug: row.project_slug,
+    more: row.of_record - 1,
+  }));
+}
+
+/**
+ * Records found by name across a Project (wave 7, `search-records`): those of its objects and of
+ * the Organization's that the caller can read, ranked as `list-records` ranks a search, then by
+ * name and id, at most `limit`.
+ */
+const searchRecords = implement(contracts.searchRecords, {
+  scope: "project",
+  async handler(ctx, input) {
+    await ctx.tx.execute(sql`SET LOCAL jit = off`);
+    const items = await rows<{
+      id: string;
+      title: string;
+      object_id: string;
+      object_slug: string;
+      object_name: string;
+    }>(
+      ctx.tx,
+      sql`SELECT records.id, t.title, o.id AS object_id, o.slug AS object_slug, o.name AS object_name
+            FROM records JOIN objects o ON o.id = records.object_id
+            CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`records.id`, null)} AS title) t
+           WHERE o.archived_at IS NULL AND records.archived_at IS NULL
+             AND (o.project_id IS NULL OR o.project_id = ${input.project_id})
+             AND (records.project_id IS NULL OR ${ctx.permissions.projectFilter("project.read", sql`records.project_id`)})
+             AND t.title ILIKE ${containing(input.q)}
+           ORDER BY ${matchRank(sql`t.title`, input.q)}, lower(t.title), records.id
+           LIMIT ${input.limit}`,
+    );
+    return { items };
   },
 });
 
@@ -636,11 +814,16 @@ const getRecordHistory = implement(contracts.getRecordHistory, {
              AND ${p.after} ${p.tail}`,
     );
     const textOf = await valueTexter(ctx.tx, found.items, at);
+    const links = await recordLinks(
+      ctx,
+      found.items.map((v) => referencedId(v.type, v.value)),
+    );
     return {
       ...found,
       items: found.items.map(({ type, config, ...v }) => ({
         ...v,
         text: textOf({ type, config }, v.value),
+        reference: linkOf(links, referencedId(type, v.value)),
       })),
     };
   },
@@ -679,9 +862,19 @@ const listRecordCases = implement(contracts.listRecordCases, {
                 WHERE ${where} GROUP BY pj.id ORDER BY pj.name COLLATE "C", pj.id`,
           )
         : null;
+    const open =
+      input.cursor === undefined
+        ? ((
+            await one<{ open: number }>(
+              ctx.tx,
+              sql`SELECT count(*)::int AS open FROM cases c WHERE ${where} AND c.final_state IS NULL`,
+            )
+          )?.open ?? 0)
+        : null;
     return {
       ...found,
       total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
+      open_total: open,
       projects: counts,
       items: await caseListItems(ctx, found.items),
     };
@@ -802,6 +995,7 @@ export const dataOperations = [
   updateAttribute,
   archiveAttribute,
   listRecords,
+  searchRecords,
   getRecordsByIds,
   getRecordHistory,
   listRecordCases,
