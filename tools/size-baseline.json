@@ -44,8 +44,8 @@
       "reason": "wave 7 shell: forced colours mark the palette's highlighted item, a list's current row, and the sidebar's current place"
     },
     "@ofrecord/web": {
-      "lines": 50033,
-      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
+      "lines": 50037,
+      "reason": "The test-worker cap: the jsdom and story projects take half of OFRECORD_TEST_WORKERS each, the PDF stories all of it, and Playwright's workers"
     },
     "tools": {
       "lines": 2309,
@@ -90,6 +90,10 @@
     "@ofrecord/adapter-google-calendar": {
       "lines": 237,
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
+    },
+    "@ofrecord/typescript-config": {
+      "lines": 16,
+      "reason": "The shared test-worker cap, testWorkers(), that every parallel Vitest config and Playwright read from OFRECORD_TEST_WORKERS"
     }
   }
 }

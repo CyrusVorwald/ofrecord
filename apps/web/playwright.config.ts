@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { testWorkers } from "@ofrecord/typescript-config/test-workers.ts";
 import { defineConfig, devices } from "@playwright/test";
 
 // The repository's .env, as `pnpm dev` reads it, so MAILPIT_URL and the slot's ports reach the tests.
@@ -11,10 +12,13 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 // first (turbo's test:e2e depends on it).
 const port = process.env.PORT || String(Number(process.env.WEB_PORT || 3000) + 100);
 const baseURL = `http://localhost:${port}`;
+// OFRECORD_TEST_WORKERS, from the environment or .env, caps the workers; unset, Playwright's default.
+const workers = testWorkers();
 
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  ...(workers && { workers }),
   reporter: process.env.CI ? "github" : "list",
   // Enter animations off, so a scan or a screenshot sees the settled page.
   use: { baseURL, trace: "retain-on-failure", reducedMotion: "reduce" },

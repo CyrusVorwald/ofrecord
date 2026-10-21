@@ -1,7 +1,17 @@
+import { testWorkers } from "@ofrecord/typescript-config/test-workers.ts";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { shared } from "./vite.shared.ts";
+
+/**
+ * OFRECORD_TEST_WORKERS caps the package's workers: the jsdom workers and the Chromium pages a
+ * story project opens at once (Vitest's browser pool reads only the project's own maxWorkers). The
+ * jsdom and story projects run side by side in one group, where Vitest requires one worker count,
+ * so each takes half the cap, at least one; the PDF stories, alone after them, take all of it.
+ */
+const workers = testWorkers();
+const half = workers && { maxWorkers: Math.max(1, Math.floor(workers / 2)) };
 
 /**
  * Stories as tests in Chromium with axe, one project of them: those tagged `pdf` (the files that
@@ -17,6 +27,7 @@ const stories = (name: string, pdf: boolean, test: Record<string, unknown> = {})
   ],
   test: {
     name,
+    ...half,
     ...test,
     // A story that opens the first PDF in its file waits on PDFium's start (document-viewer.stories.tsx).
     testTimeout: 45_000,
@@ -37,6 +48,7 @@ export default defineConfig({
         resolve: shared.resolve,
         test: {
           name: "web",
+          ...half,
           environment: "jsdom",
           include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
           setupFiles: ["src/testing/setup.ts"],
@@ -48,7 +60,10 @@ export default defineConfig({
       // The stories that draw PDFs run after the rest, alone (sequence.groupOrder): PDFium's
       // WebAssembly is CPU-bound, and beside the jsdom and story workers saturating every core it
       // took 13 to 26 s to draw one page, over the 45 s budget for a story opening ten in turn.
-      stories("pdf stories", true, { sequence: { groupOrder: 1 } }),
+      stories("pdf stories", true, {
+        ...(workers && { maxWorkers: workers }),
+        sequence: { groupOrder: 1 },
+      }),
     ],
   },
 });
