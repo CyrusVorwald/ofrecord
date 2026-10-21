@@ -453,6 +453,13 @@ export const operations = {
     permissions: ["project.route"],
     tier: 3,
   },
+  remind: {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/remind",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+    tier: 2,
+  },
   "list-cases": {
     method: "GET",
     path: "/projects/{project_id}/cases",
@@ -767,6 +774,12 @@ export const operations = {
   "mark-case-read": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/read",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
+  "mark-case-unread": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/unread",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
   },

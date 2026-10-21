@@ -214,6 +214,13 @@ const acts: Record<Exclude<HistoryCommand, "reevaluate">, Act> = {
       : "everyone asked";
     return `reassigned ${requirement(names, entry.requirement_id)} to ${to}`;
   },
+  remind: (entry, names, reader) => {
+    const ids = entry.detail.reminded?.actor_ids ?? [];
+    const whom = ids.length
+      ? joinNames(ids.map((id) => actorName(names.actors, id, reader)))
+      : "the people asked";
+    return `reminded ${whom} about ${requirement(names, entry.requirement_id)}`;
+  },
   migrate_case: (entry, names) =>
     `moved the case to ${names.processVersions[entry.process_version_id] ?? "a new process version"}`,
 };

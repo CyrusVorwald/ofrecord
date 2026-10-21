@@ -82,8 +82,10 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(meta.operations.filter((o) => o.since !== "2026-10-11")).toEqual([
       { name: "search-records", since: "2026-10-21", deprecation: null },
       { name: "list-organization-processes", since: "2026-10-21", deprecation: null },
+      { name: "remind", since: "2026-10-21", deprecation: null },
       { name: "search-cases", since: "2026-10-21", deprecation: null },
       { name: "list-hold-choices", since: "2026-10-21", deprecation: null },
+      { name: "mark-case-unread", since: "2026-10-21", deprecation: null },
     ]);
     expect(typeof meta.features.model_decisions).toBe("boolean");
     // One MCP toolset per registry group, each naming its operations.

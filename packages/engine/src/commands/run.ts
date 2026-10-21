@@ -34,6 +34,7 @@ import {
   addRequirement,
   overrideVeto,
   reassign,
+  remind,
   removeRequirement,
   reopenRequirement,
   waiveRequirement,
@@ -55,6 +56,7 @@ const handlers: { [C in CommandInput["command"]]: Handler<Extract<CommandInput, 
     "close-case": closeCase,
     "reopen-case": reopenCase,
     "migrate-case": migrateCase,
+    remind,
   };
 
 /** The history row fields the engine determines (docs/data-model.md, case_history). */
@@ -303,6 +305,7 @@ const historyDetail = (
     : {}),
   ...(deadlines.length ? { deadlines } : {}),
   ...(a.reassignment ? { reassignment: { actor_ids: a.reassignment.actorIds } } : {}),
+  ...(a.reminded ? { reminded: { actor_ids: a.reminded } } : {}),
   ...(a.changedAttributes ? { changed_attributes: a.changedAttributes } : {}),
   ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
   ...(a.checks ? { checks: a.checks } : {}),

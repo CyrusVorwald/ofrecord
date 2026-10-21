@@ -200,12 +200,42 @@ export const markCaseRead = contract({
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/read",
   input: z.strictObject({ project_id: rowId, case_id: rowId, read_through: instant }),
-  output: z.object({ read_through: z.string() }),
+  output: z.object({
+    read_through: z.string(),
+    /** Where the marker stood before, null when the caller had read nothing: what an Undo puts back. */
+    was_read_through: since(z.string().nullable(), "2026-10-21"),
+  }),
   permissions: ["project.read"],
   // A read marker is the reader's own and changes no record.
   archived: "allowed",
   description:
-    "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now.",
+    "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown. The marker only moves forward and never past now. The answer says where it stood before.",
+});
+
+/**
+ * The Undo of Mark as read (wave 7, CL-3): the caller's marker goes back to where it stood, so the
+ * comments after it are unread again, as Linear's Mark as unread. It never moves forward.
+ */
+export const markCaseUnread = contract({
+  name: "mark-case-unread",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/projects/{project_id}/cases/{case_id}/unread",
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    /** Where the marker goes back to, as `mark-case-read` answered it; null for nothing read. */
+    read_through: instant.nullable(),
+  }),
+  output: z.object({ read_through: z.string().nullable() }),
+  permissions: ["project.read"],
+  archived: "allowed",
+  description:
+    "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null. The marker only moves back. The inbox's own read state is left as it is.",
 });
 
 /** A followed case with comments the caller has not read. */
@@ -796,6 +826,7 @@ export const collaborationContracts = [
   listCommentVersions,
   deleteComment,
   markCaseRead,
+  markCaseUnread,
   listUnreadCases,
   getNotificationPreferences,
   updateNotificationPreferences,

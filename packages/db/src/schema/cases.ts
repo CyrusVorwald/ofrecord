@@ -44,6 +44,7 @@ export const commands = [
   "close_case",
   "reopen_case",
   "migrate_case",
+  "remind",
 ] as const;
 
 export const cases = pgTable(

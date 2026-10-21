@@ -12,9 +12,11 @@ import {
   consequence,
   decisionEvidenceIds,
   difference,
+  evaluate,
   fileTarget,
   historyCommand,
   historyLabels,
+  joinNames,
   preview,
   refusals,
   requirementSpecOf,
@@ -69,6 +71,7 @@ import {
   refused,
   ServiceError,
 } from "../errors.ts";
+import { noticeManualReminder } from "../notifications/index.ts";
 import { resolveReferences } from "../processes/references.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
 import {
@@ -88,7 +91,8 @@ import {
 } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
-import { one } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { confirmationText } from "./confirmation.ts";
@@ -96,7 +100,7 @@ import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
 import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
-import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
+import { type LoadedCase, loadCase, starterIdOf, withDocumentName } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
 import { repairProjections } from "./projections.ts";
 
@@ -856,6 +860,89 @@ function submitScope(
     : null;
 }
 
+interface RemindedAssignment {
+  id: string;
+  assignee_actor_id: string | null;
+  reminders_sent: number;
+  reminders_max: number;
+  reminded_at: Date | null;
+}
+
+/**
+ * `remind` (wave 7, CL-3): the Requirement's open Assignments read under the Case lock, which give
+ * the engine its cap and when it was last reminded; the dry run names whom it reminds, as the
+ * engine's evaluation says the Requirement waits on them. Once its entry is recorded, each person
+ * it waits on is told once, each open Assignment counts the reminder, and `assignment.reminded`
+ * says so, as the scheduled reminder's does, marked as a person's.
+ */
+const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loaded, b, vars) => {
+  vars.requirement = requirementName(loaded, b.requirement_id);
+  const open = await rows<RemindedAssignment>(
+    ctx.tx,
+    sql`SELECT a.id, a.assignee_actor_id, a.reminders_sent, a.reminders_max, a.reminded_at
+          FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+         WHERE a.case_id = ${loaded.row.id} AND cr.requirement_id = ${b.requirement_id} AND a.status = 'open'
+         ORDER BY a.id FOR UPDATE OF a`,
+  );
+  const sent = Math.max(0, ...open.map((a) => a.reminders_sent));
+  const max = open.length ? Math.min(...open.map((a) => a.reminders_max)) : 0;
+  const times = open.flatMap((a) => (a.reminded_at ? [a.reminded_at.getTime()] : []));
+  const lastAt = times.length ? new Date(Math.max(...times)) : null;
+  const requirement = evaluate(loaded.state, ctx.now, undefined, ctx.actor.id).requirements.find(
+    (r) => r.id === b.requirement_id,
+  );
+  vars.recipients = joinNames(
+    (requirement?.waitingOn ?? []).map((id) =>
+      id === ctx.actor.id ? "you" : (loaded.state.names.actors[id] ?? "someone"),
+    ),
+  );
+  const starter = starterIdOf(loaded.row);
+  return {
+    input: {
+      command: "remind",
+      requirementId: b.requirement_id,
+      startedByActor: starter === ctx.actor.id,
+      reminders: { sent, max, lastAt },
+    },
+    async afterPersist(after, historyId) {
+      if (!requirement) return;
+      const number = sent + 1;
+      await noticeManualReminder(after, {
+        loaded,
+        requirement,
+        assignments: open,
+        historyId,
+        number,
+        max,
+      });
+      await after.tx.execute(
+        sql`UPDATE assignments SET reminders_sent = reminders_sent + 1, reminded_at = ${after.now}
+             WHERE id = ANY(${uuidArray(open.map((a) => a.id))})`,
+      );
+      after.emit(
+        open.map((a) => ({
+          type: "assignment.reminded" as const,
+          subjectId: a.id,
+          projectId: loaded.projectId,
+          caseId: loaded.row.id,
+          at: after.now,
+          payload: {
+            case_id: loaded.row.id,
+            requirement_id: b.requirement_id,
+            assignment_id: a.id,
+            number: a.reminders_sent + 1,
+            max: a.reminders_max,
+            warning: false,
+            due_at: requirement.dueAt ?? null,
+            manual: true,
+            by_actor_id: after.actor.id,
+          },
+        })),
+      );
+    },
+  };
+};
+
 /** Every command, declared once each. */
 export const caseCommands = {
   decide: commandOperation(
@@ -962,6 +1049,7 @@ export const caseCommands = {
     lockFirst: lockRecordFirst,
   }),
   "migrate-case": commandOperation(contracts.migrateCase, mapMigrateCase),
+  remind: commandOperation(contracts.remind, mapRemind),
 };
 
 export const commandOperations: Operation[] = Object.values(caseCommands).map((c) => c.operation);
