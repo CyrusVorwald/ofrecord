@@ -70,12 +70,18 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     }>("get-meta", "requester", {});
     expect(meta.release).toBe("development");
     expect(meta.api_versions).toEqual({
-      served: [{ version: "2026-10-11", breaking: false }],
-      newest: "2026-10-11",
+      served: [
+        { version: "2026-10-11", breaking: false },
+        { version: "2026-10-21", breaking: false },
+      ],
+      newest: "2026-10-21",
       oldest: "2026-10-11",
     });
     expect(meta.operations.map((o) => o.name)).toContain("get-meta");
-    expect(meta.operations.every((o) => o.since === "2026-10-11")).toBe(true);
+    // Every operation arrived in the first API version but those added since, each saying when.
+    expect(meta.operations.filter((o) => o.since !== "2026-10-11")).toEqual([
+      { name: "search-cases", since: "2026-10-21", deprecation: null },
+    ]);
     expect(typeof meta.features.model_decisions).toBe("boolean");
     // One MCP toolset per registry group, each naming its operations.
     expect(meta.toolsets).toContainEqual({
