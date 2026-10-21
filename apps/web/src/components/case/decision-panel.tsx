@@ -198,9 +198,7 @@ export function DecisionPanel({
   const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
   const primary = outcomes.find((o) => o.effect === "satisfies");
   const rest = outcomes.filter((o) => o !== primary);
-  // Evidence still missing: the server refuses the satisfying Outcome for certain, so it is not
-  // offered as if it would record; the panel takes no file, the add-file control beside it does.
-  const blocked = requirement.evidence.missing.length > 0;
+  const { missing } = requirement.evidence;
   const buttons = useRef<HTMLDivElement>(null);
   const outcomeAt = (index: number) => buttons.current?.querySelectorAll("button")[index]?.focus();
   useActions(decisionKeys(outcomes.length, outcomeAt));
@@ -323,7 +321,7 @@ export function DecisionPanel({
       id={o === primary ? PRIMARY : undefined}
       variant={variantOf(o, o === primary && !fileLeads)}
       pending={chosen === o.name && command.isPending}
-      disabled={command.isPending || (blocked && o.effect.startsWith("satisfies"))}
+      disabled={offWhile(o, command.isPending, missing)}
       aria-describedby={
         [
           o === primary ? ids.confirm : confirms() && ids.confirmOther,
@@ -440,12 +438,7 @@ export function DecisionPanel({
       >
         {primary && (
           <div id={ids.confirm} className={cn("flex flex-col gap-2", other && "sr-only")}>
-            {/* While a file leads, the add-file control says what is missing; read it here too. */}
-            {blocked && fileLeads ? (
-              <span className="sr-only">{requirement.evidence.missing.join(" ")}</span>
-            ) : (
-              primaryLine
-            )}
+            <PrimaryLine line={primaryLine} missing={missing} fileLeads={fileLeads} />
             {early.line(primary.name, askedFor(primary.name)?.data)}
             <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
           </div>
@@ -464,6 +457,31 @@ export function DecisionPanel({
       </div>
     </div>
   );
+}
+
+/**
+ * An Outcome's button is off while a press is sent, and a satisfying one while Evidence is missing:
+ * the server refuses it for certain, so it is not offered as if it would record; the panel takes no
+ * file, the add-file control beside it does.
+ */
+const offWhile = (o: Outcome, pending: boolean, missing: string[]) =>
+  pending || (missing.length > 0 && o.effect.startsWith("satisfies"));
+
+/**
+ * The line under the satisfying Outcome: its confirmation or refusal; while a file leads, the
+ * add-file control says what is missing, so a screen reader alone reads it here too.
+ */
+function PrimaryLine({
+  line,
+  missing,
+  fileLeads,
+}: {
+  line: ReactNode;
+  missing: string[];
+  fileLeads: boolean;
+}) {
+  if (!fileLeads || missing.length === 0) return line;
+  return <span className="sr-only">{missing.join(" ")}</span>;
 }
 
 /** The satisfying Outcome leads in the brand colour; a negative one is destructive, in outline. */
