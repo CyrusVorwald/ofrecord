@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 
+/** The title with no page to name it, as the server renders the document. */
+const FALLBACK = "OfRecord";
+
 /**
  * The document title, as Linear resolves one for each route: the page's own name, its last crumb,
  * unless the page names itself better (`title`: "Case 9 Pinecrest Furniture", "Inbox (24)",
@@ -10,7 +13,7 @@ export function pageTitle(crumbs: readonly { label: string }[], title?: string):
   if (title) return title;
   const [first, second] = crumbs;
   if (crumbs.length === 2 && first && second) return within(first.label, second.label);
-  return crumbs.at(-1)?.label ?? "OfRecord";
+  return crumbs.at(-1)?.label ?? FALLBACK;
 }
 
 /** A place within another, as Linear writes a team's page: "Purchasing › Cases". */
@@ -20,13 +23,25 @@ export const within = (...parts: string[]) => parts.join(" › ");
 export const inboxTitle = (unread: number | undefined) =>
   unread ? `Inbox (${unread > 99 ? "99+" : unread})` : "Inbox";
 
-/** Sets the document's title while the page that names it is shown, and puts back the one before. */
+/**
+ * The titles of the pages shown, the latest last. A page that arrives can mount before the one it
+ * replaces leaves, so a page leaving hands the title to the one still shown, never back to an
+ * older one.
+ */
+const shown: { title: string }[] = [];
+const show = () => {
+  document.title = shown.at(-1)?.title ?? FALLBACK;
+};
+
+/** Sets the document's title while the page that names it is shown. */
 export function useDocumentTitle(title: string) {
   useEffect(() => {
-    const before = document.title;
-    document.title = title;
+    const entry = { title };
+    shown.push(entry);
+    show();
     return () => {
-      document.title = before;
+      shown.splice(shown.indexOf(entry), 1);
+      show();
     };
   }, [title]);
 }
