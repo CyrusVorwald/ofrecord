@@ -32,8 +32,8 @@
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 14541,
-      "reason": "wave 7 shell: the search-cases contract, one ranked search across projects"
+      "lines": 14545,
+      "reason": "wave 7 shell: the search-cases contract and its API version"
     },
     "@ofrecord/service": {
       "lines": 47767,
