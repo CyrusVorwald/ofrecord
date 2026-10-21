@@ -133,9 +133,10 @@ function useCurrentInView(path: string) {
   const strip = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = strip.current;
-    // Found by its attribute in code: a selector string would read as a class to the token check.
+    // The section shown's own link, found by its address in code: a selector string would read
+    // as a class to the token check.
     const current = Array.from(nav?.querySelectorAll<HTMLElement>("a") ?? []).find(
-      (a) => a.getAttribute("aria-current") === "page",
+      (a) => a.getAttribute("href") === path,
     );
     if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return;
     nav.scrollTo({ left: current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2 });
@@ -207,7 +208,7 @@ export function SettingsLayout({
               >
                 {label}
                 {label === "Webhooks" && failing > 0 && (
-                  <span className="text-xs text-destructive tabular-nums md:ml-auto">
+                  <span className="text-xs text-muted-foreground tabular-nums md:ml-auto">
                     <span aria-hidden>{failing}</span>
                     <span className="sr-only">{failing} failing</span>
                   </span>

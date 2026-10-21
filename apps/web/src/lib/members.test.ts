@@ -23,6 +23,7 @@ const member = (name: string, status: Member["status"], more: Partial<Member> = 
   joined_at: status === "invited" ? null : at,
   last_seen_at: null,
   away_until: null,
+  invited_at: status === "invited" ? at : null,
   ...more,
 });
 const everyone = [
@@ -70,6 +71,15 @@ describe("the members table", () => {
     expect(standingOf(member("Ada", "active"), now)).toBeUndefined();
     expect(formatMonth(at)).toBe("Oct 2026");
     expect(lastSeenText(member("Ada", "active"), now)).toBe("Never");
+    expect(lastSeenText(member("Ada", "active", { last_seen_at: now.toISOString() }), now)).toBe(
+      "Just now",
+    );
+    expect(standingOf(member("Quinn", "removed", { joined_at: null }), now)).toBe(
+      "Invitation cancelled",
+    );
+    expect(
+      standingOf(member("Pat", "invited", { invited_at: "2026-10-20T12:00:00.000Z" }), now),
+    ).toBe("Invited 1 day ago");
     expect(
       lastSeenText(member("Ada", "active", { last_seen_at: "2026-10-21T10:00:00.000Z" }), now),
     ).toBe("2 hours ago");

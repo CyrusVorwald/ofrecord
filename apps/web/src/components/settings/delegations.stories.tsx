@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
+import { zonedMidnight } from "@/lib/delegations";
 import { keys } from "@/lib/keys";
-import { delegationList, memberList, projectList } from "@/lib/tables";
+import { delegationList, grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   directoryQuery,
@@ -54,6 +55,7 @@ const delegation = (n: number, fields: Partial<Delegation> = {}): Delegation => 
   text: `Sentinel delegation ${n}.`,
   may_revoke: true,
   group_id: null,
+  time_zone: null,
   ...fields,
 });
 const delegations = [
@@ -74,7 +76,28 @@ const manager = session(people.ada, {
   },
 });
 
+const FINANCE = id(301);
+const roles = [
+  {
+    id: FINANCE,
+    name: "Finance",
+    permissions: ["project.cases.read_all", "project.assignments.complete"],
+    is_builtin: true,
+    created_at: at,
+  },
+];
+/** Rowan decides in Purchasing and in Grants; Sam in neither, so a delegation to Sam says why. */
+const roleGrants = [PROJECT_ID, grants.id].map((projectId, n) => ({
+  id: id(400 + n),
+  member_id: id(102),
+  role_id: FINANCE,
+  project_id: projectId,
+  created_at: at,
+  revoked_at: null,
+}));
 const queries = (rows: Delegation[], reader = decider, projects = [purchasing()]) => [
+  [grantList.queryKey, page(roleGrants)],
+  [roleList.queryKey, page(roles)],
   [delegationList.queryKey, page(rows)],
   [memberList.queryKey, page(members)],
   [projectList.queryKey, page(projects)],
@@ -100,6 +123,8 @@ const api =
       [/GET \/api\/v1\/delegations/, () => json(200, page(after))],
       [/GET \/api\/v1\/members/, () => json(200, page(members))],
       [/GET \/api\/v1\/projects/, () => json(200, page([purchasing()]))],
+      [/GET \/api\/v1\/role-grants/, () => json(200, page(roleGrants))],
+      [/GET \/api\/v1\/roles/, () => json(200, page(roles))],
     ]);
   };
 
@@ -216,13 +241,16 @@ export const DelegateApprovals: Story = {
     await userEvent.type(form.getByLabelText("Until"), "2026-10-20");
     await userEvent.type(form.getByRole("textbox", { name: "Reason (optional)" }), "Leave");
     await userEvent.click(form.getByRole("button", { name: "Delegate" }));
+    // Each day at local midnight in the reader's own zone, sent with it.
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     await waitFor(() =>
       expect(sent).toEqual([
         {
           to_actor_id: people.rowan.id,
           requirement_kinds: ["approval"],
-          starts_at: "2026-10-14T00:00:00.000Z",
-          ends_at: "2026-10-21T00:00:00.000Z",
+          starts_at: zonedMidnight("2026-10-14", zone),
+          ends_at: zonedMidnight("2026-10-21", zone),
+          time_zone: zone,
           reason: "Leave",
         },
       ]),
@@ -325,12 +353,20 @@ export const SetAway: Story = {
       [purchasing(), grants],
     ),
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     const form = within(await canvas.findByRole("form", { name: "Delegate decisions" }));
-    await expect(form.getByRole("combobox", { name: "Project" })).toHaveDisplayValue(
-      "All my projects (2)",
-    );
+    const projects = within(form.getByRole("group", { name: "Projects" }));
+    await expect(projects.getByRole("checkbox", { name: /Purchasing/ })).toBeChecked();
+    await expect(projects.getByRole("checkbox", { name: /Sentinel grants/ })).toBeChecked();
     await expect(form.getByRole("checkbox", { name: "Approvals" })).toBeChecked();
+    // Sam decides in neither project: each is shown unticked, saying why.
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "To" }), people.sam.id);
+    const grantsBox = projects.getByRole("checkbox", { name: /Sentinel grants/ });
+    await expect(grantsBox).not.toBeChecked();
+    await expect(grantsBox).toHaveAttribute("aria-disabled", "true");
+    await expect(grantsBox).toHaveAccessibleDescription(
+      "Sam Lee cannot read every case or decide in Sentinel grants.",
+    );
   },
 };
 
@@ -392,4 +428,40 @@ export const Phone: Story = {
 
 export const Loading: StoryObj = {
   render: () => <SettingsLoading section="Delegations" />,
+};
+
+const both = session(people.ada, {
+  organization: [],
+  projects: {
+    [PROJECT_ID]: ["project.read", "project.assignments.complete"],
+    [grants.id]: ["project.read", "project.assignments.complete"],
+  },
+});
+/** Two projects ticked are one group, sent together with the projects chosen (wave 7, SA-6). */
+export const AcrossChosenProjects: Story = {
+  parameters: { queries: queries(delegations, both, [purchasing(), grants]) },
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/delegations$/,
+      () =>
+        json(201, {
+          items: [delegation(6, { group_id: id(91) }), delegation(7, { group_id: id(91) })],
+        }),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
+    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "To" }), people.rowan.id);
+    await userEvent.click(form.getByRole("checkbox", { name: /Sentinel grants/ }));
+    await userEvent.click(form.getByRole("checkbox", { name: "Approvals" }));
+    await userEvent.type(form.getByLabelText("Until"), "2026-10-20");
+    await userEvent.click(form.getByRole("button", { name: "Delegate" }));
+    await waitFor(() =>
+      expect(sent[0]).toMatchObject({
+        project_ids: [PROJECT_ID, grants.id],
+        to_actor_id: people.rowan.id,
+      }),
+    );
+  },
 };

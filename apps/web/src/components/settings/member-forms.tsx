@@ -1,9 +1,11 @@
+import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { type FormEvent, useId, useState } from "react";
+import { useForm, useStore } from "@tanstack/react-form";
+import { useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import { problemAt, Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { emailsOf } from "@/lib/members";
@@ -20,11 +22,8 @@ export interface InviteAgain {
   name: string;
 }
 
-/** A grant as the role and where selects give it; "Across the organization" is the empty value. */
-const grantOf = (data: FormData) => ({
-  role_id: String(data.get("role_id") ?? ""),
-  project_id: String(data.get("project_id") ?? "") || null,
-});
+/** A grant the form gives: a role, in one project or, with null, across the organization. */
+type GrantValues = { role_id: string; project_id: string | null };
 
 /** An address the server refused, with its sentence. */
 interface Refused {
@@ -79,9 +78,20 @@ export function GrantForm({
   const invalidates = keys.administration();
   const invite = useWrite("invite-member", { invalidates });
   const grant = useWrite("grant-role", { invalidates });
-  const [emails, setEmails] = useState(again?.email ?? "");
   const [refused, setRefused] = useState<Refused[]>([]);
   const [sending, setSending] = useState(false);
+  const open = projects.filter((p) => !p.archived_at);
+  const form = useForm({
+    defaultValues: {
+      emails: again?.email ?? "",
+      name: again?.name ?? "",
+      role_id: "",
+      project_id: open[0]?.id ?? "",
+      reason: "",
+    },
+    onSubmit: ({ value }) => send(value),
+  });
+  const emails = useStore(form.store, (state) => state.values.emails);
   const several = emailsOf(emails).length > 1;
   const { error, isPending } = member ? grant : invite;
   const under = member ? "" : "grants.0.";
@@ -92,7 +102,7 @@ export function GrantForm({
     [`${under}project_id`, `${id}-where`],
   ]);
 
-  const inviteAll = async (addresses: string[], grants: ReturnType<typeof grantOf>) => {
+  const inviteAll = async (addresses: string[], grants: GrantValues) => {
     setSending(true);
     const { failed, first } = await inviteEach(addresses, (email) =>
       invite.mutateAsync({ email, grants: [grants] }),
@@ -105,85 +115,128 @@ export function GrantForm({
       return;
     }
     setRefused(failed);
-    setEmails(failed.map((f) => f.email).join(", "));
+    form.setFieldValue("emails", failed.map((f) => f.email).join(", "));
     document.getElementById(`${id}-email`)?.focus();
   };
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  function send(value: typeof form.state.values) {
+    const grants = { role_id: value.role_id, project_id: value.project_id || null };
     if (member) {
+      const reason = value.reason.trim();
       grant.mutate(
-        { member_id: member.id, ...grantOf(data) },
+        { member_id: member.id, ...grants, ...(reason ? { reason } : {}) },
         { onSuccess: () => onDone(member.id) },
       );
       return;
     }
-    const addresses = emailsOf(emails);
-    const name = String(data.get("display_name") ?? "").trim();
+    const addresses = emailsOf(value.emails);
+    const name = value.name.trim();
     setRefused([]);
     if (addresses.length > 1) {
-      void inviteAll(addresses, grantOf(data));
+      void inviteAll(addresses, grants);
       return;
     }
     invite.mutate(
-      {
-        email: addresses[0] ?? "",
-        ...(name ? { display_name: name } : {}),
-        grants: [grantOf(data)],
-      },
+      { email: addresses[0] ?? "", ...(name ? { display_name: name } : {}), grants: [grants] },
       { onSuccess: (invited) => onDone(invited.id) },
     );
-  };
+  }
   return (
     // The server alone checks what was typed.
     <form
       noValidate
-      onSubmit={submit}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
       onKeyDown={(event) => event.key === "Escape" && onCancel()}
       aria-label={member ? `Grant a role to ${member.display_name}` : "Invite people"}
       className={`flex basis-full flex-col gap-3 ${member ? "" : "rounded-lg border p-4"}`}
     >
       {!member && (
         <div className="flex flex-col gap-3 md:flex-row md:items-start">
-          <TextField
-            id={`${id}-email`}
-            name="emails"
-            label="Emails"
-            type="text"
-            inputMode="email"
-            placeholder="name@agency.gov, another@agency.gov"
-            value={emails}
-            onChange={(event) => setEmails(event.target.value)}
-            problem={
-              problems.email ??
-              (refused.length > 0
-                ? refused.map((r) => `${r.email}: ${r.message}`).join(" ")
-                : undefined)
-            }
-            aria-required
-            autoFocus
-          />
-          <TextField
-            id={`${id}-name`}
-            name="display_name"
-            label="Name (optional)"
-            defaultValue={again?.name ?? ""}
-            disabled={several}
-            description={several ? "Each is named from their address." : undefined}
-            problem={problems.display_name}
-          />
+          <form.Field name="emails">
+            {(field) => (
+              <TextField
+                id={`${id}-email`}
+                label="Emails"
+                type="text"
+                inputMode="email"
+                placeholder="name@agency.gov, another@agency.gov"
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                problem={
+                  problems.email ??
+                  (refused.length > 0
+                    ? refused.map((r) => `${r.email}: ${r.message}`).join(" ")
+                    : undefined)
+                }
+                aria-required
+                autoFocus
+              />
+            )}
+          </form.Field>
+          <form.Field name="name">
+            {(field) => (
+              <TextField
+                id={`${id}-name`}
+                label="Name (optional)"
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                disabled={several}
+                description={several ? "Each is named from their address." : undefined}
+                problem={problems.display_name}
+              />
+            )}
+          </form.Field>
         </div>
       )}
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <GrantFields
-          id={id}
-          roles={roles}
-          projects={projects}
-          roleProblem={problems[`${under}role_id`]}
-          whereProblem={problems[`${under}project_id`]}
-          autoFocus={member !== undefined}
-        />
+        <form.Field name="role_id">
+          {(field) => (
+            <Select
+              id={`${id}-role`}
+              label="Role"
+              problem={problems[`${under}role_id`]}
+              className="md:w-auto"
+              value={field.state.value}
+              onChange={field.handleChange}
+              aria-required
+              autoFocus={member !== undefined}
+            >
+              <NativeSelectOption value="">Choose a role</NativeSelectOption>
+              {selectOptions(roles.map((r) => [r.id, r.name]))}
+            </Select>
+          )}
+        </form.Field>
+        <form.Field name="project_id">
+          {(field) => (
+            <Select
+              id={`${id}-where`}
+              label="Where"
+              problem={problems[`${under}project_id`]}
+              className="md:w-auto"
+              value={field.state.value}
+              onChange={field.handleChange}
+            >
+              {selectOptions(open.map((p) => [p.id, p.name]))}
+              <NativeSelectOption value="">Across the organization</NativeSelectOption>
+            </Select>
+          )}
+        </form.Field>
+        {member && (
+          <form.Field name="reason">
+            {(field) => (
+              <TextField
+                id={`${id}-reason`}
+                label="Reason (optional)"
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                problem={problemAt(grant.error, "reason")}
+              />
+            )}
+          </form.Field>
+        )}
         <div className="flex gap-2">
           <CommandButton
             type="submit"
@@ -203,49 +256,72 @@ export function GrantForm({
   );
 }
 
-/** The role, from every role of the organization, and where: an open project or the organization. */
-function GrantFields({
-  id,
-  roles,
-  projects,
-  roleProblem,
-  whereProblem,
-  autoFocus,
+/**
+ * Revoking a grant, opened under the member's row (wave 7, SA-1): an optional reason, kept in the
+ * audit log, and Revoke, which is undone from its toast. The reader's own administration asks
+ * first with the registry's sentence, focus on Cancel, since once it is gone they cannot grant it
+ * back and its toast has no Undo.
+ */
+export function RevokeForm({
+  line,
+  own,
+  pending,
+  error,
+  onSubmit,
+  onCancel,
 }: {
-  id: string;
-  roles: Role[];
-  projects: Project[];
-  roleProblem: string | undefined;
-  whereProblem: string | undefined;
-  autoFocus?: boolean;
+  line: string;
+  own: boolean;
+  pending: boolean;
+  error: Error | null;
+  onSubmit: (reason: string) => void;
+  onCancel: () => void;
 }) {
-  const open = projects.filter((p) => !p.archived_at);
+  const id = useId();
+  const offline = useOfflineReason();
   return (
-    <>
-      <Select
-        id={`${id}-role`}
-        label="Role"
-        problem={roleProblem}
-        className="md:w-auto"
-        name="role_id"
-        defaultValue=""
-        aria-required
-        autoFocus={autoFocus}
-      >
-        <NativeSelectOption value="">Choose a role</NativeSelectOption>
-        {selectOptions(roles.map((r) => [r.id, r.name]))}
-      </Select>
-      <Select
-        id={`${id}-where`}
-        label="Where"
-        problem={whereProblem}
-        className="md:w-auto"
-        name="project_id"
-        defaultValue={open[0]?.id ?? ""}
-      >
-        {selectOptions(open.map((p) => [p.id, p.name]))}
-        <NativeSelectOption value="">Across the organization</NativeSelectOption>
-      </Select>
-    </>
+    <form
+      noValidate
+      aria-label={`Revoke ${line}`}
+      className="flex flex-col gap-2"
+      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(String(new FormData(event.currentTarget).get("reason") ?? "").trim());
+      }}
+    >
+      {own && (
+        <p className="text-sm text-pretty">
+          {operations["revoke-role"].confirmation} You cannot grant it back yourself once it is
+          gone.
+        </p>
+      )}
+      <div className="flex flex-col gap-2 md:flex-row md:items-end">
+        <TextField
+          id={`${id}-reason`}
+          name="reason"
+          label="Reason (optional)"
+          placeholder="Moved to another team"
+          problem={problemAt(error, "reason")}
+          autoFocus={!own}
+        />
+        <div className="flex gap-2">
+          <CommandButton
+            type="submit"
+            touch
+            variant={own ? "destructive" : "default"}
+            pending={pending}
+            aria-label={`Revoke ${line}`}
+            aria-describedby={offline}
+          >
+            Revoke
+          </CommandButton>
+          <Button variant="ghost" touch autoFocus={own} onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+      {error && <ErrorMessage error={error} />}
+    </form>
   );
 }

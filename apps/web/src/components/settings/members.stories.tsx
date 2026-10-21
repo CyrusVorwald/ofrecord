@@ -39,6 +39,7 @@ const member = (n: number, name: string, email: string, status: Member["status"]
   joined_at: status === "invited" ? null : at,
   last_seen_at: status === "active" ? at : null,
   away_until: null as string | null,
+  invited_at: status === "invited" ? at : (null as string | null),
 });
 const ada = { ...member(1, people.ada.name, "approver@example.com"), actor_id: people.ada.id };
 const everyone = [
@@ -59,6 +60,7 @@ const roles = [
   role(1, "Admin", ["org.manage", "org.members.manage"]),
   role(2, "Approver", ["project.read"]),
   role(3, "Requester", ["project.read"]),
+  role(4, "Project admin", ["project.read", "project.manage"]),
 ];
 const FACILITIES = id(301);
 const project = (projectId: string, name: string, archived = false) => ({
@@ -89,6 +91,7 @@ const grants = [
   grant(3, id(4), id(203), FACILITIES),
   // In a project the reader cannot see.
   grant(4, id(2), id(203), id(303)),
+  grant(5, ada.id, id(204), PROJECT_ID),
 ];
 type Grant = (typeof grants)[number];
 
@@ -487,6 +490,12 @@ export const RevokedWithUndo: Story = {
   ),
   play: async ({ userEvent }) => {
     await choose(userEvent, "Rowan Reviewer", "Revoke Approver in Purchasing");
+    const rowan = within(rowOf(id(2)));
+    // The revoke opens under the row with an optional reason, which takes focus.
+    await waitFor(() =>
+      expect(rowan.getByRole("textbox", { name: "Reason (optional)" })).toHaveFocus(),
+    );
+    await userEvent.type(rowan.getByRole("textbox", { name: "Reason (optional)" }), "Moved{Enter}");
     await expect(
       await body.findByText("Revoked Approver in Purchasing from Rowan Reviewer"),
     ).toBeVisible();
@@ -502,6 +511,8 @@ export const RevokedWithUndo: Story = {
         reason: "Undo of the revoke a moment before.",
       }),
     );
+    // Undone, focus is back on the member's row.
+    await waitFor(() => expect(lineOf(id(2))).toHaveFocus());
   },
 };
 
@@ -525,7 +536,10 @@ export const OwnAdministration: Story = {
   play: async ({ userEvent }) => {
     await choose(userEvent, "Ada Approver", "Revoke Admin across the organization");
     const row = within(rowOf(ada.id));
-    await expect(row.getByText("Revoke this role.")).toBeVisible();
+    await expect(
+      row.getByText("Revoke this role. You cannot grant it back yourself once it is gone."),
+    ).toBeVisible();
+    await waitFor(() => expect(row.getByRole("button", { name: "Cancel" })).toHaveFocus());
     await userEvent.click(
       row.getByRole("button", { name: "Revoke Admin across the organization" }),
     );
@@ -665,5 +679,39 @@ export const Keys: Story = {
     lineOf(id(2)).focus();
     await userEvent.keyboard("c");
     await expect(await canvas.findByRole("form", { name: "Invite people" })).toBeVisible();
+  },
+};
+
+const ownProjectAdmin = grants[4] as Grant;
+/**
+ * A project administrator revoking their own Project admin is asked first too, and its toast has
+ * no Undo, which could not succeed, saying how it comes back; they read when members joined, not
+ * when they were last seen (wave 7 review, S2 and S3).
+ */
+export const OwnProjectAdministration: Story = {
+  parameters: { queries: queries(everyone, projectAdministrator()) },
+  beforeEach: api(
+    [
+      [
+        /POST \/api\/v1\/role-grants\/[^/]+\/revoke$/,
+        () => json(200, { ...ownProjectAdmin, revoked_at: at }),
+      ],
+    ],
+    { grants: grants.filter((g) => g.id !== ownProjectAdmin.id) },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText("Last seen")).toBeNull();
+    await choose(userEvent, "Ada Approver", "Revoke Project admin in Purchasing");
+    const row = within(rowOf(ada.id));
+    await expect(
+      row.getByText("Revoke this role. You cannot grant it back yourself once it is gone."),
+    ).toBeVisible();
+    await userEvent.click(row.getByRole("button", { name: "Revoke Project admin in Purchasing" }));
+    await expect(
+      await body.findByText(
+        "Revoked Project admin in Purchasing from you. Someone who manages members can grant it again.",
+      ),
+    ).toBeVisible();
+    await expect(body.queryByRole("button", { name: "Undo" })).toBeNull();
   },
 };

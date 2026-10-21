@@ -39,7 +39,7 @@ import {
 } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
-import { GrantForm, type InviteAgain } from "./member-forms";
+import { GrantForm, type InviteAgain, RevokeForm } from "./member-forms";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -74,9 +74,14 @@ const grantLine = (grant: Grant, roles: Role[], projects: Project[]) => {
   return project ? `${role} in ${project}` : `${role} across the organization`;
 };
 
-/** Whether a role carries the power to undo a revoke: managing members or the organization. */
+/**
+ * Whether a role carries the power to grant it back: managing members, the organization, or a
+ * project. The reader's own grant of one is revoked with no Undo, which could not succeed.
+ */
 const administersWith = (role: Role | undefined) =>
-  !!role?.permissions.some((p) => p === "org.members.manage" || p === "org.manage");
+  !!role?.permissions.some(
+    (p) => p === "org.members.manage" || p === "org.manage" || p === "project.manage",
+  );
 
 /**
  * The organization's members as Linear's Members table (docs/client-architecture.md, Settings;
@@ -110,6 +115,8 @@ export function MembersPage() {
   const shown = membersShown(members, search);
   const groups = memberGroups(shown);
   const grantsHere = mayGrant(session);
+  // When others were last seen is for who manages members alone, as the server answers it.
+  const seesLastSeen = session.permissions.organization.includes("org.members.manage");
   const [inviting, setInviting] = useAskedToOpen(grantsHere, "invite");
   const [again, setAgain] = useState<InviteAgain>();
   const inviteButton = useRef<HTMLButtonElement>(null);
@@ -222,7 +229,7 @@ export function MembersPage() {
             <span className={col.who}>Name</span>
             <span className={col.roles}>Roles</span>
             <span className={col.joined}>Joined</span>
-            <span className={col.seen}>Last seen</span>
+            {seesLastSeen && <span className={col.seen}>Last seen</span>}
             <span className={col.menu} />
           </div>
           {groups.map((group) => (
@@ -238,6 +245,7 @@ export function MembersPage() {
                     key={member.id}
                     member={member}
                     you={member.actor_id === session.actor.id}
+                    seesLastSeen={seesLastSeen}
                     mayGrant={grantsHere}
                     mayRemove={mayRun(session, "remove-member")}
                     grants={grants.filter((g) => g.member_id === member.id)}
@@ -343,9 +351,8 @@ interface MemberActionsOf {
 /** What each of a member's acts does. */
 interface MemberActs {
   grant: () => void;
+  /** Opens the revoke under the row: its optional reason, and for the reader's own administration, why it asks. */
   revoke: (grant: Grant) => unknown;
-  /** Whether revoking `grant` confirms first. */
-  confirmsRevoke: (grant: Grant) => boolean;
   resend: () => unknown;
   inviteAgain: () => void;
   remove: () => void;
@@ -397,16 +404,84 @@ function grantActions(of: MemberActionsOf, acts: MemberActs): Action[] {
     of.member.status === "removed" ? [] : [rowAction("grant-role", "Grant a role", acts.grant)];
   return [
     ...grant,
-    ...of.lines.map(({ grant, line }) => {
-      const confirms = acts.confirmsRevoke(grant);
-      return rowAction(`revoke-${grant.id}`, `Revoke ${line}`, () => acts.revoke(grant), {
-        kind: confirms ? "focus" : "soft",
-        opens: confirms,
+    ...of.lines.map(({ grant, line }) =>
+      rowAction(`revoke-${grant.id}`, `Revoke ${line}`, () => acts.revoke(grant), {
         enabled: !of.offline && !of.pending,
         disabledReason: of.offline ? OFFLINE_REASON : "Revoking.",
-      });
-    }),
+      }),
+    ),
   ];
+}
+
+/**
+ * A member's revokes (SA-1): another's is said in a toast whose Undo grants the same role in the
+ * same place again, with why, then puts focus back on the row; the reader's own administration has
+ * no Undo, since they could not grant it back, and says how it comes back.
+ */
+function useMemberRevokes(member: Member, grants: Grant[], roles: Role[], projects: Project[]) {
+  const invalidates = keys.administration();
+  const focusRow = () =>
+    (document.getElementById(rowId(member.id))?.firstElementChild as HTMLElement | null)?.focus();
+  const revoke = useUndoableWrite("revoke-role", {
+    invalidates,
+    undo: (input) => {
+      const grant = grants.find((g) => g.id === input.role_grant_id);
+      const line = grant && grantLine(grant, roles, projects);
+      return grant
+        ? {
+            title: `Revoked ${line} from ${member.display_name}`,
+            // Granted again in the same place, with why, then focus back on the member's row.
+            revert: async (send) => {
+              await send("grant-role", {
+                member_id: member.id,
+                role_id: grant.role_id,
+                project_id: grant.project_id,
+                reason: UNDONE,
+              });
+              focusRow();
+            },
+          }
+        : undefined;
+    },
+  });
+  // The reader's own administration: no Undo, since they could not grant it back.
+  const revokeOwn = useWrite("revoke-role", {
+    invalidates,
+    onSuccess: (_output, input) => {
+      const grant = grants.find((g) => g.id === input.role_grant_id);
+      say(
+        `Revoked ${grant ? grantLine(grant, roles, projects) : "the role"} from you. Someone who manages members can grant it again.`,
+      );
+    },
+  });
+  return { revoke, revokeOwn };
+}
+
+/** A row's action as its "..." control offers it, a disabled one with why. */
+const menuItem = (a: Action) => ({
+  label: a.label,
+  run: () => void a.run(),
+  disabledReason: a.enabled === false ? a.disabledReason : undefined,
+  ...(a.opens ? { opens: true } : {}),
+  ...(a.destructive ? { destructive: true } : {}),
+});
+
+/** Who a member is: name, "(you)", email, a failing address, and their standing. */
+function MemberWho({ member, you }: { member: Member; you: boolean }) {
+  const standing = standingOf(member);
+  return (
+    <div className={`flex min-w-0 basis-full flex-col max-md:pr-10 md:basis-auto ${col.who}`}>
+      <span className="truncate font-medium">
+        {member.display_name}
+        {you && <span className="font-normal text-muted-foreground"> (you)</span>}
+      </span>
+      <span className="truncate text-muted-foreground">{member.email}</span>
+      {member.email_state && (
+        <span className="text-destructive">{emailStateText[member.email_state]}</span>
+      )}
+      {standing && <span className="text-muted-foreground">{standing}</span>}
+    </div>
+  );
 }
 
 type RowMode = "idle" | "granting" | "removing" | { revoking: Grant };
@@ -420,6 +495,7 @@ type RowMode = "idle" | "granting" | "removing" | { revoking: Grant };
 function MemberRow({
   member,
   you,
+  seesLastSeen,
   mayGrant,
   mayRemove,
   grants,
@@ -431,6 +507,7 @@ function MemberRow({
 }: {
   member: Member;
   you: boolean;
+  seesLastSeen: boolean;
   mayGrant: boolean;
   mayRemove: boolean;
   grants: Grant[];
@@ -446,25 +523,7 @@ function MemberRow({
   const invalidates = keys.administration();
   const remove = useWrite("remove-member", { invalidates });
   const resend = useWrite("invite-member", { invalidates });
-  const revoke = useUndoableWrite("revoke-role", {
-    invalidates,
-    undo: (input) => {
-      const grant = grants.find((g) => g.id === input.role_grant_id);
-      const line = grant && grantLine(grant, roles, projects);
-      return grant
-        ? {
-            title: `Revoked ${line} from ${member.display_name}`,
-            revert: (send) =>
-              send("grant-role", {
-                member_id: member.id,
-                role_id: grant.role_id,
-                project_id: grant.project_id,
-                reason: UNDONE,
-              }),
-          }
-        : undefined;
-    },
-  });
+  const { revoke, revokeOwn } = useMemberRevokes(member, grants, roles, projects);
   const settle = () => {
     setMode("idle");
     onDone();
@@ -473,13 +532,18 @@ function MemberRow({
     const line = grantLine(g, roles, projects);
     return line ? [{ grant: g, line }] : [];
   });
-  const sendRevoke = (grant: Grant) =>
-    revoke.mutateAsync({ role_grant_id: grant.id }).then(
-      () => onDone(),
-      () => {},
-    );
   const ownAdministration = (grant: Grant) =>
-    you && grant.project_id === null && administersWith(roles.find((r) => r.id === grant.role_id));
+    you && administersWith(roles.find((r) => r.id === grant.role_id));
+  const sendRevoke = (grant: Grant, reason: string) =>
+    (ownAdministration(grant) ? revokeOwn : revoke)
+      .mutateAsync({ role_grant_id: grant.id, ...(reason ? { reason } : {}) })
+      .then(
+        () => {
+          setMode("idle");
+          onDone();
+        },
+        () => {},
+      );
   const actions = memberActions(
     {
       member,
@@ -491,9 +555,7 @@ function MemberRow({
     },
     {
       grant: () => setMode("granting"),
-      revoke: (grant) =>
-        ownAdministration(grant) ? setMode({ revoking: grant }) : sendRevoke(grant),
-      confirmsRevoke: ownAdministration,
+      revoke: (grant) => setMode({ revoking: grant }),
       resend: () =>
         resend
           .mutateAsync({
@@ -510,7 +572,7 @@ function MemberRow({
     },
   );
   const standing = standingOf(member);
-  const error = revoke.error ?? resend.error;
+  const error = resend.error;
   return (
     <RowMenu
       label={member.display_name}
@@ -523,20 +585,10 @@ function MemberRow({
         aria-label={[member.display_name, member.email, standing].filter(Boolean).join(", ")}
         className={`flex-wrap items-start gap-1 ${columns} ${member.status === "removed" ? "text-muted-foreground" : ""}`}
       >
-        <div className={`flex min-w-0 basis-full flex-col max-md:pr-10 md:basis-auto ${col.who}`}>
-          <span className="truncate font-medium">
-            {member.display_name}
-            {you && <span className="font-normal text-muted-foreground"> (you)</span>}
-          </span>
-          <span className="truncate text-muted-foreground">{member.email}</span>
-          {member.email_state && (
-            <span className="text-destructive">{emailStateText[member.email_state]}</span>
-          )}
-          {standing && <span className="text-muted-foreground">{standing}</span>}
-        </div>
+        <MemberWho member={member} you={you} />
         <ul aria-label="Roles" className={`flex min-w-0 flex-1 flex-col ${col.roles}`}>
           {lines.map(({ grant, line }) => (
-            <li key={grant.id} className="truncate">
+            <li key={grant.id} className="truncate" title={line}>
               {line}
             </li>
           ))}
@@ -546,23 +598,19 @@ function MemberRow({
           <span className="sr-only">Joined </span>
           {member.joined_at ? formatMonth(member.joined_at) : "Not yet"}
         </span>
-        <span className={`text-muted-foreground max-md:hidden ${col.seen}`}>
-          <span className="sr-only">Last seen </span>
-          {lastSeenText(member)}
-        </span>
+        {seesLastSeen && (
+          <span className={`text-muted-foreground max-md:hidden ${col.seen}`}>
+            <span className="sr-only">Last seen </span>
+            {lastSeenText(member)}
+          </span>
+        )}
         {actions.length > 0 && (
           <ActionsMenu
             label={`Actions for ${member.display_name}`}
             onRow
             menuClassName="min-w-72"
             className="max-md:absolute max-md:top-1 max-md:right-1 md:shrink-0"
-            actions={actions.map((a) => ({
-              label: a.label,
-              run: () => void a.run(),
-              disabledReason: a.enabled === false ? a.disabledReason : undefined,
-              ...(a.opens ? { opens: true } : {}),
-              ...(a.destructive ? { destructive: true } : {}),
-            }))}
+            actions={actions.map(menuItem)}
           />
         )}
       </ListRow>
@@ -587,15 +635,15 @@ function MemberRow({
       )}
       {typeof mode === "object" && (
         <div className="px-3 pb-3">
-          <InlineConfirm
-            text={operations["revoke-role"].confirmation}
-            action={`Revoke ${grantLine(mode.revoking, roles, projects) ?? "role"}`}
-            pending={revoke.isPending}
-            error={revoke.error}
-            describedBy={offline}
-            onConfirm={() => sendRevoke(mode.revoking).then(() => setMode("idle"))}
+          <RevokeForm
+            line={grantLine(mode.revoking, roles, projects) ?? "role"}
+            own={ownAdministration(mode.revoking)}
+            pending={revoke.isPending || revokeOwn.isPending}
+            error={revoke.error ?? revokeOwn.error}
+            onSubmit={(reason) => sendRevoke(mode.revoking, reason)}
             onCancel={() => {
               revoke.reset();
+              revokeOwn.reset();
               settle();
             }}
           />

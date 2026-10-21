@@ -1,3 +1,4 @@
+import type { DelegationRow } from "@ofrecord/schemas";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -6,20 +7,38 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { awayOf } from "@/lib/delegations";
-import { keys } from "@/lib/keys";
+import { awayOf, delegationReads } from "@/lib/delegations";
 import { mayDelegate, type Session } from "@/lib/session";
 import { delegationList, useActorNamesLater } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
 
-const invalidates = [
-  keys.lists("delegations"),
-  keys.lists("assignments"),
-  keys.lists("members"),
-  keys.everyCase(),
-];
+const invalidates = delegationReads;
 const UNDONE = "Undo of ending the away a moment before.";
+
+/**
+ * Revokes each of `holding` in turn, those made together with one revoke, stopping at the first
+ * refused: what ended, and the refusal's sentence.
+ */
+async function revokeAll(
+  holding: DelegationRow[],
+  revoke: (d: DelegationRow) => Promise<unknown>,
+): Promise<{ ended: DelegationRow[]; refusal?: string }> {
+  const ended: DelegationRow[] = [];
+  for (const d of holding) {
+    if (ended.includes(d)) continue;
+    try {
+      await revoke(d);
+    } catch (e) {
+      return {
+        ended,
+        refusal: e instanceof Error ? e.message : "A delegation could not be ended.",
+      };
+    }
+    ended.push(...holding.filter((e) => e === d || (d.group_id && e.group_id === d.group_id)));
+  }
+  return { ended };
+}
 
 /**
  * The reader's away status (wave 7, SA-6), as Slack's avatar menu says "Pause notifications until":
@@ -45,35 +64,41 @@ export function AwayItems({ session, offline }: { session: Session; offline: boo
   const again = useWrite("delegate", { invalidates });
   const againAcross = useWrite("delegate-across-projects", { invalidates });
   if (!mayDelegate(session)) return null;
-  const end = async () => {
-    const ended = away?.delegations ?? [];
-    // Made together, a group ends with one revoke.
-    const seen = new Set<string>();
+  /** Delegates again, for the rest of its time, what an End now ended: those made together, together. */
+  const redelegate = async (ended: DelegationRow[]) => {
+    const done = new Set<string>();
     for (const d of ended) {
-      if (d.group_id && seen.has(d.group_id)) continue;
-      if (d.group_id) seen.add(d.group_id);
-      await revoke.mutateAsync({ project_id: d.project_id, delegation_id: d.id });
+      if (d.group_id && done.has(d.group_id)) continue;
+      const common = {
+        to_actor_id: d.to_actor_id,
+        requirement_kinds: d.requirement_kinds,
+        ends_at: d.ends_at,
+        ...(d.time_zone ? { time_zone: d.time_zone } : {}),
+        reason: UNDONE,
+      };
+      if (d.group_id) {
+        done.add(d.group_id);
+        await againAcross.mutateAsync({
+          project_ids: ended.filter((e) => e.group_id === d.group_id).map((e) => e.project_id),
+          ...common,
+        });
+      } else await again.mutateAsync({ project_id: d.project_id, ...common });
     }
-    say("You are back. Your delegations ended.", {
-      // Each made again for the rest of its time, those made together together.
-      undo: async () => {
-        for (const d of ended) {
-          if (d.group_id && !seen.delete(d.group_id)) continue;
-          const common = {
-            to_actor_id: d.to_actor_id,
-            requirement_kinds: d.requirement_kinds,
-            ends_at: d.ends_at,
-            reason: UNDONE,
-          };
-          if (d.group_id)
-            await againAcross.mutateAsync({
-              project_ids: ended.filter((e) => e.group_id === d.group_id).map((e) => e.project_id),
-              ...common,
-            });
-          else await again.mutateAsync({ project_id: d.project_id, ...common });
-        }
-      },
-    });
+  };
+  /**
+   * Ends every delegation the reader is away on, a group with one revoke. One refused partway is
+   * said with how many ended, since the menu that asked has closed, and Undo brings back only
+   * those that did.
+   */
+  const end = async () => {
+    const holding = away?.delegations ?? [];
+    const { ended, refusal } = await revokeAll(holding, (d) =>
+      revoke.mutateAsync({ project_id: d.project_id, delegation_id: d.id }),
+    );
+    const title = refusal
+      ? `${ended.length} of ${holding.length} delegations ended. ${refusal}`
+      : "You are back. Your delegations ended.";
+    say(title, ended.length ? { undo: () => redelegate(ended) } : {});
   };
   return (
     <>
@@ -83,7 +108,7 @@ export function AwayItems({ session, offline }: { session: Session; offline: boo
             <DropdownMenuLabel className="max-w-64 font-normal text-pretty text-muted-foreground">
               {away.sentence}
             </DropdownMenuLabel>
-            <DropdownMenuItem disabled={offline} onClick={() => void end().catch(() => {})}>
+            <DropdownMenuItem disabled={offline} onClick={() => void end()}>
               End now
             </DropdownMenuItem>
           </>
