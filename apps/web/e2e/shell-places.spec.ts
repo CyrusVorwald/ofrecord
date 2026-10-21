@@ -87,8 +87,27 @@ test("the palette finds a case in another Project and searches every case", asyn
     await expect(page).toHaveURL(new RegExp(`/search\\?q=zzz${run}`));
     await expect(page).toHaveTitle("Search");
     await expect(page.getByRole("heading", { name: `No cases match zzz${run}` })).toBeVisible();
-    await page.getByRole("searchbox", { name: "Search cases" }).fill(`Quillon ${run}`);
+    const searchbox = page.getByRole("searchbox", { name: "Search cases" });
+    await searchbox.fill(`Quillon ${run}`);
     await expect(page.getByRole("list", { name })).toContainText(`Case ${started.caseNumber}`);
+    await expect(page).toHaveURL(/\/search\?q=Quillon/);
+
+    // A second search from the palette, on the search page, is the one shown and kept.
+    await openPalette(page);
+    await page.getByRole("combobox", { name: "Search or go to" }).fill(`yyy${run}`);
+    await page.getByRole("option", { name: `Search all cases for yyy${run}` }).click();
+    await expect(page).toHaveURL(new RegExp(`/search\\?q=yyy${run}`));
+    await expect(searchbox).toHaveValue(`yyy${run}`);
+    await page.waitForTimeout(600);
+    await expect(page).toHaveURL(new RegExp(`/search\\?q=yyy${run}`));
+
+    // Back shows the search before it, in the field and the list, and stays there.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/search\?q=Quillon/);
+    await expect(searchbox).toHaveValue(`Quillon ${run}`);
+    await expect(page.getByRole("list", { name })).toContainText(`Case ${started.caseNumber}`);
+    await page.waitForTimeout(600);
+    await expect(page).toHaveURL(/\/search\?q=Quillon/);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }

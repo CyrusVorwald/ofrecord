@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
-import { SearchField, SearchResults } from "@/components/search/search-results";
+import { matchCount, SearchField, SearchResults } from "@/components/search/search-results";
 import { PageHeader } from "@/components/shell/page-header";
 import { caseQuery } from "@/lib/case-list";
 import { useStoredRows } from "@/lib/replica";
@@ -33,20 +33,21 @@ function SearchPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: "Search" }]} />
+      <h1 className="sr-only">Search</h1>
+      <div className="flex items-center gap-3 border-b px-4 py-2">
+        <SearchField q={q} onSearch={onSearch} />
+        <p role="status" className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+          {q && found.data ? matchCount(found.data.total) : ""}
+        </p>
+      </div>
       <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-6 md:px-8">
-          <h1 className="sr-only">Search</h1>
-          <div className="px-4 md:px-0">
-            <SearchField q={q} onSearch={onSearch} />
-          </div>
-          <SearchResults
-            q={q}
-            projects={projects}
-            items={found.data ? rows : undefined}
-            total={found.data?.total}
-            error={found.error}
-          />
-        </div>
+        <SearchResults
+          q={q}
+          projects={projects}
+          items={found.data ? rows : undefined}
+          total={found.data?.total}
+          error={found.error}
+        />
       </div>
     </>
   );

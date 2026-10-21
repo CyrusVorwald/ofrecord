@@ -12,10 +12,23 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import { SEARCH_MS } from "@/lib/case-list";
 import type { Project } from "@/lib/tables";
 
+/** The cases found, under each Project, the Project whose best match ranks first leading. */
+function grouped(items: CaseListItem[], projects: Project[]) {
+  const groups: { project: Project; rows: CaseListItem[] }[] = [];
+  for (const row of items) {
+    const project = projects.find((p) => p.id === row.project_id);
+    if (!project) continue;
+    const group = groups.find((g) => g.project.id === project.id);
+    if (group) group.rows.push(row);
+    else groups.push({ project, rows: [row] });
+  }
+  return groups;
+}
+
 /**
  * Every case a search finds across the Projects the reader can read, as Linear's search page
- * answers one ranked list: under each Project, the Project whose best match ranks first leading,
- * each case in the server's order. j and k move through the rows.
+ * answers one ranked list: under each Project, each case in the server's order, each row as the
+ * case list draws it across the page's width. j and k move through the rows drawn.
  */
 export function SearchResults({
   q,
@@ -30,59 +43,82 @@ export function SearchResults({
   total: number | undefined;
   error: unknown;
 }) {
+  const groups = grouped(items ?? [], projects);
   const { itemProps } = useListNavigation(
-    (items ?? []).map((row) => row.id),
+    groups.flatMap((g) => g.rows.map((row) => row.id)),
     undefined,
     false,
     { primary: true },
   );
   if (!q) {
     return (
-      <NotHere
-        title="Search every case"
-        description="Find a case by its number or by words in its title, in every project you can read."
-        level={2}
-      />
+      <div className="flex flex-1 p-6">
+        <NotHere
+          title="Search every case"
+          description="Find a case by its number or by words in its title, in every project you can read."
+          level={2}
+        />
+      </div>
     );
   }
-  if (error) return <ErrorMessage error={error} />;
+  if (error) {
+    return (
+      <div className="px-4 py-6 md:px-8">
+        <ErrorMessage error={error} />
+      </div>
+    );
+  }
   if (!items) return <PageLoading />;
-  if (items.length === 0) return <NotHere title={`No cases match ${q}`} level={2} />;
-  // The Projects in the order of their best match, which the server's order gives.
-  const order = [...new Set(items.map((row) => row.project_id))];
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-1 p-6">
+        <NotHere title={`No cases match ${q}`} level={2} />
+      </div>
+    );
+  }
+  // The process shows where the cases found run under several, as the case list's rows do.
+  const showProcess = new Set(items.map((row) => row.process_id)).size > 1;
   return (
     <>
-      <p role="status" className="px-4 text-xs text-muted-foreground md:px-0">
-        {total === 1 ? "1 case matches" : `${total} cases match`}
-        {total !== undefined && total > items.length && `. The best ${items.length} are shown.`}
-      </p>
-      {order.map((id) => {
-        const project = projects.find((p) => p.id === id);
-        if (!project) return null;
-        return (
-          <ListGroup key={id} name={project.name} titled layout="divided">
-            {items
-              .filter((row) => row.project_id === id)
-              .map((row) => (
-                <li key={row.id} className="flex">
-                  <CaseRow
-                    row={row}
-                    projectSlug={project.slug}
-                    showProcess
-                    {...itemProps(row.id)}
-                  />
-                </li>
-              ))}
-          </ListGroup>
-        );
-      })}
+      {groups.map(({ project, rows }) => (
+        <ListGroup key={project.id} name={project.name} titled count={rows.length}>
+          {rows.map((row) => (
+            <li key={row.id} className="group/row relative flex items-stretch">
+              <CaseRow
+                row={row}
+                projectSlug={project.slug}
+                showProcess={showProcess}
+                {...itemProps(row.id)}
+              />
+            </li>
+          ))}
+        </ListGroup>
+      ))}
+      {total !== undefined && total > items.length && (
+        <p className="px-4 py-3 text-xs text-muted-foreground">
+          The best {items.length} of {total} are shown. Add words to narrow the search.
+        </p>
+      )}
     </>
   );
 }
 
-/** The search field, bound to the page's `q` a moment after the last key, as the case list's is. */
+/** How many cases match, said once they have. */
+export const matchCount = (total: number | undefined) =>
+  total === undefined ? "" : total === 1 ? "1 case matches" : `${total} cases match`;
+
+/**
+ * The search field, bound to the page's `q` a moment after the last key, as the case list's is.
+ * A search the address changes from elsewhere (the palette, Back) shows in the field, and is
+ * never sent back over.
+ */
 export function SearchField({ q, onSearch }: { q: string; onSearch: (q: string) => void }) {
   const [text, setText] = useState(q);
+  const [seen, setSeen] = useState(q);
+  if (q !== seen) {
+    setSeen(q);
+    if (q !== text.trim()) setText(q);
+  }
   useEffect(() => {
     const next = text.trim();
     if (next === q) return;
@@ -90,7 +126,7 @@ export function SearchField({ q, onSearch }: { q: string; onSearch: (q: string) 
     return () => clearTimeout(timer);
   }, [text, q, onSearch]);
   return (
-    <InputGroup className="max-md:h-11">
+    <InputGroup className="max-md:h-11 md:w-80">
       <InputGroupAddon>
         <SearchIcon aria-hidden />
       </InputGroupAddon>
