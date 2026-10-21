@@ -447,6 +447,12 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.read"],
   },
+  "search-cases": {
+    method: "GET",
+    path: "/cases",
+    pathFields: [],
+    permissions: [],
+  },
   "count-case-values": {
     method: "GET",
     path: "/projects/{project_id}/case-values",

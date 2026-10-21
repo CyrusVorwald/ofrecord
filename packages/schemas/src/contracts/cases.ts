@@ -19,7 +19,7 @@ import {
   identificationMethods,
   signInFactors,
 } from "../lists.ts";
-import { countedPage, page, pageInput } from "../pagination.ts";
+import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { checkSettings, outcomeEffects, requirementKinds } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
@@ -589,8 +589,35 @@ export const countCaseValues = contract({
     "How many of the cases a list's filters keep hold each of some values of one field, and how many hold none, at an instant if one is given, counted over the cases the caller can read. A filter menu shows them beside each value.",
 });
 
+/**
+ * The cases of every Project the caller can read that a search finds, ranked across them in one
+ * order, as Linear's search answers one ranked list over the workspace: the command palette's
+ * matching cases and the search page read it.
+ */
+export const searchCases = contract({
+  name: "search-cases",
+  group: "cases",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/cases",
+  input: z.strictObject({
+    q: searchQuery,
+    limit: limitUpTo(50, 10),
+  }),
+  output: z.object({
+    items: z.array(CaseListItem),
+    /** How many cases match in all, of which `items` are the best. */
+    total: z.int(),
+  }),
+  permissions: [],
+  description:
+    "The cases a search finds in every project the caller can read, best first: the case with the number typed, then those whose title starts with the words, then those whose title holds them, then those holding the words in any order, the active before the ended and the most recently changed first within each. Each row is as the case list answers it, with its project, and the answer says how many match in all.",
+});
+
 export const caseContracts = [
   listCases,
+  searchCases,
   countCaseValues,
   getCase,
   explainCase,
