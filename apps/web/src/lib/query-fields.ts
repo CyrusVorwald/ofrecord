@@ -1,10 +1,17 @@
 import {
   attributeKind,
+  builtInField,
   builtInFields,
+  evidenceStates,
+  evidenceWords,
   type QueryField,
   type QuerySubject,
+  timelinessValues,
+  timelinessWords,
 } from "@ofrecord/schemas/query";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { requirementStatusLabels } from "./format";
+import { processOptions } from "./intake";
 import { namingAttribute } from "./record-display";
 import { type Attribute, attributeList, processList } from "./tables";
 
@@ -118,4 +125,62 @@ function useFields(subject: QuerySubject, attributes: Attribute[]) {
     }),
   ];
   return { fields, fieldOf: (key: string) => fields.find((f) => f.key === key) };
+}
+
+/**
+ * The fields the Decisions and Requirements lists filter by (wave 7, CL-6), each a built-in field of
+ * the subject with its values where they are a closed set: the requirements of the Project's
+ * processes by name, a status, a timeliness, how evidence was opened, and the processes; a person
+ * opens its own editor. Read while `enabled`.
+ */
+export function useSubjectFields(
+  projectId: string,
+  subject: "requirements" | "decisions",
+  enabled: boolean,
+): ListField[] {
+  const processes = useQuery({ ...processList(projectId), enabled }).data?.items ?? [];
+  const versions = useQueries({
+    queries: processes.map((p) => ({ ...processOptions(projectId, p.id), enabled })),
+  });
+  const requirements = new Map<string, string>();
+  for (const v of versions)
+    for (const r of v.data?.current_version?.definition.requirements ?? [])
+      if (!requirements.has(r.id)) requirements.set(r.id, r.name);
+  const field = (key: string, options?: { id: string; label: string }[]): ListField => ({
+    ...(builtInField(subject, key) as QueryField),
+    ...(options ? { options } : {}),
+  });
+  const shared = {
+    requirement: field(
+      "requirement",
+      [...requirements].map(([id, label]) => ({ id, label })),
+    ),
+    process: field(
+      "process",
+      processes.map((p) => ({ id: p.id, label: p.name })),
+    ),
+  };
+  return subject === "requirements"
+    ? [
+        shared.requirement,
+        field(
+          "status",
+          Object.entries(requirementStatusLabels).map(([id, label]) => ({ id, label })),
+        ),
+        field(
+          "timeliness",
+          timelinessValues.map((id) => ({ id, label: timelinessWords[id] })),
+        ),
+        field("waiting_on"),
+        shared.process,
+      ]
+    : [
+        shared.requirement,
+        field(
+          "evidence",
+          evidenceStates.map((id) => ({ id, label: evidenceWords[id] })),
+        ),
+        field("decided_by"),
+        shared.process,
+      ];
 }

@@ -22,6 +22,14 @@ type Decisions = z.output<typeof listDecisions.output>;
 
 const HOUR = 3_600_000;
 
+/** Where the Requirements list puts a row: open past due, open by due time, open with none, not started, closed. */
+function urgency(status: string, timeliness: string, dueAt: string | null): number {
+  if (status === "blocked") return 3;
+  if (status !== "open" && status !== "needs_reconfirmation") return 4;
+  if (timeliness === "overdue") return 0;
+  return dueAt === null ? 2 : 1;
+}
+
 /**
  * Insights (docs/api-surface.md, Insights): the list's case query chooses the rows, slice M's
  * measures give their values, a slice is a field so its drill keeps its rows, and a reading that
@@ -343,6 +351,40 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(list.filter_words).toContain("Timeliness");
   });
 
+  it("lists what needs a look first: open past due, open by due time, not started, then closed (CL-6)", async () => {
+    const list = await h.run<z.output<typeof listRequirements.output>>(
+      "list-requirements",
+      "admin",
+      { project_id: projectId, limit: 50 },
+    );
+    const rank = (r: (typeof list.items)[number]) => urgency(r.status, r.timeliness, r.due_at);
+    const ranks = list.items.map(rank);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    // Within the open, by due time; within the closed, the most recent first.
+    const dueOpen = list.items.filter((r) => rank(r) === 1).map((r) => r.due_at as string);
+    expect(dueOpen).toEqual([...dueOpen].sort());
+    const closed = list.items.filter((r) => rank(r) === 4).map((r) => r.closed_at ?? "");
+    expect(closed).toEqual([...closed].sort().reverse());
+    // An open one says whom it waits on, short, and a closed one nothing.
+    const open = list.items.find((r) => r.status === "open");
+    expect(open?.waiting_on_short).toMatch(/role$|^You|^[A-Z]/);
+    expect(list.items.find((r) => rank(r) === 4)?.waiting_on_short ?? null).toBeNull();
+    // Paged, the order holds across the cursor.
+    const first = await h.run<z.output<typeof listRequirements.output>>(
+      "list-requirements",
+      "admin",
+      { project_id: projectId, limit: 2 },
+    );
+    const second = await h.run<z.output<typeof listRequirements.output>>(
+      "list-requirements",
+      "admin",
+      { project_id: projectId, limit: 2, cursor: first.next_cursor ?? undefined },
+    );
+    expect([...first.items, ...second.items].map((r) => r.id)).toEqual(
+      list.items.slice(0, 4).map((r) => r.id),
+    );
+  });
+
   // Last, since it takes the reviewer's read_all away.
   it("replays as the person replaying, telling rows they cannot read from rows no longer matching (SA-3)", async () => {
     const shown = await read("reviewer", at({ measure: "cases", slice: "none" }));
@@ -406,5 +448,31 @@ describe.skipIf(!hasDatabase())("insights", () => {
       query_run_id: kept.id,
     });
     expect(again.row_ids).toEqual(kept.row_ids);
+  });
+
+  it("names a requirement added by command by its own name, never its key (CL-2)", async () => {
+    const caseId = await started();
+    await h.run("add-requirement", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+      reason: "The vendor holds this price until Friday.",
+      requirement: {
+        id: "expedited-sign-off",
+        name: "Expedited sign-off",
+        kind: "review",
+        satisfiedBy: { any: true },
+        assignment: { role: "Approver" },
+      },
+    });
+    const list = await h.run<z.output<typeof listRequirements.output>>(
+      "list-requirements",
+      "admin",
+      {
+        project_id: projectId,
+        filter: { field: "requirement", op: "any_of", value: ["expedited-sign-off"] },
+      },
+    );
+    expect(list.items.map((r) => r.requirement_name)).toEqual(["Expedited sign-off"]);
+    expect(list.items[0]?.waiting_on_short).toBe("Approver role");
   });
 });

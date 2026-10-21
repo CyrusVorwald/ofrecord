@@ -1,19 +1,21 @@
-import { timelinessWords } from "@ofrecord/schemas/query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { requirementSearch } from "@/components/case/requirement-detail";
 import {
   readSubjectSearch,
   rowClasses,
   SubjectListPage,
   useSubjectList,
 } from "@/components/insights/subject-list";
+import { RequirementLine } from "@/components/insights/subject-rows";
 import type { Output } from "@/lib/api";
-import { formatAge } from "@/lib/format";
+import { useSubjectFields } from "@/lib/query-fields";
 import { useProject } from "@/lib/tables";
 
 /**
  * The Requirements list (docs/client-architecture.md, Insights and the Decisions list; wave 6):
- * where a drill on requirements lands. Its filter is the case query over case requirements, in
- * the address; a list's cases come as `case matches` their filter.
+ * where a drill on requirements lands, and a list a person works in (wave 7, CL-2, CL-6). Its
+ * filter is the case query over case requirements, in the address; a list's cases come as `case
+ * matches` their filter. The server orders it by what needs a look.
  */
 export const Route = createFileRoute("/_app/projects/$projectSlug/requirements")({
   validateSearch: readSubjectSearch,
@@ -26,46 +28,34 @@ function RequirementsPage() {
   const project = useProject();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const query = useSubjectList("list-requirements", search);
+  const router = useRouter();
+  const query = useSubjectList("list-requirements", project.id, search);
+  const fields = useSubjectFields(project.id, "requirements", true);
   return (
     <SubjectListPage<Item>
+      project={project}
       title="Requirements"
       noun={["requirement", "requirements"]}
       query={query}
-      filtered={search.filter !== undefined}
-      onClear={() => void navigate({ search: { as_of: search.as_of } })}
-      row={(r) => <RequirementRow key={r.id} requirement={r} projectSlug={project.slug} />}
+      search={search}
+      fields={fields}
+      onFilter={(filter) => void navigate({ search: { ...search, filter } })}
+      row={(r) => {
+        const to = {
+          to: "/projects/$projectSlug/cases/$caseId",
+          params: { projectSlug: project.slug, caseId: r.case_id },
+          search: requirementSearch(r.requirement_id)({}),
+        } as const;
+        return {
+          label: `${r.requirement_name} on Case ${r.case_number}`,
+          href: router.buildLocation(to).href,
+          link: (props) => (
+            <Link {...to} {...props} className={rowClasses}>
+              <RequirementLine requirement={r} />
+            </Link>
+          ),
+        };
+      }}
     />
-  );
-}
-
-/** "Case 12 · Harbor Office Supply · Budget review · Overdue · opened 3d" , the row a link to its case. */
-function RequirementRow({
-  requirement: r,
-  projectSlug,
-}: {
-  requirement: Item;
-  projectSlug: string;
-}) {
-  const parts = [
-    r.requirement_name,
-    timelinessWords[r.timeliness],
-    ...(r.opened_at ? [`opened ${formatAge(r.opened_at)}`] : []),
-    ...(r.closed_at ? [`closed ${formatAge(r.closed_at)}`] : []),
-  ];
-  return (
-    <li className="border-b">
-      <Link
-        to="/projects/$projectSlug/cases/$caseId"
-        params={{ projectSlug, caseId: r.case_id }}
-        className={rowClasses}
-      >
-        <span className="text-muted-foreground tabular-nums">Case {r.case_number}</span>
-        <span className="truncate font-medium">{r.case_title}</span>
-        <span className="w-full truncate text-muted-foreground md:w-auto md:flex-1">
-          {parts.join(" · ")}
-        </span>
-      </Link>
-    </li>
   );
 }

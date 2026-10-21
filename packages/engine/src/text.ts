@@ -127,6 +127,13 @@ export const literalType = (value: unknown): string =>
 
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/**
+ * A definition's id as a name, where nothing names it: "expedited-sign-off" is "Expedited sign
+ * off", so a reader never sees a raw key (principle 10).
+ */
+export const humanizeKey = (key: string): string =>
+  capitalize(key.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim());
+
 /** A type's name in running text: "User guide" is "user guide"; "NDA" and "SOWs" stay. */
 export const lower = (s: string): string =>
   /^\p{Lu}{2}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
