@@ -227,7 +227,7 @@ interface Reads {
  * a View made again is there to open; then `invalidates` read again before it resolves, and
  * `unechoed` too when the change did not arrive in time.
  */
-async function sendWrite<N extends OperationName>(
+export async function sendWrite<N extends OperationName>(
   queryClient: QueryClient,
   operation: N,
   input: Input<N>,

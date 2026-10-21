@@ -2626,6 +2626,10 @@
             ],
             "x-ofrecord-open-enum": true
           },
+          "following": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "id": {
             "type": "string"
           },
@@ -2691,7 +2695,8 @@
           "title",
           "process_name",
           "summary",
-          "unread_comments"
+          "unread_comments",
+          "following"
         ],
         "type": "object"
       },
@@ -55377,7 +55382,7 @@
           "cases"
         ],
         "x-ofrecord-assistant": "direct",
-        "x-ofrecord-confirmation": "Reminding {recipients} about {requirement} sends each of them a notice now.",
+        "x-ofrecord-confirmation": "Reminding {recipients} about {requirement} sends a notice now.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "unknown-requirement",

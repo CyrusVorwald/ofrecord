@@ -509,26 +509,32 @@ function PaletteList({
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
   const builtIn = useShownBuiltInViews(builtInViews, project?.id);
   const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place, builtIn }));
+  // With rows selected, the palette opens on them, named in a chip ("4 cases") and offering only
+  // what acts on them, as Linear's does; Backspace in the empty field lets them go (wave 7, CL-3).
+  const target = selectionTarget(fixed.registered);
+  const [scoped, setScoped] = useState(target !== undefined);
   const go = (to: NavigateOptions) => () => navigate(to);
   const drafts = useQuery(openDrafts).data?.items ?? noDrafts;
   // What needs the reader leads, as Claude puts a pending approval first; then the current row's
   // own actions.
-  const offered = [
-    ...attentionGroup(drafts, keyed, go),
-    ...fixed.registered,
-    ...builtInGroups({
-      project,
-      projects,
-      saved: fixed.saved,
-      builtIn: fixed.builtIn,
-      place: fixed.place,
-      session,
-      online,
-      native,
-      go,
-    }),
-  ];
-  const recent = typed === "" ? recentGroup(offered) : { taken: new Set<string>() };
+  const offered = scoped
+    ? onSelection(fixed.registered)
+    : [
+        ...attentionGroup(drafts, keyed, go),
+        ...fixed.registered,
+        ...builtInGroups({
+          project,
+          projects,
+          saved: fixed.saved,
+          builtIn: fixed.builtIn,
+          place: fixed.place,
+          session,
+          online,
+          native,
+          go,
+        }),
+      ];
+  const recent = typed === "" && !scoped ? recentGroup(offered) : { taken: new Set<string>() };
   const groups: PaletteGroup[] = [
     ...(recent.group ? [recent.group] : []),
     ...offered
@@ -537,10 +543,10 @@ function PaletteList({
         items: g.items.filter((i) => !recent.taken.has(recentKey(g.value, i.value))),
       }))
       .filter((g) => g.items.length > 0),
-    ...(found.group ? [found.group] : []),
+    ...(!scoped && found.group ? [found.group] : []),
     // Records found by name beside the cases (wave 7), then the way to every case found.
-    ...(records ? [records] : []),
-    ...(typed ? [searchAll(typed, go, found.none)] : []),
+    ...(!scoped && records ? [records] : []),
+    ...(typed && !scoped ? [searchAll(typed, go, found.none)] : []),
   ];
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {
     const was = recentAt(chosen.value);
@@ -550,7 +556,24 @@ function PaletteList({
 
   return (
     <Command items={groups} value={query} onValueChange={setQuery}>
-      <CommandInput aria-label="Search or go to" placeholder="Search or go to">
+      {scoped && target && (
+        <div className="flex px-3 pt-3">
+          <span
+            id="palette-target"
+            className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+          >
+            {target}
+          </span>
+        </div>
+      )}
+      <CommandInput
+        aria-label="Search or go to"
+        placeholder={scoped ? "Act on the rows selected" : "Search or go to"}
+        aria-describedby={scoped ? "palette-target" : undefined}
+        onKeyDown={(event) => {
+          if (scoped && event.key === "Backspace" && query === "") setScoped(false);
+        }}
+      >
         <DialogClose render={<Button variant="ghost" size="touch" className="-mr-3 md:hidden" />}>
           Cancel
         </DialogClose>
@@ -588,6 +611,16 @@ function PaletteList({
     </Command>
   );
 }
+
+/** What the rows selected are, as the actions on them name them ("4 cases"), or none. */
+const selectionTarget = (registered: PaletteGroup[]) =>
+  registered.flatMap((g) => g.items).find((i) => i.scope === "selection" && i.target)?.target;
+
+/** The registered groups, each with only its actions on the rows selected. */
+const onSelection = (registered: PaletteGroup[]) =>
+  registered
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.scope === "selection") }))
+    .filter((g) => g.items.length > 0);
 
 /** A recent choice by its value under Recent. */
 const recentAt = (value: string) =>

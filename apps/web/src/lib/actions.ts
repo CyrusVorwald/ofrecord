@@ -67,6 +67,11 @@ export interface Action {
   disabledReason?: string | undefined;
   destructive?: boolean | undefined;
   opens?: boolean | undefined;
+  /**
+   * What an action on the rows selected acts on, which the palette names in its chip ("4 cases"),
+   * as Linear's names its targeted models.
+   */
+  target?: string | undefined;
   kind: ActionKind;
   run: () => unknown;
 }

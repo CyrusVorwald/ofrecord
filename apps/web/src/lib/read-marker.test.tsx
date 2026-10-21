@@ -47,7 +47,9 @@ describe("useMarkRead", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     queryClient = new QueryClient();
-    fetch = vi.fn(async () => json(200, { read_through: "2026-10-01T11:00:00.000Z" }));
+    fetch = vi.fn(async () =>
+      json(200, { read_through: "2026-10-01T11:00:00.000Z", was_read_through: null }),
+    );
     vi.stubGlobal("fetch", fetch);
   });
   afterEach(() => {

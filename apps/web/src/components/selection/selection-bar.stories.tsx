@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { AssignmentList } from "@/components/assignment-list";
+import { PALETTE_KEY } from "@/components/shell/command-palette";
 import { Toaster } from "@/components/toaster";
 import { commandResult, json } from "@/testing/fixtures";
 import {
@@ -69,8 +70,8 @@ export const SelectionBar: Story = {
     await expect(names).toEqual([
       "TakeT",
       "Release⇧T",
-      "Copy links",
       "Decide on 2…D",
+      `Actions${PALETTE_KEY.display}`,
       "Clear the selection",
     ]);
     await expect(bar().getByRole("button", { name: /^Release/ })).toHaveAttribute(

@@ -17,6 +17,8 @@ import { useSteadyOrder } from "@/hooks/use-steady-order";
 import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import type { ListDisplay } from "@/lib/case-list";
+import { mayRun, type Session, useSession } from "@/lib/session";
+import { mayRemind, remindable, remindItem, useCaseActs } from "./case-acts";
 import { CaseRow } from "./case-row";
 import { CaseSelection } from "./case-selection";
 
@@ -92,9 +94,50 @@ const groupOf =
           ? (row.final_state ?? "active")
           : (keys[row.id] ?? "");
 
+/** What a row's menu may do beside opening and deciding, and who is asking. */
+interface RowActs {
+  acts: ReturnType<typeof useCaseActs>;
+  session: Session;
+}
+
+/**
+ * Follow or Unfollow, Mark as read while it has comments the reader has not, Reassign each open
+ * requirement for a reader who manages assignments, and Remind about the one waiting longest for a
+ * reader who may (wave 7, CL-3): few, and only what applies, as Linear's menu is.
+ */
+function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
+  const menu = (id: string, label: string, run: () => unknown, kind: Action["kind"] = "soft") =>
+    ({ id, label, scope: "row", kind, run }) satisfies Action;
+  const reassignable = mayRun(session, "reassign", row.project_id)
+    ? row.summary.open_requirements.filter((r) => !r.waiting_on_you)
+    : [];
+  const remind = mayRemind(session, row) ? remindable(row) : undefined;
+  return [
+    row.following
+      ? menu("unfollow", "Unfollow", () => acts.follow([row], false))
+      : menu("follow", "Follow", () => acts.follow([row], true)),
+    ...(row.unread_comments > 0 ? [menu("read", "Mark as read", () => acts.markRead([row]))] : []),
+    ...reassignable.map((r) =>
+      menu(`reassign:${r.id}`, `Reassign ${r.name}…`, () => acts.reassign(row, r.id), "focus"),
+    ),
+    ...(remind
+      ? [
+          {
+            ...menu("remind", `Remind about ${remind.name}…`, () =>
+              acts.remind([remindItem(row, remind)]),
+            ),
+            kind: "focus" as const,
+            opens: true,
+          },
+        ]
+      : []),
+  ];
+}
+
 /**
  * What a case's row menu offers: open it, decide on each requirement waiting on the reader, which
- * opens it with focus on the decision, select it, and copy its link.
+ * opens it with focus on the decision, follow it, mark it read, reassign or remind, select it, and
+ * copy its link.
  */
 function caseActions(
   row: CaseListItem,
@@ -103,6 +146,7 @@ function caseActions(
   projectSlug: string,
   navigate: UseNavigateResult<string>,
   picked: RowSelection,
+  more: RowActs,
 ): Action[] {
   return [
     {
@@ -130,6 +174,7 @@ function caseActions(
           },
         }),
       ),
+    ...moreActions(row, more),
     selectAction(placeId, picked),
     copyLinkAction(href),
   ];
@@ -196,6 +241,8 @@ export function CaseList({
     new Set(rows.map((row) => row.process_id)).size > 1;
   const router = useRouter();
   const navigate = useNavigate();
+  const acts = useCaseActs(projectSlug);
+  const rowActs = { acts, session: useSession() };
   const hrefOf = (row: CaseListItem) =>
     router.buildLocation({
       to: "/projects/$projectSlug/cases/$caseId",
@@ -214,7 +261,15 @@ export function CaseList({
             <RowMenu
               key={id}
               label={`Case ${row.number}`}
-              actions={caseActions(row, id, hrefOf(row), projectSlug, navigate, placesPicked)}
+              actions={caseActions(
+                row,
+                id,
+                hrefOf(row),
+                projectSlug,
+                navigate,
+                placesPicked,
+                rowActs,
+              )}
               render={<li className="group/row relative flex items-stretch" />}
             >
               <CaseRow
@@ -275,7 +330,8 @@ export function CaseList({
         );
       })}
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
-      <CaseSelection rows={uniqueRows} selection={picked} hrefOf={hrefOf} />
+      <CaseSelection rows={uniqueRows} selection={picked} hrefOf={hrefOf} acts={acts} />
+      {acts.dialog}
     </>
   );
 }

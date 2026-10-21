@@ -1,0 +1,201 @@
+import type { Page } from "@playwright/test";
+import { expect, marker, test } from "./support/fixtures.ts";
+import { axe, phone, toast } from "./support/page.ts";
+import { driveToReviews, startPurchase } from "./support/purchase.ts";
+
+// Wave 7, case lists, against the running app: a case no one can act on, the cases a person started
+// and follows, a View's bare link, the keys, acts on rows and on the rows selected, and each open
+// requirement on one line. Each test reads only its own cases by searching for its marker.
+
+const list = "/projects/purchasing/cases";
+const rowOf = (page: Page, caseNumber: number) =>
+  page
+    .getByRole("link")
+    .filter({ hasText: new RegExp(`^(Unread comments )?Case ${caseNumber}\\D`) });
+
+/** On a phone the Views are a select; on a desktop, tabs. */
+async function openView(page: Page, name: string) {
+  if (phone(page)) {
+    await page.getByRole("combobox", { name: "View" }).selectOption({ label: name });
+  } else {
+    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name }).click();
+  }
+}
+
+test("a case no one can act on is marked, says why, and has its own View and filter value (CL-1)", async ({
+  signedIn,
+}) => {
+  const run = marker();
+  const admin = await signedIn("admin");
+  // Started by the Admin, the requester's pool asks no requester: no one can act on its documents.
+  const stuck = await startPurchase({ requester: admin.ctx, marker: run });
+  const { page } = admin;
+  await page.goto(`${list}?q=${run}`);
+  const row = rowOf(page, stuck.caseNumber);
+  await expect(row.getByText("No one can act").filter({ visible: true })).toHaveCount(1);
+  await expect(row).toContainText("No one");
+  await expect(row).toContainText(
+    "Avery Admin started this case, so no one with the Requester role may act on it.",
+  );
+  // The View shows while the Project holds such a case, and lists it.
+  await openView(page, "No one can act");
+  await expect(page).toHaveURL(/view=no-one/);
+  await expect(page).toHaveURL(/no_one_able=true/);
+  await page.goto(`${list}?view=no-one&no_one_able=true&final_state=active&q=${run}`);
+  await expect(rowOf(page, stuck.caseNumber)).toBeVisible();
+  if (!phone(page)) {
+    // "No one" is the last value of Waiting on, with its count.
+    await page.goto(`${list}?q=${run}`);
+    await page.getByRole("combobox", { name: "Filter", exact: true }).click();
+    await page.getByRole("combobox", { name: "Filter by" }).fill("No one");
+    const option = page.getByRole("option", { name: "No one", exact: true });
+    await expect(option).toHaveAccessibleDescription(/1 case/);
+    await option.click();
+    await expect(page).toHaveURL(/no_one_able=true/);
+    await expect(rowOf(page, stuck.caseNumber)).toBeVisible();
+  }
+  await axe(page);
+});
+
+test("a requester lists the cases they started, and a bare View link opens its own list (CMP-1, CL-7)", async ({
+  signedIn,
+  person,
+}) => {
+  const run = marker();
+  const requester = await signedIn("requester");
+  const mine = await startPurchase({ requester: requester.ctx, marker: run });
+  const theirs = await startPurchase({ requester: (await person("admin")).ctx, marker: run });
+  const { page } = requester;
+  await page.goto(`${list}?view=active&final_state=active&q=${run}`);
+  await openView(page, "Started by me");
+  await expect(page).toHaveURL(/started_by=me/);
+  await expect(rowOf(page, mine.caseNumber)).toBeVisible();
+  await expect(rowOf(page, theirs.caseNumber)).toHaveCount(0);
+  // A link naming the View alone opens the View's list, not every case under its name.
+  await page.goto(`${list}?view=mine&q=${run}`);
+  await expect(page).toHaveURL(/assignee_actor_id=me/);
+  await expect(page).toHaveURL(/final_state=active/);
+  await expect(rowOf(page, mine.caseNumber)).toBeVisible();
+  await expect(rowOf(page, theirs.caseNumber)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+  if (phone(page)) return;
+  // C opens New case, as Linear's C opens a new issue.
+  await page.keyboard.press("c");
+  await expect(page).toHaveURL(/\/cases\/new/);
+});
+
+test("rows selected are named in the palette, and Follow and Mark as read undo (CL-3)", async ({
+  page,
+  signedIn,
+  person,
+}) => {
+  test.skip(phone(page), "The palette's keys are a desktop's.");
+  const run = marker();
+  const requester = await signedIn("requester");
+  const first = await startPurchase({ requester: requester.ctx, marker: run });
+  const second = await startPurchase({ requester: requester.ctx, marker: run });
+  // A comment by someone else is unread to the requester, who follows the case they started.
+  const admin = await person("admin");
+  const commented = await admin.ctx.post("/api/v1/comments", {
+    data: { case_id: first.caseId, body: `About ${run}.` },
+  });
+  expect(commented.ok()).toBe(true);
+  await page.goto(`${list}?q=${run}`);
+  await expect(rowOf(page, first.caseNumber)).toBeVisible();
+  await expect(rowOf(page, first.caseNumber)).toHaveAccessibleName(/^Unread comments/);
+  // Select both, and the palette opens on them.
+  await page.keyboard.press("j");
+  await page.keyboard.press("x");
+  await page.keyboard.press("Shift+J");
+  await expect(page.getByRole("region", { name: "Selected rows" })).toContainText("2 selected");
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Search or go to" });
+  await expect(palette.getByText("2 cases", { exact: true })).toBeVisible();
+  await expect(palette.getByRole("option", { name: /^Inbox/ })).toHaveCount(0);
+  await palette.getByRole("option", { name: /^Unfollow 2 cases/ }).click();
+  await expect(toast(page, "Unfollowed 2 cases.")).toBeVisible();
+  await toast(page, "Unfollowed 2 cases.").getByRole("button", { name: "Undo" }).click();
+  await expect(toast(page, "Undone: Unfollowed 2 cases.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Mark as read from the row's menu clears its dot; Undo brings it back.
+  await rowOf(page, first.caseNumber).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark as read" }).click();
+  await expect(rowOf(page, first.caseNumber)).not.toHaveAccessibleName(/^Unread comments/);
+  await toast(page, "Marked 1 case as read.").getByRole("button", { name: "Undo" }).click();
+  await expect(rowOf(page, first.caseNumber)).toHaveAccessibleName(/^Unread comments/);
+  void second;
+});
+
+test("the requester reminds whom a requirement waits on, recorded on the case, once a day (CL-3)", async ({
+  page,
+  signedIn,
+  origin,
+}) => {
+  test.skip(phone(page), "A right press is a desktop's.");
+  const run = marker();
+  const requester = await signedIn("requester");
+  const atReviews = await driveToReviews({
+    requester: requester.ctx,
+    marker: run,
+    baseURL: origin,
+  });
+  await page.goto(`${list}?q=${run}`);
+  await rowOf(page, atReviews.caseNumber).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Remind about Budget review/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Remind about Budget review" });
+  // The server's dry run names whom it reminds before anything is sent.
+  await expect(dialog).toContainText(/Reminding .+ about Budget review sends a notice now\./);
+  await expect(dialog).toContainText("A notice cannot be unsent, so there is no undo.");
+  await dialog.getByRole("button", { name: "Remind" }).click();
+  await expect(dialog).toContainText("Reminded on 1 of 1 case.");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  // Recorded on the case.
+  await page.goto(`${list}/${atReviews.caseId}?tab=history`);
+  await expect(page.getByText(/^You reminded Rowan Reviewer about Budget review\.$/)).toBeVisible();
+  // A second today is refused, in the server's words.
+  await page.goto(`${list}?q=${run}`);
+  await rowOf(page, atReviews.caseNumber).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Remind about Budget review/ }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Budget review was reminded less than a day ago.",
+  );
+});
+
+test("each open requirement keeps to one line, and a phone's row says whom it waits on (CL-5, CL-X1)", async ({
+  signedIn,
+  person,
+  origin,
+}) => {
+  const run = marker();
+  const reviewer = await signedIn("reviewer");
+  const atReviews = await driveToReviews({
+    requester: (await person("requester")).ctx,
+    marker: run,
+    baseURL: origin,
+  });
+  const { page } = reviewer;
+  await page.goto(`${list}?q=${run}`);
+  const row = rowOf(page, atReviews.caseNumber);
+  await expect(row).toBeVisible();
+  const lines = await row.evaluate((link) =>
+    [...link.querySelectorAll<HTMLElement>("[data-slot=tooltip-trigger]")]
+      .filter((line) => line.checkVisibility())
+      .map((line) => ({
+        height: line.getBoundingClientRect().height,
+        lineHeight: Number.parseFloat(getComputedStyle(line).lineHeight),
+        who: [...line.querySelectorAll<HTMLElement>("[aria-hidden=true]")]
+          .filter((s) => s.textContent && s.textContent !== " · ")
+          .map((s) => s.scrollWidth <= s.clientWidth + 1),
+      })),
+  );
+  // Budget review and Legal review on a desktop, the first alone on a phone; none wraps.
+  expect(lines.length).toBe(phone(page) ? 1 : 2);
+  for (const line of lines) {
+    expect(line.height).toBeLessThanOrEqual(line.lineHeight * 1.5);
+    expect(line.who.every(Boolean)).toBe(true);
+  }
+  if (phone(page)) await expect(row.getByText("+1", { exact: true })).toBeVisible();
+  // The engine's full sentence stays the row's to a screen reader.
+  await expect(row).toContainText("waiting on you and anyone else with the Finance role");
+  await expect(row).toContainText("Finance role");
+});

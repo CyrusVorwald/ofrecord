@@ -1,5 +1,6 @@
-import type { QueryClient } from "@tanstack/react-query";
-import { ApiError, type Input } from "./api";
+import type { OperationName } from "@ofrecord/schemas/operations";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { ApiError, type Input, type Output } from "./api";
 import {
   type Answered,
   type Body,
@@ -10,6 +11,7 @@ import {
 } from "./command";
 import { uuidv7 } from "./ids";
 import { say } from "./toasts";
+import { sendWrite } from "./writes";
 
 // Acting on many rows at once (docs/client-architecture.md, Selection and bulk actions): one
 // request per row, a few at a time, each with its own idempotency key, as Linear's and Gmail's
@@ -87,7 +89,7 @@ export type Sent<T> = { row: T; ok: true; sent: Answered } | { row: T; ok: false
  * Sends one command for every row, `limit` at a time, each with its own idempotency key, each by
  * the path a single command takes (`sendCommand`).
  */
-export async function sendEach<T, N extends "claim-assignment" | "decide">(
+export async function sendEach<T, N extends "claim-assignment" | "decide" | "remind">(
   queryClient: QueryClient,
   rows: readonly T[],
   command: N,
@@ -101,6 +103,33 @@ export async function sendEach<T, N extends "claim-assignment" | "decide">(
     const row = rows[index] as T;
     return result.status === "fulfilled"
       ? { row, ok: true, sent: result.value }
+      : { row, ok: false, error: result.reason };
+  });
+}
+
+/** What a bulk soft write sent for one row: the server's answer, or why it was refused. */
+export type Wrote<T, O> = { row: T; ok: true; output: O } | { row: T; ok: false; error: unknown };
+
+/**
+ * Sends one soft write for every row, `limit` at a time, each with its own idempotency key, each by
+ * the path a single soft write takes (`sendWrite`), then reads `invalidates` again once.
+ */
+export async function writeEach<T, N extends OperationName>(
+  queryClient: QueryClient,
+  rows: readonly T[],
+  operation: N,
+  inputOf: (row: T) => Input<N>,
+  invalidates: readonly QueryKey[] = [],
+  limit = SOFT_LIMIT,
+): Promise<Wrote<T, Output<N>>[]> {
+  const settled = await eachLimited(rows, limit, (row) =>
+    sendWrite(queryClient, operation, inputOf(row), { invalidates: [] }),
+  );
+  await Promise.all(invalidates.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  return settled.map((result, index) => {
+    const row = rows[index] as T;
+    return result.status === "fulfilled"
+      ? { row, ok: true, output: result.value }
       : { row, ok: false, error: result.reason };
   });
 }

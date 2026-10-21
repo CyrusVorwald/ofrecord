@@ -39,6 +39,7 @@ import { decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import { actorNames, participantParties } from "../members.ts";
+import { followedCases } from "../notifications/follow.ts";
 import { calendarOf } from "../organization/calendar.ts";
 import {
   idKey,
@@ -184,6 +185,7 @@ interface ListedCase {
   }[];
   overdue: boolean;
   unread_comments: number;
+  following: boolean;
 }
 
 // A Stage is active when its entry Milestone is reached (or it has none), its completion Milestone
@@ -235,7 +237,8 @@ export const caseListRows = (
              COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
              COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
              ${overdueAt(env)} AS overdue,
-             ${env.asOf ? sql`0` : unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments
+             ${env.asOf ? sql`0` : unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments,
+             ${env.asOf ? sql`false` : sql`(c.id IN ${followedCases(ctx.actor.id)})`} AS following
         FROM cases c
         JOIN processes pr ON pr.id = c.process_id
         ${lastEntryJoin(env)}

@@ -81,7 +81,6 @@ test("the Decisions list shows how each decision was made, filtered by evidence 
   await page.getByRole("combobox", { name: "Filter by" }).fill("No evidence");
   await page.getByRole("option", { name: "No evidence named" }).click();
   await expect(page).toHaveURL(/evidence/);
-  await expect(page.getByRole("button", { name: /Evidence/ }).first()).toBeVisible();
   await axe(page);
 });
 

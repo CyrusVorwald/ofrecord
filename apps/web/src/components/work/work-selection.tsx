@@ -99,8 +99,8 @@ const waitingFor = (busy: boolean, online: boolean) =>
 
 /**
  * The rows selected on My work and what may be done to all of them (docs/client-architecture.md,
- * Selection and bulk actions): Take, Release, Copy links, and Decide on N, which opens the bulk
- * decide panel. Each is in the registry, so the single row's key, ranked under it, and the palette
+ * Selection and bulk actions): Take, Release, and Decide on N, which opens the bulk decide panel,
+ * in the bar, and Copy links in the palette. Each is in the registry, so the single row's key, ranked under it, and the palette
  * act on the rows selected; the bar shows once two or more are. A write goes per row, four at a
  * time, said in one toast with how many changed and why any could not, whose Undo reverses those
  * that changed; the selection stays, but for the rows that left.
@@ -162,6 +162,7 @@ export function WorkSelection({
     <SelectedRows
       selection={selection}
       count={picked.length}
+      noun={["assignment", "assignments"]}
       minimum={2}
       actions={actions}
       links={() => picked.map(hrefOf)}
