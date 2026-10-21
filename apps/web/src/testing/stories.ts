@@ -919,6 +919,7 @@ export const objectRow = (fields: Partial<DataObject> = {}): DataObject => ({
   plural_name: "Purchase requests",
   slug: "purchase-request",
   is_builtin: false,
+  title_attribute_id: null,
   archived_at: null,
   created_at: "2026-09-01T09:00:00.000Z",
   updated_at: "2026-09-01T09:00:00.000Z",
@@ -1446,6 +1447,7 @@ export const valueRow = (n: number, fields: Partial<ValueRow> = {}): ValueRow =>
   case_id: null,
   case_number: null,
   project_id: null,
+  reference: null,
   ...fields,
 });
 

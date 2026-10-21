@@ -1,19 +1,22 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSidebar } from "./support/page.ts";
+import { axe, openSidebar, toast } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // A record against the running app, in a project of the test's own, so no other worker's case
-// changes under it: opened from its case, changed past a field's problem and a unique clash, read
-// as it was, followed by its case, and a Party made from Parties; then a requester's own record,
-// open to their edit and commented on, beside one they cannot see.
+// changes under it: opened from its case, each value changed where it stands past a field's problem
+// and a unique clash, read as it was from one value's history, followed by its case, and a Party
+// made from Parties; then a requester's own record, open to their edit and commented on, beside
+// one they cannot see.
 
 test("an administrator opens a case's record, changes it, reads it as it was before, sees the case follow, and creates a party", async ({
   page,
   signedIn,
 }) => {
+  // Each value is now its own write, and the case's recheck is waited for.
+  test.setTimeout(90_000);
   const admin = await signedIn("admin");
   const calls = api(admin.ctx);
   const run = marker();
@@ -46,47 +49,61 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(page.getByText("30,000.00 USD").first()).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    const form = page.getByRole("form", { name: "Edit record" });
-    const vendor = form.getByRole("textbox", { name: "Vendor" });
+    // Each value is edited where it stands: Enter sends it, a problem shows at its field.
+    const value = (label: string) => page.getByRole("button", { name: new RegExp(`^${label}: `) });
+    await value("Vendor").click();
+    const vendor = page.getByRole("textbox", { name: "Vendor" });
+    await expect(vendor).toBeFocused();
     await expect(vendor).toHaveValue(`Northwind ${run}`);
-    // A required value emptied shows its problem at its field, which takes focus.
+    // Its open case is re-evaluated by a change, so leaving the field does not send it.
+    await expect(page.getByText(/Saving re-evaluates 1 open case\./)).toBeVisible();
+    // A required value emptied shows its problem at its field, which keeps focus.
     await vendor.fill("");
-    await form.getByRole("button", { name: "Save" }).click();
+    await vendor.press("Enter");
     await expect(vendor).toHaveAccessibleDescription("Vendor is required.");
     await expect(vendor).toBeFocused();
-    // A value another record holds for a unique attribute, the same.
     await vendor.fill(`Contoso ${run}`);
-    const code = form.getByRole("textbox", { name: /^Code/ });
+    await vendor.press("Enter");
+    await expect(value("Vendor")).toBeFocused();
+    await expect(heading).toHaveText(`Contoso ${run}`);
+    await expect(toast(page, `Changed Vendor of Contoso ${run}`)).toBeVisible();
+    // A value another record holds for a unique attribute, the same, at its field.
+    await value("Code").click();
+    const code = page.getByRole("textbox", { name: /^Code/ });
     await code.fill(run);
-    await form.getByRole("button", { name: "Save" }).click();
+    await code.press("Enter");
     await expect(code).toHaveAccessibleDescription("Another record has this Code.");
     await expect(code).toBeFocused();
-    await code.fill("");
-    await form.getByRole("textbox", { name: "Amount" }).fill("500");
-    await form.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeFocused();
-    await expect(heading).toHaveText(`Contoso ${run}`);
+    await code.press("Escape");
+    await expect(value("Code")).toBeFocused();
+    await value("Amount").click();
+    await page.getByRole("textbox", { name: /^Amount/ }).fill("500");
+    await page.getByRole("textbox", { name: /^Amount/ }).press("Enter");
+    await expect(value("Amount")).toBeFocused();
+    expect(await axe(page)).toEqual([]);
 
-    // Newest first.
-    const history = page.getByRole("list", { name: "Value history" });
-    const vendors = history.getByRole("listitem").filter({ hasText: /^Vendor/ });
-    await expect(vendors).toHaveCount(2);
-    await expect(vendors.first()).toContainText("Current");
-    await expect(vendors.last()).toContainText(`Northwind ${run}`);
-    await expect(vendors.last()).toContainText("Until");
+    // History as acts, newest first, each opening to what it set.
+    const history = page.getByRole("list", { name: "History" });
+    await expect(history).toContainText(/changed Amount/);
+    await expect(history).toContainText(/Vendor/);
+    // One value's own history from its clock: newest first, the earlier one offered again.
+    await page.getByRole("button", { name: "History of Vendor" }).click();
+    const vendors = page.getByRole("dialog", { name: "History of Vendor" });
+    await expect(vendors.getByRole("listitem")).toHaveCount(2);
+    await expect(vendors.getByRole("listitem").first()).toContainText("Current");
+    await expect(vendors.getByRole("listitem").last()).toContainText(`Northwind ${run}`);
 
     // Each way between now and then, followed from the keyboard, leaves focus on the record's name.
     await vendors
+      .getByRole("listitem")
       .last()
-      .getByRole("link", { name: /the record as of/ })
+      .getByRole("link", { name: /^Vendor as of/ })
       .press("Enter");
     await expect(page).toHaveURL(/as_of=/);
     await expect(heading).toHaveText(`Northwind ${run}`);
     await expect(heading).toBeFocused();
     await expect(page.getByText(/^As of \d+ \w+ \d{4}, \d{2}:\d{2}:\d{2} UTC$/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
-    await expect(history.getByRole("listitem").filter({ hasText: /^Vendor/ })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /^Vendor: / })).toHaveCount(0);
     await page.getByRole("link", { name: "Back to now" }).press("Enter");
     await expect(heading).toHaveText(`Contoso ${run}`);
     await expect(heading).toBeFocused();
@@ -96,9 +113,8 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     const casePath = `/projects/${slug}/cases/${started.caseId}?tab=history`;
     await page.goto(casePath);
     await expect(page.getByRole("heading", { level: 1, name: `Contoso ${run}` })).toBeVisible();
-    const rechecked = page.getByText(
-      "The requirements were rechecked after Vendor and Amount changed.",
-    );
+    // Each value was its own change, so each rechecked them.
+    const rechecked = page.getByText("The requirements were rechecked after Amount changed.");
     await expect(async () => {
       await page.goto(casePath);
       await expect(rechecked).toBeVisible({ timeout: 2_000 });
@@ -110,7 +126,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
       .getByRole("link", { name: "Parties" })
       .click();
     await expect(page.getByRole("heading", { level: 1, name: "Parties" })).toBeVisible();
-    await page.getByRole("button", { name: "New record" }).click();
+    await page.getByRole("button", { name: "New party" }).first().click();
     const party = page.getByRole("form", { name: "New record" });
     await expect(party.getByRole("textbox", { name: /^Name/ })).toBeFocused();
     await party.getByRole("textbox", { name: /^Name/ }).fill(`Party ${run}`);
@@ -143,7 +159,7 @@ test("a requester may edit and comment on their own record and cannot open anoth
     await page.goto(`/projects/purchasing/cases/${started.caseId}`);
     await page.getByRole("link", { name: `Northwind ${run}`, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
-    await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Vendor: / })).toBeVisible();
     const field = page.getByRole("textbox", { name: "Comment" });
     await field.click();
     await page.keyboard.type(`On the record ${run}`);

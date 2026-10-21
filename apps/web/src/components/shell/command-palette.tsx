@@ -40,6 +40,7 @@ import { caseMarks } from "@/components/cases/case-row";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
+import { useFoundRecords } from "@/components/shell/matching-records";
 import {
   type DraftSummary,
   draftLabel,
@@ -488,6 +489,7 @@ function PaletteList({
   const typed = query.trim();
   const keyed = useMemo(() => projectKeys(projects), [projects]);
   const found = useFound(projects, keyed, typed);
+  const records = useFoundRecords(project, typed);
   const place = usePlace();
   const session = useSession();
   const online = useOnline();
@@ -524,6 +526,8 @@ function PaletteList({
       }))
       .filter((g) => g.items.length > 0),
     ...(found.group ? [found.group] : []),
+    // Records found by name beside the cases (wave 7), then the way to every case found.
+    ...(records ? [records] : []),
     ...(typed ? [searchAll(typed, go, found.none)] : []),
   ];
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {

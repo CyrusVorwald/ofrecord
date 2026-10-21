@@ -5,15 +5,19 @@ import { Pending } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { ShowMore } from "@/components/show-more";
 import { PinViewMenu } from "@/components/views/pinned-views";
+import { defaultColumns } from "@/lib/case-list";
 import { useStoredRows } from "@/lib/replica";
 import { recordCases } from "@/lib/tables";
+
+/** The case row's parts beside a record: all but its age, which the narrow column has no room for. */
+const sideColumns = defaultColumns.filter((c) => c !== "updated");
 
 /**
  * A record's cases in every project the reader can read (`list-record-cases`): those about it or
  * naming it in a current value, each the case list's row, newest first under a heading per project
  * when they are in several, as the server orders them, 50 at a time.
  */
-export function RecordCases({ recordId }: { recordId: string }) {
+export function RecordCases({ recordId, name }: { recordId: string; name: string }) {
   const query = useInfiniteQuery(
     recordCases.infiniteListOptions({ record_id: recordId, limit: 50 }),
   );
@@ -42,7 +46,14 @@ export function RecordCases({ recordId }: { recordId: string }) {
                 <ul aria-label={project.name} className="flex flex-col divide-y border-b">
                   {shown.map((row) => (
                     <li key={row.id}>
-                      <CaseRow row={row} projectSlug={project.slug} showProcess={showProcess} />
+                      {/* Beside the record: its name is the page's, and the age is the list's. */}
+                      <CaseRow
+                        row={row}
+                        projectSlug={project.slug}
+                        showProcess={showProcess}
+                        subject={name}
+                        columns={sideColumns}
+                      />
                     </li>
                   ))}
                 </ul>

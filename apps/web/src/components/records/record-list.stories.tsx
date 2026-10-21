@@ -9,19 +9,28 @@ import {
   mockApi,
   OBJECT_ID,
   objectRow,
+  PROJECT_ID,
+  phone,
   purchasing,
   recordAttributes,
   recordRow,
+  wide,
 } from "@/testing/stories";
 import { RecordList } from "./record-list";
 
 const listed = (items: ReturnType<typeof recordRow>[]) => [
-  records.infiniteListOptions({ object_id: OBJECT_ID, limit: 50 }).queryKey,
-  { pages: [{ items, next_cursor: null }], pageParams: [undefined] },
+  records.infiniteListOptions({
+    object_id: OBJECT_ID,
+    limit: 50,
+    sort: "created",
+    direction: "asc",
+  }).queryKey,
+  { pages: [{ items, next_cursor: null, total: items.length }], pageParams: [undefined] },
 ];
 const queries = (items = [recordRow(1), recordRow(2)]) => [
   ...caseQueries(),
   [keys.session(), commenter()],
+  [keys.viewPreferences(PROJECT_ID), { items: [] }],
   [
     attributeList({ object_id: OBJECT_ID }).queryKey,
     { items: recordAttributes, next_cursor: null },
@@ -36,7 +45,7 @@ const meta = {
   parameters: { queries: queries() },
   decorators: [
     (Story) => (
-      <div className="max-w-3xl p-4">
+      <div className="flex h-[600px] flex-col p-4">
         <Story />
       </div>
     ),
@@ -45,36 +54,104 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Each record its title, as the server names it, then its first facts muted, the title's left out. */
-export const Rows: Story = {
+/**
+ * From 768 px a table, as Attio's: a header with each column's name, the naming attribute as the
+ * Name column, a column per other attribute, the record's name its link and one stop of a roving
+ * focus, and the count at the foot.
+ */
+export const Table: Story = {
+  globals: wide,
   play: async ({ canvas }) => {
-    const list = within(canvas.getByRole("list", { name: "Purchase requests" }));
-    const first = list.getByRole("link", { name: /^Sentinel vendor 1/ });
+    const table = within(canvas.getByRole("table", { name: "Purchase requests" }));
+    const headers = table.getAllByRole("columnheader").map((h) => h.textContent);
+    await expect(headers).toEqual(["Sentinel vendor", "Sentinel amount", "Sentinel category"]);
+    const first = table.getByRole("link", { name: "Sentinel vendor 1" });
     await expect(first).toHaveAttribute(
       "href",
       `/projects/purchasing/objects/purchase-request/records/${recordRow(1).id}`,
     );
-    await expect(within(first).getByText("Sentinel 1,250.00 USD")).toBeVisible();
-    await expect(within(first).getAllByText(/^Sentinel vendor 1$/)).toHaveLength(1);
-    // One stop of a roving focus.
+    await expect(table.getAllByText("Sentinel 1,250.00 USD")).toHaveLength(2);
     await expect(first).toHaveAttribute("tabindex", "0");
-    await expect(list.getByRole("link", { name: /^Sentinel vendor 2/ })).toHaveAttribute(
+    await expect(table.getByRole("link", { name: "Sentinel vendor 2" })).toHaveAttribute(
       "tabindex",
       "-1",
     );
+    await expect(table.getByText("2 purchase requests")).toBeVisible();
+    await expect(canvas.getByRole("searchbox", { name: "Search purchase requests" })).toBeVisible();
   },
 };
 
-/** An object with no records says so. */
+/** A column's menu orders by it or hides it, as the reader's own display, never the View's. */
+export const ColumnMenu: Story = {
+  name: "Column menu",
+  globals: wide,
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH .*\/view-preferences$/,
+        (_request, body) => {
+          sent.push(body);
+          return json(200, {
+            view_key: body.view_key,
+            display: body.display,
+            filter: null,
+            insight: null,
+            updated_at: "2026-09-01T09:00:00.000Z",
+          });
+        },
+      ],
+      [
+        /GET .*\/records\?/,
+        () => json(200, { items: [recordRow(2), recordRow(1)], next_cursor: null, total: 2 }),
+      ],
+    ]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    sent.length = 0;
+    await userEvent.click(canvas.getByRole("button", { name: "Sentinel amount" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Sort descending" }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({
+        view_key: `records:${OBJECT_ID}`,
+        display: {
+          sort: "attribute",
+          sort_attribute: `attribute:${recordAttributes[1]?.id}`,
+          direction: "desc",
+        },
+      }),
+    );
+    await expect(
+      await canvas.findByRole("button", { name: /Sentinel amount descending/ }),
+    ).toBeVisible();
+  },
+};
+
+const sent: Record<string, unknown>[] = [];
+
+/** Below 768 px each record is two lines: its name, then its first values. */
+export const Rows: Story = {
+  globals: phone,
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Purchase requests" }));
+    const first = list.getByRole("link", { name: /^Sentinel vendor 1/ });
+    await expect(within(first).getByText("Sentinel 1,250.00 USD")).toBeVisible();
+    await expect(canvas.getByText("2 purchase requests")).toBeVisible();
+  },
+};
+
+/** An object with no records says so, and offers New record to whoever may make one. */
 export const Empty: Story = {
+  args: { mayCreate: true },
   parameters: { queries: queries([]) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("No records")).toBeVisible();
+    await expect(canvas.getByText("No purchase requests yet")).toBeVisible();
+    await expect(canvas.getAllByRole("button", { name: "New purchase request" })).toHaveLength(2);
   },
 };
 
-/** A record with no text value is named by its object, its facts after the name. */
+/** A record with no text value is named by its object. */
 export const Untitled: Story = {
+  globals: phone,
   parameters: {
     queries: queries([
       recordRow(1, {
@@ -114,7 +191,7 @@ export const NewRecordWithProblems: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New record" }));
+    await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
     const form = within(canvas.getByRole("form", { name: "New record" }));
     const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
     await expect(vendor).toHaveFocus();

@@ -76,10 +76,23 @@ export function useCaseFields(projectId: string, enabled: boolean) {
   return useFields("cases", attributes);
 }
 
-/** The fields an Object's record list may filter by. */
+/**
+ * The fields an Object's record list may filter by. Where an Attribute names each record, the
+ * built-in Name is left out of the menu, so a Party lists one Name (wave 7); a filter saved on
+ * either still reads as its chip.
+ */
 export function useRecordQueryFields(objectId: string, enabled = true) {
   const attributes = useQuery({ ...attributeList({ object_id: objectId }), enabled }).data?.items;
-  return useFields("records", attributes ?? []);
+  const { fields, fieldOf } = useFields("records", attributes ?? []);
+  return { fields: withoutBuiltInName(fields, attributes ?? []), fieldOf };
+}
+
+/** A records list's fields less the built-in Name, where an Attribute of the Object names records. */
+export function withoutBuiltInName(fields: ListField[], attributes: readonly Attribute[]) {
+  const named = attributes.some(
+    (a) => !a.archived_at && (a.type === "text" || a.type === "record_reference"),
+  );
+  return named ? fields.filter((f) => f.key !== "title") : fields;
 }
 
 /** A subject's fields: its built-in ones, then each Attribute once, in the order read. */

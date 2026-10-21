@@ -1,0 +1,208 @@
+import type { CaseDetail } from "@ofrecord/schemas";
+import type { APIRequestContext } from "@playwright/test";
+import type { Page as ListPage } from "../src/lib/collections.ts";
+import { api } from "./support/api.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
+import { axe, openPalette, phone } from "./support/page.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { startPurchase } from "./support/purchase.ts";
+
+/** The run's marker, the administrator's API, and a project of the test's own named for it. */
+async function ownProject(admin: { ctx: APIRequestContext }, name: string) {
+  const run = marker();
+  const project = await projectWithTemplate(admin.ctx, `${name} ${run}`);
+  return { run, calls: api(admin.ctx), projectId: project.id, slug: project.slug };
+}
+
+// An object's records as a table, and a record's page around it (wave 7), against the running app
+// in a project of the test's own: the table's case column, count, order, columns, and search; a
+// record found from the palette; a reference that links; the side column held at the right edge
+// with no case row cut; and the attribute that names each record.
+
+test("the records table shows each request's case, counts, orders by a column, hides one, searches, and links a reference", async ({
+  page,
+  signedIn,
+}) => {
+  // Two cases started and a party made first, then a dozen steps on the table.
+  test.setTimeout(90_000);
+  const admin = await signedIn("admin");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Table");
+  const started: string[] = [];
+  try {
+    const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
+      `/api/v1/objects?project_id=${projectId}`,
+    );
+    const objectId = (s: string) => objects.items.find((o) => o.slug === s)?.id;
+    const party = await calls.post<{ id: string }>("/api/v1/records", {
+      object_id: objectId("party"),
+      values: { name: `Brindle ${run}` },
+    });
+    await calls.post("/api/v1/attributes", {
+      object_id: objectId("purchase-request"),
+      name: "Supplier",
+      slug: "supplier",
+      type: "record_reference",
+      config: { object_id: objectId("party") },
+    });
+    const small = await startPurchase({
+      requester: admin.ctx,
+      marker: run,
+      projectSlug: slug,
+      vendor: `Alder ${run}`,
+      amount: "500.00",
+    });
+    const large = await startPurchase({
+      requester: admin.ctx,
+      marker: run,
+      projectSlug: slug,
+      vendor: `Zephyr ${run}`,
+    });
+    started.push(small.casePath, large.casePath);
+    const largeRecord = (await calls.get<CaseDetail>(large.casePath)).case.record_id;
+    await calls.patch(`/api/v1/records/${largeRecord}`, {
+      values: { supplier: { record_id: party.id } },
+    });
+
+    await page.goto(`/projects/${slug}/objects/purchase-request`);
+    await expect(page.getByRole("heading", { level: 1, name: "Purchase requests" })).toBeVisible();
+    await expect(page.getByText("2 purchase requests")).toBeVisible();
+    if (phone(page)) {
+      // Two lines a record: its name, then where its case stands.
+      const rows = page.getByRole("list", { name: "Purchase requests" });
+      await expect(rows.getByRole("link", { name: `Alder ${run}` })).toBeVisible();
+      await expect(rows).toContainText(`Case ${small.caseNumber}`);
+      expect(await axe(page)).toEqual([]);
+      return;
+    }
+    const table = page.getByRole("table", { name: "Purchase requests" });
+    const names = table.getByRole("rowheader");
+    await expect(names).toHaveText([`Alder ${run}`, `Zephyr ${run}`]);
+    // Each request's case beside it, whom it waits on in the row (principle 1).
+    const zephyr = table.getByRole("row").filter({ hasText: `Zephyr ${run}` });
+    await expect(zephyr.getByRole("link", { name: `Case ${large.caseNumber}` })).toBeVisible();
+    await expect(zephyr).toContainText(/Quote and justification/);
+    // A reference is a link to the record it names.
+    await zephyr.getByRole("link", { name: `Brindle ${run}` }).click();
+    await expect(page).toHaveURL(new RegExp(`/objects/party/records/${party.id}`));
+    await page.goBack();
+    expect(await axe(page)).toEqual([]);
+
+    // Ordering by a column is the reader's own display, kept across a reload.
+    await table.getByRole("button", { name: "Amount" }).click();
+    await page.getByRole("menuitem", { name: "Sort descending" }).click();
+    await expect(names).toHaveText([`Zephyr ${run}`, `Alder ${run}`]);
+    await expect(page.getByRole("button", { name: /Display · Amount descending/ })).toBeVisible();
+    await table.getByRole("button", { name: "Category" }).click();
+    await page.getByRole("menuitem", { name: "Hide column" }).click();
+    await expect(table.getByRole("columnheader", { name: "Category" })).toHaveCount(0);
+    await page.reload();
+    await expect(names).toHaveText([`Zephyr ${run}`, `Alder ${run}`]);
+    await expect(table.getByRole("columnheader", { name: "Category" })).toHaveCount(0);
+
+    // The search keeps the records whose name holds it, in the address.
+    await page.keyboard.press("/");
+    const search = page.getByRole("searchbox", { name: "Search purchase requests" });
+    await expect(search).toBeFocused();
+    await search.fill("alder");
+    await expect(page).toHaveURL(/q=alder/);
+    await expect(names).toHaveText([`Alder ${run}`]);
+    await expect(page.getByText("1 purchase request", { exact: true })).toBeVisible();
+
+    // The Filter menu offers one Name for Parties, where the built-in name and the attribute were two.
+    await page.goto(`/projects/${slug}/objects/party`);
+    await page.getByRole("combobox", { name: "Filter", exact: true }).click();
+    await expect(page.getByRole("option", { name: /^Name/ })).toHaveCount(1);
+  } finally {
+    for (const path of started) await cleanUp(admin.ctx, path);
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});
+
+test("the palette finds a record by name, and a record's side column is held at the right edge with no case row cut", async ({
+  page,
+  signedIn,
+}) => {
+  const admin = await signedIn("admin");
+  const { run, calls, slug } = await ownProject(admin, "Side");
+  let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
+  try {
+    started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
+    const recordId = (await calls.get<CaseDetail>(started.casePath)).case.record_id;
+
+    await page.goto(`/projects/${slug}/cases`);
+    const field = await openPalette(page);
+    await field.fill(`Northwind ${run}`);
+    const found = page.getByRole("option", {
+      name: new RegExp(`^Northwind ${run}.*Purchase request`),
+    });
+    await expect(found).toBeVisible();
+    await found.click();
+    await expect(page).toHaveURL(new RegExp(`/objects/purchase-request/records/${recordId}`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
+
+    const cases = page.getByRole("region", { name: "Cases" });
+    const row = cases.getByRole("link", { name: new RegExp(`^Case ${started.caseNumber}`) });
+    await expect(row).toBeVisible();
+    // A case titled by the record leads with its process, not the record's own name again.
+    await expect(row).not.toContainText(`Northwind ${run}`);
+    await expect(row).toContainText("Purchase request");
+    const widths = phone(page) ? [390] : [1440, 1920];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      // Nothing in the row is cut: whom the case waits on wraps in the column.
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      if (width >= 1280) {
+        const side = await cases.evaluate(
+          (el) => (el.parentElement as HTMLElement).getBoundingClientRect().right,
+        );
+        const main = await page
+          .getByRole("main")
+          .evaluate((el) => el.getBoundingClientRect().right);
+        expect(Math.abs(main - side)).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(await axe(page)).toEqual([]);
+  } finally {
+    await cleanUp(admin.ctx, started?.casePath, slug);
+  }
+});
+
+test("an administrator chooses the attribute that names each record, and the records and their cases follow", async ({
+  page,
+  signedIn,
+}) => {
+  const admin = await signedIn("admin");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Names");
+  let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
+  try {
+    const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
+      `/api/v1/objects?project_id=${projectId}`,
+    );
+    const objectId = objects.items.find((o) => o.slug === "purchase-request")?.id;
+    await calls.post("/api/v1/attributes", {
+      object_id: objectId,
+      name: "Item",
+      slug: "item",
+      type: "text",
+    });
+    started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
+    const recordId = (await calls.get<CaseDetail>(started.casePath)).case.record_id;
+    await calls.patch(`/api/v1/records/${recordId}`, { values: { item: `Laptops ${run}` } });
+
+    await page.goto(`/projects/${slug}/objects/purchase-request/attributes`);
+    await expect(
+      page.getByRole("list", { name: "Attributes" }).getByRole("button", { name: /^Vendor/ }),
+    ).toContainText("Names each record");
+    await page
+      .getByRole("combobox", { name: "Each record is named by" })
+      .selectOption({ label: "Item" });
+    await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
+      "Each purchase request is named by its Item",
+    );
+    await page.goto(`/projects/${slug}/cases/${started.caseId}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Laptops ${run}`);
+    expect(await axe(page)).toEqual([]);
+  } finally {
+    await cleanUp(admin.ctx, started?.casePath, slug);
+  }
+});

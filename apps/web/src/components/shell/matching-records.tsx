@@ -1,0 +1,44 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { DatabaseIcon } from "lucide-react";
+import { useRested } from "@/hooks/use-rested";
+import type { Action } from "@/lib/actions";
+import { SEARCH_MS } from "@/lib/case-list";
+import { type Project, recordSearch } from "@/lib/tables";
+
+/**
+ * "Matching records" in the command palette (wave 7, OR-3), as Attio's and Linear's Cmd-K find
+ * records by name: one `search-records` read a moment after the last key, as the case list's
+ * search waits, across the Project's objects and the organization's Parties, five at most, each
+ * with its object's name beside it; while the next search is read, none found for the last can be
+ * chosen.
+ */
+export function useFoundRecords(project: Project | undefined, typed: string) {
+  const q = useRested(typed, SEARCH_MS);
+  const navigate = useNavigate();
+  const found = useQuery({
+    ...recordSearch({ project_id: project?.id ?? "", q, limit: 5 }),
+    enabled: !!project && q !== "",
+  });
+  const searching = typed !== "" && (typed !== q || found.isPending);
+  const items = (!searching && found.data?.items) || [];
+  if (!project || typed === "" || items.length === 0) return undefined;
+  return {
+    value: "Matching records",
+    icon: DatabaseIcon,
+    unfiltered: true,
+    items: items.map((r): Action & { value: string } => ({
+      id: `record:${r.id}`,
+      value: `record:${r.id}`,
+      label: r.title,
+      detail: r.object_name,
+      scope: "global",
+      kind: "navigate",
+      run: () =>
+        navigate({
+          to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
+          params: { projectSlug: project.slug, objectSlug: r.object_slug, recordId: r.id },
+        }),
+    })),
+  };
+}
