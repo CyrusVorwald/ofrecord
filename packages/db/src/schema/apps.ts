@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { bigint, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import {
   createdAt,
@@ -272,6 +281,10 @@ export const webhookDeliveries = pgTable(
       c.check("delivered", sql`(${t.status} = 'delivered') = (${t.deliveredAt} is not null)`),
       c.index(t.webhookId, t.id),
       c.index(t.caseCallbackId),
+      // A webhook's deliveries still being tried after failing, for `failing_since` (wave 7, SA-7).
+      index("webhook_deliveries_failing_idx")
+        .on(t.webhookId, t.createdAt)
+        .where(sql`${t.status} = 'pending' AND ${t.attempts} > 0`),
     ];
   },
 );

@@ -1,4 +1,5 @@
 import type { delegationStandings, Requirement } from "@ofrecord/schemas";
+import { localDay } from "../calendar.ts";
 import { lastDay } from "../dates.ts";
 import type { CaseState, Delegation } from "../state.ts";
 import { capitalize, formatDate, joinNames } from "../text.ts";
@@ -40,7 +41,9 @@ export function delegationSentence(
   const to = actorName(actors, d.to, reader);
   const whose = from === "you" ? "your" : `${from}'s`;
   const kinds = joinNames(d.kinds.map((k) => `${k}s`));
-  const until = formatDate(lastDay(d.endsAt));
+  // Its days as they were named: in its time zone, where it starts and ends at local midnight.
+  const day = (instant: Date) => formatDate(d.timeZone ? localDay(instant, d.timeZone) : instant);
+  const until = day(lastDay(d.endsAt));
   const made =
     d.by && d.by !== d.from
       ? `${whose} ${kinds} were delegated to ${to} by ${actorName(actors, d.by, reader)}`
@@ -48,10 +51,8 @@ export function delegationSentence(
   const standing = delegationStanding(d, now);
   if (standing === "in_force") return `${capitalize(made)} until ${until}.`;
   if (standing === "scheduled")
-    return `${capitalize(made)} from ${formatDate(d.startsAt)} until ${until}.`;
+    return `${capitalize(made)} from ${day(d.startsAt)} until ${until}.`;
   const end =
-    standing === "revoked"
-      ? `was revoked on ${formatDate(d.revokedAt as Date)}`
-      : `ended on ${until}`;
+    standing === "revoked" ? `was revoked on ${day(d.revokedAt as Date)}` : `ended on ${until}`;
   return `${capitalize(whose)} delegation of ${kinds} to ${to} ${end}.`;
 }

@@ -22,7 +22,7 @@ import { textArray } from "./sql.ts";
  * `now` which delegations hold. Made and revoked by the delegator, or by whoever manages the
  * Project's assignments, as row-level security holds it too.
  */
-const columns = sql`id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, revoked_at, group_id, created_by_actor_id`;
+const columns = sql`id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, revoked_at, group_id, time_zone, created_by_actor_id`;
 
 type Stored = Omit<z.input<typeof DelegationRow>, "standing" | "text" | "may_revoke"> & {
   created_by_actor_id: string;
@@ -50,6 +50,7 @@ function shown(
     startsAt: new Date(row.starts_at),
     endsAt: new Date(row.ends_at),
     ...(row.revoked_at ? { revokedAt: new Date(row.revoked_at) } : {}),
+    ...(row.time_zone ? { timeZone: row.time_zone } : {}),
   };
   const standing = delegationStanding(d, ctx.now);
   return {
@@ -166,10 +167,11 @@ async function makeDelegation(
   // In the order the product lists the kinds, so one delegation always reads the same.
   const kinds = delegableKinds.filter((k) => input.requirement_kinds.includes(k));
   const startsAt = startOf(ctx, input);
+  const timeZone = input.time_zone ?? (await zoneOf(ctx, from));
   await ctx.tx.execute(
-    sql`INSERT INTO delegations (id, organization_id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, group_id, created_at, created_by_actor_id)
+    sql`INSERT INTO delegations (id, organization_id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, group_id, time_zone, created_at, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${from}, ${input.to_actor_id}, ${textArray(kinds)},
-                ${startsAt}, ${input.ends_at}, ${groupId}, ${ctx.now}, ${ctx.actor.id})`,
+                ${startsAt}, ${input.ends_at}, ${groupId}, ${timeZone}, ${ctx.now}, ${ctx.actor.id})`,
   );
   await record(
     ctx,
@@ -182,10 +184,20 @@ async function makeDelegation(
       starts_at: startsAt.toISOString(),
       ends_at: input.ends_at.toISOString(),
       ...(groupId ? { group_id: groupId } : {}),
+      ...(timeZone ? { time_zone: timeZone } : {}),
       ...(input.reason ? { reason: input.reason } : {}),
     },
   );
   return id;
+}
+
+/** The time zone a member's browser reported, in which their days are named; null when none has. */
+async function zoneOf(ctx: OperationContext, actorId: string): Promise<string | null> {
+  const found = await one<{ time_zone: string | null }>(
+    ctx.tx,
+    sql`SELECT time_zone FROM members WHERE actor_id = ${actorId}`,
+  );
+  return found?.time_zone ?? null;
 }
 
 /** A delegation never starts before it is made, so a read as of an earlier instant never sees it hold. */

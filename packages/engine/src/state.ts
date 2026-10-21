@@ -94,6 +94,8 @@ export interface Delegation {
   startsAt: Date;
   endsAt: Date;
   revokedAt?: Date;
+  /** The IANA time zone its days were named in, which its sentence says them in; UTC when absent (wave 7). */
+  timeZone?: string;
 }
 
 export interface PolicyVersion {

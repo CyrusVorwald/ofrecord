@@ -5,6 +5,7 @@ import {
   emailAddress,
   idOf,
   instantOf,
+  isTimeZone,
   optionalInstant,
   queryBoolean,
   recordedReason,
@@ -149,6 +150,8 @@ export const DelegationRow = z
      * for one made alone.
      */
     group_id: since(z.string().nullable(), "2026-10-21"),
+    /** The time zone its days are named in, whose local midnights it starts and ends at; null for UTC. */
+    time_zone: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "DelegationRow" });
 export type DelegationRow = z.infer<typeof DelegationRow>;
@@ -183,6 +186,17 @@ const delegationFields = {
   ends_at: instantOf("Choose when it ends.").transform((d) => new Date(d)),
   /** Why, kept in the audit entry: "Annual leave" (wave 7, SA-6). */
   reason: since(recordedReason, "2026-10-21"),
+  /**
+   * The IANA time zone the person named its days in, whose local midnights `starts_at` and
+   * `ends_at` are; its sentences say its days there. Absent, the delegator's own zone, else UTC.
+   */
+  time_zone: since(
+    z
+      .string({ error: "Choose a time zone such as America/New_York." })
+      .refine(isTimeZone, "Choose a time zone such as America/New_York.")
+      .optional(),
+    "2026-10-21",
+  ),
 };
 
 export const delegate = contract({

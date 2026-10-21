@@ -591,9 +591,10 @@ async function projectDelegations(
     starts_at: Date;
     ends_at: Date;
     revoked_at: Date | null;
+    time_zone: string | null;
   }>(
     tx,
-    sql`SELECT d.from_actor_id, d.to_actor_id, d.requirement_kinds, d.starts_at, d.ends_at, d.revoked_at
+    sql`SELECT d.from_actor_id, d.to_actor_id, d.requirement_kinds, d.starts_at, d.ends_at, d.revoked_at, d.time_zone
           FROM delegations d WHERE d.project_id = ${projectId} AND ${delegationStands(asOf ?? now)} ORDER BY d.id`,
   );
   return found.map((d) => ({
@@ -603,6 +604,7 @@ async function projectDelegations(
     startsAt: d.starts_at,
     endsAt: d.ends_at,
     ...(d.revoked_at ? { revokedAt: d.revoked_at } : {}),
+    ...(d.time_zone ? { timeZone: d.time_zone } : {}),
   }));
 }
 

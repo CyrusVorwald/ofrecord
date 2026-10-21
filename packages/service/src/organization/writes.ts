@@ -87,14 +87,28 @@ export async function reprojectForGrants(
   tx: Tx,
   scope: Scope,
   grants: { projectId: string | null }[],
+  options: { runAt?: Date } = {},
 ): Promise<void> {
   if (grants.length === 0) return;
-  await reprojectOpenCases.enqueue(tx, scope, {
-    project_ids: grants.some((g) => g.projectId === null)
-      ? null
-      : grants.map((g) => g.projectId as string),
-  });
+  await reprojectOpenCases.enqueue(
+    tx,
+    scope,
+    {
+      project_ids: grants.some((g) => g.projectId === null)
+        ? null
+        : grants.map((g) => g.projectId as string),
+    },
+    options.runAt ? { runAt: options.runAt } : {},
+  );
 }
+
+/**
+ * How long a revoke's re-routing waits (wave 7, SA-1): the Undo toast's eight seconds and a margin.
+ * Who each open case asks, the assignments it opens, and their notices follow only once the Undo
+ * could no longer come; an Undo inside it grants the role again under the same job key, so the
+ * job that runs finds nothing changed and sends nothing, as a held comment delete sends nothing.
+ */
+export const REVOKE_HOLD_MS = 10_000;
 
 export async function insertMember(
   tx: Tx,

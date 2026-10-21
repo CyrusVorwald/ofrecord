@@ -801,6 +801,10 @@ export const auditEvents = pgTable(
       index("audit_events_sign_ins_idx")
         .on(t.actorId, t.occurredAt)
         .where(sql`${t.kind} = 'sign_in.succeeded'`),
+      // A member's invitations, for when they were last invited (wave 7, SA-2).
+      index("audit_events_invitations_idx")
+        .on(t.subjectId, t.occurredAt)
+        .where(sql`${t.kind} = 'member.invited'`),
     ];
   },
 );

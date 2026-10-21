@@ -116,6 +116,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.members.manage"],
     confirmation: "Export the members as CSV.",
+    sensitive: true,
   },
   "update-organization": {
     method: "PATCH",
@@ -123,6 +124,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Rename the organization to {name}.",
+    sensitive: true,
   },
   "invite-external-participant": {
     method: "POST",
