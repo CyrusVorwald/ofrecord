@@ -90,7 +90,8 @@ test("a reviewer vetoes from the emailed page with JavaScript off, giving the re
       await decided(422);
       await expect(form.getByText("Veto on Legal review needs a reason.")).toBeVisible();
       await form.getByLabel("Reason").fill(`The indemnity is missing ${run}.`);
-      await decided(200);
+      // Recorded, the post sends the browser on to the page after it.
+      await decided(303);
       await expect(page.getByRole("status")).toContainText("Decision recorded");
     });
 

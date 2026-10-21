@@ -82,7 +82,8 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
         /Approve until closed on Legal review needs a condition\./,
       );
       await form.getByLabel("Condition").fill(text);
-      await decided(200);
+      // Recorded, the post sends the browser on to the page after it.
+      await decided(303);
       await expect(page.getByRole("status")).toContainText("Decision recorded");
     });
 

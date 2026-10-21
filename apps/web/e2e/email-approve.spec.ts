@@ -261,7 +261,8 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         ),
         approve.click(),
       ]);
-      expect(answer.status()).toBe(200);
+      // Recorded, the post sends the browser on to the page after it, so a reload sends nothing.
+      expect(answer.status()).toBe(303);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(
         page.getByText(`Purchase request, Case ${driven.caseNumber}.`, { exact: false }),

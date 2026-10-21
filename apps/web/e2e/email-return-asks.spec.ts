@@ -63,6 +63,23 @@ test("an approver names what a return asks for from the emailed page with JavaSc
     // The fold first, then the bar: its line, a link up to the conditions while one is not met,
     // then the Outcomes. No field between, the comment box least of all.
     expect(order[0]).toBe("SUMMARY:If you send it back: what must they fix?");
+    // Focus is never under the bar held at the foot of the screen (WCAG 2.4.11): the bar is no
+    // taller than the page's bottom scroll padding, and the last field above it stops above it.
+    const bar = page.locator("div.sticky");
+    const padding = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+    );
+    const barBox = await bar.boundingBox();
+    expect(barBox?.height ?? 0, "the bar's height").toBeLessThanOrEqual(padding);
+    await page.goto(link);
+    await form.getByLabel("Reason").focus();
+    await page.keyboard.press("Tab");
+    const fold = await page.locator("summary", { hasText: "If you send it back" }).boundingBox();
+    const barNow = await bar.boundingBox();
+    expect(
+      (fold?.y ?? 0) + (fold?.height ?? 0),
+      "the focused fold ends above the bar",
+    ).toBeLessThanOrEqual(barNow?.y ?? 0);
     expect(order.filter((o) => /^(TEXTAREA|INPUT)/.test(o))).toEqual([]);
     expect(order.filter((o) => o.startsWith("BUTTON:"))).toEqual([
       "BUTTON:Approve",
@@ -101,7 +118,7 @@ test("an approver names what a return asks for from the emailed page with JavaSc
       ),
       decideBar(page).getByRole("button", { name: "Return", exact: true }).click(),
     ]);
-    expect(answer.status()).toBe(200);
+    expect(answer.status()).toBe(303);
     await expect(page.getByRole("status")).toContainText("Decision recorded");
     expect(posts, "the one post is the return's").toEqual([`${secretPath}/decide`]);
   });
