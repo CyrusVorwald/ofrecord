@@ -335,14 +335,32 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   it("shows a mismatched pair only the Organization row, and lets it change nothing", async () => {
     const s = mismatched();
     expect(await visibleIds("organizations", s)).toEqual([fx.B.id]);
-    expect(await as(s).state("UPDATE organizations SET name = 'x' WHERE id = $1", [fx.B.id])).toBe(
-      "42501",
-    );
+    // Its row is not the session's home, so the rename finds no row to change.
+    expect(
+      await as(s).state("UPDATE organizations SET name = 'x' WHERE id = $1", [fx.B.id]),
+    ).toBeNull();
     expect(
       await as(fx.B.admin).rows<{ name: string }>("SELECT name FROM organizations WHERE id = $1", [
         fx.B.id,
       ]),
     ).toEqual([{ name: `Org ${fx.B.slug}` }]);
+  });
+
+  it("lets whoever manages the Organization rename it, and no other Member (wave 7, SA-8)", async () => {
+    const rename = (who: Parameters<typeof as>[0], name: string) =>
+      as(who).state("UPDATE organizations SET name = $2 WHERE id = $1", [fx.B.id, name]);
+    const named = () =>
+      as(fx.B.admin).rows<{ name: string }>("SELECT name FROM organizations WHERE id = $1", [
+        fx.B.id,
+      ]);
+    expect(await rename(fx.B.limited.session, "Taken")).toBeNull();
+    expect(await named()).toEqual([{ name: `Org ${fx.B.slug}` }]);
+    expect(await rename(fx.B.admin, "Renamed")).toBeNull();
+    expect(await named()).toEqual([{ name: "Renamed" }]);
+    expect(await rename(fx.B.admin, `Org ${fx.B.slug}`)).toBeNull();
+    expect(
+      await as(fx.B.admin).state("UPDATE organizations SET slug = 'x' WHERE id = $1", [fx.B.id]),
+    ).toBe("42501");
   });
 
   it("lets a mismatched pair write nothing", async () => {
