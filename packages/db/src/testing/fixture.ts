@@ -1193,6 +1193,14 @@ async function seedProject(
     type: "number",
     ...base,
   });
+  // The rule names its Records until now (wave 7).
+  await s.insert("object_namings", {
+    id: uuidv7(),
+    object_id: objectId,
+    attribute_id: null,
+    active_from: new Date("2026-01-01T00:00:00Z"),
+    ...base,
+  });
   const processId = uuidv7();
   const processVersionId = uuidv7();
   await s.insert("processes", {

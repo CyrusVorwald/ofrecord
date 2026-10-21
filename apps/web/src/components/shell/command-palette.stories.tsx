@@ -751,3 +751,52 @@ export const DisabledWithReason: Story = {
     await expect(ran).toEqual([]);
   },
 };
+
+/**
+ * Records found by name (wave 7): one `search-records` read across the Project's objects and the
+ * organization's, under "Matching records", each with its object's name; Enter opens its page.
+ */
+export const FindsRecords: Story = {
+  name: "Finds records",
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/record-search\?/,
+        () =>
+          json(200, {
+            items: [
+              {
+                id: "0190a000-0000-7000-8000-0000000003a1",
+                title: "Brindle Creek Food Pantry",
+                object_id: "0190a000-0000-7000-8000-0000000000d9",
+                object_slug: "party",
+                object_name: "Party",
+              },
+            ],
+          }),
+      ],
+      [
+        /GET .*\/cases\?/,
+        () =>
+          json(200, {
+            items: [],
+            next_cursor: null,
+            total: 0,
+            group_totals: null,
+            ...caseListExtras,
+          }),
+      ],
+    ]),
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("Brindle");
+    const group = await palette().findByRole("group", { name: "Matching records" });
+    const option = within(group).getByRole("option", { name: /^Brindle Creek Food Pantry/ });
+    await expect(option).toHaveTextContent("Party");
+    await userEvent.click(option);
+    await closed();
+    await expect(await screen.findByRole("status", { name: "Address" })).toHaveTextContent(
+      "/projects/purchasing/objects/party/records/0190a000-0000-7000-8000-0000000003a1",
+    );
+  },
+};

@@ -63,7 +63,7 @@ const AUDIENCE = "http://localhost:3000/oauth/token";
 const manifest = (patch: Partial<AppManifest> = {}): AppManifest => ({
   slug: "hook-app",
   name: "Hook app",
-  api_version: "2026-10-11",
+  api_version: "2026-10-21",
   scopes: [
     { operation: "list-cases", purpose: "Find what it filed." },
     { operation: "start-case", purpose: "File a purchase." },

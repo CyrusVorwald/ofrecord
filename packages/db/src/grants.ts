@@ -76,6 +76,8 @@ export const tableGrants = {
   role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
   /** The Check Actor's grant in a Project (A); `revoked_at` once, from null, as a Role grant. */
   actor_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
+  /** A naming choice is closed when the next is made, and otherwise kept (wave 7). */
+  object_namings: { policy: "nullable_project", update: ["active_until"], delete: false },
   objects: {
     policy: "nullable_project",
     update: ["name", "plural_name", "title_attribute_id"],

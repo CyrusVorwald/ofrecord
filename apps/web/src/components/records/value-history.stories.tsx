@@ -53,6 +53,14 @@ const queries = [
     recordHistory.infiniteListOptions({ record_id: id, limit: 50 }).queryKey,
     { pages: [{ items: history, next_cursor: null }], pageParams: [undefined] },
   ],
+  // One value's own history, which the server reads by its attribute (M2).
+  [
+    recordHistory.infiniteListOptions({ record_id: id, attribute: "vendor", limit: 50 }).queryKey,
+    {
+      pages: [{ items: history.filter((v) => v.attribute === "vendor"), next_cursor: null }],
+      pageParams: [undefined],
+    },
+  ],
 ];
 
 const meta = {

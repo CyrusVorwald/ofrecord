@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
-import { archivedAt, createdAt, emptyObject, id, updatedAt } from "./columns.ts";
+import { archivedAt, createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { processes } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -61,6 +61,38 @@ export const attributes = pgTable(
       ),
       c.uniqueIndex(t.objectId, t.slug).where(sql`${t.objectId} is not null`),
       c.uniqueIndex(t.processId, t.slug).where(sql`${t.processId} is not null`),
+    ];
+  },
+);
+
+/**
+ * Which Attribute named an Object's Records, and when (wave 7): one row per choice, from when it
+ * held until the next, so a read as of an instant and an Audit package regenerated for it name a
+ * Record as it was named then. `attribute_id` null is the rule (the first text or record Attribute
+ * holding a value). `objects.title_attribute_id` holds the current choice for reads of now.
+ */
+export const objectNamings = pgTable(
+  "object_namings",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    /** Null for an Organization-level Object, as its own `project_id`. */
+    projectId: uuid("project_id"),
+    objectId: uuid("object_id").notNull(),
+    attributeId: uuid("attribute_id"),
+    activeFrom: timestamptz("active_from").notNull(),
+    activeUntil: timestamptz("active_until"),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("object_namings", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.objectId, (): Scoped => objects),
+      c.ref(t.attributeId, (): Scoped => attributes),
+      c.check("interval", sql`${t.activeUntil} is null or ${t.activeUntil} >= ${t.activeFrom}`),
+      c.index(t.objectId, t.activeFrom),
     ];
   },
 );

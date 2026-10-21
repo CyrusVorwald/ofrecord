@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSidebar, phone, toast } from "./support/page.ts";
+import { axe, openSidebar, openValueHistory, toast } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -49,25 +49,28 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(page.getByText("30,000.00 USD").first()).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
-    // Each value is edited where it stands: Enter sends it, a problem shows at its field.
+    // Each value is edited where it stands. Its open case is re-checked by a change, so the
+    // changes collect and are saved together, the case re-checked once.
     const value = (label: string) => page.getByRole("button", { name: new RegExp(`^${label}: `) });
     await value("Vendor").click();
     const vendor = page.getByRole("textbox", { name: "Vendor" });
     await expect(vendor).toBeFocused();
     await expect(vendor).toHaveValue(`Northwind ${run}`);
-    // Its open case is re-evaluated by a change, so leaving the field does not send it.
-    await expect(page.getByText(/Saving re-evaluates 1 open case\./)).toBeVisible();
+    await expect(
+      page.getByText("Saving re-checks the 1 open case that uses this record."),
+    ).toBeVisible();
     // A required value emptied shows its problem at its field, which keeps focus.
     await vendor.fill("");
     await vendor.press("Enter");
     await expect(vendor).toHaveAccessibleDescription("Vendor is required.");
     await expect(vendor).toBeFocused();
     await vendor.fill(`Contoso ${run}`);
-    await vendor.press("Enter");
-    await expect(value("Vendor")).toBeFocused();
+    await value("Amount").click();
+    await page.getByRole("textbox", { name: /^Amount/ }).fill("500");
+    await page.getByRole("button", { name: "Save 2 changes" }).click();
     await expect(heading).toHaveText(`Contoso ${run}`);
-    await expect(toast(page, `Changed Vendor of Contoso ${run}`)).toBeVisible();
-    // A value another record holds for a unique attribute, the same, at its field.
+    await expect(toast(page, `Changed Vendor and Amount of Contoso ${run}`)).toBeVisible();
+    // A value another record holds for a unique attribute shows its problem at its field.
     await value("Code").click();
     const code = page.getByRole("textbox", { name: /^Code/ });
     await code.fill(run);
@@ -76,23 +79,14 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(code).toBeFocused();
     await code.press("Escape");
     await expect(value("Code")).toBeFocused();
-    await value("Amount").click();
-    await page.getByRole("textbox", { name: /^Amount/ }).fill("500");
-    await page.getByRole("textbox", { name: /^Amount/ }).press("Enter");
-    await expect(value("Amount")).toBeFocused();
     expect(await axe(page)).toEqual([]);
 
-    // History as acts, newest first, each opening to what it set.
+    // History as acts, newest first, the two values one change.
     const history = page.getByRole("list", { name: "History" });
-    await expect(history).toContainText(/changed Amount/);
-    await expect(history).toContainText(/Vendor/);
-    // One value's own history from its clock: newest first, the earlier one offered again.
-    // On a phone the clock is not drawn; the value's menu offers its history, as its right press does.
-    if (phone(page)) {
-      await value("Vendor").click({ button: "right" });
-      await page.getByRole("menuitem", { name: "View history" }).click();
-    } else await page.getByRole("button", { name: "History of Vendor" }).click();
-    const vendors = page.getByRole("dialog", { name: "History of Vendor" });
+    await expect(history).toContainText(/changed (Vendor and Amount|Amount and Vendor)/);
+    // One value's own history: on a phone from its menu, else its clock.
+    const vendorHistory = () => openValueHistory(page, "Vendor");
+    const vendors = await vendorHistory();
     await expect(vendors.getByRole("listitem")).toHaveCount(2);
     await expect(vendors.getByRole("listitem").first()).toContainText("Current");
     await expect(vendors.getByRole("listitem").last()).toContainText(`Northwind ${run}`);
@@ -107,7 +101,12 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(heading).toHaveText(`Northwind ${run}`);
     await expect(heading).toBeFocused();
     await expect(page.getByText(/^As of \d+ \w+ \d{4}, \d{2}:\d{2}:\d{2} UTC$/)).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Vendor: / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Vendor: .*Edit$/ })).toHaveCount(0);
+    // As it was then, Vendor had held one value.
+    const then = await vendorHistory();
+    await expect(then.getByRole("listitem")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(then).toBeHidden();
     await page.getByRole("link", { name: "Back to now" }).press("Enter");
     await expect(heading).toHaveText(`Contoso ${run}`);
     await expect(heading).toBeFocused();
@@ -117,8 +116,10 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     const casePath = `/projects/${slug}/cases/${started.caseId}?tab=history`;
     await page.goto(casePath);
     await expect(page.getByRole("heading", { level: 1, name: `Contoso ${run}` })).toBeVisible();
-    // Each value was its own change, so each rechecked them.
-    const rechecked = page.getByText("The requirements were rechecked after Amount changed.");
+    // The two values were one change, so the case was re-checked once, for both.
+    const rechecked = page.getByText(
+      "The requirements were rechecked after Vendor and Amount changed.",
+    );
     await expect(async () => {
       await page.goto(casePath);
       await expect(rechecked).toBeVisible({ timeout: 2_000 });

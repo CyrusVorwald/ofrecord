@@ -38,6 +38,26 @@ import { caseStateLabels } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
 import type { Attribute, RecordRow } from "@/lib/tables";
 
+/** A reference value's link, by the record holding it, then the Attribute's key (`links`). */
+export type Links = Map<string, Map<string, { record_id: string; object_slug: string }>>;
+
+/** The links a read answers beside its rows, by record and then by key. */
+export function linksOf(
+  links: readonly {
+    record_id: string;
+    slug: string;
+    reference: { record_id: string; object_slug: string };
+  }[],
+): Links {
+  const by: Links = new Map();
+  for (const l of links) {
+    const of = by.get(l.record_id) ?? new Map();
+    of.set(l.slug, l.reference);
+    by.set(l.record_id, of);
+  }
+  return by;
+}
+
 /** The case a records list shows beside a record (`list-records` with `cases`). */
 export interface ShownCase {
   case: CaseListItem;
@@ -80,6 +100,8 @@ export interface RecordTableProps {
   /** Present when the Object's records are the subject of cases: the case shown beside each. */
   cases?: Map<string, ShownCase> | undefined;
   total: number | null;
+  /** The record each reference value names, by the record holding it and the Attribute's key. */
+  links?: Links | undefined;
   itemProps: (id: string) => ItemProps;
   /** Opens a record, as a press on its row anywhere but a link does. */
   onOpen: (id: string) => void;
@@ -108,19 +130,23 @@ function Table({
   display,
   onDisplay,
   cases,
+  links,
   total,
   itemProps,
   onOpen,
 }: RecordTableProps) {
-  const sortedBy = (a: Attribute | undefined) =>
-    a && display.sort === "attribute" && display.sort_attribute === columnKey(a)
+  const sortedBy = (a: Attribute) =>
+    display.sort === "attribute" && display.sort_attribute === columnKey(a)
       ? display.direction
       : undefined;
+  // The Name column orders by its Attribute, which the server reads as the name each record
+  // shows, whichever value gave it (S6).
+  const byName = naming ? sortedBy(naming) : undefined;
   const header = (a: Attribute | undefined, label: string, hidable: boolean) => (
     <HeaderMenu
       label={label}
       icon={a ? typeIcons[a.type] : undefined}
-      sorted={sortedBy(a)}
+      sorted={a ? sortedBy(a) : undefined}
       onSort={
         a && ordersBy(a)
           ? (direction) => onDisplay({ sort: "attribute", sort_attribute: columnKey(a), direction })
@@ -138,7 +164,11 @@ function Table({
     <table aria-label={names.many} className="w-full border-collapse text-sm">
       <thead className="sticky top-0 z-20 bg-background">
         <tr>
-          <th scope="col" className={cn(cellClass, nameCell, "z-30 bg-background p-0")}>
+          <th
+            scope="col"
+            aria-sort={ariaSort(byName)}
+            className={cn(cellClass, nameCell, "z-30 bg-background p-0")}
+          >
             {header(naming, naming?.name ?? "Name", false)}
           </th>
           {cases && (
@@ -149,7 +179,12 @@ function Table({
             </th>
           )}
           {columns.map((a) => (
-            <th key={a.id} scope="col" className={cn(cellClass, "min-w-40 p-0")}>
+            <th
+              key={a.id}
+              scope="col"
+              aria-sort={ariaSort(sortedBy(a))}
+              className={cn(cellClass, "min-w-40 p-0")}
+            >
               {header(a, a.name, true)}
             </th>
           ))}
@@ -174,6 +209,8 @@ function Table({
                 params={{ projectSlug, objectSlug, recordId: record.id }}
                 {...itemProps(record.id)}
                 className={cn(rowLink, "flex h-9 items-center truncate px-3 font-medium")}
+                // The whole name, where the column cuts a long one.
+                title={record.title ?? names.one}
               >
                 {record.title ?? names.one}
               </Link>
@@ -192,7 +229,12 @@ function Table({
                   rightAligned.has(a.type) && "text-right tabular-nums",
                 )}
               >
-                <Value record={record} attribute={a} projectSlug={projectSlug} />
+                <Value
+                  record={record}
+                  attribute={a}
+                  projectSlug={projectSlug}
+                  link={links?.get(record.id)?.get(a.slug)}
+                />
               </td>
             ))}
             <td className="border-b group-hover:bg-muted/50" />
@@ -220,6 +262,10 @@ const cellClass =
   "h-9 border-r border-b text-left align-middle group-hover:bg-muted/50 group-has-[[data-active]]:bg-muted/50";
 const nameCell = "sticky left-0 z-10 w-64 max-w-64 min-w-56";
 
+/** A sorted header's `aria-sort`, so a screen reader hears which column orders the list. */
+const ariaSort = (sorted: "asc" | "desc" | undefined) =>
+  sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined;
+
 /** "34 purchase requests", "1 party". */
 const counted = (total: number, names: { one: string; many: string }) =>
   `${total} ${(total === 1 ? names.one : names.many).toLowerCase()}`;
@@ -229,15 +275,17 @@ function Value({
   record,
   attribute,
   projectSlug,
+  link,
 }: {
   record: RecordRow;
   attribute: Attribute;
   projectSlug: string;
+  link: { record_id: string; object_slug: string } | undefined;
 }) {
   const fact = record.facts.find((f) => f.slug === attribute.slug);
   if (!fact) return null;
-  return fact.reference ? (
-    <RecordLink reference={fact.reference} projectSlug={projectSlug}>
+  return link ? (
+    <RecordLink reference={link} projectSlug={projectSlug}>
       {fact.text}
     </RecordLink>
   ) : (

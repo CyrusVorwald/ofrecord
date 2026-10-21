@@ -348,3 +348,42 @@ export const Phone: Story = {
     await expect(page.scrollWidth).toBe(page.clientWidth);
   },
 };
+
+/**
+ * Which attribute names each record (wave 7): a select of the object's text and record
+ * attributes of one value, the rule first; a choice sends `update-object` with its id.
+ */
+export const RecordNaming: Story = {
+  name: "Record naming",
+  beforeEach: api([
+    [
+      /PATCH .*\/objects\/[^/]+$/,
+      (_request, body) => {
+        sent.push(body);
+        return json(200, objectRow({ title_attribute_id: body.title_attribute_id as string }));
+      },
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    sent.length = 0;
+    const naming = canvas.getByRole("combobox", { name: "Each record is named by" });
+    await expect(naming).toHaveValue("");
+    await expect(
+      within(naming)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["The first, now Sentinel vendor", "Sentinel vendor", "Sentinel name"]);
+    await userEvent.selectOptions(naming, "Sentinel name");
+    await waitFor(() => expect(sent).toEqual([{ title_attribute_id: rows[3]?.id }]));
+  },
+};
+
+/** To a reader who may not define the object, which attribute names each record, in words. */
+export const RecordNamingRead: Story = {
+  name: "Record naming, read only",
+  args: { editable: false },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Each record is named by its Sentinel vendor.")).toBeVisible();
+    await expect(canvas.queryByRole("combobox", { name: "Each record is named by" })).toBeNull();
+  },
+};

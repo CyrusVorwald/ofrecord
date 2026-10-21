@@ -258,7 +258,7 @@ function attributeOrder(
   time: QueryTime,
   direction: "asc" | "desc",
   record?: SQL,
-): SortKey {
+): SortKey | SortKey[] {
   const value = (part: SQL) => oneValue(a, time, part, record);
   if (["number", "rating", "currency"].includes(a.type))
     return nullableNumberKey(
@@ -286,9 +286,8 @@ function recordOnlyOrder(
   time: QueryTime,
   direction: "asc" | "desc",
   value: (part: SQL) => SQL,
-): SortKey | null {
-  if (["text", "email", "phone"].includes(a.type))
-    return nullableTextKey(value(sql`lower(v.value #>> '{}')`), direction);
+): SortKey | SortKey[] | null {
+  if (["text", "email", "phone"].includes(a.type)) return naturalKeys(value(sql`v.value #>> '{}'`));
   if (a.type === "checkbox")
     return nullableNumberKey(value(sql`(v.value)::boolean::int`), direction);
   if (a.type === "select") {
@@ -299,12 +298,38 @@ function recordOnlyOrder(
     );
   }
   if (a.type === "record_reference")
-    return nullableTextKey(
-      // The id is read first: the display name's own query binds `v` again.
-      sql`lower(${displayNameOf(sql`(${value(sql`v.value ->> 'record_id'`)})::uuid`, time.asOf ? time.at : null)})`,
-      direction,
+    // The id is read first: the display name's own query binds `v` again.
+    return naturalKeys(
+      displayNameOf(
+        sql`(${value(sql`v.value ->> 'record_id'`)})::uuid`,
+        time.asOf ? time.at : null,
+      ),
     );
   return null;
+}
+
+/**
+ * A text in the order a person reads names (wave 7): a value first and none last, whichever way,
+ * then by the root ICU collation, so case and accents sort with their letter ("Émile" before
+ * "Fred"), as Attio's and Linear's lists sort names. The cursor compares in the same collation.
+ */
+export function naturalKeys(column: SQL): SortKey[] {
+  const filled = sql`COALESCE(${column}, '')`;
+  return [
+    {
+      column: sql`(CASE WHEN ${column} IS NULL OR ${column} = '' THEN 1 ELSE 0 END)`,
+      cursor: {
+        text: sql`(CASE WHEN ${column} IS NULL OR ${column} = '' THEN 1 ELSE 0 END)::text`,
+      },
+      parse: (v) => (/^[01]$/.test(v) ? sql`${Number(v)}::int` : null),
+      direction: "asc",
+    },
+    {
+      column: sql`${filled} COLLATE "und-x-icu"`,
+      cursor: { text: filled },
+      parse: (v) => (v.includes("\0") ? null : sql`${v}::text COLLATE "und-x-icu"`),
+    },
+  ];
 }
 
 /** A records list's order by an Attribute of Record `records.id` (wave 7). */
@@ -313,8 +338,10 @@ export const recordValueOrder = (
   key: string | undefined,
   time: QueryTime,
   direction: "asc" | "desc",
-): SortKey =>
-  attributeOrder(attributeOf(catalog, key, "sort_attribute"), time, direction, sql`records.id`);
+): SortKey[] =>
+  [
+    attributeOrder(attributeOf(catalog, key, "sort_attribute"), time, direction, sql`records.id`),
+  ].flat();
 
 /** The keys an order sorts by, at the list's instant. */
 function orderKeys(
@@ -347,7 +374,7 @@ function orderKeys(
           direction,
         ),
         numberKey,
-      ];
+      ].flat();
   }
 }
 

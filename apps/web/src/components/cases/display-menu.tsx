@@ -5,6 +5,7 @@ import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import { Toggle } from "@ofrecord/ui/components/toggle";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ConfirmDefault } from "@/components/views/confirm-default";
@@ -370,12 +371,15 @@ export function DisplayPopover({
   onOpenChange,
   words,
   differs,
+  onPhone = false,
   children,
 }: {
   open?: boolean | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;
   words: string;
   differs: boolean;
+  /** Shown on a phone too, where a list has no sheet of its own for its display (a records list). */
+  onPhone?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -387,7 +391,7 @@ export function DisplayPopover({
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto text-muted-foreground max-md:hidden"
+            className={cn("ml-auto text-muted-foreground", !onPhone && "max-md:hidden")}
           />
         }
       >
@@ -401,7 +405,7 @@ export function DisplayPopover({
           />
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label="Display" className="w-96">
+      <PopoverContent align="end" aria-label="Display" className="w-96 max-md:w-80">
         {children}
       </PopoverContent>
     </Popover>

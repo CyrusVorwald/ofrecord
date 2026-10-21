@@ -1,3 +1,4 @@
+import type { ViewRow } from "@ofrecord/schemas";
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
@@ -10,6 +11,8 @@ import {
   viewKeyOf,
 } from "./case-list";
 import { keys } from "./keys";
+import { useSession } from "./session";
+import { useViewWrites } from "./views";
 import { useWrite } from "./writes";
 
 // A reader's own display of a list (docs/client-architecture.md, Display): their order, groupings,
@@ -173,5 +176,43 @@ export function useOwnReading(projectId: string, view: View, fallback: Reading) 
     change: (reading: Reading) => write(reading),
     reset: () => write(null),
     error: save.error,
+  };
+}
+
+/**
+ * Set default for everyone, the one owner for every list (docs/client-architecture.md, Display):
+ * the reader's display made the View's for everyone with `update-view`, and their own put back to
+ * it only once the server confirms, so a refusal (the View changed since, or no connection) keeps
+ * what they chose; and whom it changes, as the confirmation names it. Absent where the reader may
+ * not change the View.
+ */
+export function useSetDefault(
+  projectId: string,
+  projectName: string,
+  row: ViewRow | undefined,
+  onConfirmed: () => void,
+) {
+  const writes = useViewWrites(projectId, useSession());
+  return {
+    defaultFor: row && {
+      whom: row.is_shared
+        ? `everyone who opens ${row.name} in ${projectName}`
+        : `you alone, since ${row.name} is a private view`,
+      shared: row.is_shared,
+    },
+    /** Sends `definition`, the View's with the reader's display over it. */
+    setDefault: row?.may_change
+      ? (definition: ViewRow["definition"]) =>
+          writes.update.mutate(
+            {
+              project_id: projectId,
+              view_id: row.id,
+              expected_updated_at: row.updated_at,
+              definition,
+            },
+            { onSuccess: onConfirmed },
+          )
+      : undefined,
+    error: writes.update.error,
   };
 }

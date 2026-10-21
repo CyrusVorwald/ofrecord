@@ -206,3 +206,20 @@ export const NewRecordWithProblems: Story = {
     await expect(form.getByRole("combobox", { name: /Sentinel category/ })).toBeVisible();
   },
 };
+
+/** Display open: Ordering and the columns as toggles, each the reader's own (axe on the panel). */
+export const DisplayOpen: Story = {
+  name: "Display open",
+  globals: wide,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Display · Oldest first/ }));
+    const panel = within(
+      await within(canvasElement.ownerDocument.body).findByRole("dialog", { name: "Display" }),
+    );
+    await expect(panel.getByRole("combobox", { name: "Ordering" })).toHaveValue("created|asc");
+    await expect(panel.getByRole("button", { name: "Sentinel amount" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+};

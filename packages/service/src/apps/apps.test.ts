@@ -27,7 +27,7 @@ import { checkRequirements, resolveScopes } from "./manifest.ts";
 const manifest = (patch: Partial<AppManifest> = {}): AppManifest => ({
   slug: "expense-sync",
   name: "Expense sync",
-  api_version: "2026-10-11",
+  api_version: "2026-10-21",
   scopes: [
     { operation: "list-cases", purpose: "Find the purchases it filed." },
     { operation: "get-case", purpose: "Read a purchase's standing." },
