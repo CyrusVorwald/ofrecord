@@ -2,15 +2,19 @@ import {
   asks,
   byCodeUnit,
   checkedFor,
+  dueShort,
   dueText,
   evaluate,
   evidenceStanding,
   explanationWithDue,
   type HistoryNameFields,
   joinNames,
+  type NoOneAbleCause,
+  noOneAbleCause,
   participantLabel,
   refusals,
   waitingOnPhrase,
+  waitingOnShort,
 } from "@ofrecord/engine";
 import {
   type assignmentDueGroups,
@@ -61,10 +65,12 @@ import {
   namedAssignment,
 } from "./detail.ts";
 import {
+  asksAnyone,
   caseReaders,
   delegatorOf,
   inMyWork,
-  poolAsks,
+  roleHeld,
+  roleReaches,
   starterOf,
   uuid,
   waitingOn,
@@ -94,16 +100,6 @@ import { caseFactsOf } from "./summary.ts";
  * Case reads (docs/api-surface.md). `get-case` answers the one Case representation, CaseDetail
  * (detail.ts); lists answer table rows with the names a list shows beside their ids.
  */
-
-/**
- * Whether open Assignment `a` of Case `c` asks anyone: it names an Actor, or its pool asks an
- * enabled Member it does not bar, by the rule eligibility uses. A pool that asks no one, on a Case
- * an administrator started for someone else, reads as the Case page reads it.
- */
-const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
-        SELECT 1 FROM members m JOIN actors ac ON ac.id = m.actor_id
-         WHERE ac.disabled_at IS NULL AND NOT (m.actor_id = ANY(a.barred_actor_ids))
-           AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, starterOf(sql`c`))}))`;
 
 /**
  * What searching Cases means, the one meaning `list-cases` and OfRecord's own search share
@@ -146,6 +142,8 @@ export const rowCatalog = (
 
 interface ListedCase {
   title: string;
+  /** The Member an App filed the case for, whom its Role pools ask as its starter. */
+  requested_for_actor_id: string | null;
   process_version_id: string;
   process_name: string;
   active_stages: { id: string; name: string }[];
@@ -158,6 +156,9 @@ interface ListedCase {
     waiting_on_you: boolean;
     /** The Roles of its pools that ask someone: the policy's, and an escalation's. */
     roles: string[];
+    /** Of a pool that asks no one: whether anyone holds its Role, and whether any may act on this case. */
+    role_held: boolean;
+    role_reaches: boolean;
   }[];
   overdue: boolean;
   unread_comments: number;
@@ -219,18 +220,37 @@ export const caseListRows = (
         ${activeStages(env)}
         ${joins}
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles)) AS open_requirements
+          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'role_held', q.role_held, 'role_reaches', q.role_reaches)) AS open_requirements
             FROM (
               SELECT cr.requirement_id, cr.spec, cr.due_at,
                      COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
                      max(a.assignee_role) AS role,
                      bool_or(COALESCE(${waitingOn(uuid(ctx.actor.id))}, false)) AS waiting_on_you,
-                     COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles
+                     COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles,
+                     COALESCE(bool_or(${roleHeld(sql`a.assignee_role`, sql`a.project_id`)}) FILTER (WHERE a.assignee_role IS NOT NULL), false) AS role_held,
+                     COALESCE(bool_or(${roleReaches(sql`a.assignee_role`, sql`a.project_id`, starterOf(sql`c`))}) FILTER (WHERE a.assignee_role IS NOT NULL), false) AS role_reaches
                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
                WHERE a.case_id = c.id AND ${assignmentOpenAt(env)}
                GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
             ) q
         ) o ON true`;
+
+/** Whom a Case's Role pools ask as its starter: the Member an App filed it for, else who started it. */
+const starterIdOf = (c: { created_by_actor_id: string; requested_for_actor_id: string | null }) =>
+  c.requested_for_actor_id ?? c.created_by_actor_id;
+
+/** Why an open requirement's pools ask no one, from what the list read of its Role. */
+const causeOf = (
+  q: ListedCase["open_requirements"][number],
+  starter: string | undefined,
+): NoOneAbleCause =>
+  q.role === null
+    ? { kind: "barred", role: null }
+    : !q.role_held
+      ? { kind: "no_holder", role: q.role }
+      : !q.role_reaches
+        ? { kind: "starter_only", role: q.role, starter: starter ?? "someone" }
+        : { kind: "barred", role: q.role };
 
 /** Whether a Requirement's deadline is a day: counted from a fact or in business days. */
 const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"> | undefined) =>
@@ -238,14 +258,68 @@ const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"
 
 export type ListedRow = z.input<typeof CaseRow> & ListedCase;
 
+/**
+ * One open requirement of a list row as the list answers it: its name, its deadline in the
+ * engine's words, and whom it waits on, in full and short, or why no one can act on it.
+ */
+function listedRequirement(
+  q: ListedCase["open_requirements"][number],
+  env: {
+    catalog: ReturnType<typeof rowCatalog>;
+    reader: string;
+    actors: Record<string, string>;
+    starter: string | undefined;
+    zone: string;
+    at: Date;
+  },
+) {
+  const { catalog, zone, at } = env;
+  const dueAt = q.due_at ? new Date(q.due_at) : null;
+  const day = endsDay(catalog.spec(q.id));
+  const actorIds = [...q.actor_ids].sort(byCodeUnit);
+  const waiting = {
+    actorIds,
+    role: q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
+    poolAsksReader: q.waiting_on_you,
+    reader: env.reader,
+    actors: env.actors,
+  };
+  const noOne = actorIds.length === 0 && q.roles.length === 0;
+  return {
+    id: q.id,
+    name: catalog.name(q.id) ?? q.id,
+    due_at: dueAt?.toISOString() ?? null,
+    due_text: dueAt && dueText(dueAt, day, zone),
+    due_short: dueAt && dueShort(dueAt, day, zone, at),
+    overdue: dueAt !== null && dueAt.getTime() < at.getTime(),
+    waiting_on_actor_ids: actorIds,
+    waiting_on_role: q.role,
+    waiting_on_you: q.waiting_on_you,
+    waiting_on: waitingOnPhrase(waiting),
+    waiting_on_short: waitingOnShort(waiting),
+    no_one_able: noOne,
+    no_one_able_reason: noOne ? noOneAbleCause(causeOf(q, env.starter)) : null,
+  };
+}
+
 /** A page of case-list rows as the list answers them, each summary named for the caller. */
 export async function caseListItems(ctx: OperationContext, found: ListedRow[], at = ctx.now) {
   const definitions = await definitionsOf(
     ctx.tx,
     found.map((c) => c.process_version_id),
   );
-  // The Actors the page's requirements wait on, named in one read for every row.
-  const named = [...new Set(found.flatMap((c) => c.open_requirements.flatMap((q) => q.actor_ids)))];
+  // The Actors the page's requirements wait on, and the starters of cases only a starter could
+  // act on, named in one read for every row.
+  const named = [
+    ...new Set(
+      found.flatMap((c) => [
+        ...c.open_requirements.flatMap((q) => q.actor_ids),
+        ...(c.open_requirements.some((q) => q.role_held && !q.role_reaches)
+          ? [starterIdOf(c)]
+          : []),
+      ]),
+    ),
+  ];
   const actors = await actorNames(ctx.tx, named);
   const parties = await participantParties(ctx.tx, named);
   // A deadline that is a day is named in the Organization's zone (docs/process-definition.md).
@@ -266,28 +340,16 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
   return found.map(({ process_name, active_stages, open_requirements, overdue, ...row }) => {
     const definition = definitions.get(row.process_version_id);
     const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
-    const requirements = open_requirements.map((q) => {
-      const dueAt = q.due_at ? new Date(q.due_at) : null;
-      const actorIds = [...q.actor_ids].sort(byCodeUnit);
-      const catalog = rowCatalog(definition, q.id, q.spec);
-      return {
-        id: q.id,
-        name: catalog.name(q.id) ?? q.id,
-        due_at: dueAt ? dueAt.toISOString() : null,
-        due_text: dueAt ? dueText(dueAt, endsDay(catalog.spec(q.id)), zone) : null,
-        overdue: dueAt !== null && dueAt.getTime() < at.getTime(),
-        waiting_on_actor_ids: actorIds,
-        waiting_on_role: q.role,
-        waiting_on_you: q.waiting_on_you,
-        waiting_on: waitingOnPhrase({
-          actorIds,
-          role: q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
-          poolAsksReader: q.waiting_on_you,
-          reader: ctx.actor.id,
-          actors: namesFor(row.title),
-        }),
-      };
-    });
+    const requirements = open_requirements.map((q) =>
+      listedRequirement(q, {
+        catalog: rowCatalog(definition, q.id, q.spec),
+        reader: ctx.actor.id,
+        actors: namesFor(row.title),
+        starter: actors[starterIdOf(row)],
+        zone,
+        at,
+      }),
+    );
     // In definition order, then the Requirements added by command by code unit.
     const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
     requirements.sort((a, b) => rank(a.id) - rank(b.id) || byCodeUnit(a.id, b.id));

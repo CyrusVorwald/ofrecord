@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { authorities } from "../actors.ts";
+import { since } from "../api-versions.ts";
 import {
   attributeKey,
   CountCoverage,
@@ -336,6 +337,8 @@ const CaseListSummary = z
         due_at: z.string().nullable(),
         /** Its deadline, from the engine, to follow whom it waits on: "Due 3 May 2026". */
         due_text: z.string().nullable(),
+        /** The same, as a phone's row has room for: "3 May", with its year only in another year. */
+        due_short: since(z.string().nullable(), "2026-10-21"),
         overdue: z.boolean(),
         waiting_on_actor_ids: z.array(z.string()),
         waiting_on_role: z.string().nullable(),
@@ -343,6 +346,12 @@ const CaseListSummary = z
         waiting_on_you: z.boolean(),
         /** Whom it waits on, from the engine, to follow its name: "waiting on you and Sam Lee". */
         waiting_on: z.string(),
+        /** The same, short, for a table cell or a one-line row: "You and Approver role", "No one". */
+        waiting_on_short: since(z.string(), "2026-10-21"),
+        /** Whether no one is able to act on it: no open assignment names anyone or asks anyone. */
+        no_one_able: since(z.boolean(), "2026-10-21"),
+        /** Why, when no one can, from the engine: "No one holds the Program officer role." */
+        no_one_able_reason: since(z.string().nullable(), "2026-10-21"),
       }),
     ),
     overdue: z.boolean(),
@@ -372,6 +381,12 @@ const caseFilters = {
    * opened before it expired) and the acknowledgement raised for it, or else the assignment, is still open.
    */
   delivery_failed: queryBoolean,
+  /** Cases with an open requirement no one is able to act on: no open assignment names or asks anyone. */
+  no_one_able: since(queryBoolean, "2026-10-21"),
+  /** The cases a person started, or `me`: the member an app filed it for, else who started it. */
+  started_by: since(actorOrMe.optional(), "2026-10-21"),
+  /** The cases the caller follows, or does not. */
+  following: since(queryBoolean, "2026-10-21"),
   stage_id: definitionId.optional(),
   requirement_id: definitionId.optional(),
   milestone_id: definitionId.optional(),

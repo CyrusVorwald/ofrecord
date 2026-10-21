@@ -11,6 +11,7 @@ import {
   ClockAlertIcon,
   type LucideIcon,
   MinusIcon,
+  UserRoundXIcon,
 } from "lucide-react";
 import { caseStateLabels, requirementStatusLabels } from "@/lib/format";
 
@@ -112,6 +113,17 @@ export const Overdue = () => (
   >
     <ClockAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
     Overdue
+  </span>
+);
+
+/** An open requirement no one is able to act on (CL-1), drawn as Overdue is: a fault to fix. */
+export const NoOneCanAct = () => (
+  <span
+    data-tone="warning"
+    className="inline-flex items-baseline gap-1 font-medium whitespace-nowrap text-warning"
+  >
+    <UserRoundXIcon aria-hidden className="size-3.5 shrink-0 self-center" />
+    No one can act
   </span>
 );
 

@@ -293,6 +293,50 @@ export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): st
   return who ? `waiting on ${who}` : `${NO_ONE_ABLE} this`;
 };
 
+/**
+ * The short form of `waitingOnPhrase` that a table cell or a one-line row shows, from the same
+ * input, the full sentence kept on the Case and in the row's tooltip: "You", "Ada Approver",
+ * "Approver role", "You and Approver role", "Ada Approver and 2 others", "No one". The reader
+ * leads; a pool is its Role's name; past two, the first and how many more.
+ */
+export const waitingOnShort = (input: Parameters<typeof waitingOnWords>[0]): string => {
+  const { actorIds, role, reader, actors } = input;
+  const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
+  const parts = ids.map((id) => actorName(actors, id, reader));
+  if (input.poolAsksReader && reader !== undefined && !actorIds.includes(reader))
+    parts.unshift("you");
+  if (role !== null) parts.push(`${role} role`);
+  if (parts.length === 0) return "No one";
+  const [first, ...rest] = parts as [string, ...string[]];
+  return capitalize(
+    rest.length < 2 ? joinNames(parts) : `${first} and ${count(rest.length, "other")}`,
+  );
+};
+
+/** Why no one can act on a Requirement a list row shows, as the service found it. */
+export type NoOneAbleCause =
+  | { kind: "no_holder"; role: string }
+  | { kind: "starter_only"; role: string; starter: string }
+  | { kind: "barred"; role: string | null };
+
+/**
+ * What a Project admin would fix where no one can act: "No one holds the Program officer role.",
+ * "Expense sync started this case, so no one with the Requester role may act on it.", "Everyone
+ * asked with the Approver role has decided or is kept out by separation of duties."
+ */
+export function noOneAbleCause(cause: NoOneAbleCause): string {
+  switch (cause.kind) {
+    case "no_holder":
+      return `No one holds the ${cause.role} role.`;
+    case "starter_only":
+      return `${capitalize(cause.starter)} started this case, so no one with the ${cause.role} role may act on it.`;
+    default:
+      return cause.role
+        ? `Everyone asked with the ${cause.role} role has decided or is kept out by separation of duties.`
+        : "Everyone asked has decided or is kept out by separation of duties.";
+  }
+}
+
 /** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
 const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): string | null =>
   waitingOnWords({
@@ -567,6 +611,17 @@ export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Dat
  */
 export const dueText = (dueAt: Date, endsDay = false, timeZone = "UTC"): string =>
   `Due ${formatDate(endsDay ? localDay(lastDay(dueAt), timeZone) : dueAt)}`;
+
+/**
+ * The same deadline as a phone's row has room for: "3 May", with its year only when it falls in
+ * another year than `now`, as Linear's rows write a date.
+ */
+export const dueShort = (dueAt: Date, endsDay = false, timeZone = "UTC", now = dueAt): string => {
+  const day = endsDay ? localDay(lastDay(dueAt), timeZone) : dueAt;
+  const [d, month, year] = formatDate(day).split(" ") as [string, string, string];
+  const thisYear = String(localDay(now, timeZone).getUTCFullYear());
+  return `${d} ${month.slice(0, 3)}${year === thisYear ? "" : ` ${year}`}`;
+};
 
 /**
  * What a Requirement asks of the reader, by its kind and state and the actions open to them:

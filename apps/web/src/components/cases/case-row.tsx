@@ -1,18 +1,20 @@
 import type { CaseListItem } from "@ofrecord/schemas";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ofrecord/ui/components/tooltip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { RowAge, rowLink, UnreadDot } from "@/components/list-rows";
-import { Overdue, WaitingOnYou } from "@/components/status";
+import { NoOneCanAct, Overdue, WaitingOnYou } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import { defaultColumns } from "@/lib/case-list";
 import { caseStateLabels } from "@/lib/format";
 
 /**
  * One case (product principle 1): its number and title, its process when the list holds several,
- * its active stages, every open requirement with whom it waits on in the server's words and its
- * deadline, and how long since it last changed. A line from 768 px, wrapping when the
- * requirements do not fit; two lines on a phone, the stages on the first and the first requirement
- * on the second. An ended case is quieter than work in progress.
+ * its active stages, every open requirement with whom it waits on in the engine's short words and
+ * its deadline, and how long since it last changed. A line from 768 px, each requirement on one
+ * line of its own length, a new one starting a new line only when it does not fit; two lines on a
+ * phone, the second the marks, the first requirement, and how many more are open. An ended case
+ * is quieter than work in progress.
  */
 export function CaseRow({
   row,
@@ -46,6 +48,7 @@ export function CaseRow({
   const { summary } = row;
   const ended = row.final_state !== null;
   const requirements = summary.open_requirements;
+  const shown = shows("open_requirements") ? requirements : [];
   // Beside the title from 768 px, and first on the second line below it.
   const marks = caseMarks(row);
   // On a record's page a title that repeats the record's name says nothing; the process leads.
@@ -114,64 +117,133 @@ export function CaseRow({
           className="@3xl:order-last @3xl:w-8 @3xl:text-right"
         />
       )}
-      {/*
-       * Narrower than 48rem, the second line: the marks, the process, and the first requirement,
-       * whose words wrap rather than hide whom it waits on (product principle 1).
-       */}
-      <span className="relative flex w-full min-w-0 flex-wrap items-baseline gap-x-3 text-muted-foreground @3xl:contents">
+      {/* On a phone, a line for the marks and the process, where either shows. */}
+      <span className="flex w-full min-w-0 items-baseline gap-x-3 overflow-hidden text-muted-foreground empty:hidden @3xl:contents">
         {marks && <span className="flex shrink-0 items-baseline gap-1 @3xl:hidden">{marks}</span>}
         {showProcess && !leadsWithProcess && (
-          <span className="max-w-full @3xl:w-40 @3xl:shrink-0 @3xl:truncate">
+          <span className="max-w-1/2 shrink-0 truncate @3xl:w-40 @3xl:max-w-none">
             {row.process_name}
           </span>
         )}
-        <span className="@max-3xl:contents @3xl:order-1 @3xl:flex @3xl:min-w-0 @3xl:flex-1 @3xl:flex-wrap @3xl:items-baseline @3xl:gap-x-4 @3xl:gap-y-0.5">
-          {(shows("open_requirements") ? requirements : []).map((r, i) => (
-            // On a phone the overdue mark keeps its room, and the words before it give way.
-            <span
-              key={r.id}
-              className={cn(
-                "flex min-w-0 items-baseline",
-                // Narrower, the first one reads as one sentence after the marks, wrapping.
-                i > 0 ? "@max-3xl:hidden" : "@max-3xl:block @max-3xl:flex-auto",
-              )}
-            >
-              <span className="min-w-0">
-                <span className="text-foreground">{r.name}</span>
-                {shows("waiting_on") && (
-                  <>
-                    <Separator />
-                    <span>{r.waiting_on}</span>
-                  </>
-                )}
-              </span>
-              {r.due_text && shows("due") && (
-                <span className="shrink-0 whitespace-pre @max-3xl:whitespace-normal">
-                  <Separator />
-                  {r.overdue ? <Overdue /> : <span className="tabular-nums">{r.due_text}</span>}
-                </span>
-              )}
+      </span>
+      {/*
+       * Every open requirement from 768 px, each on one line of its own; on a phone, a line of its
+       * own for the first, whom it waits on, its deadline, and how many more are open.
+       */}
+      <span className="flex w-full min-w-0 items-baseline gap-x-2 overflow-hidden text-muted-foreground @max-3xl:empty:hidden @3xl:order-1 @3xl:w-auto @3xl:flex-1 @3xl:flex-wrap @3xl:gap-x-4 @3xl:gap-y-0.5 @3xl:overflow-visible">
+        {shown.map((r, i) => (
+          <RequirementLine
+            key={r.id}
+            requirement={r}
+            waiting={shows("waiting_on")}
+            due={shows("due")}
+            className={cn(i > 0 && "@max-3xl:hidden")}
+          />
+        ))}
+        {shown.length > 1 && (
+          <span className="shrink-0 tabular-nums @3xl:hidden">
+            <span aria-hidden>+{shown.length - 1}</span>
+            <span className="sr-only">
+              , and {shown.length - 1} more open{" "}
+              {shown.length === 2 ? "requirement" : "requirements"}
             </span>
-          ))}
-        </span>
+          </span>
+        )}
       </span>
     </Link>
   );
 }
 
+type OpenRequirement = CaseListItem["summary"]["open_requirements"][number];
+
 /**
- * What sets a case apart in a list: whether it waits on the reader, whether it is overdue where no
- * requirement shown beside it says so, and how it ended; false when none holds.
+ * One open requirement on one line that never wraps inside itself (CL-5): its name, which gives
+ * way first, whom it waits on in the engine's short form ("Finance role"), and its deadline or the
+ * overdue mark, which keeps its room. The engine's full sentence, and why no one can act where no
+ * one can, are its tooltip and what a screen reader hears.
+ */
+function RequirementLine({
+  requirement: r,
+  waiting,
+  due,
+  className,
+}: {
+  requirement: OpenRequirement;
+  waiting: boolean;
+  due: boolean;
+  className?: string | undefined;
+}) {
+  const sentence = [
+    `${r.name}, ${r.waiting_on}`,
+    ...(r.due_text ? [r.overdue ? "Overdue" : r.due_text] : []),
+    ...(r.no_one_able_reason ? [r.no_one_able_reason.replace(/\.$/, "")] : []),
+  ].join(". ");
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            className={cn(
+              "flex min-w-0 items-baseline whitespace-nowrap @3xl:max-w-full",
+              className,
+            )}
+          />
+        }
+      >
+        {/* The name keeps up to its share of the line; whom it waits on takes the rest. */}
+        <span className="max-w-[35%] shrink-0 truncate text-foreground @3xl:max-w-[min(45%,16rem)]">
+          {r.name}
+        </span>
+        {waiting && (
+          <>
+            <Separator />
+            <span aria-hidden className="min-w-0 truncate">
+              {r.waiting_on_short}
+            </span>
+            <span className="sr-only">{r.waiting_on}</span>
+          </>
+        )}
+        {r.due_text && due && (
+          <span className="shrink-0 whitespace-pre">
+            <Separator />
+            {r.overdue ? (
+              <Overdue />
+            ) : (
+              <>
+                <span className="tabular-nums @max-3xl:hidden">{r.due_text}</span>
+                <span className="tabular-nums @3xl:hidden">
+                  <span className="sr-only">Due </span>
+                  {r.due_short}
+                </span>
+              </>
+            )}
+          </span>
+        )}
+        {r.no_one_able_reason && <span className="sr-only">. {r.no_one_able_reason}</span>}
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-sm">
+        {sentence}.
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * What sets a case apart in a list: whether it waits on the reader, whether no one can act on an
+ * open requirement (CL-1), whether it is overdue where no requirement shown beside it says so, and
+ * how it ended; false when none holds.
  */
 export function caseMarks(row: CaseListItem, requirementsShown = true) {
   const requirements = row.summary.open_requirements;
   const waitsOnYou = requirements.some((r) => r.waiting_on_you);
+  const noOne = requirements.some((r) => r.no_one_able);
   const overdue =
     row.summary.overdue && !(requirementsShown && requirements.some((r) => r.overdue));
   return (
-    (waitsOnYou || overdue || row.final_state !== null) && (
+    (waitsOnYou || noOne || overdue || row.final_state !== null) && (
       <>
         {waitsOnYou && <WaitingOnYou />}
+        {noOne && <NoOneCanAct />}
         {overdue && <Overdue />}
         {row.final_state && <span>{caseStateLabels[row.final_state]}</span>}
       </>
@@ -183,7 +255,10 @@ export function caseMarks(row: CaseListItem, requirementsShown = true) {
 function Separator() {
   return (
     <>
-      <span aria-hidden> · </span>
+      <span aria-hidden className="whitespace-pre">
+        {" "}
+        ·{" "}
+      </span>
       <span className="sr-only">, </span>
     </>
   );
