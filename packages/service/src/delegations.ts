@@ -11,7 +11,7 @@ import { idPage } from "./pagination.ts";
 import { effectivePermissions, readAllCases } from "./permissions.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
 import { scopeOf } from "./scope.ts";
-import { exactlyOne, one } from "./session/index.ts";
+import { exactlyOne, one, rows } from "./session/index.ts";
 import { textArray } from "./sql.ts";
 
 /**
@@ -22,7 +22,7 @@ import { textArray } from "./sql.ts";
  * `now` which delegations hold. Made and revoked by the delegator, or by whoever manages the
  * Project's assignments, as row-level security holds it too.
  */
-const columns = sql`id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, revoked_at, created_by_actor_id`;
+const columns = sql`id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, revoked_at, group_id, created_by_actor_id`;
 
 type Stored = Omit<z.input<typeof DelegationRow>, "standing" | "text" | "may_revoke"> & {
   created_by_actor_id: string;
@@ -144,42 +144,106 @@ const endProblem = (startsAt: Date, endsAt: Date): string | null => {
   return endsAt > addCalendar(startsAt, 60, 0) ? "Choose an end within five years." : null;
 };
 
+type DelegationInput = Omit<z.output<typeof contracts.delegate.input>, "project_id">;
+
+/**
+ * Makes one delegation in `projectId` under `groupId` (null alone), each checked as `delegate`
+ * checks it: the delegator may be another only for whoever manages the project's assignments, no
+ * one names themselves, it starts no earlier than now and ends within five years of its start, and
+ * the delegate reads every case there and decides.
+ */
+async function makeDelegation(
+  ctx: OperationContext,
+  names: OrganizationNames,
+  projectId: string,
+  input: DelegationInput,
+  groupId: string | null,
+): Promise<string> {
+  const from = input.from_actor_id ?? ctx.actor.id;
+  if (from !== ctx.actor.id) ctx.require(MANAGE, projectId);
+  await requireDelegate(ctx, names, projectId, input.to_actor_id);
+  const id = uuidv7();
+  // In the order the product lists the kinds, so one delegation always reads the same.
+  const kinds = delegableKinds.filter((k) => input.requirement_kinds.includes(k));
+  const startsAt = startOf(ctx, input);
+  await ctx.tx.execute(
+    sql`INSERT INTO delegations (id, organization_id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, group_id, created_at, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${from}, ${input.to_actor_id}, ${textArray(kinds)},
+                ${startsAt}, ${input.ends_at}, ${groupId}, ${ctx.now}, ${ctx.actor.id})`,
+  );
+  await record(
+    ctx,
+    "delegation.created",
+    { id, project_id: projectId },
+    {
+      from_actor_id: from,
+      to_actor_id: input.to_actor_id,
+      requirement_kinds: kinds,
+      starts_at: startsAt.toISOString(),
+      ends_at: input.ends_at.toISOString(),
+      ...(groupId ? { group_id: groupId } : {}),
+      ...(input.reason ? { reason: input.reason } : {}),
+    },
+  );
+  return id;
+}
+
+/** A delegation never starts before it is made, so a read as of an earlier instant never sees it hold. */
+const startOf = (ctx: OperationContext, input: DelegationInput) =>
+  input.starts_at && input.starts_at > ctx.now ? input.starts_at : ctx.now;
+
+/** What is wrong with the people and the period, before any project is read: at their fields. */
+async function checkDelegation(ctx: OperationContext, input: DelegationInput) {
+  const from = input.from_actor_id ?? ctx.actor.id;
+  // No one names themselves delegate, of their own delegation or of one they make for another.
+  if (input.to_actor_id === from || input.to_actor_id === ctx.actor.id)
+    throw invalidFields([{ path: ["to_actor_id"], message: "Choose someone else." }]);
+  const problem = endProblem(startOf(ctx, input), input.ends_at);
+  if (problem) throw invalidFields([{ path: ["ends_at"], message: problem }]);
+  if (from !== ctx.actor.id) await memberName(ctx, from);
+}
+
 const delegate = implement(contracts.delegate, {
   scope: "project",
-  async handler(ctx, input) {
-    const from = input.from_actor_id ?? ctx.actor.id;
-    if (from !== ctx.actor.id) ctx.require(MANAGE, input.project_id);
-    // No one names themselves delegate, of their own delegation or of one they make for another.
-    if (input.to_actor_id === from || input.to_actor_id === ctx.actor.id)
-      throw invalidFields([{ path: ["to_actor_id"], message: "Choose someone else." }]);
-    // A delegation never starts before it is made, so a read as of an earlier instant never sees it hold.
-    const startsAt = input.starts_at && input.starts_at > ctx.now ? input.starts_at : ctx.now;
-    const problem = endProblem(startsAt, input.ends_at);
-    if (problem) throw invalidFields([{ path: ["ends_at"], message: problem }]);
-    if (from !== ctx.actor.id) await memberName(ctx, from);
+  async handler(ctx, { project_id, ...input }) {
+    await checkDelegation(ctx, input);
     const names = await organizationNames(ctx.tx);
-    await requireDelegate(ctx, names, input.project_id, input.to_actor_id);
-    const id = uuidv7();
-    // In the order the product lists the kinds, so one delegation always reads the same.
-    const kinds = delegableKinds.filter((k) => input.requirement_kinds.includes(k));
-    await ctx.tx.execute(
-      sql`INSERT INTO delegations (id, organization_id, project_id, from_actor_id, to_actor_id, requirement_kinds, starts_at, ends_at, created_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${from}, ${input.to_actor_id}, ${textArray(kinds)},
-                  ${startsAt}, ${input.ends_at}, ${ctx.now}, ${ctx.actor.id})`,
-    );
-    await record(
-      ctx,
-      "delegation.created",
-      { id, project_id: input.project_id },
-      {
-        from_actor_id: from,
-        to_actor_id: input.to_actor_id,
-        requirement_kinds: kinds,
-        starts_at: startsAt.toISOString(),
-        ends_at: input.ends_at.toISOString(),
-      },
-    );
+    const id = await makeDelegation(ctx, names, project_id, input, null);
     return shownById(ctx, id, names);
+  },
+});
+
+/**
+ * One delegation in each project named, all or none, under one group (wave 7, SA-6): a leave
+ * across projects, revoked together. Each project is checked as `delegate` checks one, and an
+ * archived one refuses them all.
+ */
+const delegateAcrossProjects = implement(contracts.delegateAcrossProjects, {
+  scope: "handler",
+  async handler(ctx, { project_ids, ...input }) {
+    await checkDelegation(ctx, input);
+    const names = await organizationNames(ctx.tx);
+    for (const projectId of project_ids) {
+      ctx.require("project.assignments.complete", projectId);
+      const project = await one<{ archived_at: Date | null }>(
+        ctx.tx,
+        sql`SELECT archived_at FROM projects WHERE id = ${projectId}`,
+      );
+      if (!project) throw notFound("That project was not found.");
+      if (project.archived_at)
+        throw refused({
+          code: "project-archived",
+          message: `${names.projects[projectId] ?? "That project"} is archived, so no one delegates in it.`,
+        });
+    }
+    const groupId = uuidv7();
+    const ids: string[] = [];
+    for (const projectId of project_ids)
+      ids.push(await makeDelegation(ctx, names, projectId, input, groupId));
+    // One at a time: a transaction's client runs one query at once.
+    const items = [];
+    for (const id of ids) items.push(await shownById(ctx, id, names));
+    return { items };
   },
 });
 
@@ -193,13 +257,28 @@ const revokeDelegation = implement(contracts.revokeDelegation, {
     if (!row) throw notFound("That delegation was not found.");
     if (!mayChange(ctx, row))
       throw notPermitted("Only its delegator or someone who manages assignments can revoke it.");
-    const revoked = await one(
-      ctx.tx,
-      sql`UPDATE delegations SET revoked_at = ${ctx.now} WHERE id = ${row.id} AND revoked_at IS NULL RETURNING id`,
-    );
-    if (revoked) await record(ctx, "delegation.revoked", row, {});
+    // Made together, they end together: every one of the group the caller may end.
+    const together = row.group_id
+      ? await rows<Stored>(
+          ctx.tx,
+          sql`SELECT ${columns} FROM delegations WHERE group_id = ${row.group_id} AND revoked_at IS NULL`,
+        )
+      : [row];
+    for (const d of together.filter((d) => mayChange(ctx, d))) {
+      const revoked = await one(
+        ctx.tx,
+        sql`UPDATE delegations SET revoked_at = ${ctx.now} WHERE id = ${d.id} AND revoked_at IS NULL RETURNING id`,
+      );
+      if (revoked)
+        await record(ctx, "delegation.revoked", d, input.reason ? { reason: input.reason } : {});
+    }
     return shownById(ctx, row.id, await organizationNames(ctx.tx));
   },
 });
 
-export const delegationOperations = [listDelegations, delegate, revokeDelegation];
+export const delegationOperations = [
+  listDelegations,
+  delegate,
+  delegateAcrossProjects,
+  revokeDelegation,
+];

@@ -26,6 +26,10 @@ export const neverForApps: ReadonlySet<string> = new Set([
   "grant-role",
   "revoke-role",
   "delegate",
+  // Wave 7: delegating across projects, renaming the organization, and exporting its members.
+  "delegate-across-projects",
+  "update-organization",
+  "export-members",
   "revoke-delegation",
   "connect-chat-identity",
   "disconnect-chat-identity",

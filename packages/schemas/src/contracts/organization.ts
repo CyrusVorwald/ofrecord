@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
+import { since } from "../api-versions.ts";
 import { ActorRef } from "../envelope.ts";
 import {
   emailAddress,
@@ -8,7 +9,9 @@ import {
   isTimeZone,
   named,
   queryBoolean,
+  recordedReason,
   rowId,
+  searchQuery,
   slug,
 } from "../inputs.ts";
 import { checksCeilings, emailAddressStates, holidaySets } from "../lists.ts";
@@ -39,6 +42,21 @@ export const MemberRow = z
      * last failure the provider reported, until a notice is sent to it again; null when none stands.
      */
     email_state: z.enum(emailAddressStates).nullable(),
+    /**
+     * When they joined (wave 7, SA-2): their first sign-in, else when an active member was made;
+     * null while invited.
+     */
+    joined_at: since(z.string().nullable(), "2026-10-21"),
+    /**
+     * When they were last seen signed in: the newest of their sessions' activity and their last
+     * sign-in; null before their first, and to a caller who administers no member.
+     */
+    last_seen_at: since(z.string().nullable(), "2026-10-21"),
+    /**
+     * While a delegation of theirs is in force, when the last of those ends: they are away and
+     * someone decides for them (wave 7, SA-6); null otherwise, and where the caller reads none.
+     */
+    away_until: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "MemberRow" });
 
@@ -282,7 +300,8 @@ export const inviteMember = contract({
   path: "/members",
   input: z.strictObject({
     email: emailAddress,
-    display_name: named(),
+    /** Optional since 2026-10-21: left out, the address names them ("jane.doe@" is Jane Doe). */
+    display_name: named().optional(),
     grants: z.array(GrantInput).min(1).max(50),
   }),
   output: MemberRow,
@@ -292,7 +311,7 @@ export const inviteMember = contract({
   archived: "allowed",
   confirmation: "Invite {email}.",
   description:
-    "Invites a person by email with the roles given; they become active on their first sign-in. A removed member's email brings that member back under the name they had, and one still invited is invited again. An active member's email answers 409.",
+    "Invites a person by email with the roles given; they become active on their first sign-in. Without a name, the part of the address before the @ names them, each word capitalized. A removed member's email brings that member back under the name they had, and one still invited is invited again. An active member's email answers 409.",
 });
 
 export const removeMember = contract({
@@ -383,7 +402,12 @@ export const grantRole = contract({
   sensitive: ["access"],
   method: "POST",
   path: "/role-grants",
-  input: z.strictObject({ member_id: idOf("Choose a member."), ...GrantInput.shape }),
+  input: z.strictObject({
+    member_id: idOf("Choose a member."),
+    ...GrantInput.shape,
+    /** Why, kept in the audit entry (wave 7, SA-1). */
+    reason: since(recordedReason, "2026-10-21"),
+  }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
   // Who may act is administration, not a record of the project.
@@ -401,7 +425,11 @@ export const revokeRole = contract({
   sensitive: ["access"],
   method: "POST",
   path: "/role-grants/{role_grant_id}/revoke",
-  input: z.strictObject({ role_grant_id: rowId }),
+  input: z.strictObject({
+    role_grant_id: rowId,
+    /** Why, kept in the audit entry (wave 7, SA-1). */
+    reason: since(recordedReason, "2026-10-21"),
+  }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
   // Who may act is administration, not a record of the project.
@@ -410,7 +438,63 @@ export const revokeRole = contract({
   errors: ["last-administrator"],
   destructive: true,
   description:
-    "Revokes a role grant; who the open cases ask changes at once. Refused when it would leave no active member who can manage members.",
+    "Revokes a role grant; who the open cases ask changes at once. Granting the same role again undoes it. Refused when it would leave no active member who can manage members.",
+});
+
+/** What `export-members` keeps, as the members table searches and filters. */
+const exportInput = z.strictObject({
+  /** Members whose name or email holds this, as the table's search. */
+  q: searchQuery.optional(),
+  status: z.enum(memberStatuses).optional(),
+});
+
+/**
+ * The members as a CSV file, as Linear's Export CSV and Notion's export of members (wave 7, SA-2):
+ * a soft write, since the export is recorded in the audit log with who made it and what it held.
+ */
+export const exportMembers = contract({
+  name: "export-members",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/members/export",
+  input: exportInput,
+  output: z
+    .object({
+      filename: z.string(),
+      /** Name, email, status, roles, joined, and last seen, one member a line after the header. */
+      csv: z.string(),
+      count: z.int(),
+    })
+    .meta({ id: "MembersExport" }),
+  permissions: ["org.members.manage"],
+  archived: "allowed",
+  confirmation: "Export the members as CSV.",
+  description:
+    "The members as CSV, those whose name or email holds `q` and of the status named when given, each with their roles, when they joined, and when they were last seen. Recorded in the audit log.",
+});
+
+/** Renames the Organization (wave 7, SA-8), as Linear's Workspace page names its workspace. */
+export const updateOrganization = contract({
+  name: "update-organization",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  idempotent: true,
+  method: "PATCH",
+  path: "/organization",
+  input: z.strictObject({ name: named() }),
+  output: z
+    .object({ id: z.string(), name: z.string(), slug: z.string() })
+    .meta({ id: "OrganizationRow" }),
+  permissions: ["org.manage"],
+  archived: "allowed",
+  confirmation: "Rename the organization to {name}.",
+  description:
+    "Renames the organization. Its slug, in every address, was set when it was made and does not change.",
 });
 
 const ceiling = z.enum(checksCeilings);
@@ -716,6 +800,8 @@ export const organizationContracts = [
   listRoleGrants,
   grantRole,
   revokeRole,
+  exportMembers,
+  updateOrganization,
   inviteExternalParticipant,
   disableExternalParticipant,
   getOrganizationSettings,

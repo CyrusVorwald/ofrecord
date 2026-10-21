@@ -20,21 +20,51 @@ import {
   addGrants,
   insertMember,
   insertProject,
+  nameFromEmail,
   placeholder,
   reprojectForGrants,
 } from "./writes.ts";
 
-export const memberColumns = sql`m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at,
-  (SELECT s.state FROM email_addresses s WHERE s.address = lower(m.email) AND s.cleared_at IS NULL) AS email_state`;
+/** A member's sign-ins, newest or oldest first by `order` (`audit_events_sign_ins_idx`). */
+const signIn = (order: "min" | "max") =>
+  sql`(SELECT ${sql.raw(order)}(e.occurred_at) FROM audit_events e
+        WHERE e.kind = 'sign_in.succeeded' AND e.actor_id = m.actor_id)`;
+
+/**
+ * A Member as `MemberRow` has them at `now`: when they joined (their first sign-in, else when an
+ * active member was made), when they were last seen (their sessions' activity or their last
+ * sign-in), and while a delegation of theirs is in force, when the last ends (wave 7, SA-2, SA-6).
+ */
+export const memberColumns = (
+  now: Date,
+) => sql`m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at,
+  (SELECT s.state FROM email_addresses s WHERE s.address = lower(m.email) AND s.cleared_at IS NULL) AS email_state,
+  CASE WHEN m.status = 'invited' THEN NULL ELSE COALESCE(${signIn("min")}, m.created_at) END AS joined_at,
+  GREATEST(${signIn("max")}, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.actor_id = m.actor_id)) AS last_seen_at,
+  (SELECT max(d.ends_at) FROM delegations d WHERE d.from_actor_id = m.actor_id AND d.revoked_at IS NULL
+      AND d.starts_at <= ${now} AND d.ends_at > ${now}) AS away_until`;
 const grantColumns = sql`id, member_id, role_id, project_id, created_at, revoked_at`;
 export const projectColumns = sql`id, name, slug, archived_at, created_at, updated_at`;
 
-const memberRow = (tx: Tx, id: string) =>
-  exactlyOne<z.input<typeof MemberRow>>(
-    tx,
-    sql`SELECT ${memberColumns} FROM members m JOIN actors a ON a.id = m.actor_id WHERE m.id = ${id}`,
-    "member",
+const memberRow = async (ctx: OperationContext, id: string) =>
+  seenBy(
+    ctx,
+    await exactlyOne<z.input<typeof MemberRow>>(
+      ctx.tx,
+      sql`SELECT ${memberColumns(ctx.now)} FROM members m JOIN actors a ON a.id = m.actor_id WHERE m.id = ${id}`,
+      "member",
+    ),
   );
+
+/** Whether the caller administers members anywhere: the one who may read when others were last seen. */
+const administersMembers = (ctx: OperationContext) =>
+  ctx.permissions.organization.has("org.members.manage") ||
+  ctx.permissions.organization.has("project.manage") ||
+  Object.values(ctx.permissions.projects()).some((held) => held.includes("project.manage"));
+
+/** A member row as the caller may read it: when they were last seen only to an administrator. */
+export const seenBy = <R extends { last_seen_at?: unknown }>(ctx: OperationContext, row: R): R =>
+  administersMembers(ctx) ? row : { ...row, last_seen_at: null };
 type Rows = { projects: z.input<typeof ProjectRow>; role_grants: z.input<typeof RoleGrantRow> };
 const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
   exactlyOne<Rows[K]>(
@@ -261,7 +291,7 @@ const inviteMember = implement(contracts.inviteMember, {
     } else {
       const created = await insertMember(ctx.tx, {
         email: input.email,
-        displayName: input.display_name,
+        displayName: input.display_name ?? nameFromEmail(input.email),
         grants,
         now: ctx.now,
         organizationId: scope.organizationId,
@@ -269,7 +299,7 @@ const inviteMember = implement(contracts.inviteMember, {
       });
       memberId = created.memberId;
     }
-    const member = await memberRow(ctx.tx, memberId);
+    const member = await memberRow(ctx, memberId);
     const invitation = await record(ctx, "member.invited", "member", memberId, {
       email: member.email,
       returning: existing?.status === "removed",
@@ -297,7 +327,7 @@ const removeMember = implement(contracts.removeMember, {
       sql`SELECT status FROM members WHERE id = ${input.member_id}`,
     );
     if (!before) throw notFound("That member was not found.");
-    if (before.status === "removed") return memberRow(ctx.tx, input.member_id);
+    if (before.status === "removed") return memberRow(ctx, input.member_id);
     const removedActor = await exactlyOne<{ actor_id: string }>(
       ctx.tx,
       sql`UPDATE members SET status = 'removed' WHERE id = ${input.member_id} RETURNING actor_id`,
@@ -338,7 +368,7 @@ const removeMember = implement(contracts.removeMember, {
       ...(webhooks.length ? { webhooks_turned_off: webhooks.length } : {}),
       ...(grants ? { account_connections_ended: grants } : {}),
     });
-    return memberRow(ctx.tx, input.member_id);
+    return memberRow(ctx, input.member_id);
   },
 });
 
@@ -376,7 +406,12 @@ const grantRole = implement(contracts.grantRole, {
     ];
     const { member_id, role_id, project_id } = input;
     if (done.added)
-      await record(ctx, "role.granted", "role_grant", done.id, { member_id, role_id, project_id });
+      await record(ctx, "role.granted", "role_grant", done.id, {
+        member_id,
+        role_id,
+        project_id,
+        ...(input.reason ? { reason: input.reason } : {}),
+      });
     return rowOf(ctx.tx, "role_grants", done.id);
   },
 });
@@ -411,7 +446,10 @@ const revokeRole = implement(contracts.revokeRole, {
     // As a grant does: only an active member's grants change who the open cases ask.
     if (member_status === "active")
       await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }]);
-    await record(ctx, "role.revoked", "role_grant", input.role_grant_id, detail);
+    await record(ctx, "role.revoked", "role_grant", input.role_grant_id, {
+      ...detail,
+      ...(input.reason ? { reason: input.reason } : {}),
+    });
     return rowOf(ctx.tx, "role_grants", input.role_grant_id);
   },
 });

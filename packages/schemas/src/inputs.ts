@@ -35,6 +35,18 @@ export const slug = z
   )
   .max(MAX_SLUG_LENGTH, atMost("slug", MAX_SLUG_LENGTH));
 
+/**
+ * Why an administration write was made, for the record (wave 7, SA-1): kept in its audit entry
+ * beside who made it and when; optional, as principle 11 leaves a reason everywhere but a Return
+ * and a Reject.
+ */
+export const recordedReason = z
+  .string({ error: "Enter a reason as text." })
+  .trim()
+  .min(1, "Enter a reason, or leave it out.")
+  .max(1000, atMost("reason", 1000))
+  .optional();
+
 /** A name a person gives anything, trimmed and on one line: "Enter a name." when empty or missing. */
 export const named = (what = "name", max = 200) =>
   z

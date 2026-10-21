@@ -28,6 +28,8 @@ export const auditKinds = [
   "audit_package.renewed",
   "member.invited",
   "member.removed",
+  /** The members exported as CSV, with how many and the search and status the table had (wave 7). */
+  "members.exported",
   "external_participant.invited",
   "external_participant.disabled",
   /** An External Participant's address corrected after a delivery failure (wave 5). */

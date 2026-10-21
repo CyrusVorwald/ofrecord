@@ -378,3 +378,88 @@ describe.skipIf(!hasDatabase())("a delegate who decided for another", () => {
     expect(await rows("approver")).toEqual([[h.people.approver.id, null]]);
   });
 });
+
+/**
+ * Delegations made ahead and across projects (wave 7, SA-6): one in each project named, all or
+ * none, under one group that revokes together, each audited with its reason.
+ */
+describe.skipIf(!hasDatabase())("delegation across projects", () => {
+  let h: Harness;
+  let first: string;
+  let second: string;
+  const day = 86_400_000;
+  const inDays = (n: number) => new Date(h.clock.now().getTime() + n * day).toISOString();
+  const across = (projectIds: string[], extra: Record<string, unknown> = {}) =>
+    h.run<{ items: DelegationRow[] }>("delegate-across-projects", "approver", {
+      project_ids: projectIds,
+      to_actor_id: h.people.reviewer.id,
+      requirement_kinds: ["approval"],
+      starts_at: inDays(1),
+      ends_at: inDays(8),
+      reason: "Annual leave",
+      ...extra,
+    });
+
+  beforeAll(async () => {
+    h = await createHarness();
+    ({ projectId: first } = await h.installPurchaseRequest());
+    second = (await h.run<{ id: string }>("create-project", "admin", { name: "Finance office" }))
+      .id;
+    await h.grantRole("approver", "Approver", second);
+    await h.grantRole("reviewer", "Approver", second);
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("makes one in each project under one group, waiting for its start, with the reason audited", async () => {
+    const made = (await across([first, second])).items;
+    expect(made.map((d) => d.project_id)).toEqual([first, second]);
+    expect(new Set(made.map((d) => d.group_id)).size).toBe(1);
+    expect(made[0]?.group_id).not.toBeNull();
+    expect(made.map((d) => d.standing)).toEqual(["scheduled", "scheduled"]);
+    expect(made[0]?.text).toContain("from ");
+    const [audited] = await h.auditDetails<{ reason: string; group_id: string }>(
+      "delegation.created",
+      made[0]?.id ?? "",
+    );
+    expect(audited).toMatchObject({ reason: "Annual leave", group_id: made[0]?.group_id });
+    // Revoking one revokes the group, each audited with why.
+    await h.run("revoke-delegation", "approver", {
+      project_id: second,
+      delegation_id: made[1]?.id,
+      reason: "Back early",
+    });
+    const listed = (
+      await h.run<{ items: DelegationRow[] }>("list-delegations", "approver", {})
+    ).items.filter((d) => d.group_id === made[0]?.group_id);
+    expect(listed.map((d) => d.standing)).toEqual(["revoked", "revoked"]);
+    expect(await h.auditDetails("delegation.revoked", made[0]?.id ?? "")).toEqual([
+      { reason: "Back early" },
+    ]);
+  });
+
+  it("makes none when one project refuses, naming it", async () => {
+    const before = (await h.run<{ items: DelegationRow[] }>("list-delegations", "approver", {}))
+      .items.length;
+    await fails(
+      across([first, second], { to_actor_id: h.people.requester.id }),
+      "delegate-not-permitted",
+    );
+    const after = (await h.run<{ items: DelegationRow[] }>("list-delegations", "approver", {}))
+      .items.length;
+    expect(after).toBe(before);
+  });
+
+  it("says when a member is away while a delegation of theirs is in force", async () => {
+    const away = (await across([first], { starts_at: undefined, ends_at: inDays(3) })).items[0];
+    const members = await h.run<{ items: { actor_id: string; away_until: string | null }[] }>(
+      "list-members",
+      "admin",
+      {},
+    );
+    const row = members.items.find((m) => m.actor_id === h.people.approver.id);
+    expect(row?.away_until).toBe(away?.ends_at);
+    expect(members.items.find((m) => m.actor_id === h.people.reviewer.id)?.away_until).toBeNull();
+  });
+});

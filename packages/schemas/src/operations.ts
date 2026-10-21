@@ -110,6 +110,20 @@ export const operations = {
     confirmation: "Revoke this role.",
     sensitive: true,
   },
+  "export-members": {
+    method: "POST",
+    path: "/members/export",
+    pathFields: [],
+    permissions: ["org.members.manage"],
+    confirmation: "Export the members as CSV.",
+  },
+  "update-organization": {
+    method: "PATCH",
+    path: "/organization",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation: "Rename the organization to {name}.",
+  },
   "invite-external-participant": {
     method: "POST",
     path: "/records/{record_id}/participants",
@@ -538,6 +552,14 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.assignments.complete"],
     confirmation: "Delegate these decisions.",
+    sensitive: true,
+  },
+  "delegate-across-projects": {
+    method: "POST",
+    path: "/delegations",
+    pathFields: [],
+    permissions: ["project.assignments.complete"],
+    confirmation: "Delegate these decisions in every project named.",
     sensitive: true,
   },
   "revoke-delegation": {
