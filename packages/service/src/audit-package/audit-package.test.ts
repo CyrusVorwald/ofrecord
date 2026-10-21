@@ -602,8 +602,12 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     };
     // The package prints each entry's sentence in its timeline, not beside the entry.
     drift(HistoryEntryPublic.omit({ sentence: true }), c.history);
-    // The package prints a value's text as `value_text` and names each Case once, in `cases`.
-    drift(ValueRow.omit({ text: true, case_number: true, project_id: true }), c.attribute_history);
+    // The package prints a value's text as `value_text` and names each Case once, in `cases`; a
+    // reference's link is the reader's (wave 7), not part of what the package keeps.
+    drift(
+      ValueRow.omit({ text: true, case_number: true, project_id: true, reference: true }),
+      c.attribute_history,
+    );
     // A deleted Comment has no body here, as in the public read; an unedited one leaves out
     // `edited_at`, so a package with no edits keeps its bytes.
     drift(CommentRow.omit({ edited_at: true }), c.comments);
