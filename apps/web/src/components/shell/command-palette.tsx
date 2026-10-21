@@ -524,7 +524,7 @@ function PaletteList({
       }))
       .filter((g) => g.items.length > 0),
     ...(found.group ? [found.group] : []),
-    ...(typed ? [searchAll(typed, go)] : []),
+    ...(typed ? [searchAll(typed, go, found.none)] : []),
   ];
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {
     const was = recentAt(chosen.value);
@@ -634,7 +634,11 @@ const matches = (total: number) => `${total} ${total === 1 ? "case matches" : "c
  * The last row whenever something is typed, as Slack's "Show results for" and Linear's "Go to
  * advanced search": every case across the Projects that the search finds, on the search page.
  */
-const searchAll = (typed: string, go: (to: NavigateOptions) => () => unknown): PaletteGroup => ({
+const searchAll = (
+  typed: string,
+  go: (to: NavigateOptions) => () => unknown,
+  none: boolean,
+): PaletteGroup => ({
   value: "Search",
   icon: SearchIcon,
   unfiltered: true,
@@ -643,9 +647,8 @@ const searchAll = (typed: string, go: (to: NavigateOptions) => () => unknown): P
       `search:${typed}`,
       `Search all cases for ${typed}`,
       go({ to: "/search", search: { q: typed } }),
-      {
-        keywords: [typed],
-      },
+      // Once the search found nothing, it says so, as Linear's "No results found".
+      { keywords: [typed], ...(none ? { detail: "No cases match" } : {}) },
     ),
   ],
 });
@@ -720,5 +723,6 @@ function useFound(projects: Project[], keyed: ReadonlyMap<string, ProjectKey>, t
     searching,
     failed,
     count: answered ? matches(found.data?.total ?? 0) : "",
+    none: !!answered && found.data?.total === 0,
   };
 }

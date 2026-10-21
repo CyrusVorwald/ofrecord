@@ -14,8 +14,17 @@ type Remembered = {
   project: string;
 };
 
+const PREFIX = "ofrecord.shell.";
 const keyOf = (session: Session, name: keyof Remembered) =>
-  `ofrecord.shell.${name}:${session.organization.id}:${session.actor.id}`;
+  `${PREFIX}${name}:${session.organization.id}:${session.actor.id}`;
+
+/** Forgets every reader's layout in this browser, as signing out forgets the editors' drafts. */
+export function forgetShell() {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+  } catch {}
+}
 
 /** What is kept for the reader under `name`, or undefined. */
 export function recall<N extends keyof Remembered>(

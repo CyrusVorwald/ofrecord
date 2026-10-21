@@ -13,14 +13,23 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { PageLoading } from "@/components/page-loading";
 import { textLink } from "@/components/tab-link";
 import { sessionOptions } from "@/lib/session";
+import { useDocumentTitle } from "@/lib/title";
+
+/**
+ * Whether a match is the one a not-found is drawn for: the router marks it `_notFound`, a field
+ * its types leave out, or its status says so.
+ */
+const isNotFound = (match: { status: string }) =>
+  match.status === "notFound" || (match as { _notFound?: boolean })._notFound === true;
 
 /** The document the server renders for every page; signed-in pages render in the browser. */
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "OfRecord" },
+      // An address no route serves is titled for what it is from the server's first answer on.
+      { title: matches.some(isNotFound) ? "Not found" : "OfRecord" },
     ],
     links: [{ rel: "stylesheet", href: appCss }],
   }),
@@ -35,19 +44,22 @@ const SignedInNotFound = lazy(() =>
 );
 
 /**
- * An address no route serves, answered 404 by the server: a bare page, which, once the browser
- * finds the reader signed in, becomes Not found in the shell, as every signed-in page is.
+ * An address no route serves, answered 404 by the server and titled "Not found". While the browser
+ * asks whether the reader is signed in, the loading bar, as any signed-in page shows first; then
+ * Not found in the shell, as every signed-in page is, or for a reader with no session, a bare page.
  */
 function RootNotFound() {
   const queryClient = useQueryClient();
-  const [signedIn, setSignedIn] = useState(false);
+  const [reader, setReader] = useState<"asking" | "signed-in" | "signed-out">("asking");
+  useDocumentTitle("Not found");
   useEffect(() => {
     queryClient.fetchQuery({ ...sessionOptions, retry: false }).then(
-      () => setSignedIn(true),
-      () => {},
+      () => setReader("signed-in"),
+      () => setReader("signed-out"),
     );
   }, [queryClient]);
-  if (signedIn) {
+  if (reader === "asking") return <PageLoading />;
+  if (reader === "signed-in") {
     return (
       <Suspense fallback={<PageLoading />}>
         <SignedInNotFound />
@@ -58,7 +70,7 @@ function RootNotFound() {
     <main className="mx-auto flex max-w-md flex-col gap-2 p-6 pt-16 text-sm">
       <h1 className="text-base font-medium">Not found</h1>
       <p className="text-muted-foreground">There is no page at this address.</p>
-      {/* The Inbox, or signing in first for a reader with no session. */}
+      {/* The Inbox, which sends a reader with no session to sign in first. */}
       <Link to="/" className={cn(textLink, "self-start")}>
         Go to inbox
       </Link>

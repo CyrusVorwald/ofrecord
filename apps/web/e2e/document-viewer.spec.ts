@@ -204,8 +204,8 @@ test("with a document open, the session's end is said in view until a read succe
 
   await page.context().addCookies(cookies);
   await search("zzzz");
-  // The search was read: it found nothing.
-  await expect(page.getByRole("dialog").getByText("0 cases match")).toBeAttached();
+  // The search was read, and says it found nothing.
+  await expect(page.getByText("No cases match")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByText("Your session ended.")).toHaveCount(0);
 });

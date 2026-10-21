@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /** The title with no page to name it, as the server renders the document. */
 const FALLBACK = "OfRecord";
@@ -33,22 +33,31 @@ const show = () => {
   document.title = shown.at(-1)?.title ?? FALLBACK;
 };
 
-/** Sets the document's title while the page that names it is shown. */
+/**
+ * Sets the document's title while the page that names it is shown. A title that changes, as the
+ * Inbox's count does, changes in its place, so a page leaving never takes the title back.
+ */
 export function useDocumentTitle(title: string) {
+  const entry = useRef({ title });
   useEffect(() => {
-    const entry = { title };
-    shown.push(entry);
+    const mine = entry.current;
+    shown.push(mine);
     show();
     return () => {
-      shown.splice(shown.indexOf(entry), 1);
+      shown.splice(shown.indexOf(mine), 1);
       show();
     };
+  }, []);
+  useEffect(() => {
+    entry.current.title = title;
+    show();
   }, [title]);
 }
 
 /** The shell's one polite live region that says which page a navigation arrived at. */
 export const ROUTE_ANNOUNCER = "route-announcer";
 const ANNOUNCE_MS = 100;
+let announcing: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Says the new page's title to assistive technology, as Linear's `announceNavigation` does, once
@@ -58,8 +67,9 @@ export function announceArrival() {
   const region = document.getElementById(ROUTE_ANNOUNCER);
   if (!region) return;
   region.textContent = "";
-  // After the new page's effects, which set the title, have run.
-  setTimeout(() => {
+  // After the new page's effects, which set the title, have run; a later navigation replaces it.
+  clearTimeout(announcing);
+  announcing = setTimeout(() => {
     region.textContent = document.title;
   }, ANNOUNCE_MS);
 }

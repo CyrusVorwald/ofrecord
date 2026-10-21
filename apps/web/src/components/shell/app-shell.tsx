@@ -58,7 +58,7 @@ import { GO_KEYS } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { clearAllDrafts } from "@/lib/drafts";
 import { focusShown } from "@/lib/focus";
-import { recall, remember } from "@/lib/remembered";
+import { forgetShell, recall, remember } from "@/lib/remembered";
 import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { ROUTE_ANNOUNCER } from "@/lib/title";
@@ -126,7 +126,10 @@ export function AppShell({
           id="sign-out"
           method="post"
           action="/auth/sign-out"
-          onSubmit={clearAllDrafts}
+          onSubmit={() => {
+            clearAllDrafts();
+            forgetShell();
+          }}
           hidden
         />
         <a

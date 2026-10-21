@@ -20,8 +20,8 @@
       "reason": "wave 6 fixes merged: security and database, the assistant and search, web and UX"
     },
     "@ofrecord/db": {
-      "lines": 5530,
-      "reason": "wave 6 fixes: a hold by words is a standing query"
+      "lines": 5531,
+      "reason": "wave 7 shell: the trigram index on a case's title for search-cases"
     },
     "@ofrecord/engine": {
       "lines": 9361,
@@ -36,16 +36,16 @@
       "reason": "wave 7 shell: the search-cases contract and its API version"
     },
     "@ofrecord/service": {
-      "lines": 47767,
-      "reason": "wave 7 shell: search-cases ranks the cases of every project the reader can read"
+      "lines": 47777,
+      "reason": "wave 7 shell: search-cases ranks and cuts the open projects' cases before their summaries, in the session's organization"
     },
     "@ofrecord/ui": {
       "lines": 3992,
       "reason": "wave 7 shell: forced colours mark the palette's highlighted item, a list's current row, and the sidebar's current place"
     },
     "@ofrecord/web": {
-      "lines": 48228,
-      "reason": "wave 7 shell: page titles, Try again, the sidebar's project groups and organization menu, the palette across projects and settings, the search page, the last project kept, and the header's palette control apart from the sidebar's"
+      "lines": 48281,
+      "reason": "wave 7 shell review: the search page's full-width rows, the field that follows the address, the root not-found that waits for the session, the title kept in place"
     },
     "tools": {
       "lines": 2292,
