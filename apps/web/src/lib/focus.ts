@@ -41,13 +41,23 @@ const LANDINGS = ["requirement-heading", "editor-heading", "record-heading"];
 
 /**
  * After a navigation that left focus on the page's body, or, to `another` page, in a menu or the
- * phone's sheet as it closes on the link followed: puts it on the name the page opens on, else on
- * its content. One that sets the search alone returns focus to its control as it closes.
+ * phone's sheet as it closes on the link followed, or anywhere once a link in the sheet asked for it: puts it on the name the page opens on, else on
+ * its content. One that sets the search alone returns focus to its control as it closes. Says
+ * whether focus landed on the page's name, which a screen reader then reads.
  */
-export function focusArrival(another: boolean) {
+export function focusArrival(another: boolean): boolean {
   const active = document.activeElement;
-  if (active !== document.body && !(another && active?.closest("[data-ending-style]"))) return;
-  focusShown(LANDINGS.map((id) => document.getElementById(id)).find(Boolean));
+  // A link in the phone's sheet: the sheet may have closed, and handed focus back to its toggle,
+  // before a slow page arrived.
+  const fromSheet = navigatedFrom?.closest('[data-mobile="true"]');
+  if (
+    active !== document.body &&
+    !(another && (active?.closest("[data-ending-style]") || fromSheet))
+  )
+    return false;
+  const name = LANDINGS.map((id) => document.getElementById(id)).find(Boolean);
+  focusShown(name);
+  return !!name && document.activeElement === name;
 }
 
 /** Focuses the element a write or a cancel settled on, by its id, once the page shows it. */

@@ -1,7 +1,7 @@
 import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { InboxView } from "@/components/inbox/inbox-view";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
@@ -38,7 +38,7 @@ export const Route = createFileRoute("/_app/inbox")({
   errorComponent: ({ error }) => (
     <>
       <PageHeader crumbs={[{ label: "Inbox" }]} />
-      <LoadError what="Your inbox" error={error} />
+      <RouteLoadError what="Your inbox" error={error} />
     </>
   ),
   component: InboxPage,
