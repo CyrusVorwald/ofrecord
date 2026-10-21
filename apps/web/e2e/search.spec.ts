@@ -35,6 +35,19 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   // The fake's sign-in passes the work account at once and sends the browser back.
   await expect(page.getByText("Your account is connected.")).toBeVisible();
   await expect(accounts).toContainText("reviewer@example.com");
+  // Connect asks for the first app; each other is asked for as it is wanted (N-scopes).
+  // One grant may serve several apps (SharePoint's serves OneDrive), so add until none is left.
+  for (let left = 3; left > 0; left--) {
+    await accounts.getByRole("button", { name: "Actions for Microsoft 365 account" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).waitFor();
+    const add = page.getByRole("menuitem", { name: /^Add / }).first();
+    if ((await add.count()) === 0) {
+      await page.keyboard.press("Escape");
+      break;
+    }
+    await add.click();
+    await expect(page.getByText("Your account is connected.")).toBeVisible();
+  }
   await axe(page);
 
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
