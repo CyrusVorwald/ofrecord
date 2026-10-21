@@ -45,9 +45,9 @@ jobs:
       # Keycloak needs a command the service-container syntax cannot give it, so both come from compose.
       - run: docker compose up -d --wait keycloak mailpit
       - uses: ./.github/actions/setup
-      # Turbo's own cache folder (.turbo/cache, its default). turbo.json's cacheMaxSize, 3.5 GB,
-      # keeps each saved entry under about 4 GB of the repository's 10 GB, which the pnpm store,
-      # the Go cache, and Playwright's browsers share.
+      # Turbo's own cache folder (.turbo/cache, its default). turbo.json's cacheMaxSize, 1 GB, about
+      # fifty full runs at some 20 MB each, keeps each saved entry small within the repository's
+      # 10 GB, which the pnpm store, the Go cache, and Playwright's browsers share.
       - uses: actions/cache@v6
         with:
           path: .turbo/cache

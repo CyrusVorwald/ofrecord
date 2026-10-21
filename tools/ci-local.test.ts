@@ -19,6 +19,10 @@ describe("ci:local's turbo cache", () => {
     assert.match(out, /skip \(turbo reads and writes the shared cache folder itself/);
   });
 
+  it("--here leaves the gate's shared cache alone", () => {
+    assert.match(list("--here"), /^Turbo's cache: turbo's default \(--here never writes/m);
+  });
+
   it("--no-cache runs every task cold", () => {
     assert.match(list("--no-cache"), /not read \(--no-cache\), so every task runs/);
   });
