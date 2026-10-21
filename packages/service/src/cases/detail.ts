@@ -25,7 +25,7 @@ import { evidenceItems } from "./evidence-items.ts";
 import type { LoadedCase } from "./load-state.ts";
 import { causeSentence, type StoredCause } from "./no-one.ts";
 import { caseFacts } from "./summary.ts";
-import { unattendedAt, unattendedCauseAt } from "./unattended.ts";
+import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
 
 /**
  * The one representation of a Case (docs/api-surface.md, `get-case`): `get-case` answers it, every

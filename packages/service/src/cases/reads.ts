@@ -96,7 +96,7 @@ import {
   historyCutAt,
 } from "./rows.ts";
 import { caseFactsOf } from "./summary.ts";
-import { unattendedAt, unattendedCauseAt } from "./unattended.ts";
+import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
 
 /**
  * Case reads (docs/api-surface.md). `get-case` answers the one Case representation, CaseDetail

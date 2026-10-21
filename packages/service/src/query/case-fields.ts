@@ -2,7 +2,7 @@ import { builtInFields, type QueryField, type QueryOperator } from "@ofrecord/sc
 import { type SQL, sql } from "drizzle-orm";
 import { caseDeliveryFailed, caseOverdue } from "../cases/case-predicates.ts";
 import { starterOf, uuid, waitingOn } from "../cases/eligibility.ts";
-import { unattendedAt } from "../cases/unattended.ts";
+import { unattendedAt } from "../cases/unattended-at.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { textArray } from "../sql.ts";
 import { inForce } from "./attributes.ts";

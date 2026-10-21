@@ -13,7 +13,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { asksAnyone, decidedOn, uuid, waitingOn } from "../cases/eligibility.ts";
 import { causeSentence, type StoredCause } from "../cases/no-one.ts";
-import { unattendedAt, unattendedCauseAt } from "../cases/unattended.ts";
+import { unattendedAt, unattendedCauseAt } from "../cases/unattended-at.ts";
 import { actorNames } from "../members.ts";
 import { idKey, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { assignmentOpenAt } from "../query/case-fields.ts";
