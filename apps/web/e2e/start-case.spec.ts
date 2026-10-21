@@ -15,7 +15,7 @@ test("a requester starts a case from the list's header and lands on it", async (
   const requester = await signedIn("requester");
   const run = marker();
   await page.goto(list);
-  await page.locator("header").getByRole("link", { name: "New case" }).click();
+  await page.locator("#main header").getByRole("link", { name: "New case", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/new$/);
   await expect(page.getByRole("heading", { name: "New case" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Amount" })).toBeFocused();
