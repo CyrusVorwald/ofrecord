@@ -7,7 +7,7 @@ import { CaseNotFound } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
 import { DecideControl } from "@/components/case/decide-control";
 import { closedSearch, closeRequirement } from "@/components/case/requirement-detail";
-import { LoadError } from "@/components/error-message";
+import { RouteLoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
@@ -17,6 +17,7 @@ import { caseOptions, useCaseDetail, validateCaseSearch } from "@/lib/case";
 import { firstView } from "@/lib/case-list";
 import { useRecordOpen } from "@/lib/opens";
 import { processList, useProject } from "@/lib/tables";
+import { within } from "@/lib/title";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId")({
@@ -40,13 +41,13 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId"
     </Page>
   ),
   notFoundComponent: () => (
-    <Page>
+    <Page title="Not found">
       <CaseNotFound projectSlug={useProject().slug} />
     </Page>
   ),
   errorComponent: ({ error }) => (
-    <Page>
-      <LoadError what="The case" error={error} level={1} />
+    <Page title="Error">
+      <RouteLoadError what="The case" error={error} level={1} />
     </Page>
   ),
   component: CasePage,
@@ -65,6 +66,7 @@ function CasePage() {
   return (
     <Page
       number={detail.case.number}
+      caseTitle={detail.title}
       requirement={search.tab ? undefined : requirement}
       actions={
         <>
@@ -121,12 +123,18 @@ function useBackKey(projectSlug: string) {
 
 /** From the Project down to the case, and to the requirement open, whose way back is the case. */
 function Page({
+  title,
   number,
+  caseTitle,
   requirement,
   actions,
   children,
 }: {
   number?: number;
+  /** The document's title where the page is not the case's: "Not found", "Error". */
+  title?: string;
+  /** The case's title, which the document's title follows its number with, as Linear's issue. */
+  caseTitle?: string;
   requirement?: RequirementEvaluation | undefined;
   actions?: ReactNode;
   children: ReactNode;
@@ -154,7 +162,17 @@ function Page({
         : [{ label: `Case ${number}` }];
   return (
     <>
-      <PageHeader crumbs={[...casesCrumbs(project), ...caseCrumbs]} actions={actions} />
+      <PageHeader
+        crumbs={[...casesCrumbs(project), ...caseCrumbs]}
+        title={
+          title !== undefined || number === undefined || caseTitle === undefined
+            ? title
+            : requirement
+              ? within(`Case ${number} ${caseTitle}`, requirement.name)
+              : `Case ${number} ${caseTitle}`
+        }
+        actions={actions}
+      />
       {children}
     </>
   );

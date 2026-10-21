@@ -14,7 +14,7 @@ import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
-import { LoadError } from "@/components/error-message";
+import { LoadError, RouteLoadError } from "@/components/error-message";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
 import { InsightsBeside, InsightsToggle } from "@/components/insights/list-insights";
 import { PageLoading } from "@/components/page-loading";
@@ -78,7 +78,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
   ),
   errorComponent: ({ error }) => (
     <Page>
-      <LoadError what="The cases" error={error} />
+      <RouteLoadError what="The cases" error={error} />
     </Page>
   ),
   component: CasesPage,
@@ -119,7 +119,15 @@ function CasesPage() {
     isPlaceholderData ? undefined : counted(data?.pages[0]?.total, stored.hidden),
   );
   if (!data) {
-    return <Page>{error ? <LoadError what="The cases" error={error} /> : <PageLoading />}</Page>;
+    return (
+      <Page>
+        {error ? (
+          <LoadError what="The cases" error={error} retry={() => query.refetch()} />
+        ) : (
+          <PageLoading />
+        )}
+      </Page>
+    );
   }
   const { rows, hidden } = stored;
   const first = data.pages[0];

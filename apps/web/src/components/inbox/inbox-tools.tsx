@@ -11,6 +11,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { Toggle } from "@ofrecord/ui/components/toggle";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, MailOpenIcon } from "lucide-react";
 import { KeyHint } from "@/components/key-hint";
@@ -34,7 +35,8 @@ import {
   type InboxSearch,
   noticesOf,
 } from "@/lib/inbox";
-import type { Project } from "@/lib/tables";
+import { inboxCount, type Project } from "@/lib/tables";
+import { inboxTitle } from "@/lib/title";
 
 /** Each kind of notice as Filter names it, Linear's notification types in the product's words. */
 const kindWords: Record<InboxNoticeKind, string> = {
@@ -147,9 +149,11 @@ export function InboxHeader({
       },
     ]),
   );
+  const unread = useQuery(inboxCount).data;
   return (
     <PageHeader
       crumbs={[{ label: "Inbox" }]}
+      title={inboxTitle(unread)}
       palette="xl:hidden"
       actions={
         <div className="flex min-w-0 items-center gap-1">

@@ -6,6 +6,7 @@ import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { type CaseSearch, caseOptions } from "@/lib/case";
 import { useProject } from "@/lib/tables";
+import { within } from "@/lib/title";
 
 /**
  * What a page under a case shares, a page or a meeting: its loader's reads, one the reader cannot
@@ -82,6 +83,7 @@ function CaseChildHeader({
   return (
     <PageHeader
       actions={actions}
+      title={number === undefined ? label : within(`Case ${number}`, label)}
       crumbs={[
         ...casesCrumbs(project),
         {

@@ -15,6 +15,7 @@ import { PageLoading } from "@/components/page-loading";
 import { firstView } from "@/lib/case-list";
 import { managesProject, useSession } from "@/lib/session";
 import { type Project, useProject } from "@/lib/tables";
+import { pageTitle, useDocumentTitle } from "@/lib/title";
 import { PaletteButton } from "./command-palette";
 
 export type Crumb = { label: string; link?: ReactElement };
@@ -136,16 +137,20 @@ export const useDefinitionCrumbs = (
  */
 export function PageHeader({
   crumbs,
+  title,
   children,
   actions,
   palette,
 }: {
   crumbs: Crumb[];
+  /** The document's title, where the page names itself better than its last crumb (`pageTitle`). */
+  title?: string | undefined;
   children?: ReactNode;
   actions?: ReactNode;
   /** The palette control's classes, as where a page hides it. */
   palette?: string;
 }) {
+  useDocumentTitle(pageTitle(crumbs, title));
   const back = crumbs.findLastIndex((crumb, index) => crumb.link && index < crumbs.length - 1);
   const phoneHides = (index: number) =>
     back < 0 ? index === 0 && crumbs.length > 1 : index !== back;
