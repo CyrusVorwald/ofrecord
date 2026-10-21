@@ -2336,6 +2336,32 @@
           "following": {
             "type": "boolean"
           },
+          "no_one_able": {
+            "items": {
+              "properties": {
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requirement_id": {
+                  "type": "string"
+                },
+                "who_may_fix": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "requirement_id",
+                "reason",
+                "who_may_fix"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "process_name": {
             "type": "string"
           },
@@ -2378,6 +2404,11 @@
           },
           "title": {
             "type": "string"
+          },
+          "values": {
+            "additionalProperties": {},
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -2386,6 +2417,8 @@
           "process_name",
           "process_version_number",
           "facts",
+          "values",
+          "no_one_able",
           "evaluation",
           "assignments",
           "evidence",
@@ -4583,6 +4616,32 @@
               "null"
             ]
           },
+          "no_one_able": {
+            "items": {
+              "properties": {
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requirement_id": {
+                  "type": "string"
+                },
+                "who_may_fix": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "requirement_id",
+                "reason",
+                "who_may_fix"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "process_name": {
             "type": "string"
           },
@@ -4626,6 +4685,11 @@
           "title": {
             "type": "string"
           },
+          "values": {
+            "additionalProperties": {},
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "xid": {
             "type": [
               "string",
@@ -4639,6 +4703,8 @@
           "process_name",
           "process_version_number",
           "facts",
+          "values",
+          "no_one_able",
           "evaluation",
           "assignments",
           "evidence",
@@ -18036,6 +18102,13 @@
                 "about": {
                   "$ref": "#/components/schemas/ReturnAskAbout"
                 },
+                "attribute": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "check_run_id": {
                   "type": "string"
                 },
@@ -18110,6 +18183,7 @@
                 "about",
                 "text",
                 "origin",
+                "attribute",
                 "standing",
                 "sentence",
                 "override"
@@ -19991,7 +20065,7 @@
         "type": "object"
       },
       "UnsentPlace": {
-        "pattern": "^(comment|reply:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$",
+        "pattern": "^(comment|reply:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake)$",
         "type": "string"
       },
       "UnsentText": {
@@ -20007,6 +20081,13 @@
           },
           "place": {
             "type": "string"
+          },
+          "process_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "record_id": {
             "type": [
@@ -20024,6 +20105,7 @@
         "required": [
           "case_id",
           "record_id",
+          "process_id",
           "place",
           "body",
           "updated_at"
@@ -21253,7 +21335,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 case lists and its review on main with the main fix: the short waiting on, no one can act as the engine's stored verdict and its event, started by and following, remind with a pool by its role, mark-case-unread with the inbox's Undo, and project.read authority join 2026-10-21, which no client outside OfRecord has been given",
+      "reason": "wave 7 case lists and its review on main with the main fix: the short waiting on, no one can act as the engine's stored verdict and its event, started by and following, remind with a pool by its role, mark-case-unread with the inbox's Undo, and project.read authority join 2026-10-21, which no client outside OfRecord has been given; and the case page: unsent words on a process's intake form (process_id, the place intake), a case's values and its requirements no one can act on with why and who may fix them on get-case, values on start-case, and each field ask's attribute",
       "date": "2026-10-21"
     }
   },
@@ -74733,7 +74815,7 @@
     },
     "/api/v1/unsent-texts": {
       "get": {
-        "description": "What the caller typed on a case or a record and has not sent: a comment, replies, reasons, and asks, each by its place. Only the caller's own, and only on a case or record they can read.",
+        "description": "What the caller typed on a case, a record, or a process's intake form and has not sent: a comment, replies, reasons, and asks, each by its place, or the form's values. Only the caller's own, and only on a case, record, or process they can read.",
         "operationId": "list-unsent-texts",
         "parameters": [
           {
@@ -74752,6 +74834,16 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -74854,13 +74946,16 @@
           ],
           [
             "record_id"
+          ],
+          [
+            "process_id"
           ]
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
+        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, or a process's intake form's values as JSON at the place intake, for them alone, so it survives a reload and follows them to another device. A blank body clears it; starting a case clears the intake form's. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
         "operationId": "save-unsent-text",
         "parameters": [
           {
@@ -74915,6 +75010,25 @@
                     "required": [
                       "record_id"
                     ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "process_id"
+                    ]
                   }
                 ],
                 "properties": {
@@ -74932,6 +75046,11 @@
                   },
                   "place": {
                     "$ref": "#/components/schemas/UnsentPlace"
+                  },
+                  "process_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "record_id": {
                     "format": "uuid",

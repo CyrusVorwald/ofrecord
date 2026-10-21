@@ -49,6 +49,7 @@ export {
   pendingOf,
   waitingOnPhrase,
   waitingOnShort,
+  whoMayReassign,
 } from "./evaluate/explain.ts";
 export { asks, evaluate, withSummary } from "./evaluate/index.ts";
 /** How an External Participant is named, and how their page credits a Member's file (2). */

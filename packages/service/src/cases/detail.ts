@@ -1,20 +1,31 @@
-import { decisionEvidenceIds, decisionSentence, evaluate } from "@ofrecord/engine";
-import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
+import {
+  decisionEvidenceIds,
+  decisionSentence,
+  evaluate,
+  permissions,
+  whoMayReassign,
+} from "@ofrecord/engine";
+import type { AssignmentRow, CaseDetail, Evaluation, requirementKinds } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks, checkAdvice, withChecks } from "../checks/case-checks.ts";
 import { decideNotes } from "../checks/views.ts";
+import { actorNames } from "../members.ts";
 import { deliveryNotes } from "../notifications/delivery-notes.ts";
 import { following } from "../notifications/follow.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
 import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { evidenceItems } from "./evidence-items.ts";
 import type { LoadedCase } from "./load-state.ts";
+import { causeSentence, type StoredCause } from "./no-one.ts";
 import { caseFacts } from "./summary.ts";
+import { unattendedAt, unattendedCauseAt } from "./unattended.ts";
 
 /**
  * The one representation of a Case (docs/api-surface.md, `get-case`): `get-case` answers it, every
@@ -71,6 +82,51 @@ export const dueSoon = (
   const left = new Date(row.due_at).getTime() - at.getTime();
   return left >= 0 && left <= DUE_SOON_HOURS * 3_600_000;
 };
+
+/**
+ * The case's open Requirements no one is able to act on, by the engine's stored verdict as of the
+ * read (wave 7, CL-1 and CP-4), each with why, for a reader who manages assignments in the Project
+ * and so may reassign it, and who may, for anyone else: the way out the Case page names under its
+ * headline.
+ */
+async function noOneAbleOn(
+  ctx: OperationContext,
+  input: { caseId: string; projectId: string; asOf: Date | undefined; evaluation: Evaluation },
+) {
+  const found = await rows<{ requirement_id: string; cause: StoredCause | null }>(
+    ctx.tx,
+    sql`SELECT cr.requirement_id, ${unattendedCauseAt(input.asOf)} AS cause
+          FROM case_requirements cr
+         WHERE cr.case_id = ${input.caseId} AND ${unattendedAt(input.asOf)}
+         ORDER BY cr.requirement_id`,
+  );
+  const workable = input.evaluation.requirements.filter(
+    (r) => r.status === "open" || r.status === "needs_reconfirmation",
+  );
+  const open = found.flatMap((f) => {
+    const r = workable.find((w) => w.id === f.requirement_id);
+    return r ? [{ ...f, name: r.name }] : [];
+  });
+  if (!open.length) return [];
+  const manages = ctx.permissions.project(input.projectId).has(permissions.manageAssignments);
+  const [project] = await rows<{ name: string }>(
+    ctx.tx,
+    sql`SELECT name FROM projects WHERE id = ${input.projectId}`,
+  );
+  const starters = open.flatMap((f) =>
+    f.cause?.kind === "starter_only" ? [f.cause.starter_actor_id] : [],
+  );
+  const actors = starters.length ? await actorNames(ctx.tx, starters) : {};
+  // In the evaluation's order, as the headline names them.
+  const order = new Map(input.evaluation.requirements.map((r, n) => [r.id, n]));
+  return open
+    .sort((a, b) => (order.get(a.requirement_id) ?? 0) - (order.get(b.requirement_id) ?? 0))
+    .map((f) => ({
+      requirement_id: f.requirement_id,
+      reason: manages && f.cause ? causeSentence(f.cause, actors) : null,
+      who_may_fix: whoMayReassign(project?.name ?? "this project", f.name),
+    }));
+}
 
 export async function caseDetail(
   ctx: OperationContext,
@@ -140,6 +196,12 @@ export async function caseDetail(
     })),
     // What a fact's field opens with to change it, as of the read (wave 7, CMP-2).
     values: loaded.values,
+    no_one_able: await noOneAbleOn(ctx, {
+      caseId,
+      projectId: loaded.projectId,
+      asOf: asOf ?? undefined,
+      evaluation,
+    }),
     evaluation,
     // An Assignment's deadline is its Requirement's, as of the read's instant.
     assignments: assignments.map((a) =>

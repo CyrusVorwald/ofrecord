@@ -483,40 +483,39 @@ function Standing({ detail }: { detail: CaseDetail }) {
   );
 }
 
-/** A requirement still to be worked on that asks no one and no Party, so no one can act on it. */
-const unattended = (detail: CaseDetail) =>
-  detail.evaluation.requirements.find(
-    (r) =>
-      (r.status === "open" || r.status === "needs_reconfirmation") &&
-      r.waitingOn.length === 0 &&
-      r.eligible.length === 0 &&
-      !r.noOneInvited,
-  );
-
 /**
  * The way out of a case no one can act on, beside the headline that says so, as GitHub's blocked
- * merge box names its fix: Reassign, which opens the reassign form, to a reader the engine offers
- * it; to anyone else, who may do it.
+ * merge box names its fix, for each requirement the engine's stored verdict finds no one able to act
+ * on (`no_one_able`): to a reader the engine offers `reassign` on it, why, then Reassign and its
+ * name, which opens the reassign form; to anyone else, who may, in the engine's sentence.
  */
 function NoOneAble({ detail }: { detail: CaseDetail }) {
   const navigate = useNavigate();
-  const r = unattended(detail);
-  if (!r || detail.evaluation.ended) return null;
-  const reassign = offeredActs(detail, r.id).some((item) => item.act === "reassign");
-  return reassign ? (
-    <Button
-      variant="outline"
-      size="sm"
-      touch
-      className="w-fit"
-      onClick={() => void openAct(navigate, "reassign", r.id)}
-    >
-      Reassign {r.name}
-    </Button>
-  ) : (
-    <p className="text-sm text-pretty text-muted-foreground">
-      Someone who manages assignments in this project can reassign it.
-    </p>
+  if (detail.evaluation.ended || !detail.no_one_able.length) return null;
+  const name = (id: string) => detail.evaluation.requirements.find((r) => r.id === id)?.name ?? id;
+  return (
+    <div className="flex flex-col gap-2">
+      {detail.no_one_able.map((n) =>
+        offeredActs(detail, n.requirement_id).some((item) => item.act === "reassign") ? (
+          <div key={n.requirement_id} className="flex flex-col gap-1">
+            {n.reason && <p className="text-sm text-pretty text-muted-foreground">{n.reason}</p>}
+            <Button
+              variant="outline"
+              size="sm"
+              touch
+              className="w-fit"
+              onClick={() => void openAct(navigate, "reassign", n.requirement_id)}
+            >
+              Reassign {name(n.requirement_id)}
+            </Button>
+          </div>
+        ) : (
+          <p key={n.requirement_id} className="text-sm text-pretty text-muted-foreground">
+            {n.who_may_fix}
+          </p>
+        ),
+      )}
+    </div>
   );
 }
 

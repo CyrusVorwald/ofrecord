@@ -50,7 +50,7 @@ export function ValueEdit({
 }) {
   const form = useRef<HTMLFormElement>(null);
   const changed = useRef(false);
-  useEffect(() => focusShown(document.getElementById(id)), []);
+  useEffect(() => focusShown(document.getElementById(id)), [id]);
   const held = () =>
     form.current ? (formValues([field], new FormData(form.current))[field.slug] ?? null) : null;
   const submit = (event?: FormEvent<HTMLFormElement>) => {

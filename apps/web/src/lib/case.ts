@@ -39,6 +39,7 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     process_version_number: detail.process_version_number,
     facts,
     values: detail.values,
+    no_one_able: detail.no_one_able,
     evaluation,
     assignments,
     evidence,

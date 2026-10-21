@@ -379,6 +379,14 @@ export function noOneAbleCause(cause: NoOneAbleCause): string {
   }
 }
 
+/**
+ * Who may fix a Requirement no one can act on, for a reader who may not: "Someone who manages
+ * assignments in Purchasing can reassign Quote and justification." The Case page says it under the
+ * engine's "No one is currently able to act on" sentence, where a manager sees Reassign instead.
+ */
+export const whoMayReassign = (project: string, requirement: string): string =>
+  `Someone who manages assignments in ${project} can reassign ${requirement}.`;
+
 /** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
 const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): string | null =>
   waitingOnWords({

@@ -266,6 +266,22 @@ export const CaseDetail = z
      * record's `values` carry them: what a fact's field opens with to change it (wave 7).
      */
     values: since(z.record(z.string(), z.unknown()), "2026-10-21"),
+    /**
+     * Each open Requirement no one is able to act on, by the engine's stored verdict (wave 7): why,
+     * for a reader who manages assignments and may fix it, and who may, for anyone else, each the
+     * engine's sentence. "No one holds the Program officer role."; "Someone who manages assignments
+     * in Purchasing can reassign Site visit."
+     */
+    no_one_able: since(
+      z.array(
+        z.object({
+          requirement_id: z.string(),
+          reason: z.string().nullable(),
+          who_may_fix: z.string(),
+        }),
+      ),
+      "2026-10-21",
+    ),
     evaluation: Evaluation,
     assignments: z.array(AssignmentRow),
     evidence: z.array(EvidenceItem),

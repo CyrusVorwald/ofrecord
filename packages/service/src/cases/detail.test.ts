@@ -159,6 +159,35 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     );
   });
 
+  it("names the way out of a requirement no one can act on: why to a manager, who may to anyone else", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Nobody able" });
+    const at = { project_id: projectId, case_id: started.case.id };
+    // Asked of an App the organization has not installed, so no one is able to act on it.
+    await h.run("add-requirement", "admin", {
+      ...at,
+      reason: "The vendor sends a site report first.",
+      requirement: {
+        id: "site-report",
+        name: "Site report",
+        kind: "submission",
+        satisfiedBy: { any: true },
+        assignment: { app: "absent-app" },
+      },
+    });
+    const read = (person: Parameters<Harness["run"]>[1]) =>
+      h.run<Detail>("get-case", person, at).then((d) => d.no_one_able);
+    const project = (
+      await h.run<{ name: string }>("get-project", "admin", { project_id: projectId })
+    ).name;
+    const who = `Someone who manages assignments in ${project} can reassign Site report.`;
+    expect(await read("admin")).toEqual([
+      { requirement_id: "site-report", reason: expect.stringMatching(/\.$/), who_may_fix: who },
+    ]);
+    expect(await read("requester")).toEqual([
+      { requirement_id: "site-report", reason: null, who_may_fix: who },
+    ]);
+  });
+
   it("says each decision to its reader in the engine's sentence", async () => {
     const [mine] = (await getCase("requester")).decisions;
     expect(mine?.sentence).toMatch(/^You chose Submit on \d{1,2} [A-Z][a-z]+ \d{4}\.$/);

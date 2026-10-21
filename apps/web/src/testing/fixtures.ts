@@ -42,6 +42,7 @@ export function caseDetail(overrides: { version?: number; title?: string } = {})
     process_version_number: 1,
     facts: [],
     values: {},
+    no_one_able: [],
     evaluation: {
       requirements: [],
       stages: [],
