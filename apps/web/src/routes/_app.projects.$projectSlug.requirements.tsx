@@ -6,7 +6,7 @@ import {
   SubjectListPage,
   useSubjectList,
 } from "@/components/insights/subject-list";
-import { RequirementLine, requirementLabel } from "@/components/insights/subject-rows";
+import { RequirementLine } from "@/components/insights/subject-rows";
 import type { Output } from "@/lib/api";
 import { useSubjectFields } from "@/lib/query-fields";
 import { useProject } from "@/lib/tables";
@@ -47,7 +47,7 @@ function RequirementsPage() {
           search: requirementSearch(r.requirement_id)({}),
         } as const;
         return {
-          label: requirementLabel(r),
+          label: `${r.requirement_name} on Case ${r.case_number}`,
           href: router.buildLocation(to).href,
           link: (props) => (
             <Link {...to} {...props} className={rowClasses}>

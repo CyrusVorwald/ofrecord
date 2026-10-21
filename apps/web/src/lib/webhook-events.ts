@@ -92,6 +92,7 @@ const groups: [string, WebhookEvent[]][] = [
       "case.ended",
       "case.reopened",
       "case.updated",
+      "case.requirement_unattended",
     ],
   ],
   [

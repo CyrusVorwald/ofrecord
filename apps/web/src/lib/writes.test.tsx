@@ -52,8 +52,12 @@ afterEach(() => {
 describe("useWrite", () => {
   it("mints a key for each write, so a second press is a second write", async () => {
     answers(
-      json(200, { read_through: read.read_through, was_read_through: null }),
-      json(200, { read_through: "x", was_read_through: null }),
+      json(200, {
+        read_through: read.read_through,
+        was_read_through: null,
+        was_inbox_read_through: null,
+      }),
+      json(200, { read_through: "x", was_read_through: null, was_inbox_read_through: null }),
     );
     const result = write();
     await act(() => result.current.mutateAsync(read));
@@ -65,7 +69,11 @@ describe("useWrite", () => {
   it("sends its one retry after a lost connection with the key it minted", async () => {
     answers(
       new TypeError("Failed to fetch"),
-      json(200, { read_through: read.read_through, was_read_through: null }),
+      json(200, {
+        read_through: read.read_through,
+        was_read_through: null,
+        was_inbox_read_through: null,
+      }),
     );
     const result = write();
     await act(() => result.current.mutateAsync(read));
@@ -74,7 +82,13 @@ describe("useWrite", () => {
   });
 
   it("is pending until what it invalidates is read again", async () => {
-    answers(json(200, { read_through: read.read_through, was_read_through: null }));
+    answers(
+      json(200, {
+        read_through: read.read_through,
+        was_read_through: null,
+        was_inbox_read_through: null,
+      }),
+    );
     let answerRead = () => {};
     const reads = vi.fn(
       () =>
