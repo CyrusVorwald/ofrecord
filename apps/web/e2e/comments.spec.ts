@@ -60,9 +60,8 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await expect(posted.getByText("Sending")).toHaveCount(0);
     await expect(field).toHaveText("");
 
-    // 2. The requester sees it without reloading, and the History tab counts it.
+    // 2. The requester sees it without reloading.
     await expect(rowBy(theirs, "Avery Admin")).toContainText(`attach the signed quote ${run}`);
-    await expect(theirs.getByRole("tab", { name: "History 1" })).toBeVisible();
 
     // 3. The requester replies from the comment's actions; the admin sees the reply nested.
     await rowBy(theirs, "Avery Admin")
@@ -76,7 +75,6 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     const nested = rowBy(page, "Riley Requester");
     await expect(nested).toContainText(`Attached now ${run}`);
     await expect(posted.locator("xpath=..").getByRole("article")).toHaveCount(2);
-    await expect(page.getByRole("tab", { name: "History 2" })).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
     // 4. The admin deletes their comment, at once with Undo; dismissed, the delete is sent, and its
@@ -87,7 +85,6 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await dismiss(toast(page, "Deleted your comment"));
     await expect(rowBy(theirs, "Avery Admin")).toContainText("Deleted");
     await expect(rowBy(theirs, "Riley Requester")).toContainText(`Attached now ${run}`);
-    await expect(theirs.getByRole("tab", { name: "History 1" })).toBeVisible();
 
     // 5. A copied link opens the case's History at the comment, which takes focus.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -114,6 +111,36 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await other.close();
     await cleanUp(admin.ctx, driven.casePath);
   }
+});
+
+test("a comment is written where the case opens, counted there, and stands in History among the entries", async ({
+  page,
+  signedIn,
+}) => {
+  test.setTimeout(60_000);
+  const run = marker();
+  const requester = await signedIn("requester");
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
+  await expect(page.getByRole("tab", { name: "Requirements" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const comments = page.getByRole("region", { name: /^Comments/ });
+  const field = comments.getByRole("textbox", { name: "Comment" });
+  await field.click();
+  await page.keyboard.type(`Is this the only quote ${run}`);
+  if (test.info().project.name === "phone")
+    await comments.getByRole("button", { name: "Comment" }).click();
+  else await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(rowBy(page, "Riley Requester")).toContainText(`Is this the only quote ${run}`);
+  await expect(comments.getByRole("heading", { level: 3 }).first()).toHaveText("Comments 1");
+  // History has no count of its own, and holds the comment among the case's entries.
+  await page.getByRole("link", { name: "Show the full history" }).click();
+  await expect(page.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
+  await expect(rowBy(page, "Riley Requester")).toContainText(`Is this the only quote ${run}`);
+  await expect(page.getByText(/^You started the case/).first()).toBeVisible();
+  expect(await axe(page)).toEqual([]);
 });
 
 test("a deleted comment comes back with Undo, and is deleted once its toast has gone", async ({

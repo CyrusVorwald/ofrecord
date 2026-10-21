@@ -84,8 +84,12 @@ export async function returnedAsks(
       });
       const [said] = run ? overrideSentence(storedRun(run)) : [];
       const override = run?.override;
+      // A field ask names its field's Attribute, the fact the case page opens to change (wave 7).
+      const attribute =
+        "field" in about ? (fields.find((f) => f.slug === about.field)?.attribute ?? null) : null;
       return {
         ...a,
+        attribute,
         standing,
         sentence: askStandingSentence(standing, a.text),
         override:

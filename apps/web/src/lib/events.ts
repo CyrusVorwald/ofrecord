@@ -146,7 +146,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {
   return unsentList(
-    message.case_id ? { case_id: message.case_id } : { record_id: message.record_id ?? "" },
+    message.case_id
+      ? { case_id: message.case_id }
+      : message.process_id
+        ? { process_id: message.process_id }
+        : { record_id: message.record_id ?? "" },
   ).queryKey;
 }
 

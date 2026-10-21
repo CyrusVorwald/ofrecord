@@ -14,7 +14,7 @@ import { ApiError } from "@/lib/api";
 import { awaitsConfirmation, casePreviewOptions, previewFor } from "@/lib/case";
 import type { Body } from "@/lib/command";
 import { type LostRace, useDecideOrDraft, useDecisionReason } from "@/lib/draft-decision";
-import { focusShown } from "@/lib/focus";
+import { focusShown, keepInView } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
 import { useReturnAsks } from "@/lib/return-asks";
@@ -87,13 +87,17 @@ export const DECIDE_KEY = bind("d");
 
 /**
  * Puts focus on the decision's primary Outcome, else its first control, for a reader who turns to
- * decide.
+ * decide, with the whole decision in view first: the Outcomes and the confirmation line under them,
+ * which stands in for a confirm dialog, its end at the frame's end when it ran past it.
  */
 export const focusDecision = () => {
   const decision = document.getElementById(DECISION);
   focusShown(
     document.getElementById(PRIMARY) ?? decision?.querySelector<HTMLElement>("button, textarea"),
   );
+  // Kept in view as the requirement's later parts, its latest comments, arrive above it.
+  const body = decision?.closest("section") ?? decision?.parentElement;
+  if (decision && body) keepInView(decision, body);
 };
 
 /** The Outcomes in the order the row shows them: the satisfying one, Return, then the negative. */

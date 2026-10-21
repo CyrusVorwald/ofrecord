@@ -8,7 +8,7 @@ import {
 } from "@ofrecord/engine";
 import { type AuditFiling, isUei } from "@ofrecord/ports";
 import type { ProcessDefinition } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { startCase } from "../cases/start-case.ts";
 import { refused, ServiceError } from "../errors.ts";
@@ -193,22 +193,37 @@ export const auditWatchSweep = defineJobKind({
 
 /**
  * The subrecipient's open Audit years, each with its fiscal year end: the Records of the watched
- * Process's open cases that name it through `party`, the cases locked so one that ends meanwhile is
- * not written. None when the Project no longer watches; an archived Project holds no open case.
+ * Process's open cases that name it through `party`. The Records are locked for update first, then
+ * the cases shared so one that ends meanwhile is not written: Record before Case, the one lock order
+ * every writer keeps (DECISIONS.md, the entry on one lock order), so a writer holding a Record and
+ * waiting on its Case never waits on this job in turn. None when the Project no longer watches; an
+ * archived Project holds no open case.
  */
-const openYears = (ctx: OperationContext, p: PartyPayload) =>
-  rows<{ id: string; fiscal_year_end: string }>(
-    ctx.tx,
-    sql`SELECT c.record_id AS id, fy.value #>> '{}' AS fiscal_year_end
-          FROM cases c
-          JOIN project_audit_watches w ON w.project_id = c.project_id AND w.process_id = c.process_id
-          JOIN attribute_values pv ON pv.record_id = c.record_id AND pv.active_until IS NULL AND pv.reference_record_id = ${p.party_id}
-          JOIN attributes pa ON pa.id = pv.attribute_id AND pa.slug = 'party' AND pa.archived_at IS NULL
-          JOIN attribute_values fy ON fy.record_id = c.record_id AND fy.active_until IS NULL
-          JOIN attributes fa ON fa.id = fy.attribute_id AND fa.slug = 'fiscal_year_end' AND fa.archived_at IS NULL
-         WHERE c.project_id = ${p.project_id} AND c.final_state IS NULL
-         ORDER BY 1 FOR SHARE OF c`,
+async function openYears(ctx: OperationContext, p: PartyPayload) {
+  const years = (lock: SQL) =>
+    rows<{ id: string; fiscal_year_end: string }>(
+      ctx.tx,
+      sql`SELECT c.record_id AS id, fy.value #>> '{}' AS fiscal_year_end
+            FROM cases c
+            JOIN project_audit_watches w ON w.project_id = c.project_id AND w.process_id = c.process_id
+            JOIN attribute_values pv ON pv.record_id = c.record_id AND pv.active_until IS NULL AND pv.reference_record_id = ${p.party_id}
+            JOIN attributes pa ON pa.id = pv.attribute_id AND pa.slug = 'party' AND pa.archived_at IS NULL
+            JOIN attribute_values fy ON fy.record_id = c.record_id AND fy.active_until IS NULL
+            JOIN attributes fa ON fa.id = fy.attribute_id AND fa.slug = 'fiscal_year_end' AND fa.archived_at IS NULL
+           WHERE c.project_id = ${p.project_id} AND c.final_state IS NULL
+           ORDER BY 1 ${lock}`,
+    );
+  const ids = [...new Set((await years(sql``)).map((y) => y.id))];
+  if (!ids.length) return [];
+  await ctx.tx.execute(
+    sql`SELECT id FROM records WHERE id IN (${sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `,
+    )}) ORDER BY id FOR UPDATE`,
   );
+  // A Record that gained an open case after the first read is not locked, so it waits for the next.
+  return (await years(sql`FOR SHARE OF c`)).filter((y) => ids.includes(y.id));
+}
 
 /** The assistance listings a text value names, each item read whole: "93.568" in "LIHEAP, 93.568". */
 const listingsIn = (text: unknown): string[] =>
@@ -246,11 +261,11 @@ function reported(
 /**
  * Sets what the FAC reports on each open Audit year whose fiscal year end equals a filing's exactly,
  * through `update-record`, which writes only a value that differs and re-evaluates the open case.
- * The Record is locked before each Fact's latest value is read: a cleared one is null, and not ours.
+ * A cleared Fact's latest value is null, and not ours.
  */
 async function setReported(ctx: OperationContext, p: PartyPayload, filings: AuditFiling[]) {
+  // Each Record is locked by `openYears` before each Fact's latest value is read.
   for (const year of await openYears(ctx, p)) {
-    await ctx.tx.execute(sql`SELECT id FROM records WHERE id = ${year.id} FOR UPDATE`);
     const held = await rows<{ slug: string; value: unknown; ours: boolean }>(
       ctx.tx,
       sql`SELECT DISTINCT ON (a.slug) a.slug, CASE WHEN v.active_until IS NULL THEN v.value END AS value,

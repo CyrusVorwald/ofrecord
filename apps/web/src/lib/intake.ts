@@ -1,7 +1,7 @@
 import type { FormField } from "@ofrecord/schemas";
 import { addressParts, countedAttributeTypes } from "@ofrecord/schemas/lists";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, type Output } from "./api";
 import { previewFor } from "./case";
 import type { Body } from "./command";
@@ -26,13 +26,23 @@ export const newCaseSearch = ({
   process: typeof process === "string" && process !== "" ? process : undefined,
 });
 
+/** How long a start's dry run of one body is taken as current, so hovering again asks nothing. */
+const START_PREVIEW_MS = 30_000;
+/** How long intent must rest on Start case before its dry run is asked for. */
+const INTENT_MS = 150;
+
 /**
- * A start's dry run while it carries reasons to submit past a held Check (tier 4): asked for, with
- * the body as it is then, on Start case's intent; `of` gives it for exactly the body asked for.
+ * A start's dry run, asked for with the body as it is then on Start case's intent, so the line under
+ * it says what starting will do, which requirements it introduces and whom each asks (wave 7, CP-5),
+ * and a start past a held Check (tier 4) is confirmed by it; `of` gives it for exactly the body
+ * asked for. Intent asks once it rests a moment (`askSoon`), and one body's answer is kept briefly,
+ * so passing over the button again runs no second start.
  */
 export function useStartPreview(projectId: string) {
   const online = useOnline();
   const [asked, ask] = useState<Body<"start-case"> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const preview = useQuery({
     queryKey: keys.startPreview(projectId, asked ?? {}),
     queryFn: ({ signal }) =>
@@ -41,10 +51,19 @@ export function useStartPreview(projectId: string) {
         { ...(asked ?? { process_id: "" }), project_id: projectId },
         { dryRun: true, signal },
       ) as Promise<Extract<Output<"start-case">, { dry_run: true }>>,
-    staleTime: 0,
-    enabled: asked?.check_overrides !== undefined && online,
+    staleTime: START_PREVIEW_MS,
+    enabled: asked !== null && online,
   });
-  return { ask, asked, of: (body: Body<"start-case">) => previewFor(preview, asked, body) };
+  const askSoon = (body: Body<"start-case">) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => ask(body), INTENT_MS);
+  };
+  return {
+    ask,
+    askSoon,
+    asked,
+    of: (body: Body<"start-case">) => previewFor(preview, asked, body),
+  };
 }
 
 /** One process with its intake form, which the new case page lays out. */

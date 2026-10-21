@@ -1082,9 +1082,10 @@ async function afterRecordChange(
 }
 
 /**
- * Refuses a change whose `expected` values no longer hold (wave 7), as an Undo sends them: someone
- * changed the value since, and replacing it would erase their change without a word. Answers 409
- * at the value, naming who: "Sam Lee changed Vendor after you. Undo would replace their change."
+ * Refuses a change whose `expected` values no longer hold (wave 7), as an Undo sends them, and a
+ * value changed in place sends what its field opened with: someone changed the value since, and
+ * replacing it would erase their change without a word. Answers 409 at the value, naming who:
+ * "Sam Lee changed Vendor since. This would replace their change."
  */
 async function requireExpected(
   ctx: OperationContext,
@@ -1109,8 +1110,8 @@ async function requireExpected(
       : "Someone";
     const message =
       name === "You"
-        ? `You changed ${a.name} again since. Undo would replace that change.`
-        : `${name} changed ${a.name} after you. Undo would replace their change.`;
+        ? `You changed ${a.name} again since. This would replace that change.`
+        : `${name} changed ${a.name} since. This would replace their change.`;
     throw new ServiceError("conflict", message, { issues: [{ path: ["values", slug], message }] });
   }
 }

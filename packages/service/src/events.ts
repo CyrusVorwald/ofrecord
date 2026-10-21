@@ -62,6 +62,8 @@ const UnsentNotice = z.object({
   actor_id: z.string(),
   case_id: z.string().nullable(),
   record_id: z.string().nullable(),
+  /** A Process's intake form (wave 7); absent from a notice of an earlier server. */
+  process_id: z.string().nullable().optional(),
   place: z.string(),
 });
 type UnsentNotice = z.infer<typeof UnsentNotice>;

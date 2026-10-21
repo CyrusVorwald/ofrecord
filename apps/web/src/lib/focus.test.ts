@@ -5,6 +5,7 @@ import {
   DOCUMENT_HEADING,
   focusArrival,
   focusShown,
+  keepInView,
   navigationOpener,
   noteNavigationStart,
   useFocusKept,
@@ -143,5 +144,30 @@ describe("navigationOpener", () => {
     link.remove();
     heading.focus();
     expect(navigationOpener()).toBe(heading);
+  });
+});
+
+describe("keepInView", () => {
+  const watching = new Set<object>();
+  class Observer {
+    constructor(_bring: () => void) {
+      watching.add(this);
+    }
+    observe() {}
+    disconnect() {
+      watching.delete(this);
+    }
+  }
+
+  it("keeps one watch per element, a second asking stopping the first, and the reader moving anywhere ends it", () => {
+    vi.stubGlobal("ResizeObserver", Observer);
+    const body = document.body.appendChild(document.createElement("section"));
+    const element = body.appendChild(document.createElement("div"));
+    keepInView(element, body);
+    keepInView(element, body);
+    expect(watching.size).toBe(1);
+    window.dispatchEvent(new Event("wheel"));
+    expect(watching.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });

@@ -28,12 +28,12 @@ const SETTLE_MS = 800;
  * Your notes (ADR 0018, section 4): one person's notepad for the meeting, typed as rough notes,
  * "# " making a heading as Granola's does; saved a moment after typing stops and when focus leaves,
  * each save stamped with the device's instant so a late older one is ignored; private to the
- * writer, which the field says.
+ * writer, which the field says. Only an attendee has them (the meeting page mounts them for one).
  */
-export function NotesEditor({ at, editable }: { at: OnMeeting; editable: boolean }) {
+export function NotesEditor({ at }: { at: OnMeeting }) {
   const notes = useQuery(notesOptions(at));
   return notes.isSuccess ? (
-    <Loaded at={at} editable={editable} initial={notes.data.content} />
+    <Loaded at={at} initial={notes.data.content} />
   ) : (
     <div className="min-h-48" />
   );
@@ -41,15 +41,7 @@ export function NotesEditor({ at, editable }: { at: OnMeeting; editable: boolean
 
 type Saving = "saved" | "waiting" | "saving" | "failed";
 
-function Loaded({
-  at,
-  editable,
-  initial,
-}: {
-  at: OnMeeting;
-  editable: boolean;
-  initial: Record<string, unknown> | null;
-}) {
+function Loaded({ at, initial }: { at: OnMeeting; initial: Record<string, unknown> | null }) {
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState<Saving>("saved");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -84,7 +76,6 @@ function Loaded({
       Placeholder.configure({ placeholder: "Write notes" }),
     ],
     ...(initial ? { content: initial } : {}),
-    editable,
     immediatelyRender: false,
     editorProps: {
       attributes: {

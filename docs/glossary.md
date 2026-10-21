@@ -236,7 +236,7 @@ Every sentence a person reads follows one set of rules, the practice of Linear, 
 | ended, then how: approved, rejected, or closed | finished | "This case ended on 3 May 2026 as closed." `close-case` closes it. |
 | ended | not active, cancelled | "Approval ended with the case." A requirement or stage still open when its case ended; satisfied, waived, and complete keep their status. |
 | overdue | late, past due | "Budget review is overdue." |
-| waiting on (whose turn it is); asked (who may act) | assigned to | "Waiting on Sam Lee."; "not among the people asked"; `reassign` names the command: "was reassigned to you" |
+| waiting on (whose turn it is); asked (who may act) | assigned to | "Waiting on Sam Lee."; one decision by any of them settles it, so "Waiting on you or Sam Lee.", and "and" only where each must still decide; "not among the people asked"; `reassign` names the command: "was reassigned to you" |
 | take (a requirement from its pool) | claim, assign to myself | "Sam Lee took Budget review." `claim-assignment` names the command. |
 | case, or the link that was sent | request | "This link is for Ada Approver." A name may hold the word: the Process "Purchase request". |
 

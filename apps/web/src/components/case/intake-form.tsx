@@ -11,9 +11,11 @@ import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { useHeldSubmit } from "@/lib/held";
 import { fieldOfForm, formValues, type SavedTo, useStartPreview } from "@/lib/intake";
+import { arrival, keptIntake, keptText, tooLong } from "@/lib/kept-intake";
 import { useLiveChecks } from "@/lib/live-checks";
 import { useOnline } from "@/lib/online";
 import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
+import { useUnsentText } from "@/lib/unsent";
 import { CheckList } from "./check-list";
 import { HeldChecks } from "./held-checks";
 
@@ -62,6 +64,7 @@ export function IntakeForm({
   );
   const [started, setStarted] = useState(false);
   const fields = schema.fields.map((f) => fieldOfForm(f, attributes));
+  const kept = useKeptIntake(processId, id);
   const live = useLiveChecks({
     projectId: project.id,
     processId,
@@ -82,7 +85,9 @@ export function IntakeForm({
   // The dry run of the body a press now sends; what it refuses beyond a reason's field shows here.
   const shown = start.of(body());
   const dry = shown?.error;
-  const unsaid = held.beyond(dry, start.asked);
+  // An unfinished form's dry run refuses what the press will say at each field; only a start past a
+  // held Check says here what its dry run refused beyond a reason.
+  const unsaid = held.overriding ? held.beyond(dry, start.asked) : undefined;
   const stale = error instanceof ApiError && error.refusal?.code === "check-stale";
 
   // Once, on arrival: a schema read again is a new object, and not an arrival.
@@ -100,19 +105,23 @@ export function IntakeForm({
     if (held.overriding && awaitsConfirmation(start.of(sent), () => start.ask(sent))) return;
     const detail = await command.send(sent);
     if (!detail) return;
+    // The start spent what was kept; the server cleared it in the same transaction.
+    kept.clear();
     // Pending until the case's page has opened, so the form never shows ready to send again.
     setStarted(true);
     await onStarted(detail);
   };
-  // A start's dry run is asked for only while it carries reasons.
+  // A start's dry run is asked for on intent, so the line under Start case says what it will do.
   const intent = () => {
     live.ask(valuesNow());
-    start.ask(body());
+    start.askSoon(body());
   };
   const sendByKeys = sendKeys(`${id}-send`);
   const change = (event: FormEvent<HTMLFormElement>) => {
     const { name } = event.target as HTMLInputElement;
-    live.onChange(valuesNow(), name.split(".")[0] ?? name);
+    const now = valuesNow();
+    kept.keep(now, name.split(".")[0] ?? name);
+    live.onChange(now, name.split(".")[0] ?? name);
     if (problems[`intake_values.${name}`] && !cleared.has(name))
       setEdited({ answer: error, slugs: new Set([...cleared, name]) });
   };
@@ -128,8 +137,10 @@ export function IntakeForm({
       className="flex max-w-2xl flex-col gap-6"
     >
       <IntakeFields
+        drawOf={kept.drawOf}
         schema={schema}
         attributes={attributes}
+        values={kept.values}
         idOf={(slug) => `${id}-${slug}`}
         problemOf={(slug) => (cleared.has(slug) ? undefined : problems[`intake_values.${slug}`])}
         notesOf={(slug) => live.runsAt(slug).map((run) => run.requester_sentence ?? "")}
@@ -156,6 +167,7 @@ export function IntakeForm({
         ) : (
           live.list && <CheckList {...live.list} />
         )}
+        <KeptNotes elsewhere={kept.elsewhere} unkept={kept.unkept} />
         {live.offline && (
           <p className="text-sm text-muted-foreground">
             You are offline. Checks need a connection.
@@ -187,6 +199,66 @@ export function IntakeForm({
   );
 }
 
+/**
+ * What was typed and not started, kept on the server for the reader alone, as a comment's words
+ * are, so a reload or another device opens the form with it (wave 7, CP-5). A read that arrives
+ * after the form showed draws again only the fields not touched here, a focused one taking focus
+ * back; one typed in another tab while this one is being filled is drawn nowhere, and the form says
+ * so (`elsewhere`). A form past what the server keeps says so too (`unkept`), never dropped unsaid.
+ */
+function useKeptIntake(processId: string, id: string) {
+  const touched = useRef(new Set<string>());
+  const [draws, setDraws] = useState<Readonly<Record<string, number>>>({});
+  const [elsewhere, setElsewhere] = useState(false);
+  const [unkept, setUnkept] = useState(false);
+  const refocus = useRef<string | undefined>(undefined);
+  const unsent = useUnsentText({ process_id: processId }, "intake", (body) => {
+    const kept = keptIntake(body);
+    const { redraw, elsewhere: other } = arrival(kept, touched.current);
+    setElsewhere(other);
+    if (!redraw.length) return;
+    setValues((was) => ({ ...was, ...Object.fromEntries(redraw.map((s) => [s, kept.values[s]])) }));
+    const focused = (document.activeElement as HTMLInputElement | null)?.name?.split(".")[0];
+    refocus.current = focused && redraw.includes(focused) ? focused : undefined;
+    setDraws((was) => ({
+      ...was,
+      ...Object.fromEntries(redraw.map((s) => [s, (was[s] ?? 0) + 1])),
+    }));
+  });
+  // What the fields are drawn with: only a field drawn again takes a value read later.
+  const [values, setValues] = useState(() => keptIntake(unsent.text).values);
+  useEffect(() => {
+    if (refocus.current) focusShown(document.getElementById(`${id}-${refocus.current}`));
+    refocus.current = undefined;
+  }, [draws]);
+  return {
+    values,
+    elsewhere,
+    unkept,
+    drawOf: (slug: string) => draws[slug] ?? 0,
+    /** The form's values after a change to the field `slug`. */
+    keep(values: Record<string, unknown>, slug: string) {
+      touched.current.add(slug);
+      const text = keptText(values);
+      setUnkept(tooLong(text));
+      if (!tooLong(text)) unsent.keep(text);
+    },
+    clear: unsent.clear,
+  };
+}
+
+/** What the kept form says of itself: typed in another tab, or too long to keep. */
+const KeptNotes = ({ elsewhere, unkept }: { elsewhere: boolean; unkept: boolean }) => (
+  <>
+    {elsewhere && (
+      <p className="text-sm text-muted-foreground">This form is open in another tab.</p>
+    )}
+    {unkept && (
+      <p className="text-sm text-muted-foreground">Not kept: the form is too long to keep.</p>
+    )}
+  </>
+);
+
 /** A form's fields as the new case page draws them, each by its control. */
 export const IntakeFields = ({
   schema,
@@ -195,25 +267,32 @@ export const IntakeFields = ({
   problemOf = () => undefined,
   notesOf = () => [],
   busyOf = () => false,
+  values = {},
+  drawOf = () => 0,
 }: {
   schema: FormSchema;
   attributes?: readonly SavedTo[] | undefined;
+  /** What each field holds as it is drawn, by its slug. */
+  values?: Record<string, unknown>;
   idOf: (slug: string) => string;
   problemOf?: (slug: string) => string | undefined;
   /** What the form's Checks say under a field. */
   notesOf?: (slug: string) => string[];
   busyOf?: (slug: string) => boolean;
+  /** How many times a field was drawn again with a kept value, which draws it anew. */
+  drawOf?: (slug: string) => number;
 }) => (
   <FieldGroup>
     {schema.fields.map((field) => (
       <ValueControl
         // A control's held value follows its type, so a new type draws a new control.
-        key={`${field.slug}:${field.type}`}
+        key={`${field.slug}:${field.type}:${drawOf(field.slug)}`}
         field={fieldOfForm(field, attributes)}
         id={idOf(field.slug)}
         problem={problemOf(field.slug)}
         notes={notesOf(field.slug)}
         busy={busyOf(field.slug)}
+        value={values[field.slug]}
       />
     ))}
   </FieldGroup>

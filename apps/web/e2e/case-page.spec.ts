@@ -20,6 +20,13 @@ async function confirmed(page: Page, outcome: string) {
   await expect(button).toHaveAccessibleDescription(/\S/);
   return button;
 }
+/** Opens the case and presses d, which opens Approval on its decision. */
+async function dToApproval(page: Page, caseId: string) {
+  await page.goto(casePage(caseId));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.keyboard.press("d");
+  await expect(page).toHaveURL(/requirement=approval/);
+}
 const read = (ctx: APIRequestContext, driven: { projectId: string; caseId: string }) =>
   api(ctx).get<CaseDetail>(`/api/v1/projects/${driven.projectId}/cases/${driven.caseId}`);
 const history = async (ctx: APIRequestContext, driven: { projectId: string; caseId: string }) =>
@@ -136,10 +143,7 @@ test("d goes to the decision's Approve, and 3 to Reject, sending nothing", async
       decided.push(r.url());
     }
   });
-  await page.goto(casePage(atApproval.caseId));
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.keyboard.press("d");
-  await expect(page).toHaveURL(/requirement=approval/);
+  await dToApproval(page, atApproval.caseId);
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeFocused();
   await page.keyboard.press("3");
@@ -148,6 +152,81 @@ test("d goes to the decision's Approve, and 3 to Reject, sending nothing", async
   await page.keyboard.press("d");
   await expect(approve).toBeFocused();
   expect(decided).toEqual([]);
+});
+
+test("after d the decision and its confirmation are in view, and what waits next is one key away", async ({
+  page,
+  person,
+  atApproval,
+}) => {
+  if (test.info().project.name === "desktop")
+    await page.setViewportSize({ width: 1440, height: 900 });
+  const admin = await person("admin");
+  const name = `Expedited sign-off ${atApproval.run}`;
+  await api(admin.ctx).post(`${atApproval.casePath}/add-requirement`, {
+    reason: `The vendor holds this price until Friday ${atApproval.run}.`,
+    requirement: {
+      id: "expedited-sign-off",
+      name,
+      kind: "review",
+      satisfiedBy: { any: true },
+      assignment: { role: "Approver" },
+    },
+  });
+  await dToApproval(page, atApproval.caseId);
+  const approve = await confirmed(page, "Approve");
+  await expect(approve).toBeFocused();
+  // The confirmation, which stands in for a confirm dialog, shows with the button.
+  const line = page.locator("#decision [id$='-confirm']").first();
+  await expect(line).toHaveText(/\S/);
+  await expect(line).toBeInViewport();
+  await expect(approve).toBeInViewport({ ratio: 1 });
+
+  const answered = decideAnswer(page);
+  await approve.click();
+  await answered;
+  const next = page.getByRole("button", { name, exact: true });
+  await expect(next).toBeVisible();
+  await expect(page.getByText("Next:", { exact: true })).toBeVisible();
+  await page.keyboard.press("d");
+  await expect(page).toHaveURL(/requirement=expedited-sign-off/);
+  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeFocused();
+});
+
+test("a requirement no one can act on offers its manager Reassign, which opens the reassign form", async ({
+  page,
+  person,
+  atApproval,
+}) => {
+  const admin = await person("admin");
+  const name = `Site report ${atApproval.run}`;
+  // Asked of an App the organization has not installed, so no one is able to act on it.
+  await api(admin.ctx).post(`${atApproval.casePath}/add-requirement`, {
+    reason: `The vendor sends a site report first ${atApproval.run}.`,
+    requirement: {
+      id: "site-report",
+      name,
+      kind: "submission",
+      satisfiedBy: { any: true },
+      assignment: { app: `absent-${atApproval.run}` },
+    },
+  });
+  // The approver may not reassign: the page says who may.
+  await page.goto(casePage(atApproval.caseId));
+  await expect(page.getByText(`No one is currently able to act on ${name}.`).first()).toBeVisible();
+  await expect(
+    page.getByText("Someone who manages assignments in this project can reassign it."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: `Reassign ${name}` })).toHaveCount(0);
+
+  // The administrator is offered the fix beside the sentence.
+  await page.context().clearCookies();
+  await page.context().addCookies((await admin.ctx.storageState()).cookies);
+  await page.reload();
+  const reassign = page.getByRole("button", { name: `Reassign ${name}`, exact: true });
+  await reassign.click();
+  await expect(page.getByRole("group", { name: "Reassign" })).toBeVisible();
 });
 
 test("a concurrent decision says what changed and asks again", async ({ page, atReviews }) => {

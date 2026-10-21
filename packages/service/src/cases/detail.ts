@@ -138,6 +138,8 @@ export async function caseDetail(
       ...f,
       text: value,
     })),
+    // What a fact's field opens with to change it, as of the read (wave 7, CMP-2).
+    values: loaded.values,
     evaluation,
     // An Assignment's deadline is its Requirement's, as of the read's instant.
     assignments: assignments.map((a) =>

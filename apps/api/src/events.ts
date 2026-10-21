@@ -216,8 +216,15 @@ type BoundSession = { organizationId: string; actorId: string };
 /** The message one of the Member's own notices sends. */
 function ownMessage(notice: OwnNotice, occurredAt: string): EventMessage {
   if ("unsent" in notice) {
-    const { case_id, record_id, place } = notice.unsent;
-    return { type: "unsent_text.changed", case_id, record_id, place, occurred_at: occurredAt };
+    const { case_id, record_id, process_id = null, place } = notice.unsent;
+    return {
+      type: "unsent_text.changed",
+      case_id,
+      record_id,
+      process_id,
+      place,
+      occurred_at: occurredAt,
+    };
   }
   const { project_id, view_key } = notice.view_preference;
   return { type: "view_preference.changed", project_id, view_key, occurred_at: occurredAt };

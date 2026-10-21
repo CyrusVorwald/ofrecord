@@ -114,3 +114,27 @@ export function offsetWords(ms: number): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
+
+/** Whether the meeting has a transcript, whoever may read it: uploaded, fetched, or captured. */
+const hasTranscript = (m: Pick<Meeting, "source" | "platform_state" | "capture_state">) => {
+  if (m.source === "upload") return true;
+  if (m.source === "teams") return m.platform_state === "fetched";
+  return m.capture_state !== "scheduled";
+};
+
+/**
+ * What the transcript says while it shows no line: to someone who did not attend a meeting that has
+ * one, that it is for those who attended (ADR 0018, access); else by where it comes from and how far
+ * its capture is.
+ */
+export function emptyWords(
+  m: Pick<Meeting, "source" | "platform_state" | "capture_state">,
+  attends: boolean,
+): string {
+  if (!attends && hasTranscript(m)) return "The transcript is for the people who attended.";
+  if (m.source === "teams") return sourceWords(m);
+  if (m.capture_state === "scheduled")
+    return attends ? "No transcript yet. Upload the meeting's transcript." : "No transcript yet.";
+  if (m.capture_state === "starting" || m.capture_state === "capturing") return "Listening…";
+  return "No transcript lines.";
+}

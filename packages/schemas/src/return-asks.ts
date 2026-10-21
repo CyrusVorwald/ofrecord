@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "./api-versions.ts";
 import { key, rowId } from "./inputs.ts";
 import { ASK_TEXT_MAX } from "./limits.ts";
 import { checkOverrideReasonKinds } from "./lists.ts";
@@ -88,6 +89,8 @@ export const ReturnedAsks = z
     reason: z.string().nullable(),
     asks: z.array(
       StoredReturnAsk.extend({
+        /** A field ask's Attribute, the fact a change answers it by; null for any other ask (wave 7). */
+        attribute: since(z.string().nullable(), "2026-10-21"),
         standing: z.enum(askStandings),
         sentence: z.string(),
         /** The reason given to submit past it, with the engine's sentence; null when none was. */

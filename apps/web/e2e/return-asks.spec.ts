@@ -1,5 +1,5 @@
 import type { CaseDetail } from "@ofrecord/schemas";
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
@@ -25,6 +25,20 @@ async function decide(page: Page, outcome: string) {
   const sent = answered(page, false);
   await button.click();
   expect((await sent).status()).toBe(200);
+}
+
+/** The requester, signed in on a page of their own, on the requirement the Return reopened. */
+async function asRequester(
+  browser: Browser,
+  person: (username: string) => Promise<{ ctx: APIRequestContext }>,
+  caseId: string,
+) {
+  const requester = await person("requester");
+  const requesting = await browser.newContext();
+  await requesting.addCookies((await requester.ctx.storageState()).cookies);
+  const mine = await requesting.newPage();
+  await mine.goto(casePage(caseId, "documents"));
+  return { requester, requesting, mine };
 }
 
 test("a return's asks are suggested from its reason, kept, and read against the resubmission", async ({
@@ -64,11 +78,7 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   await decide(page, "Return");
 
   // The requester reads each ask still to do on the returned requirement.
-  const requester = await person("requester");
-  const requesting = await browser.newContext();
-  await requesting.addCookies((await requester.ctx.storageState()).cookies);
-  const mine = await requesting.newPage();
-  await mine.goto(casePage(atApproval.caseId, "documents"));
+  const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
   await expect(mine.getByText(/sent this back and asked for 3 things\./)).toBeVisible();
   for (const ask of ["Replace the quote.", "Change Vendor.", "Sign the second page."])
     await expect(mine.getByText(`Still to do: ${ask}`)).toBeVisible();
@@ -105,4 +115,49 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   await expect(tally.locator("xpath=..").getByRole("listitem")).toHaveText([
     "Still to do: Change Vendor.",
   ]);
+});
+
+test("the requester answers a field's ask by changing the record's value in place, told what saving re-checks, and the ask reads done", async ({
+  browser,
+  atApproval,
+  person,
+}) => {
+  test.setTimeout(90_000);
+  await api(atApproval.approver.ctx).post(`${atApproval.casePath}/decide`, {
+    requirement_id: "approval",
+    outcome: "Return",
+    rationale: `The vendor is named wrong ${atApproval.run}.`,
+    asks: [{ about: { field: "vendor" }, origin: "named" }],
+  });
+  const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
+  await expect(mine.getByText("Still to do: Change Vendor.")).toBeVisible();
+  await mine.getByRole("button", { name: "Change Vendor" }).click();
+  const form = mine.getByRole("form", { name: "Edit Vendor" });
+  const field = form.getByRole("textbox", { name: /^Vendor/ });
+  await expect(field).toBeFocused();
+  await field.fill(`Contoso ${atApproval.run}`);
+  // Vendor is the record's: saving it re-checks the cases that use the record, and says so first.
+  await expect(
+    mine.getByText(/^Saving re-checks the (1 )?open cases? that uses? this record\.$/),
+  ).toBeVisible();
+  const sent = mine.waitForResponse(
+    (r) => r.request().method() === "PATCH" && /\/records\/[^/]+$/.test(new URL(r.url()).pathname),
+  );
+  await field.press("Enter");
+  const response = await sent;
+  expect(response.status()).toBe(200);
+  // What the field opened with goes with the change, so a change made since is not replaced unseen.
+  expect(response.request().postDataJSON()).toMatchObject({
+    values: { vendor: `Contoso ${atApproval.run}` },
+    expected: { vendor: expect.stringContaining("Northwind") },
+  });
+  await expect(mine.getByText("Done: Change Vendor.")).toBeVisible({ timeout: 15_000 });
+  const detail = await api(requester.ctx).get<CaseDetail>(atApproval.casePath);
+  expect(detail.facts.find((f) => f.slug === "vendor")).toBeUndefined();
+  // The record's name retitles its cases in a job of its own.
+  await expect
+    .poll(async () => (await api(requester.ctx).get<CaseDetail>(atApproval.casePath)).title)
+    .toContain(`Contoso ${atApproval.run}`);
+  expect(await axe(mine)).toEqual([]);
+  await requesting.close();
 });

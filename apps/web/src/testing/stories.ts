@@ -40,6 +40,7 @@ import {
   type FormVersion,
   formList,
   formVersionList,
+  objectList,
   type PolicyRow,
   type PolicyVersion,
   type ProcessListItem,
@@ -355,6 +356,7 @@ export const returnedAsks = (
     about: { other: true },
     text: `Sentinel ask ${i + 1}.`,
     origin: "named",
+    attribute: null,
     standing,
     sentence: `Sentinel ${standing} ask ${i + 1}.`,
     override:
@@ -945,6 +947,18 @@ export const versionId = (n: number) =>
   `0190a000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
 
 /** The purchase request as `list-processes` lists it, on version 2 with no open cases. */
+/**
+ * What a case's facts read to open their fields: the Project's processes and objects, the
+ * Attributes of the story Object (its Record's), and those of the story Process (its own).
+ */
+export const factFieldQueries = (ofRecord: Attribute[], ofProcess: Attribute[] = []) =>
+  [
+    [processList(PROJECT_ID).queryKey, page([processListItem()])],
+    [objectList(PROJECT_ID).queryKey, page([objectRow()])],
+    [attributeList({ object_id: OBJECT_ID }).queryKey, page(ofRecord)],
+    [attributeList({ process_id: PROCESS_ID }).queryKey, page(ofProcess)],
+  ] as const;
+
 export const processListItem = (fields: Partial<ProcessListItem> = {}): ProcessListItem => {
   const name = fields.name ?? "Purchase request";
   return {

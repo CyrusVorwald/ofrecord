@@ -5,10 +5,11 @@ import { uuidv7 } from "./ids";
 import { keys } from "./keys";
 
 // A person's unsent words, kept on the server for them alone (docs/client-architecture.md,
-// Unsent words; DECISIONS.md): a comment, a reply, a decision's reason, or a Return's own asks.
+// Unsent words; DECISIONS.md): a comment, a reply, a decision's reason, a Return's own asks, or an
+// intake form's values before its case is started (wave 7).
 
-/** Where they are written: a case or a record. */
-export type UnsentSubject = { case_id: string } | { record_id: string };
+/** Where they are written: a case, a record, or a process's intake form before its case starts. */
+export type UnsentSubject = { case_id: string } | { record_id: string } | { process_id: string };
 
 /** Saved this long after typing stops, as Slack saves a draft (`draftDelay` 1000). */
 export const UNSENT_DELAY_MS = 1000;

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
-import { commentList, history } from "@/lib/tables";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { commentList, history, packageList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
@@ -10,6 +10,7 @@ import {
   historyEntry,
   mockApi,
   PROJECT_ID,
+  people,
   storyCase,
 } from "@/testing/stories";
 import { HistoryList } from "./history-list";
@@ -22,6 +23,8 @@ const listKey = history.infiniteListOptions({
 }).queryKey;
 
 const commentsKey = commentList({ case_id: CASE_ID }).queryKey;
+/** No audit package yet, as the foot of the history reads it. */
+const noPackages = [packageList(PROJECT_ID, CASE_ID).queryKey, { items: [], next_cursor: null }];
 /** A comment between the two entries of the first page, and one after the entry the next page reads. */
 const comments = {
   items: [
@@ -38,6 +41,7 @@ const meta = {
     queries: [
       ...caseQueries(),
       [commentsKey, comments],
+      noPackages,
       [
         listKey,
         {
@@ -94,7 +98,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Each entry's sentence, its instant, and its reason; ids fold away; "Show more" reads on. */
+/** Each entry's sentence, its instant, and its reason; ids behind the row's menu; "Show more" reads on. */
 export const Entries: Story = {
   play: async ({ canvas, userEvent }) => {
     for (const text of [
@@ -106,14 +110,19 @@ export const Entries: Story = {
       await expect(await canvas.findByText(text, { exact: true })).toBeVisible();
     }
     await expect(canvas.queryByText("81234")).toBeNull();
-    const [identifiers] = canvas.getAllByRole("button", { name: "Identifiers" });
-    await userEvent.click(identifiers as HTMLElement);
+    // No line of identifiers under each row: they are one press away, in the row's menu.
+    await expect(canvas.queryByRole("button", { name: "Identifiers" })).toBeNull();
+    const showIdentifiers = async (n: number) => {
+      const menus = canvas.getAllByRole("button", { name: "Actions for this entry" });
+      await userEvent.click(menus[n] as HTMLElement);
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Show identifiers" }));
+    };
+    await showIdentifiers(0);
     await expect(await canvas.findByText("0190a000-0000-7000-8000-000000000f01")).toBeVisible();
     await expect(canvas.getByText("0190a000-0000-7000-8000-0000000e0001")).toBeVisible();
     await expect(canvas.getByText("0190a000-0000-7000-8000-0000000b0001")).toBeVisible();
     // A decision's entry says how its person was identified, in words.
-    const [, decided] = canvas.getAllByRole("button", { name: "Identifiers" });
-    await userEvent.click(decided as HTMLElement);
+    await showIdentifiers(1);
     await expect(
       await canvas.findByText("Signed in through sign-in.example.test/realms/acme"),
     ).toBeVisible();
@@ -185,5 +194,99 @@ export const ShowMoreFails: Story = {
       "Sentinel the history could not be read.",
     );
     await expect(canvas.getByRole("button", { name: "Show more" })).toBeVisible();
+  },
+};
+
+/** One of Riley's entries in a few minutes, a file added unless told otherwise. */
+const run = (n: number, fields: Parameters<typeof historyEntry>[0]) =>
+  historyEntry({
+    id: `0190a000-0000-7000-8000-000000000f1${n}`,
+    sequence: 10 + n,
+    command: "add_evidence",
+    decision_id: null,
+    actor_id: people.riley.id,
+    occurred_at: `2026-09-26T09:0${n}:00.000Z`,
+    ...fields,
+  });
+
+/**
+ * A long history reads as the case's activity, as Linear's coalesces one person's changes: a run
+ * of one person's minor entries close together is its first, with "2 more" opening the rest, each
+ * whole; an act of weight, a waiver with its reason, stands on its own even amid the run, its reason
+ * shown once under its sentence; a decision stands on its own.
+ */
+export const LongHistory: Story = {
+  name: "Long history",
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [commentsKey, { items: [], next_cursor: null }],
+      noPackages,
+      [
+        listKey,
+        {
+          pages: [
+            {
+              items: [
+                run(1, {
+                  command: "start_case",
+                  sentence: "Sentinel Riley Requester started the case.",
+                }),
+                run(2, {
+                  sentence: "Sentinel Riley Requester added the quote to Quote and justification.",
+                }),
+                run(3, {
+                  sentence:
+                    "Sentinel Riley Requester added the justification to Quote and justification.",
+                }),
+                run(4, {
+                  sentence: "Sentinel Riley Requester added the budget memo to Budget review.",
+                }),
+                run(5, {
+                  command: "waive_requirement",
+                  requirement_id: "legal",
+                  requirement_name: "Legal review",
+                  reason: "Sentinel covered by the master agreement.",
+                  requirement_statuses_before: { legal: "open" },
+                  requirement_statuses_after: { legal: "waived" },
+                  sentence:
+                    "Sentinel Riley Requester waived Legal review: Sentinel covered by the master agreement.",
+                }),
+                historyEntry({
+                  id: "0190a000-0000-7000-8000-000000000f20",
+                  sequence: 20,
+                  decision_id: approved.id,
+                  actor_id: people.riley.id,
+                  occurred_at: "2026-09-26T09:06:00.000Z",
+                  sentence: "Sentinel Riley Requester chose Submit on Quote and justification.",
+                }),
+              ],
+              next_cursor: null,
+            },
+          ],
+          pageParams: [undefined],
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      await canvas.findByText("Sentinel Riley Requester started the case."),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("Sentinel Riley Requester added the quote to Quote and justification."),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/added the budget memo/)).toBeNull();
+    // The waiver is seen without a press, its reason once under it.
+    await expect(canvas.getByText("Sentinel Riley Requester waived Legal review.")).toBeVisible();
+    await expect(canvas.getAllByText(/Sentinel covered by the master agreement/)).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "2 more" }));
+    const rest = canvas.getByRole("list", { name: "The rest of the run" });
+    await expect(
+      within(rest).getByText("Sentinel Riley Requester added the budget memo to Budget review."),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("Sentinel Riley Requester chose Submit on Quote and justification."),
+    ).toBeVisible();
   },
 };

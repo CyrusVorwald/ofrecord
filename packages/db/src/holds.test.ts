@@ -149,16 +149,20 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     return id;
   }
 
-  async function unsent(options: { caseId?: string; recordId?: string; old?: boolean } = {}) {
+  async function unsent(
+    options: { caseId?: string; recordId?: string; processId?: string; old?: boolean } = {},
+  ) {
     const id = uuidv7();
+    const other = options.recordId ?? options.processId;
     await ok(
       admin().insert("unsent_texts", {
         id,
         actor_id: fx.A.adminActorId,
         project_id: project().id,
-        case_id: options.recordId ? null : (options.caseId ?? project().caseId),
+        case_id: other ? null : (options.caseId ?? project().caseId),
         record_id: options.recordId ?? null,
-        place: `reply:${id}`,
+        process_id: options.processId ?? null,
+        place: options.processId ? "intake" : `reply:${id}`,
         body: "Typed and not sent.",
         ...(options.old
           ? { updated_at: new Date(Date.now() - 31 * 86_400_000).toISOString() }
@@ -519,6 +523,32 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       expect(await copies(item?.id as string)).toEqual([
         expect.objectContaining({ body: item?.body }),
       ]);
+      await release(h);
+    });
+  });
+
+  describe("a held intake form", () => {
+    it("keeps its process and project with its earlier words, and lists them under the hold", async () => {
+      const u = await unsent({ processId: project().processId });
+      const h = await hold({ custodian_actor_ids: [fx.A.adminActorId] });
+      // A started case clears the writer's intake.
+      await ok(admin().updater("unsent_texts", u)("body = ''"));
+      const kept = { process_id: project().processId, project_id: project().id };
+      expect(await copies(u)).toEqual([
+        expect.objectContaining({ place: "intake", ...kept, body: "Typed and not sent." }),
+      ]);
+      await client.query("BEGIN");
+      try {
+        await client.query("SET LOCAL ROLE ofrecord_records");
+        await applySession(client, fx.A.admin);
+        const { rows } = await client.query<{ content: unknown }>(
+          "SELECT content FROM held_items($1) WHERE id = $2",
+          [h, u],
+        );
+        expect(rows).toEqual([{ content: expect.objectContaining({ place: "intake", ...kept }) }]);
+      } finally {
+        await client.query("ROLLBACK");
+      }
       await release(h);
     });
   });

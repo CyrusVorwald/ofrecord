@@ -7,11 +7,13 @@ import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { Overdue, RequirementStatusBadge, WaitingOnYou } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
+import { openAct } from "@/lib/case";
 import { useOnline } from "@/lib/online";
 import { requirementOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
 import { claimAction, useClaim } from "./claim-button";
 import { rowTurn } from "./decide-control";
+import { offeredActs } from "./requirement-actions";
 import { openRequirement, requirementRowId, requirementSearch } from "./requirement-detail";
 
 /** A plain click, which the page handles itself, unlike one that opens a tab or a window. */
@@ -81,6 +83,18 @@ function RequirementItem({
     ...(turn ? [{ ...turn, scope: "row" as const }] : []),
     ...(owner
       ? [claimAction(owner, claim, "row", () => document.getElementById(rowId), online)]
+      : []),
+    // Reassign where the engine offers it, so a requirement no one can act on has its way out here.
+    ...(offeredActs(detail, requirement.id).some((item) => item.act === "reassign")
+      ? [
+          {
+            id: "reassign",
+            label: "Reassign",
+            scope: "row" as const,
+            kind: "focus" as const,
+            run: () => openAct(navigate, "reassign", requirement.id),
+          },
+        ]
       : []),
     copyLinkAction(
       router.buildLocation({ to: ".", search: requirementSearch(requirement.id) }).href,

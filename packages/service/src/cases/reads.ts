@@ -10,6 +10,7 @@ import {
   type HistoryNameFields,
   joinNames,
   participantLabel,
+  pendingOf,
   permissions,
   refusals,
   waitingOnPhrase,
@@ -65,7 +66,15 @@ import {
   dueSoon,
   namedAssignment,
 } from "./detail.ts";
-import { asksAnyone, caseReaders, delegatorOf, inMyWork, uuid, waitingOn } from "./eligibility.ts";
+import {
+  asksAnyone,
+  caseReaders,
+  decidedOn,
+  delegatorOf,
+  inMyWork,
+  uuid,
+  waitingOn,
+} from "./eligibility.ts";
 import {
   asShown,
   type EvidenceItemRow,
@@ -179,6 +188,8 @@ interface ListedCase {
     /** Whether no one can act on it at the list's instant, the engine's stored verdict, and why. */
     unattended: boolean;
     cause: StoredCause | null;
+    /** How many have decided it in a way that counts, each person once. */
+    decided: number;
   }[];
   overdue: boolean;
   unread_comments: number;
@@ -242,7 +253,7 @@ export const caseListRows = (
         ${activeStages(env)}
         ${joins}
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'name', q.name, 'unattended', q.unattended, 'cause', q.cause)) AS open_requirements
+          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'name', q.name, 'unattended', q.unattended, 'cause', q.cause, 'decided', q.decided)) AS open_requirements
             FROM (
               SELECT cr.requirement_id, cr.spec, cr.due_at, cr.name,
                      ${unattendedAt(env.asOf ? env.at : undefined)} AS unattended,
@@ -250,7 +261,8 @@ export const caseListRows = (
                      COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
                      max(a.assignee_role) AS role,
                      bool_or(COALESCE(${waitingOn(uuid(ctx.actor.id))}, false)) AS waiting_on_you,
-                     COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles
+                     COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles,
+                     ${decidedOn(env.at)} AS decided
                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
                WHERE a.case_id = c.id AND ${assignmentOpenAt(env)}
                GROUP BY cr.id
@@ -295,6 +307,8 @@ function listedRequirement(
     poolAsksReader: !noOne && q.waiting_on_you,
     reader: env.reader,
     actors: env.actors,
+    // The decisions it still needs, which join whom it waits on as the case page does.
+    pending: pendingOf(catalog.spec(q.id)?.satisfiedBy, q.decided),
   };
   return {
     id: q.id,

@@ -1,6 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { expect, waitFor, within } from "storybook/test";
 import { caseDrafts, type DraftDetail, draftOptions } from "@/lib/act-drafts";
 import { caseOptions } from "@/lib/case";
@@ -24,6 +25,7 @@ import {
   storyCase,
 } from "@/testing/stories";
 import { fakeUploads } from "@/testing/uploads";
+import { nextTurn } from "./decide-control";
 import { RequirementDetail } from "./requirement-detail";
 
 const detail = storyCase();
@@ -159,6 +161,71 @@ export const AfterADecision: Story = {
     await expect(canvas.getAllByRole("status").at(0)).toHaveTextContent(
       "Sentinel you approved it.",
     );
+  },
+};
+
+/** Budget review and Approval both waiting on the reader, Approval's decision theirs too. */
+const twoWaiting = storyCase({
+  evaluation: {
+    requirements: storyCase().evaluation.requirements.map((r) =>
+      r.id === "approval" ? { ...r, status: "open" as const, waitingOn: [people.ada.id] } : r,
+    ),
+    waitingOnYou: ["budget", "approval"],
+    actions: [
+      ...storyCase().evaluation.actions,
+      {
+        command: "decide",
+        requirementId: "approval",
+        outcomes: ["Approve"],
+        authority: "eligibility",
+      },
+    ],
+  },
+});
+
+/** The answer to Approve on the budget review: decided, and Approval still waiting on the reader. */
+function decidedBudget() {
+  const after = structuredClone(twoWaiting);
+  after.case.version += 1;
+  after.evaluation.requirements = after.evaluation.requirements.map((r) =>
+    r.id === "budget" ? { ...r, status: "satisfied" as const, waitingOn: [] } : r,
+  );
+  after.evaluation.waitingOnYou = ["approval"];
+  after.evaluation.actions = after.evaluation.actions.filter(
+    (a) => !(a.command === "decide" && a.requirementId === "budget"),
+  );
+  return commandResult(after);
+}
+
+/** The budget review as the case page shows it, from the cache, offering what waits next. */
+function DecidingThenNext() {
+  const navigate = useNavigate();
+  const detail = useSuspenseQuery(caseOptions(PROJECT_ID, CASE_ID)).data;
+  return (
+    <RequirementDetail
+      detail={detail}
+      requirement={requirementOf(detail, "budget")}
+      next={(evaluation) => nextTurn(evaluation, "budget", navigate)}
+    />
+  );
+}
+
+/**
+ * After a decision on the case page, what else waits on the reader is one key away: "Next:" and
+ * Approval, which D or a press opens with focus on its decision, as My work moves to its next row.
+ */
+export const NextAfterADecision: Story = {
+  name: "Next after a decision",
+  render: () => <DecidingThenNext />,
+  parameters: { queries: [...caseQueries(), [keys.caseDetail(CASE_ID), twoWaiting]] },
+  beforeEach: () => mockApi([previews, [/POST .*\/decide$/, () => json(200, decidedBudget())]]),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    const next = await canvas.findByRole("button", { name: "Approval" });
+    await expect(next).toBeVisible();
+    await expect(next).toHaveAttribute("aria-keyshortcuts", "D");
+    await expect(canvas.getAllByRole("status").at(0)).toHaveTextContent("Next: Approval");
   },
 };
 

@@ -20,9 +20,10 @@ type Unsent = { place: string; body: string; updated_at: string | null };
 describe.skipIf(!hasDatabase())("unsent words", () => {
   let h: Harness;
   let caseId: string;
+  let processId: string;
   beforeAll(async () => {
     h = await createHarness();
-    await h.installPurchaseRequest();
+    processId = (await h.installPurchaseRequest()).processId;
     caseId = (await h.submittedPurchase()).id;
   });
   afterAll(async () => {
@@ -102,9 +103,48 @@ describe.skipIf(!hasDatabase())("unsent words", () => {
       h.run("save-unsent-text", "reviewer", { place: "comment", body: "Hello" }),
     ).rejects.toMatchObject({
       details: {
-        issues: [expect.objectContaining({ message: "Name a case or a record, not both." })],
+        issues: [expect.objectContaining({ message: "Name one case, record, or process." })],
       },
     });
+  });
+
+  it("keeps an intake form's values on its process for their writer, until a case starts from it", async () => {
+    const intake = (person: "requester" | "reviewer", body: string) =>
+      h.run<Unsent>("save-unsent-text", person, { process_id: processId, place: "intake", body });
+    const listed = async (person: "requester" | "reviewer") =>
+      (await h.run<{ items: Unsent[] }>("list-unsent-texts", person, { process_id: processId }))
+        .items;
+    const values = JSON.stringify({ vendor: "Northwind", reason: "Laptops" });
+    expect(await intake("requester", values)).toMatchObject({
+      process_id: processId,
+      place: "intake",
+      body: values,
+    });
+    expect((await listed("requester")).map((u) => u.body)).toEqual([values]);
+    // The writer's alone.
+    expect(await listed("reviewer")).toEqual([]);
+    // A process's one place is its intake form, and an intake form is a process's.
+    await expect(
+      h.run("save-unsent-text", "requester", {
+        process_id: processId,
+        place: "comment",
+        body: "x",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      h.run("save-unsent-text", "requester", { case_id: caseId, place: "intake", body: "x" }),
+    ).rejects.toThrow();
+    // Starting a case spends it, as a sent comment's words are.
+    await h.startPurchase({ amount: "120" });
+    expect(await listed("requester")).toEqual([]);
+  });
+
+  it("refuses a process the caller cannot read", async () => {
+    await expect(
+      h.run("list-unsent-texts", "requester", {
+        process_id: "01a12d86-0000-7000-8000-0000000000ff",
+      }),
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("keeps them out of the case's history, its events, and its Audit package", async () => {

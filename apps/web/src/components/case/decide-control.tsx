@@ -97,12 +97,47 @@ function decideTarget(evaluation: Evaluation, navigate: UseNavigateResult<string
   return r && turnsTo(evaluation, r, navigate)[0];
 }
 
+/**
+ * Where a case the reader just started opens: the first requirement it waits on them for, and the
+ * control its first turn leads to, Choose file while its documents are missing (wave 7, CP-5), as
+ * the header's lead turn would open it.
+ */
+export function landingTurn(
+  evaluation: Evaluation,
+): { requirementId: string; focus: () => void } | undefined {
+  const r = evaluation.requirements.find((req) => decideAction(evaluation, req.id));
+  if (!r) return undefined;
+  const adds = evaluation.actions.some(
+    (a) => a.command === "add-evidence" && a.requirementId === r.id,
+  );
+  return {
+    requirementId: r.id,
+    focus: adds && r.evidence.missing.length ? focusAddFile : focusDecision,
+  };
+}
+
 /** The turn a requirement's row opens to, when the reader decides on it. */
 export const rowTurn = (
   evaluation: Evaluation,
   r: RequirementEvaluation,
   navigate: UseNavigateResult<string>,
 ) => (decideAction(evaluation, r.id) ? turnsTo(evaluation, r, navigate)[0] : undefined);
+
+/**
+ * The requirement the reader decides on next once they decided on `decided`, by the case's order,
+ * and their turn to it, as My work's next row is; none when nothing else waits on them.
+ */
+export function nextTurn(
+  evaluation: Evaluation,
+  decided: string,
+  navigate: UseNavigateResult<string>,
+): { name: string; turn: Action } | undefined {
+  for (const r of evaluation.requirements) {
+    const turn = r.id === decided ? undefined : rowTurn(evaluation, r, navigate);
+    if (turn) return { name: r.name, turn };
+  }
+  return undefined;
+}
 
 /** Whether the case page shows a requirement open, over which its lead turn is not offered. */
 const requirementOpen = ({ requirements }: Evaluation, search: CaseSearch) =>

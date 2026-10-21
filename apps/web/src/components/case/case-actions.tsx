@@ -3,8 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
-import { type Act, openAct } from "@/lib/case";
+import { type Act, type CaseSearch, openAct } from "@/lib/case";
+import { mayRun, useSession } from "@/lib/session";
 import { processList } from "@/lib/tables";
+import { focusAuditPackage } from "./audit-packages";
 
 export const CASE_ACTIONS = "case-actions";
 
@@ -40,9 +42,36 @@ export function offeredCaseActs(
   ];
 }
 
-/** The case's commands behind one control in the page's header. */
+/**
+ * The case's commands behind one control in the page's header, and after them the audit package,
+ * which opens History at its section with focus on Generate (product principle 9: one press away
+ * from every case, and never in the way).
+ */
 export function CaseActions({ detail }: { detail: CaseDetail }) {
-  const actions = useActActions(offeredCaseActs(detail, useNewerVersion(detail)));
+  const navigate = useNavigate();
+  const audit = mayRun(useSession(), "generate-audit-package", detail.case.project_id);
+  const acts = useActActions(offeredCaseActs(detail, useNewerVersion(detail)));
+  const actions = [
+    ...acts.filter((a) => !a.destructive),
+    ...(audit
+      ? [
+          {
+            label: "Audit package",
+            opens: true,
+            run: () =>
+              void navigate({
+                to: ".",
+                search: ({ act: _act, requirement: _r, file: _f, ...prev }: CaseSearch) => ({
+                  ...prev,
+                  tab: "history" as const,
+                }),
+              }).then(focusAuditPackage),
+          },
+        ]
+      : []),
+    // What ends the case stays last, after its separator.
+    ...acts.filter((a) => a.destructive),
+  ];
   return actions.length ? (
     <ActionsMenu id={CASE_ACTIONS} label="Case actions" actions={actions} />
   ) : null;

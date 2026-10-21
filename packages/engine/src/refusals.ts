@@ -262,7 +262,10 @@ export const refusals = {
       ].join(" "),
     ),
   recordAttribute: (attribute: string) =>
-    refusal("record-attribute", `${attribute} belongs to the record; change it on the record.`),
+    refusal(
+      "record-attribute",
+      `${attribute} is the record's value; change it as the record's value.`,
+    ),
   versionNotReady: () =>
     refusal("version-not-ready", "Only a ready version can be added as evidence."),
   documentArchived: () =>

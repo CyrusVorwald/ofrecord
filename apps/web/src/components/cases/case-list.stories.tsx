@@ -250,7 +250,7 @@ export const WaitingOnYou: Story = {
   args: oneRow({
     summary: summary([
       legal,
-      { ...approval, waiting_on_you: true, waiting_on: "sentinel waiting on you and Sam Lee" },
+      { ...approval, waiting_on_you: true, waiting_on: "sentinel waiting on you or Sam Lee" },
     ]),
   }),
   play: async ({ canvas }) => {
@@ -344,7 +344,7 @@ export const SeveralProcessesOverdueOnAPhone: Story = {
             {
               ...budget,
               waiting_on_you: true,
-              waiting_on: "sentinel waiting on you and anyone else with the Grants manager role",
+              waiting_on: "sentinel waiting on you or anyone else with the Grants manager role",
               overdue: true,
             },
           ],

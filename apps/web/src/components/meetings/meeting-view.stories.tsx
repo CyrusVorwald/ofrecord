@@ -181,3 +181,57 @@ export const LeaveOut: Story = {
     await waitFor(() => expect(item).toBeVisible());
   },
 };
+
+/** A meeting Ada Approver, the reader, did not attend. */
+const notAttended = (fields: Parameters<typeof meeting>[0]) =>
+  queries(
+    meeting({
+      ...fields,
+      attendees: meeting().attendees.filter((a) => a.actor_id !== people.ada.id),
+    }),
+  );
+
+/**
+ * Someone who did not attend an uploaded, ended meeting: the transcript says it is the attendees'
+ * to read, never "Listening…", and there are no notes to write and no minutes to draft.
+ */
+export const NotAttended: Story = {
+  parameters: {
+    queries: notAttended({
+      source: "upload",
+      capture_state: "ended",
+      case_ids: ["0190a000-0000-7000-8000-00000000c001"],
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("The transcript is for the people who attended."),
+    ).toBeVisible();
+    await expect(canvas.queryByText("Listening…")).toBeNull();
+    await expect(canvas.queryByRole("textbox", { name: "Your notes" })).toBeNull();
+    await expect(canvas.queryByText("Only you can see your notes.")).toBeNull();
+    await expect(canvas.queryByRole("region", { name: "Minutes" })).toBeNull();
+  },
+};
+
+/** Someone who did not attend a meeting with no transcript yet: it says only that there is none. */
+export const NotAttendedNoTranscript: Story = {
+  name: "Not attended, no transcript",
+  parameters: {
+    queries: notAttended({ source: "ofrecord", capture_state: "scheduled" }),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No transcript yet.")).toBeVisible();
+    await expect(canvas.queryByText("The transcript is for the people who attended.")).toBeNull();
+  },
+};
+
+/** An attendee of an ended meeting with no line: it says so, not "Listening…". */
+export const EndedWithNoLines: Story = {
+  parameters: { queries: queries(meeting({ source: "upload", capture_state: "ended" })) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No transcript lines.")).toBeVisible();
+    await expect(canvas.queryByText("Listening…")).toBeNull();
+    await expect(canvas.getByText("Only you can see your notes.")).toBeVisible();
+  },
+};

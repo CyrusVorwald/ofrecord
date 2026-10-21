@@ -261,6 +261,11 @@ export const CaseDetail = z
     /** The number of the Process version the Case runs under, or ran under as of an instant. */
     process_version_number: z.int(),
     facts: z.array(Fact),
+    /**
+     * Each value the case holds, its own Attributes' and its Record's, by Attribute key, as a
+     * record's `values` carry them: what a fact's field opens with to change it (wave 7).
+     */
+    values: since(z.record(z.string(), z.unknown()), "2026-10-21"),
     evaluation: Evaluation,
     assignments: z.array(AssignmentRow),
     evidence: z.array(EvidenceItem),
@@ -344,9 +349,9 @@ const CaseListSummary = z
         waiting_on_role: z.string().nullable(),
         /** Whether it waits on the caller, as `assignee_actor_id=me` and the inbox decide it. */
         waiting_on_you: z.boolean(),
-        /** Whom it waits on, from the engine, to follow its name: "waiting on you and Sam Lee". */
+        /** Whom it waits on, from the engine, to follow its name: "waiting on you or Sam Lee". */
         waiting_on: z.string(),
-        /** The same, short, for a table cell or a one-line row: "You and Approver role", "No one". */
+        /** The same, short, for a table cell or a one-line row: "You or Approver role", "No one". */
         waiting_on_short: since(z.string(), "2026-10-21"),
         /** Whether no one is able to act on it: no open assignment names anyone or asks anyone. */
         no_one_able: since(z.boolean(), "2026-10-21"),

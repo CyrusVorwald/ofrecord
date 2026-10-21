@@ -149,7 +149,9 @@ export const Deleted: Story = {
   play: async ({ canvasElement }) => {
     await expect(row(canvasElement, "Rowan Reviewer")).toHaveTextContent(/Deleted$/);
     await expect(row(canvasElement, "Riley Requester")).toHaveTextContent("Deleted by Sam Lee");
-    await expect(within(canvasElement).queryByRole("button", { name: /^Actions for/ })).toBeNull();
+    await expect(
+      within(canvasElement).queryByRole("button", { name: /^Actions for the comment/ }),
+    ).toBeNull();
   },
 };
 

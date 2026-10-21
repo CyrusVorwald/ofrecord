@@ -7,7 +7,14 @@ import { buildBundle } from "../audit-package/bundle.ts";
 import { readCaseHeading } from "../cases/summary.ts";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
-import { asOwner, createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  asOwner,
+  createHarness,
+  fails,
+  type Harness,
+  hasDatabase,
+  untilWaiting,
+} from "../testing/harness.ts";
 import { auditWatchParty } from "./audit-watch.ts";
 
 /**
@@ -225,6 +232,33 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     expect((await sentences(c.id)).at(-1)).toBe(
       "The requirements were rechecked after Audit accepted changed. Audit review is now due on 20 August 2026, not 15 August 2026. Management decision is now due on 20 November 2026, not 15 November 2026.",
     );
+  });
+
+  it("locks the record before the case, so a writer holding the record and then its case never deadlocks with it", async () => {
+    await watch({ process_id: processId, starts_cases: false });
+    const id = await party("Larkspur Youth Services", "DEMO0000LY01");
+    answers.DEMO0000LY01 = [filing("2026-06-30")];
+    const c = await start(id, { fiscal_year_end: "2026-06-30", assistance_listings: "93.568" });
+    await h.drain();
+    // A writer in the one order: the record, as update-record locks it, then its case, as a command
+    // locks it. The watch waits on the record before it holds the case.
+    const locked = Promise.withResolvers<void>();
+    const watchWaits = Promise.withResolvers<void>();
+    const writer = h.sql("admin", async (tx) => {
+      await tx.execute(sql`SELECT id FROM records WHERE id = ${c.record_id} FOR UPDATE`);
+      locked.resolve();
+      await watchWaits.promise;
+      await tx.execute(sql`SELECT id FROM cases WHERE id = ${c.id} FOR NO KEY UPDATE`);
+    });
+    await locked.promise;
+    const sweep = nextSweep();
+    await untilWaiting(
+      h,
+      sql`wait_event_type = 'Lock' AND query ILIKE '%FROM records WHERE id%FOR UPDATE%'`,
+    );
+    watchWaits.resolve();
+    await Promise.all([writer, sweep]);
+    expect((await heldValue(c.record_id, "fac_report_id"))?.channel).toBe("fac");
   });
 
   it("a person's Audit accepted is never replaced", async () => {

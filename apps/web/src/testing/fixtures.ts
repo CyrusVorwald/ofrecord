@@ -41,6 +41,7 @@ export function caseDetail(overrides: { version?: number; title?: string } = {})
     process_name: "Purchase request",
     process_version_number: 1,
     facts: [],
+    values: {},
     evaluation: {
       requirements: [],
       stages: [],

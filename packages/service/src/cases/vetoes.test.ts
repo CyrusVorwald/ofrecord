@@ -105,7 +105,7 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
       dryRun: true,
     });
     expect(preview.confirmation).toBe(
-      "Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer and Lee Legal for Legal review. Reason: Covered by the master agreement.",
+      "Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer or Lee Legal for Legal review. Reason: Covered by the master agreement.",
     );
     h.clock.advance(60_000);
     const vetoedAt = h.clock.now().toISOString();

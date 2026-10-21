@@ -1,6 +1,7 @@
+import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { historyEntry, comment as storyComment } from "@/testing/stories";
-import { type TimelineItem, timeline } from "./timeline";
+import { type FeedItem, folded, type TimelineItem, timeline } from "./timeline";
 
 const entry = (id: string, at: string) =>
   historyEntry({ id, occurred_at: `2026-09-26T${at}:00.000Z` });
@@ -39,5 +40,82 @@ describe("the History feed", () => {
       comment("o1", "09:50", "gone"),
     ];
     expect(shape(timeline(entries, comments, false))).toEqual(["e1", "c1+r1+r2", "o1", "e2"]);
+  });
+});
+
+describe("runs in the History feed", () => {
+  const at = (minute: number) => `2026-09-26T09:${String(minute).padStart(2, "0")}:00.000Z`;
+  const by = (id: string, minute: number, fields: Partial<HistoryEntryPublic> = {}) =>
+    historyEntry({
+      id,
+      occurred_at: at(minute),
+      actor_id: "riley",
+      command: "add_evidence",
+      ...fields,
+    });
+  const shapeOf = (items: FeedItem[]) =>
+    items.map((i) =>
+      i.kind === "run"
+        ? i.entries.map((e) => e.id).join("+")
+        : i.kind === "entry"
+          ? i.entry.id
+          : i.comment.id,
+    );
+
+  it("folds one person's entries through one channel within five minutes into one run", () => {
+    const items = timeline([by("e1", 0), by("e2", 3), by("e3", 7), by("e4", 20)], [], true);
+    expect(shapeOf(folded(items))).toEqual(["e1+e2+e3", "e4"]);
+  });
+
+  it("starts a new run for another person, channel, delegator, a decision, or a comment between", () => {
+    for (const other of [
+      { actor_id: "rowan" },
+      { channel: "api" as const },
+      { on_behalf_of_actor_id: "sam" },
+      { decision_id: "d1" },
+    ])
+      expect(shapeOf(folded(timeline([by("e1", 0), by("e2", 1, other)], [], true)))).toEqual([
+        "e1",
+        "e2",
+      ]);
+    const between = timeline([by("e1", 0), by("e2", 2)], [comment("c1", "09:01")], true);
+    expect(shapeOf(folded(between))).toEqual(["e1", "c1", "e2"]);
+  });
+
+  it("never folds an act of weight: a decision, a waiver, a reassignment, a close, a reason, a Check gone past, or the System", () => {
+    for (const weighty of [
+      { command: "decide" as const },
+      { command: "waive_requirement" as const, reason: "Covered by the master agreement." },
+      { command: "reassign" as const },
+      { command: "close_case" as const },
+      { command: "add_requirement" as const },
+      { reason: "The vendor asked." },
+      { enforcement: "mandatory" as const },
+      { channel: "system" as const },
+      {
+        command: "set_fact" as const,
+        requirement_statuses_before: { legal: "satisfied" as const },
+        requirement_statuses_after: { legal: "needs_reconfirmation" as const },
+      },
+    ])
+      expect(
+        shapeOf(folded(timeline([by("e1", 0), by("e2", 1, weighty), by("e3", 2)], [], true))),
+      ).toEqual(["e1", "e2", "e3"]);
+    const past = by("e2", 1, {
+      check_overrides: [{} as NonNullable<HistoryEntryPublic["check_overrides"]>[number]],
+    });
+    expect(shapeOf(folded(timeline([by("e1", 0), past], [], true)))).toEqual(["e1", "e2"]);
+  });
+
+  it("folds at most ten entries into one run", () => {
+    const many = Array.from({ length: 12 }, (_, i) => by(`e${i}`, 0));
+    expect(
+      folded(timeline(many, [], true)).map((i) => (i.kind === "run" ? i.entries.length : 1)),
+    ).toEqual([10, 2]);
+  });
+
+  it("folds a set value that reopened nothing", () => {
+    const set = by("e2", 1, { command: "set_fact" });
+    expect(shapeOf(folded(timeline([by("e1", 0), set], [], true)))).toEqual(["e1+e2"]);
   });
 });

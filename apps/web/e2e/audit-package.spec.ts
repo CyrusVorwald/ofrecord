@@ -121,7 +121,7 @@ test("the palette's Audit package leaves focus on Generate, in view, once the hi
   await page.getByRole("option", { name: "Audit package" }).click();
   const generate = page.getByRole("button", { name: "Generate audit package" });
   await expect(generate).toBeFocused();
-  await expect(page.getByRole("button", { name: "Identifiers" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Actions for this entry" }).first()).toBeAttached();
   await expect(generate).toBeFocused();
   await expect(generate).toBeInViewport();
 });

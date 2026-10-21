@@ -28,7 +28,7 @@ import { PaneHeader } from "@/components/pane-header";
 import { textLink } from "@/components/tab-link";
 import { caseOptions } from "@/lib/case";
 import { canOpen } from "@/lib/files";
-import { focusShown } from "@/lib/focus";
+import { focusShown, keepInView } from "@/lib/focus";
 import { useRecordOpen } from "@/lib/opens";
 import type { ProjectKey } from "@/lib/project-key";
 
@@ -312,10 +312,6 @@ function PaneBody({
   );
 }
 
-/** How long the pane keeps its decision in view as the case's later parts arrive above it. */
-const SETTLING_MS = 2000;
-const READER_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
-
 /**
  * Once the case is `shown`, scrolls its decision into view, as Linear's pane lands on what the row
  * is about; and again as the case's later parts, its comments, arrive above it, for a moment or
@@ -326,18 +322,7 @@ export function useDecisionInView(shown: boolean, section: RefObject<HTMLElement
     const decision = document.getElementById(DECISION);
     const body = section.current;
     if (!shown || !decision || !body) return;
-    const bring = () => decision.scrollIntoView?.({ block: "nearest" });
-    bring();
-    const observer = new ResizeObserver(bring);
-    observer.observe(body);
-    const stop = () => observer.disconnect();
-    const timer = setTimeout(stop, SETTLING_MS);
-    for (const type of READER_MOVES) body.addEventListener(type, stop, { passive: true });
-    return () => {
-      stop();
-      clearTimeout(timer);
-      for (const type of READER_MOVES) body.removeEventListener(type, stop);
-    };
+    return keepInView(decision, body);
   }, [shown, section]);
 }
 

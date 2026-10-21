@@ -480,7 +480,14 @@ export const FromThePalette: Story = {
 export const AuditPackageFromThePalette: Story = {
   name: "Audit package from the command palette",
   decorators: [inPalette],
-  parameters: { queries: [...caseQueries(), noPackages, generating] },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      noPackages,
+      generating,
+      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+    ],
+  },
   beforeEach: () => {
     written.length = 0;
     return mockApi([
@@ -523,7 +530,13 @@ export const AuditPackageFromThePalette: Story = {
 export const AuditPackageFromThePaletteToRead: Story = {
   name: "Audit package from the command palette, to read",
   decorators: [inPalette],
-  parameters: { queries: [...caseQueries(), onePackage] },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      onePackage,
+      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+    ],
+  },
   play: async ({ userEvent }) => {
     await openPalette(userEvent);
     await userEvent.click(await screen.findByRole("option", { name: "Audit package" }));
@@ -650,6 +663,51 @@ export const CaseActionsMenu: Story = {
       expect(canvas.queryByRole("group", { name: "Add requirement" })).toBeNull(),
     );
     await waitFor(() => expect(canvas.getByRole("button", { name: "Case actions" })).toHaveFocus());
+  },
+};
+
+/** The story case with Budget review asking no one, so no one can act on it. */
+const unattendedCase = (actions: CaseDetail["evaluation"]["actions"]) => {
+  const base = storyCase();
+  return storyCase({
+    evaluation: {
+      requirements: base.evaluation.requirements.map((r) =>
+        r.id === "budget" ? { ...r, waitingOn: [], eligible: [], overdue: false } : r,
+      ),
+      headline: "Sentinel no one is currently able to act on Budget review.",
+      blockers: ["Sentinel no one is currently able to act on Budget review."],
+      waitingOnYou: [],
+      actions,
+    },
+  });
+};
+
+/**
+ * A case no one can act on names its way out beside the headline, as GitHub's blocked merge box
+ * names its fix: to a reader who may reassign, Reassign, which opens the reassign form.
+ */
+export const NoOneCanActForAManager: Story = {
+  name: "No one can act, to a manager",
+  args: { detail: unattendedCase([{ command: "reassign", requirementId: "budget" }]) },
+  parameters: { queries: [...meta.parameters.queries, definitionQueries[0]] },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText("Sentinel no one is currently able to act on Budget review."),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Reassign Budget review" }));
+    await expect(await canvas.findByRole("group", { name: "Reassign" })).toBeVisible();
+  },
+};
+
+/** To a reader who may not reassign, the line says who may; there is nothing to press. */
+export const NoOneCanActForARequester: Story = {
+  name: "No one can act, to a requester",
+  args: { detail: unattendedCase([{ command: "add-evidence" }]) },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Someone who manages assignments in this project can reassign it."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Reassign/ })).toBeNull();
   },
 };
 
@@ -1692,18 +1750,55 @@ export const HistoryTab: Story = {
     const panel = within(canvas.getByRole("tabpanel"));
     const entry = await panel.findByText("Sentinel Rowan Reviewer chose Approve on Budget review.");
     await expect(entry).toBeVisible();
-    // The outline reads History, the audit package, then the entries.
+    // The outline reads History, the entries, then the audit package at their foot, out of the way.
     await expect(panel.getAllByRole("heading").map((h) => `${h.tagName} ${h.textContent}`)).toEqual(
-      ["H2 History", "H3 Audit package", "H3 Entries"],
+      ["H2 History", "H3 Entries", "H3 Audit package"],
     );
     const section = panel.getByRole("region", { name: "Audit package" });
-    await expect(section.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
+    await expect(section.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_PRECEDING).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
     );
   },
 };
 
-/** The History tab counts the live comments, as Evidence counts its items; a deleted one is not counted. */
+/** Two live comments, one a reply, and one deleted between them. */
+const threeComments = [
+  commentList({ case_id: CASE_ID }).queryKey,
+  {
+    items: [
+      comment(1),
+      comment(2, {
+        body: null,
+        deleted_at: "2026-09-26T16:00:00.000Z",
+        deleted_by_actor_id: people.rowan.id,
+      }),
+      comment(3, { parent_comment_id: comment(1).id }),
+    ],
+    next_cursor: null,
+  },
+];
+
+/**
+ * The comments where the case opens, under its requirements, counted live (a deleted one is not),
+ * with the field to leave one and the way to the full history; History carries no count.
+ */
+export const CommentsOnRequirements: Story = {
+  name: "Comments on the requirements",
+  parameters: {
+    queries: [...caseQueries(), [keys.session(), commenter()], noPackages, threeComments],
+  },
+  play: async ({ canvas }) => {
+    const panel = within(canvas.getByRole("tabpanel"));
+    const comments = within(await panel.findByRole("region", { name: /^Comments/ }));
+    await expect(comments.getByRole("heading", { level: 3 })).toHaveTextContent("Comments 2");
+    await expect(await comments.findByText("Sentinel comment 3.")).toBeVisible();
+    await expect(await comments.findByRole("textbox", { name: "Comment" })).toBeVisible();
+    await expect(comments.getByRole("link", { name: "Show the full history" })).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "History" })).toBeVisible();
+  },
+};
+
+/** History holds the comments among the entries, and its tab no count. */
 export const HistoryWithComments: Story = {
   name: "History with comments",
   parameters: {
@@ -1712,25 +1807,11 @@ export const HistoryWithComments: Story = {
       ...caseQueries(),
       [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
       noPackages,
-      [
-        commentList({ case_id: CASE_ID }).queryKey,
-        {
-          items: [
-            comment(1),
-            comment(2, {
-              body: null,
-              deleted_at: "2026-09-26T16:00:00.000Z",
-              deleted_by_actor_id: people.rowan.id,
-            }),
-            comment(3, { parent_comment_id: comment(1).id }),
-          ],
-          next_cursor: null,
-        },
-      ],
+      threeComments,
     ],
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("tab", { name: "History 2" })).toHaveAttribute(
+    await expect(canvas.getByRole("tab", { name: "History" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -1738,7 +1819,7 @@ export const HistoryWithComments: Story = {
   },
 };
 
-/** "Comment" from the palette opens History and puts focus in the new comment's field. */
+/** "Comment" from the palette puts focus in the new comment's field where the case opens. */
 export const CommentFromThePalette: Story = {
   name: "Comment from the command palette",
   decorators: [inPalette],
@@ -1755,7 +1836,7 @@ export const CommentFromThePalette: Story = {
     await userEvent.keyboard("discuss");
     await userEvent.click(await screen.findByRole("option", { name: "Comment" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Comment" })).toHaveFocus());
-    await expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute(
+    await expect(screen.getByRole("tab", { name: "Requirements" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -1763,8 +1844,8 @@ export const CommentFromThePalette: Story = {
 };
 
 /**
- * Five packages at 1440 px: the latest shows and four fold behind one control, so the first
- * history entry stays within the first 600 px of the tab.
+ * Five packages at 1440 px, at the foot of the history: the latest shows and four fold behind one
+ * control, and the history leads the tab, its first entry at its top.
  */
 export const HistoryWithFivePackages: Story = {
   name: "History with five packages",
@@ -1790,7 +1871,7 @@ export const HistoryWithFivePackages: Story = {
       "Sentinel Rowan Reviewer chose Approve on Budget review.",
     );
     const top = panel.getBoundingClientRect().top;
-    await expect(entry.getBoundingClientRect().top - top).toBeLessThan(600);
+    await expect(entry.getBoundingClientRect().top - top).toBeLessThan(100);
   },
 };
 
