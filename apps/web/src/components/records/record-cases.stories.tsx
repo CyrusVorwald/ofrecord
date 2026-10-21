@@ -145,7 +145,8 @@ export const SeveralProjects: Story = {
 
 /**
  * On a record's page a case titled by the record's own name leads with its process, and a long
- * "waiting on" wraps in the narrow column rather than being cut (OBJ-X1, OR-1).
+ * "waiting on", in the engine's short form, wraps in the narrow column rather than being cut
+ * (OBJ-X1, OR-1, CL-X1).
  */
 export const TitledByTheRecord: Story = {
   name: "Titled by the record",
@@ -163,6 +164,7 @@ export const TitledByTheRecord: Story = {
                 waiting_on: "Sentinel waiting on Marisol Tan of Brindle Creek Food Pantry",
                 waiting_on_short: "Sentinel Marisol Tan of Brindle Creek Food Pantry",
                 due_text: "Due 9 November 2026",
+                due_short: "9 Nov",
               }),
             ],
             overdue: false,
@@ -177,9 +179,11 @@ export const TitledByTheRecord: Story = {
     const row = canvas.getByRole("link", { name: /^Case 3/ });
     await expect(within(row).queryByText("Sentinel record name")).toBeNull();
     await expect(within(row).getByText("Sentinel purchase")).toBeVisible();
-    await expect(within(row).getByText(/Sentinel waiting on Marisol Tan/)).toBeVisible();
-    // Nothing in the row is cut: it wraps within the column.
+    // Whom it waits on, in the engine's short form, wraps in the narrow column rather than being cut.
+    const who = within(row).getByText("Sentinel Marisol Tan of Brindle Creek Food Pantry");
+    await expect(who).toBeVisible();
+    await expect(who.scrollWidth).toBeLessThanOrEqual(who.clientWidth);
     await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
-    await expect(within(row).getByText("Due 9 November 2026")).toBeVisible();
+    await expect(within(row).getByText("9 Nov")).toBeVisible();
   },
 };
