@@ -51,7 +51,7 @@ test("an approver names what a return asks for from the emailed page with JavaSc
     await expect(asks).toBeHidden();
     await form.getByLabel("Reason").focus();
     const order: string[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await page.keyboard.press("Tab");
       order.push(
         await page.evaluate(() => {
@@ -60,8 +60,11 @@ test("an approver names what a return asks for from the emailed page with JavaSc
         }),
       );
     }
-    expect(order).toEqual([
-      "SUMMARY:If you send it back: what must they fix?",
+    // The fold first, then the bar: its line, a link up to the conditions while one is not met,
+    // then the Outcomes. No field between, the comment box least of all.
+    expect(order[0]).toBe("SUMMARY:If you send it back: what must they fix?");
+    expect(order.filter((o) => /^(TEXTAREA|INPUT)/.test(o))).toEqual([]);
+    expect(order.filter((o) => o.startsWith("BUTTON:"))).toEqual([
       "BUTTON:Approve",
       "BUTTON:Return",
       "BUTTON:Reject",
