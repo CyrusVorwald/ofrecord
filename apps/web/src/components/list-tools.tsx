@@ -14,11 +14,11 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type Action, bind, inGroup } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
-import { type Project, processList } from "@/lib/tables";
+import { organizationProcessList, type Project } from "@/lib/tables";
 
 // The tools a list's header has, as Linear's do: Filter, a round icon whose menu sets each filter,
 // and each filter set as a chip that clears it. My work and the Inbox share them.
@@ -36,13 +36,17 @@ export interface ListFilter<K extends string> {
   values: { value: string; label: string }[];
 }
 
-/** The processes of `projects`, as a filter's values, each read whole once per Project. */
+/**
+ * The processes of `projects`, as a filter's values, from one read of every Project's processes:
+ * a read per Project queued the page's own reads behind them.
+ */
 export function useProcessValues(projects: Project[]): ListFilter<string>["values"] {
-  return useQueries({
-    queries: projects.map((p) => processList(p.id)),
-    combine: (results) =>
-      results.flatMap((r) => r.data?.items ?? []).map((p) => ({ value: p.id, label: p.name })),
-  });
+  const of = new Set(projects.map((p) => p.id));
+  return (
+    useQuery(organizationProcessList)
+      .data?.items.filter((p) => of.has(p.project_id))
+      .map((p) => ({ value: p.id, label: p.name })) ?? []
+  );
 }
 
 /**

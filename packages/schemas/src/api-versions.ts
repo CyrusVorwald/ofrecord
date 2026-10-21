@@ -9,7 +9,7 @@ import type { z } from "zod";
  */
 export const apiVersions = [
   { version: "2026-10-11", breaking: false },
-  // Wave 7: additions only (search-cases; a Process's key facts).
+  // Wave 7: additions only (search-cases; a Process's key facts; list-organization-processes and list-hold-choices).
   { version: "2026-10-21", breaking: false },
 ] as const;
 

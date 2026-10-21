@@ -5,7 +5,6 @@ import { keys } from "@/lib/keys";
 import { legalHoldList, memberList, projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
-  caseListExtras,
   caseRow,
   directoryQuery,
   memberRow,
@@ -108,6 +107,17 @@ const meetings = [
   },
 ];
 
+/** What the dialog offers, in its one read: the Project's cases and meetings. */
+const choices = {
+  cases: cases.map((c) => ({ id: c.id, project_id: PROJECT_ID, number: c.number, title: c.title })),
+  meetings: meetings.map((m) => ({
+    id: m.id,
+    project_id: PROJECT_ID,
+    title: m.title,
+    starts_at: m.starts_at,
+  })),
+};
+
 const queries = (rows: LegalHold[]) => [
   [legalHoldList.queryKey, { items: rows }],
   [memberList.queryKey, page(members)],
@@ -123,13 +133,8 @@ const api =
     mockApi([
       ...recorded(writes, sent),
       [/GET \/api\/v1\/members/, () => json(200, page(members))],
+      [/GET \/api\/v1\/legal-holds\/choices/, () => json(200, choices)],
       [/GET \/api\/v1\/legal-holds/, () => json(200, { items: after })],
-      [/GET \/api\/v1\/projects\/[^/]+\/meetings/, () => json(200, { items: meetings })],
-      [
-        /GET \/api\/v1\/projects\/[^/]+\/cases/,
-        () =>
-          json(200, { ...page(cases), total: cases.length, group_totals: null, ...caseListExtras }),
-      ],
       [/GET \/api\/v1\/projects/, () => json(200, page([purchasing()]))],
     ]);
   };

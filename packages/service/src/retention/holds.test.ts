@@ -133,6 +133,39 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     await release(hold.id);
   });
 
+  it("offers what a hold can name in every project the officer reads, newest first, in one read", async () => {
+    type Choices = {
+      cases: { id: string; project_id: string; number: number; title: string }[];
+      meetings: { id: string; project_id: string; title: string; starts_at: string }[];
+    };
+    await expect(h.run("list-hold-choices", "requester", {})).rejects.toSatisfy(isNotPermitted);
+    const own = await newCase();
+    const held = await meeting("Hold choices visit");
+    const elsewhere = (
+      await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" })
+    ).id;
+    const enabled = await h.enable("purchase-request", elsewhere);
+    const there = await h.run<{ case: { id: string } }>("start-case", "admin", {
+      project_id: elsewhere,
+      process_id: enabled.process.id,
+      intake_values: {
+        amount: { amount: "10", currency: "USD" },
+        vendor: "Fabrikam",
+        reason: "Because",
+      },
+    });
+    const choices = await h.run<Choices>("list-hold-choices", "admin", {});
+    const here = choices.cases.filter((c) => c.project_id === projectId);
+    expect(here[0]).toMatchObject({ id: own, title: expect.any(String) });
+    expect(here.map((c) => c.number)).toEqual([...here.map((c) => c.number)].sort((a, b) => b - a));
+    expect(choices.cases).toContainEqual(
+      expect.objectContaining({ id: there.case.id, project_id: elsewhere, number: 1 }),
+    );
+    expect(choices.meetings).toContainEqual(
+      expect.objectContaining({ id: held.id, project_id: projectId, title: "Hold choices visit" }),
+    );
+  });
+
   it("names what it holds as the officer reads it, and refuses what they cannot see", async () => {
     await expect(place({ case_ids: ["0190a000-0000-7000-8000-00000000dead"] })).rejects.toThrow(
       "Some of what this hold names was not found.",

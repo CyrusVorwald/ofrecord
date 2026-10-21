@@ -283,6 +283,12 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.read"],
   },
+  "list-organization-processes": {
+    method: "GET",
+    path: "/processes",
+    pathFields: [],
+    permissions: [],
+  },
   "get-process": {
     method: "GET",
     path: "/projects/{project_id}/processes/{process_id}",
@@ -1696,6 +1702,12 @@ export const operations = {
   "list-legal-holds": {
     method: "GET",
     path: "/legal-holds",
+    pathFields: [],
+    permissions: ["org.records.manage"],
+  },
+  "list-hold-choices": {
+    method: "GET",
+    path: "/legal-holds/choices",
     pathFields: [],
     permissions: ["org.records.manage"],
   },

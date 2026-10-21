@@ -73,6 +73,26 @@ export const listProcesses = contract({
     "The processes of a project, or only those a case can start under: those with a current version.",
 });
 
+/**
+ * The processes of every project the caller can read, in one read, as a list across projects
+ * offers them in its Process filter (My work), where a read per project would queue the page's own
+ * reads behind one for each project.
+ */
+export const listOrganizationProcesses = contract({
+  name: "list-organization-processes",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/processes",
+  input: z.strictObject({ ...pageInput }),
+  output: page(ProcessRow),
+  permissions: [],
+  description:
+    "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project.",
+});
+
 export const getProcess = contract({
   name: "get-process",
   group: "processes",
@@ -384,6 +404,7 @@ export const getProcessHealth = contract({
 
 export const processContracts = [
   listProcesses,
+  listOrganizationProcesses,
   getProcess,
   listProcessVersions,
   getProcessVersion,

@@ -184,6 +184,47 @@ const listLegalHolds = implement(contracts.listLegalHolds, {
   },
 });
 
+/** Of each Project the caller reads, its newest `CHOICES` rows the caller reads, by `order`. */
+const CHOICES = 200;
+const newestOfEach = (columns: SQL, from: SQL, order: SQL) =>
+  sql`SELECT ${columns} FROM (
+        SELECT ${columns}, row_number() OVER (PARTITION BY project_id ORDER BY ${order}) AS place
+          FROM ${from}) ranked
+       WHERE place <= ${CHOICES} ORDER BY project_id, place`;
+
+/**
+ * What the Place hold dialog offers, in one read, as each Project's own lists would answer it:
+ * the newest cases by number and the newest meetings by start that row security lets the caller
+ * read, in every Project they read, archived ones too.
+ */
+const listHoldChoices = implement(contracts.listHoldChoices, {
+  scope: "organization",
+  async handler(ctx) {
+    const readable = (column: SQL) => sql`organization_id = ${ctx.session.organizationId}
+      AND ${ctx.permissions.projectFilter("project.read", column)}`;
+    const cases = await rows<{ id: string; project_id: string; number: number; title: string }>(
+      ctx.tx,
+      newestOfEach(
+        sql`id, project_id, number, title`,
+        sql`cases WHERE ${readable(sql`project_id`)}`,
+        sql`number DESC`,
+      ),
+    );
+    const meetings = await rows<{ id: string; project_id: string; title: string; starts_at: Date }>(
+      ctx.tx,
+      newestOfEach(
+        sql`id, project_id, title, starts_at`,
+        sql`meetings WHERE ${readable(sql`project_id`)} AND archived_at IS NULL`,
+        sql`starts_at DESC, id`,
+      ),
+    );
+    return {
+      cases,
+      meetings: meetings.map((m) => ({ ...m, starts_at: m.starts_at.toISOString() })),
+    };
+  },
+});
+
 /**
  * Places a hold over what the caller can read: a Case, a Meeting, or a person they cannot see is
  * refused at its place. Takes the Organization's records lock first, so a removal running now
@@ -401,6 +442,7 @@ const exportHeldMaterial = implement(contracts.exportHeldMaterial, {
 
 export const holdOperations = [
   listLegalHolds,
+  listHoldChoices,
   placeLegalHold,
   releaseLegalHold,
   reactivateLegalHold,

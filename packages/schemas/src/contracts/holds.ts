@@ -80,6 +80,41 @@ export const listLegalHolds = contract({
     "The organization's legal holds, newest first: what each covers, who placed and released it, and its exports.",
 });
 
+/** A case a hold can name, as the Place hold dialog offers it. */
+const HoldCaseChoice = z.object({
+  id: z.string(),
+  project_id: z.string(),
+  number: z.int(),
+  title: z.string(),
+});
+
+/** A meeting a hold can name, as the Place hold dialog offers it. */
+const HoldMeetingChoice = z.object({
+  id: z.string(),
+  project_id: z.string(),
+  title: z.string(),
+  starts_at: z.string(),
+});
+
+/**
+ * What a hold can name, in one read: a read of each project's cases and meetings queued the
+ * dialog's own write behind two reads for every project.
+ */
+export const listHoldChoices = contract({
+  name: "list-hold-choices",
+  group: "records",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/legal-holds/choices",
+  input: z.strictObject({}),
+  output: z.object({ cases: z.array(HoldCaseChoice), meetings: z.array(HoldMeetingChoice) }),
+  permissions: ["org.records.manage"],
+  description:
+    "What a legal hold can name, in every project the caller can read, archived ones included: each project's newest 200 cases the caller reads, by number, and its newest 200 meetings the caller reads, by start.",
+});
+
 export const placeLegalHold = contract({
   name: "place-legal-hold",
   group: "records",
@@ -200,6 +235,7 @@ export const exportHeldMaterial = contract({
 
 export const holdContracts = [
   listLegalHolds,
+  listHoldChoices,
   placeLegalHold,
   releaseLegalHold,
   reactivateLegalHold,
