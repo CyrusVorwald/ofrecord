@@ -6,7 +6,6 @@ import {
   type QueryCondition,
   type QueryField,
 } from "@ofrecord/schemas/query";
-import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
 import {
@@ -22,8 +21,6 @@ import {
   ComboboxTrigger,
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
-import { Kbd } from "@ofrecord/ui/components/kbd";
 import { NativeSelect } from "@ofrecord/ui/components/native-select";
 import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import {
@@ -36,19 +33,19 @@ import {
   SheetTrigger,
 } from "@ofrecord/ui/components/sheet";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { ListFilterIcon, SearchIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { ListFilterIcon, XIcon } from "lucide-react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { selectOptions } from "@/components/fields";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { ConditionEditor, Counted, countWords } from "@/components/query/condition-editor";
 import { fieldGroups, joined } from "@/components/query/field-menu";
+import { SearchField } from "@/components/search-field";
 import { bind, inGroup, useActions } from "@/lib/actions";
 import {
   type CasesSearch,
   filterKeys,
   orders,
-  SEARCH_MS,
   sameList,
   savedOnlyKeys,
   treeOf,
@@ -569,104 +566,6 @@ function Chip({ label, clear, onClear }: { label: string; clear?: string; onClea
         </Button>
       )}
     </ButtonGroup>
-  );
-}
-
-const SEARCH_KEY = bind("/");
-
-/**
- * The search, bound to `q` a moment after the last key; "/" focuses it from anywhere but a field,
- * a dialog, or a menu, and Escape clears it. On a phone it sits behind an icon until it holds a search.
- */
-function SearchField({
-  value,
-  onChange,
-}: {
-  value: string | undefined;
-  onChange: (q: string | undefined, replace: boolean) => void;
-}) {
-  const [text, setText] = useState(value ?? "");
-  const [open, setOpen] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const sent = useRef(value);
-  const emit = useEffectEvent(onChange);
-  // Back and Forward, or clearing from elsewhere, set the field to the address.
-  useEffect(() => {
-    if (value !== sent.current) {
-      sent.current = value;
-      setText(value ?? "");
-    }
-  }, [value]);
-  useEffect(() => {
-    const q = text.trim() || undefined;
-    if (q === sent.current) return;
-    const timer = setTimeout(() => {
-      // A search typed on top of another replaces it in the history.
-      emit(q, sent.current !== undefined && q !== undefined);
-      sent.current = q;
-    }, SEARCH_MS);
-    return () => clearTimeout(timer);
-  }, [text]);
-  const reach = () => {
-    setOpen(true);
-    requestAnimationFrame(() => input.current?.focus());
-  };
-  useActions([
-    {
-      id: "search",
-      label: "Search cases",
-      key: SEARCH_KEY,
-      scope: "page",
-      kind: "focus",
-      run: reach,
-    },
-  ]);
-  const shown = open || text !== "";
-  return (
-    <>
-      {!shown && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Search"
-          onClick={reach}
-          className="size-11 md:hidden"
-        >
-          <SearchIcon aria-hidden />
-        </Button>
-      )}
-      <InputGroup
-        className={shown ? "w-full max-md:order-last max-md:h-11 md:w-60" : "w-60 max-md:hidden"}
-      >
-        <InputGroupAddon>
-          <SearchIcon aria-hidden />
-        </InputGroupAddon>
-        <InputGroupInput
-          ref={input}
-          role="searchbox"
-          aria-label="Search cases"
-          aria-keyshortcuts={SEARCH_KEY.aria}
-          placeholder="Search cases"
-          maxLength={MAX_SLUG_LENGTH}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            setText("");
-            if (sent.current !== undefined) {
-              sent.current = undefined;
-              onChange(undefined, false);
-            }
-          }}
-          onBlur={() => setOpen(false)}
-          data-touch
-        />
-        <InputGroupAddon align="inline-end" className="max-md:hidden">
-          <Kbd aria-hidden>/</Kbd>
-        </InputGroupAddon>
-      </InputGroup>
-    </>
   );
 }
 

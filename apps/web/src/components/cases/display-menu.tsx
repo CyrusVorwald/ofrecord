@@ -106,7 +106,7 @@ const localOf = (iso: string | undefined) => {
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
-function Row({ label, id, children }: { label: string; id: string; children: ReactNode }) {
+export function Row({ label, id, children }: { label: string; id: string; children: ReactNode }) {
   return (
     <Field orientation="horizontal" className="items-center justify-between gap-3">
       <FieldLabel htmlFor={id} className="shrink-0 font-normal text-muted-foreground">
@@ -245,43 +245,67 @@ export function DisplayPanel(props: DisplayProps) {
         </div>
       </Row>
       <hr className="-mx-4 border-border" />
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-muted-foreground">Columns</legend>
-        <div className="flex flex-wrap gap-1">
-          {[
-            ...caseColumns.map((c) => [c, columnNames[c]] as const),
-            ...fields.filter((f) => f.attribute).map((f) => [f.key, f.name] as const),
-          ].map(([key, words]) => (
-            <Toggle
-              key={key}
-              size="sm"
-              variant="outline"
-              pressed={display.columns.includes(key)}
-              onPressedChange={(on) =>
-                onChange({
-                  columns: on
-                    ? [...display.columns, key]
-                    : display.columns.filter((c) => c !== key),
-                })
-              }
-              className="h-11 rounded-full px-2.5 text-xs font-normal text-muted-foreground aria-pressed:border-transparent aria-pressed:text-foreground md:h-7"
-            >
-              {words}
-            </Toggle>
-          ))}
-        </div>
-      </fieldset>
-      {(props.differs || props.onSetDefault) && (
-        <div className="flex justify-end gap-2 border-t pt-3">
-          {props.differs && (
-            <Button variant="ghost" size="sm" onClick={props.onReset} touch>
-              Reset
-            </Button>
-          )}
-          {props.differs && props.onSetDefault && (
-            <SetDefault onConfirm={props.onSetDefault} whom={props.defaultFor} />
-          )}
-        </div>
+      <ColumnToggles
+        choices={[
+          ...caseColumns.map((c) => [c, columnNames[c]] as const),
+          ...fields.filter((f) => f.attribute).map((f) => [f.key, f.name] as const),
+        ]}
+        shown={display.columns}
+        onChange={(columns) => onChange({ columns })}
+      />
+      <DisplayFooter {...props} />
+    </div>
+  );
+}
+
+/** The columns as toggles, each key and its words, a list's own columns or an Object's Attributes. */
+export function ColumnToggles({
+  choices,
+  shown,
+  onChange,
+}: {
+  choices: readonly (readonly [string, string])[];
+  shown: readonly string[];
+  onChange: (columns: string[]) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-muted-foreground">Columns</legend>
+      <div className="flex flex-wrap gap-1">
+        {choices.map(([key, words]) => (
+          <Toggle
+            key={key}
+            size="sm"
+            variant="outline"
+            pressed={shown.includes(key)}
+            onPressedChange={(on) =>
+              onChange(on ? [...shown, key] : shown.filter((c) => c !== key))
+            }
+            className="h-11 rounded-full px-2.5 text-xs font-normal text-muted-foreground aria-pressed:border-transparent aria-pressed:text-foreground md:h-7"
+          >
+            {words}
+          </Toggle>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Reset, and Set default for everyone, while the reader's display differs from the View's. */
+export function DisplayFooter(
+  props: Pick<DisplayProps, "differs" | "onReset" | "onSetDefault" | "defaultFor"> & {
+    /** What the confirmation says was chosen. */
+    chose?: string;
+  },
+) {
+  if (!props.differs) return null;
+  return (
+    <div className="flex justify-end gap-2 border-t pt-3">
+      <Button variant="ghost" size="sm" onClick={props.onReset} touch>
+        Reset
+      </Button>
+      {props.onSetDefault && (
+        <SetDefault onConfirm={props.onSetDefault} whom={props.defaultFor} chose={props.chose} />
       )}
     </div>
   );
@@ -291,9 +315,11 @@ export function DisplayPanel(props: DisplayProps) {
 function SetDefault({
   onConfirm,
   whom,
+  chose = "The order, grouping, columns, and finished cases you chose",
 }: {
   onConfirm: () => void;
   whom: DisplayProps["defaultFor"];
+  chose?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -305,7 +331,7 @@ function SetDefault({
         open={open}
         onOpenChange={setOpen}
         what="display"
-        chose="The order, grouping, columns, and finished cases you chose"
+        chose={chose}
         whom={whom}
         onConfirm={onConfirm}
       />
@@ -323,7 +349,35 @@ export function DisplayMenu({
   ...props
 }: DisplayProps & { open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const name = (key: string) => props.fields.find((f) => f.key === key)?.name ?? "Attribute";
-  const words = orderWords(props.display, name);
+  return (
+    <DisplayPopover
+      open={open}
+      onOpenChange={onOpenChange}
+      words={orderWords(props.display, name)}
+      differs={props.differs}
+    >
+      <DisplayPanel {...props} />
+    </DisplayPopover>
+  );
+}
+
+/**
+ * The Display button, whose name says the order and whose dot says the display is the reader's
+ * own, and its popover, for any list's display panel.
+ */
+export function DisplayPopover({
+  open,
+  onOpenChange,
+  words,
+  differs,
+  children,
+}: {
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
+  words: string;
+  differs: boolean;
+  children: ReactNode;
+}) {
   return (
     <Popover {...(open === undefined ? {} : { open })} onOpenChange={onOpenChange}>
       <PopoverTrigger
@@ -339,7 +393,7 @@ export function DisplayMenu({
       >
         <SlidersHorizontalIcon aria-hidden />
         Display · {words}
-        {props.differs && (
+        {differs && (
           <span
             role="img"
             aria-label="Your own display"
@@ -348,7 +402,7 @@ export function DisplayMenu({
         )}
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Display" className="w-96">
-        <DisplayPanel {...props} />
+        {children}
       </PopoverContent>
     </Popover>
   );

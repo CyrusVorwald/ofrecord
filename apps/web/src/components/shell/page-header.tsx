@@ -8,6 +8,7 @@ import {
 } from "@ofrecord/ui/components/breadcrumb";
 import { Separator } from "@ofrecord/ui/components/separator";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
@@ -32,6 +33,7 @@ export function ProjectPage({
   subtitle,
   actions,
   missing,
+  fill = false,
   children,
 }: {
   crumbs: Crumb[];
@@ -40,17 +42,30 @@ export function ProjectPage({
   subtitle?: ReactNode;
   actions?: ReactNode;
   missing?: string | undefined;
+  /**
+   * The page's width and height are its content's, as a table's (an Object's Records, wave 7): from
+   * 768 px the content scrolls inside itself, so its header stays in view; a page column otherwise.
+   */
+  fill?: boolean;
   children?: ReactNode;
 }) {
   return (
     <>
       <PageHeader actions={actions} crumbs={crumbs} />
       <div
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls is reached by keyboard, even with nothing in it that takes focus.
-        tabIndex={0}
-        className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
+        // A region that scrolls is reached by keyboard, even with nothing in it that takes focus.
+        tabIndex={fill ? undefined : 0}
+        className={cn(
+          "flex flex-col md:min-h-0 md:flex-1",
+          fill ? "md:overflow-hidden" : "md:overflow-y-auto",
+        )}
       >
-        <div className="flex max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
+        <div
+          className={cn(
+            "flex flex-col gap-6 px-4 py-6 text-sm md:px-8",
+            fill ? "md:min-h-0 md:flex-1 md:pb-0" : "max-w-3xl",
+          )}
+        >
           {heading ? (
             <>
               <div className="flex flex-col gap-1">

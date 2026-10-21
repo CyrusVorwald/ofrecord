@@ -22,6 +22,7 @@ export function CaseRow({
   columns = defaultColumns,
   values,
   columnNames = {},
+  subject,
   ...props
 }: {
   row: CaseListItem;
@@ -34,6 +35,11 @@ export function CaseRow({
   /** The Attribute columns' values, by `attribute:<id>`. */
   values?: Record<string, string> | undefined;
   columnNames?: Record<string, string>;
+  /**
+   * The name of the record the list is about (a record's Cases panel): a title that only repeats
+   * it is left out, and the row leads with its process (wave 7, OBJ-X1).
+   */
+  subject?: string | undefined;
 } & Partial<ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>>) {
   const shows = (column: string) => columns.includes(column);
   const attributes = columns.filter((c) => c.startsWith("attribute:"));
@@ -42,6 +48,8 @@ export function CaseRow({
   const requirements = summary.open_requirements;
   // Beside the title from 768 px, and first on the second line below it.
   const marks = caseMarks(row);
+  // On a record's page a title that repeats the record's name says nothing; the process leads.
+  const leadsWithProcess = subject !== undefined && row.title === subject;
   return (
     <Link
       to="/projects/$projectSlug/cases/$caseId"
@@ -69,7 +77,7 @@ export function CaseRow({
       </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-2 @3xl:w-72 @3xl:flex-none">
         <span className={cn("min-w-0 truncate", ended ? "text-muted-foreground" : "font-medium")}>
-          {row.title}
+          {leadsWithProcess ? row.process_name : row.title}
         </span>
         {marks && (
           <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-3xl:hidden">
@@ -106,11 +114,14 @@ export function CaseRow({
           className="@3xl:order-last @3xl:w-8 @3xl:text-right"
         />
       )}
-      {/* On a phone, one line: the marks, the process, and the first requirement, whose words give way. */}
-      <span className="relative flex w-full min-w-0 items-baseline gap-x-3 overflow-hidden text-muted-foreground @3xl:contents">
+      {/*
+       * Narrower than 48rem, the second line: the marks, the process, and the first requirement,
+       * whose words wrap rather than hide whom it waits on (product principle 1).
+       */}
+      <span className="relative flex w-full min-w-0 flex-wrap items-baseline gap-x-3 text-muted-foreground @3xl:contents">
         {marks && <span className="flex shrink-0 items-baseline gap-1 @3xl:hidden">{marks}</span>}
-        {showProcess && (
-          <span className="max-w-1/3 shrink-0 truncate @3xl:w-40 @3xl:max-w-none">
+        {showProcess && !leadsWithProcess && (
+          <span className="max-w-full @3xl:w-40 @3xl:shrink-0 @3xl:truncate">
             {row.process_name}
           </span>
         )}
@@ -119,16 +130,19 @@ export function CaseRow({
             // On a phone the overdue mark keeps its room, and the words before it give way.
             <span
               key={r.id}
-              className={cn("flex min-w-0 items-baseline", i > 0 && "@max-3xl:hidden")}
+              className={cn(
+                "flex min-w-0 items-baseline",
+                // Narrower, the first one's parts flow on the line after the marks.
+                i > 0 ? "@max-3xl:hidden" : "@max-3xl:contents",
+              )}
             >
-              <span className="min-w-0 @max-3xl:truncate">
-                <span className="text-foreground">{r.name}</span>
-                {shows("waiting_on") && (
-                  <>
-                    <Separator />
-                    <span>{r.waiting_on}</span>
-                  </>
-                )}
+              {/* Narrower, the name gives way at the line's end and whom it waits on wraps. */}
+              <span className="min-w-0 @max-3xl:contents">
+                <span className="@max-3xl:max-w-full @max-3xl:min-w-0 @max-3xl:truncate">
+                  <span className="text-foreground">{r.name}</span>
+                  {shows("waiting_on") && <Separator />}
+                </span>
+                {shows("waiting_on") && <span className="@max-3xl:min-w-0">{r.waiting_on}</span>}
               </span>
               {r.due_text && shows("due") && (
                 <span className="shrink-0 whitespace-pre">

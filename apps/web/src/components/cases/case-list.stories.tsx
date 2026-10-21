@@ -96,7 +96,12 @@ export const EveryOpenRequirementOnAPhone: Story = {
     for (const name of ["Sentinel budget review", "Sentinel approval"])
       await expect(canvas.getByText(name)).not.toBeVisible();
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-    await expect(canvas.getByRole("link").getBoundingClientRect().height).toBeLessThanOrEqual(64);
+    // Whom it waits on wraps rather than being cut (product principle 1, wave 7).
+    const row = canvas.getByRole("link");
+    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    await expect(
+      within(row).getByText(/sentinel waiting on whoever Sentinel legal review asks/),
+    ).toBeVisible();
   },
 };
 
@@ -197,12 +202,12 @@ export const OverdueLongNameOnAPhone: Story = {
   play: async ({ canvas }) => {
     const row = canvas.getByRole("link");
     const mark = shown(within(row).getAllByText("Overdue"))[0] as HTMLElement;
-    const line = mark.closest(".overflow-hidden") as HTMLElement;
+    const line = row;
     const box = mark.getBoundingClientRect();
     await expect(box.width).toBeGreaterThan(0);
     await expect(box.right).toBeLessThanOrEqual(line.getBoundingClientRect().right + 1);
     await expect(box.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().top);
-    const name = within(row).getByText(/^Sentinel budget review by/).parentElement as HTMLElement;
+    const name = within(row).getByText(/^Sentinel budget review by/);
     await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },

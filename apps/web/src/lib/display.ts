@@ -32,10 +32,10 @@ export const viewPreferences = (projectId: string) =>
   });
 
 /** The parts of a display that differ from `base`, which is what a reader's preference keeps. */
-function changedFrom(display: ListDisplay, base: ListDisplay): Display {
+function changedFrom<D extends object>(display: D, base: D): Display {
   const changed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(display)) {
-    const was = base[key as keyof ListDisplay];
+    const was = base[key as keyof D];
     if (JSON.stringify(value) !== JSON.stringify(was)) changed[key] = value;
   }
   return changed as Display;
@@ -62,22 +62,19 @@ export const shownDisplay = (
     ).own,
   );
 
-/** The reader's row of a list, as the cache holds it. */
-function usePreference(projectId: string, view: View) {
-  return useQuery(viewPreferences(projectId)).data?.items.find(
-    (p) => p.view_key === viewKeyOf(view),
-  );
+/** The reader's row of a list, by its key, as the cache holds it. */
+function usePreference(projectId: string, key: string) {
+  return useQuery(viewPreferences(projectId)).data?.items.find((p) => p.view_key === key);
 }
 
 /**
  * Puts the reader's row of a list in the cache as it is sent, so the list answers at once; the
  * parts not named stay as they are, and a row that keeps nothing leaves.
  */
-function useStore(projectId: string, view: View) {
+function useStore(projectId: string, key: string) {
   const queryClient = useQueryClient();
   return (change: { display?: Display; filter?: QueryFilter | null; insight?: Reading | null }) =>
     queryClient.setQueryData<Preferences>(keys.viewPreferences(projectId), (held) => {
-      const key = viewKeyOf(view);
       const was = held?.items.find((p) => p.view_key === key);
       const others = (held?.items ?? []).filter((p) => p.view_key !== key);
       const row: Preference = {
@@ -97,26 +94,36 @@ function useStore(projectId: string, view: View) {
  * and the writes that change theirs, reset it, or make theirs the default for everyone.
  */
 export function useListDisplay(projectId: string, view: View) {
-  const key = keys.viewPreferences(projectId);
-  const preference = usePreference(projectId, view);
-  const { base, own, differs } = displays(view, preference);
-  const store = useStore(projectId, view);
-  const save = useWrite("set-view-preference", { invalidates: [key] });
-  const reset = useWrite("reset-view-preference", { invalidates: [key] });
+  return useKeyedDisplay(projectId, viewKeyOf(view), viewDisplay(view));
+}
+
+/**
+ * The reader's display of the list `key` names over `base`, everyone's default: a case list's, or
+ * an Object's Records' (wave 7, `records:<object id>` or a Records View's `view:<id>`), the one
+ * owner of a reader's own display for every list.
+ */
+export function useKeyedDisplay<D extends object>(projectId: string, key: string, base: D) {
+  const preference = usePreference(projectId, key);
+  const own = { ...base, ...(preference?.display ?? {}) } as D;
+  const differs = Object.keys(changedFrom(own, base)).length > 0;
+  const store = useStore(projectId, key);
+  const read = keys.viewPreferences(projectId);
+  const save = useWrite("set-view-preference", { invalidates: [read] });
+  const reset = useWrite("reset-view-preference", { invalidates: [read] });
   return {
     base,
     display: own,
     differs,
     /** Changes the reader's own display: what `change` names over theirs now. */
-    change(change: Partial<ListDisplay>) {
+    change(change: Partial<D>) {
       const display = changedFrom({ ...own, ...change }, base);
       store({ display });
-      save.mutate({ project_id: projectId, view_key: viewKeyOf(view), display });
+      save.mutate({ project_id: projectId, view_key: key, display });
     },
     /** Puts the reader's display back to the View's; a remembered filter stays. */
     reset() {
       store({ display: {} });
-      reset.mutate({ project_id: projectId, view_key: viewKeyOf(view) });
+      reset.mutate({ project_id: projectId, view_key: key });
     },
     error: save.error ?? reset.error,
   };
@@ -128,8 +135,8 @@ export function useListDisplay(projectId: string, view: View) {
  * View's own.
  */
 export function useRememberedFilter(projectId: string, view: View) {
-  const remembered = usePreference(projectId, view)?.filter ?? null;
-  const store = useStore(projectId, view);
+  const remembered = usePreference(projectId, viewKeyOf(view))?.filter ?? null;
+  const store = useStore(projectId, viewKeyOf(view));
   const save = useWrite("set-view-preference", {
     invalidates: [keys.viewPreferences(projectId)],
   });
@@ -149,9 +156,9 @@ export function useRememberedFilter(projectId: string, view: View) {
  * for everyone's; `change` keeps theirs, `reset` drops it back to the View's.
  */
 export function useOwnReading(projectId: string, view: View, fallback: Reading) {
-  const own = usePreference(projectId, view)?.insight as Reading | null | undefined;
+  const own = usePreference(projectId, viewKeyOf(view))?.insight as Reading | null | undefined;
   const shared = view.row?.definition.insight;
-  const store = useStore(projectId, view);
+  const store = useStore(projectId, viewKeyOf(view));
   const save = useWrite("set-view-preference", {
     invalidates: [keys.viewPreferences(projectId)],
   });
