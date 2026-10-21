@@ -65,6 +65,7 @@ import {
 } from "./fixtures/subrecipient.ts";
 import { largeOrNew, vendorRisk, withTable } from "./fixtures/tables.ts";
 import {
+  automaticStart,
   type HistoryNames,
   type HistorySentenceEntry,
   historyLabels,
@@ -76,6 +77,7 @@ import {
 } from "./history-sentence.ts";
 import { evidenceStanding, withSummary } from "./index.ts";
 import {
+  addThenDecide,
   approvalCard,
   asOfBeforeStart,
   caseLine,
@@ -85,6 +87,7 @@ import {
   deliveryFailure,
   inboxReason,
   jobFailure,
+  noticeAction,
   noticeLead,
   participantNotice,
   participantPage,
@@ -2849,7 +2852,28 @@ describe("how the engine writes", () => {
       ),
       participantPage.addedYou(null, "Kettle Basin Community Action Agency", null),
       participantPage.noteHelp("Kettle Basin Community Action Agency"),
+      addThenDecide(["Single audit reporting package"], "Accept"),
+      addThenDecide(["Financial report", "Performance report"], "Submit"),
+      addThenDecide([], "Submit"),
+      automaticStart(new Date("2026-10-21T08:00:00Z")),
     ];
+    expect(sentences).toEqual(
+      expect.arrayContaining([
+        "Add the single audit reporting package above, then Accept.",
+        "Add the financial report and performance report above, then Submit.",
+        "Add what is missing above, then Submit.",
+        "Opened automatically on 21 October 2026.",
+      ]),
+    );
+    // A button's label, not a sentence: what each kind asks of the reader.
+    expect(
+      (["approval", "review", "submission", "acknowledgement"] as const).map(noticeAction),
+    ).toEqual([
+      "Review and decide",
+      "Review and decide",
+      "Add what is asked",
+      "Review and acknowledge",
+    ]);
     // The approval card's own lines (ADR 0014), which the same rules hold; its status while a press
     // is recorded is a status, ADR 0014's words, not a sentence.
     const { recording, ...cardLines } = approvalCard;

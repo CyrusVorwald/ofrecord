@@ -198,6 +198,9 @@ export function DecisionPanel({
   const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
   const primary = outcomes.find((o) => o.effect === "satisfies");
   const rest = outcomes.filter((o) => o !== primary);
+  // Evidence still missing: the server refuses the satisfying Outcome for certain, so it is not
+  // offered as if it would record; the panel takes no file, the add-file control beside it does.
+  const blocked = requirement.evidence.missing.length > 0;
   const buttons = useRef<HTMLDivElement>(null);
   const outcomeAt = (index: number) => buttons.current?.querySelectorAll("button")[index]?.focus();
   useActions(decisionKeys(outcomes.length, outcomeAt));
@@ -320,7 +323,7 @@ export function DecisionPanel({
       id={o === primary ? PRIMARY : undefined}
       variant={variantOf(o, o === primary && !fileLeads)}
       pending={chosen === o.name && command.isPending}
-      disabled={command.isPending}
+      disabled={command.isPending || (blocked && o.effect.startsWith("satisfies"))}
       aria-describedby={
         [
           o === primary ? ids.confirm : confirms() && ids.confirmOther,
@@ -437,7 +440,12 @@ export function DecisionPanel({
       >
         {primary && (
           <div id={ids.confirm} className={cn("flex flex-col gap-2", other && "sr-only")}>
-            {primaryLine}
+            {/* While a file leads, the add-file control says what is missing; read it here too. */}
+            {blocked && fileLeads ? (
+              <span className="sr-only">{requirement.evidence.missing.join(" ")}</span>
+            ) : (
+              primaryLine
+            )}
             {early.line(primary.name, askedFor(primary.name)?.data)}
             <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
           </div>

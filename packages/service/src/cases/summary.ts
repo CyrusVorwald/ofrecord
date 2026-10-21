@@ -1,4 +1,4 @@
-import { caseStarted, startSentence } from "@ofrecord/engine";
+import { automaticStart, caseStarted, startSentence } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
@@ -99,7 +99,10 @@ export interface CaseHeading {
   untitled: boolean;
   processName: string;
   number: number;
-  /** "Started by Riley Requester on 1 October 2026.", the engine's sentence. */
+  /**
+   * "Started by Riley Requester on 1 October 2026.", the engine's sentence; for a Case the System
+   * started, "Opened automatically on 1 October 2026.", never "Started by System".
+   */
   started: string;
 }
 
@@ -112,18 +115,21 @@ export async function readCaseHeading(
   caseId: string,
 ): Promise<CaseHeading & { projectId: string }> {
   type Row = Pick<CaseHeading, "title" | "processName" | "number"> & { projectId: string };
-  const c = await one<Row & { record_id: string; started_at: Date; by: string; starter?: string }>(
+  const c = await one<
+    Row & { record_id: string; started_at: Date; by: string; starter?: string; system: boolean }
+  >(
     tx,
     sql`SELECT c.title, p.name AS "processName", c.number, c.project_id AS "projectId", c.record_id, c.started_at,
-               c.created_by_actor_id AS by, a.display_name AS starter
+               c.created_by_actor_id AS by, a.display_name AS starter, a.kind IS NOT DISTINCT FROM 'system' AS system
           FROM cases c JOIN processes p ON p.id = c.process_id LEFT JOIN actors a ON a.id = c.created_by_actor_id
          WHERE c.id = ${caseId}`,
   );
   if (!c) throw notFound("That case was not found.");
-  const { record_id, started_at, by, starter, ...heading } = c;
+  const { record_id, started_at, by, starter, system, ...heading } = c;
   const text = (await recordDisplayNames(tx, [c], null)).text(record_id);
   const names = starter ? { [by]: starter } : {};
-  return { ...heading, untitled: text === null, started: startSentence(names, by, started_at) };
+  const started = system ? automaticStart(started_at) : startSentence(names, by, started_at);
+  return { ...heading, untitled: text === null, started };
 }
 
 /**

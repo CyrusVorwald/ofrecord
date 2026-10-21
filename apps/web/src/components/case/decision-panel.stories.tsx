@@ -73,6 +73,32 @@ export const Ready: Story = {
 };
 
 /**
+ * Evidence still missing: the server refuses Approve for certain, so it is disabled, described by
+ * why; Return and Reject stay.
+ */
+export const EvidenceMissing: Story = {
+  name: "Evidence missing",
+  args: {
+    requirement: {
+      ...requirementOf(detail, "budget"),
+      evidence: {
+        ...requirementOf(detail, "budget").evidence,
+        missing: ["Sentinel the quote is missing."],
+      },
+    },
+    fileLeads: true,
+  },
+  play: async ({ canvas }) => {
+    const approve = canvas.getByRole("button", { name: "Approve" });
+    // Disabled as Base UI disables it: still focusable, so its description is read.
+    await expect(approve).toHaveAttribute("aria-disabled", "true");
+    await expect(approve).toHaveAccessibleDescription("Sentinel the quote is missing.");
+    for (const name of ["Return", "Reject"])
+      await expect(canvas.getByRole("button", { name })).toHaveAttribute("aria-disabled", "false");
+  },
+};
+
+/**
  * For a delegator under a delegation in force (2): "Decide for Sam Lee" over the Outcomes the
  * delegated action allows, and each body names whom the decision is for.
  */

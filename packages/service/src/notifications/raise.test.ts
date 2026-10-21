@@ -135,7 +135,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     const mail = (await h.mailTo("requester")).filter(
       (m) =>
         m.subject === `Purchase request (Case ${c.number})` &&
-        m.text.includes("Open Deadline tracking failed: Budget review\n"),
+        m.text.includes("Review and acknowledge\n"),
     );
     expect(mail).toHaveLength(1);
     const message = mail[0] as OutboundEmail;
@@ -161,7 +161,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       const mail = (await h.mailTo("admin")).filter(
         (m) =>
           m.subject === `Purchase request (Case ${c.number})` &&
-          m.text.includes("Open Deadline tracking failed: Budget review\n"),
+          m.text.includes("Review and acknowledge\n"),
       );
       expect(mail).toHaveLength(1);
     } finally {

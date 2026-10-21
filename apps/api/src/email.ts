@@ -10,6 +10,7 @@ import {
   isServiceError,
   type LinkRejection,
   linkRejectionMessages,
+  type ParticipantView,
   type ResolvedLink,
   type Service,
   type ServiceError,
@@ -64,8 +65,8 @@ const formOf = (c: Context, options?: { all: true }) =>
   c.req.parseBody(options).catch(() => ({}) as Record<string, undefined>);
 
 /**
- * The fields a decision form sends; a repeated `evidence_id`, the items the page showed, arrives as
- * a list. A held Check's group sends `reason_kind_<run>` when a reason is chosen and `reason_<run>`.
+ * The fields a decision form sends: with a file chosen, the file and what it is, as the evidence
+ * path takes them; a repeated `evidence_id`, the items the page showed, arrives as a list. A held Check's group sends `reason_kind_<run>` when a reason is chosen and `reason_<run>`.
  * Each ask ticked sends `asks`, what it is about and the Outcomes it belongs to.
  */
 async function formFields(c: Context) {
@@ -76,8 +77,13 @@ async function formFields(c: Context) {
   const runIds = new Set(
     Object.keys(body).flatMap((k) => /^reason_(?:kind_)?([0-9a-f-]{36})$/.exec(k)?.[1] ?? []),
   );
+  const file = [body.file].flat()[0];
   return {
     outcome: text(body.outcome)?.trim() ?? "",
+    /** The file chosen on a page that takes one; none when nothing was chosen. */
+    file: file instanceof File && file.size > 0 ? file : undefined,
+    documentTypeSlug: text(body.document_type_slug) ?? "",
+    name: text(body.name)?.trim() ?? "",
     rationale: text(body.rationale) ?? "",
     conditionText: text(body.condition_text) ?? "",
     evidenceIds: list(body.evidence_id),
@@ -314,34 +320,42 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return o;
   };
 
-  email.post("/:link/decide", formLimit, async (c) => {
-    const o = await interacted(c);
-    if ("page" in o) return o.page;
-    const { link, signedIn } = o;
-    const fields = await formFields(c);
-    if (!fields.outcome) {
-      return notice(
-        c,
-        400,
-        "Choose an outcome",
-        "Nothing was recorded. Go back and press one of the buttons.",
-      );
-    }
-    const overrides = reasonsSent(fields);
-    // What the participant's page showed, for the page after: the link is used once this records.
-    const viewed = participating(o) ? await service.participantView(link) : undefined;
+  /**
+   * The file a decision form posts with its Outcome, added first under the same link checks, so one
+   * press adds the file chosen and decides citing it, in place of any it replaced. Nothing chosen,
+   * nothing is added. A file refused is the page again with why at the file and what was typed kept.
+   */
+  async function addPosted(c: Context, o: Opened, fields: DecisionFields) {
+    const { file } = fields;
+    if (!file) return { fields };
     try {
-      await service.execute(
-        "decide",
-        emailCaller(link, signedIn),
-        decideBody(link, fields, overrides),
-      );
+      const added = await service.emailAddEvidence(o.link, {
+        ...(o.signedIn ? { signedInAs: o.signedIn.actor.id } : {}),
+        file: {
+          body: file.stream(),
+          contentType: file.type,
+          sizeBytes: file.size,
+          originalName: file.name,
+        },
+        documentTypeSlug: fields.documentTypeSlug,
+        ...(fields.name ? { name: fields.name } : {}),
+      });
+      const shown = fields.evidenceIds.filter((id) => id !== added.supersedes);
+      return { fields: { ...fields, evidenceIds: [...shown, added.evidenceId] }, added: true };
     } catch (error) {
-      return formRefused(c, o, "Nothing was recorded", error, (message, refused) =>
-        refusedDecision(fields, overrides, message, refused),
-      );
+      return {
+        page: await formRefused(c, o, "Nothing was recorded", error, (problem) => ({
+          uploadRefusal: problem,
+          rationale: fields.rationale,
+          conditionText: fields.conditionText,
+          asks: { given: fields.asks },
+        })),
+      };
     }
-    // The decision is recorded: a page that cannot be shown must not say it was not.
+  }
+
+  /** The page after a recorded decision; one that cannot be shown must not say it was not. */
+  async function recordedPage(c: Context, link: ResolvedLink, viewed?: ParticipantView) {
     try {
       if (viewed) return participantDonePage(c, viewed);
       const shown = await service.emailUsedLink({
@@ -360,6 +374,41 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       console.error(c.get("requestId"), error);
       return notice(c, 200, "Your decision was recorded", "This page could not be shown.");
     }
+  }
+
+  email.post("/:link/decide", uploadLimit, async (c) => {
+    const o = await interacted(c);
+    if ("page" in o) return o.page;
+    const { link, signedIn } = o;
+    const posted = await formFields(c);
+    if (!posted.outcome) {
+      return notice(
+        c,
+        400,
+        "Choose an outcome",
+        "Nothing was recorded. Go back and press one of the buttons.",
+      );
+    }
+    const withFile = await addPosted(c, o, posted);
+    if ("page" in withFile) return withFile.page;
+    const { fields } = withFile;
+    const overrides = reasonsSent(fields);
+    // What the participant's page showed, for the page after: the link is used once this records.
+    const viewed = participating(o) ? await service.participantView(link) : undefined;
+    try {
+      await service.execute(
+        "decide",
+        emailCaller(link, signedIn),
+        decideBody(link, fields, overrides),
+      );
+    } catch (error) {
+      // A file added stays added, and the page says so beside why nothing was recorded.
+      return formRefused(c, o, "Nothing was recorded", error, (message, refused) => ({
+        ...refusedDecision(fields, overrides, message, refused),
+        ...(withFile.added ? { done: "file" as const } : {}),
+      }));
+    }
+    return recordedPage(c, link, viewed);
   });
 
   email.post("/:link/resend", formLimit, async (c) => {

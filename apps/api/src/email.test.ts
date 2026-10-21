@@ -476,9 +476,11 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const page = await (await t.app.request(`/email/${check}`)).text();
     const firstForm = page.indexOf('action="/email/');
     expect(firstForm).toBeGreaterThan(-1);
+    // Each in the conditions under what is asked, said once, before the Evidence and every form.
     for (const sentence of view.requirement.missing) {
-      const at = page.indexOf(`<li>${escapeHtml(sentence)}</li>`);
+      const at = page.indexOf(`${escapeHtml(sentence)}</p></li>`);
       expect(at).toBeGreaterThan(-1);
+      expect(at).toBeLessThan(page.indexOf(">Evidence</h2>"));
       expect(at).toBeLessThan(firstForm);
     }
     expect(page).toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
@@ -783,13 +785,14 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     await t?.close();
   });
 
-  it("shows the upload form above the decision, saying what each file replaces", async () => {
+  it("shows the upload in the decision's form, above its reason, saying what each file replaces", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     const form =
-      /<form method="post" action="([^"]+)" enctype="multipart\/form-data"[^>]*>([\s\S]*?)<\/form>/.exec(
+      /<form method="post" action="([^"]+)" id="decision" enctype="multipart\/form-data"[^>]*>([\s\S]*?)<\/form>/.exec(
         page,
       );
-    expect(form?.[1]).toBe(`/email/${secret}/evidence`);
+    expect(form?.[1]).toBe(`/email/${secret}/decide#decision`);
+    expect(form?.[2]).toContain(`formaction="/email/${secret}/evidence"`);
     expect([...(form?.[2] ?? "").matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
       "quote",
       "justification",
@@ -896,6 +899,51 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(
       (await (await t.app.request(`/email/${secret}`)).text()).match(/name="outcome"/g),
     ).toBeTruthy();
+  });
+
+  /** A decision posted from the page with a file chosen, as one press of an Outcome sends it. */
+  const decideWith = async (outcome: string, file: File) => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const form = /id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(page)?.[1] ?? "";
+    const body = new FormData();
+    for (const m of form.matchAll(/<input type="hidden" name="evidence_id" value="([^"]*)">/g))
+      body.append("evidence_id", m[1] ?? "");
+    body.set("file", file);
+    body.set("document_type_slug", "quote");
+    body.set("rationale", "The second quote.");
+    body.set("outcome", outcome);
+    return t.app.request(`/email/${secret}/decide`, { method: "POST", headers: { origin }, body });
+  };
+
+  it("keeps a file chosen with a decision refused, and says both", async () => {
+    const before = (await documentEvidence()).length;
+    const response = await decideWith(
+      "Nope",
+      new File(["Second quote."], "second.txt", { type: "text/plain" }),
+    );
+    expect(response.status).toBe(422);
+    const page = await response.text();
+    expect(page).toContain(">Not recorded</div>");
+    expect(page).toContain(">File added</div>");
+    // What was typed is kept.
+    expect(page).toContain(">The second quote.</textarea>");
+    expect((await documentEvidence()).length).toBe(before + 1);
+  });
+
+  it("adds the file chosen and decides citing it, in one press", async () => {
+    const response = await decideWith(
+      "Submit",
+      new File(["Third quote, 180 each."], "third.txt", { type: "text/plain" }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Decision recorded");
+    const added = (await documentEvidence()).at(-1);
+    const cited = await query<{ evidence_ids: string[] }>(
+      t,
+      sql`SELECT d.evidence_ids FROM decisions d WHERE d.case_id = ${caseId} AND d.outcome = 'Submit'
+           ORDER BY d.id DESC LIMIT 1`,
+    );
+    expect(cited[0]?.evidence_ids).toContain(added?.id);
   });
 });
 

@@ -519,7 +519,8 @@ async function assignmentDrop(
   if (assignment.final_state) return { drop: "case_ended" };
   if (assignment.status !== "open") return { drop: "closed" };
   const loaded = await loadCase(ctx, { caseId: assignment.case_id });
-  const requirements = evaluate(loaded.state, ctx.now).requirements;
+  // Read as its recipient, so the engine's sentences say "you" of them: "You set a condition".
+  const requirements = evaluate(loaded.state, ctx.now, undefined, notice.actor_id).requirements;
   const requirement = requirements.find((r) => r.id === assignment.requirement_id);
   const asked = recipientsOf(assignment.assignee_actor_id, requirement).includes(notice.actor_id);
   const mayComplete = await holds(
@@ -542,6 +543,7 @@ async function assignmentDrop(
     requirements,
     requirement: {
       name: requirement.name,
+      kind: requirement.kind,
       // A raised acknowledgement's addition recorded the failure as its reason (raise.ts).
       ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
         ? { raised: requirement.changedBy.reason }

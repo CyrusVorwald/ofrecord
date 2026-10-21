@@ -9,7 +9,7 @@ import {
   REVIEW,
   submitReports,
 } from "../testing/participants.ts";
-import { shownChecklist, without } from "./landing.ts";
+import { blockedBy, shownChecklist, without } from "./landing.ts";
 
 describe("shownChecklist", () => {
   const met = {
@@ -27,6 +27,35 @@ describe("shownChecklist", () => {
     expect(shownChecklist([met, checks], false).checklistSummary).toBe(
       "1 thing to look at before you decide.",
     );
+  });
+});
+
+describe("blockedBy", () => {
+  const outcomes = [
+    { name: "Accept", effect: "satisfies", rationaleRequired: false },
+    { name: "Return", effect: "returns", rationaleRequired: true },
+  ] as const;
+  const missing = ["The single audit reporting package is missing."];
+
+  it("keeps the satisfying Outcome where the page takes the file, saying to add it first", () => {
+    expect(
+      blockedBy([...outcomes], missing, {
+        allowed: true,
+        types: ["Single audit reporting package"],
+      }),
+    ).toEqual({
+      sentence: "Add the single audit reporting package above, then Accept.",
+      here: true,
+    });
+  });
+
+  it("says what is missing where the page cannot take it, and nothing when nothing is", () => {
+    expect(blockedBy([...outcomes], missing, { allowed: false, types: [] })).toEqual({
+      sentence: "The single audit reporting package is missing.",
+      here: false,
+    });
+    expect(blockedBy([...outcomes], [], { allowed: true, types: [] })).toBeUndefined();
+    expect(blockedBy([outcomes[1]], missing, { allowed: true, types: [] })).toBeUndefined();
   });
 });
 

@@ -56,6 +56,8 @@ interface EmailAdded {
   documentId: string;
   documentVersionId: string;
   evidenceId: string;
+  /** The Evidence item the file replaced as a new Version of its Document, if any. */
+  supersedes: string | null;
 }
 
 /** Refuses a type the Requirement does not take, by the engine's rule, before any bytes are stored. */
@@ -115,7 +117,7 @@ export async function emailAddEvidence(
       "history_id" in answer && answer.history_id
         ? await one<EmailAdded>(
             ctx.tx,
-            sql`SELECT e.id AS "evidenceId", dv.document_id AS "documentId", e.document_version_id AS "documentVersionId"
+            sql`SELECT e.id AS "evidenceId", dv.document_id AS "documentId", e.document_version_id AS "documentVersionId", e.supersedes_evidence_id AS supersedes
                   FROM evidence e JOIN document_versions dv ON dv.id = e.document_version_id WHERE e.history_id = ${answer.history_id}`,
           )
         : undefined;

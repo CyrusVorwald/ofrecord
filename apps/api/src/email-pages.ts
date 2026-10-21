@@ -1,6 +1,7 @@
 import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
+  type Blocked,
   type CaseHeading,
   commentHtml,
   fileSizeText,
@@ -187,9 +188,18 @@ const describedBy = (id: string, problem: string | undefined, help = "") =>
       ? html` aria-describedby="${help}"`
       : "";
 
-/** The card a file is added on, posting to the link's evidence path, with Add file at its end. */
-const uploadCard = (secret: string, fields: Markup) =>
-  html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
+/**
+ * The card a file is added on, with Add file at its end. Inside the decision's form it is part of
+ * that form (DocuSign's one page, one Finish): Add file posts the form to the link's evidence path,
+ * and an Outcome's button posts the file chosen with the decision, so nothing chosen is dropped. A
+ * page with no decision has the card as its own form.
+ */
+const uploadCard = (secret: string, fields: Markup, inForm: boolean) =>
+  inForm
+    ? html`<div class="${ui.card}"><div class="${ui.cardContent} flex flex-col gap-5 text-base">${fields}
+<button type="submit" formaction="${base(secret)}/evidence" class="${ui.buttonOutline}">Add file</button>
+</div></div>`
+    : html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
 <div class="${ui.cardContent} flex flex-col gap-5 text-base">${fields}
 <button type="submit" class="${ui.buttonOutline}">Add file</button>
 </div>
@@ -221,7 +231,7 @@ const uploadSection = (typed: Typed, ...parts: (Markup | string)[]) =>
  * be a new version of a document already added says so under the list. A name is asked for only
  * when some type makes a new document. A refused file says why at the file.
  */
-function uploadForm(secret: string, view: LandingView, typed: Typed) {
+function uploadForm(secret: string, view: LandingView, typed: Typed, inForm: boolean) {
   const { upload } = view;
   const problem = typed.uploadRefusal;
   // Nothing more can be added now, but the reason the last file was not still shows.
@@ -243,19 +253,20 @@ ${
 <input id="upload-name" type="text" name="name" maxlength="${MAX_NAME_LENGTH}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
     : ""
 }`,
+    inForm,
   );
 }
 
 /**
- * A comment on the case, top-level, in markdown as typed (DECISIONS.md, the emailed comment form).
- * One not posted comes back in the field with why above it.
+ * A comment on the case, top-level, in markdown as typed (DECISIONS.md, the emailed comment form),
+ * under the thread it joins, as GitHub keeps its comment box apart from the review: never between
+ * the decision's reason and its buttons. One not posted comes back in the field with why above it.
  */
-function commentForm(secret: string, view: LandingView, typed: Typed) {
-  if (!view.mayComment) return "";
+function commentForm(secret: string, typed: Typed) {
   const problem = typed.comment?.problem;
-  return html`<form method="post" action="${base(secret)}/comment#comment" id="comment" class="flex flex-col gap-3 border-t pt-6">
+  return html`<form method="post" action="${base(secret)}/comment#comment" id="comment" class="flex flex-col gap-3">
 ${typed.done === "comment" ? alert("success", "Comment posted") : ""}
-<label for="comment-body" class="${ui.label}">Comment</label>
+<label for="comment-body" class="${ui.label}">Add a comment</label>
 ${fieldProblem("comment-error", problem)}
 <textarea id="comment-body" name="body" rows="4" maxlength="${COMMENT_MAX}"${describedBy("comment-error", problem)} class="${ui.textarea}">${typed.comment?.text ?? ""}</textarea>
 <button type="submit" class="${ui.buttonOutline}">Comment</button>
@@ -296,9 +307,10 @@ ${fieldProblem(`${field}-error`, problem)}
 }
 
 /**
- * What must be true before the decision completes the Requirement, at the top of the form, as the
- * web app lists it above its decision (GitHub's merge box): the engine's lines, each after a mark
- * that says whether it holds, the met ones muted. Static, so it needs no script.
+ * What must be true before the decision completes the Requirement, under what is asked at the top
+ * of the page, so a phone's first screen shows them beside the bar (GitHub's merge box lists its
+ * conditions right above Merge): the engine's lines, each after a mark that says whether it holds,
+ * the met ones muted. Static, so it needs no script.
  */
 function conditionsList(view: LandingView) {
   // A submission's form lists its Checks' runs under it, the same sentence with its reasons, so
@@ -306,12 +318,12 @@ function conditionsList(view: LandingView) {
   const lines = view.requirement.checklist.filter((l) => !(view.checks && l.kind === "checks"));
   if (!lines.length) return "";
   const summary = view.requirement.checklistSummary;
-  return html`${summary ? html`<p id="conditions-summary" class="font-medium text-pretty">${summary}</p>` : ""}<ul aria-label="Before you decide"${summary ? html` aria-describedby="conditions-summary"` : ""} class="flex flex-col gap-2">${lines.map(
+  return html`<div id="conditions" class="flex flex-col gap-2">${summary ? html`<p id="conditions-summary" class="font-medium text-pretty">${summary}</p>` : ""}<ul aria-label="Before you decide"${summary ? html` aria-describedby="conditions-summary"` : ""} class="flex flex-col gap-2">${lines.map(
     (l) => {
       const { icon, said } = markOf(l);
       return html`<li class="flex gap-3">${raw(icon)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${said}: </span>${l.sentence}</p></li>`;
     },
-  )}</ul>`;
+  )}</ul></div>`;
 }
 
 /**
@@ -327,40 +339,71 @@ function markOf(l: LandingView["requirement"]["checklist"][number]) {
   return { icon: ui.iconPending, said: "Not yet" };
 }
 
+/** A ticked ask's posted value: what it is about and the Outcomes it belongs to. */
+const askValue = (c: NonNullable<LandingView["asks"]>["candidates"][number]) =>
+  JSON.stringify({ about: c.about, outcomes: c.outcomes });
+
 /**
  * What a Return asks the requester to fix, named by hand (A; docs/assisted-submission.md, Return
  * asks): a checkbox per candidate, labelled by its sentence, each posting what it is about and the
- * Outcomes it belongs to; the server keeps a tick for one of those and drops it for any other. No
- * script, so the group stands whichever button is pressed. A refusal shows between the legend and
- * the boxes.
+ * Outcomes it belongs to; the server keeps a tick for one of those and drops it for any other. Folded,
+ * as GitHub details only the verdict chosen, so approving needs no scroll past it: open once a
+ * refusal names it or a box is ticked. The Checks' and documents' asks first, then "Change a field"
+ * folded again. No script, so the group stands whichever button is pressed. A refusal shows between
+ * the legend and the boxes.
  */
 function asksFieldset(view: LandingView, typed: Typed) {
   if (!view.asks) return "";
   const problem = typed.asks?.problem;
   const given = new Set(typed.asks?.given ?? []);
-  return html`<fieldset class="${fieldsetClasses}" aria-describedby="${`asks-help${problem ? " asks-error" : ""}`}">
+  const box = (c: NonNullable<LandingView["asks"]>["candidates"][number]) =>
+    choice("checkbox", "asks", askValue(c), given.has(askValue(c)), c.text);
+  const fields = view.asks.candidates.filter((c) => "field" in c.about);
+  const others = view.asks.candidates.filter((c) => !("field" in c.about));
+  const open = (list: typeof fields) => list.some((c) => given.has(askValue(c)));
+  const nested = fields.length
+    ? html`<details${open(fields) ? html` open` : ""}><summary class="${textLink} flex min-h-11 cursor-pointer items-center">Change a field (${fields.length})</summary><div class="flex flex-col">${fields.map(box)}</div></details>`
+    : "";
+  return html`<details id="asks"${problem || given.size ? html` open` : ""}><summary class="${textLink} flex min-h-11 cursor-pointer items-center">If you send it back: what must they fix?</summary>
+<fieldset class="${fieldsetClasses} mt-2" aria-describedby="${`asks-help${problem ? " asks-error" : ""}`}">
 <legend class="px-1 font-medium">Asks</legend>
 <p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>
 ${fieldProblem("asks-error", problem)}
-<div class="flex flex-col">${view.asks.candidates.map((c) => {
-    const value = JSON.stringify({ about: c.about, outcomes: c.outcomes });
-    return choice("checkbox", "asks", value, given.has(value), c.text);
-  })}</div>
-</fieldset>`;
+<div class="flex flex-col">${others.map(box)}</div>${nested}
+</fieldset></details>`;
 }
 
-/** An Outcome's button, posting its name: the satisfying one in the brand colour, a rejection or veto destructive. */
-const outcomeButton = (o: { name: string; effect: string }) =>
-  html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" || o.effect === "vetoes" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
+/** An Outcome's look: the satisfying one in the brand colour, a rejection or veto destructive. */
+const outcomeClasses = (o: { effect: string }) =>
+  o.effect === "satisfies"
+    ? ui.button
+    : o.effect === "rejects" || o.effect === "vetoes"
+      ? ui.buttonDestructive
+      : ui.buttonOutline;
+
+/**
+ * An Outcome's button, posting its name and skipping the file field's own check, so Return or
+ * Reject never waits on a file. The satisfying one, while the page cannot take what it is missing,
+ * is disabled and described by the line that says why; the server refuses it either way.
+ */
+const outcomeButton = (
+  o: { name: string; effect: string },
+  blocked: Blocked | undefined,
+  extra: { form?: string; classes?: string } = {},
+) => {
+  const off = o.effect.startsWith("satisfies") && blocked && !blocked.here;
+  return html`<button type="submit"${extra.form ? html` form="${extra.form}"` : ""} name="outcome" value="${o.name}" formnovalidate${off ? html` disabled aria-describedby="decide-line"` : ""} class="${outcomeClasses(o)}${extra.classes ? ` ${extra.classes}` : ""}">${o.name}</button>`;
+};
 
 /**
  * The decision's form, posting to the link's decide path and opening at `#decision` when refused,
- * with the Evidence it cites. Enter in a field submits the form by its first button, which, by the
- * dialog method, posts nothing.
+ * with the Evidence it cites, and the file to add when the page takes one, so it posts as
+ * multipart. Enter in a field submits the form by its first button, which, by the dialog method,
+ * posts nothing.
  */
 const decisionShell = (secret: string, evidence: { id: string }[], inner: Markup) =>
-  html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
-<button type="submit" formmethod="dialog" hidden></button>
+  html`<form method="post" action="${base(secret)}/decide#decision" id="decision" enctype="multipart/form-data" class="flex flex-col gap-3">
+<button type="submit" formmethod="dialog" formnovalidate hidden></button>
 ${evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
 ${inner}
 </form>`;
@@ -396,10 +439,22 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
   return decisionShell(
     secret,
     view.evidence,
-    html`${conditionsList(view)}
+    html`${uploadSection(typed, uploadForm(secret, view, typed, true))}
 ${checksList(view, typed)}
 ${reason}${asksFieldset(view, typed)}`,
   );
+}
+
+/**
+ * The line over the bar's buttons: why the satisfying Outcome cannot record yet, or, while a
+ * condition is not met, the engine's count of them, a link up to the list, so the person sees why
+ * before pressing (GitHub's "Merging is blocked" sits over Merge). None once ready.
+ */
+function barLine(view: LandingView) {
+  const { blocked, checklist, checklistSummary } = view.requirement;
+  if (blocked) return html`<p id="decide-line" class="text-sm text-pretty">${blocked.sentence}</p>`;
+  if (!checklistSummary || checklist.every((l) => l.met)) return "";
+  return html`<p id="decide-line" class="text-sm text-pretty"><a href="#conditions" class="${textLink}">${checklistSummary}</a></p>`;
 }
 
 /**
@@ -407,31 +462,25 @@ ${reason}${asksFieldset(view, typed)}`,
  * keeps Finish in its bar: CSS alone (`position: sticky`), so it needs no script, at the end of the
  * page so it rests above the footer once the page is read to its end. Each posts the decision form
  * by its id; the satisfying Outcome leads, then the others, a rejection or veto in the destructive
- * colour. A group named for what it does, so a screen reader finds it as one place.
+ * colour. A group named for what it does, so a screen reader finds it as one place, under the line
+ * that says what still stands in the way.
  */
 function decisionBar(view: LandingView) {
   const ordered = [
     ...view.outcomes.filter((o) => o.effect === "satisfies"),
     ...view.outcomes.filter((o) => o.effect !== "satisfies"),
   ];
-  const classes = (o: LandingView["outcomes"][number]) =>
-    o.effect === "satisfies"
-      ? ui.button
-      : o.effect === "rejects" || o.effect === "vetoes"
-        ? ui.buttonDestructive
-        : ui.buttonOutline;
-  return html`<div role="group" aria-label="Decide" class="sticky bottom-0 z-10 -mx-5 flex flex-wrap gap-3 border-t bg-background px-5 py-3">${ordered.map(
-    (o) =>
-      html`<button type="submit" form="decision" name="outcome" value="${o.name}" class="${classes(o)} flex-auto">${o.name}</button>`,
-  )}</div>`;
+  return html`<div class="sticky bottom-0 z-10 -mx-5 flex flex-col gap-2 border-t bg-background px-5 py-3">${barLine(view)}<div role="group" aria-label="Decide" class="flex flex-wrap gap-3">${ordered.map(
+    (o) => outcomeButton(o, view.requirement.blocked, { form: "decision", classes: "flex-auto" }),
+  )}</div></div>`;
 }
+
+/** Whether this person may decide the Requirement now, signed in as it needs or not. */
+const mayDecide = (view: LandingView) => !view.cannotDecide && view.outcomes.length > 0;
 
 /** Whether the page shows the decision form, and so its bar. */
 const decides = (view: LandingView, signedInAs?: string) =>
-  !signedInAs &&
-  !(view.signIn.required && !view.signIn.satisfied) &&
-  !view.cannotDecide &&
-  view.outcomes.length > 0;
+  !signedInAs && !(view.signIn.required && !view.signIn.satisfied) && mayDecide(view);
 
 /** Whether a refusal is about the Condition's text, which is said at its field (2). */
 const atCondition = (code?: string) =>
@@ -460,16 +509,13 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: s
     (code) => code === "rationale-required" || atCondition(code),
     view.asks ? undefined : typed.asks?.problem,
   );
-  const decide =
-    view.cannotDecide || view.outcomes.length === 0
-      ? alert("default", "You cannot decide now", view.cannotDecide)
-      : html`${refused}${decisionForm(secret, view, typed)}`;
-  return uploadSection(
-    typed,
-    uploadForm(secret, view, typed),
-    decide,
-    commentForm(secret, view, typed),
-  );
+  if (!mayDecide(view))
+    return uploadSection(
+      typed,
+      uploadForm(secret, view, typed, false),
+      alert("default", "You cannot decide now", view.cannotDecide),
+    );
+  return html`${refused}${decisionForm(secret, view, typed)}`;
 }
 
 /** A deadline, the engine's sentence; once passed, with the clock, in amber. */
@@ -488,16 +534,21 @@ const facts = (items: { label: string; value: string }[]) =>
 
 /**
  * What the Requirement still needs of this person: its name, who it waits on and when it is due,
- * what is missing, then, quietly, why this person may act and why the Requirement applies.
+ * the decision's conditions when they may decide, else what is missing, then, quietly, why this
+ * person may act and why the Requirement applies.
  */
 function asked(view: LandingView) {
   const r = view.requirement;
+  // Beside a decision the conditions say what is missing and the deadline, each once.
+  const conditions = mayDecide(view) ? conditionsList(view) : "";
+  const listed = (kind: string) => conditions !== "" && r.checklist.some((l) => l.kind === kind);
   return html`<section class="flex flex-col gap-3">
 ${subheading(r.name)}
 ${r.explanation ? html`<p class="text-pretty">${r.explanation}</p>` : ""}
-${dueLine(r)}
+${listed("deadline") ? "" : dueLine(r)}
+${conditions}
 ${
-  r.missing.length
+  r.missing.length && !listed("evidence")
     ? html`<div class="flex flex-col gap-1"><p>Still needed:</p><ul class="list-disc space-y-1 pl-5">${r.missing.map((m) => html`<li>${m}</li>`)}</ul></div>`
     : ""
 }
@@ -531,11 +582,13 @@ ${
 }
 
 /**
- * The case's discussion, read only: the latest threads, oldest first, each comment's author and
- * time, then its markdown rendered, or that it was deleted; replies under their comment.
+ * The case's discussion: the latest threads, oldest first, each comment's author and time, then
+ * its markdown rendered, or that it was deleted; replies under their comment; then the box to add
+ * one, where the person may post it.
  */
-function comments(view: LandingView) {
-  if (!view.comments.length) return "";
+function comments(secret: string, view: LandingView, typed: Typed, mayPost: boolean) {
+  const form = mayPost && view.mayComment ? commentForm(secret, typed) : "";
+  if (!view.comments.length && !form) return "";
   const item = (c: LandingComment): Markup =>
     html`<li class="flex flex-col gap-1"><p class="flex flex-wrap items-baseline gap-x-2 text-sm"><span class="font-medium">${c.author}</span><span class="text-muted-foreground">${c.at}</span></p>${
       c.body === null
@@ -545,7 +598,8 @@ function comments(view: LandingView) {
   return html`<section class="flex flex-col gap-3">
 ${subheading("Comments")}
 ${view.earlierText ? html`<p class="text-sm text-muted-foreground">${view.earlierText}</p>` : ""}
-<ul class="flex flex-col gap-5">${view.comments.map(item)}</ul>
+${view.comments.length ? html`<ul class="flex flex-col gap-5">${view.comments.map(item)}</ul>` : ""}
+${form}
 </section>`;
 }
 
@@ -571,7 +625,7 @@ ${view.case.ended ? alert("default", view.case.ended) : ""}
 ${asked(view)}
 ${facts(view.case.facts)}
 ${evidence(secret, view)}
-${comments(view)}
+${comments(secret, view, typed, !other && !(view.signIn.required && !view.signIn.satisfied))}
 ${actions(secret, view, typed, other)}
 ${decides(view, other) ? decisionBar(view) : ""}
 ${footer([view.link.life, `Not ${view.recipient.name}? Close this page.`])}`,
@@ -659,7 +713,7 @@ function neededList(secret: string, view: ParticipantView) {
  * it is the one there is, sent as it is. Once nothing is missing it is folded under the checklist,
  * open again to say why a file was not added, which shows at the file.
  */
-function participantUpload(secret: string, view: ParticipantView, typed: Typed) {
+function participantUpload(secret: string, view: ParticipantView, typed: Typed, inForm: boolean) {
   const { upload } = view;
   const problem = typed.uploadRefusal;
   if (!upload.allowed || !upload.accepts.length)
@@ -672,6 +726,7 @@ function participantUpload(secret: string, view: ParticipantView, typed: Typed) 
     secret,
     html`${several ? typeSelect(choices, upload.chosen, true) : html`<input type="hidden" name="document_type_slug" value="${first?.slug ?? ""}">`}
 ${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem)}`,
+    inForm,
   );
   if (missing.length) return form;
   return html`<details${problem ? html` open` : ""}><summary class="${textLink} cursor-pointer">Add or replace a file</summary>
@@ -679,19 +734,23 @@ ${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem
 }
 
 /**
- * The decision as the participant sees it: once nothing is missing the line that says so, then
- * the satisfying Outcome's button, then their optional note, which posts with it, and any other
- * Outcome; a refusal of the note shows at it, any other above the form.
+ * The decision as the participant sees it, one form with the file to add (DocuSign's one page and
+ * its Finish last): the line that says nothing is missing, or what to add first; their optional
+ * note, which posts with it; then the satisfying Outcome's button, and any other Outcome. A refusal
+ * of the note shows at it, any other above the form.
  */
 function participantDecision(secret: string, view: ParticipantView, typed: Typed) {
-  if (!view.outcomes.length) return "";
+  const upload = participantUpload(secret, view, typed, view.outcomes.length > 0);
+  if (!view.outcomes.length) return uploadSection(typed, upload);
+  const line = view.blocked?.sentence ?? view.ready;
   return html`${notRecorded(typed, (code) => code === "rationale-required")}${decisionShell(
     secret,
     view.evidence,
-    html`${view.ready ? html`<p class="text-pretty">${view.ready}</p>` : ""}
-${view.outcomes.filter((o) => o.effect === "satisfies").map(outcomeButton)}
-<div class="mt-3">${reasonField("Note", view.noteHelp, typed)}</div>
-${view.outcomes.filter((o) => o.effect !== "satisfies").map(outcomeButton)}`,
+    html`${uploadSection(typed, upload)}
+${line ? html`<p id="decide-line" class="text-pretty">${line}</p>` : ""}
+${reasonField("Note", view.noteHelp, typed)}
+<div class="mt-3 flex flex-col gap-3">${view.outcomes.filter((o) => o.effect === "satisfies").map((o) => outcomeButton(o, view.blocked))}
+${view.outcomes.filter((o) => o.effect !== "satisfies").map((o) => outcomeButton(o, view.blocked))}</div>`,
   )}`;
 }
 
@@ -720,7 +779,7 @@ ${returnedTo(view)}
 ${r.hint ? html`<p class="text-pretty">${r.hint}</p>` : ""}
 ${dueLine(r)}
 ${neededList(secret, view)}
-${uploadSection(typed, participantUpload(secret, view, typed), participantDecision(secret, view, typed))}
+${participantDecision(secret, view, typed)}
 ${footer([view.addedYou, view.link.life])}`,
   );
 }

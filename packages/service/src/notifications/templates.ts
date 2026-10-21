@@ -7,10 +7,11 @@ import {
   inboxReason,
   jobFailure,
   meetingInvitation,
+  noticeAction,
   noticeLead,
   participantNotice,
 } from "@ofrecord/engine";
-import type { ChecksCeiling } from "@ofrecord/schemas";
+import type { ChecksCeiling, requirementKinds } from "@ofrecord/schemas";
 import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import { palette, radius, type Token } from "../palette.ts";
@@ -30,6 +31,8 @@ export interface Addressed {
 }
 
 /** A notice of an open Assignment, which always names its Case, its Requirement, and a fresh link. */
+type RequirementKind = (typeof requirementKinds)[number];
+
 export interface AssignmentNotice extends Addressed {
   kind: Exclude<
     NoticeKind,
@@ -47,6 +50,8 @@ export interface AssignmentNotice extends Addressed {
   case: NoticeCase;
   requirement: {
     name: string;
+    /** What it asks of the reader, which its button says: "Review and decide". */
+    kind: RequirementKind;
     /**
      * Why OfRecord added this acknowledgement, for one raised because a job failed (raise.ts): the
      * failure's sentence its addition recorded.
@@ -458,7 +463,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
     const own = "said" in f ? f.said.slice(0, -1) : jobFailure.couldNot(f.what);
     return { subject: k ? subjectOf(k) : own, lead: leadOf(c), heading, facts: [], footer };
   }
-  const { name, due, overdue } = c.requirement;
+  const { kind, due, overdue } = c.requirement;
   return {
     subject: subjectOf(c.case),
     lead: leadOf(c),
@@ -466,7 +471,8 @@ function noticeParts(c: NoticeContent): NoticeParts {
     heading,
     facts: c.case.facts,
     action: {
-      label: `Open ${name}`,
+      // The lead names the Requirement; the button says what to do (DocuSign's "Review document").
+      label: noticeAction(kind),
       url: c.link.url,
       life: linkLife(c.link.expiresAt),
     },

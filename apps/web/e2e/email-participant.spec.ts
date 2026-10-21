@@ -197,8 +197,9 @@ test("an external participant adds her reports and submits from her emailed page
         "Add the quarter's financial report and performance report, then submit.",
         "Asked for",
         "Add file",
-        ">Submit</button>",
+        "Add the financial report and performance report above, then Submit.",
         ">Note</label>",
+        ">Submit</button>",
         `Avery Admin at ${org} added you for ${partyName}.`,
         "This link works once",
       ];
@@ -211,6 +212,10 @@ test("an external participant adds her reports and submits from her emailed page
       await expect(page.getByText("Everything asked for is here.")).toHaveCount(0);
       const submit = await page.getByRole("button", { name: "Submit" }).boundingBox();
       expect(submit?.y, "Submit's distance from the top").toBeGreaterThan(0);
+      // The note comes before Submit, in Tab order as on screen, so nothing typed is left behind.
+      await page.getByLabel("Note").focus();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Submit" })).toBeFocused();
       await judged(page);
     });
 
@@ -270,13 +275,15 @@ test("an external participant adds her reports and submits from her emailed page
         const url = `${href.slice(0, href.lastIndexOf("/"))}/${id}`;
         expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(404);
       }
-      await add("performance-whole-quarter.pdf");
-      await expect(needed.getByText(", still needed")).toHaveCount(0);
-      await expect(
-        page.getByText(`Everything asked for is here. Submit sends it to ${org}.`),
-      ).toBeVisible();
+      // One press: the file chosen goes with Submit, as DocuSign's Finish takes what was filled.
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "performance-whole-quarter.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from(`%PDF-1.4 performance-whole-quarter.pdf ${run}`),
+      });
       await page.getByRole("button", { name: "Submit" }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sent");
+      await expect(page.getByText("performance-whole-quarter.pdf")).toBeVisible();
     });
 
     await test.step("the first link answers that it was used", async () => {

@@ -205,8 +205,8 @@ const submission = (missing: string[]) =>
   });
 
 /**
- * While documents are missing, adding a file is the primary button and Submit is not, and the
- * case's facts come after the way to add what is missing.
+ * While documents are missing, adding a file is the primary button and Submit is disabled, since
+ * the server would refuse it, and the case's facts come after the way to add what is missing.
  */
 export const WhileDocumentsAreMissing: Story = {
   name: "While documents are missing",
@@ -235,25 +235,24 @@ export const WhileDocumentsAreMissing: Story = {
       [/POST .*\/decide$/, notReady],
     ]);
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     const missing = /Sentinel the quote is missing\./;
-    // Said once, in the explanation: no list of its own, nor the dry run's refusal under Submit.
-    await expect(canvas.getByText(missing)).toBeVisible();
+    const shown = () => canvas.getAllByText(missing).filter((e) => !e.closest(".sr-only"));
+    // Said once on screen, in the explanation: no list of its own, nor the dry run's refusal under Submit.
+    await expect(shown()).toHaveLength(1);
+    await expect(shown()[0]).toBeVisible();
     await expect(canvas.queryByText("Still needed")).toBeNull();
     const add = canvas.getByRole("button", { name: "Choose file" });
     await expect(add).toHaveAttribute("data-variant", "brand");
     const submit = canvas.getByRole("button", { name: "Submit" });
     await expect(submit).toHaveAttribute("data-variant", "outline");
+    // The server would refuse it for certain, so it is not offered; a screen reader hears why.
+    await expect(submit).toHaveAttribute("aria-disabled", "true");
+    await expect(submit).toHaveAccessibleDescription("Sentinel the quote is missing.");
     const facts = canvas.getByText("Sentinel the case's facts.");
     await expect(add.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    // A press says why once more, in one alert.
-    await userEvent.click(submit);
-    await expect(await canvas.findByRole("alert")).toHaveTextContent(missing);
-    await expect(
-      canvas.getAllByText(missing).filter((e) => !e.closest('[role="alert"]')),
-    ).toHaveLength(1);
   },
 };
 

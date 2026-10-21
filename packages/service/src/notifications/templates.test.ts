@@ -41,6 +41,7 @@ const link = {
 };
 const approval: AssignmentNotice["requirement"] = {
   name: "Approval",
+  kind: "approval",
   due: "It is due on 4 June 2026.",
   overdue: false,
 };
@@ -174,13 +175,13 @@ const notices: Record<string, NoticeContent> = {
   reassigned: assignment("reassigned"),
   returned: assignment("returned", {
     ...toRequester,
-    requirement: { name: "Quote and justification" },
+    requirement: { name: "Quote and justification", kind: "submission" },
     returned: { ...returnedBy, rationale: "We need a second quote" },
   }),
   "returned-without-reason": assignment("returned", {
     ...toRequester,
     case: untitled,
-    requirement: { name: "Quote and justification" },
+    requirement: { name: "Quote and justification", kind: "submission" },
     returned: returnedBy,
   }),
   overdue: assignment("overdue", { requirement: { ...overdue } }),
@@ -197,11 +198,11 @@ const notices: Record<string, NoticeContent> = {
   }),
   raised: assignment("assigned", {
     ...toRequester,
-    requirement: { name: "Deadline tracking failed: Approval", raised },
+    requirement: { name: "Deadline tracking failed: Approval", kind: "acknowledgement", raised },
   }),
   "raised-resent": assignment("resent", {
     ...toRequester,
-    requirement: { name: "Deadline tracking failed: Approval", raised },
+    requirement: { name: "Deadline tracking failed: Approval", kind: "acknowledgement", raised },
   }),
   job_failed: failure({ case: onCase }),
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
@@ -416,7 +417,12 @@ describe("notice templates", () => {
       "Rowan Reviewer set a condition on Legal review on 1 June 2026: Provide the insurance certificate. Name what the vendor must send. It blocks the Approved milestone until it is met.";
     const { text } = renderNotice(
       assignment("assigned", {
-        requirement: { name: "Provide the insurance certificate", condition, overdue: false },
+        requirement: {
+          name: "Provide the insurance certificate",
+          kind: "submission",
+          condition,
+          overdue: false,
+        },
       }),
     );
     expect(text).toMatch(/^Provide the insurance certificate is waiting on you\.\n+Rowan Reviewer/);
@@ -455,7 +461,7 @@ describe("notice templates", () => {
       assignment("returned", {
         ...people,
         case: k,
-        requirement: { name: hostile.requirement },
+        requirement: { name: hostile.requirement, kind: "submission" },
         returned: {
           byName: hostile.byName,
           fromName: hostile.fromName,
