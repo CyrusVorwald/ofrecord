@@ -71,7 +71,7 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       ]);
       expect(answer.status()).toBe(201);
       delegationId = ((await answer.json()) as { id: string }).id;
-      const row = page.locator(`#delegation-${delegationId}`);
+      const row = page.locator(`#delegation-${delegationId}-row`);
       await expect(row).toBeFocused();
       await expect(row).toContainText(
         /^You delegated approvals to Rowan Reviewer until \d{1,2} \w+ \d{4}\./,

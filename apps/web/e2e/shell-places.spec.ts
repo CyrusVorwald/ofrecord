@@ -127,7 +127,7 @@ test("the palette reaches every settings section and Invite people", async ({ pa
   await field.fill("invite");
   await page.getByRole("option", { name: "Invite people" }).click();
   await expect(page).toHaveURL(/\/settings\/members/);
-  await expect(page.getByRole("form", { name: "Invite a member" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Invite people" })).toBeVisible();
 });
 
 test("every Project is a group in the sidebar, one press from its cases", async ({
@@ -178,7 +178,7 @@ test("the Organization's menu opens Members with the invite form", async ({ page
   await openOrganizationMenu(page);
   await page.getByRole("menuitem", { name: "Invite people" }).click();
   await expect(page).toHaveURL(/\/settings\/members/);
-  await expect(page.getByRole("form", { name: "Invite a member" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Invite people" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Email" })).toBeFocused();
 });
 
