@@ -25,6 +25,7 @@ import {
   decidedPage,
   type GivenReason,
   landingPage,
+  type ParticipantDone,
   participantDonePage,
   participantPage,
   rejectionPage,
@@ -516,9 +517,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const { fields } = withFile;
     const added = "added" in withFile;
     const overrides = reasonsSent(fields);
-    // What the participant's page after shows: the link is used once this records.
-    const done = view ? await participantDone(o, added, view) : undefined;
+    let done: ParticipantDone | undefined;
     try {
+      // What the participant's page after shows: the link is used once this records.
+      done = view ? await participantDone(o, added, view) : undefined;
       await service.execute(
         "decide",
         emailCaller(link, signedIn),
@@ -527,7 +529,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     } catch (error) {
       return notDecided(c, o, error, { fields, overrides, added, fileNotAdded });
     }
-    await keep(c, o, { decided: { fileNotAdded, ...(done ? { participant: done } : {}) } });
+    // The decision is recorded: a page after that cannot be kept must not say it was not. The
+    // link's own page then says it was used and what was decided.
+    await keep(c, o, { decided: { fileNotAdded, ...(done ? { participant: done } : {}) } }).catch(
+      (error: unknown) => console.error(c.get("requestId"), error),
+    );
     return c.redirect(`/email/${o.secret}/decided`, 303);
   });
 

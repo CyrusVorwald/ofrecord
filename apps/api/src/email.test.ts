@@ -1105,6 +1105,35 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(await (await followed(t, response)).text()).toContain("Decision recorded");
     expect(await recorded()).toHaveLength(before + 1);
   });
+
+  it("says a recorded decision was recorded when the page after cannot be kept", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Kept Nowhere" });
+    await t.harness.drain();
+    const approval = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Kept Nowhere")));
+    const page = await (await t.app.request(`/email/${approval}`)).text();
+    const sealing = vi
+      .spyOn(t.profile.ports.kms, "encrypt")
+      .mockRejectedValueOnce(new Error("The key is not reachable."));
+    try {
+      const response = await post(pressWith(page, "Approve", undefined).body, approval);
+      expect(response.status).toBe(303);
+      // Nothing kept for the page after: the link's own page says it was used and what was decided.
+      const decided = await followed(t, response);
+      expect(decided.status).toBe(303);
+      const own = await followed(t, decided);
+      expect(own.status).toBe(410);
+      const said = await own.text();
+      expect(said).toContain("Approve");
+      expect(said).not.toContain("Nothing was recorded");
+    } finally {
+      sealing.mockRestore();
+    }
+    const [decided] = await query<{ outcome: string }>(
+      t,
+      sql`SELECT outcome FROM decisions WHERE case_id = ${other.case.id} AND outcome = 'Approve'`,
+    );
+    expect(decided?.outcome).toBe("Approve");
+  });
 });
 
 /**
