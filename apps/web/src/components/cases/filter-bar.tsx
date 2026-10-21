@@ -77,6 +77,10 @@ const filterNames: Record<FilterKey, string> = {
   process_id: "Process",
   final_state: "State",
   assignee_actor_id: "Waiting on",
+  // "No one" is the last value of Waiting on (CL-1), its own condition.
+  no_one_able: "Waiting on",
+  started_by: "Started by",
+  following: "Following",
   overdue: "Overdue",
   delivery_failed: "Delivery failed",
   party_record_id: "Party",
@@ -90,6 +94,9 @@ const flatField: Record<FilterKey, string> = {
   process_id: "process",
   final_state: "state",
   assignee_actor_id: "waiting_on",
+  no_one_able: "no_one_able",
+  started_by: "started_by",
+  following: "following",
   overdue: "overdue",
   delivery_failed: "delivery_failed",
   party_record_id: "party",
@@ -103,16 +110,16 @@ function countedOf(o: Option): [string, string] | null {
   return null;
 }
 
-/** The fields each group of the menu counts the values of. */
-const countedFields = (groups: Group[]): CountedField[] =>
-  groups.flatMap((g) => {
-    const values = g.items.flatMap((o) => {
-      const at = countedOf(o);
-      return at ? [at] : [];
-    });
-    const field = values[0]?.[0];
-    return field ? [{ field, values: values.map(([, v]) => v) }] : [];
-  });
+/** The fields the menu counts the values of, each once, a group's values by the field each names. */
+const countedFields = (groups: Group[]): CountedField[] => {
+  const byField = new Map<string, string[]>();
+  for (const group of groups)
+    for (const o of group.items) {
+      const [field, value] = countedOf(o) ?? [];
+      if (field && value) byField.set(field, [...(byField.get(field) ?? []), value]);
+    }
+  return [...byField].map(([field, values]) => ({ field, values }));
+};
 
 /** The key that opens Filter, as Linear's F does. */
 const FILTER_KEY = bind("f");
@@ -148,6 +155,15 @@ export function FilterBar({
   const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
+  /** Me, then each enabled member but the reader, and the one chosen, as a person filter's values. */
+  const people = (key: "assignee_actor_id" | "started_by", chosen: string | undefined) => [
+    { key, label: "Me", patch: { [key]: "me" } },
+    ...actors
+      .filter(
+        (a) => a.kind === "member" && (a.id === chosen || (!a.disabled_at && a.id !== reader)),
+      )
+      .map((a) => ({ key, label: a.display_name, patch: { [key]: a.id } })),
+  ];
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
     go(rest);
@@ -175,20 +191,28 @@ export function FilterBar({
       {
         key: "assignee_actor_id",
         name: filterNames.assignee_actor_id,
+        // One value at a time: a person, or no one.
         items: [
-          { key: "assignee_actor_id", label: "Me", patch: { assignee_actor_id: "me" } },
-          ...actors
-            .filter(
-              (a) =>
-                a.kind === "member" &&
-                (a.id === search.assignee_actor_id || (!a.disabled_at && a.id !== reader)),
-            )
-            .map((a) => ({
-              key: "assignee_actor_id" as const,
-              label: a.display_name,
-              patch: { assignee_actor_id: a.id },
-            })),
+          ...people("assignee_actor_id", search.assignee_actor_id).map((o) => ({
+            ...o,
+            patch: { ...o.patch, no_one_able: undefined },
+          })),
+          {
+            key: "no_one_able",
+            label: "No one",
+            patch: { no_one_able: true, assignee_actor_id: undefined },
+          },
         ],
+      },
+      {
+        key: "started_by",
+        name: filterNames.started_by,
+        items: people("started_by", search.started_by),
+      },
+      {
+        key: "following",
+        name: filterNames.following,
+        items: [{ key: "following", label: "Following", patch: { following: true } }],
       },
       {
         key: "overdue",
@@ -218,7 +242,7 @@ export function FilterBar({
         items: [{ key: "advanced", label: "Advanced filter…" }],
       },
     ],
-    [processRows, actors, reader, search.assignee_actor_id, parties, fields],
+    [processRows, actors, reader, search.assignee_actor_id, search.started_by, parties, fields],
   );
   const flatOptions = options.flatMap((g) => g.items.filter(isFlat));
   const countOf = useValueCounts(
@@ -349,6 +373,7 @@ export function FilterBar({
     <div className="contents md:flex md:flex-wrap md:items-center md:gap-1 md:px-4 md:py-2">
       <SearchField
         value={search.q}
+        placeholder="Search cases, parties, people"
         onChange={(q, replace) =>
           q === undefined ? unset("q") : go({ ...search, q }, { replace })
         }
@@ -478,7 +503,6 @@ export function FilterBar({
         count={setKeys.length + (savedOnly ? 1 : 0)}
         changed={changed}
         set={set}
-        unset={unset}
         clearAll={clearAll}
         onAdvanced={() => setAdvanced(true)}
         onOpenChange={setChoosing}
@@ -509,6 +533,9 @@ function useAdvancedFields(
       named("process", { options: known.processes.map((p) => ({ id: p.id, label: p.name })) }),
       named("state", { options: caseStates.map((s) => ({ id: s, label: caseStateLabels[s] })) }),
       named("waiting_on"),
+      named("no_one_able"),
+      named("started_by"),
+      named("following"),
       named("overdue"),
       named("delivery_failed"),
       named("party", {
@@ -577,7 +604,6 @@ function FilterSheet({
   count,
   changed,
   set,
-  unset,
   clearAll,
   onAdvanced,
   onOpenChange,
@@ -588,7 +614,6 @@ function FilterSheet({
   count: number;
   changed: boolean;
   set: (patch: Partial<CasesSearch>) => void;
-  unset: (key: keyof CasesSearch) => void;
   clearAll: () => void;
   onAdvanced: () => void;
   onOpenChange: (open: boolean) => void;
@@ -628,7 +653,8 @@ function FilterSheet({
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4">
           {options.map((group) => {
-            const chosen = group.items.findIndex((o) => o.patch[group.key] === search[group.key]);
+            const chosen = group.items.findIndex((o) => o.patch[o.key] === search[o.key]);
+            const none = Object.fromEntries(group.items.map((o) => [o.key, undefined]));
             return select(
               group.name,
               String(chosen),
@@ -638,8 +664,7 @@ function FilterSheet({
               ],
               (value) => {
                 const option = group.items[Number(value)];
-                if (option) set(option.patch);
-                else unset(group.key);
+                set({ ...none, ...option?.patch });
               },
             );
           })}

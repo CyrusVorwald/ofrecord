@@ -1,6 +1,7 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import {
+  bareViewLink,
   builtInViews,
   type CasesSearch,
   displayOf,
@@ -251,6 +252,43 @@ describe("a View and the list", () => {
     expect(emptyTitle({}, saved, "Purchasing")).toEqual({
       kind: "view",
       title: "No cases match this view",
+    });
+  });
+});
+
+describe("a link that names a View alone (CL-7)", () => {
+  it("opens the View's own list, keeping the link's search and display", () => {
+    expect(
+      bareViewLink(validateCasesSearch({ view: "mine", q: "Lumen", sort: "due" }), []),
+    ).toEqual(
+      validateCasesSearch({
+        view: "mine",
+        assignee_actor_id: "me",
+        final_state: "active",
+        q: "Lumen",
+        sort: "due",
+      }),
+    );
+    expect(bareViewLink(validateCasesSearch({ view: "started" }), [])).toMatchObject({
+      view: "started",
+      started_by: "me",
+    });
+  });
+
+  it("leaves a link that says more, All, and a View it does not know", () => {
+    expect(bareViewLink(validateCasesSearch({ view: "mine", overdue: true }), [])).toBeNull();
+    expect(bareViewLink(validateCasesSearch({ view: "mine", filter: { and: [] } }), [])).toBeNull();
+    expect(bareViewLink(validateCasesSearch({ view: "all" }), [])).toBeNull();
+    expect(bareViewLink(validateCasesSearch({ view: "gone" }), [])).toBeNull();
+  });
+
+  it("reads the new flat filters, and nothing else in their place", () => {
+    expect(
+      validateCasesSearch({ no_one_able: true, started_by: "me", following: false }),
+    ).toMatchObject({ no_one_able: true, started_by: "me", following: false });
+    expect(validateCasesSearch({ no_one_able: "yes", started_by: "x" })).toMatchObject({
+      no_one_able: undefined,
+      started_by: undefined,
     });
   });
 });

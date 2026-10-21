@@ -11,6 +11,7 @@ import {
 } from "./events";
 import { keys } from "./keys";
 import { sessionOptions } from "./session";
+import { deliveryFailingKey } from "./shown-views";
 import {
   attributeList,
   auditPackage,
@@ -55,7 +56,7 @@ const everyAssignmentList = keys.lists("assignments");
 const projectProcesses = keys.lists("processes", { project_id: projectId });
 // The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
 // keeps current (src/lib/replica.ts), so no event reads them again.
-const projectFailing = keys.lists("delivery-failing", { project_id: projectId });
+const projectFailing = deliveryFailingKey(projectId);
 // How many rows each list's filters hide is counted again on any case's change.
 const unfilteredCounts = keys.everyUnfilteredCount();
 const caseChanged = [theCase, previews, projectProcesses, unfilteredCounts];

@@ -3,6 +3,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { keys } from "./keys";
 import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
+import { deliveryFailingKey } from "./shown-views";
 import { auditPackage, packageList } from "./tables";
 import { unsentList } from "./unsent";
 
@@ -164,11 +165,11 @@ function caseChanged(event: Event): QueryKey[] {
 }
 /**
  * A notice that did not reach its person: the case, and whether its Project now shows Delivery
- * failed (delivery-failing.ts). Its acknowledgement's end is not watched: the View's read is taken
+ * failed (shown-views.ts). Its acknowledgement's end is not watched: the View's read is taken
  * again whenever the list opens, so no case's change reads a case list again.
  */
 function noticeFailed(event: Event): QueryKey[] {
-  return [...caseChanged(event), keys.lists("delivery-failing", ofProject(event))];
+  return [...caseChanged(event), deliveryFailingKey(event.project_id ?? undefined)];
 }
 /**
  * A comment's row, and the unread counts of the case's row and My work's, reach the store; a

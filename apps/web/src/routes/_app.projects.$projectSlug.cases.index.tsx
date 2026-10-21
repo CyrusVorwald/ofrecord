@@ -5,7 +5,7 @@ import {
   useQuery,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { CaseList, type ListPlaces } from "@/components/cases/case-list";
 import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
@@ -19,8 +19,10 @@ import { HiddenByFilters } from "@/components/hidden-by-filters";
 import { InsightsBeside, InsightsToggle } from "@/components/insights/list-insights";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
+import { NEW_CASE_KEY, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import {
+  bareViewLink,
   type CasesSearch,
   displayOf,
   emptyTitle,
@@ -54,12 +56,21 @@ import { useViewRows, viewList } from "@/lib/views";
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
   validateSearch: validateCasesSearch,
   loaderDeps: ({ search }) => search,
-  loader: async ({ context: { queryClient, project }, deps, cause }) => {
+  loader: async ({ context: { queryClient, project }, deps, cause, params }) => {
     // The display is the reader's own over the View's, so both are read before the list.
     const [views, preferences] = await Promise.all([
       queryClient.ensureQueryData(viewList(project.id)),
       queryClient.ensureQueryData(viewPreferences(project.id)),
     ]);
+    // A bare link to a View opens the View's list (CL-7).
+    const bare = cause === "enter" ? bareViewLink(deps, views.items) : null;
+    if (bare)
+      throw redirect({
+        to: "/projects/$projectSlug/cases",
+        params: { projectSlug: params.projectSlug },
+        search: bare,
+        replace: true,
+      });
     const view = viewFrom(deps, views.items);
     const list = cases.infiniteListOptions(
       listInput(project.id, deps, shownDisplay(deps, view, preferences)),
@@ -106,6 +117,25 @@ function CasesPage() {
   });
   const { data, error, isPlaceholderData } = query;
   const { mayStart, mayEnable } = useStart();
+  const navigateTo = useNavigate();
+  useActions(
+    mayStart
+      ? [
+          {
+            id: "new-case",
+            label: "New case",
+            key: NEW_CASE_KEY,
+            scope: "page",
+            kind: "navigate",
+            run: () =>
+              navigateTo({
+                to: "/projects/$projectSlug/cases/new",
+                params: { projectSlug: project.slug },
+              }),
+          },
+        ]
+      : [],
+  );
   // The store keeps each row shown current; the read says which rows the list holds, in order. The
   // previous list, shown while a changed one is read, is judged by nothing it does not say itself.
   const stored = useStoredRows(

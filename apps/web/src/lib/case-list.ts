@@ -38,6 +38,9 @@ type FlatKeys = Pick<
   | "assignee_actor_id"
   | "overdue"
   | "delivery_failed"
+  | "no_one_able"
+  | "started_by"
+  | "following"
   | "party_record_id"
   | "stage_id"
   | "requirement_id"
@@ -92,6 +95,9 @@ export const filterKeys = [
   "process_id",
   "final_state",
   "assignee_actor_id",
+  "no_one_able",
+  "started_by",
+  "following",
   "overdue",
   "delivery_failed",
   "party_record_id",
@@ -165,6 +171,9 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     assignee_actor_id: search.assignee_actor_id === "me" ? "me" : id(search.assignee_actor_id),
     overdue: typeof search.overdue === "boolean" ? search.overdue : undefined,
     delivery_failed: search.delivery_failed === true ? true : undefined,
+    no_one_able: search.no_one_able === true ? true : undefined,
+    started_by: search.started_by === "me" ? "me" : id(search.started_by),
+    following: typeof search.following === "boolean" ? search.following : undefined,
     party_record_id: id(search.party_record_id),
     q: text(typeof search.q === "number" ? String(search.q) : search.q),
     stage_id: text(search.stage_id),
@@ -351,14 +360,28 @@ export function searchOf(view: Pick<ViewRow, "process_id" | "definition">): Case
 export type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
 const all: View = { id: "all", name: "All", search: {} };
 
-/** The built-in View shown only while a Project holds a case it lists (`useShownBuiltInViews`). */
+/** The built-in Views shown only while a Project holds a case they list (`useShownBuiltInViews`). */
 export const DELIVERY_FAILED_VIEW = "delivery-failed";
+export const NO_ONE_VIEW = "no-one";
+export const STARTED_VIEW = "started";
+export const FOLLOWING_VIEW = "following";
+export const gatedViews: readonly string[] = [
+  STARTED_VIEW,
+  FOLLOWING_VIEW,
+  NO_ONE_VIEW,
+  DELIVERY_FAILED_VIEW,
+];
 
 /** The Views every list has, as code; the sidebar opens the first. */
 export const builtInViews: View[] = [
   { id: "active", name: "Active", search: { final_state: "active" } },
   { id: "mine", name: "Waiting on me", search: { assignee_actor_id: "me", final_state: "active" } },
+  // Linear's My issues, Created and Subscribed (CMP-1): what the reader started, and follows.
+  { id: STARTED_VIEW, name: "Started by me", search: { started_by: "me" } },
+  { id: FOLLOWING_VIEW, name: "Following", search: { following: true, final_state: "active" } },
   { id: "overdue", name: "Overdue", search: { overdue: true, final_state: "active" } },
+  // A requirement no one is able to act on, which a Project admin fixes (CL-1).
+  { id: NO_ONE_VIEW, name: "No one can act", search: { no_one_able: true, final_state: "active" } },
   // DocuSign's Failed Delivery report: a notice bounced, was blocked, was marked as spam, or its
   // link was not opened by its deadline, and no one has sorted it out yet.
   {
@@ -394,11 +417,27 @@ export function emptyTitle(
   const inProject: Record<string, string | undefined> = {
     active: `No active cases in ${project}`,
     mine: `Nothing in ${project} is waiting on you`,
+    [STARTED_VIEW]: `You have not started a case in ${project}`,
+    [FOLLOWING_VIEW]: `You follow no active case in ${project}`,
     overdue: `No active case in ${project} is overdue`,
+    [NO_ONE_VIEW]: `Every open requirement in ${project} has someone who can act`,
     [DELIVERY_FAILED_VIEW]: `Every notice in ${project} reached its person`,
   };
   const title = view.row ? "No cases match this view" : inProject[view.id];
   return title ? { kind: "view", title } : { kind: "none", title: "No cases yet" };
+}
+
+/**
+ * A link that names a View and nothing of its filter, as `?view=mine` written by hand or shared:
+ * the View's own list, keeping the link's search, instant, and display; null when the link says
+ * more, or names All (CL-7). Read only on arriving, so a reader's own removal of each filter stays.
+ */
+export function bareViewLink(search: CasesSearch, views: ViewRow[]): CasesSearch | null {
+  if (!search.view || search.view === "all" || search.filter !== undefined) return null;
+  if (flatKeys.some((key) => search[key] !== undefined)) return null;
+  const view = viewFrom(search, views);
+  if (view.id === "all" || treeOf(view.search) === undefined) return null;
+  return { ...search, ...openView(view.id, view.search) };
 }
 
 /** The search that opens a View: its list, named by its id, except All, the address with nothing. */

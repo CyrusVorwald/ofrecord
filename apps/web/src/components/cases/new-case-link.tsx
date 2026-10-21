@@ -12,6 +12,8 @@ export function NewCaseLink({ projectSlug, header }: { projectSlug: string; head
     <Link
       to="/projects/$projectSlug/cases/new"
       params={{ projectSlug }}
+      // In the header of the case list, where C opens it too (CL-7).
+      aria-keyshortcuts={header ? "c" : undefined}
       className={cn(
         buttonVariants({ variant: "outline", touch: true }),
         header && "max-md:size-11 max-md:px-0",
