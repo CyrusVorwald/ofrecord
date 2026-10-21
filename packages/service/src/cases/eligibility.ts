@@ -25,10 +25,11 @@ const poolAsks = (actor: SQL, role: SQL, projectId: SQL, starterId: SQL, at?: Da
     AND (${actor} = ${starterId} OR ${granted(actor, projectId, permits(readAllCases), at)}))`;
 
 /**
- * Why a Role pool of Case `c` asks no one, beside `poolAsks` (CL-1): whether any enabled active
- * Member holds the Role in the Project, and whether any of them may act on this Case as the pool
- * reads it, its separation of duties aside. Neither, and no one holds it; the first alone, and
- * only the starter could act; both, and everyone it would ask is barred or has decided.
+ * Why a Role pool of Case `c` asks no one, beside `poolAsks` (CL-1), once the evaluation says no
+ * one can act: whether any enabled active Member holds the Role in the Project, and whether any of
+ * them may act on this Case as the pool reads it, its separation of duties aside. Neither, and no
+ * one holds it; the first alone, and only the starter could act; both, and everyone it would ask is
+ * barred or has decided (`causesOf`).
  */
 export const roleHeld = (role: SQL, projectId: SQL): SQL =>
   sql`EXISTS (SELECT 1 FROM members m JOIN actors ac ON ac.id = m.actor_id
@@ -64,13 +65,6 @@ export const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
         SELECT 1 FROM members m JOIN actors ac ON ac.id = m.actor_id
          WHERE ac.disabled_at IS NULL AND NOT (m.actor_id = ANY(a.barred_actor_ids))
            AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, starterOf(sql`c`))}))`;
-
-/**
- * Whether Case `c` has an open requirement no one is able to act on (CL-1): it has open
- * assignments and none of them asks anyone. The list row says the same of each requirement.
- */
-export const noOneAble = sql`EXISTS (SELECT 1 FROM assignments o WHERE o.case_id = c.id AND o.status = 'open'
-        AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_requirement_id = o.case_requirement_id AND a.status = 'open' AND ${asksAnyone}))`;
 
 /**
  * Whether open Assignment `a` (or the one aliased `as`) of Case `c` waits on the Actor: it names

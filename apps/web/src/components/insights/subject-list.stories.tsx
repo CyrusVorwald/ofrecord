@@ -12,7 +12,7 @@ import {
   subjectInput,
   useSubjectList,
 } from "./subject-list";
-import { RequirementLine } from "./subject-rows";
+import { RequirementLine, requirementLabel } from "./subject-rows";
 
 type Item = Output<"list-requirements">["items"][number];
 
@@ -30,6 +30,9 @@ const item = (n: number, fields: Partial<Item> = {}): Item => ({
   closed_at: null,
   timeliness: "overdue",
   waiting_on_short: "Sentinel Finance role",
+  waiting_on: "sentinel waiting on anyone with the Finance role",
+  no_one_able: false,
+  no_one_able_reason: null,
   ...fields,
 });
 
@@ -42,6 +45,17 @@ const items = [
     timeliness: "on_time",
     closed_at: "2026-10-02T09:00:00.000Z",
     waiting_on_short: null,
+    waiting_on: null,
+  }),
+  // No one can act on it: its mark, and why, for whoever manages assignments (CL-1).
+  item(8, {
+    requirement_name: "Sentinel site visit",
+    timeliness: "no_due",
+    due_at: null,
+    waiting_on_short: "No one",
+    waiting_on: "no one is currently able to act on this",
+    no_one_able: true,
+    no_one_able_reason: "No one holds the Sentinel officer role.",
   }),
 ];
 
@@ -68,7 +82,7 @@ function Page({ search, onFilter }: { search: SubjectSearch; onFilter: () => voi
       fields={fields}
       onFilter={onFilter}
       row={(r) => ({
-        label: `${r.requirement_name} on Case ${r.case_number}`,
+        label: requirementLabel(r),
         href: `/cases/${r.case_id}`,
         link: (props) => (
           <Link to="/" {...props} className={rowClasses}>
@@ -115,8 +129,17 @@ type Story = StoryObj<typeof meta>;
 export const Requirements: Story = {
   globals: wide,
   play: async ({ canvas, userEvent }) => {
-    const rows = canvas.getAllByRole("link", { name: /Sentinel case/ });
-    await expect(rows).toHaveLength(3);
+    const rows = canvas.getAllByRole("link", { name: /on Case/ });
+    await expect(rows).toHaveLength(4);
+    // A screen reader hears whom it waits on in full, and why no one can act (CL-6, CL-1).
+    await expect(rows[0]).toHaveAccessibleName(
+      "Sentinel budget review, Open, sentinel waiting on anyone with the Finance role, on Case 12",
+    );
+    const stuck = rows[3] as HTMLElement;
+    await expect(within(stuck).getByText("No one can act")).toBeVisible();
+    await expect(stuck).toHaveAccessibleName(
+      /no one is currently able to act on this, No one holds the Sentinel officer role, on Case 8/,
+    );
     const first = rows[0] as HTMLElement;
     await expect(within(first).getByText("Overdue")).toBeVisible();
     await expect(first).toHaveTextContent(/Sentinel budget review.*Open · Sentinel Finance role/);
@@ -147,7 +170,7 @@ export const RequirementsOnAPhone: Story = {
   name: "Requirements, phone",
   globals: phone,
   play: async ({ canvas }) => {
-    await expect(canvas.getAllByRole("link", { name: /Sentinel case/ })).toHaveLength(3);
+    await expect(canvas.getAllByRole("link", { name: /on Case/ })).toHaveLength(4);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };

@@ -234,6 +234,12 @@ export const RequirementListItem = z
     timeliness: z.enum(timelinessValues),
     /** Whom an open one waits on, from the engine, short: "Finance role"; null once it is not open. */
     waiting_on_short: since(z.string().nullable(), "2026-10-21"),
+    /** The same in full, as a screen reader hears it: "waiting on you and Sam Lee"; null once not open. */
+    waiting_on: since(z.string().nullable(), "2026-10-21"),
+    /** Whether no one can act on it, the engine's verdict as the case list reads it (CL-1). */
+    no_one_able: since(z.boolean(), "2026-10-21"),
+    /** Why no one can act, in the engine's words; null where someone can. */
+    no_one_able_reason: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "RequirementListItem" });
 

@@ -32,3 +32,14 @@ export const isDecidable = (status: RequirementStatus): boolean =>
 /** On the Case and applicable to it. */
 export const isActive = (a: { present: boolean; applies: boolean } | undefined): boolean =>
   a?.present === true && a.applies;
+
+/**
+ * Whether no one can act on a Requirement as the evaluation reads it (wave 7, CL-1): to be worked
+ * now, and asking no one, a Party with no one invited included. The one verdict the case list's
+ * mark, filter, View and count, the Requirements list, and the notice to who manages assignments
+ * read, stored with the Case Requirement whenever the evaluation is written.
+ */
+export const noOneCanAct = (r: {
+  status: RequirementStatus;
+  waitingOn: readonly string[];
+}): boolean => isPending(r.status) && r.waitingOn.length === 0;

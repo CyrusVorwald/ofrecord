@@ -199,7 +199,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
         waiting_on_short: "No one",
         no_one_able: true,
         no_one_able_reason:
-          "Avery Admin started this case, so no one with the Requester role may act on it.",
+          "No one with the Requester role may read this case, which Avery Admin started.",
       }),
     ]);
     // The case query finds it, and counts it, as the list's View does.
@@ -227,10 +227,10 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       ),
     );
     expect(told.map((n) => n.actor_id)).toContain(h.people.admin.id);
-    expect(told[0]?.detail).toMatchObject({
-      requirement_id: "documents",
-      what: "Avery Admin started this case, so no one with the Requester role may act on it.",
-    });
+    // Once to each manager for the requirement, however many of its assignments ask no one.
+    const mine = told.filter((n) => n.actor_id === h.people.admin.id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]?.detail).toMatchObject({ requirement_id: "documents" });
     type Notice = { kind: string; reason: string };
     const inbox = await h.run<{ items: { main: Notice; others: Notice[] }[] }>(
       "list-inbox",
@@ -238,14 +238,49 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       {},
     );
     expect(inbox.items.flatMap((g) => [g.main, ...g.others]).map((n) => n.reason)).toContain(
-      "No one can act on Quote and justification. Avery Admin started this case, so no one with the Requester role may act on it.",
+      "No one can act on Quote and justification. No one with the Requester role may read this case, which Avery Admin started.",
     );
+    // Someone who does not manage assignments reads that it waits on no one, not why, and no mark.
+    const asReviewer = await h.run<
+      Page<{ id: string; summary: { open_requirements: Record<string, unknown>[] } }>
+    >("list-cases", "reviewer", { project_id: purchase.projectId });
+    expect(
+      asReviewer.items.find((c) => c.id === started.case.id)?.summary.open_requirements[0],
+    ).toMatchObject({ waiting_on_short: "No one", no_one_able: true, no_one_able_reason: null });
     const detail = await h.run<{
       evaluation: { requirements: { id: string; explanation: string }[] };
     }>("get-case", "admin", { project_id: purchase.projectId, case_id: started.case.id });
     expect(detail.evaluation.requirements.find((r) => r.id === "documents")?.explanation).toMatch(
       /^No one is currently able to act on this\./,
     );
+  });
+
+  it("follows the engine's verdict as it changes, and reads it as of an earlier instant (CL-1)", async () => {
+    const started = await startAsAdmin();
+    const stuck = (input: Record<string, unknown> = {}) =>
+      h
+        .run<Page<{ id: string }>>("list-cases", "admin", {
+          project_id: purchase.projectId,
+          no_one_able: true,
+          ...input,
+        })
+        .then((p) => p.items.map((c) => c.id));
+    expect(await stuck()).toContain(started.case.id);
+    h.clock.advance(60_000);
+    const before = h.clock.now();
+    h.clock.advance(60_000);
+    // The admin now holds the Requester role, so the starter can act: the repair the grant runs
+    // writes the verdict anew, and the notice about it no longer applies.
+    await h.grantRole("admin", "Requester");
+    expect(await stuck()).not.toContain(started.case.id);
+    expect(await stuck({ as_of: before.toISOString() })).toContain(started.case.id);
+    const [row] = await h.sql("system", (tx) =>
+      rows<{ since: Date | null }>(
+        tx,
+        sql`SELECT cr.unattended_since AS since FROM case_requirements cr WHERE cr.case_id = ${started.case.id} AND cr.requirement_id = 'documents'`,
+      ),
+    );
+    expect(row?.since).toBeNull();
   });
 
   it("searches a project's cases by their open requirements and whom they wait on (CL-7)", async () => {

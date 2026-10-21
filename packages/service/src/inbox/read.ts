@@ -4,6 +4,8 @@ import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import type { InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
 import { sql } from "drizzle-orm";
 import { caseOverdue } from "../cases/case-predicates.ts";
+import { starterOf } from "../cases/eligibility.ts";
+import { causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { definitionsOf, rowCatalog } from "../cases/reads.ts";
 import { commentsNow } from "../comments/reads.ts";
 import { actorNames, labelled, type NamedActor } from "../members.ts";
@@ -90,11 +92,33 @@ async function casesOf(ctx: OperationContext, ids: string[]): Promise<Map<string
   return new Map(found.map((c) => [c.id, c]));
 }
 
-/** The requirement each notice names, by `<case>:<requirement>`, and each assignment's requirement. */
+/**
+ * The requirement each notice names, by `<case>:<requirement>`, why no one can act on each such one
+ * now (CL-1), and each assignment's requirement.
+ */
 async function requirementNames(tx: Tx, cases: Map<string, CaseRow>, notices: NoticeRow[]) {
-  const named = await rows<{ case_id: string; requirement_id: string; spec: never }>(
+  const named = await rows<{
+    case_id: string;
+    requirement_id: string;
+    spec: never;
+    name: string | null;
+    cause: StoredCause | null;
+    starter: string;
+  }>(
     tx,
-    sql`SELECT case_id, requirement_id, spec FROM case_requirements WHERE case_id = ANY(${uuidArray([...cases.keys()])})`,
+    sql`SELECT cr.case_id, cr.requirement_id, cr.spec, cr.name, cr.unattended_cause AS cause, ${starterOf(sql`c`)} AS starter
+          FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+         WHERE cr.case_id = ANY(${uuidArray([...cases.keys()])})`,
+  );
+  const starters = await actorNames(tx, [
+    ...new Set(named.flatMap((r) => (r.cause ? [r.starter] : []))),
+  ]);
+  const causes = new Map(
+    named.flatMap((r) =>
+      r.cause
+        ? [[`${r.case_id}:${r.requirement_id}`, causeSentence(r.cause, starters)] as const]
+        : [],
+    ),
   );
   const definitions = await definitionsOf(
     tx,
@@ -104,6 +128,7 @@ async function requirementNames(tx: Tx, cases: Map<string, CaseRow>, notices: No
     named.map((r) => {
       const version = cases.get(r.case_id)?.process_version_id ?? "";
       const name =
+        r.name ??
         rowCatalog(definitions.get(version), r.requirement_id, r.spec).name(r.requirement_id) ??
         r.requirement_id;
       return [`${r.case_id}:${r.requirement_id}`, name] as const;
@@ -115,7 +140,7 @@ async function requirementNames(tx: Tx, cases: Map<string, CaseRow>, notices: No
     sql`SELECT a.id, cr.requirement_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
          WHERE a.id = ANY(${uuidArray(assignmentIds)})`,
   );
-  return { names, ofAssignment: new Map(asked.map((a) => [a.id, a.requirement_id])) };
+  return { names, causes, ofAssignment: new Map(asked.map((a) => [a.id, a.requirement_id])) };
 }
 
 /** Each comment's first words as plain text, its mentions named; none for one deleted. */
@@ -169,7 +194,10 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
       fromName: from ? (page.requirements.names.get(`${n.case_id}:${from}`) ?? from) : undefined,
       escalated: n.detail.escalated === true,
       fallback: n.detail.fallback === true,
-      what: text(n.detail.what),
+      what:
+        n.kind === "no_one_able"
+          ? page.requirements.causes.get(`${n.case_id}:${requirement?.id}`)
+          : text(n.detail.what),
       ceiling: text(n.detail.to),
       status: text(n.detail.status),
       manual: n.kind === "reminder" && typeof n.detail.by_actor_id === "string",

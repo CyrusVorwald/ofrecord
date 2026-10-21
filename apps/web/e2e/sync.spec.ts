@@ -84,19 +84,19 @@ test("a stream opened again reads what it missed, and nothing else again", async
   signedIn,
   atReviews,
 }) => {
-  // Each stream the app opens, kept so the test can drop one, and how many messages it has had.
+  // Each stream the app opens, kept so the test can drop one, with how many messages carrying a
+  // cursor (an id) it has had; the app's own messages carry none.
   await page.addInitScript(() => {
     const Native = window.EventSource;
-    const opened: EventSource[] = [];
-    const w = window as unknown as { streams: EventSource[]; heard: number };
-    w.streams = opened;
-    w.heard = 0;
+    const opened: (EventSource & { cursors: number })[] = [];
+    (window as unknown as { streams: typeof opened }).streams = opened;
     window.EventSource = class extends Native {
+      cursors = 0;
       constructor(url: string | URL, init?: EventSourceInit) {
         super(url, init);
         opened.push(this);
-        this.addEventListener("message", () => {
-          w.heard += 1;
+        this.addEventListener("message", (m) => {
+          if (m.lastEventId) this.cursors += 1;
         });
       }
     };
@@ -109,7 +109,12 @@ test("a stream opened again reads what it missed, and nothing else again", async
   // Wait for the stream's first message, which carries its cursor (else its next open is a first
   // one, which reads everything again), then drop it as a refused connection would.
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as { heard: number }).heard))
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { streams: { cursors: number }[] }).streams.at(-1)?.cursors ?? 0,
+      ),
+    )
     .toBeGreaterThan(0);
   const paths = reads(page);
   await page.evaluate(() => {

@@ -115,7 +115,7 @@ describe("the tables", () => {
         "waiting_on:Waiting on:person*",
         "overdue:Overdue:yes_no[is]",
         "delivery_failed:Delivery failed:yes_no[is]!",
-        "no_one_able:No one can act:yes_no[is]!",
+        "no_one_able:No one can act:yes_no[is]",
         "started_by:Started by:person",
         "following:Following:yes_no[is]!",
         "record:Record:reference",

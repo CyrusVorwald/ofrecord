@@ -97,6 +97,28 @@ describe.skipIf(!hasDatabase())("search-cases", () => {
     expect(one.total).toBe(4);
   });
 
+  it("finds a case by an open requirement's name, as the list does, counting only what the caller reads", async () => {
+    // The palette, the search page and the case list share one search (wave 7, CL-7).
+    const all = [ids.holds, ids.anyOrder, ids.starts, ids.own];
+    const byName = await search("admin", "quote and justif");
+    expect(new Set(byName.items.map((c) => c.id))).toEqual(new Set(all));
+    expect(byName.total).toBe(4);
+    // A case the requester cannot read neither counts nor ranks.
+    const own = await search("requester", "quote and justif");
+    expect(own.items.map((c) => c.id)).toEqual([ids.own]);
+    expect(own.total).toBe(1);
+    const listed = await h.run<Found>("list-cases", "admin", {
+      project_id: projectId,
+      q: "quote and justif",
+    });
+    expect(new Set(listed.items.map((c) => c.id))).toEqual(
+      new Set([ids.holds, ids.anyOrder, ids.own]),
+    );
+    // A title match ranks before a match in what the case waits on.
+    const mixed = await search("admin", "Northwind");
+    expect(mixed.items[0]?.id).toBe(ids.holds);
+  });
+
   it("refuses an empty search and a wildcard finds itself only", async () => {
     await expect(search("admin", "")).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     expect((await search("admin", "%")).total).toBe(0);

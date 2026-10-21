@@ -32,7 +32,7 @@ export { isSatisfying, normalize } from "./definition.ts";
 export { definitionChanges, separationTurnedOff } from "./definition-changes.ts";
 export { definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
-export { checkOutcome, commandAuthority, isPerson } from "./evaluate/actions.ts";
+export { checkOutcome, commandAuthority, isPerson, permissions } from "./evaluate/actions.ts";
 /** What a list of delegations says of each, and where it stands now (2). */
 export { delegationSentence, delegationStanding } from "./evaluate/delegations.ts";
 /**
@@ -84,7 +84,7 @@ export { DEFAULT_REMINDERS, type Reminder, type Reminders, reminderTimes } from 
 export * from "./return-ask-sentences.ts";
 export { type ExcludedAttendee, excludedSpeaker } from "./speaker-exclusion.ts";
 export type * from "./state.ts";
-export { isPending, isWorkable } from "./status.ts";
+export { isPending, isWorkable, noOneCanAct } from "./status.ts";
 /**
  * The one date format, number grouping, list of names, and full stop after a typed reason the
  * product shows (the engine's sentences, the emailed notices, and the emailed page), the one

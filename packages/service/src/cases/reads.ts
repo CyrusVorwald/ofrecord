@@ -9,8 +9,8 @@ import {
   explanationWithDue,
   type HistoryNameFields,
   joinNames,
-  noOneAbleCause,
   participantLabel,
+  permissions,
   refusals,
   waitingOnPhrase,
   waitingOnShort,
@@ -57,7 +57,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, startingWith, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
-import { RequirementCatalog } from "./catalog.ts";
+import { RequirementCatalog, requirementNameOf } from "./catalog.ts";
 import {
   type AssignmentBase,
   caseDetail,
@@ -65,17 +65,7 @@ import {
   dueSoon,
   namedAssignment,
 } from "./detail.ts";
-import {
-  asksAnyone,
-  caseReaders,
-  delegatorOf,
-  inMyWork,
-  roleHeld,
-  roleReaches,
-  starterOf,
-  uuid,
-  waitingOn,
-} from "./eligibility.ts";
+import { asksAnyone, caseReaders, delegatorOf, inMyWork, uuid, waitingOn } from "./eligibility.ts";
 import {
   asShown,
   type EvidenceItemRow,
@@ -87,7 +77,7 @@ import { withHistorySentences } from "./history-names.ts";
 import { columnValues } from "./list-columns.ts";
 import { caseListDisplay } from "./list-display.ts";
 import { loadCase, loadCases } from "./load-state.ts";
-import { causeOf } from "./no-one.ts";
+import { causeSentence, type StoredCause } from "./no-one.ts";
 import {
   assignmentColumns,
   assignmentOpenedAt,
@@ -97,6 +87,7 @@ import {
   historyCutAt,
 } from "./rows.ts";
 import { caseFactsOf } from "./summary.ts";
+import { unattendedAt, unattendedCauseAt } from "./unattended.ts";
 
 /**
  * Case reads (docs/api-surface.md). `get-case` answers the one Case representation, CaseDetail
@@ -104,41 +95,41 @@ import { caseFactsOf } from "./summary.ts";
  */
 
 /**
- * What searching Cases means, the one meaning `list-cases` and OfRecord's own search share
- * (docs/api-surface.md, `list-cases`; static review A7): a whole number is the Case with that
- * number; any other text is found in the title stored on the Case, whatever its case, as typed or
- * as its words in any order (the title's `search_vector`). A `%`, `_`, or backslash typed stays
- * literal.
+ * A case's own title search (docs/api-surface.md, `list-cases`; static review A7): a whole number is
+ * the Case with that number; any other text is found in the title stored on the Case, whatever its
+ * case, as typed or as its words in any order (the title's `search_vector`). A `%`, `_`, or
+ * backslash typed stays literal. Ended cases offered as context search their titles alone.
  */
-export const caseSearch = (q: string | undefined): SQL => {
+export const caseTitleSearch = (q: string | undefined): SQL => {
   if (q === undefined) return sql`true`;
   if (/^\d{1,9}$/.test(q)) return sql`c.number = ${Number(q)}`;
   return sql`(c.title ILIKE ${containing(q)} OR c.search_vector @@ websearch_to_tsquery('english', ${q}))`;
 };
 
 /**
- * What a Project's case list searches beside `caseSearch` (CL-7): the Parties a case names, by
- * their display names now; its open requirements' names; and whom they wait on, a person asked by
- * name or a Role's name. Linear's list search covers an issue's content the same way. Read under
- * the caller's row security, so a Record they cannot see matches nothing.
+ * What searching Cases means, the one meaning a Project's case list, the palette and the search page
+ * share (wave 7, CL-7): `caseTitleSearch`, and the Parties a case names, by their display names now;
+ * its open requirements' names; and whom they wait on, a person an open assignment names or the Role
+ * of its pool, as Linear's list search covers an issue's content. Each set is read once, not per
+ * case, and only in the Projects `within` allows (a Party may be the Organization's), so its cost is
+ * the reader's own Projects': the names and Roles by their trigram indexes (0126), Project first.
+ * Everything is read under the caller's row security, so a row they cannot read never matches,
+ * counts, or ranks.
  */
-const caseContentSearch = (q: string | undefined): SQL => {
-  if (q === undefined || /^\d{1,9}$/.test(q)) return caseSearch(q);
+const caseSearch = (q: string | undefined, within: (project: SQL) => SQL): SQL => {
+  if (q === undefined || /^\d{1,9}$/.test(q)) return caseTitleSearch(q);
   const like = containing(q);
-  // Each set read once, not per case: the Parties whose name holds the words, then the cases that
-  // name one; the open requirements so named; and the open assignments that wait on such a person
-  // or Role.
   const parties = sql`(SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = 'party'
-      WHERE ${displayNameOf(sql`r.id`, null)} ILIKE ${like})`;
+      WHERE (r.project_id IS NULL OR ${within(sql`r.project_id`)}) AND ${displayNameOf(sql`r.id`, null)} ILIKE ${like})`;
   const naming = sql`(c.record_id IN ${parties}
       OR c.id IN (SELECT v.case_id FROM attribute_values v WHERE v.active_until IS NULL AND v.case_id IS NOT NULL AND v.reference_record_id IN ${parties})
       OR c.record_id IN (SELECT v.record_id FROM attribute_values v WHERE v.active_until IS NULL AND v.record_id IS NOT NULL AND v.reference_record_id IN ${parties}))`;
-  const requirement = sql`c.id IN (SELECT r.case_id FROM case_requirements r JOIN cases rc ON rc.id = r.case_id
-      WHERE r.status = 'open' AND COALESCE(r.spec->>'name', (SELECT x->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
-            WHERE pv.id = rc.process_version_id AND x->>'id' = r.requirement_id LIMIT 1)) ILIKE ${like})`;
-  const waited = sql`c.id IN (SELECT a.case_id FROM assignments a LEFT JOIN actors ac ON ac.id = a.assignee_actor_id
-      WHERE a.status = 'open' AND (ac.display_name ILIKE ${like} OR a.assignee_role ILIKE ${like}))`;
-  return sql`(${caseSearch(q)} OR ${naming} OR ${requirement} OR ${waited})`;
+  const requirement = sql`c.id IN (SELECT r.case_id FROM case_requirements r
+      WHERE ${within(sql`r.project_id`)} AND r.status = 'open' AND r.name ILIKE ${like})`;
+  const waited = sql`c.id IN (SELECT a.case_id FROM assignments a
+      WHERE ${within(sql`a.project_id`)} AND a.status = 'open'
+        AND (a.assignee_role ILIKE ${like} OR a.assignee_actor_id IN (SELECT ac.id FROM actors ac WHERE ac.display_name ILIKE ${like})))`;
+  return sql`(${caseTitleSearch(q)} OR ${naming} OR ${requirement} OR ${waited})`;
 };
 
 /** A state's name as a group heading reads it. */
@@ -183,9 +174,11 @@ interface ListedCase {
     waiting_on_you: boolean;
     /** The Roles of its pools that ask someone: the policy's, and an escalation's. */
     roles: string[];
-    /** Of a pool that asks no one: whether anyone holds its Role, and whether any may act on this case. */
-    role_held: boolean;
-    role_reaches: boolean;
+    /** Its name as the evaluation stored it. */
+    name: string | null;
+    /** Whether no one can act on it at the list's instant, the engine's stored verdict, and why. */
+    unattended: boolean;
+    cause: StoredCause | null;
   }[];
   overdue: boolean;
   unread_comments: number;
@@ -249,18 +242,18 @@ export const caseListRows = (
         ${activeStages(env)}
         ${joins}
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'role_held', q.role_held, 'role_reaches', q.role_reaches)) AS open_requirements
+          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'name', q.name, 'unattended', q.unattended, 'cause', q.cause)) AS open_requirements
             FROM (
-              SELECT cr.requirement_id, cr.spec, cr.due_at,
+              SELECT cr.requirement_id, cr.spec, cr.due_at, cr.name,
+                     ${unattendedAt(env.asOf ? env.at : undefined)} AS unattended,
+                     ${unattendedCauseAt(env.asOf ? env.at : undefined)} AS cause,
                      COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
                      max(a.assignee_role) AS role,
                      bool_or(COALESCE(${waitingOn(uuid(ctx.actor.id))}, false)) AS waiting_on_you,
-                     COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles,
-                     COALESCE(bool_or(${roleHeld(sql`a.assignee_role`, sql`a.project_id`)}) FILTER (WHERE a.assignee_role IS NOT NULL), false) AS role_held,
-                     COALESCE(bool_or(${roleReaches(sql`a.assignee_role`, sql`a.project_id`, starterOf(sql`c`))}) FILTER (WHERE a.assignee_role IS NOT NULL), false) AS role_reaches
+                     COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles
                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
                WHERE a.case_id = c.id AND ${assignmentOpenAt(env)}
-               GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
+               GROUP BY cr.id
             ) q
         ) o ON true`;
 
@@ -284,7 +277,8 @@ function listedRequirement(
     catalog: ReturnType<typeof rowCatalog>;
     reader: string;
     actors: Record<string, string>;
-    starter: string | undefined;
+    /** Whether the reader manages assignments where the case is, who alone is told why (CL-1). */
+    manages: boolean;
     zone: string;
     at: Date;
   },
@@ -292,18 +286,19 @@ function listedRequirement(
   const { catalog, zone, at } = env;
   const dueAt = q.due_at ? new Date(q.due_at) : null;
   const day = endsDay(catalog.spec(q.id));
-  const actorIds = [...q.actor_ids].sort(byCodeUnit);
+  // No one can act by the engine's verdict, so whom it waits on is no one, whatever the pools say.
+  const noOne = q.unattended;
+  const actorIds = noOne ? [] : [...q.actor_ids].sort(byCodeUnit);
   const waiting = {
     actorIds,
-    role: q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
-    poolAsksReader: q.waiting_on_you,
+    role: !noOne && q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
+    poolAsksReader: !noOne && q.waiting_on_you,
     reader: env.reader,
     actors: env.actors,
   };
-  const noOne = actorIds.length === 0 && q.roles.length === 0;
   return {
     id: q.id,
-    name: catalog.name(q.id) ?? q.id,
+    name: requirementNameOf(q.name, catalog, q.id),
     due_at: dueAt?.toISOString() ?? null,
     due_text: dueAt && dueText(dueAt, day, zone),
     due_short: dueAt && dueShort(dueAt, day, zone, at),
@@ -314,7 +309,8 @@ function listedRequirement(
     waiting_on: waitingOnPhrase(waiting),
     waiting_on_short: waitingOnShort(waiting),
     no_one_able: noOne,
-    no_one_able_reason: noOne ? noOneAbleCause(causeOf(q, env.starter)) : null,
+    // Why is for whoever can fix it; everyone else reads that it waits on no one.
+    no_one_able_reason: noOne && q.cause && env.manages ? causeSentence(q.cause, env.actors) : null,
   };
 }
 
@@ -330,9 +326,9 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
     ...new Set(
       found.flatMap((c) => [
         ...c.open_requirements.flatMap((q) => q.actor_ids),
-        ...(c.open_requirements.some((q) => q.role_held && !q.role_reaches)
-          ? [starterIdOf(c)]
-          : []),
+        ...c.open_requirements.flatMap((q) =>
+          q.cause?.kind === "starter_only" ? [q.cause.starter_actor_id] : [],
+        ),
       ]),
     ),
   ];
@@ -362,7 +358,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
           catalog: rowCatalog(definition, q.id, q.spec),
           reader: ctx.actor.id,
           actors: namesFor(row.title),
-          starter: actors[starterIdOf(row)],
+          manages: ctx.permissions.project(row.project_id).has(permissions.manageAssignments),
           zone,
           at,
         }),
@@ -408,7 +404,7 @@ export async function caseListWhere(
   });
   return {
     ...query,
-    where: sql`c.project_id = ${projectId} AND ${query.where} AND ${caseContentSearch(input.q)}`,
+    where: sql`c.project_id = ${projectId} AND ${query.where} AND ${caseSearch(input.q, (p) => sql`${p} = ${projectId}`)}`,
   };
 }
 
@@ -995,11 +991,13 @@ const getAssignment = implement(contracts.getAssignment, {
 
 /**
  * How well a case matches `q`, lowest first, the one order `search-cases` ranks by across Projects:
- * the number typed, a title starting with the text, a title holding it, the words in any order.
+ * the number typed, a title starting with the text, a title holding it, the words in any order,
+ * then a match in what it names or waits on.
  */
 const searchRank = (q: string): SQL => {
   if (/^\d{1,9}$/.test(q)) return sql`0`;
-  return sql`CASE WHEN c.title ILIKE ${startingWith(q)} THEN 1 WHEN c.title ILIKE ${containing(q)} THEN 2 ELSE 3 END`;
+  return sql`CASE WHEN c.title ILIKE ${startingWith(q)} THEN 1 WHEN c.title ILIKE ${containing(q)} THEN 2
+    WHEN ${caseTitleSearch(q)} THEN 3 ELSE 4 END`;
 };
 
 const searchCases = implement(contracts.searchCases, {
@@ -1011,7 +1009,7 @@ const searchCases = implement(contracts.searchCases, {
     const where = sql`c.organization_id = ${ctx.session.organizationId}
       AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
       AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.project_id AND p.archived_at IS NULL)
-      AND ${caseSearch(input.q)}`;
+      AND ${caseSearch(input.q, (p) => ctx.permissions.projectFilter("project.read", p))}`;
     // Ranked and cut to the page first, so the summaries are built for the rows answered alone.
     const best = await rows<{ id: string; search_rank: number }>(
       ctx.tx,

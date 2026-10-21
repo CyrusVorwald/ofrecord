@@ -1,7 +1,8 @@
 import { builtInFields, type QueryField, type QueryOperator } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import { caseDeliveryFailed, caseOverdue } from "../cases/case-predicates.ts";
-import { noOneAble, starterOf, uuid, waitingOn } from "../cases/eligibility.ts";
+import { starterOf, uuid, waitingOn } from "../cases/eligibility.ts";
+import { unattendedAt } from "../cases/unattended.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { textArray } from "../sql.ts";
 import { inForce } from "./attributes.ts";
@@ -144,7 +145,13 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   },
   overdue: { column: overdueAt, custom: yesNo(overdueAt) },
   delivery_failed: { custom: yesNo(() => caseDeliveryFailed) },
-  no_one_able: { custom: yesNo(() => noOneAble) },
+  // The engine's stored verdict at the list's instant (CL-1), the mark's, the View's and the count's.
+  no_one_able: {
+    custom: yesNo(
+      (env) =>
+        sql`EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND ${unattendedAt(env.asOf ? env.at : undefined)})`,
+    ),
+  },
   started_by: { column: () => sql`${starterOf(sql`c`)}::text` },
   following: { custom: yesNo((env) => sql`(c.id IN ${followedCases(env.me)})`) },
   record: { column: () => sql`c.record_id::text` },

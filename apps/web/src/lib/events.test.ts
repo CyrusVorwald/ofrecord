@@ -84,6 +84,10 @@ const expected: Record<
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
   "case.updated": caseChanged,
+  "case.requirement_unattended": [
+    ...caseChanged,
+    keys.lists("view-shown", { project_id: projectId, view: "no-one" }),
+  ],
   "assignment.created": caseChanged,
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,

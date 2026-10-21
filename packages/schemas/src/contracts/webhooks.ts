@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { enumSince } from "../api-versions.ts";
 import { eventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { pageInput } from "../pagination.ts";
@@ -23,9 +24,12 @@ const webhookUrl = z
   );
 
 /** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
-const webhookEvent = z
-  .enum(eventTypes)
-  .exclude(["draft.changed", "meeting.changed", "transcript.changed", "context.changed"]);
+const webhookEvent = enumSince(
+  z
+    .enum(eventTypes)
+    .exclude(["draft.changed", "meeting.changed", "transcript.changed", "context.changed"]),
+  { "case.requirement_unattended": "2026-10-21" },
+);
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })
   .max(webhookEvent.options.length);
