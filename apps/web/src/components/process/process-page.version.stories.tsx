@@ -154,16 +154,18 @@ const waitingOnFinance: Partial<CaseListItem> = {
     ],
   },
 };
-/** A row's requirement on one line, inside the row's box and clear of its time, whole or with an ellipsis. */
+/**
+ * A row's requirement inside the row's box and clear of its time, whole: whom it waits on wraps
+ * onto a second line rather than being cut (wave 7, product principle 1).
+ */
 const requirementWhole = async (item: HTMLElement) => {
   const requirement = within(item).getByText("Look").parentElement as HTMLElement;
   const box = requirement.getBoundingClientRect();
-  const row = (item.querySelector("a") as HTMLElement).getBoundingClientRect();
+  const link = item.querySelector("a") as HTMLElement;
+  const row = link.getBoundingClientRect();
   const time = (item.querySelector("time") as HTMLElement).getBoundingClientRect();
-  await expect(box.height).toBeLessThanOrEqual(24);
-  // Whole, or marked as cut by an ellipsis: never cut without a mark.
-  if (requirement.scrollWidth > requirement.clientWidth)
-    await expect(getComputedStyle(requirement).textOverflow).toBe("ellipsis");
+  await expect(box.height).toBeLessThanOrEqual(48);
+  await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
   await expect(box.bottom).toBeLessThanOrEqual(row.bottom);
   await expect(box.right).toBeLessThanOrEqual(row.right);
   await expect(box.right <= time.left || box.top >= time.bottom).toBe(true);

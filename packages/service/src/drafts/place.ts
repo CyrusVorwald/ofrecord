@@ -86,6 +86,8 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "stage_id",
   "milestone_id",
   "party_record_id",
+  // The Attribute that names an Object's Records (wave 7), placed by the `object_id` beside it.
+  "title_attribute_id",
 ]);
 
 export interface Place {

@@ -135,14 +135,14 @@ function Table({
     />
   );
   return (
-    <table aria-label={names.many} className="w-full border-separate border-spacing-0 text-sm">
+    <table aria-label={names.many} className="w-full border-collapse text-sm">
       <thead className="sticky top-0 z-20 bg-background">
         <tr>
           <th scope="col" className={cn(cellClass, nameCell, "z-30 bg-background p-0")}>
             {header(naming, naming?.name ?? "Name", false)}
           </th>
           {cases && (
-            <th scope="col" className={cn(cellClass, "min-w-[30rem] p-0")}>
+            <th scope="col" className={cn(cellClass, "min-w-md p-0")}>
               <span className="flex h-9 items-center px-3 font-medium text-muted-foreground">
                 Case
               </span>
@@ -179,7 +179,7 @@ function Table({
               </Link>
             </th>
             {cases && (
-              <td className={cn(cellClass, "min-w-[30rem] max-w-[36rem] px-3 py-1.5")}>
+              <td className={cn(cellClass, "min-w-md max-w-xl px-3 py-1.5")}>
                 <CaseCell shown={cases.get(record.id)} />
               </td>
             )}
