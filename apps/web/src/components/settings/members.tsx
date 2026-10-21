@@ -3,8 +3,9 @@ import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
@@ -57,7 +58,17 @@ export function MembersPage() {
     .filter((m) => m.status !== "removed")
     .sort((a, b) => a.display_name.localeCompare(b.display_name));
   const grantsHere = mayGrant(session);
-  const [inviting, setInviting] = useState(false);
+  const navigate = useNavigate();
+  const asked = useSearch({
+    strict: false,
+    select: (search: { invite?: true | undefined }) => !!search.invite,
+  });
+  const [inviting, setInviting] = useState(asked && grantsHere);
+  // Asked for while shown, it opens; the address then forgets it, so a reload does not reopen it.
+  if (asked && !inviting && grantsHere) setInviting(true);
+  useEffect(() => {
+    if (asked) void navigate({ to: ".", search: {}, replace: true });
+  }, [asked, navigate]);
   const inviteButton = useRef<HTMLButtonElement>(null);
   const closeInvite = () => {
     setInviting(false);

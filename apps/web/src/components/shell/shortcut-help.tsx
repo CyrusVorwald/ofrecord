@@ -19,11 +19,18 @@ import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { openState } from "@/lib/open-state";
 import { apple } from "@/lib/send-keys";
+import { type Session, seesSettings } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { PALETTE_KEY } from "./command-palette";
 
 const help = openState();
 const setOpen = help.setOpen;
+
+/** "?", which opens the help from anywhere but a field, as the sidebar's button names it. */
+export const HELP_KEY = bind("?");
+
+/** Opens the help, as "?" does: the sidebar's button and the Organization's menu. */
+export const openShortcutHelp = () => setOpen(true);
 
 const headings: Record<ActionScope, string> = {
   global: "Anywhere",
@@ -99,10 +106,16 @@ const closeLayer: Action = {
 
 /**
  * The keys of the whole app, registered by the shell: ? for this help, G then W for My work, G then
- * C for the cases of the Project shown, and Ctrl or Cmd with K, which the palette hears itself.
+ * S for Settings, G then C for the cases of the Project shown, and Ctrl or Cmd with K, which the palette hears itself.
  * Renders the help.
  */
-export function GlobalKeys({ project }: { project: Project | undefined }) {
+export function GlobalKeys({
+  project,
+  session,
+}: {
+  project: Project | undefined;
+  session: Session;
+}) {
   const navigate = useNavigate();
   useActions(
     useMemo(() => {
@@ -117,7 +130,7 @@ export function GlobalKeys({ project }: { project: Project | undefined }) {
           group: "Help",
           icon: KeyboardIcon,
           keywords: ["keys", "shortcuts", "help"],
-          key: bind("?"),
+          key: HELP_KEY,
           scope: "global",
           kind: "focus",
           run: () => setOpen(true),
@@ -154,6 +167,18 @@ export function GlobalKeys({ project }: { project: Project | undefined }) {
           kind: "navigate",
           run: () => navigate({ to: "/work" }).then(arrive),
         },
+        ...(seesSettings(session)
+          ? [
+              {
+                id: "go-settings",
+                label: "Go to Settings",
+                key: GO_KEYS.settings,
+                scope: "global" as const,
+                kind: "navigate" as const,
+                run: () => navigate({ to: "/settings" }).then(arrive),
+              },
+            ]
+          : []),
         ...(project
           ? [
               {
@@ -173,7 +198,7 @@ export function GlobalKeys({ project }: { project: Project | undefined }) {
           : []),
         closeLayer,
       ];
-    }, [project, navigate]),
+    }, [project, navigate, session]),
   );
   return <ShortcutHelp />;
 }

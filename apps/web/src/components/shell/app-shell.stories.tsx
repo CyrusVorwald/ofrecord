@@ -3,7 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { favouriteViews } from "@/lib/follows";
 import { setSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
-import { objectRow, partyObject, session } from "@/testing/stories";
+import { administrator, objectRow, partyObject, session } from "@/testing/stories";
 import { NotHere } from "../empty-states";
 import { AppShell } from "./app-shell";
 import { PageHeader } from "./page-header";
@@ -47,8 +47,17 @@ export const OneProject: Story = {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
     await expect(nav.getByRole("link", { name: "My work" })).toHaveAttribute("href", "/work");
     await expect(nav.queryByText("unread")).toBeNull();
-    // A Member always has their own notification settings.
-    await expect(nav.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    // One Projects group, open on the Project shown.
+    await expect(nav.getByRole("button", { name: "Purchasing" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    // Search beside the Organization's menu opens the palette; a reader who cannot start a case
+    // has no New case.
+    await expect(canvas.getByRole("button", { name: "Search or go to" })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: /^New case/ })).toBeNull();
+    // The sidebar holds the palette's control, so the page header does not repeat it.
+    await expect(canvas.getAllByRole("button", { name: "Search or go to" })).toHaveLength(1);
     // The list opens on its first View, Active.
     await expect(nav.getByRole("link", { name: "Cases" })).toHaveAttribute(
       "href",
@@ -87,14 +96,7 @@ export const WithObjects: Story = {
   play: async ({ canvas }) => {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
     const links = nav.getAllByRole("link").map((l) => l.textContent);
-    await expect(links).toEqual([
-      "Inbox",
-      "My work",
-      "Cases",
-      "Parties",
-      "Purchase requests",
-      "Settings",
-    ]);
+    await expect(links).toEqual(["Inbox", "My work", "Cases", "Parties", "Purchase requests"]);
     await expect(nav.getByRole("link", { name: "Parties" })).toHaveAttribute(
       "href",
       "/projects/purchasing/objects/party",
@@ -190,21 +192,98 @@ export const WithUnreadOnAPhone: Story = {
   },
 };
 
+const projectsOf = (n: number) => [
+  purchasing,
+  ...[
+    "Grants",
+    "Subcontracts",
+    "Finance office",
+    "Fleet",
+    "Facilities",
+    "Legal",
+    "Travel",
+    "Training",
+  ]
+    .slice(0, n - 1)
+    .map((name, i) => project(name, name.toLowerCase().replace(" ", "-"), i + 2)),
+];
+
+/**
+ * Every open Project is a group in the sidebar, as Linear lists the reader's teams: the one shown
+ * open, the rest folded until opened, and each stays as the reader leaves it.
+ */
 export const SeveralProjects: Story = {
   name: "Several projects",
-  args: {
-    projects: [
-      purchasing,
-      project("Grants", "grants", 2),
-      project("Subcontracts", "subcontracts", 3),
-    ],
+  args: { projects: projectsOf(3) },
+  parameters: {
+    queries: projectsOf(3).map((p) => [
+      objectList(p.id).queryKey,
+      { items: [], next_cursor: null },
+    ]),
   },
+  beforeEach: () => () => localStorage.clear(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Purchasing" }));
-    await waitFor(() => expect(document.querySelectorAll("[role=menuitemradio]")).toHaveLength(3));
-    // Closed again, so the scan reads the page and not the menu's focus guards.
+    const nav = within(await canvas.findByRole("list", { name: "Projects" }));
+    const groups = nav.getAllByRole("button");
+    await expect(groups.map((g) => g.textContent)).toEqual([
+      "Purchasing",
+      "Grants",
+      "Subcontracts",
+    ]);
+    await expect(groups.map((g) => g.getAttribute("aria-expanded"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+    await expect(nav.getAllByRole("link", { name: "Cases" })).toHaveLength(1);
+    await userEvent.click(nav.getByRole("button", { name: "Grants" }));
+    await waitFor(() => expect(nav.getAllByRole("link", { name: "Cases" })).toHaveLength(2));
+    await expect(nav.getAllByRole("link", { name: "Cases" })[1]).toHaveAttribute(
+      "href",
+      "/projects/grants/cases?view=active&final_state=active",
+    );
+  },
+};
+
+/** Nine Projects fit as nine folded groups, with no switcher. */
+export const NineProjects: Story = {
+  name: "Nine projects",
+  args: { projects: projectsOf(9) },
+  parameters: {
+    queries: projectsOf(9).map((p) => [
+      objectList(p.id).queryKey,
+      { items: [], next_cursor: null },
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const nav = within(await canvas.findByRole("list", { name: "Projects" }));
+    await expect(nav.getAllByRole("button")).toHaveLength(9);
+    await expect(nav.getAllByRole("link", { name: "Cases" })).toHaveLength(1);
+  },
+};
+
+/**
+ * The Organization's name is its menu, as Linear's workspace menu: Settings with G then S, Invite
+ * people for whoever may invite, and Keyboard shortcuts; beside it, New case in the Project shown.
+ */
+export const OrganizationMenu: Story = {
+  name: "Organization menu",
+  args: { session: administrator() },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("link", { name: "New case in Purchasing" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/cases/new",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Example" }));
+    const items = await within(document.body).findAllByRole("menuitem");
+    await expect(items).toHaveLength(3);
+    // Each names its key beside it, which a screen reader leaves out of its name.
+    await expect(items[0]).toHaveAccessibleName("Settings");
+    await expect(items[0]).toHaveTextContent(/Settings\s*G\s*then\s*S/);
+    await expect(items[1]).toHaveAccessibleName("Invite people");
+    await expect(items[2]).toHaveAccessibleName("Keyboard shortcuts");
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(document.querySelectorAll("[role=menuitemradio]")).toHaveLength(0));
+    await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
   },
 };
 
@@ -276,7 +355,7 @@ export const Unreachable: Story = {
   },
 };
 
-/** On a phone the sheet's menus take the touch size: the Projects to switch to, and Sign out. */
+/** On a phone the sheet's menus take the touch size: the Organization's, and Sign out. */
 export const MenusOnAPhone: Story = {
   name: "Menus, phone",
   globals: { viewport: { value: "phone" } },
@@ -296,10 +375,10 @@ export const MenusOnAPhone: Story = {
         for (const item of items)
           expect(item.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
       });
-    await userEvent.click(sheet.getByRole("button", { name: "Purchasing" }));
-    await tall(await within(document.body).findAllByRole("menuitemradio"));
+    await userEvent.click(sheet.getByRole("button", { name: "Example" }));
+    await tall(await within(document.body).findAllByRole("menuitem"));
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(document.querySelector("[role=menuitemradio]")).toBeNull());
+    await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
     await userEvent.click(
       sheet.getByRole("button", { name: new RegExp(`^${session().actor.display_name}`) }),
     );

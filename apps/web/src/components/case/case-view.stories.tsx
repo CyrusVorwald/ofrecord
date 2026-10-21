@@ -406,9 +406,9 @@ export const FromThePalette: Story = {
   beforeEach: () => withFiles(),
   play: async ({ userEvent }) => {
     const options = paletteOptions;
-    const field = () => screen.getByRole("combobox", { name: "Go to" });
+    const field = () => screen.getByRole("combobox", { name: "Search or go to" });
     await openPalette(userEvent);
-    await screen.findByRole("combobox", { name: "Go to" });
+    await screen.findByRole("combobox", { name: "Search or go to" });
     await expect(options()).toEqual([
       "Decide on Budget review",
       "Show evidence",
@@ -460,7 +460,7 @@ export const FromThePalette: Story = {
       expect(screen.getByRole("heading", { level: 2, name: "Laptop quote" })).toHaveFocus(),
     );
     await openPalette(userEvent);
-    await screen.findByRole("combobox", { name: "Go to" });
+    await screen.findByRole("combobox", { name: "Search or go to" });
     await expect(options()).not.toContain("Open Laptop quoteSentinel file 1.");
     await userEvent.keyboard("close");
     await waitFor(() => expect(options()[0]).toBe("Close document"));
@@ -492,7 +492,7 @@ export const AuditPackageFromThePalette: Story = {
     ]);
   },
   play: async ({ userEvent }) => {
-    const field = () => screen.getByRole("combobox", { name: "Go to" });
+    const field = () => screen.getByRole("combobox", { name: "Search or go to" });
     await openPalette(userEvent);
     for (const word of ["audit", "generate", "report", "pdf", "hash"]) {
       await userEvent.clear(field());
@@ -588,7 +588,7 @@ export const AddingAFileFromThePalette: Story = {
   play: async ({ userEvent }) => {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     await openPalette(userEvent);
-    await screen.findByRole("combobox", { name: "Go to" });
+    await screen.findByRole("combobox", { name: "Search or go to" });
     await expect(options().slice(0, 2)).toEqual([
       "Add a file to Quote and justification",
       "Decide on Quote and justification",
@@ -960,7 +960,7 @@ export const CaseCommandsFromThePalette: Story = {
     await openPalette(userEvent);
     await userEvent.keyboard("version");
     await waitFor(() => expect(options()[0]).toBe("Migrate to version 2"));
-    await userEvent.clear(screen.getByRole("combobox", { name: "Go to" }));
+    await userEvent.clear(screen.getByRole("combobox", { name: "Search or go to" }));
     await userEvent.keyboard("end");
     await waitFor(() => expect(options()[0]).toBe("Close case"));
     await userEvent.keyboard("{Enter}");

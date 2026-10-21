@@ -4,7 +4,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { apple } from "@/lib/send-keys";
 import type { Project } from "@/lib/tables";
-import { PROJECT_ID } from "@/testing/stories";
+import { PROJECT_ID, session } from "@/testing/stories";
 import { GlobalKeys } from "./shortcut-help";
 
 const purchasing: Project = {
@@ -47,7 +47,7 @@ const meta = {
   title: "Shell/Shortcut help",
   component: GlobalKeys,
   parameters: { layout: "fullscreen" },
-  args: { project: purchasing },
+  args: { project: purchasing, session: session() },
   render: (args) => (
     <>
       <GlobalKeys {...args} />
@@ -103,7 +103,10 @@ export const ShortcutHelp: Story = {
   },
 };
 
-/** G then W goes to My work, and G then C to the Project's cases, from anywhere but a field. */
+/**
+ * G then W goes to My work, G then S to Settings, and G then C to the Project's cases, from
+ * anywhere but a field.
+ */
 export const GoToKeys: Story = {
   name: "Go to keys",
   play: async ({ canvas, userEvent }) => {
@@ -111,6 +114,8 @@ export const GoToKeys: Story = {
     canvas.getByRole("button", { name: "Somewhere on the page" }).focus();
     await userEvent.keyboard("gw");
     await waitFor(() => expect(address).toHaveTextContent("/work"));
+    await userEvent.keyboard("gs");
+    await waitFor(() => expect(address).toHaveTextContent("/settings"));
     await userEvent.keyboard("gc");
     await waitFor(() => expect(address).toHaveTextContent("/projects/purchasing/cases"));
     await userEvent.click(canvas.getByRole("textbox", { name: "A field" }));

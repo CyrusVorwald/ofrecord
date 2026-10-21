@@ -34,3 +34,31 @@
     @apply text-sm antialiased;
   }
 }
+
+/* Windows high contrast and other forced colours drop backgrounds and the shadows a ring is drawn
+   with, so the item Enter will choose, the list's current row, and the sidebar's current place
+   would look like their neighbours. Each takes the system's own highlight instead, and a row that
+   draws its focus as a ring gets an outline. */
+@media (forced-colors: active) {
+  [data-slot="command-item"][data-highlighted],
+  [data-active]:is(a, li, [role="option"], [role="row"]),
+  [data-slot="sidebar-menu-button"][data-active],
+  [data-slot="sidebar-menu-sub-button"][data-active] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  :is(
+      [data-slot="command-item"][data-highlighted],
+      [data-active]:is(a, li, [role="option"], [role="row"]),
+      [data-slot="sidebar-menu-button"][data-active],
+      [data-slot="sidebar-menu-sub-button"][data-active]
+    )
+    * {
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
