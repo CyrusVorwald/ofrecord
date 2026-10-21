@@ -924,14 +924,28 @@ const searchRank = (q: string): SQL => {
 const searchCases = implement(contracts.searchCases, {
   scope: "handler",
   async handler(ctx, input) {
-    const where = sql`${caseSearch(input.q)} AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}`;
-    const found = await rows<ListedRow & { search_rank: number }>(
+    // The cases of this Organization's open Projects the reader can read: what the palette and
+    // the search page can draw, so the count is what they could show (an archived Project's cases
+    // are read by address).
+    const where = sql`c.organization_id = ${ctx.session.organizationId}
+      AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
+      AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.project_id AND p.archived_at IS NULL)
+      AND ${caseSearch(input.q)}`;
+    // Ranked and cut to the page first, so the summaries are built for the rows answered alone.
+    const best = await rows<{ id: string; search_rank: number }>(
       ctx.tx,
-      sql`${caseListRows(ctx, sql`, ${searchRank(input.q)} AS search_rank`)}
-           WHERE ${where}
+      sql`SELECT c.id, ${searchRank(input.q)} AS search_rank FROM cases c WHERE ${where}
            ORDER BY search_rank, (c.final_state IS NOT NULL), c.updated_at DESC, c.id
            LIMIT ${input.limit}`,
     );
+    const ids = best.map((b) => b.id);
+    const found = ids.length
+      ? await rows<ListedRow>(
+          ctx.tx,
+          sql`${caseListRows(ctx, sql``)} WHERE c.id = ANY(${uuidArray(ids)})`,
+        )
+      : [];
+    const byId = new Map(found.map((row) => [row.id, row]));
     const counted = await one<{ total: number }>(
       ctx.tx,
       sql`SELECT count(*)::int AS total FROM cases c WHERE ${where}`,
@@ -939,7 +953,7 @@ const searchCases = implement(contracts.searchCases, {
     return {
       items: await caseListItems(
         ctx,
-        found.map(({ search_rank: _r, ...row }) => row),
+        ids.flatMap((id) => byId.get(id) ?? []),
       ),
       total: counted?.total ?? 0,
     };

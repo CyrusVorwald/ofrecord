@@ -95,4 +95,25 @@ describe.skipIf(!databaseUrl())("search indexes", () => {
       expect(await searchScanNote(client)).toBeNull();
     });
   });
+
+  /**
+   * search-cases (wave 7) finds a case by text in its title in every Project the reader can read:
+   * by default the substring match filters what the Project policy leaves; marked leakproof, it
+   * reads the Project and trigram index (pg_trgm).
+   */
+  describe("a case's title by any part of it", () => {
+    const byTitle = "SELECT c.id FROM cases c WHERE c.title ILIKE '%ret%'";
+
+    it("filters under row security with the match not leakproof", async () => {
+      expect(await planOf(byTitle)).toMatch(/Filter: .*title ~~\* /);
+    });
+
+    it("reads the Project and trigram index once the match is marked leakproof", async () => {
+      const admin = new Client({ connectionString: asAdministrator() });
+      await admin.connect();
+      await admin.query("ALTER FUNCTION texticlike(text, text) LEAKPROOF");
+      await admin.end();
+      expect(await planOf(byTitle)).toContain("cases_project_title_trgm_idx");
+    });
+  });
 });

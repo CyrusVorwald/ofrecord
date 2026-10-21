@@ -590,8 +590,8 @@ export const countCaseValues = contract({
 });
 
 /**
- * The cases of every Project the caller can read that a search finds, ranked across them in one
- * order, as Linear's search answers one ranked list over the workspace: the command palette's
+ * The cases of every open Project of the Organization the caller can read that a search finds,
+ * ranked across them in one order, as Linear's search answers one ranked list over the workspace: the command palette's
  * matching cases and the search page read it.
  */
 export const searchCases = contract({
@@ -613,7 +613,7 @@ export const searchCases = contract({
   }),
   permissions: [],
   description:
-    "The cases a search finds in every project the caller can read, best first: the case with the number typed, then those whose title starts with the words, then those whose title holds them, then those holding the words in any order, the active before the ended and the most recently changed first within each. Each row is as the case list answers it, with its project, and the answer says how many match in all.",
+    "The cases a search finds in every open project of the organization the caller can read, best first: the case with the number typed, then those whose title starts with the words, then those whose title holds them, then those holding the words in any order, the active before the ended and the most recently changed first within each. Each row is as the case list answers it, with its project, and the answer says how many match in all.",
 });
 
 export const caseContracts = [

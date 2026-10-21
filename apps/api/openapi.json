@@ -23344,7 +23344,7 @@
     },
     "/api/v1/cases": {
       "get": {
-        "description": "The cases a search finds in every project the caller can read, best first: the case with the number typed, then those whose title starts with the words, then those whose title holds them, then those holding the words in any order, the active before the ended and the most recently changed first within each. Each row is as the case list answers it, with its project, and the answer says how many match in all.",
+        "description": "The cases a search finds in every open project of the organization the caller can read, best first: the case with the number typed, then those whose title starts with the words, then those whose title holds them, then those holding the words in any order, the active before the ended and the most recently changed first within each. Each row is as the case list answers it, with its project, and the answer says how many match in all.",
         "operationId": "search-cases",
         "parameters": [
           {
