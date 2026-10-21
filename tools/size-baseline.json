@@ -48,8 +48,8 @@
       "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
     },
     "tools": {
-      "lines": 2511,
-      "reason": "ci:local restores and saves turbo's cache between runs as CI's actions/cache step does: the cache entries, the lock, the size bound, and their tests"
+      "lines": 2299,
+      "reason": "ci:local uses turbo's own cache in one shared folder (TURBO_CACHE_DIR, cacheMaxSize): tools/lib/turbo-cache.ts, its restore and save steps, and their tests removed, since turbo already saves only tasks that succeeded, writes atomically, and caps its size"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,

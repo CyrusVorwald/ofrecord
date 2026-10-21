@@ -38,11 +38,6 @@ export interface PlannedStep {
   cwd?: string;
   env: Record<string, string>;
   skip?: string;
-  /**
-   * A step ci:local runs itself in place of a command: restoring turbo's cache where CI's
-   * `actions/cache` step restores it, or saving it, as that action's post step does at job end.
-   */
-  cache?: "restore" | "save";
 }
 
 /** Where `ci:local` points the jobs' databases: the slot's, from `.env`. */
@@ -60,6 +55,7 @@ export interface LocalDatabases {
  */
 const actionSkips: Record<string, string> = {
   "actions/checkout": "ci:local runs in a clean checkout of the commit, made before the first step",
+  "actions/cache": "turbo reads and writes the shared cache folder itself (TURBO_CACHE_DIR)",
   "./.github/actions/chromium-shell":
     "uses the browsers Playwright installed on this machine, and CHROMIUM_PATH the newest headless shell in its cache",
   "actions/setup-go": "uses the go on PATH",
@@ -73,15 +69,12 @@ const actionCommands: Record<string, string> = {
 
 const actionOf = (step: WorkflowStep) => step.uses?.replace(/@.*$/, "");
 
-/** The action whose cache ci:local restores and saves itself (tools/lib/turbo-cache.ts). */
-const CACHE_ACTION = "actions/cache";
-
 /** The reason a step does not run here, or undefined when it does. */
 export function skipReason(step: WorkflowStep): string | undefined {
   if (step.if !== undefined) return `runs only when CI's \`if: ${step.if}\` holds`;
   if (step.uses !== undefined) {
     const action = step.uses.replace(/@.*$/, "");
-    if (action in actionCommands || action === CACHE_ACTION) return undefined;
+    if (action in actionCommands) return undefined;
     return (
       actionSkips[action] ??
       `unknown action ${action}: give it a local meaning in tools/lib/workflow.ts`
@@ -132,7 +125,6 @@ export function planWorkflow(
         ...(step["working-directory"] !== undefined && { cwd: step["working-directory"] }),
         env,
         ...(skip !== undefined && { skip }),
-        ...(skip === undefined && actionOf(step) === CACHE_ACTION && { cache: "restore" as const }),
       };
     });
   });
