@@ -11,20 +11,21 @@
  * flaky (failed, then passed alone), or skipped. Exits 1 on any failure that is not flaky. The
  * checkout is removed when every step passed, and kept, with its path printed, when one did not.
  *
- * Turbo's cache is kept between runs as CI's `actions/cache` keeps it (tools/lib/turbo-cache.ts):
- * at the cache step, the checkout's `.turbo` is restored from `~/.cache/ofrecord/ci-turbo`
- * (`OFRECORD_CI_CACHE`), this commit's entry or else the newest; as the checks job's last step it
- * is saved under the commit, only when no checks step failed, as the action's post step saves only
- * after a job that passed. The least recently used entries past 10 GB are evicted. `pnpm
- * turbo-graph` holds that a cached result is valid only while every file its package reads is
- * unchanged, and the OpenAPI and migration checks run outside turbo, so a restored cache never
+ * Turbo's cache is one folder outside every checkout, `~/.cache/ofrecord/turbo`
+ * (`OFRECORD_TURBO_CACHE` moves it), which every step's turbo uses through `TURBO_CACHE_DIR`, so
+ * a task whose inputs are unchanged replays its result in any checkout. Turbo itself keeps the
+ * folder sound: it saves only a task that ran and succeeded, writes each entry under a unique
+ * temporary name and renames it into place, so several runs share the folder at once, and at the
+ * start of each run removes the oldest entries past `cacheMaxSize` in `turbo.json`. `pnpm
+ * turbo-graph` holds that a cached result is valid only while every file its task reads is
+ * unchanged, and the OpenAPI and migration checks run outside turbo, so a cached result never
  * hides them.
  *
  * Options: `--from <step>` resumes at a step id (`checks.12`) or the first step whose command
- * contains the text, restoring the cache first; `--skip-e2e` leaves out the browser tests;
- * `--list` prints the plan only; `--here` runs in this worktree as it is, uncommitted files and its
- * own `.turbo` included, for a quicker look that is not the gate; `--keep` keeps the checkout;
- * `--no-cache` neither restores nor saves, so every task runs cold.
+ * contains the text; `--skip-e2e` leaves out the browser tests; `--list` prints the plan only;
+ * `--here` runs in this worktree as it is, uncommitted files included, for a quicker look that is
+ * not the gate; `--keep` keeps the checkout; `--no-cache` runs every task cold (turbo's `--force`,
+ * which still saves the fresh results).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -32,7 +33,6 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { cleanCheckout, uncommitted } from "./lib/checkout.ts";
-import { cacheDirectory, cacheKey, restoreCache, saveCache } from "./lib/turbo-cache.ts";
 import {
   type PlannedStep,
   planWorkflow,
@@ -64,7 +64,12 @@ const slot = Object.fromEntries(
 );
 const checksDb = dotenv.DATABASE_URL ?? "postgres://ofrecord:ofrecord@localhost:5432/ofrecord";
 const e2eName = `${new URL(checksDb).pathname.slice(1)}_e2e`;
-const cacheDir = cacheDirectory(process.env, homedir());
+/** Turbo's cache, shared by every checkout's runs, as `TURBO_CACHE_DIR` gives it to turbo. */
+const turboCache = process.env.OFRECORD_TURBO_CACHE || join(homedir(), ".cache/ofrecord/turbo");
+const turboEnv = {
+  TURBO_CACHE_DIR: turboCache,
+  ...(flag("--no-cache") ? { TURBO_FORCE: "true" } : {}),
+};
 /**
  * What the chromium-shell action sets on a runner: CHROMIUM_PATH, the newest headless shell
  * Playwright installed (`pnpm --filter @ofrecord/adapter-chromium exec playwright-core install
@@ -108,28 +113,9 @@ const recreateE2e: PlannedStep = {
   env: {},
 };
 
-/** The cache action's post step, which saves `.turbo` when the checks job passed. */
-const saveStep: PlannedStep = {
-  id: "checks.save",
-  job: "checks",
-  needs: [],
-  label: `save .turbo to ${cacheDir} (actions/cache post step)`,
-  env: {},
-  cache: "save",
-};
-
-/** Why the cache steps do not run, or undefined when they do. */
-const cacheSkip = flag("--no-cache")
-  ? "--no-cache"
-  : flag("--here")
-    ? "--here runs on the worktree's own .turbo"
-    : undefined;
-
 /** One workflow step as this run treats it: as planned, or skipped by a flag or what is installed. */
 function localStep(s: PlannedStep): PlannedStep {
   if (s.skip) return s;
-  if (s.cache && cacheSkip) return { ...s, skip: cacheSkip };
-  if (s.cache === "restore") return { ...s, label: `${s.label}: restore .turbo from ${cacheDir}` };
   if (s.job === "e2e" && flag("--skip-e2e")) return { ...s, skip: "--skip-e2e" };
   if (s.job === "oracle" && !hasGo) return { ...s, skip: "go is not installed" };
   return s;
@@ -141,14 +127,13 @@ function plan(): PlannedStep[] {
     e2e: withDatabase(checksDb, e2eName),
   });
   const firstE2e = steps.findIndex((s) => s.job === "e2e");
-  steps.splice(firstE2e, 0, saveStep, recreateE2e);
+  steps.splice(firstE2e, 0, recreateE2e);
   const planned = steps.map(localStep);
   if (!from) return planned;
-  // A fresh checkout has no install and no .turbo: the setup and the restore run whatever step
-  // the run resumes at.
+  // A fresh checkout has no install: the setup runs whatever step the run resumes at.
   return resumeFrom(planned, from).map((s) => {
-    const runsFirst = s.label.startsWith(SETUP_ACTION) || s.cache === "restore";
-    if (flag("--here") || !runsFirst || !s.skip?.startsWith("before")) return s;
+    if (flag("--here") || !s.label.startsWith(SETUP_ACTION) || !s.skip?.startsWith("before"))
+      return s;
     const { skip: _skipped, ...unskipped } = s;
     return unskipped;
   });
@@ -164,6 +149,7 @@ function run(base: string, step: PlannedStep, command: string): boolean {
       ...process.env,
       ...slot,
       ...(chromium ? { CHROMIUM_PATH: chromium } : {}),
+      ...turboEnv,
       ...step.env,
     },
     stdio: "inherit",
@@ -172,9 +158,12 @@ function run(base: string, step: PlannedStep, command: string): boolean {
 }
 
 const steps = plan();
+console.log(
+  `Turbo's cache: ${turboCache}${flag("--no-cache") ? ", not read (--no-cache), so every task runs" : ""}.`,
+);
 if (flag("--list")) {
   for (const s of steps)
-    console.log(`${s.id.padEnd(11)} ${s.skip ? `skip (${s.skip})` : "run "}  ${s.label}`);
+    console.log(`${s.id.padEnd(10)} ${s.skip ? `skip (${s.skip})` : "run "}  ${s.label}`);
   process.exit(0);
 }
 
@@ -204,55 +193,11 @@ console.log(
     : "No Chromium headless shell found: the PDF tests fail as they do in CI without one.",
 );
 
-/** Restores `.turbo` into the checkout, as the cache action does at its step, and says what. */
-function restoreTurbo(turbo: string, key: string): string {
-  const restored = restoreCache(cacheDir, key, turbo);
-  if (restored.hit === "miss") return "No cache entry yet: every task runs.";
-  return `Restored ${restored.key}, ${restored.hit === "exact" ? "this commit's own entry" : "the newest entry"}.`;
-}
-
-/** Saves the checkout's `.turbo`, as the cache action's post step does, and says what. */
-function saveTurbo(turbo: string, key: string): string {
-  const saved = saveCache(cacheDir, key, turbo);
-  if (!saved.saved) return `Not saved: ${saved.why}.`;
-  const evicted =
-    saved.evicted.length > 0 ? ` Evicted past 10 GB: ${saved.evicted.join(", ")}.` : "";
-  return `Saved ${key}, ${(saved.bytes / 1024 ** 2).toFixed(0)} MB.${evicted}`;
-}
-
-/**
- * Runs a cache step in the checkout. A cache that cannot be read or written is a warning, as it is
- * in the action, never a failure.
- */
-function runCache(step: PlannedStep): void {
-  console.log(`\n▶ ${step.id}  ${step.label}`);
-  const turbo = join(base, ".turbo");
-  const key = cacheKey(sha ?? "");
-  try {
-    console.log(step.cache === "restore" ? restoreTurbo(turbo, key) : saveTurbo(turbo, key));
-  } catch (error) {
-    console.warn(`Warning: ${error instanceof Error ? error.message : error}`);
-  }
-}
-
 const results: { step: PlannedStep; result: Result; seconds: number }[] = [];
 const failedJobs = () => new Set(results.filter((r) => r.result === "fail").map((r) => r.step.job));
 for (const step of steps) {
   const waitsOn = step.needs.find((job) => failedJobs().has(job));
   if (waitsOn && !step.skip) step.skip = `needs ${waitsOn}, which failed`;
-  // The cache action's post step runs only when the job succeeded (`post-if: success()`).
-  if (step.cache === "save" && !step.skip && failedJobs().has(step.job))
-    step.skip = "a checks step failed, and CI's cache action saves only after a job that passed";
-  if (step.cache && !step.skip) {
-    const started = performance.now();
-    runCache(step);
-    results.push({
-      step,
-      result: "pass",
-      seconds: Math.round((performance.now() - started) / 1000),
-    });
-    continue;
-  }
   if (step.skip || !step.command) {
     results.push({ step, result: "skipped", seconds: 0 });
     continue;
@@ -270,7 +215,7 @@ for (const step of steps) {
 console.log("\nci:local summary");
 for (const { step, result, seconds } of results) {
   const detail = result === "skipped" ? `(${step.skip})` : `${seconds}s`;
-  console.log(`${result.padEnd(8)} ${step.id.padEnd(11)} ${step.label}  ${detail}`);
+  console.log(`${result.padEnd(8)} ${step.id.padEnd(10)} ${step.label}  ${detail}`);
 }
 const count = (r: Result) => results.filter((x) => x.result === r).length;
 console.log(

@@ -45,9 +45,12 @@ jobs:
       # Keycloak needs a command the service-container syntax cannot give it, so both come from compose.
       - run: docker compose up -d --wait keycloak mailpit
       - uses: ./.github/actions/setup
+      # Turbo's own cache folder (.turbo/cache, its default). turbo.json's cacheMaxSize, 3.5 GB,
+      # keeps each saved entry under about 4 GB of the repository's 10 GB, which the pnpm store,
+      # the Go cache, and Playwright's browsers share.
       - uses: actions/cache@v6
         with:
-          path: .turbo
+          path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       # Enforcement first, so a boundary or vocabulary violation is never hidden behind a test failure.
@@ -75,7 +78,7 @@ jobs:
       - uses: ./.github/actions/chromium-shell
       # Two tasks at once on the runner's few cores: the service, API, and web suites each run
       # workers of their own, and ten at once starved them past their timeouts.
-      - run: pnpm turbo run typecheck test build --cache-dir=.turbo --continue=dependencies-successful --concurrency=2
+      - run: pnpm turbo run typecheck test build --continue=dependencies-successful --concurrency=2
       - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
       # Outside turbo, so a restored cache can never hide an OpenAPI document that is out of date.
       - run: pnpm --filter @ofrecord/api openapi:write && git diff --exit-code -- apps/api/openapi.json
