@@ -118,7 +118,7 @@ export interface CaseHeading {
   number: number;
   /**
    * "Started by Riley Requester on 1 October 2026.", the engine's sentence; for a Case the System
-   * started, "Opened automatically on 1 October 2026.", never "Started by System".
+   * started, "Started automatically on 1 October 2026.", never "Started by System".
    */
   started: string;
 }

@@ -262,6 +262,7 @@ describe("how the engine writes", () => {
       findings.outlineDuplicateHeading("Budget memo", "Finding"),
       findings.outlineUnknownFact("Budget memo", "colour"),
       findings.keyFactUnknown("colour"),
+      findings.keyFactDuplicate("amount"),
       findings.deadlineEmpty(r.name, name.attribute, "r"),
       findings.factType("opens", r.name, name.attribute, "r"),
       findings.opensAfterDeadline(r.name, "r"),
@@ -362,6 +363,7 @@ describe("how the engine writes", () => {
       ["outline-duplicate-heading", "blocking", [], [], []],
       ["outline-unknown-fact", "blocking", [], [], []],
       ["key-fact-unknown", "blocking", [], [], []],
+      ["key-fact-duplicate", "blocking", [], [], []],
       ["deadline-empty", "blocking", ["r"], [], []],
       ["opens-fact-type", "blocking", ["r"], [], []],
       ["opens-after-deadline", "blocking", ["r"], [], []],
@@ -2864,7 +2866,7 @@ describe("how the engine writes", () => {
         "Add the single audit reporting package above, then Accept.",
         "Add the financial report and performance report above, then Submit.",
         "Add what is missing above, then Submit.",
-        "Opened automatically on 21 October 2026.",
+        "Started automatically on 21 October 2026.",
       ]),
     );
     // A button's label, not a sentence: what each kind asks of the reader.
@@ -2880,6 +2882,11 @@ describe("how the engine writes", () => {
     ]);
     // A Condition's verification, Accept or Return, is a decision.
     expect(noticeAction("acknowledgement", 2)).toBe("Review and decide");
+    // While files are missing, the button asks for them.
+    expect(noticeAction("review", 1, { types: ["Single audit reporting package"] })).toBe(
+      "Add the single audit reporting package",
+    );
+    expect(noticeAction("review", 1, { types: [] })).toBe("Add what is asked");
     // The approval card's own lines (ADR 0014), which the same rules hold; its status while a press
     // is recorded is a status, ADR 0014's words, not a sentence.
     const { recording, ...cardLines } = approvalCard;

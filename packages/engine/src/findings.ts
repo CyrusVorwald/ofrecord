@@ -210,9 +210,12 @@ export const findings = {
       "outline-unknown-fact",
       `The outline ${outline} fills the fact ${slug}, which is not an attribute of this object.`,
     ),
-  /** A key fact naming something that is not an Attribute of the Object (wave 7). */
+  /** A key fact naming no fact of the Case: not an Attribute of the Object (wave 7). */
   keyFactUnknown: (slug: string) =>
     blocking("key-fact-unknown", `The key fact ${slug} is not an attribute of this object.`),
+  /** A key fact named twice, which would show twice and leave fewer than four (wave 7). */
+  keyFactDuplicate: (slug: string) =>
+    blocking("key-fact-duplicate", `The key fact ${slug} is named twice. Name each once.`),
   duplicateId: (parts: string, id: string) =>
     blocking("duplicate-id", `Two ${parts} share the id ${id}.`),
   /** A Requirement that takes an id a Condition's Requirements are given (2). */

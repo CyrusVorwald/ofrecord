@@ -190,6 +190,15 @@ const notices: Record<string, NoticeContent> = {
     escalated: true,
   }),
   "assigned-fallback": assignment("assigned", { fallback: true }),
+  // Files still missing: the button asks for them, as the page it opens does.
+  "assigned-missing": assignment("assigned", {
+    requirement: {
+      ...approval,
+      name: "Single audit obtained",
+      kind: "review",
+      missing: { types: ["Single audit reporting package"] },
+    },
+  }),
   resent: assignment("resent"),
   reminder: assignment("reminder"),
   due_soon: assignment("due_soon"),

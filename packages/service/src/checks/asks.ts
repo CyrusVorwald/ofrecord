@@ -159,17 +159,10 @@ const held = (value: unknown) =>
   !(Array.isArray(value) && value.length === 0);
 
 /**
- * The intake fields whose Attribute the Case holds a value for, the only ones a Return may ask the
- * requester to change: a field left empty, such as a level a reviewer sets by hand, is not theirs to
- * fix, and "Change" an empty field asks for nothing they gave.
- */
-const changeable = async (tx: Tx, loaded: LoadedCase): Promise<FormField[]> =>
-  (await intakeFields(tx, loaded)).filter((f) => held(loaded.values[f.attribute ?? ""]));
-
-/**
  * What a Return reopening `reopened` may ask for, a closed list: the Checks in scope of a submit of
  * each; the document entries they ask for, "Replace" when a current file of one is added toward
- * them; and the intake Form's fields that set an Attribute that holds a value; each once.
+ * them; and the intake Form's fields that set an Attribute, each the requester's to fill (a field
+ * only a reviewer sets is not on the intake Form), "Fill in" one left empty; each once.
  */
 export async function candidates(
   tx: Tx,
@@ -199,10 +192,10 @@ export async function candidates(
           text: askText({ document: label, bound: bound.some(ofEntry(about)) }),
         };
       }),
-    ...(await changeable(tx, loaded)).map((f) => ({
+    ...(await intakeFields(tx, loaded)).map((f) => ({
       about: { field: f.slug },
       label: f.label,
-      text: askText({ field: f.label }),
+      text: askText({ field: f.label, filled: held(loaded.values[f.attribute ?? ""]) }),
     })),
   ].map((c) => ({ ...c, key: keyOf(c.about) }));
   return out.filter((c, i) => out.findIndex((d) => d.key === c.key) === i);

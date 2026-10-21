@@ -562,8 +562,11 @@ const facts: TemplateAttribute[] = [
     type: "select",
     options: options("High", "Moderate", "Low"),
     description: "Set it only to override the level the risk factors give.",
+    // A reviewer's, set on the record: never asked of the requester at intake, so a Return
+    // cannot ask them to fix it.
+    asked: false,
   },
-  { slug: "level_reason", name: "Reason for the level", type: "text" },
+  { slug: "level_reason", name: "Reason for the level", type: "text", asked: false },
 ];
 
 /** The Subaward's fixed slugs a started Audit year reads its assistance listings by (docs/public-records-plan.md). */
