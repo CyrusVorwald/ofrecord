@@ -793,7 +793,15 @@ export const auditEvents = pgTable(
   },
   (t) => {
     const c = constraints("audit_events", t);
-    return [...c.scoped(), c.actor(t.actorId), c.index(t.organizationId, t.occurredAt)];
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.index(t.organizationId, t.occurredAt),
+      // A member's sign-ins, for when they joined and were last seen (wave 7, SA-2).
+      index("audit_events_sign_ins_idx")
+        .on(t.actorId, t.occurredAt)
+        .where(sql`${t.kind} = 'sign_in.succeeded'`),
+    ];
   },
 );
 

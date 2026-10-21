@@ -366,6 +366,8 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   organizations: {
     select: read(`${classPolicies.self.select.using} OR ${WORKER} OR (${IDENTITY_ORGANIZATIONS})`),
+    /** Renamed in the home Organization by whoever manages it (wave 7, SA-8). */
+    update: both(`id = (SELECT session_organization_id()) AND ${ADMINISTERS}`),
   },
   /**
    * The organization class updates nothing; an Organization changes its own settings alone. The

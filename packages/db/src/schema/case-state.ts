@@ -488,6 +488,11 @@ export const delegations = pgTable(
     startsAt: timestamptz("starts_at").notNull(),
     endsAt: timestamptz("ends_at").notNull(),
     revokedAt: timestamptz("revoked_at"),
+    /**
+     * The delegations made together across Projects (wave 7, SA-6), which revoke together; null
+     * for one made alone.
+     */
+    groupId: uuid("group_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -505,6 +510,7 @@ export const delegations = pgTable(
       c.check("actors", sql`${t.fromActorId} <> ${t.toActorId}`),
       c.index(t.projectId),
       c.index(t.toActorId, t.projectId),
+      c.index(t.groupId),
     ];
   },
 );
