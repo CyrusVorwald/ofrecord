@@ -184,6 +184,12 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("waiting_on", "Waiting on", "person", { many: true }),
     field("overdue", "Overdue", "yes_no", { operators: ["is"] }),
     field("delivery_failed", "Delivery failed", "yes_no", { operators: ["is"], now_only: true }),
+    // An open requirement no one is able to act on: no open assignment names or asks anyone (CL-1).
+    field("no_one_able", "No one can act", "yes_no", { operators: ["is"], now_only: true }),
+    // Who started the case: the Member an App filed it for, else who started it (CMP-1).
+    field("started_by", "Started by", "person"),
+    // Whether the reader follows the case (ADR 0012).
+    field("following", "Following", "yes_no", { operators: ["is"], now_only: true }),
     field("record", "Record", "reference"),
     field("party", "Party", "reference", {
       many: true,
@@ -406,6 +412,9 @@ export interface LegacyCaseFilters {
   assignee_actor_id?: string | undefined;
   overdue?: boolean | undefined;
   delivery_failed?: boolean | undefined;
+  no_one_able?: boolean | undefined;
+  started_by?: string | undefined;
+  following?: boolean | undefined;
   stage_id?: string | undefined;
   requirement_id?: string | undefined;
   milestone_id?: string | undefined;
@@ -432,6 +441,9 @@ const legacyConditions: {
   assignee_actor_id: (v) => anyOf("waiting_on", v),
   overdue: (v) => ({ field: "overdue", op: "is", value: v }),
   delivery_failed: (v) => ({ field: "delivery_failed", op: "is", value: v }),
+  no_one_able: (v) => ({ field: "no_one_able", op: "is", value: v }),
+  started_by: (v) => anyOf("started_by", v),
+  following: (v) => ({ field: "following", op: "is", value: v }),
   stage_id: (v) => anyOf("stage", v),
   requirement_id: (v) => anyOf("open_requirement", v),
   milestone_id: (v) => anyOf("milestone", v),

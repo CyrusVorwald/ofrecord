@@ -45,6 +45,9 @@ const termText: Partial<
   final_state: async (_, state) => stateNames[state as keyof typeof stateNames],
   overdue: async (_, overdue) => (overdue ? "Yes" : "No"),
   delivery_failed: async (_, failed) => (failed ? "Yes" : "No"),
+  no_one_able: async (_, none) => (none ? "Yes" : "No"),
+  started_by: async (ctx, id) => (await actorNames(ctx.tx, [String(id)]))[String(id)] ?? "Someone",
+  following: async (_, following) => (following ? "Yes" : "No"),
   started_from: async (_, at) => formatInstant(at as Date),
   started_until: async (_, at) => formatInstant(at as Date),
 };
@@ -87,7 +90,11 @@ async function filterTerms(
       terms.push({ field, value: JSON.stringify(tree), text });
       continue;
     }
-    const value = (field === "assignee_actor_id" && given === "me" ? ctx.actor.id : given) as Value;
+    const value = (
+      (field === "assignee_actor_id" || field === "started_by") && given === "me"
+        ? ctx.actor.id
+        : given
+    ) as Value;
     const text = (await termText[field]?.(ctx, value, projectId)) ?? String(value);
     terms.push({ field, value: value instanceof Date ? value.toISOString() : value, text });
   }

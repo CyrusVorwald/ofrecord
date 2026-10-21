@@ -195,14 +195,67 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       expect.objectContaining({
         id: "documents",
         waiting_on: "no one is currently able to act on this",
+        // The short form a one-line row shows, and why, for the admin who can fix it (CL-1).
+        waiting_on_short: "No one",
+        no_one_able: true,
+        no_one_able_reason:
+          "Avery Admin started this case, so no one with the Requester role may act on it.",
       }),
     ]);
+    // The case query finds it, and counts it, as the list's View does.
+    const none = await h.run<Page<{ id: string }>>("list-cases", "admin", {
+      project_id: purchase.projectId,
+      no_one_able: true,
+    });
+    expect(none.items.map((c) => c.id)).toContain(started.case.id);
+    const someone = await h.run<Page<{ id: string }>>("list-cases", "admin", {
+      project_id: purchase.projectId,
+      no_one_able: false,
+    });
+    expect(someone.items.map((c) => c.id)).not.toContain(started.case.id);
+    const counted = await h.run<{ items: { value: string; count: number }[] }>(
+      "count-case-values",
+      "admin",
+      { project_id: purchase.projectId, field: "no_one_able", values: ["true"] },
+    );
+    expect(counted.items[0]?.count).toBeGreaterThanOrEqual(1);
     const detail = await h.run<{
       evaluation: { requirements: { id: string; explanation: string }[] };
     }>("get-case", "admin", { project_id: purchase.projectId, case_id: started.case.id });
     expect(detail.evaluation.requirements.find((r) => r.id === "documents")?.explanation).toMatch(
       /^No one is currently able to act on this\./,
     );
+  });
+
+  it("lists the cases a person started and the cases they follow (CMP-1)", async () => {
+    const mine = await h.startPurchase({ amount: "120", vendor: "Started Co" });
+    const admins = await startAsAdmin();
+    const startedBy = (who: string, by: CallerContext | "requester" | "admin" = "requester") =>
+      h.run<Page<{ id: string }>>("list-cases", by, {
+        project_id: purchase.projectId,
+        started_by: who,
+      });
+    const ids = (await startedBy("me")).items.map((c) => c.id);
+    expect(ids).toContain(mine.case.id);
+    expect(ids).not.toContain(admins.case.id);
+    const byAdmin = (await startedBy("me", "admin")).items.map((c) => c.id);
+    expect(byAdmin).toContain(admins.case.id);
+    expect(byAdmin).not.toContain(mine.case.id);
+    // A requester follows the cases they start; unfollowed, it leaves the Following list.
+    const following = async (value: boolean) =>
+      (
+        await h.run<Page<{ id: string }>>("list-cases", "requester", {
+          project_id: purchase.projectId,
+          following: value,
+        })
+      ).items.map((c) => c.id);
+    expect(await following(true)).toContain(mine.case.id);
+    await h.run("unfollow-case", "requester", {
+      project_id: purchase.projectId,
+      case_id: mine.case.id,
+    });
+    expect(await following(true)).not.toContain(mine.case.id);
+    expect(await following(false)).toContain(mine.case.id);
   });
 
   it("re-evaluates another person's case when a requester changes the record it is about", async () => {

@@ -41,9 +41,13 @@ export { delegationSentence, delegationStanding } from "./evaluate/delegations.t
  */
 export {
   decisionSentence,
+  dueShort,
   dueText,
   explanationWithDue,
+  type NoOneAbleCause,
+  noOneAbleCause,
   waitingOnPhrase,
+  waitingOnShort,
 } from "./evaluate/explain.ts";
 export { asks, evaluate, withSummary } from "./evaluate/index.ts";
 /** How an External Participant is named, and how their page credits a Member's file (2). */

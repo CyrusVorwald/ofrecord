@@ -785,11 +785,15 @@ export const openRequirement = (
 ): OpenRequirement => ({
   due_at: null,
   due_text: null,
+  due_short: null,
   overdue: false,
   waiting_on_actor_ids: [],
   waiting_on_role: null,
   waiting_on_you: false,
   waiting_on: `sentinel waiting on whoever ${fields.name} asks`,
+  waiting_on_short: `Sentinel ${fields.name} role`,
+  no_one_able: false,
+  no_one_able_reason: null,
   ...fields,
 });
 

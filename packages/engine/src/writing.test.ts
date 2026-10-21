@@ -28,7 +28,14 @@ import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { consequence, difference } from "./difference.ts";
 import { delegationSentence } from "./evaluate/delegations.ts";
-import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
+import {
+  decisionSentence,
+  dueShort,
+  dueText,
+  noOneAbleCause,
+  waitingOnPhrase,
+  waitingOnShort,
+} from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { addedByOrganization, disableConfirmation, participantLabel } from "./evaluate/names.ts";
 import { findings } from "./findings.ts";
@@ -1392,8 +1399,10 @@ describe("how the engine writes", () => {
     );
     // A pool that asks no one, as the case page says of it.
     expect(phrase({})).toBe("no one is currently able to act on this");
-    // Its deadline follows it on the row, a label with no full stop.
+    // Its deadline follows it on the row, a label with no full stop, and shorter on a phone.
     expect(dueText(at(0))).toBe("Due 1 May 2026");
+    expect(dueShort(at(0), false, "UTC", at(9))).toBe("1 May");
+    expect(dueShort(at(0), false, "UTC", new Date("2027-02-01T00:00:00Z"))).toBe("1 May 2026");
     // The same words as the case page's sentence for the same Actors.
     const approval = caseWith({
       evidence: [document(2, "documents", "doc-quote", "v1")],
@@ -1417,6 +1426,46 @@ describe("how the engine writes", () => {
       phrase({}),
     ].map((p) => `${capitalize(p)}.`);
     expectWritten(sentences, [...sampleNames, ...Object.values(names.actors)]);
+  });
+
+  it("words a table cell's short waiting on from the row's own input", () => {
+    const short = (fields: Partial<Parameters<typeof waitingOnShort>[0]>) =>
+      waitingOnShort({
+        actorIds: [],
+        role: null,
+        poolAsksReader: false,
+        actors: names.actors,
+        ...fields,
+      });
+    expect(short({ actorIds: ["ana"], reader: "ana" })).toBe("You");
+    expect(short({ actorIds: ["sam"] })).toBe("Sam Lee");
+    expect(short({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("You and Kim Chen");
+    expect(short({ role: "Approver" })).toBe("Approver role");
+    expect(short({ role: "Approver or Finance" })).toBe("Approver or Finance role");
+    expect(short({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
+      "You and Approver role",
+    );
+    expect(short({ actorIds: ["sam", "lee", "kim"] })).toBe("Sam Lee and 2 others");
+    expect(
+      short({ actorIds: ["sam"], role: "Approver", poolAsksReader: true, reader: "kim" }),
+    ).toBe("You and 2 others");
+    expect(short({})).toBe("No one");
+  });
+
+  it("names why no one can act, so a project admin knows what to fix", () => {
+    const causes = [
+      noOneAbleCause({ kind: "no_holder", role: "Program officer" }),
+      noOneAbleCause({ kind: "starter_only", role: "Requester", starter: "Expense sync" }),
+      noOneAbleCause({ kind: "barred", role: "Approver" }),
+      noOneAbleCause({ kind: "barred", role: null }),
+    ];
+    expect(causes).toEqual([
+      "No one holds the Program officer role.",
+      "Expense sync started this case, so no one with the Requester role may act on it.",
+      "Everyone asked with the Approver role has decided or is kept out by separation of duties.",
+      "Everyone asked has decided or is kept out by separation of duties.",
+    ]);
+    expectWritten(causes, ["Program officer", "Requester", "Expense sync", "Approver"]);
   });
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)

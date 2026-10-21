@@ -203,9 +203,17 @@ export const isDateField = (f: Pick<QueryField, "kind">) => dateKinds.has(f.kind
 /**
  * Fields of a subject no Insight slices by, though the filter takes them: what a person waits on
  * and a Party are tested by their own SQL with no one value per row, and a Case's own Record is one
- * per row. A Delivery failed is known only now.
+ * per row. A Delivery failed, a case no one can act on, and following are known only now.
  */
-const unsliced = new Set(["waiting_on", "party", "record", "delivery_failed", "case"]);
+const unsliced = new Set([
+  "waiting_on",
+  "party",
+  "record",
+  "delivery_failed",
+  "no_one_able",
+  "following",
+  "case",
+]);
 
 /** Whether a built-in or an Attribute field may be the slice or segment of a subject's measure. */
 export function sliceable(f: QueryField, as: "slice" | "segment") {

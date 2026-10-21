@@ -10,6 +10,7 @@ const budget = openRequirement({
   name: "Sentinel budget review",
   due_at: "2026-10-03T09:00:00.000Z",
   due_text: "Sentinel due 3 October",
+  due_short: "Sentinel 3 Oct",
 });
 const approval = openRequirement({ id: "approval", name: "Sentinel approval" });
 const legal = openRequirement({ id: "legal", name: "Sentinel legal review" });
@@ -86,22 +87,82 @@ export const EveryOpenRequirement: Story = {
   },
 };
 
-/** At 390 px the row is two lines, the first requirement on the second, with no scrolling sideways. */
+/**
+ * At 390 px the row is two lines, the first requirement on the second with how many more are open
+ * and the short date, with no scrolling sideways (CL-X1).
+ */
 export const EveryOpenRequirementOnAPhone: Story = {
   name: "Every open requirement, phone",
   globals: phone,
-  args: oneRow({ summary: summary([legal, budget, approval]) }),
+  args: oneRow({ summary: summary([budget, legal, approval]) }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Sentinel legal review")).toBeVisible();
-    for (const name of ["Sentinel budget review", "Sentinel approval"])
+    await expect(canvas.getByText("Sentinel budget review")).toBeVisible();
+    for (const name of ["Sentinel legal review", "Sentinel approval"])
       await expect(canvas.getByText(name)).not.toBeVisible();
+    await expect(shown(canvas.getAllByText("+2"))).toHaveLength(1);
+    const due = shown(canvas.getAllByText("Sentinel 3 Oct"))[0] as HTMLElement;
+    await expect(due.scrollWidth).toBeLessThanOrEqual(due.clientWidth);
+    await expect(canvas.getByRole("link")).toHaveAccessibleName(/and 2 more open requirements/);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-    // Whom it waits on wraps rather than being cut (product principle 1, wave 7).
+    await expect(canvas.getByRole("link").getBoundingClientRect().height).toBeLessThanOrEqual(64);
+  },
+};
+
+/**
+ * From 768 px each open requirement keeps to one line, however long its name and whom it waits on:
+ * the name ends in an ellipsis and the next requirement starts a line of its own (CL-5).
+ */
+export const OneLinePerRequirementWide: Story = {
+  name: "One line per requirement, wide",
+  globals: wide,
+  args: oneRow({
+    summary: summary([
+      {
+        ...budget,
+        name: "Sentinel send the general ledger detail behind each drawdown since 1 May 2026",
+        waiting_on: "sentinel waiting on anyone with the Finance director or Grants manager role",
+        waiting_on_short: "Sentinel Finance director or Grants manager role",
+      },
+      legal,
+      approval,
+    ]),
+  }),
+  play: async ({ canvas }) => {
     const row = canvas.getByRole("link");
-    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
-    await expect(
-      within(row).getByText(/sentinel waiting on whoever Sentinel legal review asks/),
-    ).toBeVisible();
+    const lineHeight = Number.parseFloat(getComputedStyle(row).lineHeight);
+    for (const name of [
+      /^Sentinel send the general/,
+      /^Sentinel legal review$/,
+      /^Sentinel approval$/,
+    ]) {
+      const line = within(row).getByText(name).parentElement as HTMLElement;
+      await expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
+    }
+    // The full sentence stays the row's to a screen reader.
+    await expect(row).toHaveAccessibleName(/sentinel waiting on anyone with the Finance director/);
+  },
+};
+
+/** A requirement no one can act on marks its case and says why, for the admin who can fix it (CL-1). */
+export const NoOneCanAct: Story = {
+  name: "No one can act",
+  args: oneRow({
+    summary: summary([
+      {
+        ...approval,
+        waiting_on: "no one is currently able to act on this",
+        waiting_on_short: "No one",
+        no_one_able: true,
+        no_one_able_reason: "Sentinel no one holds the Sentinel role.",
+      },
+    ]),
+  }),
+  play: async ({ canvas }) => {
+    await expect(shown(canvas.getAllByText("No one can act"))).toHaveLength(1);
+    await expect(shown(canvas.getAllByText("No one"))).toHaveLength(1);
+    await expect(canvas.getByRole("link")).toHaveAccessibleName(
+      /Sentinel no one holds the Sentinel role\./,
+    );
   },
 };
 
@@ -149,7 +210,10 @@ export const WaitingOnYou: Story = {
   }),
   play: async ({ canvas }) => {
     await expect(shown(canvas.getAllByText("Waiting on you"))).toHaveLength(1);
-    await expect(canvas.getByText("sentinel waiting on you and Sam Lee")).toBeVisible();
+    // The short form shows; the engine's sentence is the row's to a screen reader.
+    await expect(canvas.getByRole("link")).toHaveAccessibleName(
+      /sentinel waiting on you and Sam Lee/,
+    );
   },
 };
 
@@ -179,7 +243,8 @@ export const Overdue: Story = {
 };
 
 /**
- * At 390 px a long first requirement wraps, its overdue mark after it, nothing cut.
+ * At 390 px a long first requirement ends in an ellipsis before its overdue mark, which keeps its
+ * room on the second line.
  */
 export const OverdueLongNameOnAPhone: Story = {
   name: "Overdue, long requirement name, phone",
@@ -190,6 +255,7 @@ export const OverdueLongNameOnAPhone: Story = {
         {
           ...budget,
           name: "Sentinel budget review by the finance office under the delegated authority schedule",
+          waiting_on_short: "Sentinel Finance",
           due_at: "2026-09-24T09:00:00.000Z",
           overdue: true,
         },
@@ -201,14 +267,17 @@ export const OverdueLongNameOnAPhone: Story = {
   play: async ({ canvas }) => {
     const row = canvas.getByRole("link");
     const mark = shown(within(row).getAllByText("Overdue"))[0] as HTMLElement;
-    const line = row;
+    const line = mark.closest(".overflow-hidden") as HTMLElement;
     const box = mark.getBoundingClientRect();
     await expect(box.width).toBeGreaterThan(0);
     await expect(box.right).toBeLessThanOrEqual(line.getBoundingClientRect().right + 1);
     await expect(box.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().top);
-    // The requirement wraps rather than being cut, whom it waits on included (wave 7).
-    await expect(within(row).getByText(/^Sentinel budget review by/)).toBeVisible();
-    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    const name = within(row).getByText(/^Sentinel budget review by/);
+    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    // Whom it waits on stays whole, and the one more open requirement is counted (CL-X1).
+    const who = within(row).getByText("Sentinel Finance");
+    await expect(who.scrollWidth).toBeLessThanOrEqual(who.clientWidth);
+    await expect(shown(within(row).getAllByText("+1"))).toHaveLength(1);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
@@ -244,21 +313,26 @@ export const SeveralProcessesOverdueOnAPhone: Story = {
     const row = canvas.getAllByRole("link")[0] as HTMLElement;
     const box = (text: string) =>
       (shown(within(row).getAllByText(text))[0] as HTMLElement).getBoundingClientRect();
-    // Inside the row, nothing cut: the mark, the process, the requirement, and the overdue mark,
-    // whom it waits on wrapping onto the next line (wave 7).
-    const inside = (text: string) => {
+    const process = within(row).getByText("Sentinel single audit follow-up");
+    // On the marks' line and inside it: the mark and the process.
+    const marks = (process.parentElement as HTMLElement).getBoundingClientRect();
+    const inside = (text: string, line: DOMRect) => {
       const b = box(text);
-      const r = row.getBoundingClientRect();
-      return b.width > 0 && b.right <= r.right + 1 && b.bottom <= r.bottom + 1;
+      return b.width > 0 && b.left < line.right && b.bottom <= line.bottom + 1;
     };
-    for (const text of [
-      "Waiting on you",
-      "Sentinel single audit follow-up",
-      "Sentinel budget review",
+    for (const text of ["Waiting on you", process.textContent ?? ""])
+      await expect([text, inside(text, marks)]).toEqual([text, true]);
+    // On a line of its own below: the requirement's name, whom it waits on, and the overdue mark.
+    const requirement = within(row).getByText("Sentinel budget review");
+    const line = (requirement.closest(".overflow-hidden") as HTMLElement).getBoundingClientRect();
+    await expect(line.top).toBeGreaterThanOrEqual(marks.bottom - 1);
+    for (const text of ["Sentinel budget review", "Sentinel Sentinel budget review role"])
+      await expect([text, inside(text, line)]).toEqual([text, true]);
+    await expect([
       "Overdue",
-    ])
-      await expect([text, inside(text)]).toEqual([text, true]);
-    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+      inside("Overdue", line),
+      box("Overdue").right <= line.right + 1,
+    ]).toEqual(["Overdue", true, true]);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
