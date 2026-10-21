@@ -21135,7 +21135,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7: a Process's key facts",
+      "reason": "Wave 7: additions only. search-cases (shell); search-records, list-records' order, count, case beside each record, and reference links, an object's naming attribute, a value's history by attribute, the open cases a record's change re-checks, an undo's expected values, and the records list's preference key (records); a Process's key facts (emailed).",
       "date": "2026-10-21"
     }
   },
