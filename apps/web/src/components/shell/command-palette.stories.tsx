@@ -790,8 +790,9 @@ export const FindsRecords: Story = {
   play: async ({ userEvent }) => {
     await opened(userEvent);
     await userEvent.keyboard("Brindle");
-    const group = await palette().findByRole("group", { name: "Matching records" });
-    const option = within(group).getByRole("option", { name: /^Brindle Creek Food Pantry/ });
+    await palette().findByRole("group", { name: "Matching records" });
+    // The group says it is searching first, as "Matching cases" does, then the records arrive.
+    const option = await palette().findByRole("option", { name: /^Brindle Creek Food Pantry/ });
     await expect(option).toHaveTextContent("Party");
     await userEvent.click(option);
     await closed();

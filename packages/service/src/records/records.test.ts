@@ -899,7 +899,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     const read = (person: "approver" | "requester") =>
       h.run<{ items: { id: string }[] }>("get-records-by-ids", person, { ids: [record.id] });
     expect((await read("requester")).items.map((r) => r.id)).toEqual([record.id]);
-    expect(await read("approver")).toEqual({ items: [] });
+    expect(await read("approver")).toEqual({ items: [], links: [] });
   });
 
   it("answers an empty page for a filter naming an object the caller cannot see or that does not exist", async () => {

@@ -80,8 +80,8 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(meta.operations.map((o) => o.name)).toContain("get-meta");
     // Every operation arrived in the first API version but those added since, each saying when.
     expect(meta.operations.filter((o) => o.since !== "2026-10-11")).toEqual([
-      { name: "search-cases", since: "2026-10-21", deprecation: null },
       { name: "search-records", since: "2026-10-21", deprecation: null },
+      { name: "search-cases", since: "2026-10-21", deprecation: null },
     ]);
     expect(typeof meta.features.model_decisions).toBe("boolean");
     // One MCP toolset per registry group, each naming its operations.

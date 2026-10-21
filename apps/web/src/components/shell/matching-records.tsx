@@ -22,11 +22,13 @@ export function useFoundRecords(project: Project | undefined, typed: string) {
   });
   const searching = typed !== "" && (typed !== q || found.isPending);
   const items = (!searching && found.data?.items) || [];
-  if (!project || typed === "" || items.length === 0) return undefined;
+  if (!project || typed === "" || (items.length === 0 && !searching)) return undefined;
   return {
     value: "Matching records",
     icon: DatabaseIcon,
     unfiltered: true,
+    // As "Matching cases" says while its next search is read, so nothing found earlier is chosen.
+    status: searching ? (found.isPaused ? "Waiting for a connection" : "Searching") : undefined,
     items: items.map((r): Action & { value: string } => ({
       id: `record:${r.id}`,
       value: `record:${r.id}`,
