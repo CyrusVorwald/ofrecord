@@ -1,8 +1,8 @@
 import { contextSourceWords } from "@ofrecord/schemas/context";
 import { Button } from "@ofrecord/ui/components/button";
 import { Input } from "@ofrecord/ui/components/input";
-import { SearchIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
+import { CitationLink } from "@/components/citation-link";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { apiFetch, type Output } from "@/lib/api";
@@ -38,20 +38,12 @@ const recordWords: Record<Found["records"][number]["kind"], string> = {
  * elsewhere are leads, held in this panel alone and gone when it closes; Attach brings one onto the
  * case, read again as the reader. The coverage note says what was searched, as whom.
  */
-export function ContextSearch({ at }: { at: OnCase }) {
+export function ContextSearch({ at, onClose }: { at: OnCase; onClose: () => void }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
-  if (!open)
-    return (
-      <Button touch variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
-        <SearchIcon aria-hidden />
-        Search
-      </Button>
-    );
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setProblem(undefined);
@@ -64,11 +56,7 @@ export function ContextSearch({ at }: { at: OnCase }) {
       setPending(false);
     }
   };
-  const close = () => {
-    setOpen(false);
-    setFound(null);
-    setQ("");
-  };
+  const close = onClose;
   return (
     <section aria-label="Search" className="flex w-full flex-col gap-3">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-1">
@@ -127,7 +115,9 @@ function Results({ at, found }: { at: OnCase; found: Found }) {
               <li key={`${r.kind}:${r.id}`} className="flex flex-col px-2 py-1 text-sm">
                 <span>
                   <span className="text-muted-foreground">{recordWords[r.kind]} · </span>
-                  {r.title}
+                  <CitationLink href={r.href} className="hover:underline">
+                    {r.title}
+                  </CitationLink>
                 </span>
                 {r.excerpt && <span className="text-muted-foreground">{r.excerpt}</span>}
               </li>

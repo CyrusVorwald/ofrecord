@@ -60,6 +60,8 @@ export interface ReferenceAttrs {
   label: string;
   /** Set on a reader's copy whose target they cannot read: the label and quote are withheld. */
   unavailable?: boolean;
+  /** Where it opens, as the server last resolved it for its reader (`landingHref`). */
+  href?: string;
 }
 
 export type Mark =

@@ -92,6 +92,10 @@ describe.skipIf(!hasDatabase())("process health", () => {
     expect(canonical(await health("admin"))).toBe(canonical(first));
     const of = (id: string) => first.totals.requirements.find((r) => r.requirement_id === id);
     expect(first.totals.cases).toBe(3);
+    // What it counts over, in the words of every case query's coverage (`coverageNote`).
+    expect(first.coverage).toMatch(
+      /^Counted over 3 cases you can read now, as of .+\. Decisions by people on review and approval requirements\.$/,
+    );
     expect(of("documents")).toEqual({
       requirement_id: "documents",
       requirement_name: "Quote and justification",

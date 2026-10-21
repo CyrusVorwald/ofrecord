@@ -7,7 +7,7 @@ import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { makeBrief, storeBrief } from "./brief-operations.ts";
+import { BRIEF_JOB, makeBrief, storeBrief } from "./brief-operations.ts";
 
 /**
  * The case brief made after a meeting without asking (ADR 0018, section 4; DECISIONS.md, owner's
@@ -21,7 +21,7 @@ import { makeBrief, storeBrief } from "./brief-operations.ts";
 /** Granola's threshold: a short call does not merit a model's call (DECISIONS.md). */
 const BRIEF_AFTER_CHARACTERS = 2500;
 
-const NAME = "case-brief-after-transcript";
+const NAME = BRIEF_JOB;
 
 /** The refusals that leave nothing to make, as distinct from a failure to try again. */
 const settledWithout = new Set(["not_found", "not_permitted", "refused"]);

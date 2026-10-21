@@ -126,7 +126,7 @@ export function DocumentViewer({ detail, item }: { detail: CaseDetail; item: Ope
         onClose={close}
       />
       {requirement && decidable && (
-        <div className="border-t p-2 xl:hidden">
+        <div className="hidden border-t p-2 @max-5xl/case:block">
           <Button
             variant="outline"
             touch

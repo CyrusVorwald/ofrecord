@@ -63,6 +63,7 @@ import {
   type ClipboardEvent,
   type Ref,
   type RefObject,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -127,6 +128,74 @@ function startEngine(onFail: () => void) {
   };
 }
 
+/** How long PDFium stays started after the last document closes, for the next one to reuse. */
+export const ENGINE_IDLE_MS = 20_000;
+
+/**
+ * The one PDFium every open document shares, as EmbedPDF advises one engine per app and pdf.js
+ * reuses one worker: its WebAssembly is compiled once (the worker compiles from bytes, which the
+ * browser never caches compiled), not per opening. Each opening holds it; the last to close leaves
+ * it running `ENGINE_IDLE_MS` for the next, then it stops, its worker ended and blob URLs revoked.
+ * One that never opened a document, or that failed to start, stops at once.
+ */
+interface Shared {
+  engine: ReturnType<typeof createPdfiumEngine>;
+  stop: () => void;
+  users: number;
+  opened: boolean;
+  idle: ReturnType<typeof setTimeout> | undefined;
+  failed: Set<() => void>;
+}
+let shared: Shared | null = null;
+
+function end(entry: Shared) {
+  clearTimeout(entry.idle);
+  if (shared === entry) shared = null;
+  entry.stop();
+}
+
+/** Ends the shared engine now, whoever holds it: for a story that counts the engines it starts. */
+export function endPdfEngine() {
+  if (shared) end(shared);
+}
+
+function acquireEngine(onFail: () => void) {
+  if (!shared) {
+    const entry: Shared = {
+      engine: undefined as never,
+      stop: () => {},
+      users: 0,
+      opened: false,
+      idle: undefined,
+      failed: new Set(),
+    };
+    const started = startEngine(() => {
+      for (const fail of entry.failed) fail();
+      end(entry);
+    });
+    entry.engine = started.engine;
+    entry.stop = started.stop;
+    shared = entry;
+  }
+  const entry = shared;
+  clearTimeout(entry.idle);
+  entry.users += 1;
+  entry.failed.add(onFail);
+  return {
+    engine: entry.engine,
+    opened: () => {
+      entry.opened = true;
+    },
+    release: () => {
+      entry.failed.delete(onFail);
+      entry.users -= 1;
+      if (entry.users > 0 || shared !== entry) return;
+      if (!entry.opened) return end(entry);
+      entry.idle = setTimeout(() => end(entry), ENGINE_IDLE_MS);
+    },
+  };
+}
+
 /** An item the host adds to the zoom menu: its label, and what it does if it can. */
 export interface MenuItem {
   label: string;
@@ -158,11 +227,18 @@ export function PdfViewer({
 }) {
   const [engine, setEngine] = useState<PdfEngine | null>(null);
   const [failed, setFailed] = useState(false);
+  const opened = useRef<() => void>(() => {});
   useEffect(() => {
-    const { engine, stop } = startEngine(() => setFailed(true));
-    setEngine(engine);
-    return stop;
+    const held = acquireEngine(() => setFailed(true));
+    opened.current = held.opened;
+    setEngine(held.engine);
+    return held.release;
   }, []);
+  // Its identity kept, as `onOpen`'s, since the document hears it once it has loaded.
+  const loaded = useCallback(() => {
+    opened.current();
+    onOpen();
+  }, [onOpen]);
   const [plugins] = useState(() => [
     createPluginRegistration(DocumentManagerPluginPackage, {
       initialDocuments: [{ buffer: data, name }],
@@ -193,7 +269,7 @@ export function PdfViewer({
             name={name}
             slots={slots}
             menu={menu}
-            onLoaded={onOpen}
+            onLoaded={loaded}
             handle={ref}
           />
         )

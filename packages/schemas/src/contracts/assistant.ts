@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { key, rowId } from "../inputs.ts";
 import { draftStatuses } from "../lists.ts";
-import { PageDocument } from "../page.ts";
+import { PageDocument, SegmentMoment } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -54,6 +54,10 @@ const CitedSource = z
      */
     standing: z.enum(["current", "superseded", "unavailable"]),
     newer_label: z.string().nullable(),
+    /** Where it opens in the app, as every citation opens (`landingHref`); null when nowhere. */
+    href: z.string().nullable(),
+    /** A transcript line's meeting and moment, so the answer can say when it was said. */
+    moment: SegmentMoment.nullable(),
   })
   .meta({ id: "CitedSource" });
 
@@ -99,6 +103,8 @@ const Turn = z
     drafts: z.array(TurnDraft),
     /** The turn read text written outside the Organization, so what outsiders see was drafted. */
     read_outside_text: z.boolean(),
+    /** The engine's one sentence saying so (`outsideTextSentence`), as the brief's; else null. */
+    outside_text: z.string().nullable(),
     /**
      * Whether "Share this answer" may add it as a Comment: only when every source it cites is one
      * every reader of the case may read; otherwise the sentence naming what stops it.
@@ -243,6 +249,8 @@ const CaseBrief = z
     ),
     coverage: z.object({ sentence: z.string() }),
     read_outside_text: z.boolean(),
+    /** The engine's one sentence saying it read outside text, as an answer's; else null. */
+    outside_text: z.string().nullable(),
     /** Lines the model wrote that cited nothing it read, left out. */
     dropped_lines: z.int().min(0),
     model: z.object({ adapter: z.string(), name: z.string(), version: z.string() }),
@@ -290,7 +298,14 @@ export const getCaseBrief = contract({
     outline_id: key.max(MAX_SLUG_LENGTH).optional(),
     meeting_id: rowId.optional(),
   }),
-  output: z.object({ brief: CaseBrief.nullable() }),
+  output: z.object({
+    brief: CaseBrief.nullable(),
+    /**
+     * Whether the worker is drafting the caller's brief now, or will once it is free, as after a
+     * transcript arrived or a worker stopped mid-draft; never for an outline's draft.
+     */
+    drafting: z.boolean(),
+  }),
   permissions: ["project.read"],
   description:
     "The caller's newest case brief on a case, or their newest draft of an outline, with its Draft, its follow-ups, and whether anything it read has changed since.",

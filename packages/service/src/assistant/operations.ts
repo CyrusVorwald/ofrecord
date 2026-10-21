@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { outsideTextSentence } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -45,7 +46,10 @@ type TurnScopeJson =
 type StoredCitation = {
   start: number;
   end: number;
-  sources: Omit<Turn["citations"][number]["sources"][number], "standing" | "newer_label">[];
+  sources: Omit<
+    Turn["citations"][number]["sources"][number],
+    "standing" | "newer_label" | "href" | "moment"
+  >[];
 };
 
 interface TurnRow {
@@ -85,6 +89,8 @@ const turnOf = (r: TurnRow, stood: Stood): Turn => ({
       ...(stood.get(targetKey(s)) ?? {
         standing: "unavailable" as const,
         newer_label: null,
+        href: null,
+        moment: null,
       }),
     })),
   })),
@@ -92,6 +98,7 @@ const turnOf = (r: TurnRow, stood: Stood): Turn => ({
   work_log: r.work_log,
   drafts: r.drafts,
   read_outside_text: r.read_outside_text,
+  outside_text: outsideTextSentence(r.read_outside_text),
   share: r.usage?.share ?? null,
   model:
     r.adapter && r.model_name && r.model_version

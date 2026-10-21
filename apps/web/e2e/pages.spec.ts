@@ -1,3 +1,4 @@
+import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -43,7 +44,7 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   });
   await expect(page.getByText("Quoting 12 characters.")).toBeVisible();
   await page.getByRole("button", { name: "Quote passage" }).click();
-  await expect(editor.locator("span[data-reference]")).toHaveCount(1);
+  await expect(editor.locator("[data-reference]")).toHaveCount(1);
 
   // 3. A table from the keyboard, then the page saves itself.
   await page.keyboard.press("End");
@@ -60,11 +61,11 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   await page.keyboard.press("End");
   await page.keyboard.type(" The procurement policy applies.");
   await page.getByRole("button", { name: /unlinked mention/ }).click();
-  await expect(editor.locator("span[data-reference]")).toHaveCount(1);
+  await expect(editor.locator("[data-reference]")).toHaveCount(1);
   await page
     .getByRole("button", { name: /^Link procurement policy to Procurement policy/ })
     .click();
-  await expect(editor.locator("span[data-reference]")).toHaveCount(2);
+  await expect(editor.locator("[data-reference]")).toHaveCount(2);
   await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText("Not saved yet")).toHaveCount(0, { timeout: 15_000 });
   expect(await axe(page)).toEqual([]);
@@ -91,4 +92,35 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   await expect(page.getByRole("button", { name: /^Revision \d+ · current/ })).toContainText(
     /Restored revision 1/,
   );
+});
+
+// Someone who is not the page's writer types, then presses Suggest change: the editor's blur under
+// the click must not try a save the server refuses, which took the button away before it was pressed.
+test("a reader who is not the writer sends a suggestion with Suggest change", async ({
+  page,
+  atApproval,
+  person,
+}) => {
+  test.setTimeout(120_000);
+  const requester = await person("requester");
+  const at = `/api/v1/projects/${atApproval.projectId}/cases/${atApproval.caseId}/pages`;
+  const created = await api(requester.ctx).post<{ id: string }>(at, {
+    kind: "memo",
+    title: "Memo",
+  });
+  // The requester takes the writer's place, as typing first does.
+  await api(requester.ctx).post(`${at}/${created.id}/writer`, {});
+
+  await page.goto(`/projects/purchasing/cases/${atApproval.caseId}/pages/${created.id}`);
+  await expect(page.getByText(/is editing/)).toBeVisible();
+  await page.locator("[contenteditable=true]").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" A reader's addition.");
+  await expect(page.getByText("Your change will be a suggestion")).toBeVisible();
+  const sent = page.waitForRequest(
+    (r) => r.url().endsWith("/suggestions") && r.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Suggest change" }).click();
+  await sent;
+  await expect(page.getByText("Suggestion sent")).toBeVisible();
 });

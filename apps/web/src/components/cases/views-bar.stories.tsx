@@ -157,7 +157,10 @@ export const SharedByAnother: Story = {
   },
 };
 
-/** Favorite keeps the View in the sidebar, and Subscribe tells the reader of each new match. */
+/**
+ * Favorite keeps the View in the sidebar, Subscribe tells the reader of each new match, and state
+ * changes, as Linear's "issue status changed", of each matching case ending or reopening.
+ */
 export const FavoriteAndSubscribe: Story = {
   name: "Favorite and subscribe",
   globals: wide,
@@ -171,7 +174,9 @@ export const FavoriteAndSubscribe: Story = {
       [
         /POST .*\/view-(favourites|subscriptions)$/,
         (request, body) => {
-          sentFollows.push(`${new URL(request.url).pathname.split("/").at(-1)} ${body.view_id}`);
+          sentFollows.push(
+            `${new URL(request.url).pathname.split("/").at(-1)} ${body.view_id}${body.status_changes ? " status" : ""}`,
+          );
           return json(200, {
             view_id: body.view_id,
             project_id: PROJECT_ID,
@@ -182,6 +187,8 @@ export const FavoriteAndSubscribe: Story = {
             object_id: null,
             object_slug: null,
             position: 0,
+            status_changes: body.status_changes === true,
+            folder: null,
             created_at: "2026-10-15T00:00:00.000Z",
           });
         },
@@ -199,11 +206,15 @@ export const FavoriteAndSubscribe: Story = {
     const menu = await open();
     await userEvent.click(menu.getByRole("menuitemcheckbox", { name: "Favorite" }));
     await userEvent.click(menu.getByRole("menuitemcheckbox", { name: "Subscribe to new matches" }));
+    await userEvent.click(
+      menu.getByRole("menuitemcheckbox", { name: "Subscribe to state changes" }),
+    );
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
       expect(sentFollows).toEqual([
         `view-favourites ${shared.id}`,
         `view-subscriptions ${shared.id}`,
+        `view-subscriptions ${shared.id} status`,
       ]),
     );
     await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());

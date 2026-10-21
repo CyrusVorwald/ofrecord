@@ -18,7 +18,6 @@ const session: Session = {
   permissions: { organization: [], projects: { [projectId]: ["project.read"] } },
 };
 const definition: CaseViewDefinition = {
-  filters: {},
   sort: "updated",
   direction: "desc",
   group: "none",

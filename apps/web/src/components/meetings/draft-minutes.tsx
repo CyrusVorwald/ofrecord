@@ -18,9 +18,9 @@ const minutesStatus = (name: string, drafting: boolean, drafted: boolean) => {
 /**
  * Minutes of a meeting (ADR 0018, section 8; ADR 0016, section 7): the assistant fills the case
  * Process's minutes Outline from the meeting's transcript and the case, as the reader's Draft of a
- * page; the chair reviews and sends it, then freezes the page, which records the minutes as sent.
- * The minutes are written as the brief is, followed as the server works them (`useBriefStream`):
- * the text as it comes, Stop, and a page that comes back to a dropped turn (wave 6 fix phase, P8).
+ * page, written as the brief is, on the same resumable stream (`useBriefStream`); the chair reviews
+ * it as the page it makes, in the page editor, sends it, then freezes the page, which records the
+ * minutes as sent.
  */
 export function DraftMinutes({
   projectId,
@@ -52,21 +52,7 @@ export function DraftMinutes({
       <span className="min-w-0 flex-1 text-muted-foreground" role="status">
         {minutesStatus(outline.name, drafting, draft !== null && draft !== undefined)}
       </span>
-      {draft?.status === "open" && (
-        <Link to="/drafts/$draftId" params={{ draftId: draft.id }} className={textLink}>
-          Review and send
-        </Link>
-      )}
-      {draft?.status === "sent" && draft.page_id && projectSlug && (
-        <Link
-          to="/projects/$projectSlug/cases/$caseId/pages/$pageId"
-          params={{ projectSlug, caseId, pageId: draft.page_id }}
-          search={{}}
-          className={textLink}
-        >
-          Open the minutes to freeze them
-        </Link>
-      )}
+      {draft && <MinutesLink draft={draft} caseId={caseId} projectSlug={projectSlug} />}
       <Button
         size="sm"
         variant="ghost"
@@ -87,5 +73,34 @@ export function DraftMinutes({
         </p>
       )}
     </section>
+  );
+}
+
+/** Where the minutes' Draft stands: open, to review and send; sent, to open and freeze. */
+function MinutesLink({
+  draft,
+  caseId,
+  projectSlug,
+}: {
+  draft: { id: string; status: string; page_id: string | null };
+  caseId: string;
+  projectSlug: string | undefined;
+}) {
+  if (draft.status === "open")
+    return (
+      <Link to="/drafts/$draftId" params={{ draftId: draft.id }} className={textLink}>
+        Review and send
+      </Link>
+    );
+  if (draft.status !== "sent" || !draft.page_id || !projectSlug) return null;
+  return (
+    <Link
+      to="/projects/$projectSlug/cases/$caseId/pages/$pageId"
+      params={{ projectSlug, caseId, pageId: draft.page_id }}
+      search={{}}
+      className={textLink}
+    >
+      Open the minutes to freeze them
+    </Link>
   );
 }

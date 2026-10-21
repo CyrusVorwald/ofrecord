@@ -77,7 +77,6 @@ export function RecordPage({
       <WithAssistant
         scope={{ kind: "party", record_id: record.id }}
         title={`${name}'s cases`}
-        projectSlug={project.slug}
         open={assistant.open && assistant.available && !!record.people && !asOf}
         onOpenChange={assistant.setOpen}
       >

@@ -7,7 +7,14 @@ import {
   SheetTitle,
 } from "@ofrecord/ui/components/sheet";
 import { SparklesIcon, XIcon } from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useMemo, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 import { useMedium } from "@/hooks/use-medium";
 import { bind, useActions } from "@/lib/actions";
 import { type Scope, useAssistantAvailable } from "@/lib/assistant";
@@ -30,13 +37,38 @@ function storedWidth(): number {
 }
 const clamp = (n: number) => Math.min(WIDTH.max, Math.max(WIDTH.min, Math.round(n)));
 
+const OPEN_KEY = "ofrecord.assistant.open";
+
+/** Whether the reader left the assistant open on this case in this tab; closed without. */
+function storedOpen(on: string | undefined): boolean {
+  if (!on) return false;
+  try {
+    return window.sessionStorage.getItem(OPEN_KEY) === on;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Whether the assistant is open on this page, and the key that toggles it. Held by the page, so it
- * stays open while the reader moves within the case (its tabs, a requirement, a document).
+ * Whether the assistant is open on this page, and the key that toggles it. Kept for the case it is
+ * about (`on`) in this tab, so it stays open while the reader moves within the case: its tabs, a
+ * requirement, a document, one of its meetings, or one of its pages.
  */
-export function useAssistantOpen(offered = true) {
+export function useAssistantOpen(offered = true, on?: string) {
   const available = useAssistantAvailable() === true && offered;
-  const [open, setOpen] = useState(false);
+  const [open, setOpenNow] = useState(() => storedOpen(on));
+  const setOpen = useCallback(
+    (next: boolean | ((now: boolean) => boolean)) =>
+      setOpenNow((now) => {
+        const value = typeof next === "function" ? next(now) : next;
+        try {
+          if (value && on) window.sessionStorage.setItem(OPEN_KEY, on);
+          else if (on && storedOpen(on)) window.sessionStorage.removeItem(OPEN_KEY);
+        } catch {}
+        return value;
+      }),
+    [on],
+  );
   useActions(
     useMemo(
       () =>
@@ -66,7 +98,6 @@ export function useAssistantOpen(offered = true) {
 export function WithAssistant({
   scope,
   title,
-  projectSlug,
   open,
   onOpenChange,
   children,
@@ -74,7 +105,6 @@ export function WithAssistant({
   scope: Scope;
   /** What the head names: "Case 35", or the party's cases. */
   title: string;
-  projectSlug: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -86,7 +116,7 @@ export function WithAssistant({
       {medium ? (
         open && (
           <Pane title={title} onClose={() => onOpenChange(false)}>
-            <Conversation scope={scope} projectSlug={projectSlug} />
+            <Conversation scope={scope} />
           </Pane>
         )
       ) : (
@@ -96,7 +126,7 @@ export function WithAssistant({
               <SheetTitle>Ask about {title}</SheetTitle>
               <SheetDescription>{DESCRIPTION}</SheetDescription>
             </SheetHeader>
-            {open && <Conversation scope={scope} projectSlug={projectSlug} />}
+            {open && <Conversation scope={scope} />}
           </SheetContent>
         </Sheet>
       )}

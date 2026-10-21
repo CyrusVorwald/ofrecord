@@ -1,20 +1,39 @@
-import { type ContextKind, contextLinkWords, groupBySource } from "@ofrecord/schemas/context";
+import { type ContextSource, contextLinkWords, groupBySource } from "@ofrecord/schemas/context";
 import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
 import { Input } from "@ofrecord/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
-  FileTextIcon,
-  InboxIcon,
+  BoxIcon,
+  Building2Icon,
+  CloudIcon,
+  FileSignatureIcon,
+  FolderIcon,
+  HardDriveIcon,
+  HashIcon,
+  LinkIcon,
   type LucideIcon,
   MailIcon,
-  MessagesSquareIcon,
   PlusIcon,
+  SearchIcon,
+  TicketIcon,
+  UploadIcon,
+  UsersIcon,
   VideoIcon,
 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { MeetingActions } from "@/components/meetings/meeting-actions";
+import {
+  type MeetingAct,
+  MeetingDialogs,
+  useMeetingActs,
+} from "@/components/meetings/meeting-actions";
 import { RowMenu } from "@/components/row-menu";
 import { type ContextItem, contextList } from "@/lib/context";
 import { formatAge, formatDateTime } from "@/lib/format";
@@ -28,13 +47,29 @@ interface OnCase {
   case_id: string;
 }
 
-const kindIcons: Record<ContextKind, LucideIcon> = {
-  meeting: VideoIcon,
-  mail_thread: MailIcon,
-  chat_thread: MessagesSquareIcon,
-  document: FileTextIcon,
-  request: InboxIcon,
+/**
+ * Each app's mark on its rows, as Linear's Resources lead each link with its site's icon, so a row
+ * says where it lives at a glance; a meeting keeps the meeting's mark whatever carried it.
+ */
+const sourceIcons: Record<ContextSource, LucideIcon> = {
+  teams: UsersIcon,
+  outlook: MailIcon,
+  slack: HashIcon,
+  sharepoint: Building2Icon,
+  onedrive: CloudIcon,
+  google_drive: FolderIcon,
+  box: BoxIcon,
+  docusign: FileSignatureIcon,
+  servicenow: TicketIcon,
+  upload: UploadIcon,
+  ofrecord: FolderIcon,
+  local: HardDriveIcon,
 };
+const iconOf = (item: ContextItem) =>
+  item.kind === "meeting" ? VideoIcon : sourceIcons[item.source as ContextSource];
+
+/** What the "+" opens: a pasted link, a search, or a meeting act. */
+type Adding = "link" | "search" | `meeting:${MeetingAct}`;
 
 /**
  * Everything connected to a case from the apps people use (ADR 0016, section 1; docs/client-architecture.md,
@@ -47,10 +82,38 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
   const session = useSession();
   const listed = useQuery(contextList(at)).data;
   const mayLink = mayRun(session, "link-context", at.project_id);
+  const meetingActs = useMeetingActs(at.project_id);
+  const [adding, setAdding] = useState<Adding | null>(null);
   if (!listed) return null;
   const groups = groupBySource(listed.items);
+  const close = () => setAdding(null);
   return (
     <div className="flex flex-col gap-6">
+      <AddToContext
+        count={listed.items.length}
+        acts={[
+          ...(mayLink
+            ? [
+                { act: "link" as const, label: "Paste a link", icon: LinkIcon },
+                { act: "search" as const, label: "Search apps and OfRecord", icon: SearchIcon },
+              ]
+            : []),
+          ...meetingActs.map((m) => ({
+            act: `meeting:${m.act}` as const,
+            label: m.label,
+            icon: m.act === "link" ? LinkIcon : VideoIcon,
+          })),
+        ]}
+        onAct={setAdding}
+      />
+      {adding === "link" && <LinkForm at={at} onClose={close} />}
+      {adding === "search" && <ContextSearch at={at} onClose={close} />}
+      <MeetingDialogs
+        at={at}
+        caseNumber={caseNumber}
+        open={adding?.startsWith("meeting:") ? (adding.slice(8) as MeetingAct) : null}
+        onClose={close}
+      />
       {listed.suggestions.length > 0 && (
         <Suggestions at={at} items={listed.suggestions} mayLink={mayLink} />
       )}
@@ -81,11 +144,54 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
           to add it here.
         </p>
       )}
-      <div className="flex flex-wrap gap-1">
-        {mayLink && <LinkForm at={at} />}
-        {mayLink && <ContextSearch at={at} />}
-        <MeetingActions at={at} caseNumber={caseNumber} />
-      </div>
+    </div>
+  );
+}
+
+/**
+ * The tab's head, as Linear's Resources section heads itself: how many items, and one "+" that
+ * opens what can be added, so no control waits at rest beside the list.
+ */
+function AddToContext({
+  count,
+  acts,
+  onAct,
+}: {
+  count: number;
+  acts: { act: Adding; label: string; icon: LucideIcon }[];
+  onAct: (act: Adding) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 px-2">
+      <h3 className="flex gap-2 text-xs font-medium text-muted-foreground">
+        Connected
+        <span className="tabular-nums">{count}</span>
+      </h3>
+      {acts.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                touch
+                className="ml-auto text-muted-foreground"
+                aria-label="Add to the case's context"
+              >
+                <PlusIcon aria-hidden />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end">
+            {acts.map(({ act, label, icon: Icon }) => (
+              <DropdownMenuItem key={act} onClick={() => onAct(act)}>
+                <Icon aria-hidden />
+                {label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }
@@ -111,7 +217,7 @@ function Byline({ item }: { item: ContextItem }) {
 }
 
 function RowBody({ item }: { item: ContextItem }) {
-  const Icon = kindIcons[item.kind];
+  const Icon = iconOf(item);
   return (
     <>
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -233,20 +339,12 @@ function Suggestions({
   );
 }
 
-/** "Link", which opens one field for a pasted link; the server says what it found or why not. */
-function LinkForm({ at }: { at: OnCase }) {
+/** One field for a pasted link; the server says what it found or why not. */
+function LinkForm({ at, onClose }: { at: OnCase; onClose: () => void }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [problem, setProblem] = useState<string | undefined>();
   const link = useWrite("link-context", { invalidates: [keys.context(at.case_id)] });
-  if (!open)
-    return (
-      <Button touch variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
-        <PlusIcon aria-hidden />
-        Link
-      </Button>
-    );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setProblem(undefined);
@@ -255,7 +353,7 @@ function LinkForm({ at }: { at: OnCase }) {
       {
         onSuccess: () => {
           setUrl("");
-          setOpen(false);
+          onClose();
         },
         onError: (error) => setProblem(error.message),
       },
@@ -278,7 +376,7 @@ function LinkForm({ at }: { at: OnCase }) {
         <Button type="submit" size="sm" touch disabled={!url.trim() || link.isPending}>
           {link.isPending ? "Linking" : "Link"}
         </Button>
-        <Button type="button" variant="ghost" size="sm" touch onClick={() => setOpen(false)}>
+        <Button type="button" variant="ghost" size="sm" touch onClick={onClose}>
           Cancel
         </Button>
       </div>

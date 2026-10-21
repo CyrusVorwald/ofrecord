@@ -353,7 +353,7 @@ export type CaseListItem = z.infer<typeof CaseListItem>;
 const definitionId = z.string().min(1).max(MAX_SLUG_LENGTH);
 
 /** `list-cases` filters as a query string carries them; a saved View derives its own (views.ts). */
-export const caseFilters = {
+const caseFilters = {
   process_id: rowId.optional(),
   final_state: z.enum(caseStates).optional(),
   assignee_actor_id: actorOrMe.optional(),

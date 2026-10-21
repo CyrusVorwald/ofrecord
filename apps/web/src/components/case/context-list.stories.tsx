@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { ContextItem } from "@/lib/context";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
@@ -58,13 +58,26 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Nothing connected yet: what the tab is for, and Link. */
+/** Opens the "+" in the tab's head and chooses one of what it adds. */
+async function choose(canvas: ReturnType<typeof within>, name: string) {
+  await userEvent.click(await canvas.findByRole("button", { name: "Add to the case's context" }));
+  await userEvent.click(await within(document.body).findByRole("menuitem", { name }));
+}
+
+/**
+ * Nothing connected yet: what the tab is for, and one "+" in its head, as Linear's Resources has,
+ * which opens every way to add context; nothing else waits at rest.
+ */
 export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Nothing is connected yet/)).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Link" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Add meeting" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Link meeting" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Link" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Add to the case's context" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    for (const name of ["Paste a link", "Search apps and OfRecord", "Add meeting", "Link meeting"])
+      await waitFor(() => expect(menu.getByRole("menuitem", { name })).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
   },
 };
 
@@ -209,7 +222,7 @@ export const LinkRefused: Story = {
       ],
     ]),
   play: async ({ canvas }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Link" }));
+    await choose(canvas, "Paste a link");
     await userEvent.type(
       canvas.getByRole("textbox", { name: "Link to an item in a connected app" }),
       "https://elsewhere.example/x",
@@ -232,7 +245,7 @@ export const ReadOnly: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Sentinel thread 1")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Link" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Add to the case's context" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: /Dismiss/ })).toBeNull();
   },
 };
@@ -288,6 +301,7 @@ const found = {
         target_version: 3,
         target_block_id: null,
       },
+      href: "/projects/purchasing/policies/purchasing/versions/3",
     },
     {
       kind: "transcript_segment",
@@ -305,6 +319,7 @@ const found = {
         target_version: null,
         target_block_id: null,
       },
+      href: `/projects/purchasing/cases/${CASE_ID}/meetings/0190a000-0000-7000-8000-00000000f001?segment=0190a000-0000-7000-8000-00000000e002`,
     },
   ],
   coverage: {
@@ -332,7 +347,7 @@ export const Search: Story = {
       ],
     ]),
   play: async ({ canvas }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Search" }));
+    await choose(canvas, "Search apps and OfRecord");
     await userEvent.type(
       canvas.getByRole("searchbox", { name: "Search connected apps and OfRecord" }),
       "retention",

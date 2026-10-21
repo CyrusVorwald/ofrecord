@@ -12,7 +12,7 @@ import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing
 type Notice = { kind: string; reason: string };
 type Row = { case: { id: string } | null; main: Notice; others: Notice[] };
 
-const definition = { filters: {}, sort: "updated", direction: "desc", group: "none" };
+const definition = { sort: "updated", direction: "desc", group: "none" };
 
 describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
   let h: Harness;
@@ -85,6 +85,41 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     ).toEqual([]);
   });
 
+  it("files a reader's favourites in folders by name, and renames a folder with all it holds", async () => {
+    const of = { project_id: projectId, view_id: large.id };
+    await h.run("favourite-view", "admin", of);
+    const filed = await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
+      ...of,
+      folder: "Purchasing reviews",
+    });
+    expect(filed.folder).toBe("Purchasing reviews");
+    const renamed = await h.run<{ folder: string; moved: number }>(
+      "rename-favourite-folder",
+      "admin",
+      { from: "Purchasing reviews", to: "Reviews" },
+    );
+    expect(renamed).toEqual({ folder: "Reviews", moved: 1 });
+    const listed = await h.run<{ items: { view_id: string; folder: string | null }[] }>(
+      "list-favourite-views",
+      "admin",
+      {},
+    );
+    expect(listed.items.find((f) => f.view_id === large.id)?.folder).toBe("Reviews");
+    // Out of the folder again, and one not among the reader's favourites is refused.
+    expect(
+      (
+        await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
+          ...of,
+          folder: null,
+        })
+      ).folder,
+    ).toBeNull();
+    await expect(
+      h.run("file-favourite-view", "requester", { ...of, folder: "Mine" }),
+    ).rejects.toSatisfy(isNotFound);
+    await h.run("unfavourite-view", "admin", of);
+  });
+
   it("tells a subscriber once when a case newly matches, and not of a case they cannot read", async () => {
     for (const person of ["requester", "admin"] as const)
       await h.run("subscribe-view", person, { project_id: projectId, view_id: large.id });
@@ -124,6 +159,48 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     const later = await h.startPurchase({ amount: "70000", vendor: "Later vendor" });
     await h.drain();
     expect((await matches("requester")).map(([id]) => id)).not.toContain(later.case.id);
+  });
+
+  it("tells a subscriber who asked when a matching case's state changes, and no one else", async () => {
+    await h.run("subscribe-view", "admin", {
+      project_id: projectId,
+      view_id: large.id,
+      status_changes: true,
+    });
+    const listed = await h.run<{ items: { view_id: string; status_changes: boolean }[] }>(
+      "list-view-subscriptions",
+      "admin",
+      { project_id: projectId },
+    );
+    expect(listed.items.find((s) => s.view_id === large.id)?.status_changes).toBe(true);
+    const ending = await h.startPurchase({ amount: "60000", vendor: "Ending vendor", by: "admin" });
+    await h.drain();
+    h.clock.advance(60_000);
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: ending.case.id,
+      reason: "Not needed.",
+    });
+    await h.drain();
+    const told = (await matches("admin")).filter(([id]) => id === ending.case.id);
+    expect(told.map(([, reason]) => reason)).toEqual(
+      expect.arrayContaining([
+        "Now matches Large purchases.",
+        "Ended as closed in Large purchases.",
+      ]),
+    );
+    // Turned off again, a state change tells no one.
+    await h.run("subscribe-view", "admin", { project_id: projectId, view_id: large.id });
+    const quiet = await h.startPurchase({ amount: "61000", vendor: "Quiet vendor", by: "admin" });
+    await h.drain();
+    h.clock.advance(60_000);
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: quiet.case.id,
+      reason: "Not needed.",
+    });
+    await h.drain();
+    expect((await matches("admin")).filter(([id]) => id === quiet.case.id)).toHaveLength(1);
   });
 
   it("removes others' favourites and subscriptions of a View made private, and every one of a View deleted", async () => {

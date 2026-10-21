@@ -726,6 +726,37 @@ describe.skipIf(!hasDatabase())("pages", () => {
       expect(evidence.items.length).toBeGreaterThan(0);
     });
 
+    it("names where each citation opens, one link for every surface (landingHref)", async () => {
+      const at = await newCase();
+      const policy = await h.run<{ href: string | null }>("get-reference-target", "requester", {
+        ...at,
+        target_kind: "policy_version",
+        target_id: policyVersionId,
+      });
+      // A Policy version belongs to no case, and still opens on its own page.
+      expect(policy.href).toBe("/projects/purchasing/policies/procurement/versions/1");
+      const comment = await h.run<{ id: string }>("create-comment", "requester", {
+        case_id: at.case_id,
+        body: "The quote is late.",
+      });
+      const said = await h.run<{ href: string | null }>("get-reference-target", "requester", {
+        ...at,
+        target_kind: "comment",
+        target_id: comment.id,
+      });
+      expect(said.href).toBe(`/projects/purchasing/cases/${at.case_id}?tab=history`);
+      // A reference on a page carries the same link in the copy its reader gets, never kept.
+      const { page } = await newPage(
+        "requester",
+        doc(para("a", { type: "reference", attrs: quoteOf() })),
+      );
+      expect(JSON.stringify(page.head?.content)).toContain(`"href":"${policy.href}"`);
+      const kept = await h.sql("requester", (tx) =>
+        tx.execute(sql`SELECT content FROM page_revisions WHERE page_id = ${page.id}`),
+      );
+      expect(JSON.stringify(kept.rows[0])).not.toContain("href");
+    });
+
     it("offers a meeting's transcript to cite on its case, never a gap where an attendee was left out", async () => {
       const at = await newCase();
       const meeting = await h.run<{

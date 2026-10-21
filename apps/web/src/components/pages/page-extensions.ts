@@ -87,6 +87,7 @@ const referenceKeys = [
   "quote",
   "label",
   "unavailable",
+  "href",
 ] as const;
 
 /** The words a reference shows: its target's name and version, or that the reader cannot read it. */
@@ -116,7 +117,7 @@ export const Reference = Node.create({
   parseHTML() {
     return [
       {
-        tag: "span",
+        tag: "span[data-reference], a[data-reference]",
         getAttrs: (element) => {
           const stored = element.getAttribute("data-reference");
           if (stored === null) return false;
@@ -129,15 +130,19 @@ export const Reference = Node.create({
       },
     ];
   },
+  // A reference the reader can read is a link to where it opens, as Linear's mention keeps its
+  // `href`; the editor follows a plain click on it in place (`followReference`).
   renderHTML({ node }) {
     const attrs = node.attrs as ReferenceAttrs;
+    const href = attrs.unavailable ? null : (attrs.href ?? null);
     return [
-      "span",
+      href ? "a" : "span",
       {
         "data-reference": JSON.stringify(attrs),
         "data-unavailable": attrs.unavailable ? "true" : "false",
         title: referenceTitle(attrs),
         class: referenceClasses,
+        ...(href ? { href } : {}),
       },
       referenceLabel(attrs),
     ];

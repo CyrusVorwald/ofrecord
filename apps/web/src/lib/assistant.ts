@@ -117,37 +117,6 @@ export function workedFor(ms: number): string {
   return `Worked for ${Math.round(seconds / 60)} minutes`;
 }
 
-/** What a citation's source is, in the words its card shows. */
-export const sourceKinds: Record<CitedSource["target_kind"], string> = {
-  case: "Case",
-  case_requirement: "Requirement",
-  decision: "Decision",
-  evidence: "Evidence",
-  document_version: "Document version",
-  comment: "Comment",
-  case_history: "History entry",
-  policy_version: "Policy version",
-  record: "Record",
-  page_block: "Page",
-  transcript_segment: "Transcript",
-  context_item: "Connected",
-};
-
-/**
- * Where a source opens on its case page: the history, the evidence, or the case itself, with the
- * tab that holds it; null when it is of no case, such as a Policy version, which is named unlinked.
- */
-export function sourceSearch(
-  source: CitedSource,
-): { tab?: "evidence" | "history" | "context" } | null {
-  if (!source.case_id) return null;
-  if (source.target_kind === "case_history") return { tab: "history" };
-  if (source.target_kind === "context_item") return { tab: "context" };
-  if (source.target_kind === "evidence" || source.target_kind === "document_version")
-    return { tab: "evidence" };
-  return {};
-}
-
 /** One server-sent event of a followed turn: its name, parsed data, and sequence when it has one. */
 interface StreamEvent {
   name: string;

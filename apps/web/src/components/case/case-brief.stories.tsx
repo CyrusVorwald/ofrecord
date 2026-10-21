@@ -114,15 +114,17 @@ const brief = (fields: Partial<Brief> = {}): Brief => ({
       "Based on Case 35 at version 7: 12 history entries, 3 evidence items, 4 context items, and 18 transcript lines.",
   },
   read_outside_text: true,
+  outside_text:
+    "It read text written outside your organization, so what it proposes waits for you.",
   dropped_lines: 0,
   model: { adapter: "fixture", name: "fixture", version: "1" },
   ...fields,
 });
 
-const queries = (b: Brief | null) => [
+const queries = (b: Brief | null, drafting = false) => [
   ...caseQueries(),
   metaQuery(true),
-  [briefKey, { brief: b }],
+  [briefKey, { brief: b, drafting }],
   [
     keys.referenceTargets(CASE_ID, { kind: "transcript_segment", id: SEGMENT }),
     {
@@ -133,6 +135,7 @@ const queries = (b: Brief | null) => [
       label: "Budget review call at 00:24",
       detail: null,
       quotable: true,
+      href: `/projects/purchasing/cases/${CASE_ID}/meetings/0190a000-0000-7000-8000-00000000f001?segment=${SEGMENT}`,
       text: "The vendor said the new finance lead starts at the end of next quarter.",
       moment: {
         meeting_id: "0190a000-0000-7000-8000-00000000f001",
@@ -161,6 +164,17 @@ export const Empty: Story = {
   },
 };
 
+/** The worker drafts the reader's brief (after a transcript, or again after it stopped): said quietly. */
+export const BeingDrafted: Story = {
+  name: "Being drafted",
+  parameters: { queries: queries(null, true) },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Being drafted for you. It shows here once it is done."),
+    ).toBeVisible();
+  },
+};
+
 /** A brief made when a transcript arrived: its sections, Nothing recorded, follow-ups, coverage. */
 export const Drafted: Story = {
   play: async ({ canvas }) => {
@@ -184,7 +198,11 @@ export const WhyIsThisHere: Story = {
     await waitFor(() => expect(quote).toBeVisible());
     await expect(body.getAllByText("Budget review call at 00:24")[0]).toBeVisible();
     await expect(body.getByText("Dana Pike")).toBeVisible();
-    await expect(body.getByRole("link", { name: /in the transcript/ })).toBeVisible();
+    // The moment opens where every citation of the line opens: the meeting at that segment.
+    await expect(body.getByRole("link", { name: /in the transcript/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining(`?segment=${SEGMENT}`),
+    );
   },
 };
 
@@ -216,7 +234,9 @@ export const Saved: Story = {
 
 /** Where no text adapter serves the deployment, it says so. */
 export const Unavailable: Story = {
-  parameters: { queries: [...caseQueries(), metaQuery(false), [briefKey, { brief: null }]] },
+  parameters: {
+    queries: [...caseQueries(), metaQuery(false), [briefKey, { brief: null, drafting: false }]],
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/unavailable in this deployment/)).toBeVisible();
   },

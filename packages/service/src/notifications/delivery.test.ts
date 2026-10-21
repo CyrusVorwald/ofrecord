@@ -110,7 +110,8 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       (r) => r.id === row?.raised_requirement_id,
     );
     expect(raised).toMatchObject({
-      name: "Delivery failed: Approval",
+      // Whose notice it was, so two people's failures never read the same.
+      name: expect.stringMatching(/^Delivery failed: Approval, \S/),
       status: "open",
       waitingOn: [h.people.requester.id],
     });
@@ -296,9 +297,11 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     const [row] = await failures(unopened.case.id);
     expect(row).toMatchObject({ failure: "unopened", notification_id: null });
     expect(row?.magic_link_id).toBeTruthy();
-    expect((await requirementsOf(unopened.case.id)).map((r) => r.name)).toContain(
-      "Notice not opened: Approval",
-    );
+    expect(
+      (await requirementsOf(unopened.case.id)).some((r) =>
+        r.name.startsWith("Notice not opened: Approval, "),
+      ),
+    ).toBe(true);
     expect(await failures(opened.case.id)).toEqual([]);
     expect(await failures(read.case.id)).toEqual([]);
   });

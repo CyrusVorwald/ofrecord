@@ -1674,10 +1674,10 @@ describe("how the engine writes", () => {
     expect(deliveryFailure.next("complained", name.requirement, false, "correct")).toBe(
       requesters[2],
     );
-    const titles = failures.map((f) => deliveryFailure.title(f, name.requirement));
+    const titles = failures.map((f) => deliveryFailure.title(f, name.requirement, name.actor));
     expect(titles).toEqual([
-      ...Array(3).fill(`Delivery failed: ${name.requirement}`),
-      `Notice not opened: ${name.requirement}`,
+      ...Array(3).fill(`Delivery failed: ${name.requirement}, ${name.actor}`),
+      `Notice not opened: ${name.requirement}, ${name.actor}`,
     ]);
     expectWritten([...sentences, ...managers, ...requesters], sampleNames);
   });

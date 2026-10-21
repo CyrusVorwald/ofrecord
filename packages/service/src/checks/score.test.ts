@@ -1,6 +1,6 @@
+import type { Scan, ScanEntry } from "@ofrecord/engine";
 import type { HistoryChange, ReturnAskAbout, StoredReturnAsk } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import type { Scan, ScanEntry } from "../processes/history-scan.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { terms } from "../testing/checks.ts";
 import { figuresOf, type ScoredRun, scoreRuns, tally } from "./score.ts";

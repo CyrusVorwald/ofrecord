@@ -7,7 +7,7 @@ import { HistoryChange, HistoryDetail } from "./history-detail.ts";
 import { ProcessDefinition } from "./process-definition.ts";
 import { StoredReturnAsk } from "./return-asks.ts";
 import { DefinitionSentences, VerificationReport } from "./verification.ts";
-import { viewDefinitionSchemas } from "./views.ts";
+import { CaseViewDefinition } from "./views.ts";
 
 /**
  * Stored shapes (docs/data-model.md, JSON columns): committed samples of what the product has
@@ -70,8 +70,8 @@ describe("stored shapes", () => {
     expect(z.array(z.string()).parse(version.changes)).toEqual(version.changes);
   });
 
-  it("read a View's definition by the schema of the version it was stored under", () => {
+  it("read a View's definition as it is stored: the case query's tree", () => {
     const definition = sample("view-definition");
-    expect(viewDefinitionSchemas[1]?.parse(definition)).toEqual(definition);
+    expect(CaseViewDefinition.parse(definition)).toEqual(definition);
   });
 });

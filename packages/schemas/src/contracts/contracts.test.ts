@@ -196,7 +196,6 @@ describe("a document", () => {
 
 describe("a view", () => {
   const definition = {
-    filters: {},
     sort: "created",
     direction: "asc",
     group: "none",

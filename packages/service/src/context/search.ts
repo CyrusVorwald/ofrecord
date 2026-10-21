@@ -1,4 +1,4 @@
-import { linkBack, searchCoverage } from "@ofrecord/engine";
+import { linkBack, rankLeads, searchCoverage } from "@ofrecord/engine";
 import {
   type ContextCandidate,
   type ContextLead,
@@ -10,6 +10,7 @@ import * as contracts from "@ofrecord/schemas/contracts/context";
 import { type SQL, sql } from "drizzle-orm";
 import { caseSearch } from "../cases/reads.ts";
 import { notFound, refused } from "../errors.ts";
+import { resolveTargets, targetKey } from "../pages/targets.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { implement } from "../registry/definition.ts";
@@ -297,6 +298,17 @@ const searchContext = implement(contracts.searchContext, {
     const fed = prepared as Federated;
     for (const a of fed.asked) await a.kept(ctx);
     const records = input.within === "connected" ? [] : await searchRecords(ctx, input.q);
+    // What a hit cites, whole or at a frozen page's block, as a reference to it names it.
+    const citeOf = (r: (typeof records)[number]) => ({
+      target_kind: citeKind[r.kind],
+      target_id: r.id,
+      target_version: r.kind === "policy" || r.kind === "page" ? r.version : null,
+      target_block_id: r.kind === "page" ? blockOf(r.content, input.q) : null,
+    });
+    // Each hit opens where every citation of it opens (`landingHref`): whatever kind it cites, a
+    // transcript line its meeting at that moment, a context item the Context tab, a frozen page's
+    // block its page, a Policy version its version, as `resolveTargets` resolves every kind.
+    const landed = await resolveTargets(ctx.tx, records.map(citeOf));
     const [me] = await rows<{ display_name: string }>(
       ctx.tx,
       sql`SELECT display_name FROM actors WHERE id = ${ctx.actor.id}`,
@@ -312,20 +324,23 @@ const searchContext = implement(contracts.searchContext, {
       failed: fed.asked.flatMap((a) => a.failed),
     };
     return {
-      leads: fed.asked.flatMap((a) =>
-        a.leads.map((l) => ({
-          provider: a.provider,
-          source: l.source,
-          kind: l.kind,
-          ref: l.ref,
-          // A provider's link reaches a browser's href only as an https address (N-href).
-          url: linkBack(l.url),
-          title: l.title,
-          excerpt: l.excerpt,
-          author: l.author,
-          occurred_at: l.occurredAt.toISOString(),
-        })),
-      ),
+      // One order across the apps, best match first (`rankLeads`), not app by app.
+      leads: rankLeads(
+        fed.asked.flatMap((a) => a.leads.map((l) => ({ ...l, provider: a.provider }))),
+        input.q,
+        ctx.now,
+      ).map((l) => ({
+        provider: l.provider,
+        source: l.source,
+        kind: l.kind,
+        ref: l.ref,
+        // A provider's link reaches a browser's href only as an https address (N-href).
+        url: linkBack(l.url),
+        title: l.title,
+        excerpt: l.excerpt,
+        author: l.author,
+        occurred_at: l.occurredAt.toISOString(),
+      })),
       records: records.map((r) => ({
         kind: r.kind,
         id: r.id,
@@ -336,12 +351,8 @@ const searchContext = implement(contracts.searchContext, {
         occurred_at: iso(r.occurred_at),
         meeting_id: r.meeting_id,
         outside_author: r.outside_author,
-        cite: {
-          target_kind: citeKind[r.kind],
-          target_id: r.id,
-          target_version: r.kind === "policy" || r.kind === "page" ? r.version : null,
-          target_block_id: r.kind === "page" ? blockOf(r.content, input.q) : null,
-        },
+        cite: citeOf(r),
+        href: landed.get(targetKey(citeOf(r)))?.href ?? null,
       })),
       coverage: {
         as,

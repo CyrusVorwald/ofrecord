@@ -628,8 +628,49 @@ export const ViewFavouriteRow = z
     /** A View of Records' Object's slug, for its page's link; null for a View of Cases. */
     object_slug: z.string().nullable(),
     position: z.int(),
+    /** The folder the reader filed it in, as Linear's favorite folders; null at the top. */
+    folder: z.string().nullable(),
   })
   .meta({ id: "ViewFavouriteRow" });
+
+/** A favourite folder's name: what the sidebar heads its favourites with. */
+const folderName = z
+  .string()
+  .trim()
+  .min(1, "Name the folder.")
+  .max(60, "Use 60 characters or fewer.");
+
+export const fileFavouriteView = contract({
+  name: "file-favourite-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "PATCH",
+  path: "/projects/{project_id}/view-favourites/{view_id}",
+  input: z.strictObject({ project_id: rowId, view_id: rowId, folder: folderName.nullable() }),
+  output: ViewFavouriteRow,
+  permissions: ["project.read"],
+  archived: "allowed",
+  description:
+    "Files one of the caller's favourite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favourites share.",
+});
+
+export const renameFavouriteFolder = contract({
+  name: "rename-favourite-folder",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "POST",
+  path: "/view-favourite-folders/rename",
+  input: z.strictObject({ from: folderName, to: folderName }),
+  output: z.object({ folder: z.string(), moved: z.int() }),
+  permissions: [],
+  archived: "allowed",
+  description:
+    "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
+});
 
 export const listFavouriteViews = contract({
   name: "list-favourite-views",
@@ -678,7 +719,13 @@ export const unfavouriteView = contract({
 
 /** A reader's subscription to a View (docs/api-surface.md, Collaboration). */
 export const ViewSubscriptionRow = z
-  .object({ view_id: z.string(), project_id: z.string(), created_at: z.string() })
+  .object({
+    view_id: z.string(),
+    project_id: z.string(),
+    /** Also told when a matching case's state changes: ended, as which, or reopened. */
+    status_changes: z.boolean(),
+    created_at: z.string(),
+  })
   .meta({ id: "ViewSubscriptionRow" });
 
 export const listViewSubscriptions = contract({
@@ -702,12 +749,17 @@ export const subscribeView = contract({
   idempotent: true,
   method: "POST",
   path: "/projects/{project_id}/view-subscriptions",
-  input: z.strictObject({ project_id: rowId, view_id: rowId }),
+  input: z.strictObject({
+    project_id: rowId,
+    view_id: rowId,
+    /** Also tell the caller when a matching case's state changes, as Linear's "issue status changed". */
+    status_changes: z.boolean().default(false),
+  }),
   output: ViewSubscriptionRow,
   permissions: ["project.read"],
   archived: "allowed",
   description:
-    "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it. A view whose filter names a field known only now cannot be subscribed to.",
+    "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it; with status_changes, so does each change of a matching case's state, ended as which or reopened. Subscribing again sets status_changes. A view whose filter names a field known only now cannot be subscribed to.",
 });
 
 export const unsubscribeView = contract({
@@ -751,6 +803,8 @@ export const collaborationContracts = [
   listFavouriteViews,
   favouriteView,
   unfavouriteView,
+  fileFavouriteView,
+  renameFavouriteFolder,
   listViewSubscriptions,
   subscribeView,
   unsubscribeView,

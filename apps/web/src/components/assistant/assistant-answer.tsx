@@ -3,19 +3,14 @@ import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collaps
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { CitationLink } from "@/components/citation-link";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { apiFetch } from "@/lib/api";
-import {
-  type CitedSource,
-  type Scope,
-  segmentsOf,
-  sourceKinds,
-  sourceSearch,
-  type Turn,
-  workedFor,
-} from "@/lib/assistant";
+import { type CitedSource, type Scope, segmentsOf, type Turn, workedFor } from "@/lib/assistant";
+import { citationKinds } from "@/lib/citations";
 import { uuidv7 } from "@/lib/ids";
+import { offsetWords } from "@/lib/meetings";
 
 /**
  * One answer of the assistant, as Claude shows a cited answer: its text, each cited run numbered
@@ -23,16 +18,7 @@ import { uuidv7 } from "@/lib/ids";
  * wrote, the Drafts it made, and its work log folded under how long it worked. Labelled as the
  * assistant's: none of it is on the record until the reader sends something (ADR 0013, section 7).
  */
-export function AssistantAnswer({
-  turn,
-  scope,
-  projectSlug,
-}: {
-  turn: Turn;
-  scope: Scope;
-  /** The Project the panel is in; a source of another Project is named, not linked. */
-  projectSlug: string;
-}) {
+export function AssistantAnswer({ turn, scope }: { turn: Turn; scope: Scope }) {
   const segments = segmentsOf(turn.text, turn.citations);
   return (
     <article className="flex flex-col gap-2" aria-label="Answer from the assistant">
@@ -56,12 +42,7 @@ export function AssistantAnswer({
               <span>{i + 1}.</span>
               <span className="flex flex-col">
                 {c.sources.map((s) => (
-                  <SourceLine
-                    key={`${s.target_kind}-${s.target_id}`}
-                    source={s}
-                    scope={scope}
-                    projectSlug={projectSlug}
-                  />
+                  <SourceLine key={`${s.target_kind}-${s.target_id}`} source={s} />
                 ))}
               </span>
             </li>
@@ -71,10 +52,8 @@ export function AssistantAnswer({
       {turn.coverage && (
         <p className="text-xs text-pretty text-muted-foreground">{turn.coverage.sentence}</p>
       )}
-      {turn.read_outside_text && (
-        <p className="text-xs text-pretty text-muted-foreground">
-          It read text from outside your organization, so anything it was asked to do waits for you.
-        </p>
+      {turn.outside_text && (
+        <p className="text-xs text-pretty text-muted-foreground">{turn.outside_text}</p>
       )}
       {turn.drafts.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm">
@@ -99,40 +78,28 @@ export function AssistantAnswer({
 }
 
 /**
- * A source by its kind and name, opening on its case where it has one; one of no case, such as a
- * Policy version, by its name alone; "Source unavailable" only when the reader can no longer read it.
+ * A source by its kind and name, opening where every citation of it opens (`CitationLink`); a
+ * transcript line says who said it and when. "Source unavailable" only when the reader can no
+ * longer read it.
  */
-function SourceLine({
-  source,
-  scope,
-  projectSlug,
-}: {
-  source: CitedSource;
-  scope: Scope;
-  projectSlug: string;
-}) {
-  const search = sourceSearch(source);
-  const here = scope.kind === "case" ? source.project_id === scope.project_id : true;
-  const name = `${sourceKinds[source.target_kind]}: ${source.label}`;
+function SourceLine({ source }: { source: CitedSource }) {
+  if (source.standing === "unavailable") return <span>Source unavailable</span>;
+  const name = `${citationKinds[source.target_kind].one}: ${source.label}`;
   const outside = source.outside_author
     ? `, written outside your organization by ${source.outside_author}`
     : "";
-  if (source.standing === "unavailable") return <span>Source unavailable</span>;
+  const said = source.moment
+    ? `, ${source.moment.speaker ? `${source.moment.speaker} at ` : ""}${offsetWords(source.moment.starts_ms)}`
+    : "";
   // Replaced since the answer read it: what replaced it, as ADR 0013 asks, beside the name cited.
   const since =
     source.standing === "superseded" ? `. ${source.newer_label ?? "Changed since"}` : "";
-  // A Policy version or a Record is of no case: named where it stands, not unavailable (P2).
-  if (!here || !search || !source.case_id) return <span>{`${name}${outside}${since}`}</span>;
   return (
     <span>
-      <Link
-        to="/projects/$projectSlug/cases/$caseId"
-        params={{ projectSlug, caseId: source.case_id }}
-        search={search}
-        className="underline underline-offset-4"
-      >
+      <CitationLink href={source.href} className="underline underline-offset-4">
         {name}
-      </Link>
+      </CitationLink>
+      {said}
       {outside}
       {since}
     </span>

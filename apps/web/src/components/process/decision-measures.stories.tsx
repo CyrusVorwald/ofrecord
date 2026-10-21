@@ -65,8 +65,9 @@ const valuesOf = (canvas: HTMLElement, label: string) =>
 
 /**
  * A table of the last four weeks, the four before, and the change, with the dates in its header,
- * the count behind each share, the Drafts in three rows, and the line saying what it counted over,
- * whose count opens the process's cases. Text only: no arrow, colour, or chart.
+ * the count behind each share, the Drafts in three rows, each measure opening its Insight, and the
+ * server's line saying what it counted over, then the process's cases. Text only: no arrow, colour,
+ * or chart.
  */
 export const Figures: Story = {
   play: async ({ canvas, canvasElement }) => {
@@ -87,10 +88,18 @@ export const Figures: Story = {
     await expect(valuesOf(canvasElement, "Evidence opened before deciding")[3]).toBe("+59 points");
     for (const label of ["Drafts sent as is", "Drafts edited", "Drafts discarded"])
       await expect(table.getByRole("rowheader", { name: label })).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "47 cases" })).toHaveAttribute(
+    // What it counted over is the server's sentence, worded as every case query's coverage.
+    await expect(canvas.getByText(/^Counted over 47 cases you can read now, as of /)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Show the cases" })).toHaveAttribute(
       "href",
       expect.stringContaining("process_id="),
     );
+    // A measure opens its Insight, one click from its number; one with none stays text.
+    await expect(table.getByRole("link", { name: "Cases returned" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("insights="),
+    );
+    await expect(table.queryByRole("link", { name: "Decisions citing a page" })).toBeNull();
   },
 };
 

@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { addToContext, axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // What is connected to a case from other apps (ADR 0016, section 1; ADR 0014, section 7), against
@@ -22,7 +22,7 @@ test("links items from other apps to a case, grouped by app, and removes one", a
   await expect(page.getByText(/Nothing is connected yet/)).toBeVisible();
 
   const paste = async (url: string) => {
-    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await addToContext(page, "Paste a link");
     await page.getByRole("textbox", { name: "Link to an item in a connected app" }).fill(url);
     await page.getByRole("button", { name: "Link", exact: true }).click();
   };

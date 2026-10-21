@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { holdScopeProblems } from "../hold-scope.ts";
 import { isoDate, named, rowId, written } from "../inputs.ts";
 import { heldMaterialKinds, legalHoldKinds } from "../records.ts";
 import { contract } from "../registry.ts";
@@ -99,25 +100,8 @@ export const placeLegalHold = contract({
       ends_on: isoDate.nullable().optional(),
     })
     .superRefine((v, ctx) => {
-      const named = v.case_ids.length + v.meeting_ids.length + v.custodian_actor_ids.length;
-      if (v.whole_organization && named)
-        ctx.addIssue({
-          code: "custom",
-          path: ["whole_organization"],
-          message: "A hold on the whole organization names no cases, meetings, or people.",
-        });
-      if (!v.whole_organization && !named)
-        ctx.addIssue({
-          code: "custom",
-          path: ["case_ids"],
-          message: "Choose at least one case, meeting, or person to hold.",
-        });
-      if (v.starts_on && v.ends_on && v.ends_on < v.starts_on)
-        ctx.addIssue({
-          code: "custom",
-          path: ["ends_on"],
-          message: "The last day is on or after the first.",
-        });
+      for (const p of holdScopeProblems(v))
+        ctx.addIssue({ code: "custom", path: [p.path], message: p.message });
     }),
   output: LegalHold,
   permissions: ["org.records.manage"],

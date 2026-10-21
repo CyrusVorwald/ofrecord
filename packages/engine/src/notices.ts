@@ -310,6 +310,8 @@ export function inboxReason(
     fallback?: boolean | undefined;
     what?: string | undefined;
     ceiling?: string | undefined;
+    /** For `view_matched`, how a matching Case's state changed (`caseStateChange`). */
+    status?: string | undefined;
   },
 ): string {
   const by = input.by ?? "Someone";
@@ -332,7 +334,11 @@ export function inboxReason(
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
     // A case that newly matches a View the reader subscribes to (wave 6), as Linear's
     // "issue added to view": `what` is the View's name.
-    view_matched: () => `Now matches ${input.what ?? "a view you subscribe to"}`,
+    // With `status`, a matching Case's state changed (Linear's "issue status changed").
+    view_matched: () =>
+      input.status
+        ? `${input.status} in ${input.what ?? "a view you subscribe to"}`
+        : `Now matches ${input.what ?? "a view you subscribe to"}`,
   };
   return line(reasons[kind]());
 }
@@ -358,7 +364,9 @@ export const slugLacked = (object: string | undefined, slug: string): string =>
 export type DeliveryFailureKind = "bounced" | "blocked" | "complained" | "unopened";
 
 /**
- * A delivery failure as DocuSign names it. The acknowledgement it raises is named by `title`; its
+ * A delivery failure as DocuSign names it. The acknowledgement it raises is named by `title`, with
+ * whose notice it was, so a case with several reads "Notice not opened: Approval, Rowan Reviewer"
+ * beside "Notice not opened: Approval, Ana Ruiz", never the same words twice; its
  * reason and history entry record `sentence`, what happened: "Rowan Reviewer's notice bounced.",
  * with the address the notice went to for a reader who may see it. What to do is `next`, worded for
  * the reader, since only those who manage the Project's Assignments may reassign: "Check the
@@ -369,8 +377,8 @@ export type DeliveryFailureKind = "bounced" | "blocked" | "complained" | "unopen
 export const deliveryFailure = {
   /** The acknowledgement's description, after the sentence its reason gives. */
   acknowledge: "Acknowledge this once it is sorted out.",
-  title: (failure: DeliveryFailureKind, requirement: string): string =>
-    `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}`,
+  title: (failure: DeliveryFailureKind, requirement: string, person: string): string =>
+    `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}, ${person}`,
   /** `permanent` false is a soft bounce or a refusal of the message, which the address may yet take. */
   sentence(
     failure: DeliveryFailureKind,
@@ -438,3 +446,15 @@ export const deliveryFailure = {
     return `${act[failure]}, or reassign ${requirement}.`;
   },
 };
+
+/**
+ * How a Case's state changed, as a subscriber to a View it matches hears of it: "Ended as
+ * approved", "Reopened"; null for a change that leaves the state as it was.
+ */
+export function caseStateChange(
+  change: { kind: "ended"; state: string } | { kind: "case_reopened" } | { kind: string },
+): string | null {
+  if (change.kind === "case_reopened") return "Reopened";
+  if (change.kind === "ended" && "state" in change) return `Ended as ${change.state}`;
+  return null;
+}

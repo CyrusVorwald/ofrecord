@@ -91,6 +91,22 @@ const cases = [
   caseRow(36, { title: "Cedar Pike renewal" }),
 ];
 
+const meetingId = "0190a000-0000-7000-8000-0000000000e1";
+const meetings = [
+  {
+    id: meetingId,
+    title: "Ferncliff site visit",
+    starts_at: "2026-03-04T15:00:00.000Z",
+    ends_at: null,
+    source: "upload",
+    platform_state: null,
+    capture_state: "ended",
+    attendees: 2,
+    has_transcript: true,
+    created_by_actor_id: members[0]?.actor_id ?? "",
+  },
+];
+
 const queries = (rows: LegalHold[]) => [
   [legalHoldList.queryKey, { items: rows }],
   [memberList.queryKey, page(members)],
@@ -107,6 +123,7 @@ const api =
       ...recorded(writes, sent),
       [/GET \/api\/v1\/members/, () => json(200, page(members))],
       [/GET \/api\/v1\/legal-holds/, () => json(200, { items: after })],
+      [/GET \/api\/v1\/projects\/[^/]+\/meetings/, () => json(200, { items: meetings })],
       [
         /GET \/api\/v1\/projects\/[^/]+\/cases/,
         () =>
@@ -192,6 +209,14 @@ export const Place: Story = {
       await within(document.body).findByRole("option", { name: "Case 35: Ferncliff subaward" }),
     );
     await userEvent.keyboard("{Escape}");
+    // One meeting alone, without its case.
+    await userEvent.click(form.getByRole("combobox", { name: "Meetings" }));
+    await userEvent.click(
+      await within(document.body).findByRole("option", {
+        name: "Ferncliff site visit, 4 March 2026",
+      }),
+    );
+    await userEvent.keyboard("{Escape}");
     await userEvent.type(form.getByLabelText("Material from"), "2026-03-01");
     await userEvent.click(form.getByRole("button", { name: "Place hold" }));
     await waitFor(() =>
@@ -202,6 +227,7 @@ export const Place: Story = {
           reason: "A request under the state law.",
           whole_organization: false,
           case_ids: [caseId],
+          meeting_ids: [meetingId],
           custodian_actor_ids: [],
           starts_on: "2026-03-01",
           ends_on: null,
@@ -209,6 +235,19 @@ export const Place: Story = {
       ]),
     );
     await waitFor(() => expect(row(4)).toHaveFocus());
+  },
+};
+
+/** What a hold must name is checked before it is sent, by the API's own rule: nothing is sent. */
+export const Checked: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Place hold" }));
+    const form = await dialog();
+    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+    await expect(
+      await form.findByText("Choose at least one case, meeting, or person to hold."),
+    ).toBeVisible();
+    await expect(sent).toEqual([]);
   },
 };
 
@@ -220,24 +259,36 @@ export const Refused: Story = {
       () =>
         json(
           400,
-          failure("invalid", "Choose at least one case, meeting, or person to hold.", {
-            issues: [
-              {
-                path: ["case_ids"],
-                message: "Choose at least one case, meeting, or person to hold.",
-              },
-            ],
+          failure("invalid", "Name a hold no other hold has.", {
+            issues: [{ path: ["name"], message: "Name a hold no other hold has." }],
           }),
         ),
     ],
   ]),
+  play: async (context) => {
+    const { userEvent } = context;
+    const form = await placing(context, "Ferncliff claim");
+    await userEvent.type(form.getByLabelText("Reason"), "A notice of claim.");
+    await userEvent.click(form.getByRole("combobox", { name: "People" }));
+    await userEvent.click((await within(document.body).findAllByRole("option"))[0] as HTMLElement);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+    await expect(await form.findByText("Name a hold no other hold has.")).toBeVisible();
+  },
+};
+
+/** Words find the cases and meetings whose titles hold them, added for the reader to trim. */
+export const ByWords: Story = {
+  name: "By words",
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Place hold" }));
     const form = await dialog();
-    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+    await userEvent.type(form.getByLabelText("Find by words"), "ferncliff");
+    await userEvent.click(form.getByRole("button", { name: "Add matches" }));
     await expect(
-      await form.findByText("Choose at least one case, meeting, or person to hold."),
+      await form.findByText("Added 2 cases and 1 meeting with ferncliff in the title."),
     ).toBeVisible();
+    await expect(form.getByText("Ferncliff site visit, 4 March 2026")).toBeVisible();
   },
 };
 
@@ -327,6 +378,7 @@ export const WholeOrganization: Story = {
           reason: "A notice of claim.",
           whole_organization: true,
           case_ids: [],
+          meeting_ids: [],
           custodian_actor_ids: [],
           starts_on: null,
           ends_on: null,

@@ -106,7 +106,7 @@ async function raise(ctx: OperationContext, failureId: string, f: Failure): Prom
       ?.name ?? target.requirement_id;
   const requirement: Requirement = {
     id: `${DELIVERY_REQUIREMENT_PREFIX}${failureId}`,
-    name: deliveryFailure.title(f.failure, name),
+    name: deliveryFailure.title(f.failure, name, target.person ?? "Someone"),
     kind: "acknowledgement",
     description: deliveryFailure.acknowledge,
     satisfiedBy: { any: true },

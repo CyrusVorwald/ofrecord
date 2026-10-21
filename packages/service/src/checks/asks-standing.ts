@@ -5,11 +5,11 @@ import {
   overrideSentence,
   requirementSpecOf,
   returnedLead,
+  time,
 } from "@ofrecord/engine";
 import type { ReturnedAsks } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { LoadedCase } from "../cases/load-state.ts";
-import { time } from "../processes/history-scan.ts";
 import { rows, type Tx } from "../session/index.ts";
 import {
   belongs,

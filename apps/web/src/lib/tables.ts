@@ -226,6 +226,23 @@ export const holdCaseChoices = (projectId: string) =>
     direction: "desc",
   });
 
+/** A Project's meetings the reader reads, newest first, to hold one alone; `q` the title's words. */
+export const holdMeetingChoices = (projectId: string, q?: string) =>
+  readUnder("meetings", "list-project-meetings", {
+    project_id: projectId,
+    ...(q ? { q } : {}),
+  });
+
+/** The cases of a Project whose title holds `q`, newest first, to hold by words. */
+export const holdCaseMatches = (projectId: string, q: string) =>
+  readUnder("cases", "list-cases", {
+    project_id: projectId,
+    q,
+    limit: 200,
+    sort: "created",
+    direction: "desc",
+  });
+
 /** The templates a Project can enable, each with the process it installed there, in one read. */
 export const templateList = (projectId: string) =>
   readUnder("templates", "list-templates", { project_id: projectId });

@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 
@@ -11,15 +13,19 @@ import { axe } from "./support/page.ts";
 const casePage = (caseId: string, requirement?: string) =>
   `/projects/purchasing/cases/${caseId}${requirement ? `?requirement=${requirement}` : ""}`;
 
+/** Opens Ask on the page: a pane beside the case from 768 px, a sheet over it on a phone. */
+async function openAsk(page: Page, caseNumber: number) {
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const name = `Ask about Case ${caseNumber}`;
+  return page.getByRole("complementary", { name }).or(page.getByRole("dialog", { name }));
+}
+
 test("asks about a case and reads a cited answer, its coverage, and its work log", async ({
   page,
   atApproval,
 }) => {
   await page.goto(casePage(atApproval.caseId));
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
-  // A pane beside the case from 768 px, a sheet over it on a phone.
-  const name = `Ask about Case ${atApproval.caseNumber}`;
-  const panel = page.getByRole("complementary", { name }).or(page.getByRole("dialog", { name }));
+  const panel = await openAsk(page, atApproval.caseNumber);
   await panel
     .getByRole("textbox", { name: "Ask the assistant" })
     .fill("What does this case still need?");
@@ -34,6 +40,36 @@ test("asks about a case and reads a cited answer, its coverage, and its work log
     answer.getByText(`Read Case ${atApproval.caseNumber}`, { exact: true }),
   ).toBeVisible();
   expect(await axe(page)).toEqual([]);
+});
+
+// Ask stays beside the reader within the case, as Granola's chat sits on every note: open on the
+// case, it is still open on one of its pages, and the case's tabs beside it are never clipped.
+test("the assistant stays open from the case to its page, and the tabs beside it stay whole", async ({
+  page,
+  atApproval,
+  person,
+}) => {
+  test.skip(test.info().project.name !== "desktop", "The pane sits beside the case from 768 px.");
+  const requester = await person("requester");
+  const { id } = await api(requester.ctx).post<{ id: string }>(
+    `/api/v1/projects/${atApproval.projectId}/cases/${atApproval.caseId}/pages`,
+    { kind: "memo", title: "Memo" },
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(casePage(atApproval.caseId));
+  const panel = await openAsk(page, atApproval.caseNumber);
+  await expect(panel).toBeVisible();
+  // Every tab is whole beside the pane: the record folds under the case instead.
+  const tabs = page.getByRole("tablist");
+  const box = await tabs.boundingBox();
+  for (const tab of await tabs.getByRole("tab").all()) {
+    const t = await tab.boundingBox();
+    expect(t && box && t.x >= box.x - 1 && t.x + t.width <= box.x + box.width + 1).toBe(true);
+  }
+  await page.goto(`${casePage(atApproval.caseId)}/pages/${id}`);
+  await expect(panel).toBeVisible();
+  await page.getByRole("button", { name: "Ask", exact: true }).first().click();
+  await expect(panel).toBeHidden();
 });
 
 test("drafts my reason for the outcome I chose, prefilled in the decision and still mine to send", async ({

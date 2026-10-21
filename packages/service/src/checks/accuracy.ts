@@ -5,6 +5,7 @@ import {
   provingSentence,
   raisedFrom,
   risesToDecide,
+  type Scan,
   trackRecordSentence,
 } from "@ofrecord/engine";
 import type { ModelDescription } from "@ofrecord/ports";
@@ -13,7 +14,7 @@ import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import { asSystem } from "../permissions.ts";
-import { type Scan, scanProcess } from "../processes/history-scan.ts";
+import { scanProcess } from "../processes/history-scan.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { checkEnvironment, describedModel } from "./ceiling.ts";

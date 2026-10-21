@@ -171,6 +171,7 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
       fallback: n.detail.fallback === true,
       what: text(n.detail.what),
       ceiling: text(n.detail.to),
+      status: text(n.detail.status),
     }),
     excerpt,
     comment_id: commentId,

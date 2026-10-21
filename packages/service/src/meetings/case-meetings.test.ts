@@ -363,6 +363,27 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
       approverSees.items.find((x) => x.title === "Risk review with Ferncliff")?.has_transcript,
     ).toBe(false);
   });
+
+  it("lists a project's meetings by the words of their titles, to hold one alone", async () => {
+    const all = await h.run<{ items: { title: string }[] }>("list-project-meetings", "requester", {
+      project_id: inCase.project_id,
+    });
+    expect(all.items.map((m) => m.title)).toContain("Risk review with Ferncliff");
+    const found = await h.run<{ items: { title: string }[] }>(
+      "list-project-meetings",
+      "requester",
+      {
+        project_id: inCase.project_id,
+        q: "ferncliff RISK",
+      },
+    );
+    expect(found.items.map((m) => m.title)).toEqual(["Risk review with Ferncliff"]);
+    const none = await h.run<{ items: unknown[] }>("list-project-meetings", "requester", {
+      project_id: inCase.project_id,
+      q: "ferncliff nothing-like-this",
+    });
+    expect(none.items).toEqual([]);
+  });
 });
 
 describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's policy", () => {

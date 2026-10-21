@@ -20,6 +20,8 @@ const evidenceSource = {
   outside_author: null,
   standing: "current" as const,
   newer_label: null,
+  href: `/projects/operations/cases/${CASE_ID}?tab=evidence`,
+  moment: null,
 };
 
 /** An answer as the server stores it: two cited sentences, the coverage note, and the work log. */
@@ -60,6 +62,7 @@ const answer = (fields: Partial<Turn> = {}): Turn => ({
   ],
   drafts: [],
   read_outside_text: false,
+  outside_text: null,
   share: { allowed: true, blocker: null },
   model: { adapter: "fixture", name: "fixture", version: "1" },
   worked_ms: 8000,
@@ -345,9 +348,10 @@ export const OutsideText: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         read_outside_text: true,
+        outside_text:
+          "It read text written outside your organization, so what it proposes waits for you.",
         citations: [
           {
             start: 0,
@@ -369,7 +373,7 @@ export const OutsideText: StoryObj<typeof AssistantAnswer> = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByText(/It read text from outside your organization/);
+    await canvas.findByText(/It read text written outside your organization, so what it proposes/);
     await canvas.findByText(/written outside your organization by Dana Reyes/);
     await canvas.findByRole("link", { name: "Add a comment to Case 35." });
   },
@@ -380,7 +384,6 @@ export const ShareStopped: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         share: {
           allowed: false,
@@ -398,7 +401,7 @@ export const ShareStopped: StoryObj<typeof AssistantAnswer> = {
 
 /** Sharing asks first, saying who will read it, and posts it as the reader's comment. */
 export const Sharing: StoryObj<typeof AssistantAnswer> = {
-  render: () => <AssistantAnswer scope={scope} projectSlug="operations" turn={answer()} />,
+  render: () => <AssistantAnswer scope={scope} turn={answer()} />,
   beforeEach: () =>
     mockApi([
       [
@@ -416,15 +419,13 @@ export const Sharing: StoryObj<typeof AssistantAnswer> = {
 };
 
 /**
- * A Policy version a decision cites belongs to no case, and reads by its name and version where it
- * stands, never "Source unavailable" (wave 6 fix phase, P2); only a source the reader can no longer
- * read is unavailable.
+ * A Policy version a decision cites belongs to no case and opens on its own page, never "Source
+ * unavailable" (wave 6 fix phase, P2, P3); only a source the reader can no longer read is unavailable.
  */
 export const PolicySource: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         citations: [
           {
@@ -434,8 +435,10 @@ export const PolicySource: StoryObj<typeof AssistantAnswer> = {
               {
                 ...evidenceSource,
                 target_kind: "policy_version",
+                target_version: 3,
                 label: "Purchasing policy, version 3",
                 case_id: null,
+                href: "/projects/operations/policies/purchasing/versions/3",
               },
               { ...evidenceSource, target_id: "gone", standing: "unavailable" },
             ],
@@ -446,7 +449,13 @@ export const PolicySource: StoryObj<typeof AssistantAnswer> = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByText("Policy version: Purchasing policy, version 3");
+    const link = await canvas.findByRole("link", {
+      name: "Policy version: Purchasing policy, version 3",
+    });
+    await expect(link).toHaveAttribute(
+      "href",
+      "/projects/operations/policies/purchasing/versions/3",
+    );
     expect(canvas.getAllByText("Source unavailable")).toHaveLength(1);
   },
 };
@@ -456,7 +465,6 @@ export const StaleSources: StoryObj<typeof AssistantAnswer> = {
   render: () => (
     <AssistantAnswer
       scope={scope}
-      projectSlug="operations"
       turn={answer({
         citations: [
           {

@@ -137,3 +137,9 @@ export const isDecide = (url: string, dryRun = false) =>
 
 /** The emailed page's decide bar, held at the foot of the screen, where its Outcomes' buttons are. */
 export const decideBar = (page: Page) => page.getByRole("group", { name: "Decide" });
+
+/** Opens the Context tab's "+" and chooses one of what it adds: "Paste a link", "Add meeting". */
+export async function addToContext(page: Page, act: string) {
+  await page.getByRole("button", { name: "Add to the case's context" }).click();
+  await page.getByRole("menuitem", { name: act }).click();
+}

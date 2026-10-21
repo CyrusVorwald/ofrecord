@@ -3,7 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { teamsJoinLink } from "@ofrecord/engine";
 import { isPortError, type PlatformMeeting } from "@ofrecord/ports";
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
@@ -35,40 +35,74 @@ type Ctx = OperationContext;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
+interface Listed {
+  id: string;
+  title: string;
+  starts_at: Date;
+  ends_at: Date | null;
+  source: MeetingRow["source"];
+  platform_state: MeetingRow["platform_state"];
+  capture_state: MeetingRow["capture_state"];
+  attendees: number;
+  has_transcript: boolean;
+  created_by_actor_id: string;
+}
+
+/** Meetings as a list shows them, those `where` keeps of what the caller reads, in `order`. */
+async function meetingRows(ctx: Ctx, where: SQL, order: SQL) {
+  const items = await rows<Listed>(
+    ctx.tx,
+    sql`SELECT m.id, m.title, m.starts_at, m.ends_at, m.source, m.platform_state, m.capture_state,
+               m.created_by_actor_id,
+               (SELECT count(*)::int FROM meeting_attendees a WHERE a.meeting_id = m.id) AS attendees,
+               EXISTS (SELECT 1 FROM transcript_segments s WHERE s.meeting_id = m.id) AS has_transcript
+          FROM meetings m
+         WHERE ${where} AND m.archived_at IS NULL
+         ORDER BY ${order}`,
+  );
+  return {
+    items: items.map((m) => ({
+      ...m,
+      starts_at: m.starts_at.toISOString(),
+      ends_at: m.ends_at ? m.ends_at.toISOString() : null,
+    })),
+  };
+}
+
 const listMeetings = implement(contracts.listMeetings, {
   scope: "project",
   async handler(ctx, input) {
     await requireCase(ctx, input);
-    const items = await rows<{
-      id: string;
-      title: string;
-      starts_at: Date;
-      ends_at: Date | null;
-      source: MeetingRow["source"];
-      platform_state: MeetingRow["platform_state"];
-      capture_state: MeetingRow["capture_state"];
-      attendees: number;
-      has_transcript: boolean;
-      created_by_actor_id: string;
-    }>(
-      ctx.tx,
-      sql`SELECT m.id, m.title, m.starts_at, m.ends_at, m.source, m.platform_state, m.capture_state,
-                 m.created_by_actor_id,
-                 (SELECT count(*)::int FROM meeting_attendees a WHERE a.meeting_id = m.id) AS attendees,
-                 EXISTS (SELECT 1 FROM transcript_segments s WHERE s.meeting_id = m.id) AS has_transcript
-            FROM meetings m JOIN meeting_cases mc ON mc.meeting_id = m.id
-           WHERE mc.case_id = ${input.case_id} AND m.archived_at IS NULL
-           ORDER BY (m.starts_at >= ${ctx.now}) DESC,
-                    CASE WHEN m.starts_at >= ${ctx.now} THEN m.starts_at END ASC,
-                    m.starts_at DESC, m.id`,
+    return meetingRows(
+      ctx,
+      sql`EXISTS (SELECT 1 FROM meeting_cases mc WHERE mc.meeting_id = m.id AND mc.case_id = ${input.case_id})`,
+      sql`(m.starts_at >= ${ctx.now}) DESC,
+          CASE WHEN m.starts_at >= ${ctx.now} THEN m.starts_at END ASC,
+          m.starts_at DESC, m.id`,
     );
-    return {
-      items: items.map((m) => ({
-        ...m,
-        starts_at: m.starts_at.toISOString(),
-        ends_at: m.ends_at ? m.ends_at.toISOString() : null,
-      })),
-    };
+  },
+});
+
+/** Every word of `q` in the title, any case; none matches all. */
+const titleHolds = (q: string | undefined) => {
+  const words = (q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 10);
+  return words.length === 0
+    ? sql`true`
+    : sql.join(
+        words.map((w) => sql`strpos(lower(m.title), ${w.toLowerCase()}) > 0`),
+        sql` AND `,
+      );
+};
+
+const listProjectMeetings = implement(contracts.listProjectMeetings, {
+  scope: "project",
+  async handler(ctx, input) {
+    const found = await meetingRows(
+      ctx,
+      sql`m.project_id = ${input.project_id} AND ${titleHolds(input.q)}`,
+      sql`m.starts_at DESC, m.id LIMIT 200`,
+    );
+    return found;
   },
 });
 
@@ -368,6 +402,7 @@ const listPlatformSummaries = implement(contracts.listPlatformSummaries, {
 
 export const caseMeetingOperations = [
   listMeetings,
+  listProjectMeetings,
   linkMeeting,
   uploadTranscript,
   getPersonalNotes,

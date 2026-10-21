@@ -205,24 +205,19 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
   });
 
   const definition = {
-    filters: { final_state: "active", assignee_actor_id: "me" },
-    sort: "updated",
-    direction: "desc",
-    group: "process",
-    columns: ["number", "title", "due"],
-  };
-  /** As a View stores it: the flat filters as the case query's tree, a column no list shows dropped. */
-  const stored = {
-    ...definition,
-    filters: {},
     filter: {
       and: [
         { field: "state", op: "any_of", value: ["active"] },
         { field: "waiting_on", op: "any_of", value: ["me"] },
       ],
     },
-    columns: ["number", "due"],
+    sort: "updated",
+    direction: "desc",
+    group: "process",
+    columns: ["number", "title", "due"],
   };
+  /** As a View stores it: a column no list shows dropped. */
+  const stored = { ...definition, columns: ["number", "due"] };
 
   it("documents each status a document source's failures answer", async () => {
     const document = (await (await t.app.request("/api/v1/openapi.json")).json()) as {

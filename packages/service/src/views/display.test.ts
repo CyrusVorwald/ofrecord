@@ -21,7 +21,7 @@ type Tab = {
   record_id: string | null;
 };
 
-const definition = { filters: {}, sort: "updated", direction: "desc", group: "none" };
+const definition = { sort: "updated", direction: "desc", group: "none" };
 
 describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
   let h: Harness;
@@ -170,7 +170,7 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
     const second = await h.run<ViewRow>("create-view", "admin", {
       project_id: projectId,
       name: "Overdue",
-      definition: { ...definition, filters: { overdue: true } },
+      definition: { ...definition, filter: { field: "overdue", op: "is", value: true } },
       is_shared: true,
     });
     const onProcess = (view: ViewRow) =>

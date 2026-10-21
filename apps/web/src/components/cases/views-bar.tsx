@@ -437,6 +437,14 @@ function ViewMenu({
             Subscribe to new matches
           </DropdownMenuCheckboxItem>
         )}
+        {view.target === "cases" && (
+          <DropdownMenuCheckboxItem
+            checked={follows.statusChanges}
+            onCheckedChange={follows.toggleStatusChanges}
+          >
+            Subscribe to state changes
+          </DropdownMenuCheckboxItem>
+        )}
         {view.may_change && view.may_share && (
           <DropdownMenuCheckboxItem
             checked={view.is_shared}

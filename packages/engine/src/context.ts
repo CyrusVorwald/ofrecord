@@ -215,3 +215,52 @@ export function searchCoverage(c: SearchCoverageParts): string {
   ];
   return `${parts.join("; ")}.`;
 }
+
+/**
+ * The one sentence every surface says when the assistant read text written outside the
+ * Organization (ADR 0013, section 8): an answer in Ask, the brief, and the minutes alike.
+ */
+export const OUTSIDE_TEXT_READ =
+  "It read text written outside your organization, so what it proposes waits for you.";
+
+/** That sentence, when a turn or a brief read outside text; else null. */
+export const outsideTextSentence = (read: boolean): string | null =>
+  read ? OUTSIDE_TEXT_READ : null;
+
+/** What a lead is ranked by: its title, the words around the match, and when it was written. */
+export interface RankedLead {
+  title: string;
+  excerpt: string | null;
+  occurredAt: Date;
+}
+
+const wordsOf = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * Leads from every app in one order, best first, as Microsoft Search and Glean rank across their
+ * sources rather than app by app: each scored by the share of the search's words in its title
+ * (counted twice) and in its excerpt, then by how recent it is, a year's age costing as much as
+ * one word missing; ties keep the order the apps answered. Pure.
+ */
+export function rankLeads<T extends RankedLead>(leads: readonly T[], q: string, now: Date): T[] {
+  const terms = [...new Set(wordsOf(q))];
+  const share = (text: string | null) => {
+    if (!text || terms.length === 0) return 0;
+    const have = new Set(wordsOf(text));
+    return terms.filter((t) => have.has(t)).length / terms.length;
+  };
+  const yearMs = 365 * 86_400_000;
+  const score = (lead: T) =>
+    2 * share(lead.title) +
+    share(lead.excerpt) -
+    Math.min(1, Math.max(0, now.getTime() - lead.occurredAt.getTime()) / yearMs) /
+      Math.max(1, terms.length);
+  return leads
+    .map((lead, i) => ({ lead, i, s: score(lead) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.lead);
+}

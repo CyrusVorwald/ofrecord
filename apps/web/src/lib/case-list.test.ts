@@ -117,7 +117,6 @@ describe("a View and the list", () => {
     expect(saved).toEqual({
       process_id: process,
       definition: {
-        filters: {},
         filter: {
           and: [
             { field: "state", op: "any_of", value: ["active"] },

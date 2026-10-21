@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  byDay,
   formatAge,
   formatDate,
   formatDateTime,
@@ -7,6 +8,7 @@ import {
   formatInstant,
   formatShare,
   formatShortDate,
+  formatTime,
   utcDay,
 } from "./format";
 
@@ -57,5 +59,23 @@ describe("what the client words itself", () => {
         ago,
       ),
     ).toEqual(["59m", "1h", "23h", "1d", "29d", "1mo", "12mo", "1y"]);
+  });
+});
+
+describe("a list grouped by day", () => {
+  const now = new Date("2026-10-20T15:00:00Z");
+  it("names today, yesterday, and earlier days by their date, keeping the order", () => {
+    const at = [
+      "2026-10-20T14:02:00Z",
+      "2026-10-20T09:00:00Z",
+      "2026-10-19T23:59:00Z",
+      "2026-10-14T08:00:00Z",
+    ];
+    expect(byDay(at, (a) => a, now)).toEqual([
+      { heading: "Today", items: [at[0], at[1]] },
+      { heading: "Yesterday", items: [at[2]] },
+      { heading: formatDate(at[3] as string), items: [at[3]] },
+    ]);
+    expect(formatTime(at[0] as string)).toBe("14:02 UTC");
   });
 });

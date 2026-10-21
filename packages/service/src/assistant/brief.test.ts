@@ -519,6 +519,16 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       "Vendor timing",
       "Nothing recorded.",
     ]);
+    // Its Draft page reads the minutes as the page they make: the content a page field, no ids.
+    const review = await h.run<{ fields: { field: string; kind: string; label: string }[] }>(
+      "get-draft",
+      web("reviewer"),
+      { draft_id: minutes.draft?.id },
+    );
+    expect(review.fields.map((f) => [f.field, f.kind, f.label])).toEqual([
+      ["title", "text", "Title"],
+      ["content", "page", "Page"],
+    ]);
     await send(minutes.draft?.id);
     const page = (await latest("reviewer", { outline_id: "review-minutes", meeting_id: meetingId }))
       .brief?.draft;
@@ -621,9 +631,17 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       format: "webvtt",
       body: words(100),
     });
+    // Until the worker drafts it, the Brief tab says it is being drafted, from the job itself.
+    const queued = await h.run<{ drafting: boolean }>("get-case-brief", web("reviewer"), on);
+    expect(queued.drafting).toBe(true);
     await h.drain();
-    const made = (await h.run<{ brief: Brief | null }>("get-case-brief", web("reviewer"), on))
-      .brief;
+    const after = await h.run<{ brief: Brief | null; drafting: boolean }>(
+      "get-case-brief",
+      web("reviewer"),
+      on,
+    );
+    expect(after.drafting).toBe(false);
+    const made = after.brief;
     // It records the meeting that set it off, apart from the minutes' own meeting.
     expect(made).toMatchObject({
       trigger: "transcript",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LANDING_HREF } from "./citation-landing.ts";
 import { rowId } from "./inputs.ts";
 import {
   type PageDoc,
@@ -55,6 +56,8 @@ const ReferenceAttributes = z
     quote: z.string().min(1).max(5_000).nullable(),
     label: z.string().min(1).max(300),
     unavailable: z.boolean().optional(),
+    /** Where it opens, as the server last resolved it for its reader (`landingHref`). */
+    href: z.string().max(500).regex(LANDING_HREF).optional(),
   })
   .meta({ id: "ReferenceAttrs" });
 
@@ -271,6 +274,11 @@ export const CitedByRow = z
 export type CitedByRow = z.infer<typeof CitedByRow>;
 
 /** Something a writer may cite, as the picker offers it. */
+/** A transcript segment's meeting, its moment in milliseconds, and its speaker as heard. */
+export const SegmentMoment = z
+  .object({ meeting_id: z.string(), starts_ms: z.int(), speaker: z.string().nullable() })
+  .meta({ id: "SegmentMoment" });
+
 export const ReferenceTarget = z
   .object({
     target_kind: z.enum(referenceTargetKinds),
@@ -283,6 +291,8 @@ export const ReferenceTarget = z
     detail: z.string().nullable(),
     /** Whether a passage can be quoted from it. */
     quotable: z.boolean(),
+    /** Where it opens in the app, the same on every surface; null when it has no place. */
+    href: z.string().nullable(),
   })
   .meta({ id: "ReferenceTarget" });
 export type ReferenceTarget = z.infer<typeof ReferenceTarget>;

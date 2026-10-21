@@ -36,14 +36,33 @@ describe("measure rows", () => {
     };
     const rows = measureRows(after, before);
     expect(rows.slice(0, 4)).toEqual([
-      { label: "Review and approval decisions", after: "12", before: "9", change: "+3" },
-      { label: "Hours to decide, median", after: "24.6 h", before: "31 h", change: "−6.4 h" },
-      { label: "Hours to decide, 90th", after: "52 h", before: "70.5 h", change: "−18.5 h" },
+      {
+        label: "Review and approval decisions",
+        after: "12",
+        before: "9",
+        change: "+3",
+        insight: "decisions",
+      },
+      {
+        label: "Hours to decide, median",
+        after: "24.6 h",
+        before: "31 h",
+        change: "−6.4 h",
+        insight: "time_to_decide",
+      },
+      {
+        label: "Hours to decide, 90th",
+        after: "52 h",
+        before: "70.5 h",
+        change: "−18.5 h",
+        insight: "time_to_decide",
+      },
       {
         label: "Cases returned",
         after: "10% · 2 of 20 cases",
         before: "40% · 2 of 5 cases",
         change: "−30 points",
+        insight: "returns",
       },
     ]);
     expect(rows.map((r) => r.label).slice(6, 9)).toEqual([
@@ -60,6 +79,7 @@ describe("measure rows", () => {
       after: "4 h",
       before: "No decisions in this window",
       change: "",
+      insight: "time_to_decide",
     });
     expect(rows[3]?.before).toBe("No cases in this window");
     expect(rows[0]?.change).toBe("0");

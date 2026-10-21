@@ -1,3 +1,4 @@
+import type { InsightMeasure } from "@ofrecord/schemas/insights";
 import type { Output } from "@/lib/api";
 import { formatHours, formatShare } from "@/lib/format";
 
@@ -13,6 +14,8 @@ export interface MeasureRow {
   before: string;
   /** Empty when either window has nothing to compare. */
   change: string;
+  /** The Insight that charts it, one click from its number, as Linear's are; null for none. */
+  insight: InsightMeasure | null;
 }
 
 const NO_DECISIONS = "No decisions in this window";
@@ -71,32 +74,50 @@ const share =
     };
   };
 
-const rows = [
-  count("Review and approval decisions", (w) => w.judgements),
-  hours("Hours to decide, median", (w) => w.hours_to_decide.median, NO_DECISIONS),
-  hours("Hours to decide, 90th", (w) => w.hours_to_decide.p90, NO_DECISIONS),
-  share(
-    "Cases returned",
-    (w) => ({ part: w.cases_returned, whole: w.cases_judged, share: w.returned_share }),
-    "cases",
-    NO_CASES,
-  ),
-  share(
-    "Evidence opened before deciding",
-    (w) => ({ part: w.opened_evidence, whole: w.naming_evidence, share: w.opened_evidence_share }),
-    "decisions",
-    NO_DECISIONS,
-  ),
-  count("Decisions citing a page", (w) => w.citing_page),
-  count("Drafts sent as is", (w) => w.drafts.sent_as_is),
-  count("Drafts edited", (w) => w.drafts.edited),
-  count("Drafts discarded", (w) => w.drafts.discarded),
-  hours(
-    "Hours from drafted to resolved, median",
-    (w) => w.drafts.hours_to_resolve.median,
-    NO_DRAFTS,
-  ),
+type Row = (after: Window, before: Window) => Omit<MeasureRow, "insight">;
+
+const rows: [Row, InsightMeasure | null][] = [
+  [count("Review and approval decisions", (w) => w.judgements), "decisions"],
+  [
+    hours("Hours to decide, median", (w) => w.hours_to_decide.median, NO_DECISIONS),
+    "time_to_decide",
+  ],
+  [hours("Hours to decide, 90th", (w) => w.hours_to_decide.p90, NO_DECISIONS), "time_to_decide"],
+  [
+    share(
+      "Cases returned",
+      (w) => ({ part: w.cases_returned, whole: w.cases_judged, share: w.returned_share }),
+      "cases",
+      NO_CASES,
+    ),
+    "returns",
+  ],
+  [
+    share(
+      "Evidence opened before deciding",
+      (w) => ({
+        part: w.opened_evidence,
+        whole: w.naming_evidence,
+        share: w.opened_evidence_share,
+      }),
+      "decisions",
+      NO_DECISIONS,
+    ),
+    "evidence_opened",
+  ],
+  [count("Decisions citing a page", (w) => w.citing_page), null],
+  [count("Drafts sent as is", (w) => w.drafts.sent_as_is), "draft_outcomes"],
+  [count("Drafts edited", (w) => w.drafts.edited), "draft_outcomes"],
+  [count("Drafts discarded", (w) => w.drafts.discarded), "draft_outcomes"],
+  [
+    hours(
+      "Hours from drafted to resolved, median",
+      (w) => w.drafts.hours_to_resolve.median,
+      NO_DRAFTS,
+    ),
+    null,
+  ],
 ];
 
 export const measureRows = (after: Window, before: Window): MeasureRow[] =>
-  rows.map((row) => row(after, before));
+  rows.map(([row, insight]) => ({ ...row(after, before), insight }));

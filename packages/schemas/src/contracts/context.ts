@@ -230,6 +230,8 @@ const RecordHit = z
       /** The block of a frozen page it matched. */
       target_block_id: z.string().nullable(),
     }),
+    /** Where it opens in the app, as every citation of it opens; null when it has no place. */
+    href: z.string().nullable(),
   })
   .meta({ id: "RecordHit" });
 

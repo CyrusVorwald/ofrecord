@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { CaseChildHeader, loadOrNotFound } from "@/components/case/case-child";
+import { CaseChildFrame, loadOrNotFound } from "@/components/case/case-child";
 import { LoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageView } from "@/components/pages/page-view";
@@ -38,10 +38,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId_
     const { caseId, pageId } = Route.useParams();
     return (
       <Frame>
-        <PageView
-          at={{ project_id: project.id, case_id: caseId, page_id: pageId }}
-          projectSlug={project.slug}
-        />
+        <PageView at={{ project_id: project.id, case_id: caseId, page_id: pageId }} />
       </Frame>
     );
   },
@@ -56,9 +53,8 @@ function Frame({ children }: { children: ReactNode }) {
     enabled: false,
   }).data?.title;
   return (
-    <>
-      <CaseChildHeader caseId={caseId} tab="pages" label={title ?? "Page"} />
+    <CaseChildFrame caseId={caseId} tab="pages" label={title ?? "Page"}>
       {children}
-    </>
+    </CaseChildFrame>
   );
 }

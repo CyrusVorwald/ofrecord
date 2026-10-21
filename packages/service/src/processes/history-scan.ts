@@ -1,79 +1,9 @@
-import { isPerson } from "@ofrecord/engine";
-import type {
-  ActorKind,
-  Authority,
-  HistoryCommand,
-  HistoryDetail,
-  OutcomeEffect,
-  ProcessDefinition,
-  RequirementStatus,
-  StoredCheckOverride,
-  StoredReturnAsk,
-} from "@ofrecord/schemas";
+import type { Scan, ScanEntry, ScanVersion } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { belongs } from "../checks/asks.ts";
 import { namesDocument, openedEvidence } from "../query/evidence.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-
-/**
- * A Process's history by `asOf`, read once for its scores and its health (docs/assisted-submission.md,
- * Scoring, Process health), under the caller's row security, so it holds only the Cases the caller
- * can see. Entries are cut by their instant, which equals each Case's sequence prefix, since an
- * entry's instant never falls (docs/audit-package.md, Determinism). A Case's end is read from its
- * entries' changes, never from `cases.final_state`.
- */
-export interface ScanEntry {
-  /** The history entry's id; a Decision names it as `history_id`. */
-  history_id: string;
-  case_id: string;
-  sequence: number;
-  occurred_at: Date;
-  command: HistoryCommand;
-  process_version_id: string;
-  requirement_id: string | null;
-  actor_kind: ActorKind;
-  authority: Authority;
-  check_run_ids: string[];
-  check_overrides: StoredCheckOverride[];
-  milestones_before: string[];
-  milestones_after: string[];
-  requirement_statuses_before: Record<string, RequirementStatus>;
-  requirement_statuses_after: Record<string, RequirementStatus>;
-  detail: HistoryDetail;
-  /** The entry's Decision, when it records one. */
-  effect: OutcomeEffect | null;
-  asks: StoredReturnAsk[] | null;
-  /**
-   * Whether the entry's Decision names a document's Version as Evidence, whether its decider opened
-   * one of those before deciding (case_opens, wave 4), and whether one is a frozen page; false with none.
-   */
-  names_document: boolean;
-  opened_evidence: boolean;
-  cites_page: boolean;
-}
-
-export interface ScanVersion {
-  id: string;
-  version_number: number;
-  definition: ProcessDefinition;
-}
-
-export interface Scan {
-  /** By Case, then sequence. */
-  entries: ScanEntry[];
-  /** Every version of the Process, by number. */
-  versions: Map<string, ScanVersion>;
-}
-
-export const time = (at: Date | string) => new Date(at).getTime();
-
-/** Whether a person's Return in `e` reopened `requirementId`, or with null any Requirement. */
-export const returnedBy = (e: ScanEntry, requirementId: string | null) =>
-  isPerson(e.actor_kind) &&
-  e.detail.changes.some(
-    (c) => c.kind === "returned" && (requirementId === null || c.requirementId === requirementId),
-  );
 
 /** The asks of the Return in `e` that belong to `requirementId`, by the version in force at `e`. */
 export function asksFor(e: ScanEntry, requirementId: string, versions: Scan["versions"]) {
@@ -83,6 +13,12 @@ export function asksFor(e: ScanEntry, requirementId: string, versions: Scan["ver
 }
 
 /**
+ * A Process's history by `asOf`, read once for its scores and its health (docs/assisted-submission.md,
+ * Scoring, Process health), under the caller's row security, so it holds only the Cases the caller
+ * can see. Entries are cut by their instant, which equals each Case's sequence prefix, since an
+ * entry's instant never falls (docs/audit-package.md, Determinism). A Case's end is read from its
+ * entries' changes, never from `cases.final_state`.
+ *
  * The history of a Process's Cases, or with no Process of the Cases named, whatever their Process
  * (an Insight over a list, wave 6), with every version of the Processes they run under.
  */

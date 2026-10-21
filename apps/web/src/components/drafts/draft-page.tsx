@@ -1,4 +1,4 @@
-import type { CaseCommandName } from "@ofrecord/schemas";
+import type { CaseCommandName, PageDoc } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Textarea } from "@ofrecord/ui/components/textarea";
@@ -8,6 +8,7 @@ import { SparklesIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { PageEditor } from "@/components/pages/page-editor";
 import { Section } from "@/components/section";
 import { PageHeader, PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
@@ -286,6 +287,12 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
                   })
                 }
                 onEdit={(text) => edit(f, text)}
+                onEditPage={(doc) => setValues((v) => ({ ...v, [f.field]: doc }))}
+                at={
+                  draft.project_id && draft.case_id
+                    ? { project_id: draft.project_id, case_id: draft.case_id }
+                    : null
+                }
               />
             ))}
           </ul>
@@ -345,6 +352,8 @@ function FieldRow({
   ticked,
   onTick,
   onEdit,
+  onEditPage,
+  at,
 }: {
   id: string;
   field: Field;
@@ -352,6 +361,8 @@ function FieldRow({
   ticked: boolean;
   onTick: (on: boolean) => void;
   onEdit: (text: string) => void;
+  onEditPage: (doc: PageDoc) => void;
+  at: { project_id: string; case_id: string } | null;
 }) {
   const label = (
     <span className={ticked ? "font-medium" : "font-medium text-muted-foreground line-through"}>
@@ -374,26 +385,64 @@ function FieldRow({
       {field.kind === "text" && field.old !== null && (
         <p className="text-muted-foreground">Now {field.old}</p>
       )}
-      {field.kind === "text" ? (
-        <Textarea
-          aria-label={field.label}
-          value={String(value ?? "")}
-          disabled={!ticked}
-          onChange={(event) => onEdit(event.target.value)}
-          className="text-foreground"
-        />
-      ) : (
-        <p className={ticked ? "" : "text-muted-foreground"}>
-          <span aria-hidden>
-            {field.old !== null && <>{field.old} → </>}
-            {shown(value)}
-          </span>
-          <span className="sr-only">
-            {field.old !== null ? `from ${field.old} to ${shown(value)}` : shown(value)}
-          </span>
-        </p>
-      )}
+      <FieldValue
+        field={field}
+        value={value}
+        ticked={ticked}
+        onEdit={onEdit}
+        onEditPage={onEditPage}
+        at={at}
+      />
     </li>
+  );
+}
+
+/** What a field sets: a page in the page editor, a text in a field, or a value from what it was. */
+function FieldValue({
+  field,
+  value,
+  ticked,
+  onEdit,
+  onEditPage,
+  at,
+}: {
+  field: Field;
+  value: unknown;
+  ticked: boolean;
+  onEdit: (text: string) => void;
+  onEditPage: (doc: PageDoc) => void;
+  at: { project_id: string; case_id: string } | null;
+}) {
+  return field.kind === "page" && at ? (
+    // A page's content is read and edited as the page it makes, prefilled in the page editor, as
+    // a suggestion on a page is reviewed as the page, never as its stored form.
+    <div className="rounded-md border px-3 py-2">
+      <PageEditor
+        at={at}
+        initial={value as PageDoc}
+        label={field.label}
+        editable={ticked}
+        onChange={onEditPage}
+      />
+    </div>
+  ) : field.kind === "text" ? (
+    <Textarea
+      aria-label={field.label}
+      value={String(value ?? "")}
+      disabled={!ticked}
+      onChange={(event) => onEdit(event.target.value)}
+      className="text-foreground"
+    />
+  ) : (
+    <p className={ticked ? "" : "text-muted-foreground"}>
+      <span aria-hidden>
+        {field.old !== null && <>{field.old} → </>}
+        {shown(value)}
+      </span>
+      <span className="sr-only">
+        {field.old !== null ? `from ${field.old} to ${shown(value)}` : shown(value)}
+      </span>
+    </p>
   );
 }
 

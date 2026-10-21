@@ -87,6 +87,7 @@ export function usePageWriting(
       }
       if (error instanceof ApiError && error.refusal?.code === "page-writer-held") {
         void queryClient.invalidateQueries({ queryKey: keys.page(at.case_id, at.page_id) });
+        suggesting.current = true;
         return setWriting({ state: "suggesting" });
       }
       setWriting({ state: "failed", message: failureOf(error, "The page could not be saved.") });
@@ -94,10 +95,14 @@ export function usePageWriting(
     [at, editor, queryClient],
   );
 
+  // A change held as a suggestion is the reader's to send or discard: no save is tried for it, so
+  // the blur a click on Suggest change makes cannot take the button away under the click.
+  const suggesting = useRef(false);
+
   const save = useCallback(async () => {
     clearTimeout(timer.current);
     const doc = editor.current?.doc();
-    if (!dirty.current || !doc || !base.current) return;
+    if (!dirty.current || !doc || !base.current || heldByOther || suggesting.current) return;
     const typed = edits.current;
     setWriting({ state: "saving" });
     try {
@@ -114,7 +119,7 @@ export function usePageWriting(
     } catch (error) {
       await turnedBack(error, doc);
     }
-  }, [at, answered, editor, turnedBack]);
+  }, [at, answered, editor, turnedBack, heldByOther]);
 
   /** Every edit: saved after a pause while the reader writes, held as a suggestion otherwise. */
   const changed = useCallback(
@@ -132,7 +137,8 @@ export function usePageWriting(
       }
       dirty.current = true;
       edits.current += 1;
-      if (heldByOther) {
+      if (heldByOther || suggesting.current) {
+        suggesting.current = true;
         setWriting({ state: "suggesting" });
         return;
       }
@@ -157,6 +163,7 @@ export function usePageWriting(
     try {
       await apiFetch("suggest-page-edit", { ...at, base_revision_id: base.current, content: doc });
       dirty.current = false;
+      suggesting.current = false;
       if (page.head) editor.current?.setDoc(page.head.content);
       setWriting({ state: "suggested" });
     } catch (error) {
@@ -170,6 +177,7 @@ export function usePageWriting(
   /** Sets the reader's own change aside, back to the head. */
   const discard = useCallback(() => {
     dirty.current = false;
+    suggesting.current = false;
     if (page.head) editor.current?.setDoc(page.head.content);
     setWriting({ state: "saved" });
   }, [editor, page.head]);

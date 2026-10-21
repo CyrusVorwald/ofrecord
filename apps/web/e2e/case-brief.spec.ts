@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { addToContext, axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // The case brief against the running app (ADR 0018, section 4; wave 6, slice E): the demo's
@@ -34,7 +34,7 @@ test("the demo meeting's brief appears, cites its sources, sends a follow-up, an
 
   // The meeting arrives: its transcript, uploaded as Teams exports it.
   await page.goto(`/projects/purchasing/cases/${at.case_id}?tab=context`);
-  await page.getByRole("button", { name: "Add meeting" }).click();
+  await addToContext(page, "Add meeting");
   const dialog = page.getByRole("dialog", { name: "Add meeting" });
   await dialog.getByRole("textbox", { name: "Title" }).fill("Records retention review");
   await dialog.getByRole("button", { name: "Add" }).click();

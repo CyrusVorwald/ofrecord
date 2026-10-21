@@ -14,23 +14,19 @@ import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing
 type View = ViewRow;
 
 const definition = {
-  filters: { final_state: "active", assignee_actor_id: "me" },
-  sort: "updated",
-  direction: "desc",
-  group: "process",
-  columns: ["number", "stage", "waiting_on", "due"],
-};
-/** The definition as a View stores it: its flat filters as conditions of the case query's tree. */
-const stored = {
-  ...definition,
-  filters: {},
   filter: {
     and: [
       { field: "state", op: "any_of", value: ["active"] },
       { field: "waiting_on", op: "any_of", value: ["me"] },
     ],
   },
+  sort: "updated",
+  direction: "desc",
+  group: "process",
+  columns: ["number", "stage", "waiting_on", "due"],
 };
+/** The definition as a View stores it: the case query's tree, as sent. */
+const stored = definition;
 
 describe.skipIf(!hasDatabase())("views", () => {
   let h: Harness;
@@ -73,7 +69,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     const created = await h.runFull("create-view", "requester", {
       project_id: projectId,
       name: "Private",
-      definition: { ...definition, filters: {} },
+      definition: { ...definition },
     });
     expect(created.status).toBe(201);
     mine = created.body as View;
@@ -242,7 +238,7 @@ describe.skipIf(!hasDatabase())("views", () => {
       const view = await h.run<View>("create-view", "requester", {
         project_id: projectId,
         name: `Crossed delete ${i}`,
-        definition: { ...definition, group: "none", filters: {} },
+        definition: { ...definition, group: "none" },
       });
       const at = { project_id: projectId, view_id: view.id };
       const settled = await Promise.allSettled([
@@ -307,7 +303,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     const view = await h.run<View>("create-view", "admin", {
       project_id: project.id,
       name: "Closed work",
-      definition: { ...definition, filters: {} },
+      definition: { ...definition },
       is_shared: true,
     });
     const renamed = await h.run<View>("update-view", "admin", {
@@ -353,16 +349,16 @@ describe.skipIf(!hasDatabase())("views", () => {
   });
 
   it("asks for a process before filters that name its stages or requirements, and still loads a stale one", async () => {
-    for (const filters of [
-      { stage_id: "review" },
-      { requirement_id: "budget" },
-      { milestone_id: "reviewed" },
+    for (const filter of [
+      { field: "stage", op: "any_of", value: ["review"] },
+      { field: "open_requirement", op: "any_of", value: ["budget"] },
+      { field: "milestone", op: "any_of", value: ["reviewed"] },
     ]) {
       await expect(
         h.run("create-view", "requester", {
           project_id: projectId,
           name: "Anchored",
-          definition: { ...definition, filters },
+          definition: { ...definition, filter },
         }),
       ).rejects.toSatisfy(
         (e) =>
@@ -374,10 +370,13 @@ describe.skipIf(!hasDatabase())("views", () => {
       project_id: projectId,
       name: "Anchored",
       process_id: processId,
-      definition: { ...definition, filters: { stage_id: "gone-in-a-later-version" } },
+      definition: {
+        ...definition,
+        filter: { field: "stage", op: "any_of", value: ["gone-in-a-later-version"] },
+      },
     });
     const gone = { field: "stage", op: "any_of", value: ["gone-in-a-later-version"] };
-    expect(anchored.definition).toMatchObject({ filters: {}, filter: gone });
+    expect(anchored.definition).toMatchObject({ filter: gone });
     await expect(
       h.run("update-view", "requester", {
         project_id: projectId,

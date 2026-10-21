@@ -28,8 +28,11 @@ const DraftField = z
     /** The input field, or `values.<attribute id>` for one value of a map. */
     field: z.string(),
     label: z.string(),
-    /** `text` when the drafter wrote it; `value` for anything structured. */
-    kind: z.enum(["text", "value"]),
+    /**
+     * `text` when the drafter wrote it; `page` for a page's content, shown and edited as the page;
+     * `value` for anything else structured.
+     */
+    kind: z.enum(["text", "value", "page"]),
     /** What the record holds now, as shown; null when there is nothing yet. */
     old: z.string().nullable(),
     /** What the drafter proposed. */

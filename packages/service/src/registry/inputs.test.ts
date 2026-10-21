@@ -68,7 +68,6 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
       }),
     ).rejects.toSatisfy(refusedAt("name", lineBreaks));
     const definition = {
-      filters: {},
       sort: "created",
       direction: "asc",
       group: "none",
@@ -292,7 +291,6 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
 
   it("names a view like anything else, on create and on change", async () => {
     const definition = {
-      filters: {},
       sort: "created",
       direction: "asc",
       group: "none",

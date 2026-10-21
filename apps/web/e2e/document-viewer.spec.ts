@@ -251,7 +251,7 @@ test("the sidebar opened beside a document stays as J moves on, and folded it ta
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });
 
-test("a reason typed is kept while a document opens, closes, and the window crosses 1280 px", async ({
+test("a reason typed is kept while a document opens, closes, and the case crosses its two-column width", async ({
   page,
   atApproval,
   person,
@@ -259,7 +259,9 @@ test("a reason typed is kept while a document opens, closes, and the window cros
 }) => {
   const name = `Kept quote ${atApproval.run}`;
   await addQuote(await person("requester"), origin, atApproval, name);
-  await page.setViewportSize({ width: 1100, height: 800 });
+  // One column below 64rem of the case's own width (with the sidebar folded beside a document,
+  // under about 1070 px of window), two beside each other from there.
+  await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto(casePage(atApproval.caseId, "requirement=approval"));
   const reason = page.getByRole("textbox", { name: "Reason" });
   await reason.fill("Checked against the quote.");
@@ -276,7 +278,7 @@ test("a reason typed is kept while a document opens, closes, and the window cros
   await page.getByRole("link", { name, exact: true }).click();
   await drawn(page, name);
   await expect(reason).toBeVisible();
-  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.setViewportSize({ width: 1000, height: 800 });
   await expect(reason).toBeHidden();
   await page.setViewportSize({ width: 1400, height: 800 });
   await expect(reason).toHaveValue("Checked against the quote.");
