@@ -49,7 +49,15 @@ export function MeetingPlatformSection({
                 ] as [string, string],
               ]
             : []),
-          ["Microsoft tenant", meetings.teams_tenant_id ?? fallback.teams_tenant_id ?? "Not set"],
+          // The organization's own tenant, else "Not connected" with the deployment's as a hint,
+          // never shown as the value beside Connect (wave 7, SA-8).
+          [
+            "Microsoft tenant",
+            meetings.teams_tenant_id ??
+              (fallback.teams_tenant_id
+                ? `Not connected. This deployment's tenant is ${fallback.teams_tenant_id}.`
+                : "Not connected"),
+          ],
           ...(settings.case_mailbox_available
             ? [["Case mailbox", settings.case_mailbox ?? "Not set"] as [string, string]]
             : []),

@@ -20,6 +20,7 @@ import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { RadioChoice } from "@/components/radio-choice";
+import { openMenu, RowMenu } from "@/components/row-menu";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
@@ -34,7 +35,13 @@ import {
 } from "@/lib/legal-holds";
 import { holdChoices, legalHoldList, memberList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { SettingsLayout, useOfflineReason } from "./settings-layout";
+import {
+  SECTION_ACTION_KEY,
+  SettingsLayout,
+  useAskedToOpen,
+  useOfflineReason,
+  useSectionAction,
+} from "./settings-layout";
 
 const rowId = (id: string) => `hold-${id}`;
 const invalidates = [keys.lists("legal-holds")];
@@ -47,12 +54,14 @@ const invalidates = [keys.lists("legal-holds")];
  */
 export function HoldsPage() {
   const holds = useSuspenseQuery(legalHoldList).data.items;
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useAskedToOpen(true);
+  useSectionAction("Legal holds", true, () => setPlacing(true));
   const placeButton = useRef<HTMLButtonElement>(null);
   const focusOn = useFocusOn();
   const { itemProps } = useListNavigation(
     holds.map((h) => h.id),
-    (id) => document.getElementById(rowId(id))?.querySelector("button")?.focus(),
+    // Enter opens the row's menu, never its first control (wave 7, SET-X1).
+    (id) => openMenu(document.getElementById(`${rowId(id)}-menu`)),
     false,
     { primary: true },
   );
@@ -60,7 +69,13 @@ export function HoldsPage() {
     <SettingsLayout
       section="Legal holds"
       actions={
-        <Button ref={placeButton} variant="outline" touch onClick={() => setPlacing(true)}>
+        <Button
+          ref={placeButton}
+          variant="outline"
+          touch
+          aria-keyshortcuts={SECTION_ACTION_KEY.aria}
+          onClick={() => setPlacing(true)}
+        >
           Place hold
         </Button>
       }
@@ -133,47 +148,67 @@ function HoldItem({
   const [download, setDownload] = useState<Download | null>(null);
   const inForce = hold.state === "in_force";
   const [last] = hold.exports;
+  // The row's menu presses the row's own controls, so each act keeps its one path (SET-X1).
+  const press = (act: string) => () => document.getElementById(`${rowId(hold.id)}-${act}`)?.click();
+  const actions = (
+    inForce
+      ? [
+          { id: "export", label: "Export", kind: "soft" as const },
+          { id: "release", label: "Release", kind: "focus" as const, destructive: true },
+        ]
+      : [
+          { id: "reactivate", label: "Reactivate", kind: "soft" as const },
+          ...(stillProtects(hold)
+            ? [{ id: "end", label: "End protection", kind: "focus" as const, destructive: true }]
+            : []),
+        ]
+  ).map((a) => ({ ...a, scope: "row" as const, run: press(a.id) }));
   return (
-    <ListRow
-      layout="plain"
-      render={<li />}
-      id={rowId(hold.id)}
-      {...item}
-      className="flex-col items-start gap-1"
+    <RowMenu
+      label={hold.name}
+      actions={actions}
+      render={<li id={`${rowId(hold.id)}-menu`} className="flex flex-col" />}
     >
-      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
-        <span className={`min-w-0 flex-1 text-pretty ${inForce ? "" : "text-muted-foreground"}`}>
-          <span className="font-medium">{hold.name}</span>
-          <span className="text-muted-foreground"> · {holdKindLabels[hold.kind]}</span>
-        </span>
-        {inForce ? (
-          <InForceActions hold={hold} asking={asking} onAsk={setAsking} onExported={setDownload} />
-        ) : (
-          <ReleasedActions hold={hold} asking={asking} onAsk={setAsking} />
-        )}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {[holdScope(hold), holdDays(hold), holdStanding(hold)].filter(Boolean).join(" · ")}
-      </p>
-      <p className="text-sm text-muted-foreground">
-        Placed by {nameOf(hold.placed_by_actor_id) ?? "Unknown"} on {formatDate(hold.placed_at)}
-        {last &&
-          `. Exported by ${nameOf(last.exported_by_actor_id) ?? "Unknown"} on ${formatDate(last.exported_at)}`}
-      </p>
-      {download && (
-        <p className="text-sm">
-          <a href={download.url} className="underline underline-offset-4">
-            Download the export
-          </a>
-          <span className="text-muted-foreground">
-            {" "}
-            · {download.items} {download.items === 1 ? "item" : "items"}. The link works for five
-            minutes.
+      <ListRow layout="plain" id={rowId(hold.id)} {...item} className="flex-col items-start gap-1">
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+          <span className={`min-w-0 flex-1 text-pretty ${inForce ? "" : "text-muted-foreground"}`}>
+            <span className="font-medium">{hold.name}</span>
+            <span className="text-muted-foreground"> · {holdKindLabels[hold.kind]}</span>
           </span>
+          {inForce ? (
+            <InForceActions
+              hold={hold}
+              asking={asking}
+              onAsk={setAsking}
+              onExported={setDownload}
+            />
+          ) : (
+            <ReleasedActions hold={hold} asking={asking} onAsk={setAsking} />
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {[holdScope(hold), holdDays(hold), holdStanding(hold)].filter(Boolean).join(" · ")}
         </p>
-      )}
-      {asking && <AskFirst hold={hold} ask={asking} onDone={() => setAsking(null)} />}
-    </ListRow>
+        <p className="text-sm text-muted-foreground">
+          Placed by {nameOf(hold.placed_by_actor_id) ?? "Unknown"} on {formatDate(hold.placed_at)}
+          {last &&
+            `. Exported by ${nameOf(last.exported_by_actor_id) ?? "Unknown"} on ${formatDate(last.exported_at)}`}
+        </p>
+        {download && (
+          <p className="text-sm">
+            <a href={download.url} className="underline underline-offset-4">
+              Download the export
+            </a>
+            <span className="text-muted-foreground">
+              {" "}
+              · {download.items} {download.items === 1 ? "item" : "items"}. The link works for five
+              minutes.
+            </span>
+          </p>
+        )}
+        {asking && <AskFirst hold={hold} ask={asking} onDone={() => setAsking(null)} />}
+      </ListRow>
+    </RowMenu>
   );
 }
 
@@ -195,6 +230,7 @@ function InForceActions({
     <>
       <CommandButton
         {...ghost}
+        id={`${rowId(hold.id)}-export`}
         aria-label={`Export what ${hold.name} covers`}
         aria-describedby={offline}
         pending={exporting.isPending}
@@ -214,6 +250,7 @@ function InForceActions({
       </CommandButton>
       <Button
         {...ghost}
+        id={`${rowId(hold.id)}-release`}
         aria-label={`Release ${hold.name}`}
         aria-expanded={asking === "release"}
         onClick={() => onAsk("release")}
@@ -242,6 +279,7 @@ function ReleasedActions({
     <>
       <CommandButton
         {...ghost}
+        id={`${rowId(hold.id)}-reactivate`}
         aria-label={`Reactivate ${hold.name}`}
         aria-describedby={offline}
         pending={reactivate.isPending}
@@ -257,6 +295,7 @@ function ReleasedActions({
       {stillProtects(hold) && (
         <Button
           {...ghost}
+          id={`${rowId(hold.id)}-end`}
           aria-label={`End the protection of ${hold.name} now`}
           aria-expanded={asking === "end"}
           onClick={() => onAsk("end")}

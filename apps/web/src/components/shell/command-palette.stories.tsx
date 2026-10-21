@@ -180,6 +180,7 @@ export const Opens: Story = {
       "Webhooks",
       "Connected accounts",
       "Connected clients",
+      "Add webhook",
       "Active",
       "Waiting on me",
       "Overdue",
@@ -276,9 +277,9 @@ export const Keys: Story = {
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
     for (const key of ["{ArrowDown}", "{ArrowDown}", "{ArrowDown}"]) await userEvent.keyboard(key);
     await waitFor(() => expect(highlighted()).toBe("Inbox"));
-    for (let n = 0; n < 13; n++) await userEvent.keyboard("{ArrowDown}");
+    for (let n = 0; n < 14; n++) await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Sign out"));
-    for (let n = 0; n < 13; n++) await userEvent.keyboard("{ArrowUp}");
+    for (let n = 0; n < 14; n++) await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(highlighted()).toBe("Open Laptop quote"));
     await userEvent.keyboard("{Enter}");
     await closed();

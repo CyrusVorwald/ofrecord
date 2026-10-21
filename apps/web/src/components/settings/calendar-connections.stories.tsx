@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { nativeMeta } from "@/testing/meetings";
 import { mockApi, session, withShell } from "@/testing/stories";
 import { CalendarConnectionsPage } from "./calendar-connections";
 
@@ -10,9 +11,10 @@ type Item = {
   account: string | null;
   connected_at: string | null;
 };
-const queries = (allowed: boolean, items: Item[]) => [
+const queries = (allowed: boolean, items: Item[], native = true) => [
   [keys.session(), session()],
   [keys.calendarConnections(), { allowed, items }],
+  ...(native ? [nativeMeta] : []),
 ];
 const outlook = (account: string | null): Item => ({
   provider: "microsoft",
@@ -62,5 +64,20 @@ export const NotAllowed: Story = {
   parameters: { queries: queries(false, [outlook(null)]) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/does not let people connect a calendar/)).toBeVisible();
+  },
+};
+
+/**
+ * While this deployment pauses meetings, the page by its address says calendars are not used here,
+ * with the way back, never pointing at a hidden switch (SA-8).
+ */
+export const Paused: Story = {
+  parameters: { queries: queries(false, [], false) },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { name: "Calendars are not used here" }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Back to notifications" })).toBeVisible();
+    await expect(canvas.queryByText(/Settings, Organization/)).toBeNull();
   },
 };

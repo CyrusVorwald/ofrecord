@@ -16,8 +16,8 @@ import { type Action, bind, useActions } from "@/lib/actions";
 /** The key that opens the current row's menu; the menu key does too. */
 const MENU_KEY = bind("F10", { shift: true });
 
-/** Opens the menu of `row` as a right press at its start would. */
-function openMenu(row: HTMLElement | null) {
+/** Opens the menu of `row` as a right press at its start would; Enter on a settings row does too. */
+export function openMenu(row: HTMLElement | null) {
   if (!row) return;
   const box = row.getBoundingClientRect();
   row.dispatchEvent(

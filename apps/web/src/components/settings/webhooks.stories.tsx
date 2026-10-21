@@ -32,6 +32,7 @@ const hook = (n: number, fields: Partial<Webhook> = {}): Webhook => ({
   previous_secret_expires_at: null,
   created_at: at,
   last_delivery: null,
+  failing_since: null,
   ...fields,
 });
 const hooks = [
@@ -91,7 +92,7 @@ const queries = (rows: Webhook[], log: Delivery[] = deliveries) => [
 ];
 let sent: Record<string, unknown>[] = [];
 const api =
-  (writes: Route[] = []) =>
+  (writes: Route[] = [], listed: Webhook[] = hooks) =>
   () => {
     sent = [];
     mockApi([
@@ -100,7 +101,7 @@ const api =
         /GET \/api\/v1\/webhooks\/[^/]+\/deliveries/,
         () => json(200, { items: deliveries, next_cursor: null }),
       ],
-      [/GET \/api\/v1\/webhooks/, () => json(200, { items: hooks })],
+      [/GET \/api\/v1\/webhooks/, () => json(200, { items: listed })],
     ]);
   };
 
@@ -119,9 +120,46 @@ export const List: Story = {
   play: async ({ canvas }) => {
     const list = within(canvas.getByRole("list", { name: "Webhooks" }));
     await expect(list.getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Sentinel descriptionhttps://hooks.sentinel.example/1 · 2 events · On",
-      "https://hooks.sentinel.example/2All events · Off: its deliveries failed for three days",
+      "Sentinel descriptionhttps://hooks.sentinel.example/1 · 2 events · OnNothing sent yet",
+      "https://hooks.sentinel.example/2All events · Off: its deliveries failed for three daysNothing sent yet",
     ]);
+  },
+};
+
+const failingSince = "2026-10-12T14:02:00.000Z";
+const failing = hook(3, {
+  description: "Sentinel finance",
+  last_delivery: { status: "pending", at: failingSince, status_code: 405 },
+  failing_since: failingSince,
+});
+/**
+ * A webhook whose deliveries fail says so on the list, with the last answer, and the settings'
+ * Webhooks entry counts it; its page says since when, and when it turns off (SA-7).
+ */
+export const FailingOnTheList: Story = {
+  parameters: { queries: queries([failing, ...hooks]) },
+  beforeEach: api([], [failing, ...hooks]),
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Webhooks" }));
+    await expect(list.getAllByRole("link")[0]).toHaveTextContent(
+      /Last delivery failed, 405, (12 October 2026|\d+ \w+ ago)/,
+    );
+    const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
+    await expect(nav.getByRole("link", { name: /^Webhooks\s+1 failing$/ })).toBeVisible();
+  },
+};
+
+/** On, but failing: the page's Status says since when, and that it turns off after three days. */
+export const FailingSince: Story = {
+  render: () => <WebhookPage webhookId={id(3)} />,
+  parameters: { queries: queries([failing, ...hooks], []) },
+  beforeEach: api([], [failing, ...hooks]),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "On, failing since 12 October 2026, 14:02 UTC. It turns off after three days of failures.",
+      ),
+    ).toBeVisible();
   },
 };
 

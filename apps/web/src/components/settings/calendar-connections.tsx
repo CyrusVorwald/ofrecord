@@ -1,8 +1,11 @@
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { NotHere } from "@/components/empty-states";
 import { ListGroup } from "@/components/list-rows";
 import { apiFetch, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { calendarConnections } from "@/lib/meetings";
+import { calendarConnections, useNativeMeetings } from "@/lib/meetings";
 import { useWrite } from "@/lib/writes";
 import { AccountRow } from "./account-row";
 import { SettingsLayout } from "./settings-layout";
@@ -26,6 +29,33 @@ const returnWords: Record<string, string> = {
  * OfRecord reads only the events you link to a case and keeps none of the rest.
  */
 export function CalendarConnectionsPage({ returned }: { returned?: string | undefined }) {
+  // Meetings paused, no calendar is read: the page says so, never pointing at a hidden switch.
+  if (!useNativeMeetings()) return <CalendarsPaused />;
+  return <CalendarConnections returned={returned} />;
+}
+
+/** The page by its address while this deployment pauses meetings (wave 7, SA-8). */
+function CalendarsPaused() {
+  return (
+    <SettingsLayout section="Calendar">
+      <NotHere
+        title="Calendars are not used here"
+        description="Meetings are paused in this deployment, so no calendar is read."
+        level={2}
+        action={
+          <Link
+            to="/settings/notifications"
+            className={buttonVariants({ variant: "outline", touch: true })}
+          >
+            Back to notifications
+          </Link>
+        }
+      />
+    </SettingsLayout>
+  );
+}
+
+function CalendarConnections({ returned }: { returned?: string | undefined }) {
   const { allowed, items } = useSuspenseQuery(calendarConnections()).data;
   return (
     <SettingsLayout section="Calendar">

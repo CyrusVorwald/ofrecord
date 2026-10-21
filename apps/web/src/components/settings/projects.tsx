@@ -2,7 +2,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { NotHere } from "@/components/empty-states";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
@@ -13,8 +13,14 @@ import { managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { NewDefinition } from "./definition-section";
+import { LinkRowMenu } from "./link-row";
 import { PROJECT_HEADING } from "./project";
-import { SettingsLayout } from "./settings-layout";
+import {
+  SECTION_ACTION_KEY,
+  SettingsLayout,
+  useAskedToOpen,
+  useSectionAction,
+} from "./settings-layout";
 
 /**
  * The projects the reader configures (docs/client-architecture.md, Settings): New project in the
@@ -29,7 +35,8 @@ export function ProjectsPage() {
   const open = listed.filter((p) => !p.archived_at);
   const archived = listed.filter((p) => p.archived_at);
   const mayCreate = mayRun(session, "create-project");
-  const [creating, setCreating] = useState(open.length === 0);
+  const [creating, setCreating] = useAskedToOpen(mayCreate, "open", open.length === 0);
+  useSectionAction("Projects", mayCreate, () => setCreating(true));
   const newProject = useRef<HTMLButtonElement>(null);
   const closeCreate = () => {
     setCreating(false);
@@ -44,7 +51,7 @@ export function ProjectsPage() {
   const list = (projects: Project[], label: string) => (
     <ListGroup name={label} layout="plain">
       {projects.map((p) => (
-        <li key={p.id}>
+        <LinkRowMenu key={p.id} label={p.name} href={`/settings/projects/${p.slug}`}>
           <ListRow
             layout="plain"
             render={<Link to="/settings/projects/$slug" params={{ slug: p.slug }} />}
@@ -54,7 +61,7 @@ export function ProjectsPage() {
             <span className="min-w-0 truncate font-medium">{p.name}</span>
             <span className="min-w-0 truncate text-muted-foreground max-md:hidden">{p.slug}</span>
           </ListRow>
-        </li>
+        </LinkRowMenu>
       ))}
     </ListGroup>
   );
@@ -68,6 +75,7 @@ export function ProjectsPage() {
             variant="outline"
             touch
             aria-expanded={creating}
+            aria-keyshortcuts={SECTION_ACTION_KEY.aria}
             onClick={() => setCreating(true)}
           >
             <PlusIcon aria-hidden />

@@ -23,8 +23,15 @@ import { mayRun, type Session } from "@/lib/session";
 import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DescribeApp, handOn, ManifestForm } from "./app-form";
+import { LinkRowMenu } from "./link-row";
 import { SecretOnce } from "./secret-once";
-import { SettingsLayout, useOfflineReason } from "./settings-layout";
+import {
+  SECTION_ACTION_KEY,
+  SettingsLayout,
+  useAskedToOpen,
+  useOfflineReason,
+  useSectionAction,
+} from "./settings-layout";
 
 const invalidates = [keys.lists("installations")];
 
@@ -71,7 +78,8 @@ export function AppsPage() {
   const all = useSuspenseQuery(installationList).data.items;
   const live = all.filter((a) => a.status === "active");
   const gone = all.filter((a) => a.status === "uninstalled");
-  const [installing, setInstalling] = useState(false);
+  const [installing, setInstalling] = useAskedToOpen(true);
+  useSectionAction("Apps", true, () => setInstalling(true));
   const installButton = useRef<HTMLButtonElement>(null);
   const close = () => {
     setInstalling(false);
@@ -86,7 +94,7 @@ export function AppsPage() {
   const list = (apps: Installation[], label: string) => (
     <ListGroup name={label} layout="plain">
       {apps.map((a) => (
-        <li key={a.id}>
+        <LinkRowMenu key={a.id} label={a.name} href={`/settings/apps/${a.id}`}>
           <ListRow
             layout="plain"
             render={<Link to="/settings/apps/$installationId" params={{ installationId: a.id }} />}
@@ -96,7 +104,7 @@ export function AppsPage() {
             <span className="min-w-0 truncate font-medium">{a.name}</span>
             <span className="min-w-0 truncate text-xs text-muted-foreground">{standing(a)}</span>
           </ListRow>
-        </li>
+        </LinkRowMenu>
       ))}
     </ListGroup>
   );
@@ -109,6 +117,7 @@ export function AppsPage() {
           variant="outline"
           touch
           aria-expanded={installing}
+          aria-keyshortcuts={SECTION_ACTION_KEY.aria}
           onClick={() => setInstalling(true)}
         >
           <PlusIcon aria-hidden />

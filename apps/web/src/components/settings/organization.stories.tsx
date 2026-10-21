@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
+import { Toaster } from "@/components/toaster";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { zoneLabel } from "@/lib/time-zones";
@@ -73,6 +75,9 @@ const meta = {
               : {}),
             ...("calendar" in body ? { calendar: body.calendar as Settings["calendar"] } : {}),
             ...("reminders" in body ? { reminders: body.reminders as Settings["reminders"] } : {}),
+            ...("assistant_enabled" in body
+              ? { assistant_enabled: body.assistant_enabled as Settings["assistant_enabled"] }
+              : {}),
           };
           return json(200, current);
         },
@@ -81,27 +86,37 @@ const meta = {
       [/GET \/api\/v1\/organization\/settings$/, () => json(200, current)],
     ]);
   },
-  decorators: [withShell],
+  decorators: [
+    withShell,
+    (Story: () => ReactNode) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
 } satisfies Meta<typeof OrganizationPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const facts = (canvas: ReturnType<typeof within>) =>
-  [...canvas.getAllByRole("term")].map((t) => [t.textContent, t.nextElementSibling?.textContent]);
+const body = within(document.body);
+const lineOf = (row: string) => document.getElementById(`${row}-line`)?.textContent;
 
 /**
- * To an administrator, what unset means, the most the deployment allows, and what is in force; the
- * ceiling a select of Not set and each value up to the profile's, and Save described by the
- * registry's confirmation, disabled while nothing changed, which sends the value chosen and keeps
- * focus, disabled again once the value is stored.
+ * General first, as Linear's Workspace page: the name with Rename and the address name, read only;
+ * then one row per setting, its line saying what is in force and its select at the row's end. No
+ * Save, and no confirmation sentence printed on the page (SA-8).
  */
 export const Administrator: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await expect(facts(canvas).slice(0, 3)).toEqual([
-      ["When not set", "Require"],
-      ["This deployment allows at most", "Require"],
-      ["In force", "Require"],
-    ]);
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "General" })).toBeVisible();
+    await expect(lineOf("organization-name-row")).toBe("Example");
+    await expect(lineOf("organization-slug")).toMatch(
+      /^example\. Set when the organization was made/,
+    );
+    await expect(lineOf("checks-ceiling-row")).toBe(
+      "Checks may hold a submission until it is fixed or given a reason. Not set here, so the deployment's default applies. This deployment allows up to require.",
+    );
     const ceiling = canvas.getByRole("combobox", { name: "Check ceiling" });
     await expect(ceiling).toHaveValue("");
     await expect(
@@ -109,40 +124,52 @@ export const Administrator: Story = {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["Not set", "Off", "Advise", "Require"]);
-    const save = canvas.getByRole("button", { name: "Save" });
-    await expect(save).toHaveAccessibleDescription("Change the organization's settings.");
-    await expect(save).toHaveAttribute("aria-disabled", "true");
-    await userEvent.selectOptions(ceiling, "advise");
-    await expect(save).not.toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(save);
+    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
+    await expect(canvas.queryByText("Change the organization's settings.")).toBeNull();
+  },
+};
+
+/** Tightening is saved as it is chosen and said in a toast, whose Undo sends back what was stored. */
+export const Tighten: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Check ceiling" }),
+      "advise",
+    );
     await waitFor(() => expect(sent).toEqual({ checks_ceiling: "advise" }));
-    await waitFor(() => expect(save).toHaveAttribute("aria-disabled", "true"));
-    await expect(save).toHaveFocus();
-    await expect(ceiling).toHaveValue("advise");
+    await expect(await body.findByText("Check ceiling set to advise")).toBeVisible();
+    await userEvent.click(body.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent).toEqual({ checks_ceiling: null }));
   },
 };
 
 const stored: Settings = { ...unset, checks_ceiling: "advise", checks_ceiling_in_force: "advise" };
 
-/** From a stored ceiling, Not set sends null, which unsets it. */
-export const Unset: Story = {
+/** Loosening asks once first, naming what checks will start doing; Allow sends it. */
+export const LoosenAsksFirst: Story = {
   parameters: { queries: queries(stored) },
   play: async ({ canvas, userEvent }) => {
     const ceiling = canvas.getByRole("combobox", { name: "Check ceiling" });
     await expect(ceiling).toHaveValue("advise");
-    await userEvent.selectOptions(ceiling, "");
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent).toEqual({ checks_ceiling: null }));
+    await userEvent.selectOptions(ceiling, "require");
+    await expect(
+      canvas.getByText(
+        "From now on: Checks may hold a submission until it is fixed or given a reason.",
+      ),
+    ).toBeVisible();
+    await expect(sent).toBeUndefined();
+    await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(sent).toEqual({ checks_ceiling: "require" }));
   },
 };
 
-/** A reader who administers a project but not the organization reads the ceiling as text. */
+/** A reader who administers a project but not the organization reads the lines alone. */
 export const ReadOnly: Story = {
   parameters: { queries: queries(unset, projectAdministrator()) },
   play: async ({ canvas }) => {
-    await expect(facts(canvas)).toContainEqual(["Check ceiling", "Not set"]);
+    await expect(lineOf("checks-ceiling-row")).toMatch(/^Checks may hold a submission/);
     await expect(canvas.queryByRole("combobox", { name: "Check ceiling" })).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Rename the organization" })).toBeNull();
   },
 };
 
@@ -152,20 +179,10 @@ const above: Settings = {
   checks_ceiling_default: "advise",
   checks_ceiling_profile: "advise",
   checks_ceiling_in_force: "advise",
-  calendar: null,
-  reminders: null,
-  reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
-  assistant_enabled: null,
-  assistant_enabled_default: true,
-  assistant_available: true,
-  assistant_in_force: true,
 };
 const refusal = "Sentinel this deployment allows check settings up to advise.";
 
-/**
- * A stored value above a lowered profile stays offered, as stored, Save disabled until another is
- * chosen; a refusal shows under Save.
- */
+/** A stored value above a lowered profile stays offered, as stored; a refusal shows under its row. */
 export const AboveProfileRefusal: Story = {
   parameters: { queries: queries(above) },
   beforeEach: () =>
@@ -182,28 +199,44 @@ export const AboveProfileRefusal: Story = {
   play: async ({ canvas, userEvent }) => {
     const ceiling = canvas.getByRole("combobox", { name: "Check ceiling" });
     await expect(ceiling).toHaveValue("require");
-    await expect(
-      within(ceiling)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Not set", "Off", "Advise", "Require"]);
-    const save = canvas.getByRole("button", { name: "Save" });
-    await expect(save).toHaveAttribute("aria-disabled", "true");
     await userEvent.selectOptions(ceiling, "off");
-    await userEvent.click(save);
     await expect(await canvas.findByText(refusal)).toBeVisible();
   },
 };
 
-/** Offline, the page says once why Save is disabled, and Save names it. */
+/** Offline, the page says once why, and each select names it. */
 export const Offline: Story = {
   beforeEach: offline,
   play: async ({ canvas }) => {
     const why = "You are offline. Changes need a connection.";
     await expect(canvas.getAllByText(why)).toHaveLength(1);
-    const save = canvas.getByRole("button", { name: "Save" });
-    await expect(save).toHaveAttribute("aria-disabled", "true");
-    await expect(save).toHaveAccessibleDescription(`Change the organization's settings. ${why}`);
+    await expect(
+      canvas.getByRole("combobox", { name: "Check ceiling" }),
+    ).toHaveAccessibleDescription(expect.stringContaining(why));
+  },
+};
+
+let renamed: Record<string, unknown> | undefined;
+/** Rename opens the name's field in place; Save renames, said in a toast with Undo. */
+export const Rename: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/organization$/,
+        (_request, body) => {
+          renamed = body;
+          return json(200, { id: "x", name: body.name, slug: "example" });
+        },
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Rename the organization" }));
+    const field = canvas.getByRole("textbox", { name: "Name" });
+    await expect(field).toHaveFocus();
+    await userEvent.clear(field);
+    await userEvent.type(field, "Harbor County{Enter}");
+    await waitFor(() => expect(renamed).toEqual({ name: "Harbor County" }));
+    await expect(await body.findByText("Organization renamed to Harbor County")).toBeVisible();
   },
 };
 
@@ -440,18 +473,34 @@ export const CalendarRecompute: Story = {
 };
 
 /**
- * The assistant, under the deployment's: what not set means and what is in force; turning it off
- * sends the Organization's choice, which hides the panel for everyone in it.
+ * The assistant, one row: turning it off is saved as chosen, which hides the panel for everyone in
+ * the organization; turning it on again asks first.
  */
 export const AssistantOff: Story = {
   play: async ({ canvas, userEvent }) => {
-    await expect(facts(canvas).slice(3, 6)).toEqual([
-      ["When not set", "On"],
-      ["This deployment", "Serves the assistant"],
-      ["In force", "On"],
-    ]);
+    await expect(lineOf("assistant-row")).toBe(
+      "The assistant answers members and drafts reasons when asked. Not set here, so the deployment's default applies.",
+    );
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Assistant" }), "off");
-    await userEvent.click(canvas.getByRole("button", { name: "Save assistant setting" }));
     await waitFor(() => expect(sent).toEqual({ assistant_enabled: false }));
+  },
+};
+
+/**
+ * With no tenant of its own, Microsoft tenant reads "Not connected" beside Connect, the
+ * deployment's tenant only as a hint, never as the value (SA-8).
+ */
+export const TenantNotConnected: Story = {
+  parameters: {
+    queries: queries({
+      ...unset,
+      meetings_default: { ...unset.meetings_default, teams_tenant_id: "sentinel-tenant" },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Not connected. This deployment's tenant is sentinel-tenant."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Connect Microsoft tenant" })).toBeVisible();
   },
 };

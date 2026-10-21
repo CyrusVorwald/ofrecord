@@ -1,5 +1,5 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { notFound, useRouteContext } from "@tanstack/react-router";
 import { apiFetch, type Input, type Output } from "./api";
 import { defineCollection } from "./collections";
@@ -278,6 +278,12 @@ const namesById = (page: Output<"list-actors">) =>
 export function useActorNames(): (id: string) => string | null {
   const { data } = useSuspenseQuery({ ...actorDirectory, select: namesById });
   return (id) => data.get(id) ?? null;
+}
+
+/** As `useActorNames`, without waiting: null for every id until the directory is read, as the shell needs. */
+export function useActorNamesLater(enabled = true): (id: string) => string | null {
+  const { data } = useQuery({ ...actorDirectory, select: namesById, enabled });
+  return (id) => data?.get(id) ?? null;
 }
 
 /** The installed apps, uninstalled ones too, read whole for the settings (ADR 0014). */
