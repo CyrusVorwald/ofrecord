@@ -27,7 +27,11 @@ async function chooseFilter(page: Page, filter: string, value: string) {
   }
   await page.getByRole("combobox", { name: "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: "Filter by" }).fill(value);
-  await page.getByRole("option", { name: value, exact: true }).click();
+  // A person is a value of Waiting on and of Started by: the option under the filter's own name.
+  await page
+    .getByRole("group", { name: filter })
+    .getByRole("option", { name: value, exact: true })
+    .click();
 }
 const viewIsCurrent = (page: Page, name: string) =>
   phone(page)
