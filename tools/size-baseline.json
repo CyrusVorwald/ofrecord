@@ -16,36 +16,36 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 7929,
-      "reason": "Wave 7 records: the API version tests name 2026-10-21 and its additions."
+      "lines": 8192,
+      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
     },
     "@ofrecord/db": {
       "lines": 5564,
       "reason": "Wave 7 records: the naming attribute's dated rows and its grants, an object's naming column, and a records list's preference key."
     },
     "@ofrecord/engine": {
-      "lines": 9361,
-      "reason": "wave 6 fixes merged: security and database, the assistant and search, web and UX"
+      "lines": 9398,
+      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
     },
     "@ofrecord/ports": {
       "lines": 2466,
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 14639,
-      "reason": "Wave 7 records: search-records, list-records' order, count, cases, and reference links, the naming attribute, a value's history by attribute, the re-check count, and an undo's expected values, each since 2026-10-21."
+      "lines": 14648,
+      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
     },
     "@ofrecord/service": {
-      "lines": 48198,
-      "reason": "Wave 7 records: records ordered by any value and by the name shown, counted, with each one's case; search across a project; the dated, logged naming attribute retitling cases in jobs; reference links; history by attribute; the re-check count; an undo's expected values."
+      "lines": 48306,
+      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
     },
     "@ofrecord/ui": {
       "lines": 3992,
       "reason": "wave 7 shell: forced colours mark the palette's highlighted item, a list's current row, and the sidebar's current place"
     },
     "@ofrecord/web": {
-      "lines": 50018,
-      "reason": "Wave 7 records: the records table and its display, search and palette records, values edited in place and saved together while cases use a record, Undo that never erases a later change, history as acts with a per-value history, references as links, the naming attribute, and their stories."
+      "lines": 50033,
+      "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
     },
     "tools": {
       "lines": 2292,
