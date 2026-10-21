@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSidebar, toast } from "./support/page.ts";
+import { axe, openSidebar, phone, toast } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -87,7 +87,11 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(history).toContainText(/changed Amount/);
     await expect(history).toContainText(/Vendor/);
     // One value's own history from its clock: newest first, the earlier one offered again.
-    await page.getByRole("button", { name: "History of Vendor" }).click();
+    // On a phone the clock is not drawn; the value's menu offers its history, as its right press does.
+    if (phone(page)) {
+      await value("Vendor").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "View history" }).click();
+    } else await page.getByRole("button", { name: "History of Vendor" }).click();
     const vendors = page.getByRole("dialog", { name: "History of Vendor" });
     await expect(vendors.getByRole("listitem")).toHaveCount(2);
     await expect(vendors.getByRole("listitem").first()).toContainText("Current");
