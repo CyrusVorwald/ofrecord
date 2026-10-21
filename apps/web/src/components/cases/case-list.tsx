@@ -113,7 +113,7 @@ function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
     : [];
   const remind = mayRemind(session, row) ? remindable(row) : undefined;
   return [
-    row.following
+    row.summary.following
       ? menu("unfollow", "Unfollow", () => acts.follow([row], false))
       : menu("follow", "Follow", () => acts.follow([row], true)),
     ...(row.unread_comments > 0 ? [menu("read", "Mark as read", () => acts.markRead([row]))] : []),

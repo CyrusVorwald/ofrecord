@@ -249,6 +249,18 @@ const notices: Record<string, NoticeContent> = {
     view: "Large purchases",
     link: { url: signIn("/projects/purchasing/cases/0190a000-0000-7000-8000-000000000001") },
   },
+  no_one_able: {
+    kind: "no_one_able",
+    ...addressed,
+    case: onCase,
+    requirement: "Site visit",
+    cause: "No one holds the Program officer role.",
+    link: {
+      url: signIn(
+        "/projects/purchasing/cases/0190a000-0000-7000-8000-000000000001?requirement=site",
+      ),
+    },
+  },
   digest: digest(),
   "digest-one-case": digest({ cases: digest().cases.slice(0, 1), ceilings: [] }),
   "digest-mixed": digest({

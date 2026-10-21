@@ -9,7 +9,6 @@ import {
   explanationWithDue,
   type HistoryNameFields,
   joinNames,
-  type NoOneAbleCause,
   noOneAbleCause,
   participantLabel,
   refusals,
@@ -88,6 +87,7 @@ import { withHistorySentences } from "./history-names.ts";
 import { columnValues } from "./list-columns.ts";
 import { caseListDisplay } from "./list-display.ts";
 import { loadCase, loadCases } from "./load-state.ts";
+import { causeOf } from "./no-one.ts";
 import {
   assignmentColumns,
   assignmentOpenedAt,
@@ -264,19 +264,6 @@ export const caseListRows = (
 const starterIdOf = (c: { created_by_actor_id: string; requested_for_actor_id: string | null }) =>
   c.requested_for_actor_id ?? c.created_by_actor_id;
 
-/** Why an open requirement's pools ask no one, from what the list read of its Role. */
-const causeOf = (
-  q: ListedCase["open_requirements"][number],
-  starter: string | undefined,
-): NoOneAbleCause =>
-  q.role === null
-    ? { kind: "barred", role: null }
-    : !q.role_held
-      ? { kind: "no_holder", role: q.role }
-      : !q.role_reaches
-        ? { kind: "starter_only", role: q.role, starter: starter ?? "someone" }
-        : { kind: "barred", role: q.role };
-
 /** Whether a Requirement's deadline is a day: counted from a fact or in business days. */
 const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"> | undefined) =>
   spec?.deadlineFrom !== undefined || spec?.deadlineBusinessDays !== undefined;
@@ -362,28 +349,30 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
         }
       : actors;
   };
-  return found.map(({ process_name, active_stages, open_requirements, overdue, ...row }) => {
-    const definition = definitions.get(row.process_version_id);
-    const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
-    const requirements = open_requirements.map((q) =>
-      listedRequirement(q, {
-        catalog: rowCatalog(definition, q.id, q.spec),
-        reader: ctx.actor.id,
-        actors: namesFor(row.title),
-        starter: actors[starterIdOf(row)],
-        zone,
-        at,
-      }),
-    );
-    // In definition order, then the Requirements added by command by code unit.
-    const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
-    requirements.sort((a, b) => rank(a.id) - rank(b.id) || byCodeUnit(a.id, b.id));
-    return {
-      ...row,
-      process_name,
-      summary: { active_stages, open_requirements: requirements, overdue },
-    };
-  });
+  return found.map(
+    ({ process_name, active_stages, open_requirements, overdue, following, ...row }) => {
+      const definition = definitions.get(row.process_version_id);
+      const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
+      const requirements = open_requirements.map((q) =>
+        listedRequirement(q, {
+          catalog: rowCatalog(definition, q.id, q.spec),
+          reader: ctx.actor.id,
+          actors: namesFor(row.title),
+          starter: actors[starterIdOf(row)],
+          zone,
+          at,
+        }),
+      );
+      // In definition order, then the Requirements added by command by code unit.
+      const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+      requirements.sort((a, b) => rank(a.id) - rank(b.id) || byCodeUnit(a.id, b.id));
+      return {
+        ...row,
+        process_name,
+        summary: { active_stages, open_requirements: requirements, overdue, following },
+      };
+    },
+  );
 }
 
 /** What the case list filters on: a View's filters, the tree, the search, and a Process version. */

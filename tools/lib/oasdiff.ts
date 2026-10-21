@@ -127,9 +127,10 @@ export async function breakingChanges(
       "--flatten-allof",
       "--severity-levels",
       join(dir, "severity-levels.txt"),
-      // The open mark is ours to read; to oasdiff it would make a marked branch of a `oneOf` a new one.
+      // The open mark and the API version marks are ours to read (openapi-diff.ts); to oasdiff a
+      // mark added within a branch of a `oneOf` would make it a new branch.
       "--exclude-extensions",
-      "x-ofrecord-open-enum",
+      "x-ofrecord-open-enum,x-ofrecord-enum-since,x-ofrecord-since",
     ];
     const run = spawnSync(join(dir, "oasdiff"), [...args, "--allow-external-refs=false"], {
       encoding: "utf8",

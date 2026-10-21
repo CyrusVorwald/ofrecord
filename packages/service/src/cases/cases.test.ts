@@ -83,18 +83,24 @@ describe.skipIf(!hasDatabase())("cases", () => {
     });
     expect(listed.items[0]?.summary).toEqual({
       active_stages: [{ id: "review", name: "Review" }],
+      // The reviewer takes no part in the case yet, so does not follow it.
+      following: false,
       open_requirements: [
         {
           id: "documents",
           name: "Quote and justification",
           due_at: null,
           due_text: null,
+          due_short: null,
           overdue: false,
           waiting_on_actor_ids: [],
           waiting_on_role: "Requester",
           // The reviewer does not hold the Requester role.
           waiting_on_you: false,
           waiting_on: "waiting on anyone with the Requester role",
+          waiting_on_short: "Requester role",
+          no_one_able: false,
+          no_one_able_reason: null,
         },
       ],
       overdue: false,

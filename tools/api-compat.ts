@@ -16,9 +16,15 @@
  * snapshot is the contract of a released API version: it is rewritten only before the public API
  * ships, or by a change module's release.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { breakingChanges, type Change } from "./lib/oasdiff.ts";
-import { closedEnumWidenings, unmarkedAdditions } from "./lib/openapi-diff.ts";
+import {
+  closedEnumWidenings,
+  unmarkedAdditions,
+  withOpenEnumsWidened,
+} from "./lib/openapi-diff.ts";
 
 const CURRENT = "apps/api/openapi.json";
 const snapshotFile = (version: string) => `apps/api/openapi/${version}.json`;
@@ -56,7 +62,16 @@ async function changesSince(file: string, version: string): Promise<Change[]> {
       text: f.message,
     }),
   );
-  return [...(await breakingChanges(file, CURRENT)), ...widened];
+  // oasdiff reads the snapshot with its open enums widened, so a value added to one is the addition
+  // it is wherever it sits, a branch of a `oneOf` included.
+  const dir = mkdtempSync(join(tmpdir(), "api-compat-"));
+  try {
+    const base = join(dir, "snapshot.json");
+    writeFileSync(base, JSON.stringify(withOpenEnumsWidened(read(file), current)));
+    return [...(await breakingChanges(base, CURRENT)), ...widened];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Writes the snapshot of `version` from the current document, if no break stands unexplained. */

@@ -82,6 +82,7 @@ export const atOnceLabels: Record<AtOnceNoticeKind, string> = {
   invited: "An invitation to join",
   job_failed: "Something OfRecord could not do for you",
   meeting_invited: "An invitation to a meeting on a case",
+  no_one_able: "A requirement no one can act on, where you manage assignments",
 };
 
 /** Why the kinds above have no setting (principle 5). */

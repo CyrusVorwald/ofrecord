@@ -275,6 +275,8 @@ export const atOnceNoticeKinds = [
   "invited",
   "job_failed",
   "meeting_invited",
+  /** An open requirement no one is able to act on, told to who manages assignments (wave 7). */
+  "no_one_able",
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**
@@ -297,6 +299,7 @@ export const inboxNoticeKinds = [
   "job_failed",
   "checks_ceiling_raised",
   "view_matched",
+  "no_one_able",
 ] as const;
 export type InboxNoticeKind = (typeof inboxNoticeKinds)[number];
 /**

@@ -46,6 +46,7 @@ export interface AssignmentNotice extends Addressed {
     | "commented"
     | "meeting_invited"
     | "view_matched"
+    | "no_one_able"
   >;
   case: NoticeCase;
   requirement: {
@@ -155,6 +156,19 @@ export interface ViewMatchedNotice extends Addressed {
 }
 
 /**
+ * An open requirement no one is able to act on (wave 7, CL-1), told to who manages assignments in
+ * its Project: the engine's sentence of which and why under the case, and a button to it through
+ * sign-in, where whoever manages assignments reassigns it or fixes who holds its Role.
+ */
+export interface UnattendedNotice extends Addressed {
+  kind: "no_one_able";
+  case: CaseHeading;
+  requirement: string;
+  cause: string;
+  link: { url: string };
+}
+
+/**
  * The deployment's check ceiling rose (A; docs/assisted-submission.md, Privacy and data handling):
  * what the Organization allowed before and allows now, with a link to its settings through
  * sign-in, told to each administrator as it takes effect.
@@ -206,6 +220,7 @@ export type NoticeContent =
   | CommentNotice
   | DecisionNotice
   | ViewMatchedNotice
+  | UnattendedNotice
   | CeilingNotice
   | DigestNotice;
 
@@ -410,6 +425,16 @@ const viewMatchedParts = (c: ViewMatchedNotice, footer: string[]): NoticeParts =
   footer,
 });
 
+/** What no one can act on, and why, under the case, and a button to the requirement. */
+const unattendedParts = (c: UnattendedNotice, footer: string[]): NoticeParts => ({
+  subject: subjectOf(c.case),
+  lead: [inboxReason("no_one_able", { requirement: c.requirement, what: c.cause })],
+  heading: headingOf(c.case),
+  facts: [],
+  action: { label: `Open ${c.requirement}`, url: c.link.url },
+  footer,
+});
+
 /**
  * A meeting's invitation: under the case, the engine's sentence, then the notice quoted as it will
  * be spoken, and a button to the meeting.
@@ -423,6 +448,25 @@ const meetingParts = (c: MeetingInvitationNotice, footer: string[]): NoticeParts
   action: { label: "Open the meeting", url: c.link.url },
   footer,
 });
+
+/** A notice about a Case that is no Assignment's and quotes no comment. */
+type CaseNotice = DecisionNotice | MeetingInvitationNotice | ViewMatchedNotice | UnattendedNotice;
+const caseKinds: readonly string[] = ["decided", "meeting_invited", "view_matched", "no_one_able"];
+const isCaseNotice = (c: NoticeContent): c is CaseNotice => caseKinds.includes(c.kind);
+
+/** The parts of a notice about a Case that is no Assignment's and quotes no comment. */
+function caseNoticeParts(c: CaseNotice, footer: string[]): NoticeParts {
+  switch (c.kind) {
+    case "decided":
+      return decisionParts(c, footer);
+    case "meeting_invited":
+      return meetingParts(c, footer);
+    case "view_matched":
+      return viewMatchedParts(c, footer);
+    default:
+      return unattendedParts(c, footer);
+  }
+}
 
 /**
  * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
@@ -445,9 +489,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
       footer,
     };
   }
-  if (c.kind === "decided") return decisionParts(c, footer);
-  if (c.kind === "meeting_invited") return meetingParts(c, footer);
-  if (c.kind === "view_matched") return viewMatchedParts(c, footer);
+  if (isCaseNotice(c)) return caseNoticeParts(c, footer);
   if ("quote" in c) {
     return {
       subject: subjectOf(c.case),

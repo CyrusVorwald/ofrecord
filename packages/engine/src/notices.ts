@@ -320,7 +320,8 @@ export type InboxReasonKind =
   | "decided"
   | "job_failed"
   | "checks_ceiling_raised"
-  | "view_matched";
+  | "view_matched"
+  | "no_one_able";
 
 /**
  * An inbox row's reason line (ADR 0012): one sentence saying why the notice reached the reader,
@@ -370,6 +371,10 @@ export function inboxReason(
       input.status
         ? `${input.status} in ${input.what ?? "a view you subscribe to"}`
         : `Now matches ${input.what ?? "a view you subscribe to"}`,
+    // An open requirement no one is able to act on (wave 7), to who manages assignments, with
+    // why as `what`: "No one can act on Site visit. No one holds the Program officer role."
+    no_one_able: () =>
+      `No one can act on ${input.requirement ?? "a requirement"}${input.what ? `. ${input.what.replace(/\.$/, "")}` : ""}`,
   };
   return line(reasons[kind]());
 }

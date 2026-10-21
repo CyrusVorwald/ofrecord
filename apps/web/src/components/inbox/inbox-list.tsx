@@ -18,6 +18,7 @@ import {
   ShieldCheckIcon,
   TriangleAlertIcon,
   Undo2Icon,
+  UserRoundXIcon,
 } from "lucide-react";
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import {
@@ -60,6 +61,7 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
   job_failed: TriangleAlertIcon,
   checks_ceiling_raised: ShieldCheckIcon,
   view_matched: LayersIcon,
+  no_one_able: UserRoundXIcon,
 };
 
 /**
@@ -69,7 +71,8 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
  */
 function NoticeMark({ notice }: { notice: InboxNotice }) {
   const Glyph = kindGlyphs[notice.kind];
-  const warning = notice.kind === "overdue" || notice.kind === "job_failed";
+  const warning =
+    notice.kind === "overdue" || notice.kind === "job_failed" || notice.kind === "no_one_able";
   const person = notice.actor?.kind === "member" || notice.actor?.kind === "external_participant";
   return (
     <Avatar aria-hidden className="after:hidden">

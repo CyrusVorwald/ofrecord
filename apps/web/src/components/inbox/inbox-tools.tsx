@@ -53,6 +53,7 @@ const kindWords: Record<InboxNoticeKind, string> = {
   job_failed: "Failures",
   checks_ceiling_raised: "Check ceiling",
   view_matched: "Subscribed views",
+  no_one_able: "No one can act",
 };
 
 const FILTER = "inbox-filter";

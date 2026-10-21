@@ -33,6 +33,7 @@ const waiting = caseRow(6, {
       }),
     ],
     overdue: false,
+    following: false,
   },
 });
 const found = [

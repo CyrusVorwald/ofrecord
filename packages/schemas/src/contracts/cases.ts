@@ -355,6 +355,8 @@ const CaseListSummary = z
       }),
     ),
     overdue: z.boolean(),
+    /** Whether the caller follows the case now (ADR 0012); false as of an earlier instant. */
+    following: since(z.boolean(), "2026-10-21"),
   })
   .meta({ id: "CaseListSummary" });
 
@@ -364,8 +366,6 @@ export const CaseListItem = CaseRow.extend({
   summary: CaseListSummary,
   /** How many comments on the case the caller has not read; 0 unless they follow it. */
   unread_comments: z.int(),
-  /** Whether the caller follows the case now (ADR 0012); false as of an earlier instant. */
-  following: since(z.boolean(), "2026-10-21"),
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 
