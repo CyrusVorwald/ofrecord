@@ -145,7 +145,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       const unexpected = check.Warnings.filter((w) => !partlySupported.includes(w.Slug));
       expect(unexpected.map((w) => `${w.Slug}: ${w.Title}`)).toEqual([]);
       await scanStatic(browser, mail.HTML, async (notice, colorScheme) => {
-        const button = await notice.getByRole("link", { name: "Open Approval" }).boundingBox();
+        const button = await notice.getByRole("link", { name: "Review and decide" }).boundingBox();
         expect(button?.height, `the ${colorScheme} button's height`).toBeGreaterThanOrEqual(44);
       });
     });
@@ -158,6 +158,16 @@ test("an approver approves from the emailed link at phone width with JavaScript 
 
       const landing = await page.goto(link);
       expect(landing?.status(), `the landing page for ${mail.Subject}`).toBe(200);
+      // The conditions of the decision are on the first screen, above the bar held at its foot,
+      // so nothing is approved without them in view (GitHub's merge box).
+      const conditions = await page.locator("#conditions").boundingBox();
+      const bar = await decideBar(page).boundingBox();
+      expect(conditions, "the conditions are laid out").not.toBeNull();
+      expect(conditions?.y, "the conditions start on the first screen").toBeLessThan(844);
+      expect(
+        (conditions?.y ?? 0) + (conditions?.height ?? 0),
+        "the conditions end above the bar",
+      ).toBeLessThanOrEqual(bar?.y ?? 0);
       await expect(page.getByText(approverName).first()).toBeVisible();
       await expect(
         page.getByText(new RegExp(`Case ${driven.caseNumber}\\b`)).first(),
@@ -212,7 +222,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
 
     await test.step("comment from the page, which keeps the link for the decision", async () => {
       const said = `Approving now ${marker}`;
-      await page.getByLabel("Comment", { exact: true }).fill(said);
+      await page.getByLabel("Add a comment", { exact: true }).fill(said);
       const [answer] = await Promise.all([
         page.waitForResponse(
           (r) =>

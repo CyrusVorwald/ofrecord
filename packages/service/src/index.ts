@@ -132,6 +132,7 @@ export { type CaseHeading, startedSentence } from "./cases/summary.ts";
 export { commentHtml } from "./comments/html.ts";
 export { fileSizeText, fileTooLarge } from "./documents/files.ts";
 export type {
+  Blocked,
   LandingComment,
   LandingView,
   ParticipantView,

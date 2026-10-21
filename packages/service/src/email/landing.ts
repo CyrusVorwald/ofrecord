@@ -1,5 +1,6 @@
 import {
   addedByOrganization,
+  addThenDecide,
   caseLine,
   decisionEvidenceIds,
   decisionSentence,
@@ -111,6 +112,13 @@ export interface LandingView {
     checklist: ChecklistLine[];
     /** The engine's line above them: "Ready to decide.", or how many to look at; absent with none. */
     checklistSummary?: string;
+    /**
+     * Why the satisfying Outcome would be refused now, its Evidence incomplete, never offered as if
+     * it would record (DocuSign's Finish guides to what is required). `here` when this page takes
+     * the file, so the button stays and one press adds the file chosen and decides; the sentence
+     * then says so, else it is the engine's sentences of what is missing and the button is disabled.
+     */
+    blocked?: Blocked;
   };
   /**
    * The Evidence a decision cites, as `get-case` gives it (`decision_evidence_ids`), in that order:
@@ -176,6 +184,29 @@ export interface LandingView {
     /** "This decision needs you to sign in first." */
     sentence: string;
   };
+}
+
+/** The satisfying Outcome's obstacle on an emailed page (`LandingView.requirement.blocked`). */
+export interface Blocked {
+  sentence: string;
+  here: boolean;
+}
+
+/**
+ * Why the satisfying Outcome cannot record yet, the evaluation's missing Evidence: the line that
+ * says to add it above when the page takes it, else what is missing. None with nothing missing or
+ * no satisfying Outcome offered.
+ */
+export function blockedBy(
+  outcomes: RequirementEvaluation["outcomes"],
+  missing: string[],
+  upload: { allowed: boolean; types: string[] },
+): Blocked | undefined {
+  const satisfying = outcomes.find((o) => isSatisfying(o.effect));
+  if (!satisfying || missing.length === 0) return undefined;
+  return upload.allowed
+    ? { sentence: addThenDecide(upload.types, satisfying.name), here: true }
+    : { sentence: missing.join(" "), here: false };
 }
 
 export interface LandingComment {
@@ -344,6 +375,7 @@ function uploadOf(
     allowed: signInSatisfied && adds,
     accepts: requirement.evidence.accepts,
     maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+    missingTypes,
     ...(missingTypes.length
       ? { stillNeeded: `Add what is still needed: ${joinNames(missingTypes)}.` }
       : {}),
@@ -454,8 +486,18 @@ export async function landingFor(
     const required = requiresSignIn(deps.defaults, spec);
     const signInSatisfied = !required || signedInAs === link.actor.id;
 
-    const upload = uploadOf(evaluation, requirement, spec, link.requirementId, signInSatisfied);
+    const { missingTypes, ...upload } = uploadOf(
+      evaluation,
+      requirement,
+      spec,
+      link.requirementId,
+      signInSatisfied,
+    );
     const runs = await submissionChecks(ctx, link, requirement.kind);
+    const blocked = blockedBy(outcomes, requirement.evidence.missing, {
+      allowed: upload.allowed,
+      types: missingTypes,
+    });
     return {
       ...addressedTo(link, requirement.whyYouMayAct),
       case: {
@@ -464,7 +506,10 @@ export async function landingFor(
         facts: await caseFacts(tx, loaded),
         ...(evaluation.ended && evaluation.blockers[0] ? { ended: evaluation.blockers[0] } : {}),
       },
-      requirement: requirementView(requirement, spec, link.actor.id, names, runs !== null),
+      requirement: {
+        ...requirementView(requirement, spec, link.actor.id, names, runs !== null),
+        ...(blocked ? { blocked } : {}),
+      },
       evidence: evidence.map((e) =>
         landingEvidence(e, requirementNames, loaded.row.intake_form_response_id),
       ),
@@ -536,6 +581,8 @@ export interface ParticipantView {
   }[];
   /** The line above the satisfying Outcome once every type asked for is here. */
   ready?: string;
+  /** Why the satisfying Outcome cannot record yet, as on a Member's page (`LandingView`). */
+  blocked?: Blocked;
   /** What happens once they have acted, under "Sent", or "Acknowledged" for an acknowledgement. */
   next: string;
   done: "Sent" | "Acknowledged";
@@ -577,14 +624,12 @@ export async function participantView(
       ...addressed(link),
       case: { id: loaded.row.id, ...heading },
       caseLine: caseLine(heading.processName, heading.number),
-      ...askedOf(
-        requirement,
-        spec,
-        outcomes,
+      ...askedOf(requirement, spec, outcomes, {
         organization,
-        party && !party.person ? party.name : null,
+        party: party && !party.person ? party.name : null,
         reasked,
-      ),
+        canAdd: may("add-evidence"),
+      }),
       returned,
       evidence: await towardEvidence(tx, loaded, link),
       next: participantPage.next(organization, requirement.kind === "acknowledgement"),
@@ -614,16 +659,15 @@ export async function participantView(
  * What the participant's page says is asked: the ask, by what is asked; the Requirement, a
  * Condition's without its hint, written to its decider; the types asked for in the order asked, so
  * one ticked keeps its place, a type a Return asks for again still missing; and, once none is
- * missing, the line above the satisfying Outcome.
+ * missing, the line above the satisfying Outcome; while Evidence is missing, what stands in its way.
  */
 function askedOf(
   requirement: RequirementEvaluation,
   spec: Requirement | undefined,
   outcomes: RequirementEvaluation["outcomes"],
-  organization: string,
-  party: string | null,
-  reasked: string[],
-): Pick<ParticipantView, "ask" | "requirement" | "needed" | "ready"> {
+  to: { organization: string; party: string | null; reasked: string[]; canAdd: boolean },
+): Pick<ParticipantView, "ask" | "requirement" | "needed" | "ready" | "blocked"> {
+  const { organization, party, reasked } = to;
   const condition = requirement.origin === "condition";
   const kind = requirement.kind === "acknowledgement" ? "acknowledgement" : "submission";
   const order = (spec?.requires?.documents ?? []).map((d) => d.type);
@@ -632,6 +676,10 @@ function askedOf(
     .map(({ slug, name, missing }) => ({ slug, name, missing: missing || reasked.includes(slug) }))
     .sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug));
   const satisfying = outcomes.find((o) => o.effect === "satisfies");
+  const blocked = blockedBy(outcomes, requirement.evidence.missing, {
+    allowed: to.canAdd && requirement.evidence.accepts.length > 0,
+    types: needed.filter((t) => t.missing).map((t) => t.name),
+  });
   return {
     ask: participantPage.ask({
       organization,
@@ -653,6 +701,7 @@ function askedOf(
     ...(needed.length && needed.every((t) => !t.missing) && satisfying
       ? { ready: participantPage.ready(organization, satisfying.name) }
       : {}),
+    ...(blocked ? { blocked } : {}),
   };
 }
 

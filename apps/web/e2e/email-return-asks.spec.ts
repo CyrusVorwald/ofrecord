@@ -42,10 +42,36 @@ test("an approver names what a return asks for from the emailed page with JavaSc
   const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
   const asks = form.getByRole("group", { name: legend });
 
-  await test.step("the asks stand under the reason, a box per thing, each 44 px tall", async () => {
+  const fold = page.getByText("If you send it back: what must they fix?", { exact: true });
+  const fields = page.getByText(/^Change a field \(\d+\)$/);
+
+  await test.step("approving needs no scroll past the asks: Tab goes from the reason to the fold, then the Outcomes, with no comment box between", async () => {
     expect(page.viewportSize()?.width).toBe(390);
     expect((await page.goto(link))?.status()).toBe(200);
+    await expect(asks).toBeHidden();
+    await form.getByLabel("Reason").focus();
+    const order: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Tab");
+      order.push(
+        await page.evaluate(() => {
+          const e = document.activeElement;
+          return `${e?.tagName}:${e?.getAttribute("value") ?? e?.textContent?.trim() ?? ""}`;
+        }),
+      );
+    }
+    expect(order).toEqual([
+      "SUMMARY:If you send it back: what must they fix?",
+      "BUTTON:Approve",
+      "BUTTON:Return",
+      "BUTTON:Reject",
+    ]);
+  });
+
+  await test.step("opened, the asks stand under the reason, a box per thing, each 44 px tall, the fields folded again", async () => {
+    await fold.click();
     await expect(asks).toBeVisible();
+    await fields.click();
     for (const text of ["Replace the quote.", "Change Vendor."])
       await expect(asks.getByRole("checkbox", { name: text, exact: true })).not.toBeChecked();
     for (const box of await asks.getByRole("checkbox").all()) {

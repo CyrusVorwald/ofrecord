@@ -1,4 +1,5 @@
-import { count, formatDate, formatInstant, joinNames, stop } from "./text.ts";
+import type { requirementKinds } from "@ofrecord/schemas";
+import { count, formatDate, formatInstant, joinNames, lower, stop } from "./text.ts";
 
 /** A Case by its number, "Case 12": how one whose Record has no title is named. */
 export const caseLabel = (n: number): string => `Case ${n}`;
@@ -133,6 +134,26 @@ export function noticeLead(
   };
   return leads[kind];
 }
+
+/**
+ * What a Member's notice of an open Assignment offers as its one button, by what the Requirement
+ * asks of them, as DocuSign's "Review document": the Requirement's name is in the lead already.
+ */
+export const noticeAction = (kind: (typeof requirementKinds)[number]): string =>
+  ({
+    review: "Review and decide",
+    approval: "Review and decide",
+    submission: "Add what is asked",
+    acknowledgement: "Review and acknowledge",
+  })[kind];
+
+/**
+ * The line in an emailed page's decision bar while files are missing (docs/api-surface.md, Emailed
+ * pages): where the page itself takes them, "Add the single audit reporting package above, then
+ * Accept.", so one press adds the file chosen and decides; nothing chosen, the press is refused.
+ */
+export const addThenDecide = (types: string[], outcome: string): string =>
+  `Add ${types.length ? `the ${joinNames(types.map(lower))}` : "what is missing"} above, then ${outcome}.`;
 
 /**
  * What a notice to an External Participant says (2; docs/api-surface.md, Notices), naming only the

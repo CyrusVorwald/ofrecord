@@ -116,8 +116,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       `This link works once, until ${formatDate(new Date(h.clock.now().getTime() + DAY * 30))}.`,
     );
     expect(budget.text).toContain(`Purchase request, Case ${c.number}. Started by Riley Requester`);
-    expect(budget.text).toContain("Open Budget review\nhttp");
-    expect(budget.html).toContain(">Open Budget review</a>");
+    expect(budget.text).toContain("Review and decide\nhttp");
+    expect(budget.html).toContain(">Review and decide</a>");
     expect(budget.text).toContain("Not Rowan Reviewer? Please ignore this email.");
     expect(budget.html).toContain("Northwind Traders");
   });

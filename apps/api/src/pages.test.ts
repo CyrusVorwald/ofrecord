@@ -395,6 +395,30 @@ app.get("/landing/held-ask", (c) =>
   landingPage(c, 422, "s", { ...view, checks: asked }, { checks: { given: [], problems: {} } }),
 );
 app.get("/landing/asks", (c) => landingPage(c, 200, "s", { ...view, asks }));
+const missingQuote = {
+  ...view.requirement,
+  missing: ["The quote is missing."],
+  checklist: [{ kind: "evidence" as const, met: false, sentence: "The quote is missing." }],
+  checklistSummary: "1 thing to look at before you decide.",
+};
+// The page takes the file: Approve stays, and the bar says to add it first.
+app.get("/landing/blocked-here", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    requirement: {
+      ...missingQuote,
+      blocked: { sentence: "Add the quote above, then Approve.", here: true },
+    },
+  }),
+);
+// Someone else adds it: Approve is disabled, described by what is missing.
+app.get("/landing/blocked", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    upload: { ...view.upload, allowed: false },
+    requirement: { ...missingQuote, blocked: { sentence: "The quote is missing.", here: false } },
+  }),
+);
 app.get("/landing/asks-refused", (c) => landingPage(c, 400, "s", { ...view, asks }, notAsked));
 app.get("/landing/asks-stray", (c) => landingPage(c, 400, "s", view, notAsked));
 app.get("/decided", (c) =>
@@ -421,6 +445,10 @@ const participant: ParticipantView = {
   },
   caseLine: "Subaward monitoring, Case 4",
   ask: `${org} asks Ferncliff Housing Alliance for Quarter 2 reports.`,
+  blocked: {
+    sentence: "Add the financial report and performance report above, then Submit.",
+    here: true,
+  },
   requirement: {
     id: "q2",
     name: "Quarter 2 reports",
@@ -470,8 +498,9 @@ const files: ParticipantView["evidence"] = [
     downloadable: false,
   },
 ];
+const { blocked: _blocked, ...unblocked } = participant;
 const ready: ParticipantView = {
-  ...participant,
+  ...unblocked,
   needed: participant.needed.map((t) => ({ ...t, missing: false })),
   upload: {
     ...participant.upload,
@@ -480,6 +509,12 @@ const ready: ParticipantView = {
   requirement: { ...participant.requirement, missing: [] },
   evidence: files,
   ready: `Everything asked for is here. Submit sends it to ${org}.`,
+};
+// Nothing the page shows takes a file: Submit is disabled, described by what is missing.
+const stuck: ParticipantView = {
+  ...participant,
+  upload: { ...participant.upload, allowed: false },
+  blocked: { sentence: "The financial report is missing.", here: false },
 };
 const oneMissing: ParticipantView = {
   ...participant,
@@ -510,6 +545,7 @@ app.get("/participant/one-missing", (c) =>
   participantPage(c, 200, "s", oneMissing, { done: "file" }),
 );
 app.get("/participant/ready", (c) => participantPage(c, 200, "s", ready));
+app.get("/participant/stuck", (c) => participantPage(c, 200, "s", stuck));
 app.get("/participant/returned", (c) => participantPage(c, 200, "s", returned));
 app.get("/participant/refused", (c) =>
   participantPage(c, 422, "s", participant, {
@@ -588,6 +624,9 @@ const paths = [
   "/decided",
   "/participant",
   "/participant/one-missing",
+  "/participant/stuck",
+  "/landing/blocked",
+  "/landing/blocked-here",
   "/participant/ready",
   "/participant/returned",
   "/participant/refused",
@@ -699,8 +738,9 @@ describe("the decision page", () => {
       "Done.",
       ">Deleted by Avery Admin</p>",
       ">Deleted</p>",
-      'action="/email/s/decide#decision"',
       'action="/email/s/comment#comment"',
+      ">Add a comment</label>",
+      'action="/email/s/decide#decision"',
     ]);
     expect(page).not.toContain("<b>now</b>");
     expect(await text("/landing/done")).toContain(">Comments</h2>");
@@ -748,7 +788,7 @@ describe("the decision form", () => {
   const buttons = (form: string) =>
     [
       ...form.matchAll(
-        /<button type="submit" form="decision" name="outcome" value="([^"]+)" class="([^"]+)">([^<]+)<\/button>/g,
+        /<button type="submit" form="decision" name="outcome" value="([^"]+)"[^>]*? class="([^"]+)">([^<]+)<\/button>/g,
       ),
     ].map((m) => ({
       value: m[1],
@@ -760,8 +800,8 @@ describe("the decision form", () => {
       text: m[3],
     }));
 
-  it("lists the decision's conditions above its buttons, each marked, the met muted, with no script", async () => {
-    const form = await formOf("/landing/conditions");
+  it("lists the decision's conditions under what is asked, above the Evidence and the bar, each marked, the met muted, with no script", async () => {
+    const form = await text("/landing/conditions");
     const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
     const lines = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1] as string);
     expect(lines.map((l) => l.replace(/<[^>]+>/g, ""))).toEqual([
@@ -774,16 +814,50 @@ describe("the decision form", () => {
     expect(lines[0]).toContain("text-muted-foreground");
     expect(lines[3]).not.toContain("text-pretty text-muted-foreground");
     inOrder(form, [
+      ">Approval</h2>",
+      '<div id="conditions"',
       '<p id="conditions-summary" class="font-medium text-pretty">2 things to look at before you decide.</p>',
       'aria-label="Before you decide" aria-describedby="conditions-summary"',
+      ">Evidence</h2>",
+      'id="decision"',
+      // The bar repeats the count over its buttons, a link up to the list.
+      '<a href="#conditions"',
+      ">2 things to look at before you decide.</a>",
       'value="Approve"',
     ]);
-    expect(await text("/landing/conditions")).not.toContain("<script");
-    expect(await formOf("/landing/outcomes")).not.toContain("Before you decide");
+    // The checklist says the deadline, so the line under the name does not say it again.
+    expect(form.match(/It was due 2 days ago\./g)).toHaveLength(1);
+    expect(form).not.toContain("<script");
+    expect(await text("/landing/outcomes")).not.toContain("Before you decide");
+    expect(await text("/landing/outcomes")).not.toContain('href="#conditions"');
+  });
+
+  it("keeps Approve while the page takes the file still missing, and says to add it first", async () => {
+    const page = await text("/landing/blocked-here");
+    inOrder(page, [
+      "The quote is missing.",
+      'id="decision"',
+      '<p id="decide-line" class="text-sm text-pretty">Add the quote above, then Approve.</p>',
+      'value="Approve"',
+    ]);
+    // The checklist says what is missing; "Still needed" does not say it again.
+    expect(page).not.toContain("Still needed:");
+    expect(page.match(/The quote is missing\./g)).toHaveLength(1);
+    expect(page).not.toMatch(/value="Approve" formnovalidate disabled/);
+  });
+
+  it("disables Approve while what is missing is not this page's to add, and says why", async () => {
+    const page = await text("/landing/blocked");
+    expect(page).toMatch(/value="Approve" formnovalidate disabled aria-describedby="decide-line"/);
+    expect(page).toContain(
+      '<p id="decide-line" class="text-sm text-pretty">The quote is missing.</p>',
+    );
+    // Return and Reject stay.
+    expect(page).not.toMatch(/value="(Return|Reject)" formnovalidate disabled/);
   });
 
   it("leaves the Checks' line to the submission's own list of its runs, so it is said once", async () => {
-    const form = await formOf("/landing/conditions-checks");
+    const form = await text("/landing/conditions-checks");
     const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
     expect(list).toContain("You did not submit this case.");
     expect(list).not.toContain("The check Vendor on quote found a concern.");
@@ -806,10 +880,12 @@ describe("the decision form", () => {
 
   it("holds the buttons in a bar at the foot of the screen, by CSS alone, posting the form by its id", async () => {
     const page = await text("/landing/outcomes");
-    const bar = page.match(/<div role="group" aria-label="Decide" class="([^"]+)">/);
-    expect(bar?.[1]).toContain("sticky bottom-0");
-    // After the form, so it rests above the footer once the page is read to its end.
-    inOrder(page, ['id="decision"', 'aria-label="Decide"', "<footer"]);
+    expect(page).toMatch(
+      /<div class="[^"]*sticky bottom-0[^"]*">(<p[^>]*>.*?<\/p>)?<div role="group" aria-label="Decide"/,
+    );
+    // After the form, so it rests above the footer once the page is read to its end; the
+    // comment box is with the comments, never between the decision's fields and its buttons.
+    inOrder(page, ['id="comment"', 'id="decision"', 'aria-label="Decide"', "<footer"]);
     expect(page.match(/<button type="submit" form="decision" name="outcome"/g)).toHaveLength(3);
     expect(page).not.toContain("<script");
     // Where no decision can be made, there is no bar.
@@ -817,7 +893,7 @@ describe("the decision form", () => {
   });
 
   it("marks a check's concern with a warning and says so, and a deadline passed as overdue", async () => {
-    const form = await formOf("/landing/conditions-concern");
+    const form = await text("/landing/conditions-concern");
     const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
     const concern = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)]
       .map((m) => m[1] as string)
@@ -828,13 +904,31 @@ describe("the decision form", () => {
     );
   });
 
-  it("has no field Enter would submit through its first button", async () => {
-    // A browser submits a form with its first button when Enter is pressed in a one-line field.
+  it("posts nothing on Enter, and adds a file without deciding, or with the decision", async () => {
+    // A browser submits a form with its first button when Enter is pressed in a one-line field:
+    // here the hidden one, whose dialog method posts nothing.
     for (const path of ["/landing/outcomes", "/landing/acknowledge", "/landing/no-reason"]) {
       const form = await formOf(path);
-      expect(form.match(/<input\b[^>]*>/g)?.every((i) => i.includes('type="hidden"'))).toBe(true);
-      expect(form).not.toContain("<select");
+      expect(form.match(/<button\b[^>]*>/)?.[0]).toBe(
+        '<button type="submit" formmethod="dialog" formnovalidate hidden>',
+      );
     }
+    const page = await text("/landing/outcomes");
+    // One multipart form: the file, Add file posting it alone, and the Outcomes posting it too.
+    expect(page.match(/<form /g)).toHaveLength(2);
+    expect(page).toMatch(/id="decision" enctype="multipart\/form-data"/);
+    inOrder(await formOf("/landing/outcomes"), [
+      'id="upload"',
+      'name="file" required',
+      '<button type="submit" formaction="/email/s/evidence" class=',
+      ">Add file</button>",
+      'name="rationale"',
+    ]);
+    // Return and Reject never wait on the file field's own check.
+    expect(page.match(/name="outcome" value="[^"]+" formnovalidate/g)).toHaveLength(3);
+    // With no decision to make, the file is added on a form of its own.
+    const alone = await text("/landing/cannot-decide");
+    expect(alone).not.toContain('id="decision"');
   });
 
   it("prints the engine's help for the reason field", async () => {
@@ -882,7 +976,8 @@ describe("the decision form", () => {
       'value="Approve"',
     ]);
     expect(held.match(/<fieldset/g)).toHaveLength(1);
-    expect(held).not.toMatch(/\brequired\b/);
+    // Nothing is required but the file, which Add file alone checks.
+    expect(held.replace(/name="file" required/, "")).not.toMatch(/\brequired\b/);
   });
 
   it("names a held ask of a return by its sentence, said once", async () => {
@@ -899,25 +994,32 @@ describe("the decision form", () => {
   it("asks what a return must fix under the reason, a box per candidate by its sentence, before Return", async () => {
     const form = await formOf("/landing/asks");
     inOrder(form, [
-      '<button type="submit" formmethod="dialog" hidden></button>',
+      '<button type="submit" formmethod="dialog" formnovalidate hidden></button>',
       'name="rationale"',
+      '<details id="asks">',
+      ">If you send it back: what must they fix?</summary>",
       '<legend class="px-1 font-medium">Asks</legend>',
       '<p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>',
       `<input type="checkbox" name="asks" value="${escapeHtml(quoteAsk)}" class=`,
       ">Replace the quote.</label>",
+      // The fields' asks folded again, under their count.
+      "<details><summary",
+      ">Change a field (1)</summary>",
       ">Change Vendor.</label>",
       'name="outcome" value="Approve"',
       'name="outcome" value="Reject"',
       'name="outcome" value="Return"',
     ]);
     expect(form).not.toContain("checked");
+    expect(form).not.toContain(" open");
     expect(await formOf("/landing/outcomes")).not.toContain('name="asks"');
   });
 
   it("shows a refusal of the asks at their group, the ticks kept", async () => {
     const form = await formOf("/landing/asks-refused");
     inOrder(form, [
-      '<fieldset class="flex flex-col gap-3 rounded-md border p-4" aria-describedby="asks-help asks-error">',
+      '<details id="asks" open>',
+      '<fieldset class="flex flex-col gap-3 rounded-md border p-4 mt-2" aria-describedby="asks-help asks-error">',
       "<legend",
       '<p id="asks-help"',
       '<p id="asks-error" class="',
@@ -943,7 +1045,8 @@ describe("the decision form", () => {
     expect(form).toMatch(
       /name="rationale"[^>]*>Over &lt;b&gt;&quot;budget&quot;&lt;\/b&gt; &amp; late\.<\/textarea>/,
     );
-    expect(form).not.toContain('aria-invalid="true"');
+    // Only the file, which was refused, is marked.
+    expect(form.match(/aria-invalid="true"/g)).toHaveLength(1);
     inOrder(page, ["The evidence cited has been replaced.", 'action="/email/s/decide#decision"']);
   });
 });
@@ -1021,11 +1124,13 @@ describe("an External Participant's page", () => {
       "Asked for",
       "Financial report",
       "Performance report",
-      'action="/email/s/evidence"',
+      'id="decision" enctype="multipart/form-data"',
+      'formaction="/email/s/evidence"',
       ">Add file</button>",
-      ">Submit</button>",
+      "Add the financial report and performance report above, then Submit.",
       ">Note</label>",
       `Anything ${org} should know.`,
+      ">Submit</button>",
       "Avery Admin at",
       "This link works once",
     ]);
@@ -1065,8 +1170,8 @@ describe("an External Participant's page", () => {
       ">Add or replace a file</summary>",
       "</details>",
       ready.ready as string,
-      ">Submit</button>",
       ">Note</label>",
+      ">Submit</button>",
     ]);
     expect(page).toContain('href="/email/s/evidence/e1"');
     expect(page).not.toContain('href="/email/s/evidence/e2"');
@@ -1087,12 +1192,20 @@ describe("an External Participant's page", () => {
     const page = await text("/participant/refused");
     expect(page).not.toContain("Not added");
     inOrder(page, [
-      '<p id="upload-error" class="text-sm font-medium text-destructive">Choose a file to add.</p>',
-      '<input id="upload-file" type="file" name="file" required aria-describedby="upload-error" aria-invalid="true"',
       "Not recorded",
       "The financial report is missing.",
+      '<p id="upload-error" class="text-sm font-medium text-destructive">Choose a file to add.</p>',
+      '<input id="upload-file" type="file" name="file" required aria-describedby="upload-error" aria-invalid="true"',
       ">Submit</button>",
     ]);
+  });
+
+  it("disables Submit while nothing on the page can add what is missing, and says why", async () => {
+    const page = await text("/participant/stuck");
+    expect(page).toMatch(/value="Submit" formnovalidate disabled aria-describedby="decide-line"/);
+    expect(page).toContain(
+      '<p id="decide-line" class="text-pretty">The financial report is missing.</p>',
+    );
   });
 
   it("asks a condition's type of each its process asks for, and lists no type as needed", async () => {
