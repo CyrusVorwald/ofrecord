@@ -16,9 +16,9 @@ import {
   fileTarget,
   historyCommand,
   historyLabels,
-  joinNames,
   preview,
   refusals,
+  remindedWhom,
   requirementSpecOf,
   run,
 } from "@ofrecord/engine";
@@ -92,7 +92,6 @@ import {
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { one, rows } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { confirmationText } from "./confirmation.ts";
@@ -863,82 +862,59 @@ function submitScope(
 interface RemindedAssignment {
   id: string;
   assignee_actor_id: string | null;
-  reminders_sent: number;
-  reminders_max: number;
-  reminded_at: Date | null;
+  assignee_role: string | null;
 }
 
 /**
- * `remind` (wave 7, CL-3): the Requirement's open Assignments read under the Case lock, which give
- * the engine its cap and when it was last reminded; the dry run names whom it reminds, as the
- * engine's evaluation says the Requirement waits on them. Once its entry is recorded, each person
- * it waits on is told once, each open Assignment counts the reminder, and `assignment.reminded`
- * says so, as the scheduled reminder's does, marked as a person's.
+ * `remind` (wave 7, CL-3): the Requirement's open Assignments read under the Case lock say whom it
+ * reminds, the people they name and the Roles of their pools, and the Case's history when this
+ * person last reminded about it. The dry run and the entry name a pool by its Role, never its
+ * members (DECISIONS.md). Once the entry is recorded, each person it waits on is told once, in a
+ * notice that names who reminded them. A manual reminder is apart from the scheduled ones: it
+ * counts against no Assignment's cap and moves none of their times, and the entry is its record.
  */
 const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loaded, b, vars) => {
   vars.requirement = requirementName(loaded, b.requirement_id);
   const open = await rows<RemindedAssignment>(
     ctx.tx,
-    sql`SELECT a.id, a.assignee_actor_id, a.reminders_sent, a.reminders_max, a.reminded_at
+    sql`SELECT a.id, a.assignee_actor_id, a.assignee_role
           FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
          WHERE a.case_id = ${loaded.row.id} AND cr.requirement_id = ${b.requirement_id} AND a.status = 'open'
          ORDER BY a.id FOR UPDATE OF a`,
   );
-  const sent = Math.max(0, ...open.map((a) => a.reminders_sent));
-  const max = open.length ? Math.min(...open.map((a) => a.reminders_max)) : 0;
-  const times = open.flatMap((a) => (a.reminded_at ? [a.reminded_at.getTime()] : []));
-  const lastAt = times.length ? new Date(Math.max(...times)) : null;
+  const last = await one<{ at: Date | null }>(
+    ctx.tx,
+    sql`SELECT max(h.occurred_at) AS at FROM case_history h
+          JOIN case_requirements cr ON cr.id = h.case_requirement_id
+         WHERE h.case_id = ${loaded.row.id} AND cr.requirement_id = ${b.requirement_id}
+           AND h.command = 'remind' AND h.actor_id = ${ctx.actor.id}`,
+  );
   const requirement = evaluate(loaded.state, ctx.now, undefined, ctx.actor.id).requirements.find(
     (r) => r.id === b.requirement_id,
   );
-  vars.recipients = joinNames(
-    (requirement?.waitingOn ?? []).map((id) =>
-      id === ctx.actor.id ? "you" : (loaded.state.names.actors[id] ?? "someone"),
+  const waiting = new Set(requirement?.waitingOn ?? []);
+  const asking = {
+    actorIds: open.flatMap((a) =>
+      a.assignee_actor_id && waiting.has(a.assignee_actor_id) ? [a.assignee_actor_id] : [],
     ),
+    roles: open.flatMap((a) => (!a.assignee_actor_id && a.assignee_role ? [a.assignee_role] : [])),
+  };
+  vars.recipients = remindedWhom(
+    { actor_ids: asking.actorIds, roles: [...new Set(asking.roles)] },
+    loaded.state.names.actors,
+    ctx.actor.id,
   );
-  const starter = starterIdOf(loaded.row);
   return {
     input: {
       command: "remind",
       requirementId: b.requirement_id,
-      startedByActor: starter === ctx.actor.id,
-      reminders: { sent, max, lastAt },
+      startedByActor: starterIdOf(loaded.row) === ctx.actor.id,
+      asking,
+      lastRemindedAt: last?.at ?? null,
     },
     async afterPersist(after, historyId) {
-      if (!requirement) return;
-      const number = sent + 1;
-      await noticeManualReminder(after, {
-        loaded,
-        requirement,
-        assignments: open,
-        historyId,
-        number,
-        max,
-      });
-      await after.tx.execute(
-        sql`UPDATE assignments SET reminders_sent = reminders_sent + 1, reminded_at = ${after.now}
-             WHERE id = ANY(${uuidArray(open.map((a) => a.id))})`,
-      );
-      after.emit(
-        open.map((a) => ({
-          type: "assignment.reminded" as const,
-          subjectId: a.id,
-          projectId: loaded.projectId,
-          caseId: loaded.row.id,
-          at: after.now,
-          payload: {
-            case_id: loaded.row.id,
-            requirement_id: b.requirement_id,
-            assignment_id: a.id,
-            number: a.reminders_sent + 1,
-            max: a.reminders_max,
-            warning: false,
-            due_at: requirement.dueAt ?? null,
-            manual: true,
-            by_actor_id: after.actor.id,
-          },
-        })),
-      );
+      if (requirement)
+        await noticeManualReminder(after, { loaded, requirement, assignments: open, historyId });
     },
   };
 };

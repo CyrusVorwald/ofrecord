@@ -51,22 +51,27 @@ export const remind: Handler<Input<"remind">> = {
       ctx.input.startedByActor || ctx.actor.permissions.includes(permissions.manageAssignments);
     if (!mayRemind)
       return refusals.remindNotAllowed(actorName(ctx.state.names.actors, ctx.actor.id), name);
-    if (waitingOn(a).length === 0) return refusals.remindNoOne(name);
-    const { sent, max, lastAt } = ctx.input.reminders;
-    if (sent >= max) return refusals.remindCapped(name, max);
-    if (lastAt && ctx.now.getTime() - lastAt.getTime() < REMIND_EVERY_MS)
+    const { asking, lastRemindedAt } = ctx.input;
+    if (waitingOn(a).length === 0 || asking.actorIds.length + asking.roles.length === 0)
+      return refusals.remindNoOne(name);
+    if (lastRemindedAt && ctx.now.getTime() - lastRemindedAt.getTime() < REMIND_EVERY_MS)
       return refusals.remindTooSoon(name);
     return null;
   },
   apply(ctx) {
     const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
+    const { actorIds, roles } = ctx.input.asking;
     return {
       state: { ...ctx.state, lastSequence: ctx.sequence },
+      // The basis the operation took: managing assignments, else reading the case one started.
       authority: ctx.actor.permissions.includes(permissions.manageAssignments)
         ? "assignments.manage"
-        : "project.write",
+        : "project.read",
       requirementId: a.id,
-      reminded: [...waitingOn(a)].sort(byCodeUnit),
+      reminded: {
+        actorIds: [...new Set(actorIds)].sort(byCodeUnit),
+        roles: [...new Set(roles)].sort(byCodeUnit),
+      },
     };
   },
 };

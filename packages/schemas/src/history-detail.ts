@@ -100,8 +100,14 @@ export const HistoryDetail = z
     changes: z.array(HistoryChange),
     opened: z.array(z.object({ requirement_id: z.string(), at: z.string() })).optional(),
     reassignment: z.object({ actor_ids: z.array(z.string()).nullable() }).optional(),
-    /** On a `remind` (wave 7, CL-3): the people it reminded, whom the Requirement waited on then. */
-    reminded: since(z.object({ actor_ids: z.array(z.string()) }).optional(), "2026-10-21"),
+    /**
+     * On a `remind` (wave 7, CL-3): whom it reminded, the people its open Assignments named and the
+     * Roles of their pools, never a pool's members.
+     */
+    reminded: since(
+      z.object({ actor_ids: z.array(z.string()), roles: z.array(z.string()) }).optional(),
+      "2026-10-21",
+    ),
     changed_attributes: z.array(z.string()).optional(),
     migration: z
       .object({

@@ -172,6 +172,7 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
       what: text(n.detail.what),
       ceiling: text(n.detail.to),
       status: text(n.detail.status),
+      manual: n.kind === "reminder" && typeof n.detail.by_actor_id === "string",
     }),
     excerpt,
     comment_id: commentId,

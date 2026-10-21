@@ -47,19 +47,19 @@ export const toRead = (rows: Row[]) =>
     r.unread_comments > 0 ? undefined : `Case ${r.number} has no comments you have not read.`,
   );
 
-/** The open requirement a reminder on a case is about: the first someone can act on. */
+/** The open requirements a reminder on a case may be about: each someone else can act on. */
 export const remindable = (row: Row) =>
-  row.summary.open_requirements.find((r) => !r.no_one_able && !r.waiting_on_you);
+  row.summary.open_requirements.filter((r) => !r.no_one_able && !r.waiting_on_you);
 
 /** Whether the reader may remind on a case: they started it, or manage assignments where it is. */
 export const mayRemind = (session: Session, row: Row) =>
-  row.created_by_actor_id === session.actor.id || mayRun(session, "reassign", row.project_id);
+  row.started_by_actor_id === session.actor.id || mayRun(session, "reassign", row.project_id);
 
 export const toRemind = (rows: Row[], session: Session) =>
   sorted(rows, (r) =>
     !mayRemind(session, r)
       ? `You did not start Case ${r.number}, so you cannot remind its people.`
-      : remindable(r)
+      : remindable(r).length
         ? undefined
         : `Case ${r.number} waits on no one you can remind.`,
   );

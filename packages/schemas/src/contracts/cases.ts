@@ -366,6 +366,8 @@ export const CaseListItem = CaseRow.extend({
   summary: CaseListSummary,
   /** How many comments on the case the caller has not read; 0 unless they follow it. */
   unread_comments: z.int(),
+  /** Who started it: whom it was requested for, else who created it, as `started_by` filters. */
+  started_by_actor_id: since(z.string(), "2026-10-21"),
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 

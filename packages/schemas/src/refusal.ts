@@ -84,7 +84,6 @@ export const refusalCodes = [
   "record-attribute",
   "references-unresolved",
   "registry-unavailable",
-  "remind-capped",
   "remind-no-one",
   "remind-not-allowed",
   "remind-too-soon",

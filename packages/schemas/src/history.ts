@@ -75,7 +75,7 @@ export const HistoryEntryPublic = z
     decision_id: z.string().nullable(),
     attribute_value_id: z.string().nullable(),
     actor_id: z.string(),
-    authority: z.enum(authorities),
+    authority: enumSince(z.enum(authorities), { "project.read": "2026-10-21" }),
     on_behalf_of_actor_id: z.string().nullable(),
     channel: Channel,
     reason: z.string().nullable(),

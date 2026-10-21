@@ -201,6 +201,8 @@ const notices: Record<string, NoticeContent> = {
   }),
   resent: assignment("resent"),
   reminder: assignment("reminder"),
+  // A reminder a person sent by hand names them, unlike the scheduled one (wave 7, CL-3).
+  "reminder-manual": assignment("reminder", { remindedBy: "Riley Requester" }),
   due_soon: assignment("due_soon"),
   "participant-due-soon": participant("due_soon", {
     requirement: { name: "Quarter 2 reports", due: "It is due on 29 June 2026.", overdue: false },

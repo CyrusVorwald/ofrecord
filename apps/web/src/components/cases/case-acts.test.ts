@@ -24,9 +24,20 @@ describe("what a list's acts apply to (CL-3)", () => {
     ]);
   });
 
-  it("reminds about the first requirement someone can act on, for whoever may remind", () => {
-    expect(remindable(followed)?.id).toBe("budget");
-    expect(remindable(unfollowed)).toBeUndefined();
+  it("reminds about each requirement someone else can act on, for whoever started the case", () => {
+    expect(remindable(followed).map((r) => r.id)).toEqual(["budget"]);
+    expect(remindable(unfollowed)).toEqual([]);
+    const legal = openRequirement({ id: "legal", name: "Legal review" });
+    expect(
+      remindable(caseRow(3, { summary: summary([waiting, stuck, legal]) })).map((r) => r.id),
+    ).toEqual(["budget", "legal"]);
+    // Whoever started it, as the server says: a case another filed for Sam is Sam's.
+    const forDana = caseRow(4, {
+      created_by_actor_id: people.riley.id,
+      started_by_actor_id: people.sam.id,
+      summary: summary(),
+    });
+    expect(toRemind([forDana], session(people.sam)).ok).toEqual([forDana]);
     const manager = session(people.ada, {
       organization: [],
       projects: { [PROJECT_ID]: ["project.read", "project.assignments.manage"] },

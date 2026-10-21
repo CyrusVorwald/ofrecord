@@ -27,6 +27,8 @@ export const authorities = [
   "assignments.manage",
   "assignee",
   "project.write",
+  /** A remind by whoever started the case, which `project.read` allows (wave 7, CL-3). */
+  "project.read",
   "system",
   "check",
   "override",

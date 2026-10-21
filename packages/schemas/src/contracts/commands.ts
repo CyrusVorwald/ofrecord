@@ -374,7 +374,7 @@ export const remind = commandContract({
   permissions: ["project.read"],
   confirmation: "Reminding {recipients} about {requirement} sends a notice now.",
   description:
-    "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, once a day, and never past the reminders cap of its assignments. A dry run names whom it would remind.",
+    "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members. A dry run names whom it would remind.",
   errors: [
     "unknown-requirement",
     "requirement-removed",
@@ -382,7 +382,6 @@ export const remind = commandContract({
     "remind-not-allowed",
     "remind-no-one",
     "remind-too-soon",
-    "remind-capped",
     "case-ended",
   ],
 });

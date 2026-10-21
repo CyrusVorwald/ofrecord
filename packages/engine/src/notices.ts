@@ -92,7 +92,8 @@ export type AssignmentNoticeKind =
 /**
  * What a notice of an open Assignment says first, by its kind (docs/api-surface.md, Notices):
  * "Approval is waiting on you.", "Approval is overdue.", a reminder's "Approval is still waiting on
- * you." and the warning before its deadline, "Approval is due soon.", and for a Return, who returned the Case
+ * you." and the warning before its deadline, "Approval is due soon."; one a person sent by hand,
+ * "Riley Requester asked you to look at Approval on Case 9."; and for a Return, who returned the Case
  * and from where, with the reason they gave, then that the Requirement is open again. An
  * Assignment an escalation opened says so: "Approval is overdue and was escalated to you."
  */
@@ -105,6 +106,8 @@ export function noticeLead(
     returned?: { byName: string; fromName?: string | undefined; rationale?: string } | undefined;
     escalated?: boolean | undefined;
     fallback?: boolean | undefined;
+    /** A reminder a person sent by hand names them (wave 7, CL-3). */
+    remindedBy?: string | undefined;
   },
 ): string[] {
   const name = input.requirement;
@@ -129,7 +132,11 @@ export function noticeLead(
     ],
     overdue: [`${name} is overdue.`],
     resent: [newLink(name)],
-    reminder: [`${name} is still waiting on you.`],
+    reminder: [
+      input.remindedBy
+        ? `${input.remindedBy} asked you to look at ${name} on ${caseLabel(input.caseNumber)}.`
+        : `${name} is still waiting on you.`,
+    ],
     due_soon: [`${name} is due soon.`],
   };
   return leads[kind];
@@ -344,6 +351,8 @@ export function inboxReason(
     ceiling?: string | undefined;
     /** For `view_matched`, how a matching Case's state changed (`caseStateChange`). */
     status?: string | undefined;
+    /** For a `reminder` a person sent by hand: `by` sent it (wave 7, CL-3). */
+    manual?: boolean | undefined;
   },
 ): string {
   const by = input.by ?? "Someone";
@@ -354,7 +363,10 @@ export function inboxReason(
     reassigned: () => `${by} reassigned ${input.requirement ?? "a requirement"} to you`,
     returned: () => returnedToYou(by, "it", input.fromName, input.excerpt),
     overdue: () => `${requirement} is overdue`,
-    reminder: () => `${requirement} is still waiting on you`,
+    reminder: () =>
+      input.manual
+        ? `${by} asked you to look at ${input.requirement ?? "a requirement"}`
+        : `${requirement} is still waiting on you`,
     due_soon: () => `${requirement} is due soon`,
     mentioned: () => quoting(`${by} mentioned you`),
     replied: () => quoting(`${by} replied to your comment`),
