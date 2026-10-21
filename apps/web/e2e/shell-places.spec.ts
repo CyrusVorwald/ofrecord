@@ -9,11 +9,9 @@ import { startPurchase } from "./support/purchase.ts";
 // navigation arrived, Try again where a read failed, the palette's search across Projects and its
 // settings, every Project in the sidebar, the Project last shown, and forced colours.
 
-test("each page names itself in the title, as Linear's do", async ({ page, signedIn }) => {
-  const requester = await signedIn("requester");
-  const run = marker();
-  const started = await startPurchase({ requester: requester.ctx, marker: run });
-  const detail = await api(requester.ctx).get<CaseDetail>(started.casePath);
+test("each page names itself in the title, as Linear's do", async ({ page, atApproval }) => {
+  const started = atApproval;
+  const detail = await api(atApproval.approver.ctx).get<CaseDetail>(started.casePath);
 
   await page.goto("/inbox");
   await expect(page).toHaveTitle(/^Inbox( \((\d+|99\+)\))?$/);
