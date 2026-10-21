@@ -69,7 +69,8 @@ export const RemindSome: Story = {
   name: "Remind on some cases",
   play: async ({ userEvent }) => {
     await expect(await screen.findByText("Sentinel reminding Sam Lee on Case 33.")).toBeVisible();
-    await expect(dialog().getByText(/reminded less than a day ago/)).toBeVisible();
+    // Each case's preview answers in its own time.
+    await waitFor(() => expect(dialog().getByText(/reminded less than a day ago/)).toBeVisible());
     await expect(dialog().getByText(/A notice cannot be unsent/)).toBeVisible();
     await userEvent.click(dialog().getByRole("button", { name: "Remind" }));
     await waitFor(() =>
