@@ -1,24 +1,15 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
-import { axe, openSidebar } from "./support/page.ts";
+import { axe, openSettings, openSidebar, phone } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { type SignedIn, signedInPage } from "./support/session.ts";
-
-async function openSettings(page: Page) {
-  await openSidebar(page);
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Settings" })
-    .click();
-}
 
 type Members = {
   items: { id: string; email: string; status: string }[];
@@ -185,12 +176,13 @@ test("an administrator creates a project, renames it, enables a template, and ar
 
     await page.goto("/work");
     await openSidebar(page);
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("button", { name: "Purchasing" })
-      .click();
-    await expect(page.getByRole("menuitemradio", { name: renamed })).toBeVisible();
-    await page.keyboard.press("Escape");
+    await expect(
+      page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("list", { name: "Projects" })
+        .getByRole("button", { name: renamed }),
+    ).toBeVisible();
+    if (phone(page)) await page.keyboard.press("Escape");
 
     started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
     await page.goto(`/settings/projects/${slug}`);
@@ -215,9 +207,9 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await settings.getByRole("link", { name: "Projects" }).click();
     const archived = page.getByRole("list", { name: "Archived projects" });
     await expect(archived.getByText(renamed)).toBeVisible();
-    await expect(page.getByRole("list", { name: "Projects", exact: true })).not.toContainText(
-      renamed,
-    );
+    await expect(
+      page.locator("#main").getByRole("list", { name: "Projects", exact: true }),
+    ).not.toContainText(renamed);
 
     await page.goto("/settings/projects");
     await archived.getByText(renamed).click();
@@ -234,10 +226,7 @@ test("a member who administers nothing has only their own account's settings", a
 }) => {
   await signedIn("requester");
   await page.goto("/work");
-  await openSidebar(page);
-  const main = page.getByRole("navigation", { name: "Main" });
-  await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
-  await main.getByRole("link", { name: "Settings" }).click();
+  await openSettings(page);
   await expect(page).toHaveURL(/\/settings\/notifications$/);
   const sections = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
   await expect(sections).toHaveText([
@@ -274,10 +263,7 @@ test("a viewer, who may neither administer nor delegate, has their notifications
     await route.fulfill({ response, json: body });
   });
   await page.goto("/work");
-  await openSidebar(page);
-  const main = page.getByRole("navigation", { name: "Main" });
-  await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
-  await main.getByRole("link", { name: "Settings" }).click();
+  await openSettings(page);
   await expect(page).toHaveURL(/\/settings\/notifications$/);
   await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText([
     "Notifications",

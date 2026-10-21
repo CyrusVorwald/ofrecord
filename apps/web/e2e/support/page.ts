@@ -72,14 +72,26 @@ export async function openSidebar(page: Page) {
   if (phone(page)) await page.getByRole("button", { name: "Toggle sidebar" }).click();
 }
 
+/** Opens the Organization's menu at the sidebar's head, the sheet first on a phone. */
+export async function openOrganizationMenu(page: Page) {
+  await openSidebar(page);
+  await page.locator('[data-sidebar="header"] button[aria-haspopup="menu"]').click();
+}
+
+/** Goes to Settings as a person does, through the Organization's menu. */
+export async function openSettings(page: Page) {
+  await openOrganizationMenu(page);
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+}
+
 /**
- * Opens the command palette with Ctrl or Cmd with K on a desktop and by the Go to control in
- * `scope` on a phone, and gives its focused field.
+ * Opens the command palette with Ctrl or Cmd with K on a desktop and by the Search or go to control in
+ * `scope`, the page's own header unless named, on a phone, and gives its focused field.
  */
-export async function openPalette(page: Page, scope: Page | Locator = page) {
-  if (phone(page)) await scope.getByRole("button", { name: "Go to" }).click();
+export async function openPalette(page: Page, scope: Page | Locator = page.locator("#main")) {
+  if (phone(page)) await scope.getByRole("button", { name: "Search or go to" }).click();
   else await page.keyboard.press("ControlOrMeta+k");
-  const field = page.getByRole("combobox", { name: "Go to" });
+  const field = page.getByRole("combobox", { name: "Search or go to" });
   await expect(field).toBeFocused();
   return field;
 }

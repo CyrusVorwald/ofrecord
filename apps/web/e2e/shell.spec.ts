@@ -100,12 +100,28 @@ test("a project address the reader cannot see keeps the shell, a way back, and p
   }
 });
 
-test("signed in, an unknown address offers the way to the Inbox", async ({ page, signedIn }) => {
+test("signed in, an unknown address is Not found in the shell, once", async ({
+  page,
+  signedIn,
+}) => {
   await signedIn("requester");
-  const answer = await page.goto(`/no-such-page-${marker()}`);
-  expect(answer?.status()).toBe(404);
-  await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
-  await page.getByRole("link", { name: "Go to inbox" }).click();
+  for (const path of [
+    `/no-such-page-${marker()}`,
+    "/projects/purchasing/zzz",
+    "/projects/nope/cases",
+  ]) {
+    const answer = await page.goto(path);
+    // An address no route serves is answered 404; one under a Project, where the browser renders.
+    if (path.startsWith("/no-such-page")) expect(answer?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+    await expect(page).toHaveTitle("Not found");
+    await expect(page.locator("main#main")).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Skip to main content" })).toHaveCount(1);
+    await openSidebar(page);
+    await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(1);
+    if (phone(page)) await page.keyboard.press("Escape");
+  }
+  await page.getByRole("link", { name: "Back to inbox" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeAttached();
 });
@@ -113,26 +129,20 @@ test("signed in, an unknown address offers the way to the Inbox", async ({ page,
 test("on a phone the sheet's menus take the touch size", async ({ page, signedIn }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "The touch size is a phone's.");
   const admin = await signedIn("admin");
-  // A second open project puts the switcher in the sheet.
-  const { slug } = await projectWithTemplate(admin.ctx, `Touch ${marker()}`);
-  try {
-    await page.goto("/projects/purchasing/cases");
-    await openSidebar(page);
-    const sheet = page.locator("[data-mobile=true]");
-    await sheet.getByRole("button", { name: "Purchasing" }).click();
-    const projects = page.getByRole("menuitemradio");
-    await expect(projects.first()).toBeVisible();
-    for (const item of await projects.all()) {
-      expect((await item.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-    }
-    await page.keyboard.press("Escape");
-    await sheet.getByRole("button", { name: new RegExp(admin.memberEmail) }).click();
-    const signOut = page.getByRole("menuitem", { name: "Sign out" });
-    await expect(signOut).toBeVisible();
-    expect((await signOut.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  } finally {
-    await cleanUp(admin.ctx, undefined, slug);
+  await page.goto("/projects/purchasing/cases");
+  await openSidebar(page);
+  const sheet = page.locator("[data-mobile=true]");
+  await sheet.locator('[data-sidebar="header"] button[aria-haspopup="menu"]').click();
+  const items = page.getByRole("menuitem");
+  await expect(items.first()).toBeVisible();
+  for (const item of await items.all()) {
+    expect((await item.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
+  await page.keyboard.press("Escape");
+  await sheet.getByRole("button", { name: new RegExp(admin.memberEmail) }).click();
+  const signOut = page.getByRole("menuitem", { name: "Sign out" });
+  await expect(signOut).toBeVisible();
+  expect((await signOut.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 });
 
 test("on a phone a place chosen in the sheet puts focus on the page, and Close on the toggle", async ({
@@ -148,13 +158,15 @@ test("on a phone a place chosen in the sheet puts focus on the page, and Close o
     const toggle = page.getByRole("button", { name: "Toggle sidebar" });
     const sheet = page.locator("[data-mobile=true]");
     await toggle.click();
-    await sheet.getByRole("link", { name: "Cases" }).press("Enter");
+    await sheet.getByRole("link", { name: "Cases" }).first().press("Enter");
     await expect(page).toHaveURL(/\/projects\/purchasing\/cases/);
     await expect(page.locator("#main")).toBeFocused();
 
+    // Another Project's cases, from its group in the sheet.
     await toggle.click();
-    await sheet.getByRole("button", { name: "Purchasing" }).click();
-    await page.getByRole("menuitemradio", { name }).press("Enter");
+    await sheet.getByRole("button", { name }).click();
+    const group = sheet.getByRole("listitem").filter({ has: page.getByRole("button", { name }) });
+    await group.getByRole("link", { name: "Cases" }).press("Enter");
     await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases`));
     await expect(page.locator("#main")).toBeFocused();
 
