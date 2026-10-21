@@ -48,8 +48,8 @@
       "reason": "Wave 7 emailed, after the review and the rebase on the records slice: one form for the file and the decision with post, redirect, get and a page's one-time key, the conditions, folded asks and facts, a Process's key facts, the blocked satisfying Outcome, and the notice's verb"
     },
     "tools": {
-      "lines": 2292,
-      "reason": "wave 6 K2: federated search as the person, Microsoft 365 context through Graph, the Case mailbox, and connected accounts"
+      "lines": 2511,
+      "reason": "ci:local restores and saves turbo's cache between runs as CI's actions/cache step does: the cache entries, the lock, the size bound, and their tests"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 324,
