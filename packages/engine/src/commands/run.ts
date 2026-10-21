@@ -305,7 +305,7 @@ const historyDetail = (
     : {}),
   ...(deadlines.length ? { deadlines } : {}),
   ...(a.reassignment ? { reassignment: { actor_ids: a.reassignment.actorIds } } : {}),
-  ...(a.reminded ? { reminded: { actor_ids: a.reminded } } : {}),
+  ...(a.reminded ? { reminded: { actor_ids: a.reminded.actorIds, roles: a.reminded.roles } } : {}),
   ...(a.changedAttributes ? { changed_attributes: a.changedAttributes } : {}),
   ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
   ...(a.checks ? { checks: a.checks } : {}),

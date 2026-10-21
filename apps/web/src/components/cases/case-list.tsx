@@ -102,8 +102,9 @@ interface RowActs {
 
 /**
  * Follow or Unfollow, Mark as read while it has comments the reader has not, Reassign each open
- * requirement for a reader who manages assignments, and Remind about the one waiting longest for a
- * reader who may (wave 7, CL-3): few, and only what applies, as Linear's menu is.
+ * requirement for a reader who manages assignments, and Remind about each open requirement someone
+ * else can act on, for a reader who may (wave 7, CL-3): few, and only what applies, as Linear's
+ * menu is.
  */
 function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
   const menu = (id: string, label: string, run: () => unknown, kind: Action["kind"] = "soft") =>
@@ -111,7 +112,7 @@ function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
   const reassignable = mayRun(session, "reassign", row.project_id)
     ? row.summary.open_requirements.filter((r) => !r.waiting_on_you)
     : [];
-  const remind = mayRemind(session, row) ? remindable(row) : undefined;
+  const remind = mayRemind(session, row) ? remindable(row) : [];
   return [
     row.summary.following
       ? menu("unfollow", "Unfollow", () => acts.follow([row], false))
@@ -120,17 +121,11 @@ function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
     ...reassignable.map((r) =>
       menu(`reassign:${r.id}`, `Reassign ${r.name}…`, () => acts.reassign(row, r.id), "focus"),
     ),
-    ...(remind
-      ? [
-          {
-            ...menu("remind", `Remind about ${remind.name}…`, () =>
-              acts.remind([remindItem(row, remind)]),
-            ),
-            kind: "focus" as const,
-            opens: true,
-          },
-        ]
-      : []),
+    ...remind.map((r) => ({
+      ...menu(`remind:${r.id}`, `Remind about ${r.name}…`, () => acts.remind([remindItem(row, r)])),
+      kind: "focus" as const,
+      opens: true,
+    })),
   ];
 }
 

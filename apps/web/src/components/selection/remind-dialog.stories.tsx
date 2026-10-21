@@ -72,7 +72,9 @@ export const RemindSome: Story = {
     await expect(dialog().getByText(/reminded less than a day ago/)).toBeVisible();
     await expect(dialog().getByText(/A notice cannot be unsent/)).toBeVisible();
     await userEvent.click(dialog().getByRole("button", { name: "Remind" }));
-    await waitFor(() => expect(dialog().getByText("Reminded on 2 of 3 cases.")).toBeVisible());
+    await waitFor(() =>
+      expect(dialog().getByText("Reminded about 2 of 3 requirements.")).toBeVisible(),
+    );
     await expect(posted).toHaveLength(2);
     await expect(dialog().getAllByText("Reminded")).toHaveLength(2);
     await expect(dialog().getByRole("button", { name: "Done" })).toBeVisible();

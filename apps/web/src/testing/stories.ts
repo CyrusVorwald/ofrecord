@@ -820,6 +820,7 @@ export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseList
     process_name: "Sentinel purchase",
     summary: { active_stages: [], open_requirements: [], overdue: false, following: false },
     unread_comments: 0,
+    started_by_actor_id: fields.created_by_actor_id ?? people.riley.id,
     ...fields,
   };
 }

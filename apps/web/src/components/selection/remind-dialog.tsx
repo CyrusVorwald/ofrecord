@@ -50,7 +50,7 @@ const statusOf = (query: UseQueryResult<Preview> | undefined): Status => {
 /**
  * Remind, Ramp's, as OfRecord records it (wave 7, CL-3): one dialog that lists, per case, the
  * server's dry run of the `remind` it would send, which names whom it reminds, or why it will not,
- * then sends one command per case, three at a time, each with its own key, each case saying where
+ * asked three at a time, then sends one command per requirement, three at a time, each with its own key, each case saying where
  * it stands: sending, done, or refused with the server's sentence. Nothing is optimistic, and since
  * a notice once sent cannot be unsent there is no Undo; the dialog says so before it sends.
  */
@@ -74,17 +74,27 @@ export function RemindDialog({
 
 const bodyOf = (item: RemindItem) => ({ requirement_id: item.requirementId });
 
+/** How many dry runs are asked at once, each taking its case's lock, as the sends are. */
+const PREVIEWS_AT_ONCE = 3;
+
 function Panel({ items, onClose }: { items: RemindItem[]; onClose: () => void }) {
   const queryClient = useQueryClient();
   const online = useOnline();
-  const previews = useQueries({
-    queries: items.map((item) =>
-      casePreviewOptions(
-        "remind",
-        commandInput<"remind">(bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
-      ),
+  const options = items.map((item) =>
+    casePreviewOptions(
+      "remind",
+      commandInput<"remind">(bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
     ),
+  );
+  // Each answer lets the next be asked, so never more than a few are on their way.
+  const answered = options.filter((o) => {
+    const status = queryClient.getQueryState(o.queryKey)?.status;
+    return status === "success" || status === "error";
+  }).length;
+  const previews = useQueries({
+    queries: options.map((o, i) => ({ ...o, enabled: i < answered + PREVIEWS_AT_ONCE })),
   });
+  const cases = new Set(items.map((item) => item.caseId)).size;
   const [sent, setSent] = useState<Map<string, Status> | null>(null);
   const statuses = items.map((item, i) => sent?.get(item.id) ?? statusOf(previews[i]));
   const sendable = items.filter((_, i) => statuses[i]?.state === "shown");
@@ -116,7 +126,7 @@ function Panel({ items, onClose }: { items: RemindItem[]; onClose: () => void })
         <DialogTitle>
           {items.length === 1
             ? `Remind about ${items[0]?.requirementName}`
-            : `Remind people on ${items.length} cases`}
+            : `Remind people on ${cases} ${cases === 1 ? "case" : "cases"}`}
         </DialogTitle>
         <DialogDescription>
           Each person is sent a notice now. A notice cannot be unsent, so there is no undo.
@@ -128,6 +138,7 @@ function Panel({ items, onClose }: { items: RemindItem[]; onClose: () => void })
             <p>
               <span className="text-muted-foreground tabular-nums">Case {item.caseNumber}</span>{" "}
               <span className="font-medium">{item.title}</span>
+              <span className="text-muted-foreground"> · {item.requirementName}</span>
             </p>
             <StatusLine status={statuses[i] as Status} />
           </li>
@@ -135,7 +146,8 @@ function Panel({ items, onClose }: { items: RemindItem[]; onClose: () => void })
       </ul>
       {done && (
         <p role="status" className="text-sm">
-          Reminded on {reminded} of {items.length} {items.length === 1 ? "case" : "cases"}.
+          Reminded about {reminded} of {items.length}{" "}
+          {items.length === 1 ? "requirement" : "requirements"}.
         </p>
       )}
       <Footer

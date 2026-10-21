@@ -121,10 +121,8 @@ export function CaseSelection({
       ...of(remind),
       run: () =>
         acts.remind(
-          remind.ok.flatMap((row) => {
-            const r = remindable(row);
-            return r ? [remindItem(row, r)] : [];
-          }),
+          // Each requirement of each case someone else can act on, each its own line.
+          remind.ok.flatMap((row) => remindable(row).map((r) => remindItem(row, r))),
         ),
     }),
   ];

@@ -440,8 +440,6 @@ export async function noticeManualReminder(
     requirement: Evaluation["requirements"][number];
     assignments: { id: string; assignee_actor_id: string | null }[];
     historyId: string;
-    number: number;
-    max: number;
   },
 ): Promise<string[]> {
   const asking = new Map<string, string>();
@@ -463,7 +461,8 @@ export async function noticeManualReminder(
             projectId: input.loaded.projectId,
             caseId: input.loaded.row.id,
             assignmentId,
-            detail: { number: input.number, max: input.max, by: ctx.actor.id },
+            // Who reminded them, which the notice and the inbox name (wave 7).
+            detail: { by_actor_id: ctx.actor.id },
           },
         ]
       : [];
@@ -1239,6 +1238,9 @@ async function assignmentNotice(
     ...(returned ? { returned } : {}),
     ...(notice.detail.escalated === true ? { escalated: true } : {}),
     ...(notice.detail.fallback === true ? { fallback: true } : {}),
+    ...(notice.kind === "reminder" && typeof notice.detail.by_actor_id === "string"
+      ? { remindedBy: await nameOf(ctx.tx, notice.detail.by_actor_id) }
+      : {}),
   };
   return { content, link };
 }

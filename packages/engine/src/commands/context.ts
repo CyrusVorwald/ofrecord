@@ -72,14 +72,18 @@ export type CommandInput =
   | { command: "reopen-requirement"; requirementId: string; reason: string }
   /**
    * A person's reminder to the people a Requirement waits on (wave 7, CL-3), as Ramp's Remind: who
-   * started the case, or someone who manages assignments, once a day, within the cap of its open
-   * Assignments, which the service reads under the Case lock.
+   * started the case, or someone who manages assignments, once a day each for each Requirement,
+   * apart from the scheduled reminders and their cap (DECISIONS.md). `asking` is whom its open
+   * Assignments ask, as the service reads them under the Case lock: the people they name, and the
+   * Roles of their pools, which the entry records as Roles, never as their members.
    */
   | {
       command: "remind";
       requirementId: string;
       startedByActor: boolean;
-      reminders: { sent: number; max: number; lastAt: Date | null };
+      asking: { actorIds: string[]; roles: string[] };
+      /** When this person last reminded about this Requirement, from the Case's history. */
+      lastRemindedAt: Date | null;
     }
   | { command: "close-case"; reason: string }
   /** `changedAttributes`: the Attributes whose values changed while the Case was ended. */
@@ -128,8 +132,8 @@ export interface Applied {
   supersedesEvidenceId?: string;
   changedAttributes?: string[];
   reassignment?: { actorIds: string[] | null };
-  /** Whom a `remind` reminded. */
-  reminded?: string[];
+  /** Whom a `remind` reminded: the people named, and the pools by their Roles. */
+  reminded?: { actorIds: string[]; roles: string[] };
   migration?: Migration;
   /** Sentences the difference ends with: what a migration does to the Checks. */
   notes?: string[];

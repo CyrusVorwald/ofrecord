@@ -79,6 +79,7 @@ import {
   historySentence,
   historyStateSentence,
   openSentence,
+  remindedWhom,
   standingSentence,
   startSentence,
 } from "./history-sentence.ts";
@@ -804,9 +805,6 @@ describe("how the engine writes", () => {
       refusals.reassignNotAllowed(name.actor, r),
       refusals.remindNoOne(r),
       refusals.remindTooSoon(r),
-      refusals.remindCapped(r, 3),
-      refusals.remindCapped(r, 1),
-      refusals.remindCapped(r, 0),
       refusals.remindNotAllowed(name.actor, r),
       refusals.closeBlocked([r], []),
       refusals.closeBlocked([r, name.other], []),
@@ -933,10 +931,7 @@ describe("how the engine writes", () => {
         `${name.actor} cannot reassign ${r}. Only someone who manages assignments can.`,
       ],
       ["remind-no-one", `${r} waits on no one, so there is no one to remind.`],
-      ["remind-too-soon", `${r} was reminded less than a day ago. Remind again tomorrow.`],
-      ["remind-capped", `${r} has had its 3 reminders.`],
-      ["remind-capped", `${r} has had its 1 reminder.`],
-      ["remind-capped", `Reminders are off for ${r}.`],
+      ["remind-too-soon", `You reminded about ${r} less than a day ago. Remind again tomorrow.`],
       [
         "remind-not-allowed",
         `${name.actor} cannot remind anyone about ${r}. Whoever started the case, or someone who manages assignments, can.`,
@@ -1458,13 +1453,33 @@ describe("how the engine writes", () => {
     expect(short({ role: "Approver" })).toBe("Approver role");
     expect(short({ role: "Approver or Finance" })).toBe("Approver or Finance role");
     expect(short({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
-      "You and Approver role",
+      "You and the Approver role",
     );
     expect(short({ actorIds: ["sam", "lee", "kim"] })).toBe("Sam Lee and 2 others");
+    // A Role is never counted as one of the others.
     expect(
       short({ actorIds: ["sam"], role: "Approver", poolAsksReader: true, reader: "kim" }),
-    ).toBe("You and 2 others");
+    ).toBe("You, Sam Lee, and the Approver role");
+    expect(short({ actorIds: ["sam", "lee", "kim"], role: "Approver" })).toBe(
+      "Sam Lee, 2 others, and the Approver role",
+    );
     expect(short({})).toBe("No one");
+  });
+
+  it("words whom a remind reminded, a pool by its role and never its members", () => {
+    const whom = [
+      remindedWhom({ actor_ids: ["sam"], roles: ["Approver"] }, names.actors),
+      remindedWhom({ actor_ids: [], roles: ["Approver"] }, names.actors),
+      remindedWhom({ actor_ids: [], roles: ["Approver", "Finance"] }, names.actors),
+      remindedWhom({ actor_ids: ["sam", "kim"], roles: [] }, names.actors, "kim"),
+    ].map((w) => `Riley reminded ${w} about Budget review.`);
+    expect(whom).toEqual([
+      "Riley reminded Sam Lee and the Approver role about Budget review.",
+      "Riley reminded the Approver role about Budget review.",
+      "Riley reminded the Approver and Finance roles about Budget review.",
+      "Riley reminded Sam Lee and you about Budget review.",
+    ]);
+    expectWritten(whom, [...sampleNames, ...Object.values(names.actors), "Riley", "Budget review"]);
   });
 
   it("names why no one can act, so a project admin knows what to fix", () => {
@@ -1476,7 +1491,7 @@ describe("how the engine writes", () => {
     ];
     expect(causes).toEqual([
       "No one holds the Program officer role.",
-      "Expense sync started this case, so no one with the Requester role may act on it.",
+      "No one with the Requester role may read this case, which Expense sync started.",
       "Everyone asked with the Approver role has decided or is kept out by separation of duties.",
       "Everyone asked has decided or is kept out by separation of duties.",
     ]);
@@ -1656,6 +1671,10 @@ describe("how the engine writes", () => {
       }),
       ...noticeLead("returned", { ...of, returned }),
       ...noticeLead("returned", of),
+      ...noticeLead("reminder", of),
+      ...noticeLead("reminder", { ...of, remindedBy: name.actor }),
+      inboxReason("reminder", { requirement: name.requirement }),
+      inboxReason("reminder", { requirement: name.requirement, by: name.actor, manual: true }),
     ];
     expect(leads).toEqual([
       `${name.requirement} is waiting on you.`,
@@ -1667,6 +1686,10 @@ describe("how the engine writes", () => {
       `${name.actor} returned Case 12 to you from ${name.other}.`,
       `${name.requirement} is open again.`,
       `${name.requirement} is open again.`,
+      `${name.requirement} is still waiting on you.`,
+      `${name.actor} asked you to look at ${name.requirement} on Case 12.`,
+      `${name.requirement} is still waiting on you.`,
+      `${name.actor} asked you to look at ${name.requirement}.`,
     ]);
     expectWritten(leads, sampleNames);
   });

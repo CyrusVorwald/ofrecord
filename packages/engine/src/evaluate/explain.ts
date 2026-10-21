@@ -296,21 +296,22 @@ export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): st
 /**
  * The short form of `waitingOnPhrase` that a table cell or a one-line row shows, from the same
  * input, the full sentence kept on the Case and in the row's tooltip: "You", "Ada Approver",
- * "Approver role", "You and Approver role", "Ada Approver and 2 others", "No one". The reader
- * leads; a pool is its Role's name; past two, the first and how many more.
+ * "Approver role", "You and the Approver role", "Ada Approver and 2 others", "No one". The reader
+ * leads; past two people, the first and how many more; a pool is its Role, never counted as a
+ * person: "Ada Approver, 2 others, and the Approver role".
  */
 export const waitingOnShort = (input: Parameters<typeof waitingOnWords>[0]): string => {
   const { actorIds, role, reader, actors } = input;
   const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
-  const parts = ids.map((id) => actorName(actors, id, reader));
+  const people = ids.map((id) => actorName(actors, id, reader));
   if (input.poolAsksReader && reader !== undefined && !actorIds.includes(reader))
-    parts.unshift("you");
-  if (role !== null) parts.push(`${role} role`);
-  if (parts.length === 0) return "No one";
-  const [first, ...rest] = parts as [string, ...string[]];
-  return capitalize(
-    rest.length < 2 ? joinNames(parts) : `${first} and ${count(rest.length, "other")}`,
-  );
+    people.unshift("you");
+  const [first, ...rest] = people;
+  const named = first && rest.length >= 2 ? [first, count(rest.length, "other")] : people;
+  if (role === null) return named.length ? capitalize(joinNames(named)) : "No one";
+  return named.length
+    ? capitalize(joinNames([...named, `the ${role} role`]))
+    : `${capitalize(role)} role`;
 };
 
 /** Why no one can act on a Requirement a list row shows, as the service found it. */
@@ -321,7 +322,7 @@ export type NoOneAbleCause =
 
 /**
  * What a Project admin would fix where no one can act: "No one holds the Program officer role.",
- * "Expense sync started this case, so no one with the Requester role may act on it.", "Everyone
+ * "No one with the Requester role may read this case, which Expense sync started.", "Everyone
  * asked with the Approver role has decided or is kept out by separation of duties."
  */
 export function noOneAbleCause(cause: NoOneAbleCause): string {
@@ -329,7 +330,7 @@ export function noOneAbleCause(cause: NoOneAbleCause): string {
     case "no_holder":
       return `No one holds the ${cause.role} role.`;
     case "starter_only":
-      return `${capitalize(cause.starter)} started this case, so no one with the ${cause.role} role may act on it.`;
+      return `No one with the ${cause.role} role may read this case, which ${cause.starter} started.`;
     default:
       return cause.role
         ? `Everyone asked with the ${cause.role} role has decided or is kept out by separation of duties.`

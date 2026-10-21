@@ -209,14 +209,7 @@ export const refusals = {
   remindTooSoon: (requirement: string) =>
     refusal(
       "remind-too-soon",
-      `${capitalize(requirement)} was reminded less than a day ago. Remind again tomorrow.`,
-    ),
-  remindCapped: (requirement: string, max: number) =>
-    refusal(
-      "remind-capped",
-      max === 0
-        ? `Reminders are off for ${requirement}.`
-        : `${capitalize(requirement)} has had its ${max} ${max === 1 ? "reminder" : "reminders"}.`,
+      `You reminded about ${requirement} less than a day ago. Remind again tomorrow.`,
     ),
   remindNotAllowed: (actor: string, requirement: string) =>
     refusal(

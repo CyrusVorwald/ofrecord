@@ -81,6 +81,8 @@ export interface AssignmentNotice extends Addressed {
   escalated?: boolean;
   /** Opened by the Requirement's fallback, since separation of duties left no one else (wave 5). */
   fallback?: boolean;
+  /** A reminder a person sent by hand: their name, which the lead says (wave 7, CL-3). */
+  remindedBy?: string;
 }
 
 /**
@@ -274,6 +276,7 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
     returned: c.returned,
     escalated: c.escalated,
     fallback: c.fallback,
+    remindedBy: c.remindedBy,
   });
   const { condition, uninvited } = c.requirement;
   return [...lead, ...(condition ? [condition] : []), ...(uninvited ? [uninvited] : [])];

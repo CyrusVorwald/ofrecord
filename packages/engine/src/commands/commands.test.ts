@@ -1294,7 +1294,7 @@ describe("requirement changes", () => {
 });
 
 describe("remind", () => {
-  const reminders = { sent: 0, max: 3, lastAt: null };
+  const asking = { actorIds: ["sam"], roles: ["Approver"] };
   const remindOf = (
     requirementId: string,
     extra: Partial<Extract<CommandInput, { command: "remind" }>> = {},
@@ -1302,27 +1302,30 @@ describe("remind", () => {
     command: "remind",
     requirementId,
     startedByActor: false,
-    reminders,
+    asking,
+    lastRemindedAt: null,
     ...extra,
   });
 
-  it("reminds whom an open requirement waits on, recorded on the case and changing nothing else", () => {
+  it("reminds whom an open requirement waits on, a pool by its role, and changes nothing else", () => {
     const s = caseWith({
       ...submitted(),
       eligibility: { ...submitted().eligibility, budget: ["sam", "lee"] },
     });
     const r = ok(s, remindOf("budget"), actors.kim);
     expect(r.entry.command).toBe("remind");
-    expect(r.entry.detail.reminded).toEqual({ actor_ids: ["lee", "sam"] });
+    // The pool is its Role, never the members it holds (Lee is one of them).
+    expect(r.entry.detail.reminded).toEqual({ actor_ids: ["sam"], roles: ["Approver"] });
+    expect(JSON.stringify(r.entry)).not.toContain('"lee"');
     expect(r.entry.authority).toBe("assignments.manage");
     expect(r.entry.requirementStatusesAfter).toEqual(r.entry.requirementStatusesBefore);
     expect(r.difference.sentences).toEqual(["Nothing about this case changes."]);
-    // Whoever started the case may remind, without managing assignments.
+    // Whoever started the case may remind, under the read the operation asks of them.
     const byStarter = ok(s, remindOf("budget", { startedByActor: true }), actors.ana);
-    expect(byStarter.entry.authority).toBe("project.write");
+    expect(byStarter.entry.authority).toBe("project.read");
   });
 
-  it("is refused while closed, by someone else, waiting on no one, too soon, and past the cap", () => {
+  it("is refused while closed, by someone else, waiting on no one, and by one who reminded within a day", () => {
     const s = caseWith({
       ...submitted(),
       eligibility: { ...submitted().eligibility, budget: ["sam", "lee"] },
@@ -1338,18 +1341,14 @@ describe("remind", () => {
       code: "remind-no-one",
       message: "Budget review waits on no one, so there is no one to remind.",
     });
-    const soon = remindOf("budget", { reminders: { ...reminders, lastAt: at(9) } });
+    const none = remindOf("budget", { asking: { actorIds: [], roles: [] } });
+    expect(refused(s, none, actors.kim).code).toBe("remind-no-one");
+    const soon = remindOf("budget", { lastRemindedAt: at(9) });
     expect(refused(s, soon, actors.kim)).toEqual({
       code: "remind-too-soon",
-      message: "Budget review was reminded less than a day ago. Remind again tomorrow.",
+      message: "You reminded about Budget review less than a day ago. Remind again tomorrow.",
     });
-    expect(
-      ok(s, remindOf("budget", { reminders: { ...reminders, lastAt: at(-20) } }), actors.kim),
-    ).toBeTruthy();
-    const capped = remindOf("budget", { reminders: { ...reminders, sent: 3 } });
-    expect(refused(s, capped, actors.kim).message).toBe("Budget review has had its 3 reminders.");
-    const off = remindOf("budget", { reminders: { sent: 0, max: 0, lastAt: null } });
-    expect(refused(s, off, actors.kim).message).toBe("Reminders are off for Budget review.");
+    expect(ok(s, remindOf("budget", { lastRemindedAt: at(-20) }), actors.kim)).toBeTruthy();
   });
 });
 

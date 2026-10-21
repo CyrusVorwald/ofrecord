@@ -373,6 +373,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
       return {
         ...row,
         process_name,
+        started_by_actor_id: starterIdOf(row),
         summary: { active_stages, open_requirements: requirements, overdue, following },
       };
     },

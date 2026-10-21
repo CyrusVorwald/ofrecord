@@ -82,52 +82,74 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     });
   });
 
-  it("lets a person remind once a day, recorded on the case, within the cap, and decides nothing (CL-3)", async () => {
+  it("lets a person remind once a day, a pool by its role, apart from the scheduled reminders (CL-3)", async () => {
     await h.run("update-organization-settings", "admin", {
-      reminders: { first_after_days: 5, every_days: 5, warn_before_days: 0, max: 2 },
+      reminders: { first_after_days: 5, every_days: 5, warn_before_days: 0, max: 1 },
     });
     const c = await h.submittedPurchase();
     const body = { project_id: h.organization.projectId, case_id: c.id, requirement_id: "budget" };
-    // The dry run names whom it reminds, and writes nothing.
+    // The dry run names the pool by its Role, never its members, and writes nothing.
     const dry = await h.run<{ dry_run: true; confirmation: string }>("remind", "admin", body, {
       dryRun: true,
     });
     expect(dry.confirmation).toBe(
-      "Reminding Rowan Reviewer about Budget review sends a notice now.",
+      "Reminding the Finance role about Budget review sends a notice now.",
     );
-    expect(await reminded(c.id)).toEqual([]);
     // Someone who neither started the case nor manages assignments may not.
     await expect(h.run("remind", "approver", body)).rejects.toSatisfy(
       (e) => refusedAs(e)?.code === "remind-not-allowed",
     );
     const done = await h.run<{ history_id: string }>("remind", "requester", body);
-    expect(done.history_id).toBeTruthy();
     const [entry] = await h.sql("admin", (tx) =>
-      rows<{ command: string; detail: { reminded?: { actor_ids: string[] } } }>(
+      rows<{ command: string; authority: string; detail: Record<string, unknown> }>(
         tx,
-        sql`SELECT command, detail FROM case_history WHERE id = ${done.history_id}`,
+        sql`SELECT command, authority, detail FROM case_history WHERE id = ${done.history_id}`,
       ),
     );
     expect(entry).toMatchObject({
       command: "remind",
-      detail: { reminded: { actor_ids: [h.people.reviewer.id] } },
+      authority: "project.read",
+      detail: { reminded: { actor_ids: [], roles: ["Finance"] } },
     });
-    expect(await budgetOf(c.id)).toMatchObject({ reminders_sent: 1, status: "open" });
-    const events = (await reminded(c.id)).map((e) => e.payload);
-    expect(events).toEqual([
-      expect.objectContaining({ requirement_id: "budget", number: 1, manual: true }),
+    // No reader learns who holds the Role: the history every case reader, the audit package,
+    // and the case.command_applied webhook carry, and the event itself.
+    const reviewer = h.people.reviewer.id;
+    const history = await h.run<{ items: { command: string; sentence: string }[] }>(
+      "get-case-history",
+      "requester",
+      { project_id: h.organization.projectId, case_id: c.id },
+    );
+    const said = history.items.find((i) => i.command === "remind");
+    expect(said?.sentence).toBe(
+      "You reminded the Finance role about Budget review through the API.",
+    );
+    expect(JSON.stringify(history)).not.toMatch(new RegExp(`${reviewer}|Rowan Reviewer`));
+    const applied = await h.sql("admin", (tx) =>
+      rows<{ payload: unknown }>(
+        tx,
+        sql`SELECT payload FROM events WHERE type = 'case.command_applied' AND case_id = ${c.id} AND payload->>'command' = 'remind'`,
+      ),
+    );
+    expect(applied).toHaveLength(1);
+    expect(JSON.stringify(applied)).not.toMatch(new RegExp(`${reviewer}|Rowan Reviewer`));
+    // The members are told, each in a notice that names who reminded them.
+    const told = await noticesTo(c.id, reviewer);
+    expect(told).toEqual([
+      expect.objectContaining({
+        kind: "reminder",
+        detail: { by_actor_id: h.people.requester.id },
+      }),
     ]);
-    expect((await noticesTo(c.id, h.people.reviewer.id)).map((n) => n.kind)).toEqual(["reminder"]);
-    // Once a day: a second today is refused; tomorrow it goes, and then the cap holds.
+    // Apart from the scheduled reminders: no event of theirs, no count against their cap.
+    expect(await reminded(c.id)).toEqual([]);
+    expect(await budgetOf(c.id)).toMatchObject({ reminders_sent: 0, status: "open" });
+    // Once a day for each person: a second today is refused; another person may; tomorrow, again.
     await expect(h.run("remind", "requester", body)).rejects.toSatisfy(
       (e) => refusedAs(e)?.code === "remind-too-soon",
     );
-    h.clock.advance(25 * HOUR);
     await h.run("remind", "admin", body);
     h.clock.advance(25 * HOUR);
-    await expect(h.run("remind", "admin", body)).rejects.toSatisfy(
-      (e) => refusedAs(e)?.message === "Budget review has had its 2 reminders.",
-    );
+    await h.run("remind", "requester", body);
     // The settings the other tests here start from.
     await h.run("update-organization-settings", "admin", {
       reminders: { first_after_days: 1, every_days: 1, warn_before_days: 0, max: 2 },

@@ -135,20 +135,25 @@ test("the requester reminds whom a requirement waits on, recorded on the case, o
   await page.getByRole("menuitem", { name: /^Remind about Budget review/ }).click();
   const dialog = page.getByRole("dialog", { name: "Remind about Budget review" });
   // The server's dry run names whom it reminds before anything is sent.
-  await expect(dialog).toContainText(/Reminding .+ about Budget review sends a notice now\./);
+  await expect(dialog).toContainText(
+    "Reminding the Finance role about Budget review sends a notice now.",
+  );
   await expect(dialog).toContainText("A notice cannot be unsent, so there is no undo.");
   await dialog.getByRole("button", { name: "Remind" }).click();
-  await expect(dialog).toContainText("Reminded on 1 of 1 case.");
+  await expect(dialog).toContainText("Reminded about 1 of 1 requirement.");
   await dialog.getByRole("button", { name: "Done" }).click();
   // Recorded on the case.
   await page.goto(`${list}/${atReviews.caseId}?tab=history`);
-  await expect(page.getByText(/^You reminded Rowan Reviewer about Budget review\.$/)).toBeVisible();
+  // The pool is named by its Role, never by who holds it.
+  await expect(
+    page.getByText(/^You reminded the Finance role about Budget review\.$/),
+  ).toBeVisible();
   // A second today is refused, in the server's words.
   await page.goto(`${list}?q=${run}`);
   await rowOf(page, atReviews.caseNumber).click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Remind about Budget review/ }).click();
   await expect(page.getByRole("dialog")).toContainText(
-    "Budget review was reminded less than a day ago.",
+    "You reminded about Budget review less than a day ago.",
   );
 });
 
