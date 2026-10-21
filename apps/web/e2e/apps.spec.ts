@@ -103,7 +103,8 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(0);
     expect(JSON.parse(received[0] as string)).toMatchObject({
       type: "installation.changed",
-      api_version: "2026-10-11",
+      // The webhook's, its owner's newest when made.
+      api_version: "2026-10-21",
     });
 
     // The log hears each try as it is logged (exploratory X-S9), so no reload is needed.
