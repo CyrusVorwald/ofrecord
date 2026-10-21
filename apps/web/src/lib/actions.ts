@@ -106,10 +106,11 @@ export function bind(key: string, options: Omit<Partial<ActionKey>, "key"> = {})
   };
 }
 
-/** G then I goes to the Inbox, G then W to My work, and G then C to the cases of the Project shown, as in Linear. */
+/** G then I goes to the Inbox, G then W to My work, G then S to Settings, and G then C to the cases of the Project shown, as in Linear. */
 export const GO_KEYS = {
   inbox: bind("i", { sequence: ["g"] }),
   work: bind("w", { sequence: ["g"] }),
+  settings: bind("s", { sequence: ["g"] }),
   cases: bind("c", { sequence: ["g"] }),
 };
 

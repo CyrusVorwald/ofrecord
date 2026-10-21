@@ -9,6 +9,7 @@ import { type DraftSummary, openDrafts } from "@/lib/act-drafts";
 import { type Action, inGroup, useActions } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/send-keys";
+import { sectionsFor } from "@/lib/settings-sections";
 import type { Project } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
@@ -82,15 +83,8 @@ function Page() {
 }
 
 const found = (q: RegExp, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Response] => [
-  new RegExp(`GET .*\\/projects\\/[^/]+\\/cases\\?.*q=${q.source}(&|$)`),
-  () =>
-    json(200, {
-      items: rows,
-      next_cursor: null,
-      total: rows.length,
-      group_totals: null,
-      ...caseListExtras,
-    }),
+  new RegExp(`GET .*\\/api\\/v1\\/cases\\?(.*&)?q=${q.source}(&|$)`),
+  () => json(200, { items: rows, total: rows.length }),
 ];
 
 const meta = {
@@ -133,7 +127,8 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <SidebarProvider>
+      // Folded, so the page header offers the palette's control, as it does with no sidebar shown.
+      <SidebarProvider defaultOpen={false}>
         <Story />
       </SidebarProvider>
     ),
@@ -142,8 +137,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const palette = () => within(screen.getByRole("dialog", { name: "Go to" }));
-const field = () => screen.getByRole("combobox", { name: "Go to" });
+const palette = () => within(screen.getByRole("dialog", { name: "Search or go to" }));
+const field = () => screen.getByRole("combobox", { name: "Search or go to" });
 const options = paletteOptions;
 /** The option the field's active descendant names: the one Enter presses. */
 const highlighted = () => {
@@ -151,7 +146,7 @@ const highlighted = () => {
   return id ? optionWords(document.getElementById(id)) : undefined;
 };
 const opened = async (userEvent: { click: (element: Element) => Promise<void> }) => {
-  await userEvent.click(await screen.findByRole("button", { name: "Go to" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Search or go to" }));
   await waitFor(() => expect(field()).toHaveFocus());
 };
 /** The status region that says how many cases the search found; the other says nothing matches. */
@@ -168,7 +163,7 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull
 export const Opens: Story = {
   play: async ({ canvasElement, userEvent }) => {
     await opened(userEvent);
-    const dialog = screen.getByRole("dialog", { name: "Go to" });
+    const dialog = screen.getByRole("dialog", { name: "Search or go to" });
     await expect(canvasElement.contains(dialog)).toBe(false);
     await expect(field()).toHaveAttribute("placeholder", "Search or go to");
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
@@ -181,6 +176,9 @@ export const Opens: Story = {
       "My work",
       "Cases in Purchasing",
       "Notifications",
+      "Webhooks",
+      "Connected accounts",
+      "Connected clients",
       "Active",
       "Waiting on me",
       "Overdue",
@@ -191,7 +189,7 @@ export const Opens: Story = {
 
     await userEvent.keyboard("{Escape}");
     await closed();
-    const control = screen.getByRole("button", { name: "Go to" });
+    const control = screen.getByRole("button", { name: "Search or go to" });
     await expect(control).toHaveFocus();
 
     await userEvent.keyboard(modK);
@@ -223,7 +221,8 @@ export const Opens: Story = {
 
 /**
  * cmdk's basic and group tests: typing filters the items by their labels and keywords, best
- * first, highlights the first match, and hides a group with none; nothing matching says so.
+ * first, highlights the first match, and hides a group with none; with nothing else matching, the
+ * last row searches every case.
  */
 export const Filters: Story = {
   play: async ({ userEvent }) => {
@@ -231,7 +230,12 @@ export const Filters: Story = {
     // Overdue matches too, by its keyword: "Overdue view".
     await userEvent.keyboard("revi");
     await waitFor(() =>
-      expect(options()).toEqual(["Open Budget review", "Open Legal review", "Overdue"]),
+      expect(options()).toEqual([
+        "Open Budget review",
+        "Open Legal review",
+        "Overdue",
+        "Search all cases for revi",
+      ]),
     );
     await expect(highlighted()).toBe("Open Budget review");
     await expect(palette().queryByRole("group", { name: "Go to" })).toBeNull();
@@ -251,9 +255,9 @@ export const Filters: Story = {
 
     await userEvent.clear(field());
     await userEvent.keyboard("xqz");
-    await waitFor(() => expect(options()).toEqual([]));
-    await expect(await palette().findByText("Nothing matches.")).toBeVisible();
-    await expect(field()).not.toHaveAttribute("aria-activedescendant");
+    // Nothing else matches: the way on is every case the search finds, on the search page.
+    await waitFor(() => expect(options()).toEqual(["Search all cases for xqz"]));
+    await expect(highlighted()).toBe("Search all cases for xqz");
     await userEvent.clear(field());
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
   },
@@ -273,7 +277,7 @@ export const Keys: Story = {
     await waitFor(() => expect(highlighted()).toBe("Inbox"));
     for (let n = 0; n < 13; n++) await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Sign out"));
-    for (let n = 0; n < 10; n++) await userEvent.keyboard("{ArrowUp}");
+    for (let n = 0; n < 13; n++) await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(highlighted()).toBe("Open Laptop quote"));
     await userEvent.keyboard("{Enter}");
     await closed();
@@ -330,9 +334,10 @@ export const HeldWhileOpen: Story = {
 };
 
 /**
- * cmdk's progressively rendered group: a number or a title is searched in the Project with the
- * case list's own search, "#12" as 12, and the cases found arrive under "Matching cases", last,
- * each with what the case list's row marks; the count is said. Enter goes to the case.
+ * cmdk's progressively rendered group: a number or a title is searched in every Project the
+ * reader can read, "#12" as 12, and the cases found arrive under "Matching cases", ranked by the
+ * server, each with what the case list's row marks, then the row that searches every case; the
+ * count is said. Enter goes to the case.
  */
 export const FindsCases: Story = {
   name: "Finds cases",
@@ -360,8 +365,8 @@ export const FindsCases: Story = {
 
 /**
  * While the next search is read, the group says it is searching in place of the cases found for
- * the last one, which cannot be chosen: Enter pressed at once runs nothing. The count waits for
- * the answer, and the list keeps its height.
+ * the last one, which cannot be chosen. The count waits for the answer, and the list keeps its
+ * height.
  */
 export const Searching: Story = {
   beforeEach: () =>
@@ -377,17 +382,20 @@ export const Searching: Story = {
     await userEvent.keyboard("12");
     const group = await palette().findByRole("group", { name: "Matching cases" });
     await within(group).findByRole("option", { name: /^Case 12/ });
-    await userEvent.keyboard("zzz{Enter}");
+    await userEvent.keyboard("zzz");
     await expect(group).toHaveTextContent("Searching");
     await expect(within(group).queryByRole("option")).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 600));
-    await expect(screen.getByRole("dialog", { name: "Go to" })).toBeVisible();
-    await expect(
-      screen.getByRole("status", { name: "Address", hidden: true }),
-    ).not.toHaveTextContent("cases/");
     await expect(group).toHaveTextContent("Searching");
     await expect(count()).toHaveTextContent("");
     await expect(list.offsetHeight).toBe(height);
+    // Enter at once runs the row under the field, the search of every case for what is typed,
+    // never a case found for an earlier search.
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    const address = screen.getByRole("status", { name: "Address", hidden: true });
+    await expect(address).toHaveTextContent("/search?q=12zzz");
+    await expect(address).not.toHaveTextContent("cases/");
   },
 };
 
@@ -400,16 +408,7 @@ export const ReadAgain: Story = {
     return mockApi([
       [
         /GET .*\/cases\?/,
-        () =>
-          searches++ === 0
-            ? json(200, {
-                items: [caseRow(12)],
-                next_cursor: null,
-                total: 1,
-                group_totals: null,
-                ...caseListExtras,
-              })
-            : never(),
+        () => (searches++ === 0 ? json(200, { items: [caseRow(12)], total: 1 }) : never()),
       ],
     ]);
   },
@@ -437,7 +436,6 @@ export const SearchFailed: Story = {
     await expect(await palette().findByRole("alert")).toHaveTextContent(
       "Sentinel you cannot search.",
     );
-    await expect(palette().queryByText("Nothing matches.")).toBeNull();
   },
 };
 
@@ -455,7 +453,6 @@ export const Offline: Story = {
     await userEvent.keyboard("12");
     const group = await palette().findByRole("group", { name: "Matching cases" });
     await waitFor(() => expect(group).toHaveTextContent("Waiting for a connection"));
-    await expect(palette().queryByText("Nothing matches.")).toBeNull();
     await expect(count()).toHaveTextContent("");
   },
 };
@@ -573,8 +570,10 @@ export const NeedsAttention: Story = {
 };
 
 /**
- * On the settings pages an administrator is offered Projects and not Settings, the page they are
- * on; one case found is said in the singular.
+ * The settings come from the one map the settings area reads: on Members an administrator is
+ * offered every other section they see, each found by its words ("webhook"), and not Members, the
+ * page they are on; Invite people opens Members with its form. One case found is said in the
+ * singular.
  */
 export const OnSettings: Story = {
   name: "On the settings pages",
@@ -585,10 +584,61 @@ export const OnSettings: Story = {
   beforeEach: () => mockApi([found(/7/, [caseRow(7)])]),
   play: async ({ userEvent }) => {
     await opened(userEvent);
-    await expect(options()).toContain("Projects");
-    await expect(options()).not.toContain("Settings");
+    const seen = sectionsFor(administrator()).filter((s) => s !== "Members");
+    for (const section of seen) await expect(options()).toContain(section);
+    await expect(options()).not.toContain("Members");
+    await userEvent.keyboard("webhook");
+    await waitFor(() => expect(highlighted()).toBe("Webhooks"));
+    await userEvent.clear(field());
+    await userEvent.keyboard("invite");
+    await waitFor(() => expect(highlighted()).toBe("Invite people"));
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
+      "/settings/members?invite=true",
+    );
+    await opened(userEvent);
     await userEvent.keyboard("7");
     await waitFor(() => expect(count()).toHaveTextContent("1 case matches"));
+  },
+};
+
+const monitoring: Project = {
+  ...purchasing,
+  id: "0190a000-0000-7000-8000-0000000000f2",
+  name: "Subrecipient monitoring",
+  slug: "subrecipient-monitoring",
+};
+
+/**
+ * A search finds the cases of every Project the reader can read, in the server's one order, each
+ * led by its Project's key as the Inbox's rows are, and opens the case in its own Project.
+ */
+export const AcrossProjects: Story = {
+  name: "Across projects",
+  args: { projects: [purchasing, monitoring] },
+  beforeEach: () =>
+    mockApi([
+      found(/Quillon/, [
+        caseRow(8, { project_id: monitoring.id, title: "Quillon County Youth Works" }),
+        caseRow(3, { title: "Quillon catering" }),
+      ]),
+    ]),
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("Quillon");
+    const group = await palette().findByRole("group", { name: "Matching cases" });
+    const rows = await within(group).findAllByRole("option");
+    await expect(rows.map(optionWords)).toEqual([
+      "SMCase 8 in Subrecipient monitoringQuillon County Youth Works",
+      "PURCase 3 in PurchasingQuillon catering",
+    ]);
+    await expect(options().at(-1)).toBe("Search all cases for Quillon");
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
+      `/projects/subrecipient-monitoring/cases/${caseRow(8).id}`,
+    );
   },
 };
 
@@ -620,11 +670,11 @@ export const SameHeading: Story = {
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
   play: async ({ userEvent }) => {
-    const control = await screen.findByRole("button", { name: "Go to" });
+    const control = await screen.findByRole("button", { name: "Search or go to" });
     await expect(control.getBoundingClientRect().height).toBe(44);
     await opened(userEvent);
     const first = palette().getAllByRole("option")[0] as HTMLElement;
-    const dialog = screen.getByRole("dialog", { name: "Go to" });
+    const dialog = screen.getByRole("dialog", { name: "Search or go to" });
     // Measured once the palette has grown in.
     await waitFor(() => expect(first.getBoundingClientRect().height).toBeGreaterThanOrEqual(44));
     await waitFor(() => expect(dialog.getBoundingClientRect().height).toBe(window.innerHeight));
@@ -697,7 +747,7 @@ export const DisabledWithReason: Story = {
     await expect(save).toHaveTextContent("Sentinel saving needs a connection.");
     await userEvent.keyboard("{Enter}");
     await new Promise((resolve) => setTimeout(resolve, 200));
-    await expect(screen.getByRole("dialog", { name: "Go to" })).toBeVisible();
+    await expect(screen.getByRole("dialog", { name: "Search or go to" })).toBeVisible();
     await expect(ran).toEqual([]);
   },
 };

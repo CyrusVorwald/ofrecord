@@ -1603,7 +1603,9 @@ export const modK = apple ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}";
 /** Opens the palette and waits for its field to take focus, so typing is never lost to the opening. */
 export const openPalette = async (userEvent: { keyboard: (text: string) => Promise<void> }) => {
   await userEvent.keyboard(modK);
-  await waitFor(() => expect(screen.getByRole("combobox", { name: "Go to" })).toHaveFocus());
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Search or go to" })).toHaveFocus(),
+  );
 };
 
 /** An option's words, less the key it shows beside them, which a screen reader does not hear. */

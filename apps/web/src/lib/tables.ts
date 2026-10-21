@@ -123,6 +123,13 @@ const readUnder = <N extends OperationName>(
     queryFn: ({ signal }) => apiFetch(operation, params, { signal }),
   });
 /**
+ * The cases a search finds in every Project the reader can read, best first, under the cases so a
+ * change reaches it (`search-cases`): the palette's best ten, the search page's fifty.
+ */
+export const caseSearchOptions = (q: string, limit: number) =>
+  readUnder("cases", "search-cases", { q, limit });
+
+/**
  * As of an instant, the record as it was then; an instant the API would refuse, a day the calendar
  * lacks among them, is now. The key is always named, since the router lays it over the raw search.
  */

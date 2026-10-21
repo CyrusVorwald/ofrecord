@@ -4,26 +4,26 @@ import {
   Command,
   CommandCollection,
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@ofrecord/ui/components/command";
 import { DialogClose } from "@ofrecord/ui/components/dialog";
+import { useSidebar } from "@ofrecord/ui/components/sidebar";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type NavigateOptions, useMatch, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRightIcon,
   CheckIcon,
   ClockIcon,
-  CompassIcon,
   FileTextIcon,
   ListIcon,
   type LucideIcon,
   PlusIcon,
+  SearchIcon,
   SparklesIcon,
   UserIcon,
 } from "lucide-react";
@@ -50,8 +50,8 @@ import {
 import { type Action, bind, GO_KEYS, nearestFirst, ofCurrentRow, registered } from "@/lib/actions";
 import {
   builtInViews,
+  caseQuery,
   firstView,
-  listInput,
   openView,
   SEARCH_MS,
   searchOf,
@@ -59,24 +59,22 @@ import {
 } from "@/lib/case-list";
 import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { focusShown } from "@/lib/focus";
+import { useNativeMeetings } from "@/lib/meetings";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { useStoredRows } from "@/lib/replica";
 import { apple } from "@/lib/send-keys";
-import {
-  administers,
-  isMember,
-  mayDelegate,
-  mayStartCase,
-  type Session,
-  useSession,
-} from "@/lib/session";
-import { cases, type Project } from "@/lib/tables";
+import { mayGrant, mayStartCase, type Session, useSession } from "@/lib/session";
+import { ALL_SECTIONS, SETTINGS_SECTIONS, sectionsFor } from "@/lib/settings-sections";
+import { caseSearchOptions, type Project } from "@/lib/tables";
 import { useViewRows, viewList } from "@/lib/views";
 
-/** An action as the palette lists it, `value` its key within its group. */
-type PaletteItem = Action & { value: string };
+/**
+ * An action as the palette lists it, `value` its key within its group; a case found in another
+ * Project names it (`project`), as its list rows do.
+ */
+type PaletteItem = Action & { value: string; project?: ProjectKey | undefined };
 
 /**
  * Items under a heading, which also names the group, with the heading's icon when it has one.
@@ -150,8 +148,14 @@ function recentGroup(offered: PaletteGroup[]): { group?: PaletteGroup; taken: Se
 /** Whether the palette is shown, for its button, which a page outside it leaves out. */
 const PaletteContext = createContext(false);
 
+/** Whether this is drawn inside the signed-in shell, which holds the palette. */
+export const useInShell = () => useContext(PaletteContext);
+
 const palette = openState();
 const setOpen = palette.setOpen;
+
+/** Opens the palette, as the sidebar's Search does. */
+export const openPalette = () => setOpen(true);
 
 /** Ctrl or Cmd with K, heard by the palette's own listener; shown in the shortcut help. */
 export const PALETTE_KEY = bind("k", {
@@ -170,20 +174,24 @@ if (typeof document !== "undefined") {
   });
 }
 
-/** Opens the palette: in the page header, so a phone reaches it without a keyboard. */
+/**
+ * Opens the palette from the page header where the sidebar, whose Search opens it, is not shown:
+ * on a phone, or with the sidebar folded, so one control at a time offers it.
+ */
 export function PaletteButton({ className }: { className?: string | undefined }) {
-  if (!useContext(PaletteContext)) return null;
+  const { isMobile, open } = useSidebar();
+  if (!useContext(PaletteContext) || (open && !isMobile)) return null;
   return (
-    <Tip label="Go to" shortcut={PALETTE_KEY.display}>
+    <Tip label="Search or go to" shortcut={PALETTE_KEY.display}>
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Go to"
+        aria-label="Search or go to"
         aria-keyshortcuts={PALETTE_KEY.aria}
         onClick={() => setOpen(true)}
         className={cn("max-md:size-11", className)}
       >
-        <CompassIcon aria-hidden />
+        <SearchIcon aria-hidden />
       </Button>
     </Tip>
   );
@@ -224,7 +232,7 @@ export function CommandPalette({
     <PaletteContext.Provider value={true}>
       {children}
       <CommandDialog
-        title="Go to"
+        title="Search or go to"
         open={isOpen}
         onOpenChange={setOpen}
         onOpenChangeComplete={async () => {
@@ -258,10 +266,8 @@ function usePlace() {
     onInbox: useMatch({ from: "/_app/inbox", shouldThrow: false }) !== undefined,
     list: useMatch({ from: "/_app/projects/$projectSlug/cases/", shouldThrow: false }),
     onNew: !!matchRoute({ to: "/projects/$projectSlug/cases/new" }),
-    onSettings: !!matchRoute({ to: "/settings", fuzzy: true }),
-    onProjects: !!matchRoute({ to: "/settings/projects" }),
-    onDelegations: !!matchRoute({ to: "/settings/delegations" }),
-    onNotifications: !!matchRoute({ to: "/settings/notifications" }),
+    /** The settings section shown, which the palette leaves out. */
+    section: ALL_SECTIONS.find((s) => matchRoute({ to: SETTINGS_SECTIONS[s].path, fuzzy: true })),
   };
 }
 type Place = ReturnType<typeof usePlace>;
@@ -270,43 +276,36 @@ type Place = ReturnType<typeof usePlace>;
 const goes = (id: string, label: string, run: () => unknown, more: Partial<Action> = {}) =>
   item({ id, label, scope: "global", kind: "navigate", run, ...more });
 
-/** The settings pages the reader may go to, but the one shown. */
-function settingsItems(session: Session, place: Place, go: (to: NavigateOptions) => () => unknown) {
-  const pages = [
-    {
-      id: "settings",
-      label: "Settings",
-      keywords: ["members", "invite", "roles"],
-      to: "/settings/members",
-      offered: administers(session) && !place.onSettings,
-    },
-    {
-      id: "settings-notifications",
-      label: "Notifications",
-      keywords: ["settings", "email", "daily summary", "mentions", "time zone"],
-      to: "/settings/notifications",
-      offered: isMember(session) && !place.onNotifications,
-    },
-    {
-      id: "settings-delegations",
-      label: "Delegations",
-      keywords: ["settings", "delegate", "away", "leave", "on behalf"],
-      to: "/settings/delegations",
-      offered: mayDelegate(session) && !place.onDelegations,
-    },
-    {
-      id: "settings-projects",
-      label: "Projects",
-      keywords: ["settings", "new project", "create", "templates", "archive"],
-      to: "/settings/projects",
-      offered: administers(session) && !place.onProjects,
-    },
-  ] as const;
-  return pages
-    .filter((page) => page.offered)
-    .map((page) =>
-      goes(page.id, page.label, go({ to: page.to }), { keywords: [...page.keywords] }),
+/**
+ * The settings sections the reader may go to, but the one shown, from the one map the settings
+ * area reads (`SETTINGS_SECTIONS`), each found by its keywords; and Invite people, which opens
+ * Members with its invite form, for whoever may invite.
+ */
+function settingsItems(
+  session: Session,
+  place: Place,
+  native: boolean,
+  go: (to: NavigateOptions) => () => unknown,
+) {
+  const sections = sectionsFor(session, native)
+    .filter((section) => place.section !== section)
+    .map((section) =>
+      goes(`settings:${section}`, section, go({ to: SETTINGS_SECTIONS[section].path }), {
+        keywords: ["settings", ...SETTINGS_SECTIONS[section].keywords],
+        ...(section === sectionsFor(session, native)[0] ? { hint: GO_KEYS.settings } : {}),
+      }),
     );
+  const invite = mayGrant(session)
+    ? [
+        goes(
+          "invite",
+          "Invite people",
+          go({ to: "/settings/members", search: { invite: true } } as NavigateOptions),
+          { keywords: ["invite", "member", "people", "add", "email"] },
+        ),
+      ]
+    : [];
+  return [...sections, ...invite];
 }
 
 /**
@@ -321,6 +320,7 @@ function builtInGroups({
   place,
   session,
   online,
+  native,
   go,
 }: {
   project: Project | undefined;
@@ -331,6 +331,8 @@ function builtInGroups({
   place: Place;
   session: Session;
   online: boolean;
+  /** Whether OfRecord's own meetings are on, which show the Calendar settings. */
+  native: boolean;
   go: (to: NavigateOptions) => () => unknown;
 }): PaletteGroup[] {
   const listShown = (p: Project) => place.list?.params.projectSlug === p.slug;
@@ -377,7 +379,7 @@ function builtInGroups({
               p.id === project?.id ? { hint: GO_KEYS.cases } : {},
             ),
           ),
-        ...settingsItems(session, place, go),
+        ...settingsItems(session, place, native, go),
       ],
     },
     ...(project
@@ -465,16 +467,17 @@ function PaletteList({
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const typed = query.trim();
-  const found = useFound(project, typed);
+  const keyed = useMemo(() => projectKeys(projects), [projects]);
+  const found = useFound(projects, keyed, typed);
   const place = usePlace();
   const session = useSession();
   const online = useOnline();
+  const native = useNativeMeetings();
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
   const builtIn = useShownBuiltInViews(builtInViews, project?.id);
   const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place, builtIn }));
   const go = (to: NavigateOptions) => () => navigate(to);
   const drafts = useQuery(openDrafts).data?.items ?? noDrafts;
-  const keyed = useMemo(() => projectKeys(projects), [projects]);
   // What needs the reader leads, as Claude puts a pending approval first; then the current row's
   // own actions.
   const offered = [
@@ -488,6 +491,7 @@ function PaletteList({
       place: fixed.place,
       session,
       online,
+      native,
       go,
     }),
   ];
@@ -500,7 +504,8 @@ function PaletteList({
         items: g.items.filter((i) => !recent.taken.has(recentKey(g.value, i.value))),
       }))
       .filter((g) => g.items.length > 0),
-    ...(project && found.group ? [found.group] : []),
+    ...(found.group ? [found.group] : []),
+    ...(typed ? [searchAll(typed, go)] : []),
   ];
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {
     const was = recentAt(chosen.value);
@@ -510,7 +515,7 @@ function PaletteList({
 
   return (
     <Command items={groups} value={query} onValueChange={setQuery}>
-      <CommandInput aria-label="Go to" placeholder="Search or go to">
+      <CommandInput aria-label="Search or go to" placeholder="Search or go to">
         <DialogClose render={<Button variant="ghost" size="touch" className="-mr-3 md:hidden" />}>
           Cancel
         </DialogClose>
@@ -537,7 +542,6 @@ function PaletteList({
           </CommandGroup>
         )}
       </CommandList>
-      <CommandEmpty>{found.searching || found.failed ? "" : "Nothing matches."}</CommandEmpty>
       {found.failed && (
         <div className="border-t p-3">
           <ErrorMessage error={found.failed} />
@@ -579,7 +583,15 @@ function PaletteRow({
       className={cn("max-md:min-h-11", disabled && "data-disabled:opacity-100")}
     >
       {Icon && <Icon aria-hidden className="text-muted-foreground" />}
-      <span className={cn("shrink-0", disabled && "text-muted-foreground")}>{choice.label}</span>
+      {choice.project && (
+        <span aria-hidden title={choice.project.name} className="shrink-0 text-muted-foreground">
+          {choice.project.key}
+        </span>
+      )}
+      <span className={cn("shrink-0", disabled && "text-muted-foreground")}>
+        {choice.label}
+        {choice.project && <span className="sr-only"> in {choice.project.name}</span>}
+      </span>
       {detail && <span className="min-w-0 truncate text-muted-foreground">{detail}</span>}
       {choice.marks && (
         <span className="flex shrink-0 items-baseline gap-1 text-xs text-muted-foreground">
@@ -599,9 +611,33 @@ const waiting = (searching: boolean, paused: boolean) =>
 /** How many cases the search found, said once it has. */
 const matches = (total: number) => `${total} ${total === 1 ? "case matches" : "cases match"}`;
 
-/** The cases found, under "Matching cases", each with the marks its list row shows. */
+/**
+ * The last row whenever something is typed, as Slack's "Show results for" and Linear's "Go to
+ * advanced search": every case across the Projects that the search finds, on the search page.
+ */
+const searchAll = (typed: string, go: (to: NavigateOptions) => () => unknown): PaletteGroup => ({
+  value: "Search",
+  icon: SearchIcon,
+  unfiltered: true,
+  items: [
+    goes(
+      `search:${typed}`,
+      `Search all cases for ${typed}`,
+      go({ to: "/search", search: { q: typed } }),
+      {
+        keywords: [typed],
+      },
+    ),
+  ],
+});
+
+/**
+ * The cases found, under "Matching cases", each with the marks its list row shows, led by its
+ * Project's key where the reader sees several, as the Inbox's rows are.
+ */
 const matching = (
-  project: Project,
+  projects: Project[],
+  keyed: ReadonlyMap<string, ProjectKey>,
   rows: CaseListItem[],
   navigate: ReturnType<typeof useNavigate>,
   status: string | undefined,
@@ -610,55 +646,60 @@ const matching = (
   icon: FileTextIcon,
   unfiltered: true,
   status,
-  items: rows.map((row) =>
-    goes(
-      `case:${row.id}`,
-      `Case ${row.number}`,
-      () =>
-        navigate({
-          to: "/projects/$projectSlug/cases/$caseId",
-          params: { projectSlug: project.slug, caseId: row.id },
-        }),
-      { detail: row.title, marks: caseMarks(row, false) },
-    ),
-  ),
+  items: rows.flatMap((row) => {
+    const project = projects.find((p) => p.id === row.project_id);
+    if (!project) return [];
+    return [
+      {
+        ...goes(
+          `case:${row.id}`,
+          `Case ${row.number}`,
+          () =>
+            navigate({
+              to: "/projects/$projectSlug/cases/$caseId",
+              params: { projectSlug: project.slug, caseId: row.id },
+            }),
+          { detail: row.title, marks: caseMarks(row, false) },
+        ),
+        project: keyed.get(project.id),
+      },
+    ];
+  }),
 });
 
 const none: CaseListItem[] = [];
 const noViews: ViewRow[] = [];
 
+/** How many cases the palette shows at most, the best of every Project's. */
+const FOUND = 10;
+
 /**
- * The cases of the Project the case list's own search finds for `typed` (`list-cases` with `q`,
- * sent a moment after the last key), under "Matching cases", last; while the next search is read,
- * the group says so in place of the cases found for the last one, which cannot be chosen.
+ * The cases the search finds in every Project the reader can read, ranked as one list by the
+ * server (`search-cases`, sent a moment after the last key), under "Matching cases"; while the next
+ * search is read, the group says so in place of the cases found for the last one, which cannot be
+ * chosen.
  */
-function useFound(project: Project | undefined, typed: string) {
+function useFound(projects: Project[], keyed: ReadonlyMap<string, ProjectKey>, typed: string) {
   const [q, setQ] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setQ(typed), SEARCH_MS);
     return () => clearTimeout(timer);
   }, [typed]);
   const navigate = useNavigate();
-  const search = listInput(project?.id ?? "", { q, limit: 10 });
-  const found = useInfiniteQuery({
-    ...cases.infiniteListOptions(search),
-    enabled: !!project && q !== "",
-  });
+  const found = useQuery({ ...caseSearchOptions(caseQuery(q) || " ", FOUND), enabled: q !== "" });
   // Pending covers a search waiting for a connection as well as one on its way.
   const searching = typed !== "" && (typed !== q || found.isPending);
   // Nothing found for an earlier search can be chosen for this one; the store keeps each current.
-  const rows = useStoredRows("case", (!searching && found.data?.pages[0]?.items) || none, {
-    params: search,
-  }).rows;
+  const rows = useStoredRows("case", (!searching && found.data?.items) || none).rows;
   const failed = typed !== "" && !searching ? found.error : null;
   const answered = typed !== "" && !searching && found.data;
-  const shown = project && typed !== "" && (rows.length > 0 || searching);
+  const shown = typed !== "" && (rows.length > 0 || searching);
   return {
     group: shown
-      ? matching(project, rows, navigate, waiting(searching, found.isPaused))
+      ? matching(projects, keyed, rows, navigate, waiting(searching, found.isPaused))
       : undefined,
     searching,
     failed,
-    count: answered ? matches(found.data?.pages[0]?.total ?? 0) : "",
+    count: answered ? matches(found.data?.total ?? 0) : "",
   };
 }
