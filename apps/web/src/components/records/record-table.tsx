@@ -276,45 +276,48 @@ function CaseCell({ shown }: { shown: ShownCase | undefined }) {
   if (!shown) return null;
   const { case: row, project_slug, more } = shown;
   const [first] = row.summary.open_requirements;
+  const separator = (
+    <>
+      <span aria-hidden> · </span>
+      <span className="sr-only">, </span>
+    </>
+  );
+  // One sentence that wraps, as the record's cases panel words it.
   return (
-    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-muted-foreground">
+    <span className="text-muted-foreground">
       <Link
         to="/projects/$projectSlug/cases/$caseId"
         params={{ projectSlug: project_slug, caseId: row.id }}
-        className={cn(textLink, "shrink-0 text-foreground tabular-nums")}
+        className={cn(textLink, "text-foreground tabular-nums")}
       >
         Case {row.number}
       </Link>
+      {separator}
       {row.final_state ? (
-        <span>{caseStateLabels[row.final_state]}</span>
-      ) : (
+        caseStateLabels[row.final_state]
+      ) : first ? (
         <>
-          {/* Its stage when nothing waits, else the first requirement says where it stands. */}
-          {!first && row.summary.active_stages.length > 0 && (
-            <span>{row.summary.active_stages.map((s) => s.name).join(", ")}</span>
-          )}
-          {first && (
-            <span className="min-w-0">
-              <span className="text-foreground">{first.name}</span>
-              <span aria-hidden> · </span>
-              <span className="sr-only">, </span>
-              {first.waiting_on}
-              {first.due_text && (
-                <>
-                  <span aria-hidden> · </span>
-                  <span className="sr-only">, </span>
-                  {first.overdue ? <Overdue /> : first.due_text}
-                </>
-              )}
-            </span>
+          <span className="text-foreground">{first.name}</span>
+          {separator}
+          {first.waiting_on}
+          {first.due_text && (
+            <>
+              {separator}
+              {first.overdue ? <Overdue /> : first.due_text}
+            </>
           )}
         </>
+      ) : (
+        row.summary.active_stages.map((s) => s.name).join(", ")
       )}
       {more > 0 && (
-        <span className="tabular-nums">
-          +{more}
-          <span className="sr-only"> more {more === 1 ? "case" : "cases"}</span>
-        </span>
+        <>
+          {separator}
+          <span className="tabular-nums">
+            +{more}
+            <span className="sr-only"> more {more === 1 ? "case" : "cases"}</span>
+          </span>
+        </>
       )}
     </span>
   );
@@ -409,7 +412,11 @@ function Rows({
                 to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
                 params={{ projectSlug, objectSlug, recordId: record.id }}
                 {...itemProps(record.id)}
-                className={cn(rowLink, "flex min-h-11 flex-col justify-center gap-0.5 py-2")}
+                className={cn(
+                  rowLink,
+                  "flex min-h-11 flex-col justify-center gap-0.5 py-2",
+                  shown && "justify-end pb-0.5",
+                )}
               >
                 <span className="font-medium break-words">{record.title ?? names.one}</span>
                 {!shown && facts.length > 0 && (
@@ -419,7 +426,7 @@ function Rows({
                 )}
               </Link>
               {shown && (
-                <span className="block px-4 pb-2 text-xs">
+                <span className="block px-4 pb-2 text-xs leading-5">
                   <CaseCell shown={shown} />
                 </span>
               )}
