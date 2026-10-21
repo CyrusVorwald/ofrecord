@@ -122,11 +122,11 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     const ok = await t.app.request("/api/v1/whoami", {
       headers: { cookie: await t.cookieFor("requester") },
     });
-    expect(ok.headers.get("ofrecord-api-version")).toBe("2026-10-11");
+    expect(ok.headers.get("ofrecord-api-version")).toBe("2026-10-21");
     expect(ok.headers.get("ofrecord-release")).toBe("development");
     const anonymous = await t.app.request("/api/v1/whoami");
     expect(anonymous.status).toBe(401);
-    expect(anonymous.headers.get("ofrecord-api-version")).toBe("2026-10-11");
+    expect(anonymous.headers.get("ofrecord-api-version")).toBe("2026-10-21");
     const nowhere = await t.app.request("/api/v1/nowhere");
     expect(nowhere.status).toBe(404);
     expect(nowhere.headers.get("ofrecord-release")).toBe("development");
@@ -141,13 +141,16 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     for (const [asked, message] of [
       [
         "2099-01-01",
-        "API version 2099-01-01 is newer than this deployment. This deployment serves API version 2026-10-11.",
+        "API version 2099-01-01 is newer than this deployment. This deployment serves API versions 2026-10-11 to 2026-10-21.",
       ],
       [
         "2026-01-01",
-        "2026-01-01 is not an API version. This deployment serves API version 2026-10-11.",
+        "2026-01-01 is not an API version. This deployment serves API versions 2026-10-11 to 2026-10-21.",
       ],
-      ["v2", "v2 is not an API version. This deployment serves API version 2026-10-11."],
+      [
+        "v2",
+        "v2 is not an API version. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+      ],
     ] as const) {
       const response = await t.app.request("/api/v1/whoami", {
         headers: { cookie, "OfRecord-Api-Version": asked },
@@ -156,7 +159,7 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
       expect(((await response.json()) as Failure).error).toEqual(
         expect.objectContaining({ code: "unsupported_api_version", message }),
       );
-      expect(response.headers.get("ofrecord-api-version")).toBe("2026-10-11");
+      expect(response.headers.get("ofrecord-api-version")).toBe("2026-10-21");
     }
   });
 
@@ -165,7 +168,7 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     expect(anonymous.status).toBe(200);
     const open = (await anonymous.json()) as Record<string, unknown>;
     expect(open.meta).toBeUndefined();
-    expect(open.api_versions).toMatchObject({ newest: "2026-10-11" });
+    expect(open.api_versions).toMatchObject({ newest: "2026-10-21" });
     const signedIn = await t.app.request("/api/v1/meta", {
       headers: { cookie: await t.cookieFor("requester") },
     });
@@ -193,13 +196,21 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     };
     expect(meta.release).toBe("development");
     expect(meta.api_versions).toEqual({
-      served: [{ version: "2026-10-11", breaking: false }],
-      newest: "2026-10-11",
+      served: [
+        { version: "2026-10-11", breaking: false },
+        { version: "2026-10-21", breaking: false },
+      ],
+      newest: "2026-10-21",
       oldest: "2026-10-11",
     });
     expect(meta.operations).toContainEqual({
       name: "decide",
       since: "2026-10-11",
+      deprecation: null,
+    });
+    expect(meta.operations).toContainEqual({
+      name: "search-cases",
+      since: "2026-10-21",
       deprecation: null,
     });
     expect(meta.operations).toContainEqual({

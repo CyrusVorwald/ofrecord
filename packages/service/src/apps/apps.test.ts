@@ -98,7 +98,7 @@ describe("what an App may hold, read from its manifest", () => {
         ),
       ),
     ).toBe(
-      "Expense sync needs `list-assignmentz` and API version 2027-03-31 or later. This deployment serves API versions up to 2026-10-11.",
+      "Expense sync needs `list-assignmentz` and API version 2027-03-31 or later. This deployment serves API versions up to 2026-10-21.",
     );
     expect(
       thrown(() =>
@@ -107,7 +107,7 @@ describe("what an App may hold, read from its manifest", () => {
         }),
       ),
     ).toBe(
-      "Expense sync needs the feature inbound_mail. This deployment serves API versions up to 2026-10-11.",
+      "Expense sync needs the feature inbound_mail. This deployment serves API versions up to 2026-10-21.",
     );
   });
 
@@ -636,7 +636,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       expect(first?.json).toEqual({
         id: expect.any(String),
         type: "case.command_applied",
-        api_version: "2026-10-11",
+        api_version: "2026-10-21",
         created_at: expect.any(String),
         data: {
           subject_id: started.case.id,

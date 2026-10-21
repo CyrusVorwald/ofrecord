@@ -198,7 +198,7 @@ export function impliedPermissions(granted: readonly string[]): string[] {
 /**
  * Refuses a manifest the deployment cannot serve (ADR 0015, section 9), in one sentence naming
  * what is missing: "Expense sync needs `list-assignments` and API version 2027-03-31 or later.
- * This deployment serves API versions up to 2026-10-11."
+ * This deployment serves API versions up to 2026-10-21."
  */
 export function checkRequirements(manifest: AppManifest, features: Record<string, boolean>): void {
   const served = apiVersions.map((v) => v.version);

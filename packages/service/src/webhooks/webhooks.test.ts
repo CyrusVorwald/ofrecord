@@ -140,7 +140,7 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     expect(JSON.parse(ping?.body ?? "{}")).toEqual({
       id: expect.any(String),
       type: "ping",
-      api_version: "2026-10-11",
+      api_version: "2026-10-21",
       created_at: expect.any(String),
       data: { webhook_id: made.id },
     });

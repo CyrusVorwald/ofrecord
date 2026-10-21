@@ -599,6 +599,7 @@ export const searchCases = contract({
   group: "cases",
   kind: "read",
   tier: 1,
+  since: "2026-10-21",
   method: "GET",
   path: "/cases",
   input: z.strictObject({

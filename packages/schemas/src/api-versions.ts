@@ -7,7 +7,11 @@ import type { z } from "zod";
  * the API versions that carry one. Oldest first; the last is the newest, which a request without a
  * header or a credential's pin is served at.
  */
-export const apiVersions = [{ version: "2026-10-11", breaking: false }] as const;
+export const apiVersions = [
+  { version: "2026-10-11", breaking: false },
+  // Wave 7: additions only (search-cases).
+  { version: "2026-10-21", breaking: false },
+] as const;
 
 /** The first API version: what every contract, field, and enum value arrived in unless it says otherwise. */
 export const FIRST_API_VERSION: ApiVersion = "2026-10-11";
