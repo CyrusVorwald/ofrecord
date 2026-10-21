@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
@@ -167,6 +168,8 @@ export interface Typed {
   checks?: { given: GivenReason[]; problems: Record<string, string> };
   /** The asks ticked on a refused decision, as posted, and the problem with them (A). */
   asks?: { given: string[]; problem?: string };
+  /** A file chosen with an Outcome that takes none, so it was not added. */
+  fileNotAdded?: boolean;
 }
 
 /** A reason given past a held Check on the decision form, by the run it names. */
@@ -189,41 +192,64 @@ const describedBy = (id: string, problem: string | undefined, help = "") =>
       : "";
 
 /**
- * The card a file is added on, with Add file at its end. Inside the decision's form it is part of
- * that form (DocuSign's one page, one Finish): Add file posts the form to the link's evidence path,
- * and an Outcome's button posts the file chosen with the decision, so nothing chosen is dropped. A
- * page with no decision has the card as its own form.
+ * Which form a file card's fields post with: a form of its own, where the page has no decision;
+ * `inside` the decision's form, as on a participant's page; or the decision's form `by id`, from
+ * the card's own place above the comments, as on a Member's page.
  */
-const uploadCard = (secret: string, fields: Markup, inForm: boolean) =>
-  inForm
-    ? html`<div class="${ui.card}"><div class="${ui.cardContent} flex flex-col gap-5 text-base">${fields}
-<button type="submit" formaction="${base(secret)}/evidence" class="${ui.buttonOutline}">Add file</button>
-</div></div>`
-    : html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
-<div class="${ui.cardContent} flex flex-col gap-5 text-base">${fields}
-<button type="submit" class="${ui.buttonOutline}">Add file</button>
-</div>
+type Owner = "own" | "inside" | "by id";
+
+/** The attribute that ties a field outside the decision's form to it. */
+const owned = (owner: Owner) => (owner === "by id" ? html` form="decision"` : "");
+
+/**
+ * The card a file is added on, with Add file at its end. With a decision it is part of the decision's
+ * form (DocuSign's one page, one Finish): Add file posts the form to the link's evidence path, and
+ * an Outcome that satisfies posts the file chosen with the decision, so nothing chosen is dropped. A
+ * page with no decision has the card as its own form. Each render carries a one-time key, so a post
+ * repeated by a reload or a second press adds the file once. Placed before the decision's own
+ * fields, it opens with a button that posts nothing, so Enter in its Name field adds nothing.
+ */
+function uploadCard(secret: string, fields: Markup, owner: Owner) {
+  const key = html`<input type="hidden" name="upload_key" value="${randomUUID()}"${owned(owner)}>`;
+  const body = (button: Markup) =>
+    html`<div class="${ui.cardContent} flex flex-col gap-5 text-base">${key}${fields}${button}</div>`;
+  if (owner === "own")
+    return html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
+${body(html`<button type="submit" class="${ui.buttonOutline}">Add file</button>`)}
 </form>`;
+  return html`<div class="${ui.card}">${owner === "by id" ? html`<button type="submit" form="decision" formmethod="dialog" formnovalidate hidden></button>` : ""}${body(
+    html`<button type="submit"${owned(owner)} formaction="${base(secret)}/evidence" class="${ui.buttonOutline}">Add file</button>`,
+  )}</div>`;
+}
 
 type Choice = { slug: string; name: string };
 
 /** "What is it?": the types to choose from, `chosen` selected, else a prompt when `required`. */
-const typeSelect = (types: Choice[], chosen?: string, required = false, below: Markup[] = []) =>
+const typeSelect = (
+  types: Choice[],
+  owner: Owner,
+  chosen?: string,
+  required = false,
+  below: Markup[] = [],
+) =>
   html`<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
-<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug"${required ? html` required` : ""} data-size="touch" class="${ui.select}">${required && !chosen ? html`<option value="" selected disabled>Choose one</option>` : ""}${types.map(
+<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug"${owned(owner)}${required ? html` required` : ""} data-size="touch" class="${ui.select}">${required && !chosen ? html`<option value="" selected disabled>Choose one</option>` : ""}${types.map(
     (t) =>
       html`<option value="${t.slug}"${t.slug === chosen ? html` selected` : ""}>${t.name}</option>`,
   )}</select>${raw(ui.selectIcon)}</div>${below}</div>`;
 
 /** The file to add, labelled with what it is and its limit, a refusal said at it. */
-const fileField = (label: string, maxBytes: number, problem: string | undefined) =>
+const fileField = (label: string, maxBytes: number, problem: string | undefined, owner: Owner) =>
   html`<div class="flex flex-col gap-2"><label for="upload-file" class="${ui.label}">${label}, up to ${fileSizeText(maxBytes)}</label>
 ${fieldProblem("upload-error", problem)}
-<input id="upload-file" type="file" name="file" required${describedBy("upload-error", problem)} data-size="touch" class="${ui.input}"></div>`;
+<input id="upload-file" type="file" name="file"${owned(owner)} required${describedBy("upload-error", problem)} data-size="touch" class="${ui.input}"></div>`;
 
-/** Where a file is added: "File added" once one was, so the redirect lands on it, then the form. */
+/**
+ * Where a file is added: "File added" once one was, so the redirect lands on it, or that the file
+ * chosen with an Outcome that takes none was not added; then the form.
+ */
 const uploadSection = (typed: Typed, ...parts: (Markup | string)[]) =>
-  html`<div id="upload" class="flex flex-col gap-6">${typed.done === "file" ? alert("success", "File added") : ""}${parts}</div>`;
+  html`<div id="upload" class="flex flex-col gap-6">${typed.done === "file" ? alert("success", "File added") : ""}${typed.fileNotAdded ? alert("default", "The file you chose was not added", "Only an outcome that completes this takes a file.") : ""}${parts}</div>`;
 
 /**
  * The form to add a file the Requirement asks for, shown above the decision form. The types
@@ -231,7 +257,7 @@ const uploadSection = (typed: Typed, ...parts: (Markup | string)[]) =>
  * be a new version of a document already added says so under the list. A name is asked for only
  * when some type makes a new document. A refused file says why at the file.
  */
-function uploadForm(secret: string, view: LandingView, typed: Typed, inForm: boolean) {
+function uploadForm(secret: string, view: LandingView, typed: Typed, owner: Owner) {
   const { upload } = view;
   const problem = typed.uploadRefusal;
   // Nothing more can be added now, but the reason the last file was not still shows.
@@ -244,16 +270,16 @@ function uploadForm(secret: string, view: LandingView, typed: Typed, inForm: boo
   return uploadCard(
     secret,
     html`${upload.stillNeeded ? html`<p class="text-pretty">${upload.stillNeeded}</p>` : ""}
-${typeSelect(upload.accepts, upload.accepts[0]?.slug, false, replaces)}
-${fileField("File", upload.maxBytes, problem)}
+${typeSelect(upload.accepts, owner, upload.accepts[0]?.slug, false, replaces)}
+${fileField("File", upload.maxBytes, problem, owner)}
 ${
   upload.accepts.some((t) => !t.replaces)
     ? html`<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name</label>
 <p id="upload-name-help" class="text-sm text-muted-foreground">Leave it empty to use the file's name.</p>
-<input id="upload-name" type="text" name="name" maxlength="${MAX_NAME_LENGTH}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
+<input id="upload-name" type="text" name="name"${owned(owner)} maxlength="${MAX_NAME_LENGTH}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
     : ""
 }`,
-    inForm,
+    owner,
   );
 }
 
@@ -383,26 +409,32 @@ const outcomeClasses = (o: { effect: string }) =>
 
 /**
  * An Outcome's button, posting its name and skipping the file field's own check, so Return or
- * Reject never waits on a file. The satisfying one, while the page cannot take what it is missing,
- * is disabled and described by the line that says why; the server refuses it either way.
+ * Reject never waits on a file. While Evidence is missing, the satisfying one is described by the
+ * line that says what it needs, and disabled where the page cannot take it; the server refuses it
+ * either way. Its name sits in a span that ends in an ellipsis rather than widen the bar.
  */
 const outcomeButton = (
   o: { name: string; effect: string },
   blocked: Blocked | undefined,
   extra: { form?: string; classes?: string } = {},
 ) => {
-  const off = o.effect.startsWith("satisfies") && blocked && !blocked.here;
-  return html`<button type="submit"${extra.form ? html` form="${extra.form}"` : ""} name="outcome" value="${o.name}" formnovalidate${off ? html` disabled aria-describedby="decide-line"` : ""} class="${outcomeClasses(o)}${extra.classes ? ` ${extra.classes}` : ""}">${o.name}</button>`;
+  const needs = o.effect.startsWith("satisfies") && blocked;
+  return html`<button type="submit"${extra.form ? html` form="${extra.form}"` : ""} name="outcome" value="${o.name}" formnovalidate${needs ? html`${needs.here ? "" : html` disabled`} aria-describedby="decide-line"` : ""} class="${outcomeClasses(o)}${extra.classes ? ` ${extra.classes}` : ""}"><span class="truncate">${o.name}</span></button>`;
 };
 
 /**
  * The decision's form, posting to the link's decide path and opening at `#decision` when refused,
- * with the Evidence it cites, and the file to add when the page takes one, so it posts as
- * multipart. Enter in a field submits the form by its first button, which, by the dialog method,
- * posts nothing.
+ * with the Evidence it cites; as multipart only where the page takes a file, so a decision alone
+ * stays a small form. Enter in a field submits the form by its first button, which, by the dialog
+ * method, posts nothing.
  */
-const decisionShell = (secret: string, evidence: { id: string }[], inner: Markup) =>
-  html`<form method="post" action="${base(secret)}/decide#decision" id="decision" enctype="multipart/form-data" class="flex flex-col gap-3">
+const decisionShell = (
+  secret: string,
+  evidence: { id: string }[],
+  inner: Markup,
+  takesFile: boolean,
+) =>
+  html`<form method="post" action="${base(secret)}/decide#decision" id="decision"${takesFile ? html` enctype="multipart/form-data"` : ""} class="flex flex-col gap-3">
 <button type="submit" formmethod="dialog" formnovalidate hidden></button>
 ${evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
 ${inner}
@@ -439,11 +471,19 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
   return decisionShell(
     secret,
     view.evidence,
-    html`${uploadSection(typed, uploadForm(secret, view, typed, true))}
-${checksList(view, typed)}
+    html`${checksList(view, typed)}
 ${reason}${asksFieldset(view, typed)}`,
+    view.upload.allowed,
   );
 }
+
+/**
+ * Where a file is added beside a decision: under the Evidence, above the comments, near what is
+ * asked (DocuSign leads to the required field), its fields posting with the decision's form by its
+ * id; "File added" and a refusal at it show here.
+ */
+const fileCard = (secret: string, view: LandingView, typed: Typed) =>
+  uploadSection(typed, uploadForm(secret, view, typed, "by id"));
 
 /**
  * The line over the bar's buttons: why the satisfying Outcome cannot record yet, or, while a
@@ -452,9 +492,17 @@ ${reason}${asksFieldset(view, typed)}`,
  */
 function barLine(view: LandingView) {
   const { blocked, checklist, checklistSummary } = view.requirement;
-  if (blocked) return html`<p id="decide-line" class="text-sm text-pretty">${blocked.sentence}</p>`;
+  const line = (inner: Markup | string) =>
+    html`<p id="decide-line" class="line-clamp-2 text-sm text-pretty">${inner}</p>`;
+  // Where the page takes the file, the line leads to it.
+  if (blocked)
+    return line(
+      blocked.here
+        ? html`<a href="#upload" class="${textLink}">${blocked.sentence}</a>`
+        : blocked.sentence,
+    );
   if (!checklistSummary || checklist.every((l) => l.met)) return "";
-  return html`<p id="decide-line" class="text-sm text-pretty"><a href="#conditions" class="${textLink}">${checklistSummary}</a></p>`;
+  return line(html`<a href="#conditions" class="${textLink}">${checklistSummary}</a>`);
 }
 
 /**
@@ -463,15 +511,17 @@ function barLine(view: LandingView) {
  * page so it rests above the footer once the page is read to its end. Each posts the decision form
  * by its id; the satisfying Outcome leads, then the others, a rejection or veto in the destructive
  * colour. A group named for what it does, so a screen reader finds it as one place, under the line
- * that says what still stands in the way.
+ * that says what still stands in the way. Its height is bounded, so what takes focus stops above it
+ * (the page's bottom scroll padding): the line at most two lines, the buttons in one row.
  */
 function decisionBar(view: LandingView) {
   const ordered = [
     ...view.outcomes.filter((o) => o.effect === "satisfies"),
     ...view.outcomes.filter((o) => o.effect !== "satisfies"),
   ];
-  return html`<div class="sticky bottom-0 z-10 -mx-5 flex flex-col gap-2 border-t bg-background px-5 py-3">${barLine(view)}<div role="group" aria-label="Decide" class="flex flex-wrap gap-3">${ordered.map(
-    (o) => outcomeButton(o, view.requirement.blocked, { form: "decision", classes: "flex-auto" }),
+  return html`<div class="sticky bottom-0 z-10 -mx-5 flex flex-col gap-2 border-t bg-background px-5 py-3">${barLine(view)}<div role="group" aria-label="Decide" class="flex gap-3">${ordered.map(
+    (o) =>
+      outcomeButton(o, view.requirement.blocked, { form: "decision", classes: "min-w-0 flex-1" }),
   )}</div></div>`;
 }
 
@@ -512,7 +562,7 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: s
   if (!mayDecide(view))
     return uploadSection(
       typed,
-      uploadForm(secret, view, typed, false),
+      uploadForm(secret, view, typed, "own"),
       alert("default", "You cannot decide now", view.cannotDecide),
     );
   return html`${refused}${decisionForm(secret, view, typed)}`;
@@ -638,6 +688,7 @@ ${view.case.ended ? alert("default", view.case.ended) : ""}
 ${asked(view)}
 ${facts(view.case.facts, view.case.moreFacts)}
 ${evidence(secret, view)}
+${decides(view, other) ? fileCard(secret, view, typed) : ""}
 ${comments(secret, view, typed, !other && !(view.signIn.required && !view.signIn.satisfied))}
 ${actions(secret, view, typed, other)}
 ${decides(view, other) ? decisionBar(view) : ""}
@@ -653,7 +704,7 @@ ${footer([view.link.life, `Not ${view.recipient.name}? Close this page.`])}`,
  */
 export function decidedPage(
   c: Context,
-  view: UsedLinkView & { organization: string; decided: string },
+  view: UsedLinkView & { organization: string; decided: string; fileNotAdded?: boolean },
 ) {
   const { next } = view;
   return page(
@@ -663,6 +714,7 @@ export function decidedPage(
     html`${header(view.organization, view.recipient)}
 ${caseHeading(view.case)}
 ${alert("success", "Decision recorded", view.decided)}
+${view.fileNotAdded ? alert("default", "The file you chose was not added", "Only an outcome that completes this takes a file.") : ""}
 ${
   next.ended || next.open.length
     ? html`<section class="flex flex-col gap-3">${subheading("What happens next")}${
@@ -726,7 +778,7 @@ function neededList(secret: string, view: ParticipantView) {
  * it is the one there is, sent as it is. Once nothing is missing it is folded under the checklist,
  * open again to say why a file was not added, which shows at the file.
  */
-function participantUpload(secret: string, view: ParticipantView, typed: Typed, inForm: boolean) {
+function participantUpload(secret: string, view: ParticipantView, typed: Typed, owner: Owner) {
   const { upload } = view;
   const problem = typed.uploadRefusal;
   if (!upload.allowed || !upload.accepts.length)
@@ -737,9 +789,9 @@ function participantUpload(secret: string, view: ParticipantView, typed: Typed, 
   const several = choices.length > 1;
   const form = uploadCard(
     secret,
-    html`${several ? typeSelect(choices, upload.chosen, true) : html`<input type="hidden" name="document_type_slug" value="${first?.slug ?? ""}">`}
-${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem)}`,
-    inForm,
+    html`${several ? typeSelect(choices, owner, upload.chosen, true) : html`<input type="hidden" name="document_type_slug" value="${first?.slug ?? ""}">`}
+${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem, owner)}`,
+    owner,
   );
   if (missing.length) return form;
   return html`<details${problem ? html` open` : ""}><summary class="${textLink} cursor-pointer">Add or replace a file</summary>
@@ -753,17 +805,18 @@ ${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem
  * of the note shows at it, any other above the form.
  */
 function participantDecision(secret: string, view: ParticipantView, typed: Typed) {
-  const upload = participantUpload(secret, view, typed, view.outcomes.length > 0);
+  const upload = participantUpload(secret, view, typed, view.outcomes.length ? "inside" : "own");
   if (!view.outcomes.length) return uploadSection(typed, upload);
   const line = view.blocked?.sentence ?? view.ready;
   return html`${notRecorded(typed, (code) => code === "rationale-required")}${decisionShell(
     secret,
     view.evidence,
     html`${uploadSection(typed, upload)}
-${line ? html`<p id="decide-line" class="text-pretty">${line}</p>` : ""}
+${line ? html`<p id="decide-line" class="text-pretty">${view.blocked?.here ? html`<a href="#upload" class="${textLink}">${line}</a>` : line}</p>` : ""}
 ${reasonField("Note", view.noteHelp, typed)}
 <div class="mt-3 flex flex-col gap-3">${view.outcomes.filter((o) => o.effect === "satisfies").map((o) => outcomeButton(o, view.blocked))}
 ${view.outcomes.filter((o) => o.effect !== "satisfies").map((o) => outcomeButton(o, view.blocked))}</div>`,
+    view.upload.allowed && view.upload.accepts.length > 0,
   )}`;
 }
 
@@ -797,8 +850,16 @@ ${footer([view.addedYou, view.link.life])}`,
   );
 }
 
+/** What the page after a participant acts says, from their page before it. */
+export type ParticipantDone = Pick<ParticipantView, "done" | "caseLine" | "next"> & {
+  organization: { name: string };
+  recipient: { name: string };
+  evidence: { label: string }[];
+  fileNotAdded?: boolean;
+};
+
 /** The page after a participant acts: `done`, the files it sent, and what happens next. */
-export function participantDonePage(c: Context, view: ParticipantView) {
+export function participantDonePage(c: Context, view: ParticipantDone) {
   const title = view.done;
   return page(
     c,
@@ -806,6 +867,7 @@ export function participantDonePage(c: Context, view: ParticipantView) {
     title,
     html`${header(view.organization.name, view.recipient.name, true)}
 ${headed(title, view.caseLine)}
+${view.fileNotAdded ? alert("default", "The file you chose was not added") : ""}
 ${view.evidence.length ? html`<ul class="flex flex-col gap-1">${view.evidence.map((e) => html`<li class="wrap-anywhere">${e.label}</li>`)}</ul>` : ""}
 <p class="text-pretty">${view.next}</p>
 ${thanks}`,

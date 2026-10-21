@@ -205,7 +205,12 @@ export function createApp(options: AppOptions): App {
     publicUrl: profile.publicUrl,
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
   });
-  bindEmail(app, { service, sameSite });
+  bindEmail(app, {
+    service,
+    sameSite,
+    kms: profile.ports.kms,
+    secureCookies: new URL(profile.publicUrl).protocol === "https:",
+  });
   bindChat(app, {
     service,
     chat: profile.ports.chat,
