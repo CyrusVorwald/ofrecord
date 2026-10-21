@@ -754,6 +754,9 @@
                 "label": {
                   "type": "string"
                 },
+                "reference": {
+                  "$ref": "#/components/schemas/RecordLink"
+                },
                 "text": {
                   "type": "string"
                 }
@@ -7326,6 +7329,9 @@
           "label": {
             "type": "string"
           },
+          "reference": {
+            "$ref": "#/components/schemas/RecordLink"
+          },
           "slug": {
             "type": "string"
           },
@@ -11830,6 +11836,12 @@
           "slug": {
             "type": "string"
           },
+          "title_attribute_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "type": "string"
           }
@@ -11841,6 +11853,7 @@
           "plural_name",
           "slug",
           "is_builtin",
+          "title_attribute_id",
           "archived_at",
           "created_at",
           "updated_at"
@@ -16127,6 +16140,29 @@
         ],
         "type": "object"
       },
+      "RecordCase": {
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/CaseListItem"
+          },
+          "more": {
+            "type": "integer"
+          },
+          "project_slug": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "case",
+          "project_slug",
+          "more"
+        ],
+        "type": "object"
+      },
       "RecordHit": {
         "properties": {
           "case_id": {
@@ -16244,6 +16280,21 @@
           "outside_author",
           "cite",
           "href"
+        ],
+        "type": "object"
+      },
+      "RecordLink": {
+        "properties": {
+          "object_slug": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "object_slug"
         ],
         "type": "object"
       },
@@ -20192,6 +20243,16 @@
               "null"
             ]
           },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": "string"
           },
@@ -20211,7 +20272,8 @@
           "created_by_actor_id",
           "case_id",
           "case_number",
-          "project_id"
+          "project_id",
+          "reference"
         ],
         "type": "object"
       },
@@ -38623,7 +38685,7 @@
     },
     "/api/v1/objects/{object_id}": {
       "patch": {
-        "description": "Renames an object.",
+        "description": "Renames an object, or chooses the attribute that names each of its records. Choosing one names every case about its records again.",
         "operationId": "update-object",
         "parameters": [
           {
@@ -38669,6 +38731,13 @@
                     "maxLength": 200,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "title_attribute_id": {
+                    "format": "uuid",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "type": "object"
@@ -38820,7 +38889,7 @@
           "data"
         ],
         "x-ofrecord-assistant": "direct",
-        "x-ofrecord-confirmation": "Change the object's names.",
+        "x-ofrecord-confirmation": "Change the object's names, or which attribute names each record.",
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -66198,6 +66267,184 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/projects/{project_id}/record-search": {
+      "get": {
+        "description": "Records of a project's objects and of the organization's whose display name contains q, the name itself first, then names that start with it, then the rest, those the caller can read.",
+        "operationId": "search-records",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "object_id": {
+                                "type": "string"
+                              },
+                              "object_name": {
+                                "type": "string"
+                              },
+                              "object_slug": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "object_id",
+                              "object_slug",
+                              "object_name"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "data"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
     "/api/v1/projects/{project_id}/requirements": {
       "get": {
         "description": "The case requirements a filter keeps, in the order they were added to their cases, each with its case, name, kind, status, when it opened, was due, and closed, and how it stands against its due time, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
@@ -67535,7 +67782,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "view_key": {
-                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$",
                     "type": "string"
                   }
                 },
@@ -67897,7 +68144,7 @@
                     ]
                   },
                   "view_key": {
-                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$",
                     "type": "string"
                   }
                 },
@@ -70667,7 +70914,7 @@
     },
     "/api/v1/records": {
       "get": {
-        "description": "The records of an object with their current values, or their values as of a time; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
+        "description": "The records of an object with their current values, or their values as of a time, as they were made or by an attribute's value, a record with none last; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it. The first page counts them all.",
         "operationId": "list-records",
         "parameters": [
           {
@@ -70773,6 +71020,56 @@
           },
           {
             "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "created",
+              "enum": [
+                "created",
+                "attribute"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_attribute",
+            "required": false,
+            "schema": {
+              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cases",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -70810,6 +71107,12 @@
                   "allOf": [
                     {
                       "properties": {
+                        "cases": {
+                          "items": {
+                            "$ref": "#/components/schemas/RecordCase"
+                          },
+                          "type": "array"
+                        },
                         "items": {
                           "items": {
                             "$ref": "#/components/schemas/RecordRow"
@@ -70821,11 +71124,18 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "total": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "items",
-                        "next_cursor"
+                        "next_cursor",
+                        "total"
                       ],
                       "type": "object"
                     },
@@ -71542,6 +71852,12 @@
                         "next_cursor": {
                           "type": [
                             "string",
+                            "null"
+                          ]
+                        },
+                        "open_total": {
+                          "type": [
+                            "integer",
                             "null"
                           ]
                         },

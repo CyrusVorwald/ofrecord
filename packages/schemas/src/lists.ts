@@ -19,6 +19,12 @@ export const caseSorts = ["created", "updated", "due", "waiting", "attribute"] a
 export const sortDirections = ["asc", "desc"] as const;
 
 /**
+ * The orders `list-records` offers (wave 7): the order the Records were made, or one Attribute's
+ * value, which `sort_attribute` names, a Record with none last.
+ */
+export const recordSorts = ["created", "attribute"] as const;
+
+/**
  * How `list-cases` groups its rows, each group contiguous across pages: by Process (its name by
  * code unit, then its id); by final state, active first, then `finalStates` in order; by the first
  * active Stage; by timeliness, overdue first; or by an Attribute that holds one value of a closed

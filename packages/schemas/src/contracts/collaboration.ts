@@ -433,7 +433,10 @@ export const deleteView = contract({
 /** A reader's own display of one list (docs/api-surface.md, Collaboration). */
 export const ViewPreferenceRow = z
   .object({
-    /** `view:<id>` for a saved View, or a built-in list's key, such as `builtin:active`. */
+    /**
+     * `view:<id>` for a saved View, a built-in list's key, such as `builtin:active`, or
+     * `records:<object id>` for all of an Object's Records (wave 7).
+     */
     view_key: z.string(),
     display: CaseDisplay,
     /**
@@ -451,8 +454,8 @@ export const ViewPreferenceRow = z
 const viewKey = z
   .string()
   .regex(
-    /^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$/,
-    "Name a view as view:<id> or builtin:<key>.",
+    /^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$/,
+    "Name a view as view:<id>, builtin:<key>, or records:<object id>.",
   );
 
 export const listViewPreferences = contract({

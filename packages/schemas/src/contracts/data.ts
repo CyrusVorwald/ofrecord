@@ -1,19 +1,26 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
-import { filterFor } from "../case-query.ts";
+import { attributeKey, filterFor } from "../case-query.ts";
 import {
   named,
   nullableProject,
   oneFieldSet,
   optionalInstant,
+  queryBoolean,
   rowId,
   searchQuery,
   slug,
 } from "../inputs.ts";
-import { attributeOwnerKinds, attributeTypeNames, emailAddressStates } from "../lists.ts";
+import {
+  attributeOwnerKinds,
+  attributeTypeNames,
+  emailAddressStates,
+  recordSorts,
+  sortDirections,
+} from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { CaseListItem, Fact, ValueCounts, valueCountInput } from "./cases.ts";
+import { CaseListItem, Fact, RecordLink, ValueCounts, valueCountInput } from "./cases.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
 
@@ -25,6 +32,11 @@ export const ObjectRow = z
     plural_name: z.string(),
     slug: z.string(),
     is_builtin: z.boolean(),
+    /**
+     * The Attribute whose value names each Record (wave 7), chosen in the Object's settings; null
+     * keeps the rule, its first text or record Attribute, in the order they were made, that holds a value.
+     */
+    title_attribute_id: z.string().nullable(),
     archived_at: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
@@ -127,6 +139,8 @@ export const ValueRow = z
     case_number: z.int().nullable(),
     /** The Project of the Case that held the value, or null when the Record held it. */
     project_id: z.string().nullable(),
+    /** For a reference the reader can see, the Record it names, so the value links to it (wave 7). */
+    reference: RecordLink.nullable(),
   })
   .meta({ id: "ValueRow" });
 
@@ -210,12 +224,18 @@ export const updateObject = contract({
     object_id: rowId,
     name: named().optional(),
     plural_name: named("plural name").optional(),
+    /**
+     * The text or record Attribute of the object whose value names each record; null goes back to
+     * the rule, its first such Attribute that holds a value. Left as it is when absent.
+     */
+    title_attribute_id: rowId.nullable().optional(),
   }),
   output: ObjectRow,
   permissions: ["project.definitions.manage"],
-  confirmation: "Change the object's names.",
+  confirmation: "Change the object's names, or which attribute names each record.",
   errors: ["project-archived"],
-  description: "Renames an object.",
+  description:
+    "Renames an object, or chooses the attribute that names each of its records. Choosing one names every case about its records again.",
 });
 
 export const createAttribute = contract({
@@ -285,6 +305,17 @@ export const archiveAttribute = contract({
     "Archives an attribute; built-in attributes cannot be archived, nor one the current version of a process or of an intake form uses.",
 });
 
+/** The case a records list shows beside a record (wave 7): its latest open case, else its latest. */
+const RecordCase = z
+  .object({
+    record_id: z.string(),
+    case: CaseListItem,
+    project_slug: z.string(),
+    /** How many more cases about the record the caller can read. */
+    more: z.int(),
+  })
+  .meta({ id: "RecordCase" });
+
 export const listRecords = contract({
   name: "list-records",
   group: "data",
@@ -303,12 +334,56 @@ export const listRecords = contract({
      */
     filter: filterFor("records").optional(),
     as_of: optionalInstant,
+    /** The order: as the records were made, or by one attribute's value, which `sort_attribute` names (wave 7). */
+    sort: z.enum(recordSorts).default("created"),
+    sort_attribute: attributeKey.optional(),
+    direction: z.enum(sortDirections).default("asc"),
+    /** Whether each record on the page comes with the case shown for it in `cases` (wave 7). */
+    cases: queryBoolean.optional(),
     ...pageInput,
   }),
-  output: page(RecordRow),
+  output: countedPage(RecordRow).extend({
+    /**
+     * With `cases`, for each record on the page that has a case the caller can read: its latest
+     * open case, else its latest, and how many more it has.
+     */
+    cases: z.array(RecordCase).optional(),
+  }),
   permissions: ["project.read"],
   description:
-    "The records of an object with their current values, or their values as of a time; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
+    "The records of an object with their current values, or their values as of a time, as they were made or by an attribute's value, a record with none last; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it. The first page counts them all.",
+});
+
+/**
+ * Records found by name across a Project (wave 7): those of its objects and of the Organization's,
+ * as the command palette finds them.
+ */
+export const searchRecords = contract({
+  name: "search-records",
+  group: "data",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/record-search",
+  input: z.strictObject({
+    project_id: rowId,
+    q: searchQuery,
+    limit: z.coerce.number().int().min(1).max(20).default(5),
+  }),
+  output: z.object({
+    items: z.array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        object_id: z.string(),
+        object_slug: z.string(),
+        object_name: z.string(),
+      }),
+    ),
+  }),
+  permissions: ["project.read"],
+  description:
+    "Records of a project's objects and of the organization's whose display name contains q, the name itself first, then names that start with it, then the rest, those the caller can read.",
 });
 
 export const getRecordsByIds = contract({
@@ -348,6 +423,8 @@ export const listRecordCases = contract({
   path: "/records/{record_id}/cases",
   input: z.strictObject({ record_id: rowId, ...pageInput }),
   output: countedPage(CaseListItem).extend({
+    /** On the first page, how many of the cases are still open, which a change to the record re-evaluates (wave 7). */
+    open_total: z.int().nullable().optional(),
     /** On the first page, each Project the cases are in, with how many, in the order the rows run. */
     projects: z
       .array(z.object({ id: z.string(), name: z.string(), slug: z.string(), total: z.int() }))
@@ -426,6 +503,7 @@ export const dataContracts = [
   updateAttribute,
   archiveAttribute,
   listRecords,
+  searchRecords,
   getRecordsByIds,
   getRecordHistory,
   listRecordCases,

@@ -3,7 +3,7 @@ import type { QueryFilter } from "@ofrecord/schemas/case-query";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { caseListDisplay } from "../cases/list-display.ts";
+import { caseListDisplay, recordListDisplay } from "../cases/list-display.ts";
 import { nowEnv } from "../cases/reads.ts";
 import { notFound } from "../errors.ts";
 import { EVENTS_CHANNEL, type EventNotification } from "../events.ts";
@@ -35,6 +35,16 @@ async function placeOf(
   viewKey: string,
 ): Promise<{ subject: "cases" | "records"; place: QueryPlace }> {
   const cases = { subject: "cases" as const, place: { projectId } };
+  if (viewKey.startsWith("records:")) {
+    // All of an Object's Records: one the Project reads, its own or the Organization's.
+    const objectId = viewKey.slice(8);
+    const object = await one(
+      ctx.tx,
+      sql`SELECT 1 FROM objects WHERE id = ${objectId}::uuid AND (project_id IS NULL OR project_id = ${projectId})`,
+    );
+    if (!object) throw notFound("That object was not found.");
+    return { subject: "records", place: { objectId } };
+  }
   if (!viewKey.startsWith("view:")) return cases;
   const view = await one<{ target: string; object_id: string | null }>(
     ctx.tx,
@@ -72,7 +82,12 @@ async function checkedDisplay(
   ctx: OperationContext,
   projectId: string,
   display: NonNullable<z.infer<typeof contracts.setViewPreference.input>["display"]>,
+  list: { subject: "cases" | "records"; place: QueryPlace },
 ) {
+  if (list.subject === "records") {
+    recordListDisplay(display, await queryCatalog(ctx, list.place), nowEnv(ctx), ["display"]);
+    return display;
+  }
   const { sort = "created", direction = "asc", group = "none", ...rest } = display;
   caseListDisplay(
     { ...rest, sort, direction, group },
@@ -88,7 +103,7 @@ const setViewPreference = implement(contracts.setViewPreference, {
   async handler(ctx, input) {
     const { subject, place } = await placeOf(ctx, input.project_id, input.view_key);
     const display = input.display
-      ? await checkedDisplay(ctx, input.project_id, input.display)
+      ? await checkedDisplay(ctx, input.project_id, input.display, { subject, place })
       : undefined;
     // The filter as the list's own would be checked, its Attributes named by id.
     const filter: QueryFilter | null | undefined = input.filter

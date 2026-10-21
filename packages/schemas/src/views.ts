@@ -6,7 +6,7 @@ import {
   insightMeasures,
   insightPercentiles,
 } from "./insights.ts";
-import { caseColumns, finishedWindows } from "./lists.ts";
+import { caseColumns, finishedWindows, recordSorts, sortDirections } from "./lists.ts";
 import { conditionsOf } from "./query.ts";
 
 /**
@@ -80,6 +80,22 @@ export const CaseViewDefinition = z
   })
   .meta({ id: "CaseViewDefinition" });
 export type CaseViewDefinition = z.infer<typeof CaseViewDefinition>;
+
+/**
+ * What a Records View's definition may hold (wave 7): its filter over the Object's Records, its
+ * order (as made, or by an Attribute), and its columns, Attributes alone; no grouping, finished
+ * Cases, or Insights reading, which are the case list's. It is stored in the same shape as a Cases
+ * View's, so the wire stays one `CaseViewDefinition`; the service refuses anything else.
+ */
+export const RecordViewDefinition = z.strictObject({
+  filter: QueryFilter.optional(),
+  sort: z.enum(recordSorts),
+  sort_attribute: attributeKey.optional(),
+  direction: z.enum(sortDirections),
+  group: z.literal("none"),
+  columns: z.array(attributeKey).optional(),
+});
+export type RecordViewDefinition = z.infer<typeof RecordViewDefinition>;
 
 /** A definition as one is stored: only the columns a list shows. */
 export function storedDefinition(definition: CaseViewDefinition): CaseViewDefinition {

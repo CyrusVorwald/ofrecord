@@ -11,7 +11,7 @@ import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { caseListDisplay } from "../cases/list-display.ts";
+import { caseListDisplay, recordListDisplay } from "../cases/list-display.ts";
 import { nowEnv } from "../cases/reads.ts";
 import { idTaken, invalid, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { idKey, pagedRowsBy, textKey } from "../pagination.ts";
@@ -155,6 +155,7 @@ async function checkedDefinition(
       })
     : { filter: undefined, catalog: await queryCatalog(ctx, place) };
   if (!records) caseListDisplay(definition, nowEnv(ctx), checked.catalog, "check");
+  else recordListDisplay(definition, checked.catalog, nowEnv(ctx), ["definition"]);
   return checked.filter ? { ...definition, filter: checked.filter } : definition;
 }
 

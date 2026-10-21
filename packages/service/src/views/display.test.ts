@@ -22,6 +22,7 @@ type Tab = {
 };
 
 const definition = { sort: "updated", direction: "desc", group: "none" };
+const recordDefinition = { sort: "created", direction: "asc", group: "none" };
 
 describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
   let h: Harness;
@@ -281,10 +282,28 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
       name: "Large requests",
       target: "records",
       object_id: objectId,
-      definition: { ...definition, filter: amountIs },
+      definition: { ...recordDefinition, filter: amountIs },
     });
     expect(view).toMatchObject({ target: "records", object_id: objectId, process_id: null });
     expect(view.definition.filter).toMatchObject({ op: "more_than", value: 1000 });
+    // A Records View keeps a records order and Attribute columns, never the case list's (wave 7).
+    for (const [wrong, message] of [
+      [{ sort: "updated" }, "A list of records is ordered as made or by an attribute."],
+      [
+        { columns: ["waiting_on"] },
+        "A list of records shows only its object's attributes as columns.",
+      ],
+      [{ group: "process" }, "A list of records has no grouping."],
+    ] as const)
+      await expect(
+        h.run("create-view", "requester", {
+          project_id: projectId,
+          name: "Case shaped",
+          target: "records",
+          object_id: objectId,
+          definition: { ...recordDefinition, ...wrong },
+        }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && e.message === message);
     expect(
       (
         await h.run<{ items: ViewRow[] }>("list-views", "requester", {
@@ -300,7 +319,7 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
         name: "Wrong",
         target: "records",
         object_id: objectId,
-        definition: { ...definition, filter: { field: "overdue", op: "is", value: true } },
+        definition: { ...recordDefinition, filter: { field: "overdue", op: "is", value: true } },
       }),
     ).rejects.toSatisfy(
       (e) => isServiceError(e, "invalid") && e.message === "No field is called overdue.",
@@ -310,7 +329,7 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
         project_id: projectId,
         name: "No object",
         target: "records",
-        definition,
+        definition: recordDefinition,
       }),
     ).rejects.toSatisfy(
       (e) =>
