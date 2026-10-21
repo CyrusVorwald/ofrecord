@@ -24,10 +24,6 @@ const groupHeading = "hidden px-2 pt-3 pb-1 text-xs font-medium text-muted-foreg
 /** What a settings write's control is described by while offline: the layout's one line saying why. */
 export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
 
-const sections = SETTINGS_SECTIONS;
-type Section = SettingsSection;
-const all = ALL_SECTIONS;
-
 /**
  * The settings area: the section the address names to whoever sees it, and `/settings` to whoever
  * sees any; anyone else is told so, with the way back to My work.
@@ -35,8 +31,8 @@ const all = ALL_SECTIONS;
 export function SettingsArea() {
   const session = useSession();
   const matchRoute = useMatchRoute();
-  const at = all.find((s) => matchRoute({ to: sections[s].path, fuzzy: true }));
-  return (at ? sections[at].sees(session) : seesSettings(session)) ? (
+  const at = ALL_SECTIONS.find((s) => matchRoute({ to: SETTINGS_SECTIONS[s].path, fuzzy: true }));
+  return (at ? SETTINGS_SECTIONS[at].sees(session) : seesSettings(session)) ? (
     <Outlet />
   ) : (
     <>
@@ -56,7 +52,7 @@ export function SettingsArea() {
 }
 
 /** A section while it is read: its frame, and the loading bar once the read is slow. */
-export function SettingsLoading({ section }: { section: Section }) {
+export function SettingsLoading({ section }: { section: SettingsSection }) {
   return (
     <SettingsLayout section={section}>
       <PageLoading />
@@ -94,12 +90,12 @@ export function SettingsLayout({
   actions,
   children,
 }: {
-  section: Section;
+  section: SettingsSection;
   page?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const to = sections[section].path;
+  const to = SETTINGS_SECTIONS[section].path;
   const offline = useOfflineReason();
   const shown = sectionsFor(useSession(), useNativeMeetings());
   const strip = useCurrentInView(to);
@@ -123,12 +119,14 @@ export function SettingsLayout({
           {shown.map((label) => (
             <Fragment key={label}>
               {/* The reader's own settings, listed last, apart from the workspace's, under one heading. */}
-              {"account" in sections[label] &&
-                !shown.slice(0, shown.indexOf(label)).some((s) => "account" in sections[s]) && (
+              {"account" in SETTINGS_SECTIONS[label] &&
+                !shown
+                  .slice(0, shown.indexOf(label))
+                  .some((s) => "account" in SETTINGS_SECTIONS[s]) && (
                   <p className={groupHeading}>Your account</p>
                 )}
               <Link
-                to={sections[label].path}
+                to={SETTINGS_SECTIONS[label].path}
                 className={cn(
                   tabLink,
                   "shrink-0 whitespace-nowrap md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",

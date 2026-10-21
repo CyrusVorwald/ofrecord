@@ -463,17 +463,20 @@ export const Phone: Story = {
   },
 };
 
-/** Signing out through the shell's form clears every process draft this browser keeps. */
+/** Signing out through the shell's form clears every draft and the shell's layout this browser keeps. */
 export const SignOutClearsDrafts: Story = {
   play: async () => {
     const key = "ofrecord:draft:process:org:actor:process";
+    const layout = "ofrecord.shell.folded:org:actor";
     localStorage.setItem(key, "{}");
+    localStorage.setItem(layout, "true");
     // The form would leave the page; the story stops it once the shell has heard the submit.
     const stay = (event: Event) => event.preventDefault();
     window.addEventListener("submit", stay);
     try {
       document.querySelector<HTMLFormElement>("form#sign-out")?.requestSubmit();
       await expect(localStorage.getItem(key)).toBeNull();
+      await expect(localStorage.getItem(layout)).toBeNull();
     } finally {
       window.removeEventListener("submit", stay);
       localStorage.removeItem(key);
