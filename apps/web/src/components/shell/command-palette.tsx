@@ -175,12 +175,31 @@ if (typeof document !== "undefined") {
 }
 
 /**
- * Opens the palette from the page header where the sidebar, whose Search opens it, is not shown:
- * on a phone, or with the sidebar folded, so one control at a time offers it.
+ * Opens the palette: in a phone's document toolbar, and, with `header`, at the end of the page
+ * header only where the sidebar, whose Search opens it, is not shown, on a phone or with the
+ * sidebar folded, so one control at a time offers it.
  */
-export function PaletteButton({ className }: { className?: string | undefined }) {
+export function PaletteButton({
+  className,
+  header = false,
+}: {
+  className?: string | undefined;
+  header?: boolean;
+}) {
+  if (!useContext(PaletteContext)) return null;
+  return header ? (
+    <HeaderPaletteButton className={className} />
+  ) : (
+    <PaletteControl className={className} />
+  );
+}
+
+function HeaderPaletteButton({ className }: { className?: string | undefined }) {
   const { isMobile, open } = useSidebar();
-  if (!useContext(PaletteContext) || (open && !isMobile)) return null;
+  return open && !isMobile ? null : <PaletteControl className={className} />;
+}
+
+function PaletteControl({ className }: { className?: string | undefined }) {
   return (
     <Tip label="Search or go to" shortcut={PALETTE_KEY.display}>
       <Button

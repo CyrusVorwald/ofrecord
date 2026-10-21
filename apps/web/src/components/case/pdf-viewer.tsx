@@ -56,7 +56,7 @@ import {
   MinusIcon,
   PlusIcon,
   RotateCwSquareIcon,
-  SearchIcon,
+  TextSearchIcon,
   XIcon,
 } from "lucide-react";
 import {
@@ -651,7 +651,7 @@ function Search({
           onClick={() => onOpenChange(true)}
           touch
         >
-          <SearchIcon aria-hidden />
+          <TextSearchIcon aria-hidden />
         </Button>
       </Tip>
     );
@@ -726,7 +726,7 @@ function SearchField({
   return (
     <InputGroup className="w-64 min-w-48 bg-background max-md:h-11 @max-3xl:absolute @max-3xl:inset-x-2 @max-3xl:bottom-1.5 @max-3xl:z-10 @max-3xl:w-auto">
       <InputGroupAddon>
-        <SearchIcon aria-hidden />
+        <TextSearchIcon aria-hidden />
       </InputGroupAddon>
       <InputGroupInput
         ref={input}

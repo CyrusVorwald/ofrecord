@@ -424,6 +424,9 @@ export const FromThePalette: Story = {
       "Inbox",
       "My work",
       "Notifications",
+      "Webhooks",
+      "Connected accounts",
+      "Connected clients",
       "Sign out",
     ]);
     // Once the palette has grown in.
