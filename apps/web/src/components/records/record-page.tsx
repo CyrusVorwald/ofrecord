@@ -1,22 +1,27 @@
-import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { Comments } from "@/components/case/comments";
-import { Facts } from "@/components/facts";
 import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page";
 import { Section } from "@/components/section";
 import { PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { PartyViews } from "@/components/views/pinned-views";
 import { inGroup, useActions } from "@/lib/actions";
-import { useFocusOn } from "@/lib/focus";
+import { focusShown } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
-import { type DataObject, type Project, recordName, recordOptions } from "@/lib/tables";
+import {
+  type DataObject,
+  type Project,
+  recordCases,
+  recordName,
+  recordOptions,
+} from "@/lib/tables";
 import { RecordCases } from "./record-cases";
-import { RecordForm, useRecordFields } from "./record-form";
+import { RecordDetails, valueId } from "./record-details";
+import { useRecordFields } from "./record-form";
 import { RECORD_HEADING } from "./record-list";
 import { RecordPeople } from "./record-people";
 import { ValueHistory } from "./value-history";
@@ -42,26 +47,30 @@ export function RecordPage({
   const record = items[0] as (typeof items)[number];
   const fields = useRecordFields(object.id);
   const editable = useMayChange(project, object, "update-record") && !asOf;
-  const [editing, setEditing] = useState(false);
   // A Party's cases are the assistant's scope here; no other record offers it.
   const assistant = useAssistantOpen(!!record.people && !asOf);
   const { name } = recordName(record, object.name);
-  const edit = () => setEditing(true);
+  // How many open cases a change re-evaluates, from the first page of the record's cases.
+  const openCases =
+    useInfiniteQuery(recordCases.infiniteListOptions({ record_id: record.id, limit: 50 })).data
+      ?.pages[0]?.open_total ?? null;
   useActions(
     useMemo(
       () =>
-        editable && !editing
-          ? inGroup("Record", [{ id: EDIT, label: "Edit record", kind: "focus", run: edit }])
+        editable && fields[0]
+          ? inGroup("Record", [
+              {
+                id: EDIT,
+                label: "Edit record",
+                kind: "focus",
+                run: () =>
+                  focusShown(document.getElementById(valueId(record.id, fields[0]?.slug ?? ""))),
+              },
+            ])
           : [],
-      [editable, editing],
+      [editable, fields, record.id],
     ),
   );
-  const focusOn = useFocusOn();
-  const done = () => {
-    setEditing(false);
-    focusOn(EDIT);
-  };
-  const byField = new Map(record.facts.map((f) => [f.slug, f.text]));
   return (
     <>
       <PageHeader
@@ -80,63 +89,59 @@ export function RecordPage({
         open={assistant.open && assistant.available && !!record.people && !asOf}
         onOpenChange={assistant.setOpen}
       >
+        {/*
+         * From 1280 px the main column takes the width left and the side column is held at the
+         * right edge, 384 px, as GitHub's and Attio's are; narrower, the side column follows.
+         */}
         <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto xl:flex-row xl:overflow-hidden">
-          <div className="flex max-w-3xl min-w-0 flex-col gap-6 px-4 py-6 md:px-8 xl:flex-1 xl:overflow-y-auto">
-            <h1
-              id={RECORD_HEADING}
-              tabIndex={-1}
-              className="text-xl font-semibold tracking-tight wrap-anywhere outline-none"
-            >
-              {name}
-            </h1>
-            {asOf && (
-              <p
-                role="status"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm"
+          <div className="min-w-0 xl:flex-1 xl:overflow-y-auto">
+            <div className="@container flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
+              <h1
+                id={RECORD_HEADING}
+                tabIndex={-1}
+                className="text-xl font-semibold tracking-tight wrap-anywhere outline-none"
               >
-                <span>As of {formatInstant(asOf)}</span>
-                <Link to="." search={{}} className={cn(textLink, "font-medium")}>
-                  Back to now
-                </Link>
-              </p>
-            )}
-            <Section
-              title="Details"
-              actions={
-                editable &&
-                (editing ? (
-                  // The button's height, so the heading keeps its place while the form is open.
-                  <span aria-hidden className="h-7 max-md:h-11" />
-                ) : (
-                  <Button id={EDIT} variant="ghost" size="sm" touch onClick={edit}>
-                    Edit
-                  </Button>
-                ))
-              }
-            >
-              {editing ? (
-                <RecordForm objectId={object.id} record={record} onDone={done} />
-              ) : (
-                <Facts
-                  facts={fields.map((f) => [
-                    f.label,
-                    byField.get(f.slug) ?? <span className="text-muted-foreground">Not set</span>,
-                  ])}
-                />
+                {name}
+              </h1>
+              {asOf && (
+                <p
+                  role="status"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm"
+                >
+                  <span>As of {formatInstant(asOf)}</span>
+                  <Link to="." search={{}} className={cn(textLink, "font-medium")}>
+                    Back to now
+                  </Link>
+                </p>
               )}
-            </Section>
-            {/* The Views pinned on a Party's page, in each Project (wave 6). */}
-            {record.people && !asOf && <PartyViews recordId={record.id} />}
-            {/* The server lists people for a Party's record alone, and for none read as of an instant. */}
-            {record.people && (
-              <RecordPeople recordId={record.id} people={record.people} inviting={invite} />
-            )}
-            <Section title="History">
-              <ValueHistory recordId={record.id} asOf={asOf} />
-            </Section>
+              <Section title="Details">
+                <RecordDetails
+                  record={record}
+                  name={name}
+                  fields={fields}
+                  editable={editable}
+                  openCases={openCases}
+                  projectSlug={project.slug}
+                />
+              </Section>
+              {/* The Views pinned on a Party's page, in each Project (wave 6). */}
+              {record.people && !asOf && <PartyViews recordId={record.id} />}
+              {/* The server lists people for a Party's record alone, and for none read as of an instant. */}
+              {record.people && (
+                <RecordPeople recordId={record.id} people={record.people} inviting={invite} />
+              )}
+              <Section title="History">
+                <ValueHistory
+                  recordId={record.id}
+                  createdAt={record.created_at}
+                  asOf={asOf}
+                  projectSlug={project.slug}
+                />
+              </Section>
+            </div>
           </div>
-          <div className="flex flex-col gap-6 border-t px-4 py-6 md:px-8 xl:w-80 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:px-6">
-            <RecordCases recordId={record.id} />
+          <div className="flex flex-col gap-6 border-t px-4 py-6 md:px-8 xl:w-96 xl:shrink-0 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:px-6">
+            <RecordCases recordId={record.id} name={name} />
             <Section title="Comments">
               <Comments
                 place={{

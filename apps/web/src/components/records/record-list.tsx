@@ -1,22 +1,37 @@
-import { cn } from "@ofrecord/ui/lib/utils";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Button } from "@ofrecord/ui/components/button";
+import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { AddButton } from "@/components/card-stack";
 import { Pending } from "@/components/error-message";
-import { Facts } from "@/components/facts";
-import { rowLink } from "@/components/list-rows";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { inGroup, useActions } from "@/lib/actions";
+import { useKeyedDisplay } from "@/lib/display";
 import { focusShown, useFocusOn } from "@/lib/focus";
-import { type DataObject, type Project, recordName, records } from "@/lib/tables";
+import {
+  namingAttribute,
+  type RecordDisplay,
+  recordDefinition,
+  recordListKey,
+  recordViewDisplay,
+  shownColumns,
+} from "@/lib/record-display";
+import { useSession } from "@/lib/session";
+import { attributeList, type DataObject, type Project, processList, records } from "@/lib/tables";
+import { useViewWrites } from "@/lib/views";
+import { RecordDisplayMenu, type RecordDisplayProps } from "./record-display-menu";
 import { RecordForm } from "./record-form";
+import { RecordTable, type ShownCase } from "./record-table";
 import { type RecordListState, RecordViewsBar, recordViews } from "./record-views";
 
 const NEW = "new-record";
 export const RECORD_HEADING = "record-heading";
 
+/**
+ * An Object's Records (docs/client-architecture.md, Objects and records): its Views, the search,
+ * the filter, the reader's own display, and New record in one bar, then the records as a table.
+ */
 export function RecordList({
   project,
   object,
@@ -27,19 +42,14 @@ export function RecordList({
   mayCreate: boolean;
 }) {
   const navigate = useNavigate();
+  const q = useSearch({ strict: false, select: (s: { q?: string }) => s.q });
   const [shown, setShown] = useState<RecordListState>({ viewId: null, filter: undefined });
   useOpenedView(project.id, object.id, shown, setShown);
-  const query = useInfiniteQuery(
-    records.infiniteListOptions({
-      object_id: object.id,
-      limit: 50,
-      ...(shown.filter ? { filter: shown.filter } : {}),
-    }),
-  );
-  const { data, error } = query;
+  const shape = useRecordDisplay(project, object, shown.viewId);
+  const { display } = shape.own;
+  const read = useRecordRows(project.id, object, shown, q, display);
   const [creating, setCreating] = useState(false);
   const focusOn = useFocusOn();
-  const rows = data?.pages.flatMap((page) => page.items) ?? [];
   const params = { projectSlug: project.slug, objectSlug: object.slug };
   const open = async (recordId: string) => {
     await navigate({
@@ -49,9 +59,9 @@ export function RecordList({
     focusShown(document.getElementById(RECORD_HEADING));
   };
   const { itemProps, focusFirstLoaded } = useListNavigation(
-    rows.map((r) => r.id),
+    read.rows.map((r) => r.id),
     (id) => void open(id),
-    query.isFetchingNextPage,
+    read.query.isFetchingNextPage,
     { primary: true },
   );
   useActions(
@@ -65,67 +75,193 @@ export function RecordList({
       [mayCreate, object.plural_name],
     ),
   );
+  const names = { one: object.name, many: object.plural_name };
+  const setSearch = (next: string | undefined, replace: boolean) =>
+    navigate({
+      to: ".",
+      search: (s: { q?: string }) => {
+        const { q: _was, ...rest } = s;
+        return next ? { ...rest, q: next } : rest;
+      },
+      replace,
+    });
+  const { data, error } = read.query;
   let list: ReactNode;
   if (!data) list = <Pending error={error} what="records" />;
-  else if (!rows.length)
+  else if (!read.rows.length)
     list = (
-      <p className="text-muted-foreground">
-        {shown.filter ? "No records match these filters" : "No records"}
-      </p>
+      <EmptyRecords
+        names={names}
+        filtered={!!shown.filter || !!q}
+        onNew={mayCreate ? () => setCreating(true) : undefined}
+      />
     );
   else
     list = (
-      <ul aria-label={object.plural_name} className="-mx-4 flex flex-col divide-y">
-        {rows.map((record) => {
-          const { name, rest } = recordName(record, object.name);
-          return (
-            <li key={record.id}>
-              <Link
-                to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
-                params={{ ...params, recordId: record.id }}
-                {...itemProps(record.id)}
-                className={cn(
-                  rowLink,
-                  "flex flex-col gap-1 md:flex-row md:items-baseline md:gap-4",
-                )}
-              >
-                <span className="min-w-0 font-medium break-words md:w-56 md:shrink-0 md:truncate">
-                  {name}
-                </span>
-                <span className="min-w-0 text-muted-foreground">
-                  <Facts facts={rest.slice(0, 3).map((f) => [f.label, f.text])} inline />
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      // Scrolls both ways from 768 px, under the bar, so the header stays in view (Attio).
+      <div className="-mx-4 md:-mx-8 md:min-h-0 md:flex-1 md:overflow-auto md:border-t">
+        <RecordTable
+          names={names}
+          projectSlug={project.slug}
+          objectSlug={object.slug}
+          rows={read.rows}
+          columns={shownColumns(display, shape.attributes)}
+          naming={shape.naming}
+          display={display}
+          onDisplay={(change) => shape.own.change(change)}
+          cases={read.cases}
+          total={data.pages[0]?.total ?? null}
+          itemProps={itemProps}
+          onOpen={(id) => void open(id)}
+        />
+        <div className="px-4 md:px-8">
+          <ShowMore pages={read.query} onMore={focusFirstLoaded} />
+        </div>
+      </div>
     );
   return (
-    <div className="flex flex-col gap-4">
-      {mayCreate &&
-        (creating ? (
-          <RecordForm
-            objectId={object.id}
-            onDone={(created) => {
-              if (created) return void open(created);
-              setCreating(false);
-              focusOn(NEW);
-            }}
-          />
-        ) : (
-          <AddButton id={NEW} onClick={() => setCreating(true)}>
-            New record
-          </AddButton>
-        ))}
+    <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
       <RecordViewsBar
         projectId={project.id}
         objectId={object.id}
         state={shown}
         onChange={setShown}
+        definition={recordDefinition(display)}
+        search={{
+          value: q,
+          onChange: setSearch,
+          label: `Search ${object.plural_name.toLowerCase()}`,
+        }}
+        actions={
+          <>
+            <RecordDisplayMenu {...shape.menu} />
+            {mayCreate && (
+              <Button id={NEW} size="sm" touch onClick={() => setCreating(true)}>
+                <PlusIcon aria-hidden />
+                {/* On a phone the button is its icon, so the bar keeps one line. */}
+                <span className="max-md:sr-only">New {object.name.toLowerCase()}</span>
+              </Button>
+            )}
+          </>
+        }
       />
+      {mayCreate && creating && (
+        <RecordForm
+          objectId={object.id}
+          onDone={(created) => {
+            if (created) return void open(created);
+            setCreating(false);
+            focusOn(NEW);
+          }}
+        />
+      )}
       {list}
-      <ShowMore pages={query} onMore={focusFirstLoaded} />
+    </div>
+  );
+}
+
+/**
+ * How the list is shown: the Object's Attributes, the one that names each record, the View shown,
+ * the reader's own display over its default, and the Display menu's props, Set default for
+ * everyone among them where the reader may change the View.
+ */
+function useRecordDisplay(project: Project, object: DataObject, viewId: string | null) {
+  const attributes = useSuspenseQuery(attributeList({ object_id: object.id })).data.items.filter(
+    (a) => !a.archived_at,
+  );
+  const naming = namingAttribute(object, attributes);
+  const row = useQuery(recordViews(project.id, object.id)).data?.items.find((v) => v.id === viewId);
+  const own = useKeyedDisplay(
+    project.id,
+    recordListKey(object.id, viewId),
+    recordViewDisplay(row, object, attributes),
+  );
+  const writes = useViewWrites(project.id, useSession());
+  const menu: RecordDisplayProps = {
+    display: own.display,
+    onChange: (change: Partial<RecordDisplay>) => own.change(change),
+    attributes,
+    naming,
+    differs: own.differs,
+    onReset: own.reset,
+    onSetDefault: row?.may_change
+      ? () => {
+          writes.update.mutate({
+            project_id: project.id,
+            view_id: row.id,
+            expected_updated_at: row.updated_at,
+            definition: { ...row.definition, ...recordDefinition(own.display) },
+          });
+          own.reset();
+        }
+      : undefined,
+    defaultFor: row && {
+      whom: row.is_shared
+        ? `everyone who opens ${row.name} in ${project.name}`
+        : `you alone, since ${row.name} is a private view`,
+      shared: row.is_shared,
+    },
+  };
+  return { attributes, naming, own, menu };
+}
+
+/**
+ * The records the list reads, 50 at a time in the display's order, with the case shown beside
+ * each when the Object's records are the subject of a Process's cases.
+ */
+function useRecordRows(
+  projectId: string,
+  object: DataObject,
+  shown: RecordListState,
+  q: string | undefined,
+  display: RecordDisplay,
+) {
+  const aboutCases =
+    useQuery(processList(projectId)).data?.items.some((p) => p.object_id === object.id) ?? false;
+  const query = useInfiniteQuery(
+    records.infiniteListOptions({
+      object_id: object.id,
+      limit: 50,
+      ...(shown.filter ? { filter: shown.filter } : {}),
+      ...(q ? { q } : {}),
+      sort: display.sort,
+      ...(display.sort === "attribute" ? { sort_attribute: display.sort_attribute } : {}),
+      direction: display.direction,
+      ...(aboutCases ? { cases: true } : {}),
+    }),
+  );
+  const pages = query.data?.pages ?? [];
+  const cases = aboutCases
+    ? new Map<string, ShownCase>(
+        pages.flatMap((page) => (page.cases ?? []).map((c) => [c.record_id, c] as const)),
+      )
+    : undefined;
+  return { query, rows: pages.flatMap((page) => page.items), cases };
+}
+
+/** What an empty list says: nothing matches, or nothing yet, with New record for who may. */
+function EmptyRecords({
+  names,
+  filtered,
+  onNew,
+}: {
+  names: { one: string; many: string };
+  filtered: boolean;
+  onNew: (() => void) | undefined;
+}) {
+  if (filtered)
+    return (
+      <p className="py-8 text-center text-muted-foreground">No {names.many.toLowerCase()} match.</p>
+    );
+  return (
+    <div className="flex flex-col items-center gap-3 py-12 text-center">
+      <p className="font-medium">No {names.many.toLowerCase()} yet</p>
+      {onNew && (
+        <Button size="sm" touch onClick={onNew}>
+          <PlusIcon aria-hidden />
+          New {names.one.toLowerCase()}
+        </Button>
+      )}
     </div>
   );
 }

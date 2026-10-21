@@ -6,9 +6,9 @@ import {
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
-import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
 import {
   AddButton,
   type CardStack,
@@ -29,8 +29,9 @@ import { useFocusOn } from "@/lib/focus";
 import { underscoreSlug } from "@/lib/form-draft";
 import { attributeTypeLabels } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { namingAttribute } from "@/lib/record-display";
 import { type Attribute, attributeList, type DataObject, objectList } from "@/lib/tables";
-import { useWrite } from "@/lib/writes";
+import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { OptionsEditor, optionsOf } from "./options-editor";
 
 /** Whose attributes a list shows: an object's, or one process's own. */
@@ -90,7 +91,16 @@ const Words = ({ words }: { words: unknown[] }) => (
 );
 
 /** A row's summary: its name, its type, a currency, a maximum, its flags, then its options. */
-function Summary({ attribute: a, objects }: { attribute: Attribute; objects: DataObject[] }) {
+function Summary({
+  attribute: a,
+  objects,
+  names = false,
+}: {
+  attribute: Attribute;
+  objects: DataObject[];
+  /** Whether its value names each record (wave 7). */
+  names?: boolean;
+}) {
   return (
     <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <span className="font-medium break-words">{a.name}</span>
@@ -100,6 +110,7 @@ function Summary({ attribute: a, objects }: { attribute: Attribute; objects: Dat
           a.config.currency,
           a.config.max !== undefined && `Maximum ${a.config.max}`,
           ...(Object.keys(flags) as (keyof typeof flags)[]).map((key) => a[key] && flags[key]),
+          names && "Names each record",
         ]}
       />
       <span className="basis-full text-muted-foreground empty:hidden">
@@ -124,6 +135,9 @@ export function AttributeList({
   const objects = useSuspenseQuery(objectList(projectId)).data.items;
   const active = rows.filter((a) => !a.archived_at);
   const archived = rows.filter((a) => a.archived_at);
+  const ownerId = "object_id" in owner ? owner.object_id : undefined;
+  const owned = objects.find((o) => o.id === ownerId);
+  const namingId = owned ? namingAttribute(owned, rows)?.id : undefined;
   const changes = (a: Attribute) => editable && !a.is_builtin;
   const order = active.filter(changes).map((a) => a.id);
   const stack = useCardStack(order, useFocusOn());
@@ -141,12 +155,15 @@ export function AttributeList({
   );
   return (
     <div className="flex flex-col gap-3">
+      {owned && (
+        <RecordNaming object={owned} attributes={active} namingId={namingId} editable={editable} />
+      )}
       {active.length ? (
         <ul aria-label="Attributes" className="flex flex-col gap-2">
           {active.map((a) => (
             <li key={a.id} className={changes(a) ? "flex flex-col" : staticRow}>
               {!changes(a) ? (
-                <Summary attribute={a} objects={objects} />
+                <Summary attribute={a} objects={objects} names={a.id === namingId} />
               ) : stack.openId === a.id ? (
                 <AttributeForm
                   attribute={a}
@@ -157,7 +174,7 @@ export function AttributeList({
                 />
               ) : (
                 <ClosedCard id={a.id} stack={stack}>
-                  <Summary attribute={a} objects={objects} />
+                  <Summary attribute={a} objects={objects} names={a.id === namingId} />
                 </ClosedCard>
               )}
             </li>
@@ -182,12 +199,91 @@ export function AttributeList({
           >
             {archived.map((a) => (
               <li key={a.id} className={staticRow}>
-                <Summary attribute={a} objects={objects} />
+                <Summary attribute={a} objects={objects} names={a.id === namingId} />
               </li>
             ))}
           </CollapsibleContent>
         </Collapsible>
       )}
+    </div>
+  );
+}
+
+/**
+ * Which Attribute names each record (wave 7, Attio's record label): a select of the Object's text
+ * and record Attributes of one value, to whoever may define it, else its words. Choosing one names
+ * every record, and every case about one, by it; a soft write, said in a toast with Undo.
+ */
+function RecordNaming({
+  object,
+  attributes,
+  namingId,
+  editable,
+}: {
+  object: DataObject;
+  attributes: Attribute[];
+  namingId: string | undefined;
+  editable: boolean;
+}) {
+  const id = useId();
+  const eligible = attributes.filter(
+    (a) => (a.type === "text" || a.type === "record_reference") && !a.is_multi_value,
+  );
+  const nameOf = (attributeId: string | null | undefined) =>
+    attributes.find((a) => a.id === attributeId)?.name;
+  const naming = useUndoableWrite("update-object", {
+    invalidates: [
+      keys.lists("objects"),
+      keys.lists("records"),
+      keys.lists("cases"),
+      keys.lists("record-cases"),
+    ],
+    undo: (_input, output) => ({
+      title: `Each ${object.name.toLowerCase()} is named by its ${
+        nameOf(output.title_attribute_id) ?? nameOf(eligible[0]?.id) ?? "first text"
+      }`,
+      revert: (send) =>
+        send("update-object", {
+          object_id: object.id,
+          title_attribute_id: object.title_attribute_id,
+        }),
+    }),
+  });
+  const current = attributes.find((a) => a.id === namingId);
+  if (!editable || eligible.length === 0)
+    return current ? (
+      <p className="text-muted-foreground">Each record is named by its {current.name}.</p>
+    ) : null;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor={id} className="text-muted-foreground">
+          Each record is named by
+        </label>
+        <NativeSelect
+          id={id}
+          size="sm"
+          className="w-48"
+          value={object.title_attribute_id ?? ""}
+          disabled={naming.isPending}
+          onChange={(event) =>
+            naming.mutate({
+              object_id: object.id,
+              title_attribute_id: event.target.value || null,
+            })
+          }
+        >
+          <NativeSelectOption value="">
+            {eligible[0] ? `The first, now ${eligible[0].name}` : "Its first text"}
+          </NativeSelectOption>
+          {eligible.map((a) => (
+            <NativeSelectOption key={a.id} value={a.id}>
+              {a.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      {naming.error && <ErrorMessage error={naming.error} />}
     </div>
   );
 }

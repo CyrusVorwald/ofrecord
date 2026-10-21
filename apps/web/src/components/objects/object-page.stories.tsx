@@ -12,6 +12,7 @@ import {
   partyObject,
   purchasing,
   recordRow,
+  wide,
   withShell,
 } from "@/testing/stories";
 import { ObjectPage, useObjectCrumbs } from "./object-page";
@@ -24,9 +25,15 @@ const queries = [
     { items: [attributeRow(1, "amount", "currency")], next_cursor: null },
   ],
   [
-    records.infiniteListOptions({ object_id: OBJECT_ID, limit: 50 }).queryKey,
-    { pages: [{ items: [recordRow(1)], next_cursor: null }], pageParams: [undefined] },
+    records.infiniteListOptions({
+      object_id: OBJECT_ID,
+      limit: 50,
+      sort: "created",
+      direction: "asc",
+    }).queryKey,
+    { pages: [{ items: [recordRow(1)], next_cursor: null, total: 1 }], pageParams: [undefined] },
   ],
+  [keys.viewPreferences(PROJECT_ID), { items: [] }],
   [
     attributeList({ object_id: partyObject.id }).queryKey,
     {
@@ -82,13 +89,14 @@ export const Attributes: Story = {
 /** The Records tab: the object's records, each a link to its page, to one who may not add one. */
 export const Records: Story = {
   args: { tab: "records" },
+  globals: wide,
   play: async ({ canvas }) => {
-    const list = within(canvas.getByRole("list", { name: "Purchase requests" }));
-    await expect(list.getByRole("link", { name: /^Sentinel vendor 1/ })).toHaveAttribute(
+    const table = within(canvas.getByRole("table", { name: "Purchase requests" }));
+    await expect(table.getByRole("link", { name: "Sentinel vendor 1" })).toHaveAttribute(
       "href",
       `/projects/purchasing/objects/purchase-request/records/${recordRow(1).id}`,
     );
-    await expect(canvas.queryByRole("button", { name: "New record" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "New purchase request" })).toBeNull();
   },
 };
 

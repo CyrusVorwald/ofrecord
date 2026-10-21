@@ -3,12 +3,12 @@ import type { QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { Input } from "@ofrecord/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { countedFieldsOf, FieldMenu, joined } from "@/components/query/field-menu";
+import { SearchField } from "@/components/search-field";
 import { tabLink } from "@/components/tab-link";
-import { listDefaults } from "@/lib/case-list";
 import { useViewFollows } from "@/lib/follows";
 import { useRecordQueryFields } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
@@ -39,11 +39,24 @@ export function RecordViewsBar({
   objectId,
   state,
   onChange,
+  definition,
+  search,
+  actions,
 }: {
   projectId: string;
   objectId: string;
   state: RecordListState;
   onChange: (state: RecordListState) => void;
+  /** The order and columns shown, which a new View saves with its filter (`recordDefinition`). */
+  definition: Omit<ViewRow["definition"], "filter">;
+  /** The search, bound to the address's `q`. */
+  search?: {
+    value: string | undefined;
+    onChange: (q: string | undefined, replace: boolean) => void;
+    label: string;
+  };
+  /** At the end of the filter row: the display and New record, as Attio's toolbar ends. */
+  actions?: ReactNode;
 }) {
   const session = useSession();
   const saved = useQuery(recordViews(projectId, objectId)).data?.items ?? [];
@@ -67,7 +80,7 @@ export function RecordViewsBar({
       target: "records",
       object_id: objectId,
       definition: {
-        ...listDefaults,
+        ...definition,
         ...(state.filter ? { filter: state.filter } : {}),
       },
     });
@@ -143,7 +156,8 @@ export function RecordViewsBar({
           </div>
         )}
       </div>
-      <div className="-ml-2 flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
+        {search && <SearchField {...search} />}
         <FieldMenu
           fields={fields}
           onAdd={(condition) => onChange({ ...state, filter: joined(state.filter, condition) })}
@@ -165,6 +179,7 @@ export function RecordViewsBar({
             Clear filters
           </Button>
         )}
+        {actions && <div className="ml-auto flex items-center gap-1">{actions}</div>}
       </div>
       {(writes.create.error ?? writes.update.error) && (
         <ErrorMessage error={writes.create.error ?? writes.update.error} />

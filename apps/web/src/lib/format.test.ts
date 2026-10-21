@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   byDay,
   formatAge,
+  formatAgo,
   formatDate,
   formatDateTime,
   formatHours,
@@ -77,5 +78,18 @@ describe("a list grouped by day", () => {
       { heading: formatDate(at[3] as string), items: [at[3]] },
     ]);
     expect(formatTime(at[0] as string)).toBe("14:02 UTC");
+  });
+});
+
+describe("how long ago, in words", () => {
+  const now = new Date("2026-10-20T12:00:00.000Z");
+  const ago = (ms: number) => formatAgo(new Date(now.getTime() - ms).toISOString(), now);
+  it("says minutes, hours, and days, then the date from a week back", () => {
+    expect(ago(10_000)).toBe("just now");
+    expect(ago(60_000)).toBe("1 minute ago");
+    expect(ago(5 * 60_000)).toBe("5 minutes ago");
+    expect(ago(2 * 3_600_000)).toBe("2 hours ago");
+    expect(ago(3 * 86_400_000)).toBe("3 days ago");
+    expect(ago(8 * 86_400_000)).toBe("12 October 2026");
   });
 });

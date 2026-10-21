@@ -40,11 +40,11 @@ const answer = (items: CaseListItem[], projects: Listed[], next_cursor: string |
 const meta = {
   title: "Records/Record cases",
   component: RecordCases,
-  args: { recordId: id },
+  args: { recordId: id, name: "Sentinel record name" },
   parameters: { queries: answer([], []) },
   decorators: [
     (Story) => (
-      <div className="w-80 p-4">
+      <div className="w-96 p-4">
         <Story />
       </div>
     ),
@@ -139,5 +139,44 @@ export const SeveralProjects: Story = {
       "href",
       expect.stringMatching(/^\/projects\/purchasing\/cases\//),
     );
+  },
+};
+
+/**
+ * On a record's page a case titled by the record's own name leads with its process, and a long
+ * "waiting on" wraps in the narrow column rather than being cut (OBJ-X1, OR-1).
+ */
+export const TitledByTheRecord: Story = {
+  name: "Titled by the record",
+  parameters: {
+    queries: answer(
+      [
+        caseRow(3, {
+          title: "Sentinel record name",
+          summary: {
+            active_stages: [{ id: "review", name: "Sentinel review" }],
+            open_requirements: [
+              openRequirement({
+                id: "approval",
+                name: "Sentinel approval",
+                waiting_on: "Sentinel waiting on Marisol Tan of Brindle Creek Food Pantry",
+                due_text: "Due 9 November 2026",
+              }),
+            ],
+            overdue: false,
+          },
+        }),
+      ],
+      [listed(purchasing(), 1)],
+    ),
+  },
+  play: async ({ canvas }) => {
+    const row = canvas.getByRole("link", { name: /^Case 3/ });
+    await expect(within(row).queryByText("Sentinel record name")).toBeNull();
+    await expect(within(row).getByText("Sentinel purchase")).toBeVisible();
+    await expect(within(row).getByText(/Sentinel waiting on Marisol Tan/)).toBeVisible();
+    // Nothing in the row is cut: it wraps within the column.
+    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    await expect(within(row).getByText("Due 9 November 2026")).toBeVisible();
   },
 };

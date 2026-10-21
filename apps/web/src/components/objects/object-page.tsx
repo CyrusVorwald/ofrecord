@@ -1,3 +1,4 @@
+import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useParams } from "@tanstack/react-router";
 import { RecordList } from "@/components/records/record-list";
@@ -18,11 +19,15 @@ export async function loadObject(queryClient: QueryClient, projectId: string, sl
 
 /** An object's page at `tab`, as its route loads and shows it: not found for a slug no object has. */
 export const objectRoute = (tab: "records" | "attributes") => ({
-  // A favourite View of Records opens its list (`view`), as the sidebar links it.
-  validateSearch: (search: Record<string, unknown>): { view?: string } =>
-    typeof search.view === "string" && /^[0-9a-f-]{36}$/i.test(search.view)
+  // A favourite View of Records opens its list (`view`), as the sidebar links it; `q` is the search.
+  validateSearch: (search: Record<string, unknown>): { view?: string; q?: string } => ({
+    ...(typeof search.view === "string" && /^[0-9a-f-]{36}$/i.test(search.view)
       ? { view: search.view }
-      : {},
+      : {}),
+    ...(typeof search.q === "string" && search.q.trim() && search.q.length <= MAX_SLUG_LENGTH
+      ? { q: search.q }
+      : {}),
+  }),
   loader: (match: {
     context: { queryClient: QueryClient; project: Project };
     params: { objectSlug: string };
@@ -86,6 +91,7 @@ export function ObjectPage({
       crumbs={useObjectCrumbs(project, object)}
       heading={object.plural_name}
       headingId="object-heading"
+      fill={tab === "records"}
     >
       <nav aria-label={object.plural_name} className="-mt-2 flex gap-4 border-b">
         <Link

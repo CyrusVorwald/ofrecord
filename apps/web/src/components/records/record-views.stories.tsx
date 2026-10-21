@@ -72,6 +72,7 @@ const meta = {
     objectId: object.id,
     state: { viewId: null, filter: undefined },
     onChange: fn(),
+    definition: { sort: "created", direction: "asc", group: "none", columns: [] },
   },
   render: function Render(args) {
     const [state, setState] = useState<RecordListState>(args.state);

@@ -66,7 +66,7 @@ export const List: Story = {
     const list = within(canvas.getByRole("list", { name: "Attributes" }));
     await expect(list.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Sentinel amountCurrencyUSDRequired",
-      "Sentinel vendorTextUnique",
+      "Sentinel vendorTextUniqueNames each record",
       "Sentinel categoryChoiceSentinel equipment, Sentinel services",
       "Sentinel scoreRatingMaximum 5",
     ]);

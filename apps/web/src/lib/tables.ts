@@ -142,6 +142,9 @@ export const recordOptions = (id: string, asOf?: string) =>
   readUnder("records", "get-records-by-ids", { ids: [id], ...(asOf ? { as_of: asOf } : {}) });
 /** A record's cases in every project the reader can read, page by page, replicated as a case list. */
 export const recordCases = defineCollection("record-cases", "list-record-cases", { model: "case" });
+/** Records found by name across a Project, as the command palette finds them (wave 7). */
+export const recordSearch = (params: Input<"search-records">) =>
+  readUnder("record-search", "search-records", params);
 /** Every value a record and its cases held, with when each held, page by page. */
 export const recordHistory = defineCollection("record-history", "get-record-history");
 const assignments = defineCollection("assignments", "list-assignments", { model: "assignment" });

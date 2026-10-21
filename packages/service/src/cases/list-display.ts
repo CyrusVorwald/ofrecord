@@ -109,11 +109,7 @@ const oneValue = (a: QueryAttribute, time: QueryTime, part: SQL, record = sql`c.
 const refuse = (path: string, message: string) => invalid(message, [{ path: [path], message }]);
 
 /** The Attribute a key names, refusing one the list cannot group or order by. */
-export function attributeOf(
-  catalog: QueryCatalog,
-  key: string | undefined,
-  path: string,
-): QueryAttribute {
+function attributeOf(catalog: QueryCatalog, key: string | undefined, path: string): QueryAttribute {
   if (key === undefined)
     throw refuse(
       path,
@@ -423,8 +419,7 @@ export function caseListDisplay(
 }
 
 /**
- * A records list's display as a View or a reader's preference holds it (wave 7, the schema's
- * `RecordViewDefinition`): an order as made or by an Attribute the list can order by, no grouping,
+ * A records list's display as a View or a reader's preference holds it (wave 7): an order as made or by an Attribute the list can order by, no grouping,
  * sub-grouping, or finished cases, and columns that are the Object's Attributes; each refusal at
  * its path under `at`.
  */

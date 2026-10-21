@@ -1,0 +1,435 @@
+import type { CaseListItem } from "@ofrecord/schemas";
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CalendarIcon,
+  CircleDollarSignIcon,
+  ClockIcon,
+  EyeOffIcon,
+  HashIcon,
+  Link2Icon,
+  ListIcon,
+  type LucideIcon,
+  MailIcon,
+  MapPinIcon,
+  PhoneIcon,
+  SquareCheckIcon,
+  StarIcon,
+  TagsIcon,
+  TypeIcon,
+  UserIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { rowLink } from "@/components/list-rows";
+import { Overdue } from "@/components/status";
+import { textLink } from "@/components/tab-link";
+import type { useListNavigation } from "@/hooks/use-list-navigation";
+import { useMedium } from "@/hooks/use-medium";
+import { caseStateLabels } from "@/lib/format";
+import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
+import type { Attribute, RecordRow } from "@/lib/tables";
+
+/** The case a records list shows beside a record (`list-records` with `cases`). */
+export interface ShownCase {
+  case: CaseListItem;
+  project_slug: string;
+  more: number;
+}
+
+const typeIcons: Record<string, LucideIcon> = {
+  text: TypeIcon,
+  email: MailIcon,
+  phone: PhoneIcon,
+  number: HashIcon,
+  rating: StarIcon,
+  currency: CircleDollarSignIcon,
+  date: CalendarIcon,
+  timestamp: ClockIcon,
+  checkbox: SquareCheckIcon,
+  select: ListIcon,
+  multi_select: TagsIcon,
+  location: MapPinIcon,
+  record_reference: Link2Icon,
+  actor_reference: UserIcon,
+};
+const rightAligned = new Set(["number", "rating", "currency"]);
+
+type ItemProps = ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+
+export interface RecordTableProps {
+  /** The Object's singular and plural names: "Party", "Parties". */
+  names: { one: string; many: string };
+  projectSlug: string;
+  objectSlug: string;
+  rows: RecordRow[];
+  /** The Attribute columns shown beside the name, in order. */
+  columns: Attribute[];
+  /** The Attribute that names each record, whose header orders by the name. */
+  naming: Attribute | undefined;
+  display: RecordDisplay;
+  onDisplay: (change: Partial<RecordDisplay>) => void;
+  /** Present when the Object's records are the subject of cases: the case shown beside each. */
+  cases?: Map<string, ShownCase> | undefined;
+  total: number | null;
+  itemProps: (id: string) => ItemProps;
+  /** Opens a record, as a press on its row anywhere but a link does. */
+  onOpen: (id: string) => void;
+}
+
+/**
+ * An Object's Records as a table, as Attio's table view and Notion's database show them: a header
+ * held at the top with each column's name and type, whose menu orders by it or hides it (the
+ * reader's own display); 36 px rows, the name first and held at the left, the row's link and the
+ * keys' target, a press anywhere on the row opening it; the case beside each record when the
+ * Object's records are the subject of cases; and the count at the foot. Below 768 px each record
+ * is two lines: its name, then its case or first values.
+ */
+export function RecordTable(props: RecordTableProps) {
+  const medium = useMedium();
+  return medium ? <Table {...props} /> : <Rows {...props} />;
+}
+
+function Table({
+  names,
+  projectSlug,
+  objectSlug,
+  rows,
+  columns,
+  naming,
+  display,
+  onDisplay,
+  cases,
+  total,
+  itemProps,
+  onOpen,
+}: RecordTableProps) {
+  const sortedBy = (a: Attribute | undefined) =>
+    a && display.sort === "attribute" && display.sort_attribute === columnKey(a)
+      ? display.direction
+      : undefined;
+  const header = (a: Attribute | undefined, label: string, hidable: boolean) => (
+    <HeaderMenu
+      label={label}
+      icon={a ? typeIcons[a.type] : undefined}
+      sorted={sortedBy(a)}
+      onSort={
+        a && ordersBy(a)
+          ? (direction) => onDisplay({ sort: "attribute", sort_attribute: columnKey(a), direction })
+          : undefined
+      }
+      onHide={
+        hidable && a
+          ? () => onDisplay({ columns: display.columns.filter((c) => c !== columnKey(a)) })
+          : undefined
+      }
+      align={a && rightAligned.has(a.type) ? "right" : "left"}
+    />
+  );
+  return (
+    <table aria-label={names.many} className="w-full border-separate border-spacing-0 text-sm">
+      <thead className="sticky top-0 z-20 bg-background">
+        <tr>
+          <th scope="col" className={cn(cellClass, nameCell, "z-30 bg-background p-0")}>
+            {header(naming, naming?.name ?? "Name", false)}
+          </th>
+          {cases && (
+            <th scope="col" className={cn(cellClass, "min-w-[30rem] p-0")}>
+              <span className="flex h-9 items-center px-3 font-medium text-muted-foreground">
+                Case
+              </span>
+            </th>
+          )}
+          {columns.map((a) => (
+            <th key={a.id} scope="col" className={cn(cellClass, "min-w-40 p-0")}>
+              {header(a, a.name, true)}
+            </th>
+          ))}
+          {/* The rest of the width, so the last column keeps its own. */}
+          <th aria-hidden className="w-full border-b" />
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((record) => (
+          // A press anywhere on the row opens it, as on Attio's and Linear's lists; the keys reach
+          // the row's link, its name.
+          <tr
+            key={record.id}
+            className="group cursor-pointer"
+            onClick={(event) => {
+              if (!(event.target as Element).closest("a, button")) onOpen(record.id);
+            }}
+          >
+            <th scope="row" className={cn(cellClass, nameCell, "bg-background p-0 font-normal")}>
+              <Link
+                to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
+                params={{ projectSlug, objectSlug, recordId: record.id }}
+                {...itemProps(record.id)}
+                className={cn(rowLink, "flex h-9 items-center truncate px-3 font-medium")}
+              >
+                {record.title ?? names.one}
+              </Link>
+            </th>
+            {cases && (
+              <td className={cn(cellClass, "min-w-[30rem] max-w-[36rem] px-3 py-1.5")}>
+                <CaseCell shown={cases.get(record.id)} />
+              </td>
+            )}
+            {columns.map((a) => (
+              <td
+                key={a.id}
+                className={cn(
+                  cellClass,
+                  "max-w-64 truncate px-3",
+                  rightAligned.has(a.type) && "text-right tabular-nums",
+                )}
+              >
+                <Value record={record} attribute={a} projectSlug={projectSlug} />
+              </td>
+            ))}
+            <td className="border-b group-hover:bg-muted/50" />
+          </tr>
+        ))}
+      </tbody>
+      {total !== null && (
+        <tfoot>
+          <tr>
+            <td
+              colSpan={columns.length + (cases ? 3 : 2)}
+              className="h-9 px-3 text-muted-foreground tabular-nums"
+            >
+              {counted(total, names)}
+            </td>
+          </tr>
+        </tfoot>
+      )}
+    </table>
+  );
+}
+
+/** Every cell's line and its hover, the row's tint under the pointer and on the keys' row. */
+const cellClass =
+  "h-9 border-r border-b text-left align-middle group-hover:bg-muted/50 group-has-[[data-active]]:bg-muted/50";
+const nameCell = "sticky left-0 z-10 w-64 max-w-64 min-w-56";
+
+/** "34 purchase requests", "1 party". */
+const counted = (total: number, names: { one: string; many: string }) =>
+  `${total} ${(total === 1 ? names.one : names.many).toLowerCase()}`;
+
+/** One value as the server words it, a reference a link to the record it names. */
+function Value({
+  record,
+  attribute,
+  projectSlug,
+}: {
+  record: RecordRow;
+  attribute: Attribute;
+  projectSlug: string;
+}) {
+  const fact = record.facts.find((f) => f.slug === attribute.slug);
+  if (!fact) return null;
+  return fact.reference ? (
+    <RecordLink reference={fact.reference} projectSlug={projectSlug}>
+      {fact.text}
+    </RecordLink>
+  ) : (
+    <span title={fact.text}>{fact.text}</span>
+  );
+}
+
+/** A link to the record a reference names, on its own Object's page in this Project. */
+export function RecordLink({
+  reference,
+  projectSlug,
+  className,
+  children,
+}: {
+  reference: { record_id: string; object_slug: string };
+  projectSlug: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
+      params={{ projectSlug, objectSlug: reference.object_slug, recordId: reference.record_id }}
+      className={cn(textLink, className)}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * Where a record's case stands (product principle 1): its number, the first open requirement with
+ * whom it waits on and its deadline, else its stage, or how it ended; "+2" when it has more.
+ */
+function CaseCell({ shown }: { shown: ShownCase | undefined }) {
+  if (!shown) return null;
+  const { case: row, project_slug, more } = shown;
+  const [first] = row.summary.open_requirements;
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-muted-foreground">
+      <Link
+        to="/projects/$projectSlug/cases/$caseId"
+        params={{ projectSlug: project_slug, caseId: row.id }}
+        className={cn(textLink, "shrink-0 text-foreground tabular-nums")}
+      >
+        Case {row.number}
+      </Link>
+      {row.final_state ? (
+        <span>{caseStateLabels[row.final_state]}</span>
+      ) : (
+        <>
+          {/* Its stage when nothing waits, else the first requirement says where it stands. */}
+          {!first && row.summary.active_stages.length > 0 && (
+            <span>{row.summary.active_stages.map((s) => s.name).join(", ")}</span>
+          )}
+          {first && (
+            <span className="min-w-0">
+              <span className="text-foreground">{first.name}</span>
+              <span aria-hidden> · </span>
+              <span className="sr-only">, </span>
+              {first.waiting_on}
+              {first.due_text && (
+                <>
+                  <span aria-hidden> · </span>
+                  <span className="sr-only">, </span>
+                  {first.overdue ? <Overdue /> : first.due_text}
+                </>
+              )}
+            </span>
+          )}
+        </>
+      )}
+      {more > 0 && (
+        <span className="tabular-nums">
+          +{more}
+          <span className="sr-only"> more {more === 1 ? "case" : "cases"}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A column's header: its type's icon and name, whose menu orders by it either way or hides it. */
+function HeaderMenu({
+  label,
+  icon: Icon,
+  sorted,
+  onSort,
+  onHide,
+  align,
+}: {
+  label: string;
+  icon: LucideIcon | undefined;
+  sorted: "asc" | "desc" | undefined;
+  onSort: ((direction: "asc" | "desc") => void) | undefined;
+  onHide: (() => void) | undefined;
+  align: "left" | "right";
+}) {
+  const Arrow = sorted === "desc" ? ArrowDownIcon : ArrowUpIcon;
+  const content = (
+    <>
+      {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+      <span className="truncate">{label}</span>
+      {sorted && (
+        <Arrow
+          role="img"
+          aria-label={sorted === "asc" ? "ascending" : "descending"}
+          className="size-3.5 shrink-0 text-foreground"
+        />
+      )}
+    </>
+  );
+  const shape = cn(
+    "flex h-9 w-full items-center justify-start gap-1.5 rounded-none px-3 font-medium text-muted-foreground",
+    align === "right" && "flex-row-reverse",
+  );
+  if (!onSort && !onHide) return <span className={shape}>{content}</span>;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" className={shape} />}>
+        {content}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        {onSort && (
+          <>
+            <DropdownMenuItem onClick={() => onSort("asc")}>
+              <ArrowUpIcon aria-hidden />
+              Sort ascending
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onSort("desc")}>
+              <ArrowDownIcon aria-hidden />
+              Sort descending
+            </DropdownMenuItem>
+          </>
+        )}
+        {onHide && (
+          <DropdownMenuItem onClick={onHide}>
+            <EyeOffIcon aria-hidden />
+            Hide column
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Below 768 px: each record two lines, its name, then its case or its first values. */
+function Rows({
+  names,
+  projectSlug,
+  objectSlug,
+  rows,
+  columns,
+  cases,
+  total,
+  itemProps,
+}: RecordTableProps) {
+  return (
+    <div className="flex flex-col">
+      <ul aria-label={names.many} className="flex flex-col divide-y border-y">
+        {rows.map((record) => {
+          const shown = cases?.get(record.id);
+          const facts = columns
+            .flatMap((a) => record.facts.find((f) => f.slug === a.slug) ?? [])
+            .slice(0, 2);
+          return (
+            <li key={record.id} className="relative">
+              <Link
+                to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
+                params={{ projectSlug, objectSlug, recordId: record.id }}
+                {...itemProps(record.id)}
+                className={cn(rowLink, "flex min-h-11 flex-col justify-center gap-0.5 py-2")}
+              >
+                <span className="font-medium break-words">{record.title ?? names.one}</span>
+                {!shown && facts.length > 0 && (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {facts.map((f) => f.text).join(" · ")}
+                  </span>
+                )}
+              </Link>
+              {shown && (
+                <span className="block px-4 pb-2 text-xs">
+                  <CaseCell shown={shown} />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {total !== null && (
+        <p className="px-4 pt-3 text-muted-foreground tabular-nums">{counted(total, names)}</p>
+      )}
+    </div>
+  );
+}

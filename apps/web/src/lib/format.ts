@@ -52,6 +52,21 @@ export function formatAge(instant: string, now: Date = new Date()): string {
 }
 
 /**
+ * How long ago an instant was, in words, as a history line says it: "just now", "5 minutes ago",
+ * "2 hours ago", "3 days ago", and from a week back its date, "27 September 2026".
+ */
+export function formatAgo(instant: string, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - new Date(instant).getTime()) / 60_000);
+  const of = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return of(minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return of(hours, "hour");
+  const days = Math.floor(hours / 24);
+  return days < 7 ? of(days, "day") : formatDate(instant);
+}
+
+/**
  * A share as a whole percent, "80%", never 0% or 100% unless exactly that ("under 1%", "over
  * 99%"); "None" where nothing was measured.
  */
