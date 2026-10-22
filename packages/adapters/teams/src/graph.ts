@@ -138,24 +138,26 @@ interface DelegatedAccess {
 
 /**
  * A person's access tokens, each held by the refresh token that got it until a minute before it
- * ends. A renewal is always waited for, never made beside the call, so the refresh token Entra
- * rotates to reaches the caller whose transaction keeps it (`grant.rotated`).
+ * ends. A renewal is always waited for, never made beside the call, and every caller waiting on it
+ * is told the refresh token Entra rotated to (`grant.rotated`), so each caller's transaction keeps
+ * it, and none is lost when the one that started the renewal rolls back.
  */
 function delegatedTokens(
   refresh: ReturnType<typeof microsoftSignIn>["refresh"],
   clock: Clock,
 ): (grant: ContextGrant) => Promise<DelegatedAccess> {
-  type Held = { grant: ContextGrant; token: HeldToken<DelegatedAccess> };
+  type Held = { waiting: Set<ContextGrant>; token: HeldToken<DelegatedAccess> };
   const held = new Map<string, Held>();
-  const make = (grant: ContextGrant): Held => {
+  const make = (refreshToken: string): Held => {
+    let current = refreshToken;
     const entry: Held = {
-      grant,
+      waiting: new Set(),
       token: heldToken(
         async () => {
-          const asked = entry.grant;
-          const got = await refresh(asked.refreshToken);
-          if (got.refreshToken !== asked.refreshToken) {
-            asked.rotated?.(got.refreshToken);
+          const got = await refresh(current);
+          if (got.refreshToken !== current) {
+            current = got.refreshToken;
+            for (const grant of entry.waiting) grant.rotated?.(got.refreshToken);
             held.set(got.refreshToken, entry);
           }
           return {
@@ -168,16 +170,19 @@ function delegatedTokens(
     };
     return entry;
   };
-  return (grant) => {
+  return async (grant) => {
     let entry = held.get(grant.refreshToken);
     if (!entry) {
       if (held.size > 500) held.clear();
-      entry = make(grant);
+      entry = make(grant.refreshToken);
       held.set(grant.refreshToken, entry);
     }
-    // A renewal asks with the latest caller's grant, which keeps what Entra rotates to.
-    entry.grant = grant;
-    return entry.token.get();
+    entry.waiting.add(grant);
+    try {
+      return await entry.token.get();
+    } finally {
+      entry.waiting.delete(grant);
+    }
   };
 }
 

@@ -184,6 +184,21 @@ describe("outlook mail", () => {
     expect(grant.refreshToken).not.toBe(first);
   });
 
+  it("tells every caller that waited on one renewal the refresh token Entra rotated to", async () => {
+    fresh();
+    const { outlook, grant } = await grantFor("reviewer@example.com");
+    const first = grant.refreshToken;
+    const other = { ...grant, rotated: (next: string) => kept.push(next) };
+    const kept: string[] = [];
+    const url = fake.graph.outlookLink("AAMkAGreviewer-budget-1");
+    await Promise.all([
+      outlook.resolve({ account: null, url, access: { grant } }),
+      outlook.resolve({ account: null, url, access: { grant: other } }),
+    ]);
+    expect(grant.refreshToken).not.toBe(first);
+    expect(kept).toEqual([grant.refreshToken]);
+  });
+
   it("marks a thread among the domain's own people inside", async () => {
     fresh();
     const { outlook, grant } = await grantFor("reviewer@example.com");

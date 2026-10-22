@@ -18,14 +18,20 @@ export interface HeldToken<T> {
  * A token held in memory until near its end, as the AWS SDK and Google's auth library hold one:
  * served as it is until `advisoryMs` before it ends; inside that window renewed beside the call
  * while the held one still serves, a renewal that fails kept for the next use; inside `mandatoryMs`
- * the call waits for the renewal. One renewal runs at a time, shared by every call that waits.
+ * the call waits for the renewal. One renewal runs at a time, shared by every call that waits, and
+ * one beside the call that failed is not tried again for five seconds.
  */
+/** How long a renewal beside the call waits after one failed, so a refusing service is not asked at the call rate. */
+const RENEW_PAUSE_MS = 5000;
+
 export function heldToken<T>(
   fetchToken: () => Promise<Expiring<T>>,
   { advisoryMs, mandatoryMs, clock }: { advisoryMs: number; mandatoryMs: number; clock: Clock },
 ): HeldToken<T> {
   let held: Expiring<T> | undefined;
   let renewal: Promise<Expiring<T>> | undefined;
+  /** When a renewal beside the call last failed, so the next waits a few seconds. */
+  let failedAt = Number.NEGATIVE_INFINITY;
   const renew = () =>
     (renewal ??= fetchToken()
       .then((token) => (held = token))
@@ -40,7 +46,11 @@ export function heldToken<T>(
       const left = (held?.expiresAt ?? Number.POSITIVE_INFINITY) - clock.now().getTime();
       if (held && left > advisoryMs) return held.value;
       if (held && left > mandatoryMs) {
-        renew().catch(() => undefined);
+        const now = clock.now().getTime();
+        if (now - failedAt >= RENEW_PAUSE_MS)
+          renew().catch(() => {
+            failedAt = now;
+          });
         return held.value;
       }
       return (await renew()).value;

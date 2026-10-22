@@ -4,7 +4,7 @@ import {
   codeOfStatus,
   isJsonObject,
   PortError,
-  providerRefusal,
+  statusRefusal,
 } from "@ofrecord/ports";
 
 /** Workload identity federation's settings, the `ANTHROPIC_` ones (docs/deployment-profiles.md). */
@@ -37,7 +37,7 @@ type Token = { token: string; expiresAt: number };
 
 /** A refusal by its status (`codeOfStatus`), as the vendor client's, until the SDK reads them. */
 const byStatus = (who: string) => (answered: { status: number; headers: Headers }) =>
-  providerRefusal(
+  statusRefusal(
     codeOfStatus(answered.status),
     `The ${who} answered ${answered.status}.`,
     answered,

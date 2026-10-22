@@ -25,6 +25,8 @@ let receiver: Awaited<ReturnType<typeof serve>>;
 /** How many Graph reads are answered 401 before the fake answers, and how often a token was asked. */
 let graphRefusals = 0;
 let tokenAsks = 0;
+/** One Graph answer given in place of the fake's, for the refusal-wording test. */
+let graphAnswer: Response | undefined;
 
 beforeAll(async () => {
   receiver = await serve(async (request) => {
@@ -39,7 +41,11 @@ beforeAll(async () => {
   handle = async (request) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith("/oauth2/v2.0/token")) tokenAsks += 1;
-    else if (path.includes("/v1.0/") && graphRefusals > 0) {
+    else if (path.includes("/v1.0/") && graphAnswer) {
+      const answer = graphAnswer;
+      graphAnswer = undefined;
+      return answer;
+    } else if (path.includes("/v1.0/") && graphRefusals > 0) {
       graphRefusals -= 1;
       return new Response(null, { status: 401 });
     }
@@ -209,6 +215,15 @@ describe("graph meetings", () => {
     expect(code(404)).toBe("not_found");
     expect(code(429)).toBe("rate_limited");
     expect(code(500)).toBe("provider_error");
+  });
+
+  it("names Graph's refusal by its status alone, never by the words it sent", async () => {
+    graphAnswer = new Response('{"error":{"message":"secret words MARK-77"}}', { status: 403 });
+    const error = await port()
+      .resolve(fake.graph.joinUrl("transcribed"))
+      .catch((e) => e);
+    expect(error).toMatchObject({ code: "not_consented", status: 403 });
+    expect(error.message).toBe("The Microsoft Graph API answered 403.");
   });
 
   it("refuses a notification that names no subscription", () => {
