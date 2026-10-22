@@ -225,9 +225,7 @@ describe("what the checks found (wave 7, IW-3)", () => {
     clear: number,
     running = 0,
     set_up = true,
-  ) => ({
-    checks: { concerns, unsettled, clear, running, set_up },
-  });
+  ) => ({ concerns, unsettled, clear, running, set_up });
   it("puts a row in the worst group its checks found, a concern before not sure, and none ran last", () => {
     expect(checkGroupOf(checks(1, 1, 1))).toBe("concern");
     expect(checkGroupOf(checks(0, 2, 1))).toBe("unsettled");
@@ -238,13 +236,16 @@ describe("what the checks found (wave 7, IW-3)", () => {
     expect(checkGroupOf(checks(0, 0, 0, 0, false))).toBe("none");
   });
   it("keeps the deadline order inside each group", () => {
-    const rows = [
-      { id: "a", ...checks(0, 0, 0, 0, false) },
-      { id: "b", ...checks(1, 0, 0) },
-      { id: "c", ...checks(0, 0, 1) },
-      { id: "d", ...checks(2, 0, 0) },
-    ];
-    expect(ids(byCheckGroup(rows))).toEqual(["b", "d", "c", "a"]);
+    const found = {
+      a: checks(0, 0, 0, 0, false),
+      b: checks(1, 0, 0),
+      c: checks(0, 0, 1),
+      d: checks(2, 0, 0),
+    };
+    const rows = (["a", "b", "c", "d"] as const).map((id) => ({ id }));
+    expect(ids(byCheckGroup(rows, (r) => found[r.id]))).toEqual(["b", "d", "c", "a"]);
+    // A row whose signals are not read yet has no check results to group by.
+    expect(checkGroupOf(undefined)).toBe("none");
   });
   it("never names a group as ready or approved", () => {
     for (const name of Object.values(checkGroupNames))

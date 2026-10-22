@@ -50,6 +50,7 @@ import {
   type WorkOrder,
   type WorkSearch,
 } from "@/lib/work";
+import { signalKey, useSignals } from "@/lib/work-signals";
 import { WorkSelection } from "./work/work-selection";
 
 const deadlineNames: Record<Deadline, string> = {
@@ -68,9 +69,16 @@ export function useWorkOrder(
   grouping: WorkGrouping = "deadline",
 ) {
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
+  const signals = useSignals();
+  const checksOf = (row: AssignmentListItem) => signals[signalKey(row)]?.checks;
   const checks = order === "deadline" && grouping === "checks";
-  return useSteadyOrder(checks ? byCheckGroup(rows) : rows, `work:${order}:${grouping}`, {
-    groupOf: order === "deadline" ? (checks ? checkGroupOf : deadlineOf) : undefined,
+  return useSteadyOrder(checks ? byCheckGroup(rows, checksOf) : rows, `work:${order}:${grouping}`, {
+    groupOf:
+      order === "deadline"
+        ? checks
+          ? (row: AssignmentListItem) => checkGroupOf(checksOf(row))
+          : deadlineOf
+        : undefined,
     memory: `work@${entry}`,
   });
 }
@@ -210,8 +218,11 @@ export function AssignmentList({
     ),
   ];
   const byChecks = grouping === "checks";
+  const signals = useSignals();
   const groups = grouped
-    ? groupRuns(shown, byChecks ? checkGroupOf : deadlineOf)
+    ? groupRuns(shown, (row) =>
+        byChecks ? checkGroupOf(signals[signalKey(row)]?.checks) : deadlineOf(row),
+      )
     : [{ key: "all", rows: shown }].filter((group) => group.rows.length > 0);
   const nameOf = (key: string) =>
     (byChecks ? checkGroupNames[key as CheckGroup] : deadlineNames[key as Deadline]) ??
@@ -238,7 +249,11 @@ export function AssignmentList({
                   picked={picked}
                   project={projectKeyMap.get(row.project_id)}
                   left={row.id === held}
-                  mark={sinceLastLook(row, seenAt)}
+                  mark={sinceLastLook(
+                    { since: row.since, changed_at: signals[signalKey(row)]?.changed_at },
+                    seenAt,
+                  )}
+                  concerns={signals[signalKey(row)]?.checks.concerns ?? 0}
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(workRowId(row.id));
@@ -312,8 +327,11 @@ function AssignmentRow({
   project,
   left = false,
   mark,
+  concerns = 0,
   onClaimed,
 }: {
+  /** How many concerns its case's Checks found (wave 7, IW-3). */
+  concerns?: number;
   row: AssignmentListItem;
   /** New or changed since the reader last looked at My work. */
   mark?: "new" | "changed" | undefined;
@@ -373,7 +391,7 @@ function AssignmentRow({
           </RowTitle>
           {/* Positioned, so the fact's words to a screen reader are clipped with the line. */}
           <RowReason className="relative">
-            {row.checks.concerns > 0 && <ConcernMark count={row.checks.concerns} />}
+            {concerns > 0 && <ConcernMark count={concerns} />}
             {left ? "No longer waiting on you" : (row.ask ?? row.requirement_name)}
             {fact && (
               <>

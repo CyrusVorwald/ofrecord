@@ -57,30 +57,6 @@ export const AssignmentListItem = AssignmentRow.extend({
    * delegation in force (2); null on the caller's own.
    */
   on_behalf_of: z.string().nullable(),
-  /**
-   * What the case's Checks found, from their stored results alone (wave 7, IW-3): of the newest
-   * shown result of each Check on the case's current files and on this requirement, how many found
-   * a concern, how many were not sure or could not run, and how many found nothing. A result the
-   * sample hides is left out, and a deadline is never counted. All zero when no Check ran.
-   */
-  checks: since(
-    z.object({
-      concerns: z.int(),
-      unsettled: z.int(),
-      clear: z.int(),
-      /** Checks still running on a current file, whose results are still to come. */
-      running: z.int(),
-      /** Whether any Check is set up for the case's files, its intake form, or the requirement. */
-      set_up: z.boolean(),
-    }),
-    "2026-10-21",
-  ),
-  /**
-   * When it last changed for the caller: when it opened, or the newest notice about its case that
-   * reached them, whichever is later (wave 7, OWN-1). My work marks it new or changed when this is
-   * after `seen_at`.
-   */
-  changed_at: since(z.string(), "2026-10-21"),
 }).meta({ id: "AssignmentListItem" });
 export type AssignmentListItem = z.infer<typeof AssignmentListItem>;
 
@@ -159,6 +135,54 @@ export const listReturned = contract({
   permissions: [],
   description:
     "The requirements the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+});
+
+/**
+ * What My work marks on each of the caller's assignment rows (wave 7, IW-3, OWN-1), a read of its
+ * own beside the rows: it changes with the case and with what reaches the caller, not with the
+ * assignment the change feed sends, so a client reads it again on every change to a case.
+ */
+export const WorkSignals = z
+  .object({
+    /**
+     * What the case's Checks found, from their stored results and pending jobs alone: of the newest
+     * shown result of each Check on the case's current files and on this requirement, how many
+     * found a concern, were not sure or could not run, or found nothing; how many are still
+     * running; and whether any is set up. A result the sample hides is left out, and a deadline is
+     * never counted.
+     */
+    checks: z.object({
+      concerns: z.int(),
+      unsettled: z.int(),
+      clear: z.int(),
+      running: z.int(),
+      set_up: z.boolean(),
+    }),
+    /**
+     * When it last changed for the caller: when it opened, or the newest notice about its case
+     * that reached them, whichever is later; My work marks it new or changed after its last look.
+     */
+    changed_at: z.string(),
+  })
+  .meta({ id: "WorkSignals" });
+export type WorkSignals = z.infer<typeof WorkSignals>;
+
+export const listWorkSignals = contract({
+  name: "list-work-signals",
+  group: "assignments",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/work-signals",
+  input: z.strictObject({ assignment_ids: z.array(rowId).max(200) }),
+  output: z.object({
+    /** By the assignment's id; an assignment the caller cannot read is not named. */
+    signals: z.record(z.string(), WorkSignals),
+  }),
+  permissions: [],
+  description:
+    "For each of the assignments given, what its case's checks found (concerns, not sure or could not run, nothing, still running, and whether any is set up) and when it last changed for the caller, which My work groups and marks its rows by.",
 });
 
 export const getAssignment = contract({
@@ -380,6 +404,7 @@ export const assignmentContracts = [
   listAssignments,
   getAssignment,
   listReturned,
+  listWorkSignals,
   listDelegations,
   delegate,
   delegateAcrossProjects,

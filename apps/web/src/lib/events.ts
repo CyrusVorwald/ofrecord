@@ -179,6 +179,7 @@ function caseChanged(event: Event): QueryKey[] {
     // Where an Inbox ask stands, and what the reader returned, change with any case (wave 7).
     keys.lists("inbox-standings"),
     keys.lists("assignments", { returned: true }),
+    keys.lists("work-signals"),
   ];
 }
 /**

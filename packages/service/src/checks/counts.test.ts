@@ -1,5 +1,5 @@
 import { scriptedModel } from "@ofrecord/ports/testing";
-import type { AssignmentListItem } from "@ofrecord/schemas";
+import type { AssignmentListItem, WorkSignals } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
@@ -36,13 +36,21 @@ describe.skipIf(!hasDatabase())("what the checks found, on My work's rows", () =
       }),
     );
   };
-  const rowOf = async (caseId: string) =>
-    (
+  /** The documents row's signals, as My work reads them beside the row. */
+  const rowOf = async (caseId: string) => {
+    const row = (
       await h.run<{ items: AssignmentListItem[] }>("list-assignments", "requester", {
         mine: true,
         case_id: caseId,
       })
     ).items.find((r) => r.requirement_id === "documents");
+    const { signals } = await h.run<{ signals: Record<string, WorkSignals> }>(
+      "list-work-signals",
+      "requester",
+      { assignment_ids: row ? [row.id] : [] },
+    );
+    return row && signals[row.id];
+  };
 
   it("counts a concern and a clear result on the current quote, and none before any ran", async () => {
     const c = (await h.startPurchase({ amount: "100", vendor: "Counted" })).case;

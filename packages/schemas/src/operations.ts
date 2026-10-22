@@ -566,6 +566,12 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "list-work-signals": {
+    method: "GET",
+    path: "/work-signals",
+    pathFields: [],
+    permissions: [],
+  },
   "list-delegations": {
     method: "GET",
     path: "/delegations",

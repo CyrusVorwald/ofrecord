@@ -869,8 +869,6 @@ export function assignmentRow(
     unread_comments: 0,
     claimable: false,
     claimed_by: null,
-    checks: { concerns: 0, unsettled: 0, clear: 0, running: 0, set_up: false },
-    changed_at: "2026-09-20T09:00:00.000Z",
     on_behalf_of: null,
     ...fields,
   };

@@ -20,6 +20,7 @@ import {
   type WorkSearch,
   workParams,
 } from "@/lib/work";
+import { useWorkSignals, WorkSignalsContext } from "@/lib/work-signals";
 import { useWrite } from "@/lib/writes";
 
 /**
@@ -74,6 +75,7 @@ function WorkPage() {
   // When the reader last looked before this visit, as the server says it now: the marks it gives
   // stay until they leave.
   const seenAt = useLookedAtWork();
+  const signals = useWorkSignals(rows);
   const total = (first?.total ?? rows.length + hidden) - hidden;
   // What waits on the reader that the filters leave out (Linear's "hidden by filters").
   const hiddenByFilters = useHiddenByFilters(
@@ -98,15 +100,17 @@ function WorkPage() {
         />
       }
     >
-      <WorkView
-        rows={rows}
-        total={total}
-        more={work}
-        hiddenByFilters={hiddenByFilters}
-        seenAt={seenAt}
-        above={<DraftsGroup />}
-        below={<ReturnedGroup />}
-      />
+      <WorkSignalsContext value={signals}>
+        <WorkView
+          rows={rows}
+          total={total}
+          more={work}
+          hiddenByFilters={hiddenByFilters}
+          seenAt={seenAt}
+          above={<DraftsGroup />}
+          below={<ReturnedGroup />}
+        />
+      </WorkSignalsContext>
     </Page>
   );
 }

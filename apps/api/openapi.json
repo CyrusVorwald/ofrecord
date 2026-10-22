@@ -713,30 +713,6 @@
           "case_title": {
             "type": "string"
           },
-          "changed_at": {
-            "type": "string",
-            "x-ofrecord-since": "2026-10-21"
-          },
-          "checks": {
-            "properties": {
-              "clear": {
-                "type": "integer"
-              },
-              "concerns": {
-                "type": "integer"
-              },
-              "unsettled": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "concerns",
-              "unsettled",
-              "clear"
-            ],
-            "type": "object",
-            "x-ofrecord-since": "2026-10-21"
-          },
           "claimable": {
             "type": "boolean"
           },
@@ -890,9 +866,7 @@
           "unread_comments",
           "claimable",
           "claimed_by",
-          "on_behalf_of",
-          "checks",
-          "changed_at"
+          "on_behalf_of"
         ],
         "type": "object"
       },
@@ -21669,6 +21643,45 @@
         ],
         "type": "object"
       },
+      "WorkSignals": {
+        "properties": {
+          "changed_at": {
+            "type": "string"
+          },
+          "checks": {
+            "properties": {
+              "clear": {
+                "type": "integer"
+              },
+              "concerns": {
+                "type": "integer"
+              },
+              "running": {
+                "type": "integer"
+              },
+              "set_up": {
+                "type": "boolean"
+              },
+              "unsettled": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "concerns",
+              "unsettled",
+              "clear",
+              "running",
+              "set_up"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "checks",
+          "changed_at"
+        ],
+        "type": "object"
+      },
       "WorkingCalendar": {
         "additionalProperties": false,
         "properties": {
@@ -22077,13 +22090,6 @@
                             "null"
                           ]
                         },
-                        "seen_at": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "x-ofrecord-since": "2026-10-21"
-                        },
                         "total": {
                           "type": [
                             "integer",
@@ -22095,7 +22101,6 @@
                         "items",
                         "next_cursor",
                         "total",
-                        "seen_at",
                         "requirement_names"
                       ],
                       "type": "object"
@@ -33706,13 +33711,6 @@
                             "null"
                           ]
                         },
-                        "standings": {
-                          "additionalProperties": {
-                            "$ref": "#/components/schemas/InboxAskStanding"
-                          },
-                          "type": "object",
-                          "x-ofrecord-since": "2026-10-21"
-                        },
                         "total": {
                           "type": [
                             "integer",
@@ -33723,8 +33721,7 @@
                       "required": [
                         "items",
                         "next_cursor",
-                        "total",
-                        "standings"
+                        "total"
                       ],
                       "type": "object"
                     },
@@ -34913,6 +34910,122 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/inbox/standings": {
+      "get": {
+        "description": "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
+        "operationId": "list-inbox-standings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "notice_ids",
+            "required": true,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "standings": {
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/InboxAskStanding"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "standings"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "inbox"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },
@@ -38185,12 +38298,19 @@
                   "allOf": [
                     {
                       "properties": {
+                        "previous": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "seen_at": {
                           "type": "string"
                         }
                       },
                       "required": [
-                        "seen_at"
+                        "seen_at",
+                        "previous"
                       ],
                       "type": "object"
                     },
@@ -79241,6 +79361,122 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/work-signals": {
+      "get": {
+        "description": "For each of the assignments given, what its case's checks found (concerns, not sure or could not run, nothing, still running, and whether any is set up) and when it last changed for the caller, which My work groups and marks its rows by.",
+        "operationId": "list-work-signals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "assignment_ids",
+            "required": true,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "signals": {
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/WorkSignals"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "signals"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     }

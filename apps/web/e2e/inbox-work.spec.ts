@@ -3,7 +3,7 @@ import { api } from "./support/api.ts";
 import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
-import { inboxRow, noticeRow } from "./support/work.ts";
+import { chooseInboxRow, inboxRow, noticeRow } from "./support/work.ts";
 
 // Wave 7, inbox-work: a Return pauses the approver's deadline and keeps the case in My work under
 // "Waiting on the requester" (owner decision 2026-10-21); the Inbox row names the event and says
@@ -93,10 +93,7 @@ test("deciding in the Inbox's pane, then Done, never says the ask still waits", 
   atApproval,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
-  await onlyInboxOn(page, atApproval.caseId);
-  await page.goto("/inbox");
-  const row = noticeRow(page, atApproval.caseNumber);
-  await row.click();
+  const row = await chooseInboxRow(page, atApproval);
   const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
   await expect(pane.getByText("Approval waits on you.")).toBeVisible();
   const approve = pane.getByRole("button", { name: "Approve", exact: true });

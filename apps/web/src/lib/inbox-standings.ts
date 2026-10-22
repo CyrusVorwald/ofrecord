@@ -11,7 +11,7 @@ import { keys } from "./keys";
  * a case and every command the reader applies reads it again (`events.ts`, `command.ts`), so a row
  * never says an ask waits on the reader once they decided it.
  */
-export const standingsQuery = (noticeIds: string[]) =>
+const standingsQuery = (noticeIds: string[]) =>
   queryOptions({
     queryKey: keys.lists("inbox-standings", { notice_ids: noticeIds }),
     queryFn: ({ signal }) =>

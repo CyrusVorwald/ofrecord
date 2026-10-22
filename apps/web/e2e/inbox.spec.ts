@@ -3,7 +3,13 @@ import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
 import { axe, openSidebar, phone, toast } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { driveToApproval, driveToReviews } from "./support/purchase.ts";
-import { chooseAndReadTop, longVendor, noticeRow, paneScroller } from "./support/work.ts";
+import {
+  chooseAndReadTop,
+  chooseInboxRow,
+  longVendor,
+  noticeRow,
+  paneScroller,
+} from "./support/work.ts";
 
 // The Inbox against the running app (docs/client-architecture.md, The Inbox): what happened that
 // involves the approver, one row per case, beside the case it is about.
@@ -120,10 +126,7 @@ test("deciding from the pane sends, then keeps the row, read", async ({
   atApproval,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
-  await onlyInboxOn(page, atApproval.caseId);
-  await page.goto("/inbox");
-  const row = noticeRow(page, atApproval.caseNumber);
-  await row.click();
+  const row = await chooseInboxRow(page, atApproval);
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   // The dry run's confirmation says what it will do before it is pressed.
   await expect(approve).toHaveAccessibleDescription(/\S/);
