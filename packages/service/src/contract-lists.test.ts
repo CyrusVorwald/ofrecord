@@ -148,6 +148,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  draftSpanAuthors:
+    "Who wrote a part of a Draft's text, kept in the drafts row's provenance JSON; no column lists it.",
   authorities:
     "Written by the engine and read back as history; the column is free text the engine alone fills.",
   signInProviders:
