@@ -12,7 +12,7 @@ export type IdentityErrorCode =
   | "invalid_token"
   | "discovery_failed";
 /** `unauthorized` and `invalid_input` answer a delivery report that is not the provider's or does not parse. */
-type EmailErrorCode = "provider_error" | "unauthorized" | "invalid_input";
+type EmailErrorCode = "provider_error" | "timeout" | "unauthorized" | "invalid_input";
 type StorageErrorCode = "invalid_key" | "invalid_input" | "provider_error";
 type KmsErrorCode = "invalid_ciphertext" | "unknown_secret" | "unknown_key" | "retired_key";
 type SourceErrorCode =
@@ -25,11 +25,21 @@ type SourceErrorCode =
 type DocumentProcessingErrorCode = "provider_error";
 /** `unavailable` when the renderer cannot start; `render_failed` when one document could not be rendered. */
 type PdfRendererErrorCode = "render_failed" | "unavailable";
+/** A timestamp authority's: a digest that is not SHA-256's length is `invalid_input`, never sent. */
+type TimestampErrorCode = "provider_error" | "timeout" | "invalid_input";
 /**
- * `timeout` and `provider_error` are worth trying again; `invalid_input` is never sent, and
- * `refused`, the provider's refusal, would repeat, so neither is tried again.
+ * A provider's answer told apart by its status (`codeOfStatus`): `timeout`, `provider_error`, and
+ * `rate_limited` are worth trying again; `access_revoked` (the key or token no longer works) and
+ * `invalid_request` (the provider will not take the request as sent) are not, nor is
+ * `invalid_input`, which is never sent, nor `refused`, the provider's refusal, which would repeat.
  */
-type ModelErrorCode = "timeout" | "provider_error" | "invalid_input" | "refused";
+type ProviderErrorCode =
+  | "timeout"
+  | "provider_error"
+  | "rate_limited"
+  | "access_revoked"
+  | "invalid_request";
+type ModelErrorCode = ProviderErrorCode | "invalid_input" | "refused";
 /** A malformed UEI or day is `invalid_input`, never sent; a 429 is `provider_error` naming the status. */
 type AuditFilingsErrorCode = "invalid_input" | "timeout" | "provider_error";
 /**
@@ -47,8 +57,8 @@ type ChatErrorCode =
   | "access_revoked"
   | "rate_limited";
 
-/** As the model's: a stalled or failing provider, or an input outside the port's limits. */
-type TranscriptionErrorCode = "timeout" | "provider_error" | "invalid_input";
+/** As the model's: a provider's answer by its status, or an input outside the port's limits. */
+type TranscriptionErrorCode = ProviderErrorCode | "invalid_input";
 /**
  * A meeting platform's (meeting-platform.ts): its tenant's policy withholding transcripts, the app
  * not consented there, a meeting or transcript not found; a calendar's grant ended
@@ -79,6 +89,7 @@ export type PortErrorCode =
   | EmailErrorCode
   | StorageErrorCode
   | KmsErrorCode
+  | TimestampErrorCode
   | SourceErrorCode
   | DocumentProcessingErrorCode
   | PdfRendererErrorCode
@@ -91,12 +102,51 @@ export type PortErrorCode =
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;
-  constructor(code: C, message: string, options?: { cause?: unknown }) {
+  /** The provider's HTTP status, when it answered one. */
+  readonly status?: number;
+  /** How long the provider asked the caller to wait before trying again (`Retry-After`). */
+  readonly retryAfterMs?: number;
+  constructor(
+    code: C,
+    message: string,
+    options?: { cause?: unknown; status?: number; retryAfterMs?: number },
+  ) {
     super(message, options);
     this.name = "PortError";
     this.code = code;
+    if (options?.status !== undefined) this.status = options.status;
+    if (options?.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
   }
 }
+
+/**
+ * The codes trying again will not change (ADR 0006, section 1, Retries): a grant or consent that
+ * ended, a policy, a request the provider will not take as sent, a refusal that repeats, a
+ * credential or key that does not hold. Every other code, and every error that is not a
+ * `PortError`, is worth trying again; some on purpose, such as `retired_key` mid-package and the
+ * PDF renderer's `unavailable`.
+ */
+const FINAL = new Set<PortErrorCode>([
+  "access_revoked",
+  "not_consented",
+  "blocked_by_policy",
+  "invalid_request",
+  "invalid_input",
+  "forbidden",
+  "refused",
+  "unauthorized",
+  "invalid_token",
+  "invalid_key",
+  "invalid_ciphertext",
+  "unknown_secret",
+  "unknown_key",
+  "render_failed",
+  "gone",
+]);
+
+/** Whether `error` is a port's refusal that trying again will not change. */
+export const isFinal = (error: unknown): boolean =>
+  error instanceof PortError && FINAL.has(error.code);
 
 export function isPortError<C extends PortErrorCode>(
   error: unknown,

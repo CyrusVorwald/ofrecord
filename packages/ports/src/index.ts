@@ -78,8 +78,14 @@ export {
   simulatedFailure,
   simulatedFailureDomains,
 } from "./email.ts";
-export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
-export { boundedFetch } from "./fetch.ts";
+export { type IdentityErrorCode, isFinal, isPortError, PortError } from "./errors.ts";
+export {
+  type Answered,
+  boundedFetch,
+  codeOfStatus,
+  retryAfterMs,
+  vendorClient,
+} from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export { isJsonObject, type JsonObject, jsonAt, textOf } from "./json.ts";
@@ -106,6 +112,7 @@ export {
   timestampRequest,
   tokenInfo,
 } from "./timestamps.ts";
+export { accessTokenOf, type Expiring, type HeldToken, heldToken } from "./tokens.ts";
 export * from "./transcription.ts";
 export { certificateParts, OID, readCertificate, selfSignedCertificate } from "./x509.ts";
 
