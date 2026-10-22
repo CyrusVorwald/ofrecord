@@ -45,33 +45,70 @@ export function createDb(connectionString: string, limits: Partial<PoolLimits> =
     statement_timeout: set.statementTimeoutMs,
     idle_in_transaction_session_timeout: set.idleInTransactionMs,
   });
-  pool.on("error", (error) => console.error("idle database client failed", error));
   // pg-pool listens for errors only while a client is idle, so one Postgres ends while a
   // transaction holds it (an idle limit, an administrator, a failover) emitted 'error' with no
   // listener, which ends the process. Every client keeps a listener for life, as graphile-worker's
-  // do; the first error is the server's, with its code, and the uncoded close that follows it is not.
+  // do, and logs and keeps its first error; a lost client emits a second, the uncoded close. The
+  // pool's own listener, which an idle client's error also reaches, only keeps the process alive.
+  pool.on("error", () => {});
   pool.on("connect", (client) =>
     client.on("error", (error) => {
-      if (!lostConnection.has(client)) lostConnection.set(client, error);
+      if (lostConnection.has(client)) return;
+      lostConnection.set(client, error);
       console.error("database client failed", error);
     }),
   );
-  return { db: drizzle(pool), pool };
+  return { db: orm(pool), pool };
 }
+
+/**
+ * The one place a drizzle database is made, over the pool or over the one client a transaction
+ * holds, so any option added here reaches both.
+ */
+const orm = <C extends Pool | PoolClient>(client: C) => drizzle(client);
 
 export type Db = ReturnType<typeof createDb>["db"];
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-/** The first error each pooled client emitted, which the transaction it held answers with. */
+/** The first error each pooled client emitted. */
 const lostConnection = new WeakMap<PoolClient, Error>();
+
+/** The SQLSTATE an error carries, on it or on its cause, as drizzle wraps the driver's. */
+const sqlState = (error: unknown): string | undefined => {
+  const code = (e: unknown) => (e as { code?: unknown } | undefined)?.code;
+  const found = code(error) ?? code((error as { cause?: unknown } | undefined)?.cause);
+  return typeof found === "string" && /^[0-9A-Z]{5}$/.test(found) ? found : undefined;
+};
+
+/**
+ * The session ended while COMMIT was on its way or running, so whether the transaction committed is
+ * unknown: never answered as busy, since trying again blind could apply it twice. It carries no
+ * SQLSTATE of its own; `serverError` is the error the connection was lost with, as far as it is
+ * seen (drizzle's failed rollback hides the one COMMIT itself received).
+ */
+export class CommitOutcomeUnknown extends Error {
+  readonly serverError: unknown;
+  constructor(serverError: unknown) {
+    super(
+      "The database connection was lost while the transaction committed; it may have committed.",
+    );
+    this.name = "CommitOutcomeUnknown";
+    this.serverError = serverError;
+  }
+}
 
 /**
  * Runs `fn` in one transaction as `ofrecord_app` with the session applied
  * (docs/tenancy-and-authorization.md, Row-level security); commits on return, rolls back on throw.
  * It holds the client itself, so a transaction whose session Postgres ended answers with the
- * server's error, such as 25P03 for one idle past its limit, which answers 503 to try again.
- * drizzle's own rollback on that dead client fails first, and its "Failed query: rollback" carries
- * no code. A client lost with no server error stays the error drizzle threw.
+ * server's error: drizzle's own rollback on the dead client fails first, and its "Failed query:
+ * rollback" carries no code. The server's error reaches the client's listener when the session
+ * ends between statements, and the failing statement, `fn`'s or COMMIT, when it ends during one, the
+ * listener then seeing only the uncoded close; the first of these with a SQLSTATE is thrown, such as 25P03 for a
+ * transaction idle past its limit or 57P01 for one an administrator or a failover ended, which
+ * certainly rolled back and answer 503 to try again. A session that ends once `fn` has returned and
+ * COMMIT is next answers CommitOutcomeUnknown, a 500. A client lost with no server error throws
+ * the first error it emitted.
  */
 export async function withSession<T>(
   db: Db,
@@ -79,13 +116,26 @@ export async function withSession<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   const client = await db.$client.connect();
+  let failed: unknown;
+  let committing = false;
   try {
-    return await drizzle(client).transaction(async (tx) => {
+    return await orm(client).transaction(async (tx) => {
       await bindSession(client, session);
-      return fn(tx);
+      try {
+        const result = await fn(tx);
+        // Lost before this, the session never saw COMMIT, so it rolled back.
+        committing = !lostConnection.has(client);
+        return result;
+      } catch (error) {
+        failed = error;
+        throw error;
+      }
     });
   } catch (error) {
-    throw lostConnection.get(client) ?? error;
+    const lost = lostConnection.get(client);
+    if (!lost) throw error;
+    const server = [lost, failed, error].find((e) => sqlState(e) !== undefined) ?? lost;
+    throw committing ? new CommitOutcomeUnknown(server) : server;
   } finally {
     // pg-pool discards a client that is no longer queryable.
     client.release();
