@@ -128,6 +128,12 @@ function existedAt(subject: QuerySubject, env: QueryEnv): SQL {
 export const queryZone = async (ctx: OperationContext) =>
   (await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }))?.timeZone ?? "UTC";
 
+/** What `queryWhere` reads of a place before it compiles: its catalog and the calendar's zone. */
+export interface QueryKnown {
+  catalog: QueryCatalog;
+  timeZone: string;
+}
+
 /** A filter as the caller sent it, and where, for the issue a refusal names. */
 export interface SentFilter {
   filter: QueryFilter;
@@ -148,9 +154,14 @@ export async function queryWhere(
     asOf: Date | null;
     /** Whom `me` names: the caller, unless a job judges a filter for someone else (a subscriber). */
     me?: string;
+    /**
+     * The place's catalog and the calendar's zone, already read, for a caller that compiles many
+     * filters over one place in one transaction (the subscription judge, an Insight's halves).
+     */
+    known?: QueryKnown;
   },
 ): Promise<{ where: SQL; filters: QueryFilter[]; catalog: QueryCatalog; env: QueryEnv }> {
-  const catalog = await queryCatalog(ctx, query.place);
+  const catalog = query.known?.catalog ?? (await queryCatalog(ctx, query.place));
   const filters = query.filters.map((f) => ({ ...f, filter: canonicalFilter(f.filter, catalog) }));
   const scope = { subject: query.subject, fieldOf: catalog.fieldOf, asOf: query.asOf !== null };
   for (const sent of filters) {
@@ -164,7 +175,7 @@ export async function queryWhere(
   const env: QueryEnv = {
     at: query.asOf ?? ctx.now,
     asOf: query.asOf !== null,
-    timeZone: await queryZone(ctx),
+    timeZone: query.known?.timeZone ?? (await queryZone(ctx)),
     me: query.me ?? ctx.actor.id,
     fieldOf: (subject, key) => {
       const field = catalog.fieldOf(subject, key);
