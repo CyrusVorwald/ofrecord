@@ -14,6 +14,9 @@ export interface HeldToken<T> {
   drop(): void;
 }
 
+/** How long a renewal beside the call waits after one failed, so a refusing service is not asked at the call rate. */
+const RENEW_PAUSE_MS = 5000;
+
 /**
  * A token held in memory until near its end, as the AWS SDK and Google's auth library hold one:
  * served as it is until `advisoryMs` before it ends; inside that window renewed beside the call
@@ -21,8 +24,6 @@ export interface HeldToken<T> {
  * the call waits for the renewal. One renewal runs at a time, shared by every call that waits, and
  * one beside the call that failed is not tried again for five seconds.
  */
-/** How long a renewal beside the call waits after one failed, so a refusing service is not asked at the call rate. */
-const RENEW_PAUSE_MS = 5000;
 
 export function heldToken<T>(
   fetchToken: () => Promise<Expiring<T>>,
