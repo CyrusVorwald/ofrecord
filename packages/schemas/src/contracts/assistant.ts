@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { key, rowId } from "../inputs.ts";
 import { draftStatuses } from "../lists.ts";
-import { PageDocument, SegmentMoment } from "../page.ts";
+import { blockId, PageDocument, SegmentMoment } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -193,10 +193,7 @@ export const askAssistant = contract({
      * section under a heading, or find the case's sources for it.
      */
     page_id: rowId.optional(),
-    block_id: z
-      .string()
-      .regex(/^[A-Za-z0-9_-]{1,64}$/)
-      .optional(),
+    block_id: blockId.optional(),
     action: z.enum(["shorten", "draft_section", "find_citations"]).optional(),
   }),
   output: z.object({ conversation: Conversation, turns: z.array(Turn) }),

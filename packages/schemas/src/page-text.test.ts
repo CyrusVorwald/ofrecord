@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { commentMarkdown } from "./comment-markdown.ts";
-import { PageDocument } from "./page.ts";
+import { blockId, PageDocument } from "./page.ts";
 import {
   blockTexts,
   type CiteTarget,
@@ -321,6 +321,18 @@ describe("the content schema", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+});
+
+// One block id rule (schemas A-8): a cite link names a block the page schema would hold.
+describe("a block's id", () => {
+  it.each(["p1", "a".repeat(64), "A_b-9"])("%s is one in a page and in a cite link", (id) => {
+    expect(blockId.safeParse(id).success).toBe(true);
+    expect(parseCiteLink(`cite:page_block/${POLICY}/${id}`)?.target_block_id).toBe(id);
+  });
+  it.each(["", "a".repeat(65), "a.b", "a b"])("%j is none in either", (id) => {
+    expect(blockId.safeParse(id).success).toBe(false);
+    expect(parseCiteLink(`cite:page_block/${POLICY}/${id}`)?.target_block_id ?? null).toBeNull();
   });
 });
 

@@ -3,6 +3,7 @@ import { LANDING_HREF } from "./citation-landing.ts";
 import { rowId } from "./inputs.ts";
 import {
   ALLOWED_LINK,
+  BLOCK_ID,
   type PageDoc,
   pageKinds,
   referenceSourceKinds,
@@ -20,13 +21,15 @@ import {
 const MAX_TEXT = 20_000;
 const MAX_BLOCKS = 2_000;
 
-const blockId = z
+/** A block's id, wherever a contract names one. */
+export const blockId = z
   .string()
   .regex(
-    /^[A-Za-z0-9_-]{1,64}$/,
+    new RegExp(`^${BLOCK_ID}$`),
     "A block's id is 1 to 64 letters, digits, dashes, or underscores.",
-  )
-  .optional();
+  );
+/** A node's id, which the server mints when a client leaves it out (`withBlockIds`). */
+const nodeId = blockId.optional();
 const offset = z.int().min(0).max(10_000_000);
 
 const Mark = z.union([
@@ -48,10 +51,7 @@ const ReferenceAttributes = z
     target_kind: z.enum(referenceTargetKinds),
     target_id: rowId,
     target_version: z.int().min(1).nullable(),
-    target_block_id: z
-      .string()
-      .regex(/^[A-Za-z0-9_-]{1,64}$/)
-      .nullable(),
+    target_block_id: blockId.nullable(),
     target_start: offset.nullable(),
     target_end: offset.nullable(),
     quote: z.string().min(1).max(5_000).nullable(),
@@ -75,13 +75,13 @@ const inlines = z.array(Inline).max(5_000).optional();
 
 const Paragraph = z.strictObject({
   type: z.literal("paragraph"),
-  attrs: z.strictObject({ id: blockId }),
+  attrs: z.strictObject({ id: nodeId }),
   content: inlines,
 });
 const Heading = z.strictObject({
   type: z.literal("heading"),
   attrs: z.strictObject({
-    id: blockId,
+    id: nodeId,
     level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   }),
   content: inlines,
@@ -93,7 +93,7 @@ const ListItem: z.ZodType<unknown> = z
   .lazy(() =>
     z.strictObject({
       type: z.literal("listItem"),
-      attrs: z.strictObject({ id: blockId }),
+      attrs: z.strictObject({ id: nodeId }),
       content: z
         .array(z.union([Paragraph, List]))
         .min(1)
@@ -106,12 +106,12 @@ const List: ListShape = z
     z.union([
       z.strictObject({
         type: z.literal("bulletList"),
-        attrs: z.strictObject({ id: blockId }),
+        attrs: z.strictObject({ id: nodeId }),
         content: z.array(ListItem).min(1).max(MAX_BLOCKS),
       }),
       z.strictObject({
         type: z.literal("orderedList"),
-        attrs: z.strictObject({ id: blockId, start: z.int().min(0).max(1_000_000).optional() }),
+        attrs: z.strictObject({ id: nodeId, start: z.int().min(0).max(1_000_000).optional() }),
         content: z.array(ListItem).min(1).max(MAX_BLOCKS),
       }),
     ]),
@@ -121,7 +121,7 @@ const List: ListShape = z
 const Cell = z.strictObject({
   type: z.enum(["tableCell", "tableHeader"]),
   attrs: z.strictObject({
-    id: blockId,
+    id: nodeId,
     colspan: z.int().min(1).max(100).optional(),
     rowspan: z.int().min(1).max(100).optional(),
   }),
@@ -129,12 +129,12 @@ const Cell = z.strictObject({
 });
 const Table = z.strictObject({
   type: z.literal("table"),
-  attrs: z.strictObject({ id: blockId }),
+  attrs: z.strictObject({ id: nodeId }),
   content: z
     .array(
       z.strictObject({
         type: z.literal("tableRow"),
-        attrs: z.strictObject({ id: blockId }),
+        attrs: z.strictObject({ id: nodeId }),
         content: z.array(Cell).min(1).max(100),
       }),
     )
