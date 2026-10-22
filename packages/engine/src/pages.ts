@@ -6,6 +6,7 @@ import {
   type PlacedReference,
   type SpanAuthor,
 } from "@ofrecord/schemas";
+import { quoteHolds, type Resolution } from "./references.ts";
 import { canonical } from "./text.ts";
 
 /**
@@ -77,29 +78,33 @@ export function spansAfter(
   author: Author,
 ): AuthorSpan[] {
   const before = base ? blockTexts(base.doc) : new Map<string, string>();
-  const byBlock = new Map<string, AuthorSpan[]>();
-  for (const span of base?.spans ?? [])
-    byBlock.set(span.block_id, [...(byBlock.get(span.block_id) ?? []), span]);
+  const byBlock = spansByBlock(base?.spans ?? []);
   const out: AuthorSpan[] = [];
-  for (const [id, text] of blockTexts(next)) {
-    const was = before.get(id);
-    out.push(
-      ...(was === undefined
-        ? joined([{ block_id: id, start: 0, end: text.length, ...author }])
-        : blockSpans(id, byBlock.get(id) ?? [], was, text, author)),
-    );
-  }
+  for (const [id, text] of blockTexts(next))
+    out.push(...freshSpans(id, before.get(id), text, byBlock.get(id) ?? [], author));
   return out;
 }
+
+/** A block's spans against its text before (none for a new block, the author's whole). */
+const freshSpans = (
+  id: string,
+  was: string | undefined,
+  text: string,
+  old: AuthorSpan[],
+  author: Author,
+): AuthorSpan[] =>
+  was === undefined
+    ? joined([{ block_id: id, start: 0, end: text.length, ...author }])
+    : blockSpans(id, old, was, text, author);
 
 type Spanned = { doc: PageDoc; spans: AuthorSpan[] };
 
 /** Each block's spans, by block id. */
-const spansByBlock = (spans: AuthorSpan[]) => {
+function spansByBlock(spans: AuthorSpan[]): Map<string, AuthorSpan[]> {
   const out = new Map<string, AuthorSpan[]>();
   for (const span of spans) out.set(span.block_id, [...(out.get(span.block_id) ?? []), span]);
   return out;
-};
+}
 
 /**
  * The spans of a text reached by several hands in turn (a suggestion as made, then the writer's
@@ -136,12 +141,7 @@ export function spansOfMerge(input: {
     const was = headTexts.get(id);
     if (was === text) out.push(...(headSpans.get(id) ?? []));
     else if (theirTexts.get(id) === text) out.push(...(theirSpans.get(id) ?? []));
-    else
-      out.push(
-        ...(was === undefined
-          ? joined([{ block_id: id, start: 0, end: text.length, ...input.author }])
-          : blockSpans(id, headSpans.get(id) ?? [], was, text, input.author)),
-      );
+    else out.push(...freshSpans(id, was, text, headSpans.get(id) ?? [], input.author));
   }
   return out;
 }
@@ -202,11 +202,6 @@ export function mergeBlocks(base: PageDoc, head: PageDoc, theirs: PageDoc): Merg
   return { doc: { type: "doc", content: result } };
 }
 
-/** How a reference stands when a page is frozen, as the service resolved it under the freezer. */
-export type Resolution =
-  | { resolves: true; label: string; spanHash: string | null }
-  | { resolves: false; label: string | null };
-
 export interface FreezeFinding {
   code: "reference-unresolved" | "quote-changed" | "quote-missing";
   reference_id: string;
@@ -244,7 +239,7 @@ export function freezeFindings(
         code: "quote-missing",
         message: `The quote from ${found.label} is missing.`,
       });
-    else if (spanned && r.quoteHash !== found.spanHash)
+    else if (spanned && !quoteHolds(r.quoteHash, found))
       out.push({
         ...at,
         code: "quote-changed",

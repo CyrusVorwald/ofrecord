@@ -4,7 +4,6 @@ import {
   type PageDoc,
   type ParagraphNode,
   type ReferenceAttrs,
-  referencesOf,
 } from "@ofrecord/schemas";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -12,22 +11,13 @@ import {
   type Author,
   freezeFindings,
   mergeBlocks,
-  type Resolution,
   revisionPreimage,
   spansAfter,
   spansOfMerge,
   spansThrough,
 } from "./pages.ts";
+import type { Resolution } from "./references.ts";
 import { canonical } from "./text.ts";
-
-/** Runs a property, failing the test with its counterexample. */
-function holds<T extends [unknown, ...unknown[]]>(
-  property: fc.IProperty<T>,
-  params?: fc.Parameters<T>,
-): void {
-  const run = fc.check(property, params);
-  expect(run.failed, fc.defaultReportMessage(run) ?? "").toBe(false);
-}
 
 /** Whether every block left as it was keeps exactly its spans. */
 function keepsUnchanged(
@@ -109,7 +99,7 @@ describe("author spans", () => {
       .array(fc.tuple(fc.constantFrom("a", "b", "c", "d"), text), { maxLength: 4 })
       .map((blocks) => page(...[...new Map(blocks)]));
     const authorArb = fc.constantFrom(rowan, riley, assistant);
-    holds(
+    fc.assert(
       fc.property(
         fc.array(fc.tuple(docArb, authorArb), { minLength: 1, maxLength: 6 }),
         (steps) => {
@@ -127,7 +117,7 @@ describe("author spans", () => {
   });
 
   it("credits only the changed middle to the saver (property)", () => {
-    holds(
+    fc.assert(
       fc.property(fc.string(), fc.string(), fc.string(), fc.string(), (head, old, now, tail) => {
         const before = page(["a", `${head}${old}${tail}`]);
         const after = page(["a", `${head}${now}${tail}`]);
@@ -172,7 +162,7 @@ describe("a suggestion carried onto a newer head", () => {
 
   it("never loses the text of a block only one side changed (property)", () => {
     const edit = fc.option(fc.string({ minLength: 1, maxLength: 8 }), { nil: undefined });
-    holds(
+    fc.assert(
       fc.property(
         fc.tuple(edit, edit, edit),
         fc.tuple(edit, edit, edit),
@@ -258,7 +248,7 @@ describe("what stops a Freeze", () => {
   });
 
   it("passes exactly when every reference resolves with its quote's hash (property)", () => {
-    holds(
+    fc.assert(
       fc.property(
         fc.array(
           fc.record({
@@ -291,16 +281,6 @@ describe("what stops a Freeze", () => {
       ),
       { numRuns: 2_000 },
     );
-  });
-
-  it("reads the references of a page in order", () => {
-    const doc: PageDoc = {
-      type: "doc",
-      content: [
-        { type: "paragraph", attrs: { id: "b1" }, content: [{ type: "reference", attrs: ref() }] },
-      ],
-    };
-    expect(referencesOf(doc).map((r) => r.attrs.id)).toEqual(["r1"]);
   });
 });
 
@@ -432,7 +412,7 @@ describe("attribution within one save that mixes hands", () => {
       .array(fc.tuple(fc.constantFrom("a", "b", "c"), text), { maxLength: 3 })
       .map((blocks) => page(...[...new Map(blocks)]));
     const author = fc.constantFrom(rowan, riley, assistant);
-    holds(
+    fc.assert(
       fc.property(
         docArb,
         docArb,

@@ -17,12 +17,6 @@ import {
   searchCoverage,
 } from "./context.ts";
 
-/** A property holds for every run fast-check makes, its counterexample reported otherwise. */
-function holds<T extends unknown[]>(property: fc.IProperty<T>) {
-  const run = fc.check(property);
-  expect(run.failed, fc.defaultReportMessage(run) ?? "").toBe(false);
-}
-
 const thread = (over: Partial<ContextCandidateShape> = {}): ContextCandidateShape => ({
   kind: "chat_thread",
   externalId: "19:abc@thread.v2/1700000000000",
@@ -42,7 +36,7 @@ describe("contextKey", () => {
   });
 
   it("is idempotent over trimming", () => {
-    holds(
+    fc.assert(
       fc.property(fc.string(), fc.string(), (source, id) => {
         expect(contextKey(source, id)).toBe(
           contextKey(source, contextKey(source, id).slice(source.length + 1)),
@@ -89,7 +83,7 @@ describe("candidateProblems", () => {
   });
 
   it("never throws, whatever the strings", () => {
-    holds(
+    fc.assert(
       fc.property(fc.string(), fc.string(), fc.option(fc.string()), (id, title, url) => {
         candidateProblems(thread({ externalId: id, title, url }), ["chat_thread"]);
       }),
@@ -106,7 +100,7 @@ describe("excerptOf", () => {
   });
 
   it("is never longer than its limit", () => {
-    holds(
+    fc.assert(
       fc.property(fc.string({ maxLength: 2000 }), fc.integer({ min: 4, max: 400 }), (text, max) => {
         const e = excerptOf(text, max);
         expect(e === null || e.length <= max).toBe(true);
@@ -145,7 +139,7 @@ describe("linkStep", () => {
   it("never lowers a link, and only a person revives one", () => {
     const mode = fc.constantFrom(...contextLinkModes);
     const rank = { suggestion: 0, rule: 1, person: 2 };
-    holds(
+    fc.assert(
       fc.property(mode, fc.boolean(), mode, (by, unlinked, incoming) => {
         const step = linkStep({ by, unlinked }, incoming);
         if (step === "raise") expect(rank[incoming]).toBeGreaterThan(rank[by]);
