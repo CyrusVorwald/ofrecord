@@ -10,13 +10,7 @@ import {
   hasDatabase,
   type Person,
 } from "../testing/harness.ts";
-import {
-  localTime,
-  nextDigestSlot,
-  SEND_DIGESTS_JOB,
-  sendDigests,
-  startDigests,
-} from "./digest.ts";
+import { clockIn, nextDigestSlot, SEND_DIGESTS_JOB, sendDigests, startDigests } from "./digest.ts";
 
 /**
  * Notification settings and the daily summary (docs/api-surface.md, Notices): a mention, a reply,
@@ -88,7 +82,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
   /** Moves the clock on to the next whole hour at which `zone` reads 08:xx. */
   const toEightIn = (zone: string) => {
     let t = nextDigestSlot(h.clock.now());
-    while (localTime(t, zone).hour !== 8) t = new Date(t.getTime() + 3_600_000);
+    while (clockIn(t, zone).hour !== 8) t = new Date(t.getTime() + 3_600_000);
     h.clock.set(new Date(t.getTime() + 60_000));
   };
 
@@ -234,7 +228,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
       held: true,
       drop_reason: null,
     });
-    const day = localTime(h.clock.now(), "Asia/Tokyo").day;
+    const day = clockIn(h.clock.now(), "Asia/Tokyo").day;
     const digests = await noticesOf(sql`kind = 'digest' AND actor_id = ${h.people.reviewer.id}`);
     expect(digests.map((d) => d.detail.day)).toEqual([day]);
     expect(digests[0]?.detail.notification_ids).toContain(

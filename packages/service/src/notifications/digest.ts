@@ -1,3 +1,4 @@
+import { wallTime } from "@ofrecord/schemas/wall-time";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { defineJobKind } from "../jobs/define.ts";
@@ -63,26 +64,13 @@ export async function startDigests(
   return idle.length;
 }
 
-const zoneFormat = (zone: string) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-  });
-
-/** The hour and the date at `now` on the clock of `zone`, UTC for none or one the runtime does not know. */
-export function localTime(now: Date, zone: string | null): { hour: number; day: string } {
-  let format: Intl.DateTimeFormat;
-  try {
-    format = zoneFormat(zone ?? UNKNOWN_TIME_ZONE);
-  } catch {
-    format = zoneFormat(UNKNOWN_TIME_ZONE);
-  }
-  const part = Object.fromEntries(format.formatToParts(now).map((p) => [p.type, p.value]));
-  return { hour: Number(part.hour), day: `${part.year}-${part.month}-${part.day}` };
+/**
+ * The hour and the date at `now` on the clock of `zone`, read by the schemas' wall-clock rule the
+ * engine's calendar reads; UTC for none or one the runtime does not know.
+ */
+export function clockIn(now: Date, zone: string | null): { hour: number; day: string } {
+  const wall = new Date(wallTime(now, zone ?? UNKNOWN_TIME_ZONE));
+  return { hour: wall.getUTCHours(), day: wall.toISOString().slice(0, 10) };
 }
 
 /** Why a held notice no longer belongs in the summary, as its own send would find; null when it does. */
@@ -146,7 +134,7 @@ export const sendDigests = defineJobKind({
            ORDER BY n.actor_id`,
     );
     for (const { actor_id, time_zone } of waiting) {
-      const local = localTime(ctx.now, time_zone);
+      const local = clockIn(ctx.now, time_zone);
       if (local.hour !== SUMMARY_HOUR) continue;
       await digestFor(ctx, actor_id, local.day, time_zone ?? UNKNOWN_TIME_ZONE);
     }
