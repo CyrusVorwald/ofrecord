@@ -355,6 +355,44 @@ describe("a meeting id the recorder hides", () => {
     expect(replay.unused()).toEqual([]);
   });
 
+  it("refuses an id that differs only in case or hyphens: upper case in a field, upper case inside a base64 id, and without hyphens", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
+    const at = pathToFileURL(join(dir, "c.recorded.json"));
+    const holding = (body: unknown): ExchangeFile => ({
+      ...file,
+      exchanges: [
+        {
+          request: { method: "GET", url: "https://graph.microsoft.com/v1.0/x" },
+          response: { status: 200, body },
+        },
+      ],
+    });
+    const upperId = Buffer.from(idOf(ORGANIZER.toUpperCase(), THREAD)).toString("base64");
+    for (const body of [
+      { id: ORGANIZER.toUpperCase() },
+      { meeting: upperId },
+      { id: ORGANIZER.replaceAll("-", "") },
+    ])
+      expect(() => writeExchanges(at, holding(body), { ORGANIZER }), JSON.stringify(body)).toThrow(
+        "ORGANIZER",
+      );
+  });
+
+  it("swaps an id given in upper case where the vendor writes it in lower case, and inside the meeting id it builds", async () => {
+    const upper = ORGANIZER.toUpperCase();
+    const recorded = await recordOne(
+      `https://graph.microsoft.com/v1.0/users/${ORGANIZER}/onlineMeetings/${REAL_ID}`,
+      Response.json({ organizer: ORGANIZER, id: REAL_ID }),
+      {
+        base64: { [idOf(upper, THREAD)]: STAND_IN },
+        replace: { [upper]: "00000000-0000-4000-8000-000000000002" },
+      },
+    );
+    const said = JSON.stringify(recorded);
+    expect(said.toLowerCase()).not.toContain(ORGANIZER);
+    expect(said).not.toContain(REAL_ID);
+  });
+
   it("writes ordinary content without a false refusal", () => {
     const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
     const ordinary: ExchangeFile = {
