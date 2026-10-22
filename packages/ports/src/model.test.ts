@@ -60,7 +60,9 @@ describe("descriptionProblems", () => {
   it("refuses a description that does not name its model and version", () => {
     const d = scriptedModel().describe();
     expect(descriptionProblems(d)).toEqual([]);
-    for (const model of [undefined, { name: "m", version: "" }, { name: 1, version: "1" }])
+    // A name of 201 characters is refused, as the transcription port refuses one.
+    const long = { name: "m".repeat(201), version: "1" };
+    for (const model of [undefined, { name: "m", version: "" }, { name: 1, version: "1" }, long])
       expect(descriptionProblems({ ...d, model: model as never })).toEqual([
         "The model is not named.",
       ]);

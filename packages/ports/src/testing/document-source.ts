@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DocumentSourcePort } from "../document-source.ts";
 import { isPortError } from "../errors.ts";
+import { adapterNamed } from "../records.ts";
 import { collect } from "./bytes.ts";
 
 export interface SourceFixture {
@@ -21,7 +22,7 @@ export function documentSourceContract(name: string, make: () => Promise<SourceF
   describe(`${name} document source contract`, () => {
     it("names its provider", async () => {
       const { source } = await make();
-      expect(source.provider).toMatch(/^[a-z][a-z0-9-]*$/);
+      expect(adapterNamed(source.provider)).toBe(true);
     });
 
     it("lists the root and a folder, folders first", async () => {
