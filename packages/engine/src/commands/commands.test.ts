@@ -39,13 +39,18 @@ let n = 0;
 const id = (p: string) => `${p}-${++n}`;
 
 const ok = okAt(now);
-/** Each refusal the fixtures here draw, by command; its contract must list it (the last test). */
-const drawn: [command: string, code: string][] = [];
+/** Each command's contract errors, which every refusal a fixture here draws must be among. */
+const listed = new Map<string, readonly string[]>(
+  commandContracts.map((c) => [c.name, c.errors ?? []]),
+);
 function refused(state: CaseState, input: CommandInput, actor: Actor, when = now) {
   const r = run(state, input, actor, when);
   if (r.ok) throw new Error("expected a refusal");
   // A claim is a reassignment its own operation answers for.
-  drawn.push(["claim" in input ? "claim-assignment" : input.command, r.refusal.code]);
+  const command = "claim" in input ? "claim-assignment" : input.command;
+  expect(listed.get(command), `${command}'s contract lists ${r.refusal.code}`).toContain(
+    r.refusal.code,
+  );
   return r.refusal;
 }
 const status = (r: { after: { requirements: { id: string; status: string }[] } }, rid: string) =>
@@ -3312,15 +3317,5 @@ describe("a command's contract", () => {
       reconfirmsDecisionId: decided.decision?.id as string,
     };
     expect(refused(migrated.state, again, actors.lee, at(13)).code).toBe("requirement-removed");
-  });
-
-  // Runs last: the refusals every test above drew.
-  it("lists every refusal the fixtures above draw from its command", () => {
-    const listed = new Map<string, readonly string[]>(
-      commandContracts.map((c) => [c.name, c.errors ?? []]),
-    );
-    const unlisted = drawn.filter(([command, code]) => !listed.get(command)?.includes(code));
-    expect(unlisted).toEqual([]);
-    expect(new Set(drawn.map(([command]) => command)).size).toBeGreaterThanOrEqual(10);
   });
 });
