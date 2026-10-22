@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
+import { named } from "../inputs.ts";
 import { channelKinds } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
@@ -15,8 +16,9 @@ import {
   updateDocument,
 } from "./documents.ts";
 import { contracts } from "./index.ts";
+import { createMeeting } from "./meetings.ts";
 import { grantRole } from "./organization.ts";
-import { explainPermission } from "./permissions.ts";
+import { explainPermission, savePermissionRule } from "./permissions.ts";
 import { createPolicy, savePolicyVersion } from "./policies.ts";
 
 describe("contracts", () => {
@@ -295,5 +297,29 @@ describe("a permission explanation's channel and operation", () => {
     expect(problems({ operation: "add-comment" })).toEqual([]);
     for (const operation of ["*", "group:cases", "Add", "-x"])
       expect(problems({ operation }), operation).toEqual(["operation"]);
+  });
+});
+
+// A name a person gives is one line (schemas A-10): each takes named()'s rule and its words.
+describe("a name a person gives a meeting or a rule", () => {
+  const lineBreak = (what?: string) =>
+    (what ? named(what) : named()).safeParse("a\nb").error?.issues[0]?.message;
+  const at = (path: string, result: Parameters<typeof problems>[0]) =>
+    problems(result).filter(([p]) => p === path);
+  it("refuses a line break, as named() says it", () => {
+    const meeting = { project_id: id, case_id: id, starts_at: "2026-10-21T09:00:00Z" };
+    expect(at("title", createMeeting.input.safeParse({ ...meeting, title: "a\nb" }))).toEqual([
+      ["title", lineBreak("title")],
+    ]);
+    const attendees = [{ name: "a\nb" }];
+    expect(
+      at(
+        "attendees.0.name",
+        createMeeting.input.safeParse({ ...meeting, title: "Kickoff", attendees }),
+      ),
+    ).toEqual([["attendees.0.name", lineBreak()]]);
+    expect(at("name", savePermissionRule.input.safeParse({ name: "a\nb" }))).toEqual([
+      ["name", lineBreak()],
+    ]);
   });
 });

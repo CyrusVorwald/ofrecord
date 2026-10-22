@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emailAddress, instant, rowId } from "../inputs.ts";
+import { emailAddress, instant, named, rowId } from "../inputs.ts";
 import {
   attendeeKinds,
   CaptureRuleRef,
@@ -139,7 +139,7 @@ const CaptureStart = z
 
 const AttendeeInput = z.union([
   z.strictObject({ actor_id: rowId }),
-  z.strictObject({ name: z.string().trim().min(1).max(200), email: emailAddress.optional() }),
+  z.strictObject({ name: named(), email: emailAddress.optional() }),
 ]);
 
 export const createMeeting = contract({
@@ -153,7 +153,7 @@ export const createMeeting = contract({
   input: z.strictObject({
     project_id: rowId,
     case_id: rowId,
-    title: z.string().trim().min(1).max(200),
+    title: named("title"),
     starts_at: instant,
     ends_at: instant.optional(),
     /** Who else is invited; the caller is always an attendee. */
@@ -305,14 +305,16 @@ export const recordConsent = contract({
   path: `${meetingPath}/consent`,
   input: z.strictObject({
     ...inMeeting,
-    kind: z.enum([
-      "notice_spoken",
-      "notice_repeated",
-      "acknowledged",
-      "notified_by_announcement",
-      "objected",
-      "speaker_excluded",
-    ]),
+    kind: z
+      .enum(consentEventKinds)
+      .extract([
+        "notice_spoken",
+        "notice_repeated",
+        "acknowledged",
+        "notified_by_announcement",
+        "objected",
+        "speaker_excluded",
+      ]),
     /** The attendee it is about: one notified by the announcement, one who objected, or one left out. */
     attendee_id: rowId.optional(),
     /** Where the spoken notice landed in the transcript. */
