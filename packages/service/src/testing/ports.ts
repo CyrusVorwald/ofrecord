@@ -1,4 +1,4 @@
-import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
+import { createHmac, generateKeyPairSync, type KeyObject, randomBytes, sign } from "node:crypto";
 import type {
   Clock,
   DocumentProcessingPort,
@@ -45,6 +45,25 @@ export function memoryStorage(clock: Clock): StoragePort & {
   fetch(request: Request): Promise<Response>;
 } {
   const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  /** A download URL is signed over its key, expiry and name, as a cloud store signs one. */
+  const secret = randomBytes(16);
+  const signatureOf = (key: string, exp: string, name: string) =>
+    createHmac("sha256", secret).update(`${key}\n${exp}\n${name}`).digest("hex");
+  /** A browser's GET of a signed download URL: the object, under its name, while the URL holds. */
+  const download = (key: string, signed: URLSearchParams) => {
+    const o = objects.get(key);
+    const exp = signed.get("exp") ?? "";
+    const name = signed.get("name") ?? "";
+    const genuine = signed.get("sig") === signatureOf(key, exp, name);
+    if (!(o && genuine) || Number(exp) * 1000 < clock.now().getTime())
+      return new Response(null, { status: 403 });
+    return new Response(o.bytes, {
+      headers: {
+        "content-type": o.contentType,
+        "content-disposition": `attachment; filename="${name || key.split("/").at(-1)}"`,
+      },
+    });
+  };
   const checked = (key: string) => {
     if (!isStorageKey(key)) throw new PortError("invalid_key", "That is not a storage key.");
     return key;
@@ -75,18 +94,8 @@ export function memoryStorage(clock: Clock): StoragePort & {
     },
     async fetch(request) {
       const { host, pathname, searchParams: signed } = new URL(request.url);
-      if (request.method === "GET" && host === "download") {
-        const o = objects.get(pathname.slice(1));
-        if (!o || Number(signed.get("exp")) * 1000 < clock.now().getTime())
-          return new Response(null, { status: 403 });
-        const name = signed.get("name") ?? pathname.split("/").at(-1);
-        return new Response(o.bytes, {
-          headers: {
-            "content-type": o.contentType,
-            "content-disposition": `attachment; filename="${name}"`,
-          },
-        });
-      }
+      if (request.method === "GET" && host === "download")
+        return download(pathname.slice(1), signed);
       const bytes = new Uint8Array(await request.arrayBuffer());
       const contentType = request.headers.get("content-type") ?? "";
       const taken =
@@ -99,9 +108,11 @@ export function memoryStorage(clock: Clock): StoragePort & {
     },
     // Expires as the local adapter's links do: `exp` is the clock's second plus the time to live.
     async signedDownloadUrl({ key, ttlSeconds, filename }) {
-      const exp = Math.floor(clock.now().getTime() / 1000) + ttlSeconds;
-      const name = filename ? `&name=${encodeURIComponent(filename)}` : "";
-      return `memory://download/${checked(key)}?exp=${exp}${name}`;
+      const exp = String(Math.floor(clock.now().getTime() / 1000) + ttlSeconds);
+      const name = filename ?? "";
+      const signed = new URLSearchParams({ exp, ...(name ? { name } : {}) });
+      signed.set("sig", signatureOf(checked(key), exp, name));
+      return `memory://download/${key}?${signed}`;
     },
   };
 }

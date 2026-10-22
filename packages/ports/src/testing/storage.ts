@@ -107,6 +107,9 @@ export function storageContract(name: string, make: () => Promise<StorageFixture
       expect(got.status).toBe(200);
       expect(await got.text()).toBe("pdf");
       expect(got.headers.get("content-disposition")).toContain('filename="quote.pdf"');
+      // Signed for its object alone: the same URL moved to another object opens nothing.
+      await storage.put("org/file-4", utf8("other"), "text/plain");
+      expect((await fetch(new Request(download.replace("file-3", "file-4")))).ok).toBe(false);
       clock.advance(61_000);
       expect((await fetch(new Request(download))).ok).toBe(false);
     });
