@@ -438,7 +438,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     }
   });
 
-  it("fails a package whose PDF cannot be rendered at the first attempt, since trying again renders the same, tells the requester, and adds nothing to the case", async () => {
+  it("fails a package whose PDF cannot be rendered after three attempts, tells the requester, and adds nothing to the case", async () => {
     const requirementsBefore = await h.sql("admin", (tx) =>
       rows<{ id: string }>(
         tx,
@@ -479,7 +479,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       ),
     );
     expect(audits.map((a) => [a.detail.kind, a.detail.attempts])).toEqual([
-      ["generate-audit-package", 1],
+      ["generate-audit-package", 3],
     ]);
     const notices = await h.sql("system", (tx) =>
       rows<{ actor_id: string; kind: string }>(

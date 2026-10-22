@@ -129,8 +129,9 @@ export class ProviderRefusal<C extends PortErrorCode = PortErrorCode> extends Po
  * The codes trying again will not change (ADR 0006, section 1, Retries): a grant or consent that
  * ended, a policy, a request the provider will not take as sent, a refusal that repeats, a
  * credential or key that does not hold. Every other code, and every error that is not a
- * `PortError`, is worth trying again; some on purpose, such as `retired_key` mid-package and the
- * PDF renderer's `unavailable`.
+ * `PortError`, is worth trying again; some on purpose, such as `retired_key` mid-package, and the
+ * PDF renderer's `unavailable` and `render_failed`, which a busy, slow or crashed browser raises and
+ * a fresh one clears.
  */
 const FINAL = new Set<PortErrorCode>([
   "access_revoked",
@@ -146,7 +147,6 @@ const FINAL = new Set<PortErrorCode>([
   "invalid_ciphertext",
   "unknown_secret",
   "unknown_key",
-  "render_failed",
   "gone",
 ]);
 

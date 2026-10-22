@@ -224,7 +224,14 @@ describe("isFinal", () => {
     "is final for %s",
     (code) => expect(isFinal(new PortError(code, "x"))).toBe(true),
   );
-  it.each(["timeout", "provider_error", "rate_limited", "retired_key", "unavailable"] as const)(
+  it.each([
+    "timeout",
+    "provider_error",
+    "rate_limited",
+    "retired_key",
+    "unavailable",
+    "render_failed",
+  ] as const)(
     "asks again for %s",
     (code) => expect(isFinal(new PortError(code, "x"))).toBe(false),
   );
