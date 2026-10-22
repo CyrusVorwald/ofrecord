@@ -104,6 +104,13 @@ export const attributeList = (owner: { object_id?: string; process_id?: string }
     limit: 200,
   });
 export type Attribute = Output<"list-attribute-definitions">["items"][number];
+/**
+ * What uses each attribute of an object or a process, in every project, for who may define it
+ * (wave 7, OR-10), under the attributes so a change to one reads it again.
+ */
+export const attributeUseList = (owner: { object_id: string } | { process_id: string }) =>
+  readUnder("attributes", "list-attribute-uses", owner);
+export type AttributeUses = Output<"list-attribute-uses">["items"][number];
 export type DataObject = Output<"list-objects">["items"][number];
 export const records = defineCollection("records", "list-records");
 export type RecordRow = Output<"list-records">["items"][number];

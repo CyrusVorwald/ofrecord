@@ -1,14 +1,12 @@
-import {
-  type AttributeTypeName,
-  attributeTypeNames,
-  countedAttributeTypes,
-} from "@ofrecord/schemas/lists";
+import { type AttributeTypeName, countedAttributeTypes } from "@ofrecord/schemas/lists";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { type FormEvent, useId, useMemo, useState } from "react";
+import { typeIcons } from "@/components/attribute-types";
 import {
   AddButton,
   type CardStack,
@@ -30,9 +28,18 @@ import { underscoreSlug } from "@/lib/form-draft";
 import { attributeTypeLabels } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { namingAttribute } from "@/lib/record-display";
-import { type Attribute, attributeList, type DataObject, objectList } from "@/lib/tables";
+import { useSession } from "@/lib/session";
+import {
+  type Attribute,
+  type AttributeUses,
+  attributeList,
+  attributeUseList,
+  type DataObject,
+  objectList,
+} from "@/lib/tables";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { OptionsEditor, optionsOf } from "./options-editor";
+import { TypePicker } from "./type-picker";
 
 /** Whose attributes a list shows: an object's, or one process's own. */
 export type AttributeOwner = { object_id: string } | { process_id: string };
@@ -48,7 +55,6 @@ const flags = {
   is_multi_value: "Multiple values",
   is_builtin: "Built in",
 } as const;
-const staticRow = "rounded-lg border px-3 py-2.5";
 
 /** An attribute as its row edits it; a new one's slug follows its name. */
 type Draft = Pick<Attribute, "name" | "is_required" | "is_unique" | "is_multi_value" | "config"> & {
@@ -90,33 +96,68 @@ const Words = ({ words }: { words: unknown[] }) => (
   </span>
 );
 
-/** A row's summary: its name, its type, a currency, a maximum, its flags, then its options. */
+/**
+ * The attributes as Attio's table (wave 7, OR-10): Name, Type, Flags, and Used by side by side
+ * from 768 px, one line each; on a phone the name over the rest.
+ */
+const rowGrid =
+  "flex flex-col gap-0.5 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.7fr)_minmax(0,1.6fr)] md:items-baseline md:gap-x-4";
+const rowPad = "px-3 py-2 max-md:min-h-11";
+
+/** What uses an attribute, in a few words: "Purchase approval, the form Purchase request". */
+export const usedByWords = (uses: AttributeUses) =>
+  [
+    ...uses.processes.map((p) => (p.project_name ? `${p.name} in ${p.project_name}` : p.name)),
+    ...uses.forms.map((f) => `the form ${f.name}${f.project_name ? ` in ${f.project_name}` : ""}`),
+  ].join(", ");
+
+/** A row's cells: its name, with its type's icon; its type; its flags; and what uses it. */
 function Summary({
   attribute: a,
   objects,
   names = false,
+  uses,
 }: {
   attribute: Attribute;
   objects: DataObject[];
   /** Whether its value names each record (wave 7). */
   names?: boolean;
+  /** What uses it, where the reader may define it; absent, nothing does. */
+  uses?: AttributeUses | undefined;
 }) {
+  const Icon = typeIcons[a.type as AttributeTypeName];
+  const options = optionsOf(a.config)
+    .map((o) => o.label)
+    .join(", ");
   return (
-    <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <span className="font-medium break-words">{a.name}</span>
-      <Words
-        words={[
-          typeOf(a, objects),
-          a.config.currency,
-          a.config.max !== undefined && `Maximum ${a.config.max}`,
-          ...(Object.keys(flags) as (keyof typeof flags)[]).map((key) => a[key] && flags[key]),
-          names && "Names each record",
-        ]}
-      />
-      <span className="basis-full text-muted-foreground empty:hidden">
-        {optionsOf(a.config)
-          .map((o) => o.label)
-          .join(", ")}
+    <span className={rowGrid}>
+      <span className="flex min-w-0 items-baseline gap-2">
+        <Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
+        <span className="font-medium break-words">{a.name}</span>
+        {names && <span className="text-xs text-muted-foreground">Names each record</span>}
+      </span>
+      <span className="min-w-0 text-muted-foreground max-md:pl-5.5">
+        <Words
+          words={[
+            typeOf(a, objects),
+            a.config.currency,
+            a.config.max !== undefined && `Maximum ${a.config.max}`,
+          ]}
+        />
+        {options && <span className="block truncate text-xs">{options}</span>}
+      </span>
+      <span className="min-w-0 max-md:pl-5.5">
+        <Words
+          words={(Object.keys(flags) as (keyof typeof flags)[]).map((key) => a[key] && flags[key])}
+        />
+      </span>
+      <span className="min-w-0 text-muted-foreground max-md:pl-5.5">
+        {uses && (
+          <>
+            <span className="md:sr-only">Used by </span>
+            {usedByWords(uses)}
+          </>
+        )}
       </span>
     </span>
   );
@@ -154,33 +195,80 @@ export function AttributeList({
       [editable, open],
     ),
   );
+  // What uses each, for who may define them; the archive of one in use is not offered (OR-10).
+  const uses = new Map(
+    (useQuery({ ...attributeUseList(ownerOf(owner)), enabled: editable }).data?.items ?? []).map(
+      (u) => [u.attribute_id, u],
+    ),
+  );
+  const organization = useSession().organization.name;
   return (
     <div className="flex flex-col gap-3">
+      {owned && owned.project_id === null && (
+        // Party is one object for the whole organization, edited from inside a project (OBJ-X5).
+        <p className="text-muted-foreground">
+          {owned.plural_name} are shared by every project in {organization}. Changes here apply
+          everywhere.
+        </p>
+      )}
       {owned && (
         <RecordNaming object={owned} attributes={active} namingId={namingId} editable={editable} />
       )}
       {active.length ? (
-        <ul aria-label="Attributes" className="flex flex-col gap-2">
-          {active.map((a) => (
-            <li key={a.id} className={changes(a) ? "flex flex-col" : staticRow}>
-              {!changes(a) ? (
-                <Summary attribute={a} objects={objects} names={a.id === namingId} />
-              ) : stack.openId === a.id ? (
-                <AttributeForm
-                  attribute={a}
-                  owner={owner}
-                  objects={objects}
-                  stack={stack}
-                  after={order[order.indexOf(a.id) + 1]}
-                />
-              ) : (
-                <ClosedCard id={a.id} stack={stack}>
-                  <Summary attribute={a} objects={objects} names={a.id === namingId} />
-                </ClosedCard>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="rounded-lg border">
+          <div
+            aria-hidden
+            className={cn(
+              rowGrid,
+              rowPad,
+              "border-b text-xs font-medium text-muted-foreground max-md:hidden",
+            )}
+          >
+            <span>Name</span>
+            <span>Type</span>
+            <span>Flags</span>
+            <span>{editable ? "Used by" : ""}</span>
+          </div>
+          <ul aria-label="Attributes" className="flex flex-col divide-y">
+            {active.map((a) => (
+              <li key={a.id} className={changes(a) && stack.openId === a.id ? "p-2" : undefined}>
+                {!changes(a) ? (
+                  <div className={rowPad}>
+                    <Summary
+                      attribute={a}
+                      objects={objects}
+                      names={a.id === namingId}
+                      uses={uses.get(a.id)}
+                    />
+                  </div>
+                ) : stack.openId === a.id ? (
+                  <AttributeForm
+                    attribute={a}
+                    owner={owner}
+                    objects={objects}
+                    stack={stack}
+                    after={order[order.indexOf(a.id) + 1]}
+                    archiveRefusal={uses.get(a.id)?.archive_refusal}
+                  />
+                ) : (
+                  <ClosedCard
+                    id={a.id}
+                    stack={stack}
+                    bare
+                    className={cn(rowPad, "block w-full hover:bg-muted")}
+                  >
+                    <Summary
+                      attribute={a}
+                      objects={objects}
+                      names={a.id === namingId}
+                      uses={uses.get(a.id)}
+                    />
+                  </ClosedCard>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <p className="text-muted-foreground">No attributes</p>
       )}
@@ -196,10 +284,15 @@ export function AttributeList({
         <Collapsible className="flex flex-col gap-2 text-muted-foreground">
           <DisclosureTrigger>Archived ({archived.length})</DisclosureTrigger>
           <CollapsibleContent
-            render={<ul aria-label="Archived attributes" className="flex flex-col gap-2" />}
+            render={
+              <ul
+                aria-label="Archived attributes"
+                className="flex flex-col divide-y rounded-lg border"
+              />
+            }
           >
             {archived.map((a) => (
-              <li key={a.id} className={staticRow}>
+              <li key={a.id} className={rowPad}>
                 <Summary attribute={a} objects={objects} names={a.id === namingId} />
               </li>
             ))}
@@ -209,6 +302,10 @@ export function AttributeList({
     </div>
   );
 }
+
+/** The owner as `list-attribute-uses` names it. */
+const ownerOf = (owner: AttributeOwner): { object_id: string } | { process_id: string } =>
+  "object_id" in owner ? { object_id: owner.object_id } : { process_id: owner.process_id };
 
 /**
  * Which Attribute names each record (wave 7, Attio's record label): a select of the Object's text
@@ -295,6 +392,7 @@ function AttributeForm({
   objects,
   stack,
   after,
+  archiveRefusal,
 }: {
   attribute?: Attribute;
   owner: AttributeOwner;
@@ -302,6 +400,8 @@ function AttributeForm({
   stack: CardStack;
   /** The row after it, which takes focus once it is archived. */
   after?: string | undefined;
+  /** Why it cannot be archived while something uses it, as the server would refuse it (OR-10). */
+  archiveRefusal?: string | undefined;
 }) {
   const id = a?.id ?? NEW;
   const [draft, setDraft] = useState(() => draftOf(a));
@@ -389,7 +489,7 @@ function AttributeForm({
         onName={(name) => set({ name })}
         nameProblem={problems.name ?? problems.slug}
         nameDescription={<Words words={madeOf(a, objects, draft.name)} />}
-        notes={unshown && <ErrorMessage error={unshown} />}
+        notes={<FormNotes id={id} unshown={unshown} archiveRefusal={archiveRefusal} />}
         actions={
           confirmArchive || (
             <>
@@ -406,18 +506,11 @@ function AttributeForm({
                 Cancel
               </Button>
               {a && (
-                <div className="max-md:basis-full md:ml-auto">
-                  <Button
-                    id={fieldId(id, "archive")}
-                    variant="ghost"
-                    size="sm"
-                    touch
-                    className="text-destructive"
-                    onClick={() => setArchiving(true)}
-                  >
-                    Archive
-                  </Button>
-                </div>
+                <ArchiveButton
+                  id={id}
+                  archiveRefusal={archiveRefusal}
+                  onClick={() => setArchiving(true)}
+                />
               )}
             </>
           )
@@ -450,6 +543,58 @@ function AttributeForm({
   );
 }
 
+/** What an open row says under its fields: a problem no field shows, and why it cannot be archived. */
+function FormNotes({
+  id,
+  unshown,
+  archiveRefusal,
+}: {
+  id: string;
+  unshown: Error | null;
+  archiveRefusal: string | undefined;
+}) {
+  if (!unshown && !archiveRefusal) return null;
+  return (
+    <>
+      {unshown && <ErrorMessage error={unshown} />}
+      {archiveRefusal && (
+        <p id={fieldId(id, "in-use")} className="text-pretty">
+          {archiveRefusal}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Archive, apart from Save and Cancel; disabled with the reason while something uses it (OR-10). */
+function ArchiveButton({
+  id,
+  archiveRefusal,
+  onClick,
+}: {
+  id: string;
+  archiveRefusal: string | undefined;
+  onClick: () => void;
+}) {
+  return (
+    <div className="max-md:basis-full md:ml-auto">
+      <Button
+        id={fieldId(id, "archive")}
+        variant="ghost"
+        size="sm"
+        touch
+        className="text-destructive"
+        disabled={archiveRefusal !== undefined}
+        focusableWhenDisabled
+        aria-describedby={archiveRefusal ? fieldId(id, "in-use") : undefined}
+        onClick={onClick}
+      >
+        Archive
+      </Button>
+    </div>
+  );
+}
+
 function TypeFields({
   id,
   attribute: a,
@@ -472,15 +617,12 @@ function TypeFields({
   return (
     <>
       {!a && (
-        <Select
+        <TypePicker
           id={fieldId(id, "type")}
-          label="Type"
           value={draft.type}
-          onChange={(type) => set({ type: type as AttributeTypeName, config: {} })}
+          onChange={(type) => set({ type, config: {} })}
           problem={problems.type}
-        >
-          {selectOptions(attributeTypeNames.map((t) => [t, attributeTypeLabels[t]]))}
-        </Select>
+        />
       )}
       {choices.has(draft.type) && (
         <OptionsEditor

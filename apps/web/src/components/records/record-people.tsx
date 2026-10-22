@@ -11,7 +11,7 @@ import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow, RowContent, RowReason, RowTitle } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
 import { Section } from "@/components/section";
-import { inGroup, useActions } from "@/lib/actions";
+import { bind, inGroup, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
@@ -27,6 +27,8 @@ const INVITE_LINE =
   "They get an email each time a case asks them for something, and see only what it asks. They never sign in or pay for a seat.";
 
 const INVITE = "invite-person";
+/** I opens the invite form on a Party's record (OBJ-X3). */
+const INVITE_KEY = bind("i");
 const rowId = (actorId: string) => `person-${actorId}`;
 /** What shows only while a row is hovered or holds focus, from 768 px. */
 const onRow =
@@ -59,7 +61,9 @@ export function RecordPeople({
     useMemo(
       () =>
         mayInvite && !inviting
-          ? inGroup("Record", [{ id: INVITE, label: "Invite someone", kind: "focus", run: open }])
+          ? inGroup("Record", [
+              { id: INVITE, label: "Invite someone", key: INVITE_KEY, kind: "focus", run: open },
+            ])
           : [],
       [mayInvite, inviting],
     ),
@@ -77,7 +81,14 @@ export function RecordPeople({
         (inviting ? (
           <span aria-hidden className="h-7 max-md:h-11" />
         ) : (
-          <Button id={INVITE} variant="ghost" size="sm" touch onClick={open}>
+          <Button
+            id={INVITE}
+            variant="ghost"
+            size="sm"
+            touch
+            aria-keyshortcuts={INVITE_KEY.aria}
+            onClick={open}
+          >
             Invite
           </Button>
         ))

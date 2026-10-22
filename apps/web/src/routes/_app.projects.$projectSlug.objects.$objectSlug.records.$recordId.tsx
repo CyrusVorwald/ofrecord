@@ -28,10 +28,11 @@ export const Route = createFileRoute(
     const project = useProject();
     const { objectSlug, recordId } = Route.useParams();
     const { as_of, invite } = Route.useSearch();
-    // Another instant is another page, so a form open at one never shows at the next.
+    // Another record or instant is another page, so a form open at one never shows at the next,
+    // as Next record steps from one to the next (OR-8).
     return (
       <RecordPage
-        key={as_of ?? "now"}
+        key={`${recordId}:${as_of ?? "now"}`}
         project={project}
         object={useObject(project, objectSlug)}
         recordId={recordId}

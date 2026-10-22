@@ -1,5 +1,7 @@
+import type { AttributeTypeName } from "@ofrecord/schemas/lists";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { attributeTypeLabels } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { attributeList, objectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -53,6 +55,19 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const sent: Record<string, unknown>[] = [];
+
+/** Chooses a new attribute's type from the type picker's list, by the type's key. */
+async function chooseType(
+  userEvent: { click: (element: Element) => Promise<void> },
+  form: ReturnType<typeof within>,
+  type: AttributeTypeName,
+) {
+  await userEvent.click(form.getByRole("combobox", { name: "Type" }));
+  const list = within(await screen.findByRole("listbox", { name: "Types" }));
+  await userEvent.click(
+    list.getByRole("option", { name: new RegExp(`^${attributeTypeLabels[type]} `) }),
+  );
+}
 const card = (canvas: ReturnType<typeof within>, name: string) =>
   canvas.getByRole("button", { name: new RegExp(`^Sentinel ${name}`) });
 
@@ -66,7 +81,7 @@ export const List: Story = {
     const list = within(canvas.getByRole("list", { name: "Attributes" }));
     await expect(list.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Sentinel amountCurrencyUSDRequired",
-      "Sentinel vendorTextUniqueNames each record",
+      "Sentinel vendorNames each recordTextUnique",
       "Sentinel categoryChoiceSentinel equipment, Sentinel services",
       "Sentinel scoreRatingMaximum 5",
     ]);
@@ -123,7 +138,7 @@ export const EnterAddsOption: Story = {
     const form = within(canvas.getByRole("form", { name: "New attribute" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Priority");
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), "select");
+    await chooseType(userEvent, form, "select");
     await userEvent.click(form.getByRole("button", { name: "Add option" }));
     await userEvent.keyboard("Low{Enter}");
     await waitFor(() => expect(form.getByRole("textbox", { name: "Option 2" })).toHaveFocus());
@@ -195,7 +210,7 @@ export const SavesTypeFields: Story = {
     const form = within(canvas.getByRole("form", { name: "New attribute" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Cost");
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), "currency");
+    await chooseType(userEvent, form, "currency");
     await expect(form.getByRole("textbox", { name: "Currency" })).toHaveAttribute(
       "placeholder",
       "USD",
@@ -308,11 +323,11 @@ export const NewAttribute: Story = {
     await expect(form.getByText("Key cost_centre")).toBeVisible();
     await expect(form.queryByRole("textbox", { name: "Slug" })).toBeNull();
     await expect(form.getByRole("checkbox", { name: "Multiple values" })).not.toBeChecked();
-    for (const type of ["select", "multi_select", "checkbox"]) {
-      await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), type);
+    for (const type of ["select", "multi_select", "checkbox"] as const) {
+      await chooseType(userEvent, form, type);
       await expect(form.queryByRole("checkbox", { name: "Multiple values" })).toBeNull();
     }
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Type" }), "multi_select");
+    await chooseType(userEvent, form, "multi_select");
     await expect(form.getByRole("group", { name: "Options" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
@@ -385,5 +400,67 @@ export const RecordNamingRead: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Each record is named by its Sentinel vendor.")).toBeVisible();
     await expect(canvas.queryByRole("combobox", { name: "Each record is named by" })).toBeNull();
+  },
+};
+
+const inUse =
+  "Sentinel approval uses Sentinel amount in Legal review. The form Sentinel intake sets Sentinel amount. Remove it there to archive Sentinel amount.";
+
+/**
+ * What uses each attribute, on its row, as Attio's object settings say it (OR-10): Archive is not
+ * offered on one in use, and says why under the open row.
+ */
+export const UsedBy: Story = {
+  beforeEach: api([
+    [
+      /GET \/api\/v1\/attribute-uses/,
+      () =>
+        json(200, {
+          items: [
+            {
+              attribute_id: rows[0]?.id,
+              processes: [
+                { name: "Sentinel approval", project_name: null, parts: ["Legal review"] },
+              ],
+              forms: [{ name: "Sentinel intake", project_name: null }],
+              archive_refusal: inUse,
+            },
+          ],
+        }),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const amount = await waitFor(() => {
+      const row = card(canvas, "amount");
+      expect(row).toHaveTextContent("Used by Sentinel approval, the form Sentinel intake");
+      return row;
+    });
+    await expect(card(canvas, "vendor")).not.toHaveTextContent("Used by");
+    await userEvent.click(amount);
+    const archive = canvas.getByRole("button", { name: "Archive", exact: true });
+    await expect(archive).toHaveAttribute("aria-disabled", "true");
+    await expect(archive).toHaveAccessibleDescription(inUse);
+  },
+};
+
+/**
+ * Party's attributes, the organization's: one line says they are shared by every project, since
+ * a change here applies everywhere (OBJ-X5).
+ */
+export const OrganizationsObject: Story = {
+  args: { owner: { object_id: partyObject.id } },
+  parameters: {
+    queries: [
+      [keys.session(), definitionManager()],
+      [attributeList({ object_id: partyObject.id }).queryKey, page],
+      [objectList(PROJECT_ID).queryKey, { items: [objectRow(), partyObject], next_cursor: null }],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        "Parties are shared by every project in Example. Changes here apply everywhere.",
+      ),
+    ).toBeVisible();
   },
 };

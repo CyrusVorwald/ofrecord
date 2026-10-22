@@ -182,8 +182,9 @@ export const Untitled: Story = {
 };
 
 /**
- * New record, for one who may add one: a field per attribute; each problem the server names shows
- * at its field, and focus goes to the first.
+ * New record, for one who may add one (OR-9): the attribute a record must have, which names it,
+ * first, the rest under More fields; each problem the server names shows at its field, focus on
+ * the first, a folded field's opening its fold, and a field's problem goes once it changes.
  */
 export const NewRecordWithProblems: Story = {
   name: "New record with problems",
@@ -206,18 +207,76 @@ export const NewRecordWithProblems: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
-    const form = within(canvas.getByRole("form", { name: "New record" }));
+    const form = within(canvas.getByRole("form", { name: "New purchase request" }));
     const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
     await expect(vendor).toHaveFocus();
-    await userEvent.type(form.getByRole("textbox", { name: /Sentinel amount/ }), "lots");
+    await expect(form.queryByRole("textbox", { name: /Sentinel amount/ })).toBeNull();
+    await userEvent.click(form.getByRole("button", { name: "More fields (2)" }));
+    const amount = form.getByRole("textbox", { name: /Sentinel amount/ });
+    await userEvent.type(amount, "lots");
     await userEvent.click(form.getByRole("button", { name: "Create record" }));
     await waitFor(() => expect(vendor).toHaveAccessibleDescription("Sentinel vendor is required."));
     await expect(vendor).toHaveFocus();
-    await expect(form.getByRole("textbox", { name: /Sentinel amount/ })).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    await expect(amount).toHaveAttribute("aria-invalid", "true");
     await expect(form.getByRole("combobox", { name: /Sentinel category/ })).toBeVisible();
+    // Changed, a field's problem goes; the others stand until the next answer.
+    await userEvent.type(vendor, "Northwind");
+    await waitFor(() => expect(vendor).not.toHaveAttribute("aria-invalid"));
+    await expect(amount).toHaveAttribute("aria-invalid", "true");
+  },
+};
+
+/**
+ * Escape closes New record and keeps what was typed for the next one, as Linear's draft; Discard
+ * empties it, asked first.
+ */
+export const NewRecordDraft: Story = {
+  name: "New record draft",
+  args: { mayCreate: true },
+  play: async ({ canvas, userEvent }) => {
+    const opened = async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
+      return within(canvas.getByRole("form", { name: "New purchase request" }));
+    };
+    let form = await opened();
+    await expect(form.queryByRole("button", { name: "Discard" })).toBeNull();
+    await userEvent.keyboard("Sentinel draft");
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.queryByRole("form", { name: "New purchase request" })).toBeNull();
+    form = await opened();
+    await expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveValue(
+      "Sentinel draft",
+    );
+    await userEvent.click(form.getByRole("button", { name: "Discard" }));
+    const asked = within(form.getByRole("group", { name: "Discard" }));
+    await expect(asked.getByText(/Discard this purchase request\?/)).toBeVisible();
+    await userEvent.click(asked.getByRole("button", { name: "Discard" }));
+    await waitFor(() =>
+      expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveValue(""),
+    );
+  },
+};
+
+/** Create more keeps the form open and empty for the next record, and says which one was made. */
+export const NewRecordCreateMore: Story = {
+  name: "New record, create more",
+  args: { mayCreate: true },
+  beforeEach: () =>
+    mockApi([
+      [/POST .*\/records$/, () => json(201, recordRow(7))],
+      [/GET .*\/records/, () => json(200, { items: [recordRow(1)], next_cursor: null, total: 1 })],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
+    const form = within(canvas.getByRole("form", { name: "New purchase request" }));
+    await userEvent.click(form.getByRole("checkbox", { name: "Create more" }));
+    const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
+    await userEvent.type(vendor, "Sentinel made");
+    await userEvent.click(form.getByRole("button", { name: "Create record" }));
+    await waitFor(() => expect(form.getByRole("status")).toHaveTextContent(/^Created /));
+    const fresh = form.getByRole("textbox", { name: "Sentinel vendor" });
+    await expect(fresh).toHaveValue("");
+    await waitFor(() => expect(fresh).toHaveFocus());
   },
 };
 
