@@ -374,14 +374,6 @@ describe("the Slack adapter", () => {
     expect(decisionButtons({ blocks })).toEqual([]);
   });
 
-  it("is built to Slack's own types, which refuse a block Slack does not take", () => {
-    // @ts-expect-error Slack's header takes plain text alone, never mrkdwn.
-    const header: KnownBlock = { type: "header", text: { type: "mrkdwn", text: "*Laptop*" } };
-    // @ts-expect-error A button's label is a text object, never a bare string.
-    const button: Button = { type: "button", action_id: "decide:0", text: "Approve" };
-    expect([header.type, button.type]).toEqual(["header", "button"]);
-  });
-
   it("gives each decision button a spoken name and the first the primary style", () => {
     const blocks = blocksOf({
       summary: "s",

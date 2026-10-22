@@ -205,7 +205,8 @@ export function fakeTeams(options: {
     new Response(
       JSON.stringify(asked.code ? { error: { code: asked.code, message: asked.code } } : {}),
       {
-        status: Number(asked.status),
+        // A refusal asked for with no status is a bad request of its own.
+        status: Number.isInteger(asked.status) ? Number(asked.status) : 400,
         headers: {
           "content-type": "application/json",
           ...(asked.retryAfter === undefined ? {} : { "retry-after": String(asked.retryAfter) }),
