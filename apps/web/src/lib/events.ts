@@ -73,6 +73,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "document.updated": () => [keys.everyCase()],
   "document.archived": () => [keys.everyCase()],
   "record.created": () => [keys.lists("records")],
+  // An import's Undo archives a record (wave 7): it leaves every list of records, and its own read.
+  "record.archived": (event) => [
+    keys.lists("records"),
+    keys.lists("record-history", { record_id: event.subject_id }),
+  ],
   // A Record's values are the facts and title of every case of it, and the event names none; its
   // own reads, every list of records, which may show it, and every record's cases, since a value
   // names a Party, read it again, but no case's previews.

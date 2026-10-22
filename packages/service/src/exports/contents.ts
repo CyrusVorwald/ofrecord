@@ -260,6 +260,18 @@ export async function organizationFiles(
     );
     counts.records = records.length;
     entries.push({ path: "records.json", data: json(records) });
+    // Who imported what (wave 7, OR-7; review S7): each import applied by then, what each row
+    // did, and who applied and undid it, never its copy of the file, whose values the records hold.
+    const imports = await rows(
+      tx,
+      sql`SELECT j.id, o.slug AS object, j.project_id, j.file_name, j.row_count, j.mapping,
+                 j.outcome -> 'rows' AS rows, j.applied_at, j.applied_by_actor_id,
+                 ${asOf("j.undone_at")} AS undone_at, CASE WHEN j.undone_at <= ${at} THEN j.undone_by_actor_id END AS undone_by_actor_id
+            FROM import_jobs j JOIN objects o ON o.id = j.object_id
+           WHERE j.applied_at <= ${at} ORDER BY j.id`,
+    );
+    counts.imports = imports.length;
+    entries.push({ path: "imports.json", data: json(imports) });
   } else {
     leftOut.push({
       what: "Records",

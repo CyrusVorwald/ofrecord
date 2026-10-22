@@ -80,7 +80,9 @@ export const EveryOpenRequirement: Story = {
     ]) {
       await expect(within(row).getByText(text)).toBeVisible();
     }
-    await expect(within(row).getByText("Last changed 26 September 2026")).toBeVisible();
+    await expect(
+      within(row).getByText(/^Last changed 26 September 2026, \d{2}:\d{2} UTC$/),
+    ).toBeVisible();
     await expect(within(row).queryByText("Sentinel purchase")).toBeNull();
     // Four digits fit the number's column.
     const number = within(row).getByText("Case 1234");

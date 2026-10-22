@@ -250,6 +250,10 @@ const reviewedWidenings: Record<string, string> = {
     "The home class deletes nothing; a reader unsubscribes from a View by deleting its row, and the System Actor removes every reader's of a View deleted or made private (wave 6).",
   "view_favourites.select":
     "The System Actor reads every reader's favourite of a View it removes, deleted or made private (wave 6).",
+  "import_jobs.select":
+    "Narrows the class to an import's importer, the System Actor, and those who may import and read every record (wave 7, review B4), and adds the worker, which empties and deletes old imports.",
+  "import_jobs.update":
+    "Narrows the class as import_jobs.select does, and adds the worker, which empties an applied import's copy of its file once its Undo is over (wave 7, review S7).",
   "view_subscriptions.select":
     "The System Actor reads every subscription to a View, to judge each change against it (wave 6).",
   "view_tabs.delete":

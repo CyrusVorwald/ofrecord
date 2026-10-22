@@ -106,6 +106,14 @@ describe("a list grouped by day", () => {
     expect(formatTime(at[0] as string, "UTC")).toBe("14:02");
   });
 
+  it("names yesterday by the calendar, across a clock change", () => {
+    // 00:30 on 9 March 2026 in New York, a day after the clocks went forward: 8 March is yesterday.
+    const after = new Date("2026-03-09T04:30:00Z");
+    expect(byDay(["2026-03-08T17:00:00Z"], (a) => a, after, "America/New_York")[0]?.heading).toBe(
+      "Yesterday",
+    );
+  });
+
   it("groups by the reader's day, so a late evening stays in its own day", () => {
     const at = ["2026-10-20T14:02:00Z", "2026-10-20T03:00:00Z"];
     // 03:00Z on 20 October is 23:00 on 19 October in New York.

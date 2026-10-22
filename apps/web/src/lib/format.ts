@@ -19,11 +19,19 @@ export const readerZone = (): string =>
   "UTC";
 
 let calendar = "UTC";
+const calendarListeners = new Set<() => void>();
 /** The Organization calendar's zone, which deadline days are counted and named in; UTC with none. */
 export const calendarZone = (): string => calendar;
+/** Hears each change of the calendar's zone, so what names a deadline's day draws again (N3). */
+export const onCalendarZone = (listener: () => void) => {
+  calendarListeners.add(listener);
+  return () => void calendarListeners.delete(listener);
+};
 /** Holds the calendar's zone `whoami` names, null for UTC, for every deadline day shown after. */
 export const holdCalendarZone = (zone: string | null): void => {
+  if (calendar === (zone ?? "UTC")) return;
   calendar = zone ?? "UTC";
+  for (const listener of calendarListeners) listener();
 };
 
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -234,11 +242,18 @@ export const formatTime = (instant: string, timeZone = readerZone()): string =>
 const dayIn = (instant: Date, timeZone: string): string =>
   formatter("iso", timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).format(instant);
 
+/** The calendar day before `YYYY-MM-DD`, whatever a clock change makes of the hours (N2). */
+const dayBefore = (day: string): string => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
 /** A day as a list's group heading names it, in the reader's zone: "Today", "Yesterday", else its date. */
 function dayHeading(instant: string, now: Date, timeZone: string): string {
   const day = dayIn(new Date(instant), timeZone);
   if (day === dayIn(now, timeZone)) return "Today";
-  if (day === dayIn(new Date(now.getTime() - 86_400_000), timeZone)) return "Yesterday";
+  if (day === dayBefore(dayIn(now, timeZone))) return "Yesterday";
   return formatDate(instant, timeZone);
 }
 

@@ -31,6 +31,7 @@ export const eventTypes = [
   "document.archived",
   "record.created",
   "record.updated",
+  "record.archived",
   "comment.created",
   "comment.updated",
   "comment.deleted",

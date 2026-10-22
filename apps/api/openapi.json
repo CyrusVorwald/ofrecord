@@ -9468,6 +9468,28 @@
           },
           "kept": {
             "properties": {
+              "problems": {
+                "items": {
+                  "properties": {
+                    "attribute": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "record_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "record_id",
+                    "attribute",
+                    "message"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "records": {
                 "type": "integer"
               },
@@ -9477,7 +9499,8 @@
             },
             "required": [
               "records",
-              "values"
+              "values",
+              "problems"
             ],
             "type": [
               "object",
@@ -9535,6 +9558,30 @@
               "string",
               "null"
             ]
+          },
+          "value_totals": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "integer"
+                },
+                "distinct": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "column",
+                "distinct"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/ImportValue"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -9549,6 +9596,8 @@
           "match_attribute",
           "counts",
           "rows",
+          "values",
+          "value_totals",
           "created_at",
           "created_by_actor_id",
           "applied_at",
@@ -9615,6 +9664,67 @@
           "record_id",
           "cells",
           "problems"
+        ],
+        "type": "object"
+      },
+      "ImportValue": {
+        "properties": {
+          "column": {
+            "type": "integer"
+          },
+          "override": {
+            "anyOf": [
+              {
+                "properties": {
+                  "value": {}
+                },
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "skip": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "skip"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "raw": {
+            "type": "string"
+          },
+          "reads_as": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "column",
+          "raw",
+          "rows",
+          "reads_as",
+          "problem",
+          "override"
         ],
         "type": "object"
       },
@@ -20009,6 +20119,7 @@
               "document.archived",
               "record.created",
               "record.updated",
+              "record.archived",
               "comment.created",
               "comment.updated",
               "comment.deleted",
@@ -20038,7 +20149,8 @@
             ],
             "type": "string",
             "x-ofrecord-enum-since": {
-              "case.requirement_unattended": "2026-10-21"
+              "case.requirement_unattended": "2026-10-21",
+              "record.archived": "2026-10-21"
             },
             "x-ofrecord-open-enum": true
           }
@@ -35411,7 +35523,6 @@
                     "type": "string"
                   },
                   "text": {
-                    "maxLength": 3000000,
                     "type": "string"
                   }
                 },
@@ -35915,7 +36026,7 @@
     },
     "/api/v1/imports/{import_id}/apply": {
       "post": {
-        "description": "Applies an import's plan in one change, on channel import: each row creates or updates its record, and a skipped row writes nothing. It may be undone for 10 minutes; until then its records do not reach the change feed or webhooks, and the open cases of the records it changed are not evaluated again. Refused once applied or undone, and when no row would create or update a record.",
+        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected` answers 409 with the plan as it is now. It may be undone as one batch for a day.",
         "operationId": "apply-import",
         "parameters": [
           {
@@ -35946,6 +36057,42 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "create": {
+                        "type": "integer"
+                      },
+                      "skip": {
+                        "type": "integer"
+                      },
+                      "update": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "create",
+                      "update",
+                      "skip"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "expected"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -36088,7 +36235,7 @@
         "tags": [
           "data"
         ],
-        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Import the rows as the plan says.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -36102,7 +36249,7 @@
     },
     "/api/v1/imports/{import_id}/undo": {
       "post": {
-        "description": "Undoes an applied import as one change while its 10 minutes last: the records it created are archived, their values closed, and each value it changed is put back. A record or value someone changed since, or a record a case names now, is kept, and the answer counts them. Nothing the import did left the organization, so nothing is sent.",
+        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). A record someone changed since or that a case or another record names now is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`.",
         "operationId": "undo-import",
         "parameters": [
           {
@@ -36282,6 +36429,222 @@
           "project-archived",
           "import-done",
           "undo-closed"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/imports/{import_id}/values": {
+      "post": {
+        "description": "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again.",
+        "operationId": "review-import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "column": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "raw": {
+                    "maxLength": 10000,
+                    "type": "string"
+                  },
+                  "skip": {
+                    "type": "boolean"
+                  },
+                  "value": {}
+                },
+                "required": [
+                  "column",
+                  "raw"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportJob"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "data"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Import every cell holding this value as chosen.",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived",
+          "import-done"
         ],
         "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 2
@@ -81005,6 +81368,7 @@
                         "document.archived",
                         "record.created",
                         "record.updated",
+                        "record.archived",
                         "comment.created",
                         "comment.updated",
                         "comment.deleted",
@@ -81029,10 +81393,11 @@
                       ],
                       "type": "string",
                       "x-ofrecord-enum-since": {
-                        "case.requirement_unattended": "2026-10-21"
+                        "case.requirement_unattended": "2026-10-21",
+                        "record.archived": "2026-10-21"
                       }
                     },
-                    "maxItems": 48,
+                    "maxItems": 49,
                     "type": "array"
                   },
                   "url": {
@@ -81559,6 +81924,7 @@
                         "document.archived",
                         "record.created",
                         "record.updated",
+                        "record.archived",
                         "comment.created",
                         "comment.updated",
                         "comment.deleted",
@@ -81583,10 +81949,11 @@
                       ],
                       "type": "string",
                       "x-ofrecord-enum-since": {
-                        "case.requirement_unattended": "2026-10-21"
+                        "case.requirement_unattended": "2026-10-21",
+                        "record.archived": "2026-10-21"
                       }
                     },
-                    "maxItems": 48,
+                    "maxItems": 49,
                     "type": "array"
                   },
                   "url": {

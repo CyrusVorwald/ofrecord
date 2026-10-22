@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyLabel,
+  decodeSpreadsheet,
   doneSentence,
   type ImportJob,
   matchSentence,
@@ -46,6 +47,8 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   undo_until: null,
   undone_at: null,
   undone_by_actor_id: null,
+  values: [],
+  value_totals: [],
   kept: null,
   ...patch,
 });
@@ -95,5 +98,15 @@ describe("an import's sentences", () => {
     expect(
       mayUndo(job({ status: "undone", undo_until: "2026-10-22T12:10:00Z" }), new Date(0)),
     ).toBe(false);
+  });
+});
+
+describe("reading a spreadsheet's bytes", () => {
+  const bytes = (...b: number[]) => new Uint8Array(b).buffer;
+  it("reads UTF-8, UTF-16 by its mark, and Windows-1252 where the bytes are not UTF-8", () => {
+    expect(decodeSpreadsheet(new TextEncoder().encode("Café").buffer as ArrayBuffer)).toBe("Café");
+    // Excel's "CSV (Comma delimited)" on Windows: é is 0xE9.
+    expect(decodeSpreadsheet(bytes(0x43, 0x61, 0x66, 0xe9))).toBe("Café");
+    expect(decodeSpreadsheet(bytes(0xff, 0xfe, 0x41, 0x00))).toBe("A");
   });
 });

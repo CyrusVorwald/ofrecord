@@ -114,6 +114,7 @@ const expected: Record<
   "document.updated": [keys.everyCase()],
   "document.archived": [keys.everyCase()],
   "record.created": [keys.lists("records")],
+  "record.archived": [keys.lists("records"), keys.lists("record-history", { record_id: subject })],
   "record.updated": [
     keys.everyCase(),
     projectCases,

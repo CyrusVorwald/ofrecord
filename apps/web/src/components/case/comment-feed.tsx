@@ -9,7 +9,7 @@ import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
-import { RelativeTime } from "@/components/list-rows";
+import { RelativeTime, TimeTip } from "@/components/list-rows";
 import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
@@ -369,12 +369,15 @@ function CommentRow({
         </span>
         {waiting && <span className="shrink-0 text-xs text-muted-foreground">{waiting}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-x-2 max-md:-my-2">
-          <a
-            href={`#${rowId(comment.id)}`}
-            className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
-          >
-            <RelativeTime at={comment.created_at} />
-          </a>
+          {/* The permalink takes focus, so it carries the exact time's tooltip (review S5). */}
+          <TimeTip at={comment.created_at}>
+            <a
+              href={`#${rowId(comment.id)}`}
+              className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            >
+              <RelativeTime at={comment.created_at} inside />
+            </a>
+          </TimeTip>
           {editedAt && (
             <DisclosureTrigger title={formatDateTime(editedAt)}>Edited</DisclosureTrigger>
           )}

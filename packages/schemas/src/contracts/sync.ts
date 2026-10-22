@@ -25,7 +25,10 @@ const SyncEvent = z
   .object({
     id: z.string(),
     sync_id: syncId,
-    type: enumSince(z.enum(eventTypes), { "case.requirement_unattended": "2026-10-21" }),
+    type: enumSince(z.enum(eventTypes), {
+      "case.requirement_unattended": "2026-10-21",
+      "record.archived": "2026-10-21",
+    }),
     subject_id: z.string(),
     project_id: z.string().nullable(),
     case_id: z.string().nullable(),

@@ -16,6 +16,7 @@ import {
 import { parseDay } from "./dates.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
+import { decisionSentence } from "./evaluate/explain.ts";
 import { evaluate } from "./evaluate/index.ts";
 import {
   names,
@@ -25,8 +26,9 @@ import {
 } from "./fixtures/purchase-request.ts";
 import { caseWith } from "./fixtures/state.ts";
 import { automaticStart, startSentence } from "./history-sentence.ts";
+import { refusals } from "./refusals.ts";
 import type { References } from "./state.ts";
-import { formatDate, onDay } from "./text.ts";
+import { formatDate, formatDateTime, onDay } from "./text.ts";
 import { verify } from "./verify.ts";
 
 // The Organization's working calendar and the deadlines it counts (docs/process-definition.md,
@@ -360,6 +362,25 @@ describe("a sentence's day, in the case calendar's zone", () => {
     const { calendar: _, ...uncalendared } = state;
     const utc = evaluate(uncalendared, opened).requirements.find((r) => r.id === "legal");
     expect(utc?.dueSentence).toBe("It is due on 20 October 2026.");
+  });
+
+  it("names every act's day in it: a decision, an ending, a removal, a moved deadline's time", () => {
+    const late = new Date("2026-10-21T02:57:00Z");
+    const ny = "America/New_York";
+    const actors = { a: "Sam Lee" };
+    const decided = { actorId: "a", deciderId: "a", outcome: "Approve", at: late };
+    expect(decisionSentence(actors, decided, undefined, ny)).toBe(
+      "Sam Lee chose Approve on 20 October 2026.",
+    );
+    expect(decisionSentence(actors, decided)).toBe("Sam Lee chose Approve on 21 October 2026.");
+    expect(refusals.ended("approved", late, ny).message).toBe(
+      "This case ended on 20 October 2026 as approved.",
+    );
+    expect(refusals.removedRequirement("Legal review", late, ny).message).toBe(
+      "Legal review was removed from this case on 20 October 2026.",
+    );
+    expect(formatDateTime(late, ny)).toBe("20 October 2026, 22:57 EDT");
+    expect(formatDateTime(late)).toBe("21 October 2026, 02:57 UTC");
   });
 
   it("names an act's day there too, and a start's", () => {

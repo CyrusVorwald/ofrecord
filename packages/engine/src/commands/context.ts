@@ -168,14 +168,14 @@ export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } 
 
 /** The Requirement on the Case, or the refusal that explains why it is not there. */
 export function requirementOf(
-  ctx: Pick<Context, "analysis">,
+  ctx: Pick<Context, "analysis"> & Partial<Pick<Context, "state">>,
   id: string,
 ): RequirementAnalysis | Refusal {
   const a = ctx.analysis.requirements.get(id);
   if (!a) return refusals.unknownRequirement();
   if (!a.present) {
     return a.removedBy
-      ? refusals.removedRequirement(a.spec.name, a.removedBy.at)
+      ? refusals.removedRequirement(a.spec.name, a.removedBy.at, ctx.state?.calendar?.timeZone)
       : refusals.unknownRequirement();
   }
   return a;

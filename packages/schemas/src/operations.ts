@@ -343,7 +343,6 @@ export const operations = {
     pathFields: ["import_id"],
     permissions: ["project.write"],
     confirmation: "Import the rows as the plan says.",
-    sensitive: true,
   },
   "undo-import": {
     method: "POST",
@@ -352,6 +351,13 @@ export const operations = {
     permissions: ["project.write"],
     confirmation:
       "Undo the import: archive the records it created and put back the values it changed.",
+  },
+  "review-import": {
+    method: "POST",
+    path: "/imports/{import_id}/values",
+    pathFields: ["import_id"],
+    permissions: ["project.write"],
+    confirmation: "Import every cell holding this value as chosen.",
   },
   "list-processes": {
     method: "GET",

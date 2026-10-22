@@ -433,9 +433,11 @@ async function closedLine(ctx: OperationContext, card: Due) {
     on_behalf_of_actor_id: string | null;
     outcome: string;
     occurred_at: Date;
+    zone: string | null;
   }>(
     ctx.tx,
-    sql`SELECT actor_id, on_behalf_of_actor_id, outcome, occurred_at FROM decisions
+    sql`SELECT actor_id, on_behalf_of_actor_id, outcome, occurred_at,
+               (SELECT calendar->>'timeZone' FROM cases WHERE id = decisions.case_id) AS zone FROM decisions
          WHERE case_requirement_id = ${card.case_requirement_id} AND occurred_at >= ${card.created_at}
          ORDER BY occurred_at DESC, id DESC LIMIT 1`,
   );
@@ -447,6 +449,7 @@ async function closedLine(ctx: OperationContext, card: Due) {
     names,
     { actorId: decided.actor_id, deciderId: decider, outcome: decided.outcome, at },
     card.actor_id,
+    decided.zone ?? undefined,
   );
   // A press on this copy that someone else's decision beat says so (exploratory X-N10).
   const pressed = await one<{ outcome: string }>(

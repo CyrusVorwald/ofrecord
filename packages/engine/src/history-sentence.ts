@@ -66,6 +66,8 @@ export interface HistoryNames {
   values: Record<string, { attribute: string; value: string | null }>;
   /** "Purchase request version 2", by Process version id. */
   processVersions: Record<string, string>;
+  /** The case calendar's zone, which a moved deadline's time is named in; UTC when absent. */
+  timeZone?: string;
 }
 
 /**
@@ -319,8 +321,10 @@ const were = (names: string[]): string => (names.length === 1 ? "was" : "were");
 type DeadlineDetail = { due_at: string | null; due_on?: string | undefined };
 
 /** A recorded deadline: a fact deadline's own day, else the instant it falls due, which may move within a day. */
-const deadlineText = (d: DeadlineDetail): string =>
-  d.due_on ? formatDate(parseDay(d.due_on) as Date) : formatDateTime(new Date(d.due_at as string));
+const deadlineText = (d: DeadlineDetail, timeZone?: string): string =>
+  d.due_on
+    ? formatDate(parseDay(d.due_on) as Date)
+    : formatDateTime(new Date(d.due_at as string), timeZone);
 
 /**
  * Each deadline the command moved (docs/process-definition.md, Deadlines): "Budget review is now
@@ -332,10 +336,10 @@ function deadlineClauses(entry: HistorySentenceEntry, names: HistoryNames): stri
     if (!d.was) return [];
     const req = capitalize(requirement(names, d.requirement_id));
     if (d.due_at === null) return [`${req} no longer has a deadline.`];
-    const now = deadlineText(d);
+    const now = deadlineText(d, names.timeZone);
     // A day kept in another zone moved its instant, not the day a person reads.
-    if (d.was.due_at !== null && deadlineText(d.was) === now) return [];
-    const not = d.was.due_at === null ? "" : `, not ${deadlineText(d.was)}`;
+    if (d.was.due_at !== null && deadlineText(d.was, names.timeZone) === now) return [];
+    const not = d.was.due_at === null ? "" : `, not ${deadlineText(d.was, names.timeZone)}`;
     return [`${req} is now due on ${now}${not}.`];
   });
 }

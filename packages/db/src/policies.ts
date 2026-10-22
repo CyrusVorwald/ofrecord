@@ -210,6 +210,9 @@ const PLATFORM_FETCH = `${SYSTEM_ACTOR} AND meeting_id IN (SELECT id FROM meetin
 const READABLE_CONTEXT = `(${CREATED} OR id IN (SELECT cl.context_item_id FROM context_links cl WHERE cl.unlinked_at IS NULL AND cl.case_id IN (SELECT id FROM cases)))`;
 const OF_READABLE_CASE = "case_id IN (SELECT id FROM cases)";
 
+/** Who reads an import (B4): its importer, the System Actor, and who may import and read every record. */
+const IMPORT_READER = `(${NULLABLE_READ}) AND (${CREATED} OR (${SYSTEM_ACTOR}) OR (project_id IS NULL AND ${ORGANIZATION_PERMITTED("project.write")} AND ${ORGANIZATION_PERMITTED("project.cases.read_all")}) OR ((${READ_ALL}) AND ${permitted("project.write")}))`;
+
 /** No session: what only the records role reads or writes (its own policy, `recordsAccess`). */
 const NOBODY = "false";
 /** A records officer (`org.records.manage`) in the home Organization. */
@@ -737,6 +740,18 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(ownedNullable(`${CREATED} OR id IN (SELECT record_id FROM cases)`)),
   },
   attribute_values: { select: read(ownedNullable(CASE_OR_RECORD)) },
+  /**
+   * An import holds a copy of its file (wave 7, OR-7, review B4): read and written by the person
+   * who imported it, and by those who may import into its Project and read every record there, or
+   * for an Organization's object hold both across the Organization; the System Actor, which
+   * exports it, reads it; the worker empties and deletes old ones.
+   */
+  import_jobs: {
+    select: read(`(${IMPORT_READER}) OR ${WORKER}`),
+    insert: write(`${CREATED} AND (${NULLABLE_WRITE})`),
+    update: both(`(${IMPORT_READER}) OR ${WORKER}`, `(${NULLABLE_WRITE}) OR ${WORKER}`),
+    delete: read(`${WORKER_STALE} AND status = 'draft'`),
+  },
   /**
    * A notice is read by its recipient alone, while they read its Case, and by the System Actor,
    * which records and sends notices and alone writes one; nobody else learns who was told (ADR 0012).

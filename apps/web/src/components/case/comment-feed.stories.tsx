@@ -71,20 +71,34 @@ type Story = StoryObj<typeof meta>;
 const row = (canvas: HTMLElement, author: string) =>
   within(canvas).getByRole("article", { name: `Comment by ${author}` });
 
+/**
+ * A reader in New York hears each comment's exact time in New York's zone, named, and reads it in
+ * the permalink's tooltip (CMP-3, review S5).
+ */
+export const InTheReadersZone: Story = {
+  parameters: { timeZone: "America/New_York" },
+  play: async ({ canvasElement }) => {
+    const article = row(canvasElement, "Rowan Reviewer");
+    await expect(
+      within(article).getByRole("link", { name: /^26 September 2026 ?, 11:02 EDT$/ }),
+    ).toBeVisible();
+  },
+};
+
 /** A plain comment after the entry it follows: its author, its time as a link to it, its words. */
 export const Plain: Story = {
   play: async ({ canvas, canvasElement }) => {
     const article = row(canvasElement, "Rowan Reviewer");
     await expect(within(article).getByText("Sentinel comment 2.")).toBeVisible();
     // When, as an activity row says it, from a week back its date, the exact time on hover.
-    const when = within(article).getByRole("link", { name: "26 September 2026" });
+    const when = within(article).getByRole("link", { name: /^26 September 2026 ?, 15:02 UTC$/ });
     await expect(when).toHaveAttribute(
       "href",
       expect.stringContaining("#comment-0190a000-0000-7000-8000-0000000c0002"),
     );
     await expect(when.querySelector("time")).toHaveAttribute(
-      "title",
-      "26 September 2026, 15:02 UTC",
+      "datetime",
+      expect.stringContaining("2026-09-26T15:02"),
     );
     const items = canvasElement.querySelectorAll("ol > li");
     await expect(items[0]).toHaveTextContent("Sentinel Riley Requester started this case.");

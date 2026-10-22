@@ -132,6 +132,7 @@ describe.skipIf(!hasDatabase())("organization export", () => {
         "projects.csv",
         "definitions/processes.json",
         "records.json",
+        "imports.json",
         "audit-log.csv",
         "legal-holds.json",
         "packages/purchasing/cases-1-2.zip",

@@ -601,7 +601,11 @@ const explainCase = implement(contracts.explainCase, {
         why_you_may_act: r.whyYouMayAct,
       })),
       ended: evaluation.ended
-        ? refusals.ended(evaluation.ended.state, new Date(evaluation.ended.at)).message
+        ? refusals.ended(
+            evaluation.ended.state,
+            new Date(evaluation.ended.at),
+            loaded.state.calendar?.timeZone,
+          ).message
         : null,
     };
   },
