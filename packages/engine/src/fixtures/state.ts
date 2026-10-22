@@ -1,4 +1,5 @@
-import type { ProcessDefinition } from "@ofrecord/schemas";
+import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
+import type { WorkingCalendar } from "../calendar.ts";
 import { type CommandInput, run } from "../commands/run.ts";
 import { HOUR_MS } from "../dates.ts";
 import type {
@@ -203,17 +204,37 @@ export const decide = (
   ...more,
 });
 
-/** A file of `documentTypeSlug` added toward a Requirement, its own Document. */
-export const upload = (requirementId: string, documentTypeSlug: string): CommandInput => {
-  const id = nextId("upload");
-  return {
-    command: "add-evidence",
-    evidenceId: id,
-    kind: "document",
-    requirementId,
-    documentId: `doc-${id}`,
-    documentVersionId: `v-${id}`,
-    documentCurrentVersionId: `v-${id}`,
-    documentTypeSlug,
+/**
+ * A file of `documentTypeSlug` added toward a Requirement, or toward none, its own Document; with
+ * `id`, its evidence id and the Document's are fixed, else new.
+ */
+export const upload = (
+  requirementId: string | undefined,
+  documentTypeSlug: string,
+  id = nextId("upload"),
+): Extract<CommandInput, { command: "add-evidence" }> => ({
+  command: "add-evidence",
+  evidenceId: id,
+  kind: "document",
+  ...(requirementId ? { requirementId } : {}),
+  documentId: `doc-${id}`,
+  documentVersionId: `v-${id}`,
+  documentCurrentVersionId: `v-${id}`,
+  documentTypeSlug,
+});
+
+/** The refusal `run` answers, at `now` unless told, failing the test if it accepts. */
+export const refusedAt =
+  (now: Date) =>
+  (state: CaseState, input: CommandInput, actor: Actor, when = now): Refusal => {
+    const r = run(state, input, actor, when);
+    if (r.ok) throw new Error(`expected a refusal of ${input.command}`);
+    return r.refusal;
   };
+
+/** The working calendar of an Organization in New York: weekdays, US federal holidays. */
+export const newYork: WorkingCalendar = {
+  timeZone: "America/New_York",
+  workingDays: [1, 2, 3, 4, 5],
+  holidays: "us_federal",
 };

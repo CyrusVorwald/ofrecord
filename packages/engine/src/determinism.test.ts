@@ -12,6 +12,7 @@ import {
   decision,
   document,
   reassignment,
+  upload,
 } from "./fixtures/state.ts";
 
 type Who = keyof typeof actors;
@@ -47,16 +48,7 @@ function play(definition: ProcessDefinition, facts: Record<string, number>, comm
 
 const file = (requirementId: string, type: string): [Who, CommandInput] => [
   "ana",
-  {
-    command: "add-evidence",
-    evidenceId: `e-${type}`,
-    kind: "document",
-    requirementId,
-    documentId: `doc-${type}`,
-    documentVersionId: `v-${type}`,
-    documentCurrentVersionId: `v-${type}`,
-    documentTypeSlug: type,
-  },
+  upload(requirementId, type, `e-${type}`),
 ];
 const choose = (who: Who, requirementId: string, outcome = "Approve", rationale?: string) =>
   [

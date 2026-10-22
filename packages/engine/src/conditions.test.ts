@@ -1,10 +1,18 @@
 import type { ConditionSpec, ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { type CommandInput, run } from "./commands/run.ts";
 import { consequence } from "./difference.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, decide, decision, document, okAt } from "./fixtures/state.ts";
+import {
+  actors,
+  at,
+  caseWith,
+  decide,
+  decision,
+  document,
+  okAt,
+  refusedAt,
+} from "./fixtures/state.ts";
 import { conditionRequirementsOf } from "./index.ts";
 import type { Actor, CaseState } from "./state.ts";
 import { verify, verifyRequirement } from "./verify.ts";
@@ -67,11 +75,7 @@ const withCondition = decide("legal", "Approve with conditions", {
 });
 const close = { command: "close-case", reason: "No longer needed." } as const;
 const ok = okAt(at(10));
-function refused(state: CaseState, input: CommandInput, actor: Actor, when = at(10)) {
-  const r = run(state, input, actor, when);
-  if (r.ok) throw new Error("expected a refusal");
-  return r.refusal;
-}
+const refused = refusedAt(at(10));
 type Ran = ReturnType<typeof ok>;
 const status = (r: Ran, id: string) => r.after.requirements.find((x) => x.id === id)?.status;
 const milestone = (r: Ran, id: string) => r.after.milestones.find((m) => m.id === id);

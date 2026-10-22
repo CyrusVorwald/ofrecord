@@ -18,17 +18,12 @@ import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { names, references, withRequirement } from "./fixtures/purchase-request.ts";
-import { caseWith } from "./fixtures/state.ts";
+import { caseWith, newYork } from "./fixtures/state.ts";
 import type { References } from "./state.ts";
 
 // The Organization's working calendar and the deadlines it counts (docs/process-definition.md,
 // Deadlines): business days, the next business day after a fact, and local midnight.
 
-const newYork: WorkingCalendar = {
-  timeZone: "America/New_York",
-  workingDays: [1, 2, 3, 4, 5],
-  holidays: "us_federal",
-};
 const day = (s: string) => parseDay(s) as Date;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
