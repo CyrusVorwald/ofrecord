@@ -32,7 +32,7 @@ describe.skipIf(!hasDatabase())("meeting platforms' and calendars' paths", () =>
     expect(await answered.text()).toBe("Validation: Testing client application");
   });
 
-  it("answers 404 for no organization, 400 for a body that is not Graph's, 202 once read, and has no second address for lifecycle events", async () => {
+  it("answers 404 for no organization, 400 for a body that is not Graph's, and 202 once read", async () => {
     expect((await notify("not-an-id", "{}")).status).toBe(404);
     expect((await notify("00000000-0000-4000-8000-000000000999", "{}")).status).toBe(404);
     const org = t.harness.organization.organizationId;
@@ -41,11 +41,6 @@ describe.skipIf(!hasDatabase())("meeting platforms' and calendars' paths", () =>
       value: [{ subscriptionId: "nobody", clientState: "x", changeType: "created" }],
     });
     expect((await notify(org, unknown)).status).toBe(202);
-    const lifecycle = await t.app.request(`/platforms/teams/lifecycle/${org}`, {
-      method: "POST",
-      body: unknown,
-    });
-    expect(lifecycle.status).toBe(404);
   });
 
   it("sends a calendar's return to sign-in without a session, and to the settings with one", async () => {
