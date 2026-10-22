@@ -194,6 +194,11 @@ export interface References {
    * them, exactly (docs/process-definition.md, Versioning). Absent for a new Process.
    */
   /**
+   * The slugs of the Forms and Policies the Project could name that are archived (wave 7, AU-4):
+   * a definition that names one is told it is archived, not that it does not exist.
+   */
+  archived?: string[];
+  /**
    * Whom a Role pool on each Role asks in the Project, by Actor id, and who may start a case there,
    * read on `asOf` (wave 7, AU-8): with it, verification counts who could decide each review and
    * approval today, in place of saying that it is not verified. Absent, nothing is counted.

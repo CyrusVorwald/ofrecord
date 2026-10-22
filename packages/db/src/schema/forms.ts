@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { foreignKey, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -12,6 +12,8 @@ export const forms = pgTable(
     slug: text("slug").notNull(),
     currentVersionId: uuid("current_version_id"),
     archivedAt: archivedAt(),
+    /** Who archived it, with `archived_at`; null while it is not (wave 7, AU-4). */
+    archivedByActorId: uuid("archived_by_actor_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -21,6 +23,7 @@ export const forms = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.currentVersionId, (): Scoped => formVersions),
+      c.actor(t.archivedByActorId, "archived_by"),
       unique("forms_scope_slug_unique")
         .on(t.organizationId, t.projectId, t.slug)
         .nullsNotDistinct(),
@@ -48,7 +51,13 @@ export const formVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.formId, (): Scoped => forms),
-      c.ref(t.restoredFromVersionId, (): Scoped => formVersions),
+      // A version is restored only from another of the same form (wave 7, AU-3).
+      c.unique(t.formId, t.id),
+      foreignKey({
+        name: "form_versions_restored_from_fk",
+        columns: [t.formId, t.restoredFromVersionId],
+        foreignColumns: [t.formId, t.id],
+      }),
       c.unique(t.formId, t.versionNumber),
     ];
   },

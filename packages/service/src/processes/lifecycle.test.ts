@@ -1,3 +1,4 @@
+import { watchStopped } from "@ofrecord/engine";
 import { purchaseRequest, withRequirement } from "@ofrecord/engine/fixtures";
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -136,13 +137,35 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       await expect(h.run("rename-process", "requester", at({ name: "Mine" }))).rejects.toSatisfy(
         isNotPermitted,
       );
+      // The check and the next version speak the new name (review S7).
+      const checked = await h.run<{ findings: { message: string }[] }>("check-process", "admin", {
+        project_id: project,
+        object_id: objectId,
+        process_id: processId,
+        definition: { ...purchaseRequest, intake: "no-such-form" },
+      });
+      expect(checked.findings.map((f) => f.message)).toContain(
+        "Purchases refers to no-such-form, which does not exist.",
+      );
+      const saved = await h.run<Version>(
+        "save-process-version",
+        "admin",
+        at({ definition: purchaseRequest }),
+      );
+      expect(saved.definition.name).toBe("Purchases");
       await h.run("rename-process", "admin", at({ name: "Purchase request" }));
     });
 
     it("archives a process: no case starts and no version saves, open cases run on, and restore brings it back", async () => {
       const open = await h.submittedPurchase();
-      const archived = await h.run<Process>("archive-process", "admin", at({}));
+      const archived = await h.run<Process & { archived_by_actor_id: string | null }>(
+        "archive-process",
+        "admin",
+        at({}),
+      );
       expect(archived.archived_at).not.toBeNull();
+      // Who archived it, which the page says (review S9).
+      expect(archived.archived_by_actor_id).toBe(h.people.admin.id);
       // Again changes nothing.
       expect((await h.run<Process>("archive-process", "admin", at({}))).archived_at).toBe(
         archived.archived_at,
@@ -160,8 +183,12 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       expect(startable.items.map((p) => p.id)).not.toContain(processId);
       // The open case is decided as before.
       await h.decide("reviewer", open.id, "budget", "Approve");
-      const restored = await h.run<Process>("restore-process", "admin", at({}));
-      expect(restored.archived_at).toBeNull();
+      const restored = await h.run<Process & { archived_by_actor_id: string | null }>(
+        "restore-process",
+        "admin",
+        at({}),
+      );
+      expect(restored).toMatchObject({ archived_at: null, archived_by_actor_id: null });
       await h.startPurchase({ amount: "100" });
     });
 
@@ -308,6 +335,176 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
     });
   });
 
+  describe("what stays consistent around an archive (review B1 to S4)", () => {
+    it("brings a process back only once the form it takes in is back, and starts no case through an archived form", async () => {
+      const intake = await h.run<{ form: { id: string } }>("create-form", "admin", {
+        project_id: project,
+        name: "Separate intake",
+        slug: "separate-intake",
+        schema: { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] },
+      });
+      const separate = await h.run<Process>(
+        "duplicate-process",
+        "admin",
+        at({ name: "Separate", slug: "separate" }),
+      );
+      const [first] = await versions(separate.id);
+      const own = { project_id: project, process_id: separate.id };
+      await h.run("save-process-version", "admin", {
+        ...own,
+        definition: { ...first?.definition, intake: "separate-intake" },
+      });
+      await h.run("archive-process", "admin", own);
+      // The only user is archived, so the form may be archived too.
+      await h.run("archive-form", "admin", { form_id: intake.form.id });
+      const refused = await h.run("restore-process", "admin", own).catch((e: unknown) => e);
+      expect(refusedWith("form-archived")(refused)).toBe(true);
+      expect((refused as Error).message).toBe(
+        "Separate uses the form Separate intake, which is archived. Restore it first.",
+      );
+      await h.run("restore-form", "admin", { form_id: intake.form.id });
+      await h.run("restore-process", "admin", own);
+      // An archived intake form takes no case in, and verification says it is archived.
+      await h.run("archive-process", "admin", own);
+      await h.sql("system", (tx) =>
+        tx.execute(sql`UPDATE forms SET archived_at = now() WHERE slug = 'separate-intake'`),
+      );
+      await h.sql("system", (tx) =>
+        tx.execute(sql`UPDATE processes SET archived_at = NULL WHERE id = ${separate.id}`),
+      );
+      await expect(
+        h.run("start-case", "requester", { ...own, intake_values: {} }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+      const blocked = await h
+        .run("save-process-version", "admin", {
+          ...own,
+          definition: { ...first?.definition, intake: "separate-intake" },
+        })
+        .catch((e: unknown) => e as { details?: { report?: { findings: { message: string }[] } } });
+      expect(
+        (
+          blocked as { details: { report: { findings: { message: string }[] } } }
+        ).details.report.findings.map((f) => f.message),
+      ).toContain("Separate refers to separate-intake, which is archived. Restore it first.");
+    });
+
+    it("refuses a version of an archived form or policy, under the lock, through the API too", async () => {
+      const form = await h.run<{ form: { id: string } }>("create-form", "admin", {
+        project_id: project,
+        name: "Retired",
+        slug: "retired",
+      });
+      await h.run("archive-form", "admin", { form_id: form.form.id });
+      await expect(
+        h.run("save-form-version", "admin", {
+          form_id: form.form.id,
+          schema: { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] },
+        }),
+      ).rejects.toSatisfy(refusedWith("form-archived"));
+      const policy = await h.run<{ id: string }>("create-policy", "admin", {
+        project_id: project,
+        name: "Retired policy",
+        slug: "retired-policy",
+      });
+      await h.run("archive-policy", "admin", { policy_id: policy.id });
+      await expect(
+        h.run("save-policy-version", "admin", {
+          policy_id: policy.id,
+          text: "Now.",
+          effective_from: "2026-10-01",
+        }),
+      ).rejects.toSatisfy(refusedWith("policy-archived"));
+    });
+
+    it("never leaves a current version naming an archived form when a save and an archive race", async () => {
+      for (let round = 0; round < 3; round++) {
+        const slug = `raced-${round}`;
+        const form = await h.run<{ form: { id: string } }>("create-form", "admin", {
+          project_id: project,
+          name: `Raced ${round}`,
+          slug,
+          schema: { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] },
+        });
+        const [current] = await versions();
+        await Promise.allSettled([
+          h.run(
+            "save-process-version",
+            "admin",
+            at({ definition: { ...current?.definition, intake: slug } }),
+          ),
+          h.run("archive-form", "admin", { form_id: form.form.id }),
+        ]);
+        const [after] = await versions();
+        const archived = await h.sql("system", (tx) =>
+          tx.execute(
+            sql`SELECT archived_at IS NOT NULL AS a FROM forms WHERE id = ${form.form.id}`,
+          ),
+        );
+        const isArchived = (archived.rows[0] as { a: boolean }).a;
+        expect(isArchived && after?.definition.intake === slug).toBe(false);
+        // Back to the purchase request's own intake for the next round.
+        if (after?.definition.intake === slug)
+          await h.run("save-process-version", "admin", at({ definition: current?.definition }));
+      }
+    });
+
+    it("tells those who manage the project at once when the process its audit watch starts is archived", async () => {
+      const other = await h.run<{ id: string }>("create-project", "admin", {
+        name: `Watched ${Date.now()}`,
+      });
+      // The watch reads the subawards the monitoring template installs.
+      await h.enable("subaward-monitoring", other.id);
+      const enabled = await h.enable("single-audit-follow-up", other.id);
+      await h.run("update-project-audit-watch", "admin", {
+        project_id: other.id,
+        audit_watch: { process_id: enabled.process.id, starts_cases: true },
+      });
+      await h.run("archive-process", "admin", {
+        project_id: other.id,
+        process_id: enabled.process.id,
+      });
+      const told = await h.sql("system", (tx) =>
+        tx.execute(
+          sql`SELECT detail->>'said' AS said FROM notifications WHERE project_id = ${other.id} AND kind = 'job_failed'`,
+        ),
+      );
+      expect((told.rows as { said: string }[]).map((r) => r.said)).toContain(
+        watchStopped("Single audit follow-up"),
+      );
+    });
+  });
+
+  describe("replay over closed cases (AU-1, backlog row 53)", () => {
+    it("says which closed cases a draft would no longer have needed a requirement on, writing nothing", async () => {
+      for (const _ of [1, 2]) {
+        const c = await h.purchaseToApproval();
+        await h.decide("approver", c.case.id, "approval", "Approve");
+      }
+      const higher = withRequirement("legal", {
+        appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 50000 }] }] },
+      });
+      const replayed = await h.run<{
+        cases: number;
+        changes: {
+          requirement_id: string;
+          kind: string;
+          sentence: string;
+          cases: { number: number }[];
+        }[];
+        summary: string;
+      }>("replay-process", "admin", at({ definition: higher }));
+      expect(replayed.cases).toBeGreaterThanOrEqual(2);
+      const legal = replayed.changes.find(
+        (c) => c.requirement_id === "legal" && c.kind === "removed",
+      );
+      expect(legal?.sentence).toMatch(/would no longer have needed Legal review\.$/);
+      expect(legal?.cases.length).toBeGreaterThanOrEqual(2);
+      await expect(
+        h.run("replay-process", "requester", at({ definition: higher })),
+      ).rejects.toSatisfy(isNotPermitted);
+    });
+  });
+
   describe("who is asked (AU-8)", () => {
     it("answers each role's people in the project, and counts them against separation of duties", async () => {
       const checked = await h.run<{
@@ -334,14 +531,21 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
   });
 
   describe("try a definition (AU-1)", () => {
-    /** What a try may never write: cases, history, assignments, check runs, notices, audit events. */
+    /**
+     * Every table's rows, each counted on its own (review S5), so a write in one and a delete in
+     * another never cancel out; the change feed (`events`) among them, so no event was emitted.
+     */
     const written = () =>
       h.sql("system", async (tx) => {
-        const counts = await tx.execute(
-          sql`SELECT (SELECT count(*) FROM cases) + (SELECT count(*) FROM case_history) + (SELECT count(*) FROM assignments)
-                   + (SELECT count(*) FROM check_runs) + (SELECT count(*) FROM notifications) + (SELECT count(*) FROM audit_events) AS n`,
+        const tables = await tx.execute(
+          sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`,
         );
-        return Number(counts.rows[0]?.n);
+        const counts: Record<string, number> = {};
+        for (const { table_name } of tables.rows as { table_name: string }[]) {
+          const n = await tx.execute(sql.raw(`SELECT count(*)::int AS n FROM "${table_name}"`));
+          counts[table_name] = Number((n.rows[0] as { n: number }).n);
+        }
+        return counts;
       });
     type Tried = {
       requirements: {
@@ -378,7 +582,7 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
         "Quote and justification applies to every case.",
       );
       expect(tried.summary).toBe("4 of 4 requirements apply. Nothing was saved or sent.");
-      expect(await written()).toBe(before);
+      expect(await written()).toEqual(before);
     });
 
     it("answers a sample value's problem at its field", async () => {
@@ -403,7 +607,7 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
         case_id: c.id,
       });
       expect(tried.requirements.find((r) => r.id === "documents")?.status).toBe("satisfied");
-      expect(await written()).toBe(before);
+      expect(await written()).toEqual(before);
       await expect(
         h.run("try-process", "requester", {
           project_id: project,

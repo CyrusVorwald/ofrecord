@@ -7,6 +7,7 @@ import type { z } from "zod";
 import {
   archiveDefinition,
   currentDefinitions,
+  lockDefinitionRow,
   renameDefinition,
 } from "../definitions/lifecycle.ts";
 import { notFound, refused, slugTaken } from "../errors.ts";
@@ -25,7 +26,7 @@ import { policyVersionColumns } from "./cited.ts";
 const versionColumns = sql`${policyVersionColumns}, v.restored_from_version_id`;
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
-const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, created_at, updated_at`;
+const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, archived_by_actor_id, created_at, updated_at`;
 
 async function loadPolicy(tx: Tx, id: string) {
   const policy = await one<z.input<typeof PolicyRow>>(
@@ -138,7 +139,11 @@ async function insertPolicyVersion(
     parent,
     versions,
     input.base_version_id,
-    { code: "policy-changed", missing },
+    {
+      code: "policy-changed",
+      missing,
+      archived: refusals.definitionArchived("policy", policy.name),
+    },
   );
   const id = uuidv7();
   await ctx.tx.execute(
@@ -206,6 +211,7 @@ const archivePolicy = implement(contracts.archivePolicy, {
   scope: "handler",
   async handler(ctx, input) {
     const policy = await definablePolicy(ctx, input.policy_id);
+    await lockDefinitionRow(ctx, "policy", policy.id);
     const citing = await citersOf(ctx, policy);
     if (citing.length) throw refused(refusals.policyInUse(policy.name, citing));
     await archiveDefinition(ctx, "policy", policy, true);

@@ -462,6 +462,13 @@ export function yearNotStarted(named: string | null, fiscalYearEnd: Date, cause?
     : `No subaward of ${subrecipient} in this project covers the year ending ${year}, so its audit year was not started.`;
 }
 
+/**
+ * What the managers of a Project are told when the process its audit watch starts is archived
+ * (wave 7, review S4): no audit year starts until it is brought back.
+ */
+export const watchStopped = (process: string): string =>
+  `${process} was archived, so the audit watch starts no audit year until it is restored. Restore it, or turn the watch's starts off.`;
+
 /** What the watch says of an Object it reads that lacks a fixed slug (2); an Object not there is the Subaward. */
 export const slugLacked = (object: string | undefined, slug: string): string =>
   `${object ?? "Subaward"} needs an attribute with the slug ${slug}.`;

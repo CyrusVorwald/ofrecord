@@ -1,3 +1,6 @@
+import { ServiceError } from "./errors.ts";
+import type { OperationContext } from "./registry/definition.ts";
+
 /**
  * Counts events per key over a fixed window, kept in the process: past `most` in `windowMs`, a key
  * is slowed until its window is over. Used where an endpoint must neither check secrets nor write
@@ -24,4 +27,23 @@ export function windowLimiter(most: number, windowMs: number) {
       if (seen.size > 10_000) seen.delete(seen.keys().next().value as string);
     },
   };
+}
+
+/**
+ * Each person's reads that run the engine over a draft (wave 7, review S6): a check runs 400 ms
+ * after typing stops, so 120 a minute is a person at work, and a try or a replay runs only on a
+ * press, so 30 a minute is.
+ */
+const engineReads = { check: windowLimiter(120, 60_000), try: windowLimiter(30, 60_000) };
+export function limitEngineReads(
+  ctx: Pick<OperationContext, "actor" | "now">,
+  kind: "check" | "try",
+) {
+  const limiter = engineReads[kind];
+  if (limiter.slowed(ctx.actor.id, ctx.now))
+    throw new ServiceError(
+      "unavailable",
+      "Drafts are being checked faster than OfRecord runs them. Try again in a minute.",
+    );
+  limiter.count(ctx.actor.id, ctx.now);
 }

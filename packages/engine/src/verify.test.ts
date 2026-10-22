@@ -92,13 +92,18 @@ describe("verify", () => {
         "As of 22 October 2026, 1 person holds Legal in this project, and Legal review needs 1 decision by someone other than the person who submitted the case, so it may be left with no one to decide it. Name who decides then.",
         "As of 22 October 2026, 2 people hold Approver in this project, and Approval needs 1 decision by someone other than the person who submitted the case and the decider of Quote and justification, so it may be left with no one to decide it. Name who decides then.",
       ]);
-      // In place of the not verified line and of each fallback-missing.
+      // In place of the not verified line and of each fallback-missing; Budget review, staffed
+      // today, keeps a standing note that it names no fallback (review S8).
       expect(codes(found)).toEqual([
         "applicability-explained",
+        "fallback-unnamed",
         "few-eligible",
         "few-eligible",
         "mandatory-holds",
       ]);
+      expect(found.find((f) => f.code === "fallback-unnamed")?.message).toBe(
+        "Budget review names no fallback: if no one holds Finance in this project, it may be left with no one to decide it.",
+      );
     });
 
     it("keeps no one apart who could not be the submitter or a partner's decider", () => {
@@ -106,7 +111,9 @@ describe("verify", () => {
         { Requester: ["ana"], Finance: ["sam"], Legal: ["lee"], Approver: ["kim"] },
         ["ana"],
       );
-      expect(codes(found)).toEqual(["applicability-explained", "mandatory-holds"]);
+      // No warning, and the standing note that each names no fallback, at level ok.
+      expect(codes(found.filter((f) => f.level !== "ok"))).toEqual([]);
+      expect(codes(found).filter((c) => c === "fallback-unnamed")).toHaveLength(3);
     });
 
     it("warns of a role no one holds, with no separation", () => {

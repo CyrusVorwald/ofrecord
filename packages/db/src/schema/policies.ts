@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { date, index, integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { date, foreignKey, index, integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, searchVector, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -14,6 +14,8 @@ export const policies = pgTable(
     citation: text("citation"),
     currentVersionId: uuid("current_version_id"),
     archivedAt: archivedAt(),
+    /** Who archived it, with `archived_at`; null while it is not (wave 7, AU-4). */
+    archivedByActorId: uuid("archived_by_actor_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -23,6 +25,7 @@ export const policies = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.currentVersionId, (): Scoped => policyVersions),
+      c.actor(t.archivedByActorId, "archived_by"),
       unique("policies_scope_slug_unique")
         .on(t.organizationId, t.projectId, t.slug)
         .nullsNotDistinct(),
@@ -54,7 +57,13 @@ export const policyVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.policyId, (): Scoped => policies),
-      c.ref(t.restoredFromVersionId, (): Scoped => policyVersions),
+      // A version is restored only from another of the same policy (wave 7, AU-3).
+      c.unique(t.policyId, t.id),
+      foreignKey({
+        name: "policy_versions_restored_from_fk",
+        columns: [t.policyId, t.restoredFromVersionId],
+        foreignColumns: [t.policyId, t.id],
+      }),
       c.unique(t.policyId, t.versionNumber),
       index("policy_versions_project_search_idx").using("gin", t.projectId, t.searchVector),
       c.check(

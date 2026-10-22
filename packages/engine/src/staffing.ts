@@ -45,6 +45,17 @@ export function staffing(r: NormalizedRequirement, n: Normalized, references: Re
   const apart = (submitter ? 1 : 0) + partners.reduce((t, p) => t + p.needed, 0);
   return {
     short: people - apart < needed(r),
+    /** Staffed today but kept apart from someone with no fallback: the note that stays (S8). */
+    note: () =>
+      separated(r, n)
+        ? [
+            findings.fallbackUnnamed({
+              requirement: r,
+              ...(role === undefined ? {} : { role }),
+              fewest: needed(r) + apart,
+            }),
+          ]
+        : [],
     finding: () =>
       findings.fewEligible({
         requirement: r,
@@ -60,8 +71,9 @@ export function staffing(r: NormalizedRequirement, n: Normalized, references: Re
 
 /**
  * The finding about who could decide a Requirement with no fallback, once membership is read: a
- * dated warning that it may be left with no one, where too few people could decide it today;
- * nothing where enough could. Undefined when membership says nothing about it.
+ * dated warning that it may be left with no one, where too few people could decide it today; where
+ * enough could and separation of duties keeps someone apart, a standing note that no fallback is
+ * named, since who holds a role changes after the version is saved (review S8). Undefined when membership says nothing about it.
  */
 export function staffingFindings(
   r: NormalizedRequirement,
@@ -70,5 +82,5 @@ export function staffingFindings(
 ): Finding[] | undefined {
   const known = staffing(r, n, references);
   if (!known) return undefined;
-  return known.short ? [known.finding()] : [];
+  return known.short ? [known.finding()] : known.note();
 }

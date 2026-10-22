@@ -11,6 +11,8 @@ export const versionedHeader = {
   slug: z.string(),
   current_version_id: z.string().nullable(),
   archived_at: z.string().nullable(),
+  /** Who archived it, while it is archived (wave 7, AU-4); null otherwise. */
+  archived_by_actor_id: since(z.string().nullable(), "2026-10-21"),
   created_at: z.string(),
   updated_at: z.string(),
 };
@@ -127,7 +129,7 @@ export const saveFormVersion = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the form.",
-  errors: ["form-changed", "project-archived"],
+  errors: ["form-archived", "form-changed", "project-archived"],
   description: "Saves a new form version and makes it current; earlier versions stay.",
 });
 

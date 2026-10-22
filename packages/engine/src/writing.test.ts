@@ -103,6 +103,7 @@ import {
   participantNotice,
   participantPage,
   slugLacked,
+  watchStopped,
   yearNotStarted,
 } from "./notices.ts";
 import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.ts";
@@ -284,6 +285,9 @@ describe("how the engine writes", () => {
       findings.fallbackUnderAll(r.name, "r"),
       findings.fallbackToSame(r.name, "r"),
       findings.fallbackMissing(r.name, "r"),
+      findings.fallbackUnnamed({ requirement: r, role: "Legal", fewest: 2 }),
+      findings.fallbackUnnamed({ requirement: r, fewest: 1 }),
+      findings.unknownReference(r.name, name.form, "r", true),
       findings.fewEligible({
         requirement: r,
         asOf: new Date("2026-10-22T12:00:00Z"),
@@ -395,6 +399,9 @@ describe("how the engine writes", () => {
       ["fallback-under-all", "blocking", ["r"], [], []],
       ["fallback-to-same", "warning", ["r"], [], []],
       ["fallback-missing", "warning", ["r"], [], []],
+      ["fallback-unnamed", "ok", ["r"], [], []],
+      ["fallback-unnamed", "ok", ["r"], [], []],
+      ["unknown-reference", "blocking", ["r"], [], []],
       ["few-eligible", "warning", ["r"], [], []],
       ["fallback-without-separation", "warning", ["r"], [], []],
       ["mandatory-holds", "ok", ["r"], [], []],
@@ -766,6 +773,11 @@ describe("how the engine writes", () => {
     const rendered = [
       refusals.ended("closed", at(1)),
       refusals.processArchived("Purchase request"),
+      refusals.definitionArchived("form", "Purchase request"),
+      refusals.namesArchived("Purchase request", [
+        { kind: "form", name: "Purchase request" },
+        { kind: "policy", name: "Procurement policy" },
+      ]),
       refusals.formInUse("Purchase request", ["Purchase request", "Travel request"]),
       refusals.policyInUse("Procurement policy", [
         { process: "Purchase request", requirements: [r, "Legal review"] },
@@ -853,12 +865,18 @@ describe("how the engine writes", () => {
     // not-eligible has a second and third sentence, for the Check Actor where no check may decide
     // and for an App the process does not name, separation-of-duties and reassign-barred one
     // each for the person who submitted the case, and remind-no-one two, for waiting only on you
-    // and on an Actor no reminder reaches.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 6);
+    // and on an Actor no reminder reaches, and form-archived one for a process naming an archived
+    // form (review B1).
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 7);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
       ["process-archived", "Purchase request is archived. Restore it first."],
+      ["form-archived", "The form Purchase request is archived. Restore it first."],
+      [
+        "form-archived",
+        "Purchase request uses the form Purchase request and the policy Procurement policy, which are archived. Restore them first.",
+      ],
       [
         "form-in-use",
         "Purchase request and Travel request use the form Purchase request. Change them first.",
@@ -1704,6 +1722,7 @@ describe("how the engine writes", () => {
       yearNotStarted(null, new Date("2027-06-30T00:00:00Z")),
       slugLacked("Audit year", "fac_report_id"),
       slugLacked(undefined, "party"),
+      watchStopped("Audit year"),
       openSentence([name.requirement, name.other]),
       openSentence([]),
       standingSentence([name.other], [name.requirement, name.other]),
@@ -1719,6 +1738,7 @@ describe("how the engine writes", () => {
       "No subaward of a subrecipient in this project covers the year ending 30 June 2027, so its audit year was not started.",
       "Audit year needs an attribute with the slug fac_report_id.",
       "Subaward needs an attribute with the slug party.",
+      "Audit year was archived, so the audit watch starts no audit year until it is restored. Restore it, or turn the watch's starts off.",
       `Open: ${name.requirement} and ${name.other}.`,
       "Nothing open.",
       `Active stage: ${name.other}. Open: ${name.other} and ${name.requirement}.`,

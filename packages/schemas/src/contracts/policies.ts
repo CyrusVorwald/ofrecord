@@ -118,7 +118,7 @@ export const savePolicyVersion = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the policy, in force from {effective_from}.",
-  errors: ["policy-changed", "project-archived"],
+  errors: ["policy-archived", "policy-changed", "project-archived"],
   description:
     "Saves a new policy version with the dates it is in force and makes it current; with `base_version_id`, refuses the save when another version was saved since.",
 });

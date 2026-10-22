@@ -14,6 +14,7 @@ import type { z } from "zod";
 import {
   archiveDefinition,
   currentDefinitions,
+  lockDefinitionRow,
   renameDefinition,
 } from "../definitions/lifecycle.ts";
 import { invalid, invalidFields, isServiceError, notFound, refused, slugTaken } from "../errors.ts";
@@ -28,7 +29,7 @@ import { clearVersionDraft } from "../unsent/index.ts";
 import { refuseStaleBase, restoredFrom } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
-const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
+const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, archived_by_actor_id, created_at, updated_at`;
 const versionColumns = sql`id, form_id, version_number, schema, schema_version, restored_from_version_id, created_by_actor_id AS saved_by_actor_id, created_at`;
 const responseColumns = sql`id, project_id, form_version_id, values, created_by_actor_id AS submitted_by_actor_id, channel, submitted_at, created_at`;
 
@@ -52,12 +53,13 @@ export async function loadFormVersion(tx: Tx, versionId: string) {
 
 /**
  * The intake Form a Process names by slug, as `start-case` reads it: the Project's own, else the
- * Organization's, not archived; undefined when there is none. `lock` holds it against a change.
+ * Organization's, not archived (review B1: an archived form takes no case in); undefined when there is none. `lock` holds it against a change.
  */
 export function findIntakeForm(tx: Tx, projectId: string, slug: string, lock = sql``) {
   return one<{ id: string; name: string; current_version_id: string | null }>(
     tx,
     sql`SELECT id, name, current_version_id FROM forms WHERE slug = ${slug} AND (project_id IS NULL OR project_id = ${projectId})
+           AND archived_at IS NULL
          ORDER BY project_id NULLS LAST LIMIT 1 ${lock}`,
   );
 }
@@ -137,6 +139,7 @@ async function insertVersion(
   const { next: versionNumber } = await refuseStaleBase(ctx.tx, parent, formVersions, base, {
     code: "form-changed",
     missing,
+    archived: refusals.definitionArchived("form", form.name),
   });
   const version = await exactlyOne<z.input<typeof FormVersionRow>>(
     ctx.tx,
@@ -372,6 +375,7 @@ const archiveForm = implement(contracts.archiveForm, {
   scope: "handler",
   async handler(ctx, input) {
     const form = await definableForm(ctx, input.form_id);
+    await lockDefinitionRow(ctx, "form", form.id);
     const users = await usersOf(ctx, form);
     if (users.length) throw refused(refusals.formInUse(form.name, users));
     await archiveDefinition(ctx, "form", form, true);

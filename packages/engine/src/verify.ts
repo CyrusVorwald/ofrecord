@@ -57,9 +57,12 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
   const requirementIds = new Set(n.order);
   const milestoneIds = new Set(n.milestones.keys());
   const d = n.definition;
-  if (!references.forms.includes(d.intake)) out.push(findings.unknownReference(d.name, d.intake));
+  const archived = new Set(references.archived ?? []);
+  if (!references.forms.includes(d.intake))
+    out.push(findings.unknownReference(d.name, d.intake, undefined, archived.has(d.intake)));
   for (const r of n.requirements.values()) {
-    const miss = (name: string) => out.push(findings.unknownReference(r.name, name, r.id));
+    const miss = (name: string) =>
+      out.push(findings.unknownReference(r.name, name, r.id, archived.has(name)));
     for (const dep of r.dependsOn ?? [])
       if (!requirementIds.has(dep) && !milestoneIds.has(dep)) miss(dep);
     for (const x of unknownNamed(r.assignment, references)) miss(x);
