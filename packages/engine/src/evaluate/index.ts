@@ -1,4 +1,5 @@
 import type {
+  Action,
   ChecklistLine,
   Evaluation,
   MilestoneEvaluation,
@@ -102,6 +103,126 @@ export function asks(
 const pausedSinceOf = (a: RequirementAnalysis) =>
   a.paused ? { pausedSince: a.paused.since.toISOString() } : {};
 
+/** Whom it waits on, who may decide it, and who is barred and why, while it is active. */
+const whoOf = (
+  a: RequirementAnalysis,
+  active: boolean,
+  analysis: CaseAnalysis,
+  state: CaseState,
+  reader: string | undefined,
+) => {
+  const barred = active ? barredSentences(a, analysis, state, reader) : [];
+  const barredIds = new Set(barred.map((b) => b.actorId));
+  return {
+    waitingOn: active && isWorkable(a.status) ? waitingOn(a) : [],
+    eligible: a.eligible.filter((x) => !barredIds.has(x)),
+    barred,
+  };
+};
+
+/**
+ * Whether the reader may act on Requirement `id`, waited on or offered a decision, and for whom
+ * when they may act only for a delegator, which they then read as their reason (2).
+ */
+const readerActs = (
+  actions: readonly Action[],
+  id: string,
+  waiting: readonly string[],
+  reader: string | undefined,
+) => {
+  const acts = actions.filter(
+    (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
+  );
+  return {
+    mayAct: (reader !== undefined && waiting.includes(reader)) || acts.length > 0,
+    onBehalfOf: acts.some((x) => !x.onBehalfOf) ? undefined : acts[0]?.onBehalfOf,
+  };
+};
+
+/** Its evidence as the case page reads it; a case that ended needs nothing more. */
+const evidenceOf = (a: RequirementAnalysis, analysis: CaseAnalysis) => ({
+  needs: a.evidence.needs,
+  missing: analysis.ended ? [] : a.evidence.missing,
+  stale: a.evidence.stale,
+  superseded: a.evidence.superseded,
+  accepts: a.evidence.accepts,
+});
+
+/** When it is due, in what words, whether it is overdue, and since when its deadline is paused. */
+const deadlineOf = (a: RequirementAnalysis, state: CaseState, now: Date) => ({
+  ...(a.dueAt ? { dueAt: a.dueAt.toISOString() } : {}),
+  ...(a.dueOn ? { dueOn: a.dueOn } : {}),
+  dueSentence: dueSentenceOf(a, state, now),
+  overdue: a.overdue,
+  ...pausedSinceOf(a),
+});
+
+/** Each Outcome as the decision form offers it. */
+const outcomesOf = (a: RequirementAnalysis) =>
+  a.spec.outcomes.map((o) => ({
+    name: o.name,
+    effect: o.effect,
+    rationaleRequired: needsRationale(o.effect),
+    ...(o.effect === "satisfies_with_condition" && o.condition
+      ? { conditionHint: o.condition.text }
+      : {}),
+  }));
+
+/** Each counted Decision a change affects, with the sentence of what changed. */
+const reconfirmationsOf = (
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  state: CaseState,
+  reader: string | undefined,
+) =>
+  [...a.decisions.affected].flatMap(([decisionId, triggers]) => {
+    const d = a.decisions.counted.find((x) => x.id === decisionId) as Decision;
+    return triggers.map((t) => ({
+      decision: decisionRef(d),
+      trigger: triggerSentence(t, d, a, analysis, state, reader),
+    }));
+  });
+
+/** The sentence its explanation says while no one of its Party is invited, which the case page links (2). */
+const noOneInvitedOf = (a: RequirementAnalysis, state: CaseState) => {
+  const uninvited = uninvitedPartyOf(a, state);
+  return uninvited
+    ? {
+        noOneInvited: {
+          partyRecordId: uninvited.recordId,
+          sentence: noOneInvitedSentence(uninvited.name),
+        },
+      }
+    : {};
+};
+
+/** Who waived it, or added or removed it by command, and when. */
+const provenanceOf = (a: RequirementAnalysis) => {
+  // A Condition's Requirements say who set them in `whyRequired`; they were not added by command.
+  const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
+  return {
+    ...(a.waiver
+      ? {
+          waivedBy: {
+            actorId: a.waiver.by,
+            reason: a.waiver.reason,
+            at: a.waiver.at.toISOString(),
+          },
+        }
+      : {}),
+    ...(changedBy
+      ? {
+          changedBy: {
+            kind: changedBy.kind,
+            actorId: changedBy.by,
+            ...(changedBy.reason ? { reason: changedBy.reason } : {}),
+            at: changedBy.at.toISOString(),
+          },
+        }
+      : {}),
+  };
+};
+
 export function render(
   analysis: CaseAnalysis,
   state: CaseState,
@@ -110,33 +231,14 @@ export function render(
   reader?: string,
 ): Evaluation {
   const actions = actor ? actionsFor(analysis, state, actor, now) : [];
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const requirements: RequirementEvaluation[] = analysis.order.map((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     const satisfying = satisfyingDecisions(a.decisions);
     const active = isActive(a) && !analysis.ended;
-    const barred = active ? barredSentences(a, analysis, state, reader) : [];
-    const barredIds = new Set(barred.map((b) => b.actorId));
-    // A Condition's Requirements say who set them in `whyRequired`; they were not added by command.
-    const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
-    const waiting = active && isWorkable(a.status) ? waitingOn(a) : [];
+    const who = whoOf(a, active, analysis, state, reader);
     const claimedBy = claimantOf(a, analysis);
-    // The sentence its explanation says while no one of its Party is invited, which the case page links (2).
-    const uninvited = active && isPending(a.status) ? uninvitedPartyOf(a, state) : undefined;
-    const acts = actions.filter(
-      (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
-    );
-    const mayAct = (reader !== undefined && waiting.includes(reader)) || acts.length > 0;
-    // A delegate who may act only for a delegator reads the delegation as their reason (2).
-    const onBehalfOf = acts.some((x) => !x.onBehalfOf) ? undefined : acts[0]?.onBehalfOf;
-    const outcomes = a.spec.outcomes.map((o) => ({
-      name: o.name,
-      effect: o.effect,
-      rationaleRequired: needsRationale(o.effect),
-      ...(o.effect === "satisfies_with_condition" && o.condition
-        ? { conditionHint: o.condition.text }
-        : {}),
-    }));
+    const { mayAct, onBehalfOf } = readerActs(actions, id, who.waitingOn, reader);
+    const outcomes = outcomesOf(a);
     return {
       id,
       name: a.spec.name,
@@ -155,59 +257,15 @@ export function render(
         ...a.pendingReturns.map((r) => r.requirementId),
       ],
       satisfiedBy: satisfying.map(decisionRef),
-      needsReconfirmation: [...a.decisions.affected].flatMap(([decisionId, triggers]) => {
-        const d = a.decisions.counted.find((x) => x.id === decisionId) as Decision;
-        return triggers.map((t) => ({
-          decision: decisionRef(d),
-          trigger: triggerSentence(t, d, a, analysis, state, reader),
-        }));
-      }),
+      needsReconfirmation: reconfirmationsOf(a, analysis, state, reader),
       ...(a.decisions.veto ? { vetoedBy: decisionRef(a.decisions.veto) } : {}),
       ...(claimedBy ? { claimedBy } : {}),
-      ...(uninvited
-        ? {
-            noOneInvited: {
-              partyRecordId: uninvited.recordId,
-              sentence: noOneInvitedSentence(uninvited.name),
-            },
-          }
-        : {}),
-      ...(a.waiver
-        ? {
-            waivedBy: {
-              actorId: a.waiver.by,
-              reason: a.waiver.reason,
-              at: a.waiver.at.toISOString(),
-            },
-          }
-        : {}),
-      ...(changedBy
-        ? {
-            changedBy: {
-              kind: changedBy.kind,
-              actorId: changedBy.by,
-              ...(changedBy.reason ? { reason: changedBy.reason } : {}),
-              at: changedBy.at.toISOString(),
-            },
-          }
-        : {}),
+      ...(active && isPending(a.status) ? noOneInvitedOf(a, state) : {}),
+      ...provenanceOf(a),
       remaining: remaining(a),
-      ...(a.dueAt ? { dueAt: a.dueAt.toISOString() } : {}),
-      ...(a.dueOn ? { dueOn: a.dueOn } : {}),
-      dueSentence: dueSentenceOf(a, state, now),
-      overdue: a.overdue,
-      ...pausedSinceOf(a),
-      waitingOn: waiting,
-      eligible: a.eligible.filter((x) => !barredIds.has(x)),
-      barred,
-      evidence: {
-        needs: a.evidence.needs,
-        // A case that ended needs nothing more.
-        missing: analysis.ended ? [] : a.evidence.missing,
-        stale: a.evidence.stale,
-        superseded: a.evidence.superseded,
-        accepts: a.evidence.accepts,
-      },
+      ...deadlineOf(a, state, now),
+      ...who,
+      evidence: evidenceOf(a, analysis),
       outcomes,
       reasonHelp: reasonHelp(outcomes),
       explanation: statusExplanation(a, analysis, state, reader),
