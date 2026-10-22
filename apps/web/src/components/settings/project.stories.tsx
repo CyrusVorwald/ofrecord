@@ -122,6 +122,7 @@ const enabled = (findings: { code: string; level: string; message: string }[]) =
     sentences: { requirements: {}, stages: {}, milestones: {} },
     changes: [],
     source: { kind: "template", name: "purchase-request" },
+    restored_from_version_id: null,
     saved_by_actor_id: "0190a000-0000-7000-8000-0000000000ee",
     created_at: at,
   },

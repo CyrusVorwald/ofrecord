@@ -5,6 +5,8 @@ import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
+  caseListExtras,
+  caseRow,
   editorMeta,
   inPalette,
   never,
@@ -13,6 +15,7 @@ import {
   PROCESS_ID,
   PROJECT_ID,
   page,
+  people,
   processListItem,
   processVersion,
   purchaseDefinition,
@@ -641,5 +644,74 @@ export const NotPermitted: Story = {
       "href",
       "/projects/purchasing/processes/purchase-request",
     );
+  },
+};
+
+/** What a try-out answers: one requirement that applies, asking Ada, and one that does not. */
+const triedAnswer = {
+  requirements: [
+    {
+      id: "budget",
+      name: "Sentinel budget review",
+      status: "open",
+      applies: true,
+      why: "Sentinel budget review applies to every case.",
+      explanation: "Sentinel waiting on anyone with the Finance role.",
+      due: "Sentinel it is due on 3 November 2026.",
+      asked: [people.ada.id],
+    },
+    {
+      id: "legal",
+      name: "Sentinel legal review",
+      status: "not_applicable",
+      applies: false,
+      why: "Sentinel legal review does not apply because Amount is 900.",
+      explanation: null,
+      due: null,
+      asked: [],
+    },
+  ],
+  milestones: [
+    { id: "approved", name: "Approved", reached: false, explanation: "Sentinel not reached." },
+  ],
+  checks: ["Sentinel vendor named would run."],
+  summary: "1 of 2 requirements apply. Nothing was saved or sent.",
+};
+
+/**
+ * Try it (AU-1), as Airtable's Test automation runs on a real record: the draft run on one of the
+ * process's cases, and the engine's sentences of what applies and why, whom it asks, the milestones,
+ * and the checks that would run; nothing saved or sent.
+ */
+export const TryItOnACase: Story = {
+  beforeEach: api([
+    [
+      /^GET .*\/cases\?.*process_id=/,
+      () =>
+        json(200, {
+          items: [caseRow(8, { title: "Sentinel chairs" })],
+          next_cursor: null,
+          total: 1,
+          group_totals: null,
+          ...caseListExtras,
+        }),
+    ],
+    [/^POST .*\/process-try$/, () => json(200, triedAnswer)],
+  ]),
+  play: async ({ canvas }) => {
+    const tryIt = within(canvas.getByRole("region", { name: "Try it" }));
+    await userEvent.click(tryIt.getByRole("radio", { name: "A case" }));
+    const choice = await tryIt.findByRole("combobox", { name: "Case" });
+    await waitFor(() => expect(choice).toHaveDisplayValue("Case 8: Sentinel chairs"));
+    await userEvent.click(tryIt.getByRole("button", { name: "Try" }));
+    await expect(
+      await tryIt.findByText("1 of 2 requirements apply. Nothing was saved or sent."),
+    ).toBeVisible();
+    await expect(tryIt.getByText("Sentinel budget review applies to every case.")).toBeVisible();
+    await expect(tryIt.getByText(/^Asked now:/)).toHaveTextContent("Asked now: Ada Approver");
+    await expect(
+      tryIt.getByText("Sentinel legal review does not apply because Amount is 900."),
+    ).toBeVisible();
+    await expect(tryIt.getByText("Sentinel vendor named would run.")).toBeVisible();
   },
 };

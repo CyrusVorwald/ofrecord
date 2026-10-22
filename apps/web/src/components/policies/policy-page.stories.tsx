@@ -240,6 +240,22 @@ export const NoDecisionsYet: Story = {
   },
 };
 
+/** Compare with another version shows the lines from the older to the newer (AU-3). */
+export const CompareWith: Story = {
+  parameters: { queries: policyQueries({ versions: [ended, current] }) },
+  render: (args) => <PolicyVersionPage {...args} number={1} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Compare with" }),
+      "Version 2",
+    );
+    const changes = within(
+      canvas.getByRole("region", { name: "Changes from version 1 to version 2" }),
+    );
+    await expect(changes.getByText("1 line added, 1 line removed.")).toBeVisible();
+  },
+};
+
 /** A version's page shows what it changed from the version before it, line by line (AU-9). */
 export const VersionChanges: Story = {
   parameters: { queries: policyQueries({ versions: [ended, current] }) },
