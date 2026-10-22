@@ -8,7 +8,9 @@ import { takeOverlaps, watchOverlappingQueries } from "./one-query.ts";
 /**
  * Vitest setup file, run before each test file: clones the migrated template global setup made
  * into a database of the file's own, so no file reads another's rows. Its `afterAll`, registered
- * before the file's, runs after them, and drops the clone once every client has closed or been cut.
+ * before the file's, runs after them, and closes the clone to connections, which marks it for
+ * global setup's reaper to drop (`setup.ts`): a drop waits on a checkpoint of the whole cluster,
+ * eight seconds and more under load, which the file need not wait for.
  */
 /**
  * Cancels every statement running on `database` but the caller's, as the cluster's administrator
@@ -47,7 +49,7 @@ const template = inject("templateUrl");
 if (template) {
   const url = new URL(template);
   const name = `${url.pathname.slice(1)}_${randomBytes(4).toString("hex")}`;
-  // The drop ends every session on the clone, which only the admin role may do for the others.
+  // The cluster's administrator makes the clone and closes it, on the maintenance database.
   const maintenance = new URL(inject("adminUrl"));
   maintenance.pathname = "/postgres";
   const run = async (statement: string) => {
@@ -60,6 +62,9 @@ if (template) {
     }
   };
   await run(`CREATE DATABASE ${name} TEMPLATE ${url.pathname.slice(1)} OWNER ofrecord_owner`);
+  // A runaway test left idle in its transaction lets go of its locks: the cancel below reaches only
+  // a running statement. A pool from createDb sets its own limit at connect.
+  await run(`ALTER DATABASE ${name} SET idle_in_transaction_session_timeout = '10s'`);
   url.pathname = `/${name}`;
   useDatabase(url.href);
   // A failed test, a timed-out one above all, may still be running: its statements are cancelled
@@ -67,10 +72,5 @@ if (template) {
   afterEach(async ({ task }) => {
     if (task.result?.state === "fail") await cancelSessions(inject("adminUrl"), url.href);
   });
-  // Under load the drop can wait on a session still closing; a second try after a pause is enough,
-  // and the global teardown sweeps whatever a file leaves.
-  afterAll(async () => {
-    const drop = `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`;
-    await run(drop).catch(() => sleep(2000).then(() => run(drop)));
-  }, 120_000);
+  afterAll(() => run(`ALTER DATABASE ${name} ALLOW_CONNECTIONS false`));
 }
