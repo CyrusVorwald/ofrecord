@@ -1,9 +1,16 @@
-import type { Check, CheckAnswer, CheckInput, Finding, ProcessDefinition } from "@ofrecord/schemas";
+import type {
+  Check,
+  CheckAnswer,
+  CheckInput,
+  ChecksCeiling,
+  Finding,
+  ProcessDefinition,
+} from "@ofrecord/schemas";
 import { checksCeilings } from "@ofrecord/schemas/lists";
 import { checkInputs, checksOf } from "./checks.ts";
 import type { Normalized, NormalizedRequirement } from "./definition.ts";
 import { findings } from "./findings.ts";
-import type { CheckCeiling, CheckEnvironment, References } from "./state.ts";
+import type { CheckEnvironment, References } from "./state.ts";
 import { bySlug, documentAsk, joinNames, renderLiteral, typeName } from "./text.ts";
 import { attributeOf } from "./verify-rules.ts";
 
@@ -52,7 +59,7 @@ const typePhrases: Record<string, string> & Record<keyof typeof comparable, stri
 };
 
 /** Whether `a` allows more than `b`, in the schemas' order: off, advise, require, decide. */
-const above = (a: CheckCeiling, b: CheckCeiling): boolean =>
+const above = (a: ChecksCeiling, b: ChecksCeiling): boolean =>
   checksCeilings.indexOf(a) > checksCeilings.indexOf(b);
 
 function attached(n: Normalized, references: References): Attached[] {
@@ -212,14 +219,14 @@ function deploymentFindings(a: Attached, environment: CheckEnvironment): Finding
 }
 
 /** A setting that rises to `decide` from the current version's, which `check-unproven` reads. */
-export const risesToDecide = (setting: CheckCeiling, current: CheckCeiling | undefined) =>
+export const risesToDecide = (setting: ChecksCeiling, current: ChecksCeiling | undefined) =>
   setting === "decide" && current !== "decide";
 
 /** A setting above the current version's, which `check-setting-raised` reads. */
 export const raisedFrom = (
-  setting: CheckCeiling,
-  current: CheckCeiling | undefined,
-): current is CheckCeiling => current !== undefined && above(setting, current);
+  setting: ChecksCeiling,
+  current: ChecksCeiling | undefined,
+): current is ChecksCeiling => current !== undefined && above(setting, current);
 
 /** How many scored runs a Check needs before it decides alone (docs/assisted-submission.md, Proving). */
 export const PROVEN_AT = 60;

@@ -133,7 +133,10 @@ describe("platformStateAfter", () => {
 describe("subscriptions", () => {
   const now = new Date("2026-10-15T00:00:00Z");
   it("ask for under three days, and renew a day before they end, never in the past", () => {
-    expect(subscriptionExpiry(now).getTime() - now.getTime()).toBeLessThan(4320 * 60_000);
+    // The longest Graph grants, three days, less an hour's margin.
+    const life = subscriptionExpiry(now).getTime() - now.getTime();
+    expect(life).toBeLessThan(4320 * 60_000);
+    expect(life).toBeGreaterThan(4320 * 60_000 - 2 * 3_600_000);
     expect(renewalDue(new Date("2026-10-18T00:00:00Z"), now)).toEqual(
       new Date("2026-10-17T00:00:00Z"),
     );
