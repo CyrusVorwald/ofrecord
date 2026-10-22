@@ -21,7 +21,7 @@ import type { Actor, CaseState } from "./state.ts";
 
 export { attributeUses } from "./attribute-references.ts";
 export * from "./brief.ts";
-export type { WorkingCalendar } from "./calendar.ts";
+export { usFederalHolidays, type WorkingCalendar } from "./calendar.ts";
 export { evaluateGate, type GateInput, type Matched as GateMatch } from "./capture-gate.ts";
 export * from "./check-sentences.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
