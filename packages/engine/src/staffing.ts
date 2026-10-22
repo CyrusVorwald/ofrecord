@@ -1,0 +1,70 @@
+import type { Finding } from "@ofrecord/schemas";
+import type { Normalized, NormalizedRequirement } from "./definition.ts";
+import { findings } from "./findings.ts";
+import type { References } from "./state.ts";
+
+/** How many decisions a Requirement needs before it is satisfied: one for any or all, else its count. */
+const needed = (r: { satisfiedBy: NormalizedRequirement["satisfiedBy"] }) =>
+  "atLeast" in r.satisfiedBy ? r.satisfiedBy.atLeast : 1;
+
+/** The other Requirements a separation-of-duties rule names, leaving out itself and unknown ids. */
+export const sodPartners = (r: NormalizedRequirement, n: Normalized): NormalizedRequirement[] =>
+  (r.distinctFrom ?? []).flatMap((otherId) => {
+    const other = otherId === r.id ? undefined : n.requirements.get(otherId);
+    return other ? [other] : [];
+  });
+
+/** Whether separation of duties keeps anyone apart from deciding the Requirement. */
+export const separated = (r: NormalizedRequirement, n: Normalized) =>
+  r.distinctFromSubmitter === true || sodPartners(r, n).length > 0;
+
+/**
+ * Who could decide a review or approval today, as far as the membership read says (wave 7, AU-8): the
+ * people its Role is held by in the Project, or the people it names, less as many as separation of
+ * duties may keep apart: the person who submitted the case, and one decider for each decision a
+ * partner needs. Undefined when the membership was not read, or it asks a Party or an App, whose
+ * people are known only once a case starts.
+ */
+export function staffing(r: NormalizedRequirement, n: Normalized, references: References) {
+  const held = references.roleHolders;
+  if (!held || (r.kind !== "review" && r.kind !== "approval")) return undefined;
+  const policy = r.assignment;
+  const role = "role" in policy ? policy.role : undefined;
+  const people =
+    role !== undefined
+      ? (held.byRole[role] ?? 0)
+      : "members" in policy
+        ? policy.members.length
+        : undefined;
+  if (people === undefined) return undefined;
+  const partners = sodPartners(r, n);
+  const apart = (r.distinctFromSubmitter ? 1 : 0) + partners.reduce((t, p) => t + needed(p), 0);
+  return {
+    short: people - apart < needed(r),
+    finding: () =>
+      findings.fewEligible({
+        requirement: r,
+        asOf: held.asOf,
+        people,
+        ...(role === undefined ? {} : { role }),
+        needed: needed(r),
+        submitter: r.distinctFromSubmitter === true,
+        partners: partners.map((p) => ({ name: p.name, needed: needed(p) })),
+      }),
+  };
+}
+
+/**
+ * The finding about who could decide a Requirement with no fallback, once membership is read: a
+ * dated warning that it may be left with no one, where too few people could decide it today;
+ * nothing where enough could. Undefined when membership says nothing about it.
+ */
+export function staffingFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+): Finding[] | undefined {
+  const known = staffing(r, n, references);
+  if (!known) return undefined;
+  return known.short ? [known.finding()] : [];
+}

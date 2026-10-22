@@ -2,6 +2,9 @@ import type { Finding } from "@ofrecord/schemas";
 import {
   appliesWhen,
   capitalize,
+  count,
+  formatDate,
+  joinNames,
   theMilestone,
   theStage,
   WHEN_NEEDED,
@@ -170,6 +173,39 @@ export const findings = {
       `${requirement} could be decided by the person who submitted the case.`,
       id,
     ),
+  /**
+   * Too few people could decide a Requirement today, after separation of duties (wave 7, AU-8):
+   * dated, and "may", since who submits and who decides are known only once a case runs.
+   */
+  fewEligible: (i: {
+    requirement: Named;
+    asOf: Date;
+    people: number;
+    role?: string;
+    needed: number;
+    submitter: boolean;
+    partners: { name: string; needed: number }[];
+  }) => {
+    const name = i.requirement.name;
+    const holds =
+      i.people === 0
+        ? `no one holds ${i.role} in this project`
+        : `${count(i.people, "person", "people")} ${i.people === 1 ? "holds" : "hold"} ${i.role} in this project`;
+    const who =
+      i.role === undefined
+        ? `${name} asks ${count(i.people, "person", "people")} and needs`
+        : `${holds}, and ${name} needs`;
+    const apart = [
+      ...(i.submitter ? ["the person who submitted the case"] : []),
+      ...i.partners.map((p) => `the ${p.needed === 1 ? "decider" : "deciders"} of ${p.name}`),
+    ];
+    const other = apart.length ? ` by someone other than ${joinNames(apart)}` : "";
+    return warning(
+      "few-eligible",
+      `As of ${formatDate(i.asOf)}, ${who} ${count(i.needed, "decision")}${other}, so it may be left with no one to decide it.${apart.length ? " Name who decides then." : ""}`,
+      i.requirement.id,
+    );
+  },
   sodUnverified: () =>
     ok(
       "sod-unverified",

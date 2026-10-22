@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { FormSchema, NewFormSchema } from "../form.ts";
 import { named, nullableProject, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
@@ -26,6 +27,8 @@ export const FormVersionRow = z
     version_number: z.int(),
     schema: FormSchema,
     schema_version: z.int(),
+    /** The earlier version it was restored from, whose fields it copied (wave 7, AU-3); null otherwise. */
+    restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
     saved_by_actor_id: z.string(),
     created_at: z.string(),
   })
@@ -117,6 +120,8 @@ export const saveFormVersion = contract({
     schema: NewFormSchema,
     /** The version the schema was edited from; null for a form with no version. A save after another version is refused. */
     base_version_id: rowId.nullable().optional(),
+    /** The earlier version of this form the schema was restored from (wave 7, AU-3). */
+    restored_from_version_id: since(rowId.optional(), "2026-10-21"),
   }),
   output: FormVersionRow,
   status: 201,
@@ -159,6 +164,60 @@ export const getFormResponse = contract({
   description: "One form response.",
 });
 
+export const renameForm = contract({
+  name: "rename-form",
+  group: "forms",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "PATCH",
+  path: "/forms/{form_id}",
+  input: z.strictObject({ form_id: rowId, name: named() }),
+  output: FormRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Rename the form to {name}.",
+  errors: ["project-archived"],
+  idempotent: true,
+  description: "Renames a form. Its slug, which processes name it by, and its versions stay.",
+});
+
+export const archiveForm = contract({
+  name: "archive-form",
+  group: "forms",
+  kind: "write",
+  tier: 2,
+  sensitive: ["removes"],
+  since: "2026-10-21",
+  method: "POST",
+  path: "/forms/{form_id}/archive",
+  input: z.strictObject({ form_id: rowId }),
+  output: FormRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Archive the form. No process can take it in.",
+  errors: ["form-in-use", "project-archived"],
+  destructive: true,
+  idempotent: true,
+  description:
+    "Archives a form, so no process can take it in or ask for it; refused while the current version of a process that is not archived does, naming each. Its responses stay readable.",
+});
+
+export const restoreForm = contract({
+  name: "restore-form",
+  group: "forms",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/forms/{form_id}/restore",
+  input: z.strictObject({ form_id: rowId }),
+  output: FormRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Bring the form back.",
+  errors: ["project-archived"],
+  idempotent: true,
+  description: "Brings an archived form back, so a process can take it in again.",
+});
+
 export const formContracts = [
   listForms,
   getForm,
@@ -167,4 +226,7 @@ export const formContracts = [
   saveFormVersion,
   submitForm,
   getFormResponse,
+  renameForm,
+  archiveForm,
+  restoreForm,
 ];

@@ -24,6 +24,8 @@ export const PolicyVersionRow = z
     effective_from: z.iso.date(),
     effective_until: z.iso.date().nullable(),
     source_url: z.string().nullable(),
+    /** The earlier version it was restored from, whose text it copied (wave 7, AU-3); null otherwise. */
+    restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
     saved_by_actor_id: z.string(),
     created_at: z.string(),
   })
@@ -102,6 +104,8 @@ export const savePolicyVersion = contract({
        * 7, AUT-X3). Absent, nothing is refused.
        */
       base_version_id: since(rowId.nullable().optional(), "2026-10-21"),
+      /** The earlier version of this policy the text was restored from (wave 7, AU-3). */
+      restored_from_version_id: since(rowId.optional(), "2026-10-21"),
     })
     .refine((v) => !v.effective_until || v.effective_until > v.effective_from, {
       path: ["effective_until"],
@@ -119,4 +123,67 @@ export const savePolicyVersion = contract({
     "Saves a new policy version with the dates it is in force and makes it current; with `base_version_id`, refuses the save when another version was saved since.",
 });
 
-export const policyContracts = [listPolicies, getPolicy, createPolicy, savePolicyVersion];
+export const renamePolicy = contract({
+  name: "rename-policy",
+  group: "policies",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "PATCH",
+  path: "/policies/{policy_id}",
+  input: z.strictObject({ policy_id: rowId, name: named() }),
+  output: PolicyRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Rename the policy to {name}.",
+  errors: ["project-archived"],
+  idempotent: true,
+  description:
+    "Renames a policy. Its slug, which requirements cite it by, and its versions stay; decisions keep the versions they were made under.",
+});
+
+export const archivePolicy = contract({
+  name: "archive-policy",
+  group: "policies",
+  kind: "write",
+  tier: 2,
+  sensitive: ["removes"],
+  since: "2026-10-21",
+  method: "POST",
+  path: "/policies/{policy_id}/archive",
+  input: z.strictObject({ policy_id: rowId }),
+  output: PolicyRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Archive the policy. No requirement can cite it.",
+  errors: ["policy-in-use", "project-archived"],
+  destructive: true,
+  idempotent: true,
+  description:
+    "Archives a policy, so no requirement can cite it; refused while a requirement of the current version of a process that is not archived does, naming each. Its versions and the decisions made under them stay readable.",
+});
+
+export const restorePolicy = contract({
+  name: "restore-policy",
+  group: "policies",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/policies/{policy_id}/restore",
+  input: z.strictObject({ policy_id: rowId }),
+  output: PolicyRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Bring the policy back.",
+  errors: ["project-archived"],
+  idempotent: true,
+  description: "Brings an archived policy back, so requirements can cite it again.",
+});
+
+export const policyContracts = [
+  listPolicies,
+  getPolicy,
+  createPolicy,
+  savePolicyVersion,
+  renamePolicy,
+  archivePolicy,
+  restorePolicy,
+];
