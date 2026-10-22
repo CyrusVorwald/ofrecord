@@ -20,9 +20,6 @@ export const key = z.string().min(1);
 /** What a person types to search a list, 1 to 100 characters, matched as typed. */
 export const searchQuery = z.string().min(1).max(MAX_SLUG_LENGTH);
 
-/** Whether a string is a row's id as `rowId` reads one; the one test for a UUID. */
-export const isRowId = (value: string): boolean => rowId.safeParse(value).success;
-
 /** What a field over its limit says: "A note is at most 1,000 characters." */
 const atMost = (what: string, max: number) =>
   `A ${what} is at most ${max.toLocaleString("en-GB")} characters.`;

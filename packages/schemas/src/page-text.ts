@@ -6,6 +6,8 @@
  * code units, as JavaScript and ProseMirror do.
  */
 
+import { UUID } from "./uuid.ts";
+
 export const pageKinds = ["minutes", "determination", "memo", "analysis"] as const;
 export type PageKind = (typeof pageKinds)[number];
 
@@ -222,7 +224,6 @@ export interface CiteTarget {
 }
 
 const CITE_SCHEME = "cite";
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CITE = new RegExp(
   `^${CITE_SCHEME}:(${referenceTargetKinds.join("|")})/(${UUID})(?:/([A-Za-z0-9_-]{1,64}))?(?:@(\\d{1,9}))?(?:#(\\d{1,9})-(\\d{1,9}))?$`,
 );
@@ -248,7 +249,7 @@ export function parseCiteLink(href: string): CiteTarget | null {
   if (start !== null && end !== null && end <= start) return null;
   return {
     target_kind: kind,
-    target_id: m[2] as string,
+    target_id: (m[2] as string).toLowerCase(),
     target_version: m[4] === undefined ? null : Number(m[4]),
     target_block_id: block,
     target_start: start,

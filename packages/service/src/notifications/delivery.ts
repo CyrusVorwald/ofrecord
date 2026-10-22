@@ -3,6 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { type DeliveryFailureKind, deliveryFailure, evaluate } from "@ofrecord/engine";
 import type { DeliveryReport } from "@ofrecord/ports";
 import type { Requirement } from "@ofrecord/schemas";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -39,16 +40,14 @@ import { caseRecipients } from "./raise.ts";
  * raised again, so a bad address cannot loop.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 /** The Organization and notice a reference names, or null for one OfRecord did not write. */
 function referenceOf(reference: string | undefined) {
   const [organizationId, noticeId, ...rest] = (reference ?? "").split(":");
   return organizationId &&
     noticeId &&
     rest.length === 0 &&
-    UUID.test(organizationId) &&
-    UUID.test(noticeId)
+    isRowId(organizationId) &&
+    isRowId(noticeId)
     ? { organizationId, noticeId }
     : null;
 }

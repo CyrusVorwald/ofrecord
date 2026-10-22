@@ -1,4 +1,5 @@
 import { builtInFields, type QueryField, type QuerySubject } from "@ofrecord/schemas/query";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
 import { uuid, waitingOn } from "../cases/eligibility.ts";
 import { displayNameOf } from "../records/display-name.ts";
@@ -13,8 +14,6 @@ import { evidenceState } from "./evidence.ts";
  * `d` on case Requirement `cr` of Case `c`; a Record row is `records`. A Requirement's or a
  * Decision's `case` field is a Case filter over its `c`, compiled with the Case's own fields.
  */
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const at = (env: QueryTime) => sql`${env.at}::timestamptz`;
 
@@ -91,7 +90,7 @@ const decisionSql: Record<string, FieldSql> = {
   policy_version: {
     custom: (op, value) => {
       if (op === "is_empty") return sql`cardinality(d.policy_version_ids) = 0`;
-      const ids = uuidArray((value as string[]).filter((v) => UUID.test(v)));
+      const ids = uuidArray((value as string[]).filter(isRowId));
       return op === "includes_all"
         ? sql`d.policy_version_ids @> ${ids}`
         : sql`d.policy_version_ids && ${ids}`;

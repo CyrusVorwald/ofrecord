@@ -226,6 +226,12 @@ describe("cite links", () => {
     expect(parseCiteLink(citeLink(block))).toEqual(block);
   });
 
+  // One case rule for an id, as a mention's: read in either case, kept in lower case.
+  it("reads an id in upper case and keeps it in lower case", () => {
+    expect(parseCiteLink(`cite:document_version/${POLICY.toUpperCase()}`)?.target_id).toBe(POLICY);
+    expect(parseCiteLink(`CITE:document_version/${POLICY}`)).toBeNull();
+  });
+
   it("refuses a link it cannot cite", () => {
     expect(parseCiteLink(`cite:policy_version/${POLICY}#9-4`)).toBeNull();
     expect(parseCiteLink(`cite:page_block/${POLICY}`)).toBeNull();
