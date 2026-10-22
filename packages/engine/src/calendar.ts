@@ -2,24 +2,16 @@ import { localTime, wallTime } from "@ofrecord/schemas/wall-time";
 
 export { localTime };
 
+import type { CaseCalendar, HolidaySet } from "@ofrecord/schemas";
 import { DAY_MS } from "./dates.ts";
 
 /**
- * An Organization's working calendar (docs/process-definition.md, Deadlines): the time zone its
- * days are counted in, its working days of the week (0 Sunday to 6 Saturday), the holidays it
- * skips, and its own closed days. A Case with none counts in UTC, every day a working day, with no holidays.
+ * An Organization's working calendar (docs/process-definition.md, Deadlines), the schemas'
+ * CaseCalendar: the time zone its days are counted in, its working days of the week (0 Sunday to
+ * 6 Saturday), the holidays it skips (`us_federal_dc` adds Inauguration Day), and its own closed
+ * days. A Case with none counts in UTC, every day a working day, with no holidays.
  */
-export interface WorkingCalendar {
-  timeZone: string;
-  workingDays: number[];
-  /** `us_federal_dc` adds Inauguration Day, a holiday for the Washington, DC, area alone. */
-  holidays: "us_federal" | "us_federal_dc" | "none";
-  /**
-   * The Organization's own closed days besides, as Jira, Zendesk, and Freshservice list them: an
-   * executive order's extra day off, a weather closure; dates, `2026-12-24`. Absent when none.
-   */
-  closedDays?: string[] | undefined;
-}
+export type WorkingCalendar = CaseCalendar;
 
 /** UTC, every day a working day, no holidays: the calendar of an Organization that has set none. */
 export const ALWAYS: WorkingCalendar = {
@@ -112,7 +104,7 @@ export function inaugurationDay(year: number): string | undefined {
 }
 
 /** The holidays of a set in a year: `us_federal`'s eleven, with Inauguration Day for `us_federal_dc`. */
-const holidaysOf = (set: WorkingCalendar["holidays"], year: number): string[] => {
+const holidaysOf = (set: HolidaySet, year: number): string[] => {
   if (set === "none") return [];
   const federal = usFederalHolidays(year);
   const inauguration = set === "us_federal_dc" ? inaugurationDay(year) : undefined;
