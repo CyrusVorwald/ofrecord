@@ -20,6 +20,12 @@ Every environment-varying dependency, such as identity, email, storage, keys, do
 
 The ports, the adapter each shape selects for each, and what selects no adapter yet are in [deployment profiles](../deployment-profiles.md), Ports and adapters. Later ports follow the same pattern, among them a port per public registry (ADR 0010) and the chat port (ADR 0014).
 
+**Retries.** One layer tries again, so retries never multiply across layers, as Google's SRE guidance asks:
+
+- **An adapter classifies a failure and does not decide to try again.** It refuses with a `PortError` whose code says what happened. A provider's answer with a status other than 2xx is a `ProviderRefusal` carrying the status and the wait its `Retry-After` names. Every adapter calls out through the one vendor client in `packages/ports` (`vendorClient`), which never tries again itself.
+- **The job is the one retry layer.** It asks again for every failure except a code `isFinal` names: an ended grant or consent, a policy, a request the provider will not take as sent, a refusal that repeats, and a credential or key that does not hold. It never asks sooner than the wait the provider named. Final codes are listed and everything else is retried, as BullMQ and Temporal make "do not retry" the exception.
+- **An adapter may try once more in place only when the request was certainly not processed and the wait fits the call's limit.** That means a 429, 503 or 412 with a short `Retry-After`, or a 401 on a held token it can renew. The second try has its own time limit. It never repeats a request that may have been processed, such as one that timed out or lost its connection after sending; that choice is the job's.
+
 ### 2. The deployment profile selects the adapters
 
 - A **deployment profile**, configuration and not code, selects adapters at startup ([deployment profiles](../deployment-profiles.md), Profile file).
