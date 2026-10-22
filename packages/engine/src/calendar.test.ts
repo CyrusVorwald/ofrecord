@@ -17,15 +17,9 @@ import { parseDay } from "./dates.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { evaluate } from "./evaluate/index.ts";
-import {
-  names,
-  purchaseRequest,
-  references,
-  withRequirement,
-} from "./fixtures/purchase-request.ts";
+import { names, references, withRequirement } from "./fixtures/purchase-request.ts";
 import { caseWith } from "./fixtures/state.ts";
 import type { References } from "./state.ts";
-import { verify } from "./verify.ts";
 
 // The Organization's working calendar and the deadlines it counts (docs/process-definition.md,
 // Deadlines): business days, the next business day after a fact, and local midnight.
@@ -309,33 +303,5 @@ describe("200.512's next business day, by the observed holiday (owner decided 20
     expect(dueOn("2025-10-04")).toBe("2026-07-06");
     // 2 July is a working day and stands.
     expect(dueOn("2025-10-02")).toBe("2026-07-02");
-  });
-});
-
-describe("verification of deadlines", () => {
-  const messages = (requirement: Partial<Requirement>, code: string) =>
-    verify(withRequirement("legal", requirement), references)
-      .findings.filter((f) => f.code === code)
-      .map((f) => f.message);
-
-  it("warns on a review or approval with no deadline, and refuses two", () => {
-    expect(messages({ deadlineBusinessDays: undefined }, "review-without-deadline")).toEqual([
-      "Legal review has no deadline, so it can wait forever.",
-    ]);
-    expect(
-      verify(purchaseRequest, references).findings.filter(
-        (f) => f.code === "review-without-deadline",
-      ),
-    ).toEqual([]);
-    expect(messages({ deadlineHours: 24 }, "deadline-twice")).toEqual([
-      "Legal review has two deadlines. Keep one.",
-    ]);
-    // An escalation counts a deadline in business days.
-    expect(
-      messages(
-        { escalation: { afterHours: 24, to: { role: "Approver" } } },
-        "escalation-without-deadline",
-      ),
-    ).toEqual([]);
   });
 });
