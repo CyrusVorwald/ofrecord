@@ -199,9 +199,22 @@ describe("a comment's citations", () => {
     expect(commentCitations(body)).toHaveLength(count);
   });
 
+  // Drawn as a citation but in a form the text form does not hold: no citation may be drawn
+  // without its record and its read check, so these are none (the service refuses them).
+  it.each([
+    ["a label with a line break", `[two\nlines](cite:policy_version/${POLICY})`],
+    ["a link with a title", `[a](cite:policy_version/${POLICY} "title")`],
+    ["a link in angle brackets", `[a](<cite:policy_version/${POLICY}>)`],
+    ["a label over 500 characters", `[${"a".repeat(501)}](cite:policy_version/${POLICY})`],
+  ])("%s is drawn and not recorded, so it is none", (_, body) => {
+    expect(drawn(body)).toBe(1);
+    expect(commentCitations(body)).toBeNull();
+    expect(commentCitations(`${cite} and ${body}`)).toBeNull();
+  });
+
   it("keeps each citation's place in the text", () => {
     const body = `\`${cite}\` then ${cite}`;
-    const [found] = commentCitations(body);
+    const [found] = commentCitations(body) ?? [];
     expect(found && body.slice(found.start, found.end)).toBe(cite);
     expect(found?.label).toBe("Policy");
   });

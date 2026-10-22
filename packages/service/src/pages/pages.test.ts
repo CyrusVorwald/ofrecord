@@ -666,6 +666,18 @@ describe.skipIf(!hasDatabase())("pages", () => {
         case_id: at.case_id,
         body: `Written as \`${private_}\` in the template.`,
       });
+      // A citation drawn in a form the record cannot hold is refused, so none skips the read check.
+      const href = private_.slice(private_.indexOf("](") + 2, -1);
+      for (const body of [
+        `[two\nlines](${href})`,
+        `[a](${href} "title")`,
+        `[a](<${href}>)`,
+        `[${"a".repeat(501)}](${href})`,
+      ])
+        await expect(
+          h.run("create-comment", "requester", { id: uuidv7(), case_id: at.case_id, body }),
+          body.slice(0, 30),
+        ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
     });
 
     it("finds unlinked mentions of what the reader may read, whole names only, outside linked spans", async () => {

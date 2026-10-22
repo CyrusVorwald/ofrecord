@@ -9,6 +9,7 @@ import {
   type ReferenceSourceKind,
   type ReferenceTargetKind,
   referencesOf,
+  type WrittenCitation,
   withoutCiteLinks,
 } from "@ofrecord/schemas";
 import { commentCitations } from "@ofrecord/schemas/comment-markdown";
@@ -102,12 +103,10 @@ export const pageCitations = (doc: PageDoc): Citation[] =>
   }));
 
 /**
- * The citations written in a Comment's Markdown or a reason, each with its quote: the cited span as
- * the writer reads it now, so its hash is the target's when written. A Comment's are the ones its
- * reader draws, never a link it shows as code; a reason is plain text with cite links.
+ * Each citation written in a Comment's Markdown or a reason with its quote: the cited span as the
+ * writer reads it now, so its hash is the target's when written.
  */
-async function textCitations(tx: Tx, source: CitingSource, text: string): Promise<Citation[]> {
-  const written = source.kind === "comment_version" ? commentCitations(text) : citationsIn(text);
+async function quoted(tx: Tx, written: readonly WrittenCitation[]): Promise<Citation[]> {
   if (written.length === 0) return [];
   const resolved = await resolveTargets(tx, written);
   return written.map((c) => {
@@ -120,9 +119,13 @@ async function textCitations(tx: Tx, source: CitingSource, text: string): Promis
   });
 }
 
+const UNWRITTEN_CITE = "Write each citation as the editor does: a label on one line and its link.";
+
 /**
  * Writes the references of a Comment's or a reason's text, refusing at `field` a citation the
- * writer cannot read, in the transaction that writes the text.
+ * writer cannot read, in the transaction that writes the text. A Comment's citations are the ones
+ * its reader draws, never a link it shows as code, and a citation drawn in a form the record cannot
+ * hold is refused, so none skips the read check; a reason is plain text with cite links.
  */
 export async function referencesOfText(
   ctx: ReferenceWriter,
@@ -130,7 +133,9 @@ export async function referencesOfText(
   text: string,
   field: string,
 ): Promise<void> {
-  const found = await textCitations(ctx.tx, source, text);
+  const written = source.kind === "comment_version" ? commentCitations(text) : citationsIn(text);
+  if (written === null) throw invalidFields([{ path: [field], message: UNWRITTEN_CITE }]);
+  const found = await quoted(ctx.tx, written);
   if (found.length === 0) return;
   await requireCitable(ctx.tx, found, field);
   await writeReferences(ctx, source, found);
