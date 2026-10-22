@@ -295,19 +295,23 @@ export const refusals = {
     refusal("process-archived", `${process} is archived. Restore it first.`),
   /** A version saved for an archived form or policy (review S3), refused as a process's is. */
   definitionArchived: (kind: "form" | "policy", name: string) =>
-    refusal(
-      kind === "form" ? "form-archived" : "policy-archived",
-      `The ${kind} ${name} is archived. Restore it first.`,
-    ),
+    kind === "form"
+      ? refusal("form-archived", `The form ${name} is archived. Restore it first.`)
+      : refusal("policy-archived", `The policy ${name} is archived. Restore it first.`),
   /**
    * A process brought back while its current version names an archived form or policy (review B1),
    * each named, the first's kind its code.
    */
-  namesArchived: (process: string, archived: { kind: "form" | "policy"; name: string }[]) =>
-    refusal(
-      archived[0]?.kind === "policy" ? "policy-archived" : "form-archived",
-      `${process} uses ${joinNames(archived.map((a) => `the ${a.kind} ${a.name}`))}, which ${archived.length === 1 ? "is" : "are"} archived. Restore ${archived.length === 1 ? "it" : "them"} first.`,
-    ),
+  namesArchived: (process: string, archived: { kind: "form" | "policy"; name: string }[]) => {
+    const named = joinNames(archived.map((a) => `the ${a.kind} ${a.name}`));
+    const message =
+      archived.length === 1
+        ? `${process} uses ${named}, which is archived. Restore it first.`
+        : `${process} uses ${named}, which are archived. Restore them first.`;
+    return archived[0]?.kind === "policy"
+      ? refusal("policy-archived", message)
+      : refusal("form-archived", message);
+  },
   /** A form a current process still takes in or asks for, each named, refused archiving (AU-4). */
   formInUse: (form: string, processes: string[]) =>
     refusal(
