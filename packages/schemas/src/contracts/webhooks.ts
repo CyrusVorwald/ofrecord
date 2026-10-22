@@ -2,7 +2,7 @@ import { z } from "zod";
 import { enumSince, since } from "../api-versions.ts";
 import { eventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
-import { page, pageInput } from "../pagination.ts";
+import { pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -23,10 +23,7 @@ const webhookUrl = z
     "Enter a full address, such as https://hooks.example.com/ofrecord.",
   );
 
-/**
- * Every event but those about a Draft, a Meeting, a transcript, or a context item, which reach only
- * their own readers in OfRecord (docs/api-surface.md, Events).
- */
+/** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
 const webhookEvent = enumSince(
   z
     .enum(eventTypes)
@@ -40,6 +37,7 @@ const events = z
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 
 const webhookStatuses = ["active", "disabled"] as const;
+/** Why a webhook stopped: its owner turned it off, or its deliveries failed for three days. */
 /**
  * Why a webhook is off: its owner turned it off, its deliveries failed for three days, its receiver
  * answered 410 Gone (Standard Webhooks), or its owner was removed from the Organization. An open
@@ -251,7 +249,7 @@ export const listWebhookDeliveries = contract({
   method: "GET",
   path: "/webhooks/{webhook_id}/deliveries",
   input: z.strictObject({ ...webhookId, ...pageInput }),
-  output: page(DeliveryRow),
+  output: z.object({ items: z.array(DeliveryRow), next_cursor: z.string().nullable() }),
   permissions: [],
   description:
     "A webhook's delivery log, newest first: each delivery's body and every try at it, with what was sent and what the receiver answered.",
