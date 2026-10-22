@@ -3,6 +3,11 @@ import { isJsonObject, type JsonObject } from "./json.ts";
 
 /** The most a body an adapter reads may hold, unless its client or the call says otherwise. */
 const MAX_BODY_BYTES = 1024 * 1024;
+/**
+ * The most of a refusal's body that is read: a provider's error fits in a few kilobytes, and an
+ * error page longer than this is cut, never refused, so its status and wait still reach the caller.
+ */
+const MAX_REFUSAL_BYTES = 64 * 1024;
 
 /** A provider's answer, any status, its body read whole within the call's limits. */
 export interface Answered {
@@ -74,7 +79,8 @@ const sizeOf = (bytes: number) => {
 
 /**
  * One request and its whole body, any status: a redirect is refused; the time limit, which covers
- * the body's read, is `timeout`; a body past `maxBytes` and every other failure `provider_error`.
+ * the body's read, is `timeout`; a 2xx body past `maxBytes` and every other failure
+ * `provider_error`. A refusal's body is read up to `MAX_REFUSAL_BYTES` and the rest left unread.
  */
 async function request(
   url: string | URL,
@@ -86,10 +92,16 @@ async function request(
   const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
   try {
     const response = await limits.fetch(url, { ...init, redirect: "error", signal });
+    const refused = !response.ok;
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const chunk of response.body ?? []) {
       size += chunk.byteLength;
+      if (refused && size > MAX_REFUSAL_BYTES) {
+        // Leaving the loop cancels the rest of the stream.
+        chunks.push(chunk.subarray(0, chunk.byteLength - (size - MAX_REFUSAL_BYTES)));
+        break;
+      }
       if (size > maxBytes) throw failed(`answered a body over ${sizeOf(maxBytes)}`);
       chunks.push(chunk);
     }
@@ -140,7 +152,7 @@ export function vendorClient(options: VendorClientOptions) {
       fetch: options.fetch ?? fetch,
     });
   const refused = (answered: Answered) =>
-    providerRefusal(refusal(answered), `The ${who} answered ${answered.status}.`, answered);
+    statusRefusal(refusal(answered), `The ${who} answered ${answered.status}.`, answered);
   return {
     answer,
     async ok(url: string | URL, init: RequestInit = {}, call: CallLimits = {}) {
@@ -153,7 +165,7 @@ export function vendorClient(options: VendorClientOptions) {
 }
 
 /** The refusal of an answer with a status other than 2xx, with the wait its `Retry-After` names. */
-export function providerRefusal(
+export function statusRefusal(
   code: PortErrorCode,
   message: string,
   { status, headers }: Pick<Answered, "status" | "headers">,
@@ -179,8 +191,8 @@ interface FetchLimits {
 
 /**
  * One request and its body as text, on the vendor client's core, for the adapters not yet moved to
- * `vendorClient`: Slack and the Teams Bot Connector, and claude until it takes Anthropic's SDK. It
- * goes once they move.
+ * `vendorClient`: Slack, the Teams Bot Connector and the Teams tab, and claude until it takes
+ * Anthropic's SDK. It goes once they move.
  */
 export async function boundedFetch(
   url: string,
@@ -192,6 +204,6 @@ export async function boundedFetch(
   const { status, headers } = answered;
   throw (
     refusal?.({ status, headers, body: answered.text() }) ??
-    providerRefusal("provider_error", `The ${who} answered ${status}.`, answered)
+    statusRefusal("provider_error", `The ${who} answered ${status}.`, answered)
   );
 }

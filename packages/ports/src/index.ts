@@ -90,8 +90,8 @@ export {
   type Answered,
   boundedFetch,
   codeOfStatus,
-  providerRefusal,
   retryAfterMs,
+  statusRefusal,
   vendorClient,
 } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";

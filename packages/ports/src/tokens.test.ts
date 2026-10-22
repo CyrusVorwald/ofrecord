@@ -72,6 +72,23 @@ describe("heldToken", () => {
     expect(await h.token.get()).toBe("token-1");
   });
 
+  it("asks again beside the call only five seconds after a renewal failed", async () => {
+    const h = holder();
+    await h.token.get();
+    h.at(56 * MINUTE);
+    h.fail(true);
+    await h.token.get();
+    await new Promise((done) => setTimeout(done, 0));
+    await h.token.get();
+    expect(h.asked()).toBe(2);
+    h.at(56 * MINUTE + 5000);
+    h.fail(false);
+    await h.token.get();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(h.asked()).toBe(3);
+    expect(await h.token.get()).toBe("token-3");
+  });
+
   it("waits for the renewal inside the mandatory window, and fails with it", async () => {
     const h = holder();
     await h.token.get();
