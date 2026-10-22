@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { CAPTURE_RULES_MAX } from "./limits.ts";
 
 /**
  * Meetings' values (ADR 0018; DECISIONS.md, Values the ADRs rely on, ADR 0018 group), equal to the
@@ -93,7 +92,7 @@ export const ProcessMeetingSettings = z
           path: ["action"],
         }),
       )
-      .max(CAPTURE_RULES_MAX)
+      .max(20)
       .optional(),
   })
   .meta({ id: "ProcessMeetingSettings" });

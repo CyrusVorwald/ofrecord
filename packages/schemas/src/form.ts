@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Issue } from "./envelope.ts";
 import { currencyCode } from "./inputs.ts";
-import { FORM_FIELDS_MAX, FORM_LABEL_MAX } from "./limits.ts";
 import { formFieldTypes } from "./lists.ts";
 
 /** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
@@ -90,23 +89,18 @@ export const FormSchema = z
 export type FormSchema = z.infer<typeof FormSchema>;
 
 /**
- * A schema as an author saves one: at most `FORM_FIELDS_MAX` fields, each label at most
- * `FORM_LABEL_MAX` characters. A stored version is read by FormSchema, so one saved before the
- * limits still reads.
+ * A schema as an author saves one: at most 200 fields, each label at most 200 characters. A stored
+ * version is read by FormSchema, so one saved before the limits still reads.
  */
 export const NewFormSchema = FormSchema.superRefine((s, ctx) => {
-  if (s.fields.length > FORM_FIELDS_MAX)
-    ctx.addIssue({
-      code: "custom",
-      path: ["fields"],
-      message: `A form has at most ${FORM_FIELDS_MAX} fields.`,
-    });
+  if (s.fields.length > 200)
+    ctx.addIssue({ code: "custom", path: ["fields"], message: "A form has at most 200 fields." });
   s.fields.forEach((f, i) => {
-    if (f.label.length > FORM_LABEL_MAX)
+    if (f.label.length > 200)
       ctx.addIssue({
         code: "custom",
         path: ["fields", i, "label"],
-        message: `A label is at most ${FORM_LABEL_MAX} characters.`,
+        message: "A label is at most 200 characters.",
       });
   });
 });
