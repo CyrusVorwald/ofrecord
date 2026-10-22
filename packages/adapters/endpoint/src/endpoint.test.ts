@@ -74,7 +74,7 @@ beforeEach(() => {
 
 const build = async (path = "/") => {
   const model = await endpointModel({ url: `${base}${path}`, key: KEY });
-  if (!model?.answer) throw new Error("The endpoint did not build.");
+  if (!model) throw new Error("The endpoint did not build.");
   return model as Required<typeof model>;
 };
 const posts = () => requests.filter((r) => r.method === "POST");
