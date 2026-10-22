@@ -40,6 +40,26 @@ export const roleReaches = (role: SQL, projectId: SQL, starterId: SQL): SQL =>
        WHERE ac.disabled_at IS NULL AND ${poolAsks(sql`m.actor_id`, role, projectId, starterId)})`;
 
 /**
+ * Each Role of the Organization with the people a Role pool on it asks in the Project now, by
+ * Actor id (wave 7, AU-8): enabled active Members it is granted to there or across the
+ * Organization, who read every case, by `poolAsks` with no starter. What "Who is asked" reaches
+ * today, and what verification counts.
+ */
+export async function roleHolders(tx: Tx, projectId: string): Promise<Record<string, string[]>> {
+  const roles = await rows<{ name: string }>(tx, sql`SELECT name FROM roles ORDER BY name`);
+  const held = await rows<{ role: string; actor_id: string }>(
+    tx,
+    sql`SELECT r.name AS role, m.actor_id FROM roles r, members m JOIN actors ac ON ac.id = m.actor_id
+         WHERE ac.disabled_at IS NULL AND m.status = 'active'
+           AND ${poolAsks(sql`m.actor_id`, sql`r.name`, sql`${projectId}::uuid`, sql`NULL::uuid`)}
+         ORDER BY r.name, m.actor_id`,
+  );
+  const out: Record<string, string[]> = Object.fromEntries(roles.map((r) => [r.name, []]));
+  for (const h of held) out[h.role]?.push(h.actor_id);
+  return out;
+}
+
+/**
  * Whether delegation `d` can hold at `instant` or later (docs/tenancy-and-authorization.md,
  * Delegation): not ended or revoked by then, and its delegate still reads every Case of its Project
  * and completes Assignments there. The engine decides the rest by `now` (`delegationStanding`).

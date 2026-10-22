@@ -1,0 +1,418 @@
+import { purchaseRequest, withRequirement } from "@ofrecord/engine/fixtures";
+import type { ProcessDefinition } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  isNotPermitted,
+  refusedWith,
+} from "../testing/harness.ts";
+
+/** Rename, archive, duplicate, restore and compare versions, and try a definition (wave 7, AU-1, AU-3, AU-4, AU-8). */
+describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies", () => {
+  let h: Harness;
+  let project: string;
+  let processId: string;
+  let objectId: string;
+  let formId: string;
+  type Process = {
+    id: string;
+    name: string;
+    slug: string;
+    archived_at: string | null;
+    current_version_id: string | null;
+  };
+  type Version = {
+    id: string;
+    version_number: number;
+    changes: string[];
+    definition: ProcessDefinition;
+    restored_from_version_id: string | null;
+    source: Record<string, unknown> | null;
+  };
+  const versions = async (id = processId) =>
+    (
+      await h.run<{ items: Version[] }>("list-process-versions", "admin", {
+        project_id: project,
+        process_id: id,
+      })
+    ).items;
+  const at = (input: Record<string, unknown>) => ({
+    project_id: project,
+    process_id: processId,
+    ...input,
+  });
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const installed = await h.installPurchaseRequest();
+    project = installed.projectId;
+    processId = installed.processId;
+    objectId = installed.objectId;
+    formId = installed.formId;
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  describe("restore and compare (AU-3)", () => {
+    it("restores an earlier version as a new one that says so first, never rewriting history", async () => {
+      const [v1] = await versions();
+      const v2 = await h.run<Version>(
+        "save-process-version",
+        "admin",
+        at({ definition: { ...purchaseRequest, description: "Second." } }),
+      );
+      const v3 = await h.run<Version>(
+        "save-process-version",
+        "admin",
+        at({
+          definition: v1?.definition,
+          base_version_id: v2.id,
+          restored_from_version_id: v1?.id,
+        }),
+      );
+      expect(v3.version_number).toBe(3);
+      expect(v3.restored_from_version_id).toBe(v1?.id);
+      expect(v3.changes[0]).toBe("Restored from version 1.");
+      // The earlier versions are as they were.
+      const listed = await versions();
+      expect(listed.map((v) => v.version_number)).toEqual([3, 2, 1]);
+      expect(listed.find((v) => v.id === v1?.id)?.restored_from_version_id).toBeNull();
+    });
+
+    it("refuses a restore from another process's version", async () => {
+      const other = await h.run<Process>(
+        "duplicate-process",
+        "admin",
+        at({ name: "Other purchase", slug: "other-purchase" }),
+      );
+      const [theirs] = await versions(other.id);
+      await expect(
+        h.run(
+          "save-process-version",
+          "admin",
+          at({ definition: purchaseRequest, restored_from_version_id: theirs?.id }),
+        ),
+      ).rejects.toSatisfy(isNotFound);
+    });
+
+    it("compares any two versions of the process in sentences, to any reader", async () => {
+      const [v3, v2] = await versions();
+      const compared = await h.run<{ changes: string[] }>(
+        "compare-process-versions",
+        "requester",
+        at({ from_version_id: v2?.id, to_version_id: v3?.id }),
+      );
+      expect(compared.changes).toContain("The description of the process changed.");
+      const same = await h.run<{ changes: string[] }>(
+        "compare-process-versions",
+        "requester",
+        at({ from_version_id: v3?.id, to_version_id: v3?.id }),
+      );
+      expect(same.changes).toEqual([]);
+    });
+  });
+
+  describe("rename, archive, restore, duplicate (AU-4)", () => {
+    it("renames a process, its slug and its versions kept, and audits it", async () => {
+      const before = await versions();
+      const renamed = await h.run<Process>("rename-process", "admin", at({ name: "Purchases" }));
+      expect(renamed).toMatchObject({ name: "Purchases", slug: "purchase-request" });
+      expect((await versions()).map((v) => v.definition.name)).toEqual(
+        before.map((v) => v.definition.name),
+      );
+      expect(await h.auditDetails("definition.updated", processId)).toEqual([
+        expect.objectContaining({
+          definition: "process",
+          name: "Purchases",
+          from: "Purchase request",
+        }),
+      ]);
+      await expect(h.run("rename-process", "requester", at({ name: "Mine" }))).rejects.toSatisfy(
+        isNotPermitted,
+      );
+      await h.run("rename-process", "admin", at({ name: "Purchase request" }));
+    });
+
+    it("archives a process: no case starts and no version saves, open cases run on, and restore brings it back", async () => {
+      const open = await h.submittedPurchase();
+      const archived = await h.run<Process>("archive-process", "admin", at({}));
+      expect(archived.archived_at).not.toBeNull();
+      // Again changes nothing.
+      expect((await h.run<Process>("archive-process", "admin", at({}))).archived_at).toBe(
+        archived.archived_at,
+      );
+      await expect(h.startPurchase({ amount: "100" })).rejects.toSatisfy(
+        refusedWith("process-archived"),
+      );
+      await expect(
+        h.run("save-process-version", "admin", at({ definition: purchaseRequest })),
+      ).rejects.toSatisfy(refusedWith("process-archived"));
+      const startable = await h.run<{ items: Process[] }>("list-processes", "requester", {
+        project_id: project,
+        startable: true,
+      });
+      expect(startable.items.map((p) => p.id)).not.toContain(processId);
+      // The open case is decided as before.
+      await h.decide("reviewer", open.id, "budget", "Approve");
+      const restored = await h.run<Process>("restore-process", "admin", at({}));
+      expect(restored.archived_at).toBeNull();
+      await h.startPurchase({ amount: "100" });
+    });
+
+    it("duplicates a process: version 1 copies the current definition under the new name, with its own attributes", async () => {
+      await h.run("create-attribute", "admin", {
+        process_id: processId,
+        name: "Cost centre",
+        slug: "cost-centre",
+        type: "text",
+      });
+      const copy = await h.run<Process>(
+        "duplicate-process",
+        "admin",
+        at({ name: "Copy of purchase request", slug: "purchase-request-copy" }),
+      );
+      expect(copy).toMatchObject({
+        name: "Copy of purchase request",
+        slug: "purchase-request-copy",
+      });
+      const [first] = await versions(copy.id);
+      const [current] = await versions();
+      expect(first?.version_number).toBe(1);
+      expect(first?.definition).toEqual({
+        ...current?.definition,
+        name: "Copy of purchase request",
+      });
+      expect(first?.source).toEqual({
+        kind: "copy",
+        process_id: processId,
+        version_number: current?.version_number,
+      });
+      const own = await h.run<{ items: { slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        {
+          process_id: copy.id,
+        },
+      );
+      expect(own.items.map((a) => a.slug)).toEqual(["cost-centre"]);
+      await expect(
+        h.run("duplicate-process", "admin", at({ name: "Again", slug: "purchase-request-copy" })),
+      ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
+    });
+
+    it("refuses to archive a form a current process takes in, naming it, and archives one no process uses", async () => {
+      await expect(h.run("archive-form", "admin", { form_id: formId })).rejects.toSatisfy(
+        refusedWith("form-in-use"),
+      );
+      const spare = await h.run<{ form: { id: string } }>("create-form", "admin", {
+        project_id: project,
+        name: "Spare",
+        slug: "spare",
+      });
+      const archived = await h.run<{ archived_at: string | null }>("archive-form", "admin", {
+        form_id: spare.form.id,
+      });
+      expect(archived.archived_at).not.toBeNull();
+      const renamed = await h.run<{ name: string; archived_at: string | null }>(
+        "restore-form",
+        "admin",
+        { form_id: spare.form.id },
+      );
+      expect(renamed.archived_at).toBeNull();
+      expect(
+        (
+          await h.run<{ name: string }>("rename-form", "admin", {
+            form_id: spare.form.id,
+            name: "Kept",
+          })
+        ).name,
+      ).toBe("Kept");
+    });
+
+    it("refuses to archive a policy a current requirement cites, naming each, and restores one", async () => {
+      const policies = await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-policies",
+        "admin",
+        { project_id: project },
+      );
+      const cited = policies.items.find((p) => p.slug === "procurement-policy");
+      const refused = await h
+        .run("archive-policy", "admin", { policy_id: cited?.id })
+        .catch((e: unknown) => e);
+      expect(refusedWith("policy-in-use")(refused)).toBe(true);
+      const own = await h.run<{ id: string }>("create-policy", "admin", {
+        project_id: project,
+        name: "Spare policy",
+        slug: "spare-policy",
+      });
+      await h.run("archive-policy", "admin", { policy_id: own.id });
+      const back = await h.run<{ archived_at: string | null }>("restore-policy", "admin", {
+        policy_id: own.id,
+      });
+      expect(back.archived_at).toBeNull();
+      expect(
+        (
+          await h.run<{ name: string }>("rename-policy", "admin", {
+            policy_id: own.id,
+            name: "Kept policy",
+          })
+        ).name,
+      ).toBe("Kept policy");
+    });
+
+    it("records a form and a policy version restored from an earlier one", async () => {
+      const form = await h.run<{ items: { id: string; schema: unknown }[] }>(
+        "list-form-versions",
+        "admin",
+        { form_id: formId },
+      );
+      const [v1] = form.items;
+      const saved = await h.run<{ restored_from_version_id: string | null }>(
+        "save-form-version",
+        "admin",
+        { form_id: formId, schema: v1?.schema, restored_from_version_id: v1?.id },
+      );
+      expect(saved.restored_from_version_id).toBe(v1?.id);
+      const policy = await h.run<{ id: string }>("create-policy", "admin", {
+        project_id: project,
+        name: "Restored policy",
+        slug: "restored-policy",
+      });
+      const first = await h.run<{ id: string }>("save-policy-version", "admin", {
+        policy_id: policy.id,
+        text: "One.",
+        effective_from: "2026-01-01",
+      });
+      await h.run("save-policy-version", "admin", {
+        policy_id: policy.id,
+        text: "Two.",
+        effective_from: "2026-02-01",
+      });
+      const third = await h.run<{ text: string; restored_from_version_id: string | null }>(
+        "save-policy-version",
+        "admin",
+        {
+          policy_id: policy.id,
+          text: "One.",
+          effective_from: "2026-03-01",
+          restored_from_version_id: first.id,
+        },
+      );
+      expect(third).toMatchObject({ text: "One.", restored_from_version_id: first.id });
+    });
+  });
+
+  describe("who is asked (AU-8)", () => {
+    it("answers each role's people in the project, and counts them against separation of duties", async () => {
+      const checked = await h.run<{
+        role_holders: Record<string, string[]>;
+        findings: { code: string; message: string }[];
+      }>("check-process", "admin", {
+        project_id: project,
+        object_id: objectId,
+        process_id: processId,
+        definition: purchaseRequest,
+      });
+      expect(checked.role_holders.Finance).toEqual([h.people.reviewer.id]);
+      expect(checked.role_holders.Approver).toEqual([h.people.approver.id]);
+      expect(checked.findings.map((f) => f.code)).not.toContain("sod-unverified");
+      expect(checked.findings.map((f) => f.code)).not.toContain("fallback-missing");
+      await expect(
+        h.run("check-process", "requester", {
+          project_id: project,
+          object_id: objectId,
+          definition: purchaseRequest,
+        }),
+      ).rejects.toSatisfy(isNotPermitted);
+    });
+  });
+
+  describe("try a definition (AU-1)", () => {
+    /** What a try may never write: cases, history, assignments, check runs, notices, audit events. */
+    const written = () =>
+      h.sql("system", async (tx) => {
+        const counts = await tx.execute(
+          sql`SELECT (SELECT count(*) FROM cases) + (SELECT count(*) FROM case_history) + (SELECT count(*) FROM assignments)
+                   + (SELECT count(*) FROM check_runs) + (SELECT count(*) FROM notifications) + (SELECT count(*) FROM audit_events) AS n`,
+        );
+        return Number(counts.rows[0]?.n);
+      });
+    type Tried = {
+      requirements: {
+        id: string;
+        status: string;
+        applies: boolean;
+        why: string;
+        asked: string[];
+      }[];
+      checks: string[];
+      summary: string;
+    };
+
+    it("tries sample facts: which requirements apply and why, whom each asks, writing nothing", async () => {
+      const lower = withRequirement("legal", {
+        appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 10000 }] }] },
+      });
+      const before = await written();
+      const tried = await h.run<Tried>("try-process", "admin", {
+        project_id: project,
+        object_id: objectId,
+        process_id: processId,
+        definition: lower,
+        values: { amount: { amount: "12000", currency: "USD" }, vendor: "Northwind" },
+      });
+      const legal = tried.requirements.find((r) => r.id === "legal");
+      expect(legal?.applies).toBe(true);
+      expect(legal?.why).toContain("Amount is 12,000");
+      // Who holds Finance and reads every case.
+      expect(tried.requirements.find((r) => r.id === "budget")?.asked).toEqual([
+        h.people.reviewer.id,
+      ]);
+      expect(tried.requirements.find((r) => r.id === "documents")?.why).toBe(
+        "Quote and justification applies to every case.",
+      );
+      expect(tried.summary).toBe("4 of 4 requirements apply. Nothing was saved or sent.");
+      expect(await written()).toBe(before);
+    });
+
+    it("answers a sample value's problem at its field", async () => {
+      await expect(
+        h.run("try-process", "admin", {
+          project_id: project,
+          object_id: objectId,
+          definition: purchaseRequest,
+          values: { amount: "lots" },
+        }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    });
+
+    it("tries a case of the process, keeping its decisions, writing nothing", async () => {
+      const c = await h.submittedPurchase();
+      const before = await written();
+      const tried = await h.run<Tried>("try-process", "admin", {
+        project_id: project,
+        object_id: objectId,
+        process_id: processId,
+        definition: purchaseRequest,
+        case_id: c.id,
+      });
+      expect(tried.requirements.find((r) => r.id === "documents")?.status).toBe("satisfied");
+      expect(await written()).toBe(before);
+      await expect(
+        h.run("try-process", "requester", {
+          project_id: project,
+          object_id: objectId,
+          process_id: processId,
+          definition: purchaseRequest,
+          case_id: c.id,
+        }),
+      ).rejects.toSatisfy(isNotPermitted);
+    });
+  });
+});

@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { refusals } from "@ofrecord/engine";
 import type {
   FormField,
   FormResponseRow,
@@ -10,7 +11,12 @@ import type {
 import * as contracts from "@ofrecord/schemas/contracts/forms";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, invalidFields, isServiceError, notFound, slugTaken } from "../errors.ts";
+import {
+  archiveDefinition,
+  currentDefinitions,
+  renameDefinition,
+} from "../definitions/lifecycle.ts";
+import { invalid, invalidFields, isServiceError, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { idPage } from "../pagination.ts";
 import { mayDefine } from "../projects.ts";
@@ -19,11 +25,11 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { jsonb, orgOrProject } from "../sql.ts";
 import { clearVersionDraft } from "../unsent/index.ts";
-import { refuseStaleBase } from "../versions.ts";
+import { refuseStaleBase, restoredFrom } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, created_at, updated_at`;
-const versionColumns = sql`id, form_id, version_number, schema, schema_version, created_by_actor_id AS saved_by_actor_id, created_at`;
+const versionColumns = sql`id, form_id, version_number, schema, schema_version, restored_from_version_id, created_by_actor_id AS saved_by_actor_id, created_at`;
 const responseColumns = sql`id, project_id, form_version_id, values, created_by_actor_id AS submitted_by_actor_id, channel, submitted_at, created_at`;
 
 async function loadForm(tx: Tx, formId: string) {
@@ -114,22 +120,28 @@ function checkMulti(f: FormField, v: unknown) {
 
 const formVersions = { table: sql`form_versions`, parentColumn: sql`form_id` };
 
-/** Saves version n+1 and moves the pointer; with `base` (null for none), refuses a save after another. */
+/**
+ * Saves version n+1 and moves the pointer; with `base` (null for none), refuses a save after
+ * another; `restored`, the earlier version of the form it was restored from, is recorded on it.
+ */
 async function insertVersion(
   ctx: OperationContext,
   form: { id: string; project_id: string | null; name: string },
   schema: FormSchema,
   base?: string | null,
+  restored?: string,
 ) {
   const parent = { table: sql`forms`, id: form.id, name: form.name };
+  const missing = "That form version was not found.";
+  await restoredFrom(ctx.tx, form.id, formVersions, restored, missing);
   const { next: versionNumber } = await refuseStaleBase(ctx.tx, parent, formVersions, base, {
     code: "form-changed",
-    missing: "That form version was not found.",
+    missing,
   });
   const version = await exactlyOne<z.input<typeof FormVersionRow>>(
     ctx.tx,
-    sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${ctx.actor.id})
+    sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, restored_from_version_id, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${restored ?? null}, ${ctx.actor.id})
         RETURNING ${versionColumns}`,
     "form version",
   );
@@ -268,7 +280,13 @@ const saveFormVersion = implement(contracts.saveFormVersion, {
     const form = await loadForm(ctx.tx, input.form_id);
     await mayDefine(ctx, form.project_id);
     await refuseMissingAttributes(ctx.tx, form, input.schema);
-    const saved = await insertVersion(ctx, form, input.schema, input.base_version_id);
+    const saved = await insertVersion(
+      ctx,
+      form,
+      input.schema,
+      input.base_version_id,
+      input.restored_from_version_id,
+    );
     // The saver's draft of this version is saved, so it is no longer kept (AU-11).
     await clearVersionDraft(ctx, { form_id: form.id });
     return saved;
@@ -323,6 +341,53 @@ const getFormResponse = implement(contracts.getFormResponse, {
   },
 });
 
+/** A form as its lifecycle writes take it: one the caller may define in, its project open. */
+async function definableForm(ctx: OperationContext, formId: string) {
+  const form = await loadForm(ctx.tx, formId);
+  await mayDefine(ctx, form.project_id);
+  return form;
+}
+
+/** The processes a form serves now, by name: each whose current version takes it in or asks for it. */
+const usersOf = async (ctx: OperationContext, form: z.input<typeof FormRow>) =>
+  (await currentDefinitions(ctx, "form", form))
+    .filter(
+      ({ definition: d }) =>
+        d.intake === form.slug ||
+        (d.forms ?? []).some((f) => f.form === form.slug) ||
+        d.requirements.some((r) => r.requires?.forms?.includes(form.slug)),
+    )
+    .map((p) => p.name);
+
+const renameForm = implement(contracts.renameForm, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const form = await definableForm(ctx, input.form_id);
+    await renameDefinition(ctx, "form", form, input.name);
+    return loadForm(ctx.tx, form.id);
+  },
+});
+
+const archiveForm = implement(contracts.archiveForm, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const form = await definableForm(ctx, input.form_id);
+    const users = await usersOf(ctx, form);
+    if (users.length) throw refused(refusals.formInUse(form.name, users));
+    await archiveDefinition(ctx, "form", form, true);
+    return loadForm(ctx.tx, form.id);
+  },
+});
+
+const restoreForm = implement(contracts.restoreForm, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const form = await definableForm(ctx, input.form_id);
+    await archiveDefinition(ctx, "form", form, false);
+    return loadForm(ctx.tx, form.id);
+  },
+});
+
 export const formOperations = [
   listForms,
   getForm,
@@ -331,4 +396,7 @@ export const formOperations = [
   saveFormVersion,
   submitForm,
   getFormResponse,
+  renameForm,
+  archiveForm,
+  restoreForm,
 ];

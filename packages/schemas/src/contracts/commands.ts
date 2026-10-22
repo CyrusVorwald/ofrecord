@@ -52,7 +52,7 @@ export const startCase = contract({
   permissions: ["project.write"],
   overridesChecks: true,
   confirmation: "Starting a case under {process} {difference} {overrides}",
-  errors: ["check-held", "check-stale", "project-archived"],
+  errors: ["check-held", "check-stale", "process-archived", "project-archived"],
   description:
     "Starts a case from a record and an intake form response, or from inline values that create both.",
 });

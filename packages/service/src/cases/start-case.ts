@@ -24,7 +24,7 @@ import {
   type Refuse,
   type RunsInput,
 } from "../checks/hold.ts";
-import { invalid, invalidFields, notFound } from "../errors.ts";
+import { invalid, invalidFields, notFound, refused } from "../errors.ts";
 import {
   checkFormValues,
   findIntakeForm,
@@ -32,7 +32,6 @@ import {
   loadFormVersion,
 } from "../forms/index.ts";
 import { calendarJson, calendarOf } from "../organization/calendar.ts";
-import { startable } from "../processes/index.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import {
   type AttributeDef,
@@ -115,12 +114,14 @@ const intakeScope = (
 /** The Process to start, current and startable, which the caller may start a case of. */
 async function startableProcess(ctx: OperationContext, input: StartInput) {
   ctx.require("project.write", input.project_id);
-  const process = await one<Process & { definition: unknown }>(
+  // Shared with `archive-process`'s lock, so no case starts under a process as it is archived.
+  const process = await one<Process & { definition: unknown; archived_at: Date | null }>(
     ctx.tx,
-    sql`SELECT p.id, p.object_id, p.current_version_id, p.name, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-         WHERE p.id = ${input.process_id} AND p.project_id = ${input.project_id} AND ${startable}`,
+    sql`SELECT p.id, p.object_id, p.current_version_id, p.name, p.archived_at, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+         WHERE p.id = ${input.process_id} AND p.project_id = ${input.project_id} FOR SHARE OF p`,
   );
   if (!process) throw notFound("That process was not found, or cannot start cases yet.");
+  if (process.archived_at) throw refused(refusals.processArchived(process.name));
   return { process, definition: ProcessDefinition.parse(process.definition) };
 }
 

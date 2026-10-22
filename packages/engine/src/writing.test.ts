@@ -765,6 +765,11 @@ describe("how the engine writes", () => {
     const r = name.requirement;
     const rendered = [
       refusals.ended("closed", at(1)),
+      refusals.processArchived("Purchase request"),
+      refusals.formInUse("Purchase request", ["Purchase request", "Travel request"]),
+      refusals.policyInUse("Procurement policy", [
+        { process: "Purchase request", requirements: [r, "Legal review"] },
+      ]),
       refusals.notEnded(),
       refusals.permission(name.actor, "close this case"),
       refusals.notHuman(name.actor, `decide ${r}`),
@@ -853,6 +858,15 @@ describe("how the engine writes", () => {
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
+      ["process-archived", "Purchase request is archived. Restore it first."],
+      [
+        "form-in-use",
+        "Purchase request and Travel request use the form Purchase request. Change them first.",
+      ],
+      [
+        "policy-in-use",
+        "Vendor Record Review and Legal review in Purchase request cite the policy Procurement policy. Change them first.",
+      ],
       ["not-ended", "This case has not ended, so it cannot be reopened."],
       ["not-permitted", `${name.actor} does not have permission to close this case.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot decide ${r}.`],
