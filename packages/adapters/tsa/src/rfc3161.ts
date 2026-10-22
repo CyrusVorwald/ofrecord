@@ -9,6 +9,7 @@ import {
   type TimestampPort,
   timestampRequest,
   type ValidationData,
+  vendorClient,
 } from "@ofrecord/ports";
 
 /**
@@ -45,18 +46,6 @@ const MAX_ANSWER_BYTES = 256 * 1024;
 /** The most a CRL may hold: an agency CA's runs to a few megabytes. */
 const MAX_CRL_BYTES = 16 * 1024 * 1024;
 
-/** The body, refused past `max` bytes while it streams. */
-async function cappedBytes(response: Response, max: number, failed: (what: string) => Error) {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body ?? []) {
-    size += chunk.byteLength;
-    if (size > max) throw failed("answered more than it should hold");
-    chunks.push(chunk);
-  }
-  return new Uint8Array(Buffer.concat(chunks));
-}
-
 export function rfc3161Timestamps(options: Rfc3161Options): TimestampPort {
   const url = new URL(options.url);
   const timeoutMs = options.timeoutMs ?? 10_000;
@@ -64,27 +53,12 @@ export function rfc3161Timestamps(options: Rfc3161Options): TimestampPort {
   const now = options.now ?? (() => new Date());
   const hosts = new Set((options.revocationHosts ?? []).map((h) => h.toLowerCase()));
 
-  /** One request to `target`, its body capped at `max`, every failure the port's error naming `who`. */
-  const call = async (target: URL, init: RequestInit, max: number, who: string) => {
-    const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
-    let response: Response;
-    try {
-      response = await send(target, {
-        ...init,
-        redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (error) {
-      if ((error as Error).name === "TimeoutError")
-        throw failed(`did not answer within ${timeoutMs} ms`);
-      throw failed("could not be reached");
-    }
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw failed(`answered ${response.status}`);
-    }
-    return cappedBytes(response, max, failed);
-  };
+  /** A client per service the adapter calls; every refusal of the port's is `provider_error`. */
+  const clientOf = (who: string, maxBytes: number) =>
+    vendorClient({ who, timeoutMs, maxBytes, fetch: send, refusal: () => "provider_error" });
+  const authority = clientOf("timestamp authority", MAX_ANSWER_BYTES);
+  const responder = clientOf("OCSP responder", MAX_ANSWER_BYTES);
+  const crls = clientOf("CRL server", MAX_CRL_BYTES);
 
   /** The first address at a host the profile lists; a refusal naming the certificate otherwise. */
   const listed = (addresses: string[], subject: string): URL | null => {
@@ -108,19 +82,16 @@ export function rfc3161Timestamps(options: Rfc3161Options): TimestampPort {
     const subject = info.x509.subject.replaceAll("\n", ", ");
     const ocsp = listed(info.ocsp, subject);
     if (ocsp) {
-      const answer = await call(
-        ocsp,
-        {
+      const answer = (
+        await responder.ok(ocsp, {
           method: "POST",
           headers: {
             "content-type": "application/ocsp-request",
             accept: "application/ocsp-response",
           },
           body: Buffer.from(ocspRequest(certificate, issuer)),
-        },
-        MAX_ANSWER_BYTES,
-        "OCSP responder",
-      );
+        })
+      ).bytes;
       checkOcspResponse(answer, certificate, issuer, now());
       return { ocsps: [answer] };
     }
@@ -130,7 +101,7 @@ export function rfc3161Timestamps(options: Rfc3161Options): TimestampPort {
         "provider_error",
         `The certificate of ${subject} names no OCSP responder or CRL, so it cannot be checked for revocation.`,
       );
-    const list = await call(crl, { method: "GET" }, MAX_CRL_BYTES, "CRL server");
+    const list = (await crls.ok(crl, { method: "GET" })).bytes;
     checkCrl(list, certificate, issuer, now());
     return { crls: [list] };
   };
@@ -140,23 +111,20 @@ export function rfc3161Timestamps(options: Rfc3161Options): TimestampPort {
     async timestamp(digest) {
       if (digest.byteLength !== 32)
         throw new PortError(
-          "provider_error",
+          "invalid_input",
           "The timestamp authority is asked only for a SHA-256 digest.",
         );
       const nonce = new Uint8Array(randomBytes(8));
-      const answer = await call(
-        url,
-        {
+      const answer = (
+        await authority.ok(url, {
           method: "POST",
           headers: {
             "content-type": "application/timestamp-query",
             accept: "application/timestamp-reply",
           },
           body: Buffer.from(timestampRequest(digest, nonce)),
-        },
-        MAX_ANSWER_BYTES,
-        "timestamp authority",
-      );
+        })
+      ).bytes;
       return readTimestampResponse(answer, { digest, nonce, anchors: options.anchors });
     },
     async validationData(chain) {

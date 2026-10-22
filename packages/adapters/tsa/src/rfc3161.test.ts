@@ -86,9 +86,30 @@ describe("rfc3161 timestamps", () => {
     );
   });
 
+  it("answers timeout when the authority does not answer within the limit", async () => {
+    const tsa = await fakeTimestampAuthority();
+    const stalled = ((_: URL, init: RequestInit) =>
+      new Promise((_, reject) =>
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+      )) as unknown as typeof fetch;
+    const port = rfc3161Timestamps({
+      url: "http://timestamp.example/tsa",
+      anchors: [tsa.root],
+      timeoutMs: 100,
+      fetch: stalled,
+    });
+    await expect(port.timestamp(new Uint8Array(32))).rejects.toSatisfy(
+      (e) =>
+        isPortError(e, "timeout") &&
+        (e as Error).message === "The timestamp authority did not answer within 100 ms.",
+    );
+  });
+
   it("refuses a status other than 2xx and an answer that is not a timestamp", async () => {
     const failing = (await served({ answer: () => new Response("no", { status: 503 }) })).port;
     await expect(failing.timestamp(new Uint8Array(32))).rejects.toSatisfy(refusedWith(/503/));
+    const big = (await served({ answer: () => new Response(new Uint8Array(300 * 1024)) })).port;
+    await expect(big.timestamp(new Uint8Array(32))).rejects.toSatisfy(refusedWith(/over 262 KB/));
     const garbled = (await served({ answer: () => new Response("not der") })).port;
     await expect(garbled.timestamp(new Uint8Array(32))).rejects.toSatisfy((e) =>
       isPortError(e, "provider_error"),
