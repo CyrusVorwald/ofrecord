@@ -62,6 +62,7 @@ describe("government customers", () => {
     expect(isGovernmentAddress("rowan@agency.GOV")).toBe(true);
     expect(isGovernmentAddress("ops@army.mil")).toBe(true);
     expect(isGovernmentAddress("ops@state.ca.gov")).toBe(true);
+    expect(isGovernmentAddress("ops@agency.gov.")).toBe(true);
     expect(isGovernmentAddress("ana@ferncliff.org")).toBe(false);
     expect(isGovernmentAddress("someone@gov.example.com")).toBe(false);
     expect(isGovernmentAddress("not an address")).toBe(false);

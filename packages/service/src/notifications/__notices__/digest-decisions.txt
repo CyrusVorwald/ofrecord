@@ -1,7 +1,7 @@
 Your OfRecord summary: 1 case with new decisions
 Here is what happened in Example since your last summary.
 
-Northwind Traders
+Designer laptops
 Purchase request, Case 12
 Ada Approver chose Reject on Approval.
 Open Case 12

@@ -3,12 +3,14 @@ import {
   emailDomain,
   isPublicMailbox,
   isThrowawayAddress,
+  mailboxOf,
   organizationSlugFrom,
 } from "./sign-up.ts";
 
 describe("what sign-up judges of an address", () => {
   it("reads an address's domain, lowercased, and none where it has none", () => {
     expect(emailDomain("Ana@Ferncliff.ORG")).toBe("ferncliff.org");
+    expect(emailDomain("ana@agency.gov.")).toBe("agency.gov");
     expect(emailDomain("ana@localhost")).toBeNull();
     expect(emailDomain("@ferncliff.org")).toBeNull();
     expect(emailDomain("not an address")).toBeNull();
@@ -18,8 +20,22 @@ describe("what sign-up judges of an address", () => {
     expect(isThrowawayAddress("x@mailinator.com")).toBe(true);
     expect(isThrowawayAddress("x@Inbox.YOPMAIL.com")).toBe(true);
     expect(isThrowawayAddress("x@ferncliff.org")).toBe(false);
-    expect(isThrowawayAddress("x@notmailinator.com")).toBe(false);
+    expect(isThrowawayAddress("x@mailinator.example")).toBe(false);
     expect(isThrowawayAddress("nothing")).toBe(false);
+    // The vendored community list, not only a handful.
+    expect(isThrowawayAddress("x@guerrillamailblock.com")).toBe(true);
+    expect(isThrowawayAddress("x@0-mail.com")).toBe(true);
+    // A deployment's own additions.
+    expect(isThrowawayAddress("x@burner.example", [" Burner.example "])).toBe(true);
+    expect(isThrowawayAddress("x@ok.example", ["burner.example"])).toBe(false);
+  });
+
+  it("reads the mailbox an address reaches, a +tag and Gmail's dots one inbox", () => {
+    expect(mailboxOf("Ana+1@Ferncliff.org")).toBe("ana@ferncliff.org");
+    expect(mailboxOf("a.n.a+x@googlemail.com")).toBe("ana@gmail.com");
+    expect(mailboxOf("a.na@gmail.com")).toBe("ana@gmail.com");
+    expect(mailboxOf("a.na@outlook.com")).toBe("a.na@outlook.com");
+    expect(mailboxOf("nothing")).toBeNull();
   });
 
   it("knows a public mailbox service, where the limit per domain does not apply", () => {

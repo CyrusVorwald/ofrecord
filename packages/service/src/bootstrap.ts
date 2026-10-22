@@ -17,7 +17,7 @@ import {
 } from "./organization/writes.ts";
 import { builtinRoles } from "./permissions.ts";
 import { insertAttribute } from "./records/index.ts";
-import { type BoundSession, one, rows, withSession } from "./session/index.ts";
+import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { options } from "./templates/subrecipient.ts";
 
 /**
@@ -60,6 +60,20 @@ export interface CreateOrganizationInput {
    * administrator at a .gov or .mil address makes one, as such a sign-up goes to an assisted install.
    */
   governmentEntity?: boolean;
+  /**
+   * A self-serve sign-up (wave 7, OWN-2): its sealed id, once only, and the keys its limits count,
+   * kept on the settings row; `before` runs first in the transaction that makes the Organization,
+   * where sign-up checks its limits under their locks, and `after` last, where it records the
+   * Organization's creation, so neither the limits nor the audit row stand apart from it.
+   */
+  signUp?: {
+    id: string;
+    identity: string;
+    mailbox: string;
+    domain: string | null;
+    before: (tx: Tx) => Promise<void>;
+    after: (tx: Tx, created: CreatedOrganization) => Promise<void>;
+  };
 }
 
 export interface CreatedOrganization {
@@ -74,6 +88,24 @@ export interface CreatedOrganization {
 /** An Organization's slug, which addresses its sign-in. */
 export const organizationSlug = /^[a-z][a-z0-9-]*$/;
 
+/** The new Organization's settings row, with the sign-up that made it, if one did. */
+function insertSettings(
+  tx: Tx,
+  input: CreateOrganizationInput,
+  organizationId: string,
+  by: string,
+) {
+  const signUp = input.signUp;
+  return tx.execute(
+    sql`INSERT INTO organization_settings (id, organization_id, profile_ceiling_seen, government_entity,
+          sign_up_id, sign_up_identity, sign_up_mailbox, sign_up_domain, created_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${organizationId}, ${input.ceilingSeen},
+          ${input.governmentEntity ?? isGovernmentAddress(input.admin.email)},
+          ${signUp ? signUp.id : null}::uuid, ${signUp ? signUp.identity : null},
+          ${signUp ? signUp.mailbox : null}, ${signUp ? signUp.domain : null}, ${input.now}, ${by})`,
+  );
+}
+
 export async function createOrganization(
   db: Db,
   input: CreateOrganizationInput,
@@ -86,6 +118,7 @@ export async function createOrganization(
   const systemActorId = uuidv7();
   const session: BoundSession = { organizationId, actorId: systemActorId };
   return withSession(db, session, async (tx) => {
+    await input.signUp?.before(tx);
     const by = systemActorId;
     await tx.execute(
       sql`INSERT INTO organizations (id, name, slug, system_actor_id, created_by_actor_id)
@@ -95,11 +128,7 @@ export async function createOrganization(
       sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
           VALUES (${systemActorId}, ${organizationId}, 'system', 'System', ${by})`,
     );
-    await tx.execute(
-      sql`INSERT INTO organization_settings (id, organization_id, profile_ceiling_seen, government_entity, created_by_actor_id)
-          VALUES (${uuidv7()}, ${organizationId}, ${input.ceilingSeen},
-            ${input.governmentEntity ?? isGovernmentAddress(input.admin.email)}, ${by})`,
-    );
+    await insertSettings(tx, input, organizationId, by);
     const scope = { organizationId, actorId: by };
     const roles = {} as Record<keyof typeof builtinRoles, string>;
     for (const [name, permissions] of Object.entries(builtinRoles)) {
@@ -148,7 +177,9 @@ export async function createOrganization(
         },
       );
     }
-    return { organizationId, systemActorId, projectId, partyObjectId, admin, roles };
+    const created = { organizationId, systemActorId, projectId, partyObjectId, admin, roles };
+    await input.signUp?.after(tx, created);
+    return created;
   });
 }
 

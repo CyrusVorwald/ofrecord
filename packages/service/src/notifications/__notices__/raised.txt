@@ -1,11 +1,12 @@
-Acknowledge: Northwind Traders, 30,000.00 USD
+Acknowledge: Designer laptops, 30,000.00 USD
 OfRecord could not track the deadline for Approval after 3 tries.
 An administrator can read the error in the audit log. Acknowledge this once it is sorted out.
 
-Northwind Traders
+Designer laptops
 Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
 
 Amount: 30,000.00 USD
+Vendor: Northwind Traders
 Urgent: Yes
 Category: Equipment
 Reason for the purchase: Three designers join in July.

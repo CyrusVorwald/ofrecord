@@ -254,13 +254,14 @@ const listProcesses = implement(contracts.listProcesses, {
 const listOrganizationProcesses = implement(contracts.listOrganizationProcesses, {
   scope: "handler",
   handler(ctx, input) {
-    return pagedRows<z.input<typeof ProcessRow>>(
+    return pagedRows<z.input<typeof contracts.OrganizationProcessItem>>(
       ctx.tx,
       input,
       contracts.listOrganizationProcesses.name,
       sql`processes.id`,
       (p) =>
-        sql`SELECT ${processColumns} FROM processes
+        sql`SELECT ${processColumns}, cv.definition->>'description' AS description
+              FROM processes LEFT JOIN process_versions cv ON cv.id = processes.current_version_id
              WHERE processes.organization_id = ${ctx.session.organizationId}
                AND ${ctx.permissions.projectFilter("project.read", sql`processes.project_id`)}
                AND ${p.after} ${p.tail}`,

@@ -12413,6 +12413,63 @@
         ],
         "type": "object"
       },
+      "OrganizationProcessItem": {
+        "properties": {
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "current_version_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "object_id",
+          "name",
+          "slug",
+          "current_version_id",
+          "archived_at",
+          "created_at",
+          "updated_at",
+          "description"
+        ],
+        "type": "object"
+      },
       "OrganizationRow": {
         "properties": {
           "id": {
@@ -45431,7 +45488,7 @@
     },
     "/api/v1/processes": {
       "get": {
-        "description": "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project.",
+        "description": "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project and its current version's one-line description.",
         "operationId": "list-organization-processes",
         "parameters": [
           {
@@ -45475,7 +45532,7 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/ProcessRow"
+                            "$ref": "#/components/schemas/OrganizationProcessItem"
                           },
                           "type": "array"
                         },

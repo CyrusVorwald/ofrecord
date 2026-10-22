@@ -63,7 +63,7 @@ test("a requester starts a case past a held check with a reason the reviewer the
     await start.click();
     // The case opens on what it asks of the requester first.
     await expect(page).toHaveURL(
-      new RegExp(`/projects/${project.slug}/cases/[0-9a-f-]{36}(\\?requirement=[a-z-]+)?$`),
+      new RegExp(`/projects/${project.slug}/cases/[0-9a-f-]{36}\\?requirement=documents$`),
     );
     const caseId = new URL(page.url()).pathname.split("/").pop() as string;
     casePath = `/api/v1/projects/${project.id}/cases/${caseId}`;

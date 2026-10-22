@@ -38,13 +38,21 @@ export function ProcessCatalog({
   groups,
   q,
   onSearch,
+  mayStart,
 }: {
   groups: StartableGroup[];
   q: string | undefined;
   onSearch: (q: string | undefined, replace: boolean) => void;
+  /** Whether the reader may start cases in some project, which tells nothing published from no role. */
+  mayStart: boolean;
 }) {
   if (groups.length === 0)
-    return (
+    return mayStart ? (
+      <NotHere
+        title="No process is published yet"
+        description="Cases start once an administrator publishes a process in a project."
+      />
+    ) : (
       <NotHere
         title="You cannot start cases yet"
         description="Ask an administrator for a role that can start cases in a project."
@@ -56,7 +64,7 @@ export function ProcessCatalog({
       <h1 className="text-xl font-semibold tracking-tight">New case</h1>
       <p className="mt-1 mb-4 text-sm text-muted-foreground">Choose a process.</p>
       <div className="mb-6 flex items-center gap-2">
-        <SearchField label="Search processes" value={q} onChange={onSearch} />
+        <SearchField label="Search processes" value={q} onChange={onSearch} open />
       </div>
       {shown.length ? (
         <ProcessRows groups={shown} titled from="new" />
@@ -110,9 +118,19 @@ function ProcessRows({
                     />
                   }
                   {...itemProps(key(g, p))}
-                  className="font-medium max-md:min-h-11"
+                  className="max-md:min-h-11"
                 >
-                  {p.name}
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">{p.name}</span>
+                    {p.description && (
+                      <span
+                        className="truncate text-xs text-muted-foreground"
+                        title={p.description}
+                      >
+                        {p.description}
+                      </span>
+                    )}
+                  </span>
                 </ListRow>
               </li>
             ))}

@@ -6,6 +6,7 @@ Purchase request, Case 12
 Started by Riley Requester on 1 June 2026.
 
 Amount: 30,000.00 USD
+Vendor: Northwind Traders
 Urgent: Yes
 Category: Equipment
 Reason for the purchase: Three designers join in July.

@@ -529,6 +529,9 @@ export async function ensureObject(
     sql`SELECT id FROM objects WHERE slug = ${object.slug} AND project_id = ${projectId}`,
   );
   if (existing) return existing.id;
+  // A seed that names a naming attribute it lacks is a bug in the template, refused before anything is written.
+  if (object.namedBy && !object.attributes.some((a) => a.slug === object.namedBy))
+    throw new Error(`The seed ${object.slug} is named by ${object.namedBy}, which it lacks.`);
   const id = await insertObject(ctx, { projectId, ...object });
   for (const a of object.attributes) {
     const attributeId = await insertAttribute(ctx.tx, scopeOf(ctx), projectId, {

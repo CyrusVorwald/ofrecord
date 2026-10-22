@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 type Listed = {
@@ -15,12 +16,15 @@ describe.skipIf(!hasDatabase())("list-organization-processes", () => {
   let here: string;
   let there: string;
   let elsewhere: string;
+  let objectThere: string;
 
   beforeAll(async () => {
     h = await createHarness();
     here = (await h.installPurchaseRequest()).processId;
     elsewhere = (await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" })).id;
-    there = (await h.enable("purchase-request", elsewhere)).process.id;
+    const enabled = await h.enable("purchase-request", elsewhere);
+    there = enabled.process.id;
+    objectThere = enabled.object_id;
   });
   afterAll(async () => {
     await h.close();
@@ -34,6 +38,29 @@ describe.skipIf(!hasDatabase())("list-organization-processes", () => {
         expect.objectContaining({ id: there, project_id: elsewhere }),
       ]),
     );
+  });
+
+  it("gives each its current version's one line, and none before a version", async () => {
+    const all = await h.run<{ items: { id: string; description: string | null }[] }>(
+      "list-organization-processes",
+      "admin",
+      {},
+    );
+    expect(all.items.find((p) => p.id === here)?.description).toBe(
+      purchaseRequestTemplate.description,
+    );
+    const bare = await h.run<{ id: string }>("create-process", "admin", {
+      project_id: elsewhere,
+      object_id: objectThere,
+      name: "Bare",
+      slug: `bare-${Date.now()}`,
+    });
+    const again = await h.run<{ items: { id: string; description: string | null }[] }>(
+      "list-organization-processes",
+      "admin",
+      {},
+    );
+    expect(again.items.find((p) => p.id === bare.id)?.description).toBeNull();
   });
 
   it("leaves out the processes of a project the caller cannot read", async () => {

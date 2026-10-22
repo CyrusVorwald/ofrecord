@@ -29,16 +29,25 @@ test("a person signs up, names the organization, and lands on Getting started as
   // Every problem at once, beside its field, from the server.
   await page.getByLabel("Your name").fill("");
   await page.getByRole("button", { name: "Create organization" }).click();
-  await expect(page.getByText("Enter a name for the organization.")).toBeVisible();
-  await expect(page.getByText("Enter a name for yourself.")).toBeVisible();
-  await expect(page.getByLabel("Organization name")).toHaveAttribute("aria-invalid", "true");
+  await expect(page).toHaveTitle("Error: Create your organization");
+  const summary = page.getByRole("alert");
+  await expect(
+    summary.getByRole("link", { name: "Enter a name for the organization." }),
+  ).toBeVisible();
+  await expect(summary.getByRole("link", { name: "Enter a name for yourself." })).toBeVisible();
+  const organization = page.getByLabel("Organization name");
+  await expect(organization).toHaveAttribute("aria-invalid", "true");
+  // The first field with a problem takes focus, with no script.
+  await expect(organization).toBeFocused();
   expect(await axe(page)).toEqual([]);
 
-  await page.getByLabel("Organization name").fill(name);
+  await organization.fill(name);
   await page.getByLabel("Your name").fill("Rowan Reviewer");
   await page.getByRole("button", { name: "Create organization" }).click();
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Getting started" })).toBeVisible();
+  // The app past sign-up runs in the browser; with no script, the sign-up itself is what is judged.
+  if (test.info().project.name !== "phone-no-js")
+    await expect(page.getByRole("heading", { level: 1, name: "Getting started" })).toBeVisible();
   const me = (await (await page.request.get("/api/v1/whoami")).json()) as {
     organization: { name: string; slug: string };
   };

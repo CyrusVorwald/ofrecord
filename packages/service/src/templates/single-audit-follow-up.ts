@@ -160,9 +160,15 @@ const resolution: Requirement[] = [
 
 const reportingPackage = "single-audit-reporting-package";
 
+/** The process's one line, in the template list and on New case. */
+const description =
+  "A subrecipient's fiscal year: its single audit obtained and reviewed, and its findings decided under 2 CFR 200.521.";
+
 const definition: ProcessDefinition = {
   schemaVersion: 2,
   name: "Single audit follow-up",
+  // What New case shows under the process's name (wave 7, CMP-8), the template's own line.
+  description,
   intake: "audit-year",
   requirements: [...audit, ...resolution],
   stages: [
@@ -309,8 +315,7 @@ export const singleAuditFollowUpTemplate = {
   title: "Single audit follow-up",
   whoReviews:
     "Whoever starts a case cannot review it, so give the Grants manager role to a second person before the first case. An office of one turns this off as an organization owner, on the record.",
-  description:
-    "A subrecipient's fiscal year: its single audit obtained and reviewed, and its findings decided under 2 CFR 200.521.",
+  description,
   object: objectOf("Audit year", "Audit years", "audit-year", facts),
   ...installs(definition, ["Grants manager", "Finance director"]),
   form: formOf("audit-year", "Audit year", facts),

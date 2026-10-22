@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { SIGN_IN_COOKIE } from "./auth.ts";
 import { pagePolicy } from "./pages.ts";
+import { limitKey } from "./sign-up.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /** The value a response sets for `name`, or undefined. */
@@ -30,12 +31,13 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
   });
 
   const origin = () => new URL(t.profile.publicUrl).origin;
+  /** A person at a domain of their own, so no test's domain count reaches another's. */
   const person = (more: Partial<IdentityClaims> = {}): IdentityClaims => {
     const subject = uuidv7();
     return {
       issuer: "https://idp.test",
       subject,
-      email: `ana-${subject.slice(-12)}@ferncliff.org`,
+      email: `ana-${subject.slice(-12)}@d${subject.slice(-10)}.example`,
       emailVerified: true,
       name: "Ana Ruiz",
       idToken: "id-token",
@@ -67,16 +69,26 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     return cookieOf(back, "ofrecord_signup") as string;
   }
 
-  const post = (cookie: string, fields: [string, string][], from = origin()) =>
-    t.app.request("/auth/sign-up", {
+  const post = (
+    cookie: string,
+    fields: [string, string][],
+    from = origin(),
+    { app = t.app, forwarded }: { app?: typeof t.app; forwarded?: string } = {},
+  ) =>
+    app.request("/auth/sign-up", {
       method: "POST",
       headers: {
         origin: from,
         cookie,
         "content-type": "application/x-www-form-urlencoded",
+        ...(forwarded ? { "x-forwarded-for": forwarded } : {}),
       },
       body: new URLSearchParams(fields).toString(),
     });
+  const form = (name: string): [string, string][] => [
+    ["organization_name", `${name} ${uuidv7().slice(-8)}`],
+    ["display_name", "Ana"],
+  ];
 
   it("asks the provider, shows the form, answers every problem at once, then makes the organization and signs in", async () => {
     const claims = person();
@@ -146,23 +158,57 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     }
   });
 
-  it("limits the organizations one identity makes, and says so", async () => {
+  it("spends a sign-up once: posts of it at once make one organization, and each signs in to it", async () => {
     const claims = person();
     const cookie = await verified(claims);
-    const suffix = claims.subject.slice(-8);
-    for (const n of [1, 2, 3]) {
-      const made = await post(cookie, [
-        ["organization_name", `Limit ${suffix} ${n}`],
-        ["display_name", "Ana"],
-      ]);
-      expect(made.status).toBe(303);
-    }
-    const limited = await post(cookie, [
-      ["organization_name", `Limit ${suffix} 4`],
-      ["display_name", "Ana"],
-    ]);
+    const fields = form("Twice");
+    const posts = await Promise.all(Array.from({ length: 6 }, () => post(cookie, fields)));
+    expect(posts.map((p) => p.status)).toEqual(Array(6).fill(303));
+    expect(await t.harness.service.signUp.organizationsOf(claims)).toHaveLength(1);
+  });
+
+  it("limits the organizations one identity makes to 3 a day, and says so", async () => {
+    const claims = person();
+    for (const _ of [1, 2, 3])
+      expect((await post(await verified(claims), form("Limit"))).status).toBe(303);
+    const limited = await post(await verified(claims), form("Limit"));
     expect(limited.status).toBe(429);
     expect(await limited.text()).toContain("Too many organizations were made from here");
+  });
+
+  it("limits one mailbox, its +tags one, and one email domain", async () => {
+    const domain = `m${uuidv7().slice(-10)}.example`;
+    const at = (local: string) => person({ email: `${local}@${domain}` });
+    for (const local of ["ana+a", "ana+b", "ana+c"])
+      expect((await post(await verified(at(local)), form("Tag"))).status).toBe(303);
+    expect((await post(await verified(at("Ana+d")), form("Tag"))).status).toBe(429);
+    for (const local of ["ben", "cy"])
+      expect((await post(await verified(at(local)), form("Dom"))).status).toBe(303);
+    expect((await post(await verified(at("di")), form("Dom"))).status).toBe(429);
+  });
+
+  it("limits one client address, read from the proxy's entry, to 10 an hour", async () => {
+    const hopped = createApp({
+      profile: { ...t.profile, signUp: { ...t.profile.signUp, proxyHops: 1 } },
+      db: t.harness.db,
+    });
+    try {
+      const from = (client: string) => ({ app: hopped.app, forwarded: `6.6.6.6, ${client}` });
+      for (let n = 0; n < 10; n++)
+        expect(
+          (await post(await verified(person()), form("Addr"), origin(), from("203.0.113.9")))
+            .status,
+        ).toBe(303);
+      expect(
+        (await post(await verified(person()), form("Addr"), origin(), from("203.0.113.9"))).status,
+      ).toBe(429);
+      // Another client, and the same one's forged left part, are not that one.
+      expect(
+        (await post(await verified(person()), form("Addr"), origin(), from("203.0.113.10"))).status,
+      ).toBe(303);
+    } finally {
+      await hopped.close();
+    }
   });
 
   it("refuses a post from another origin, and one without a sign-up in progress", async () => {
@@ -185,5 +231,15 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     expect(page.status).toBe(404);
     expect(await page.text()).toContain("Sign-up is not offered here");
     await closed.close();
+  });
+});
+
+describe("the key a client address is limited under", () => {
+  it("is an IPv4 address whole and an IPv6 address by its /64", () => {
+    expect(limitKey("203.0.113.9")).toBe("203.0.113.9");
+    expect(limitKey("2001:db8:abcd:12:1::5")).toBe("2001:db8:abcd:12::/64");
+    expect(limitKey("2001:DB8:abcd:0012:ffff:1:2:3")).toBe("2001:db8:abcd:12::/64");
+    expect(limitKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(limitKey("unknown")).toBe("unknown");
   });
 });

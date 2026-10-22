@@ -12413,6 +12413,63 @@
         ],
         "type": "object"
       },
+      "OrganizationProcessItem": {
+        "properties": {
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "current_version_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "object_id",
+          "name",
+          "slug",
+          "current_version_id",
+          "archived_at",
+          "created_at",
+          "updated_at",
+          "description"
+        ],
+        "type": "object"
+      },
       "OrganizationRow": {
         "properties": {
           "id": {
@@ -22113,14 +22170,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "Wave 7 outside-email adds to API version 2026-10-21: set-access-code, a case's access_codes with waiting, a requirement's requireAccessCode, and the identification method participant_link_code.",
-      "date": "2026-10-22",
-      "allowed_breaking": {
-        "reason": "A requirement's optional requireAccessCode inside the case history's changes reads to oasdiff as a oneOf branch added; it is an optional field of the unreleased API version 2026-10-21.",
-        "changes": [
-          "response-property-one-of-added"
-        ]
-      }
+      "reason": "wave 7 intake-signup: list-organization-processes answers each process's description",
+      "date": "2026-10-22"
     }
   },
   "openapi": "3.1.0",
@@ -45441,7 +45492,7 @@
     },
     "/api/v1/processes": {
       "get": {
-        "description": "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project.",
+        "description": "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project and its current version's one-line description.",
         "operationId": "list-organization-processes",
         "parameters": [
           {
@@ -45485,7 +45536,7 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/ProcessRow"
+                            "$ref": "#/components/schemas/OrganizationProcessItem"
                           },
                           "type": "array"
                         },

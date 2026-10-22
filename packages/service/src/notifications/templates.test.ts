@@ -17,18 +17,19 @@ import {
 } from "./templates.ts";
 
 // Every kind of notice rendered whole, on a case of the purchase request template: the record's
-// display name is its vendor, and the facts are the intake form's, in its order, less the vendor
-// the title came from.
+// display name is its Item (OWN-4), and the facts are the intake form's, in its order, less the
+// Item the title came from, so the vendor is among them.
 
 const addressed = { recipientName: "Ada Approver", organizationName: "Example" };
 const onCase: NoticeCase = {
   number: 12,
   processName: "Purchase request",
-  title: "Northwind Traders",
+  title: "Designer laptops",
   untitled: false,
   started: "Started by Riley Requester on 1 June 2026.",
   facts: [
     { label: "Amount", value: "30,000.00 USD" },
+    { label: "Vendor", value: "Northwind Traders" },
     { label: "Urgent", value: "Yes" },
     { label: "Category", value: "Equipment" },
     { label: "Reason for the purchase", value: "Three designers join in July." },
@@ -431,14 +432,14 @@ describe("notice templates", () => {
       "Approve: Ergonomic standing desks and monitor arms for the third…, Three designers join in July, and two…",
     );
     expect(renderNotice(assignment("overdue")).subject).toBe(
-      "Overdue: Northwind Traders, 30,000.00 USD",
+      "Overdue: Designer laptops, 30,000.00 USD",
     );
     expect(renderNotice(notices.job_failed as NoticeContent).subject).toBe(
-      "Northwind Traders, 30,000.00 USD",
+      "Designer laptops, 30,000.00 USD",
     );
     // A comment's text stays in the body: the subject names the case alone.
     const mention = renderNotice(notices.mentioned as NoticeContent);
-    expect(mention.subject).toBe("Northwind Traders, 30,000.00 USD");
+    expect(mention.subject).toBe("Designer laptops, 30,000.00 USD");
     expect(mention.subject).not.toContain("quote");
     expect(renderNotice(notices["job_failed-without-case"] as NoticeContent).subject).toBe(
       "OfRecord could not process Signed quote",
@@ -461,9 +462,9 @@ describe("notice templates", () => {
       "Your OfRecord summary: 1 case with new decisions",
     );
     // A decision and a comment on a followed case name the item too, and no comment text.
-    expect(renderNotice(decision()).subject).toBe("Northwind Traders, 30,000.00 USD");
+    expect(renderNotice(decision()).subject).toBe("Designer laptops, 30,000.00 USD");
     expect(renderNotice(comment("commented", ["Hi."])).subject).toBe(
-      "Northwind Traders, 30,000.00 USD",
+      "Designer laptops, 30,000.00 USD",
     );
     // The operator's new organization invites its administrator from no one.
     expect(renderNotice(invitation({ inviterName: null })).text).toContain(

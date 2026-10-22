@@ -37,6 +37,8 @@ export interface StartableProcess {
   id: string;
   name: string;
   slug: string;
+  /** Its current version's one line, shown under its name; null or absent without one. */
+  description?: string | null;
 }
 
 /** One Project's processes on New case, the Project's name its section's heading. */
@@ -61,6 +63,7 @@ export function startableAcross(
     slug: string;
     current_version_id: string | null;
     archived_at: string | null;
+    description?: string | null;
   }[],
   mayStart: (project: { id: string; archived_at: string | null }) => boolean,
 ): StartableGroup[] {
@@ -68,7 +71,12 @@ export function startableAcross(
     if (!mayStart(project)) return [];
     const startable = processes
       .filter((p) => p.project_id === project.id && p.current_version_id && !p.archived_at)
-      .map(({ id, name, slug }) => ({ id, name, slug }))
+      .map(({ id, name, slug, description }) => ({
+        id,
+        name,
+        slug,
+        ...(description ? { description } : {}),
+      }))
       .sort((a, b) => a.name.localeCompare(b.name));
     return startable.length
       ? [
@@ -82,8 +90,8 @@ export function startableAcross(
 }
 
 /**
- * The groups whose process or Project name holds `q`, ignoring case: a Project's name keeps all
- * its processes, a process's name keeps itself.
+ * The groups whose process name, process description, or Project name holds `q`, ignoring case: a
+ * Project's name keeps all its processes, a process's name or line keeps itself.
  */
 export function matchingProcesses(groups: readonly StartableGroup[], q: string | undefined) {
   const typed = q?.trim().toLocaleLowerCase();
@@ -92,7 +100,7 @@ export function matchingProcesses(groups: readonly StartableGroup[], q: string |
   return groups.flatMap((g) => {
     const processes = holds(g.project.name)
       ? g.processes
-      : g.processes.filter((p) => holds(p.name));
+      : g.processes.filter((p) => holds(p.name) || holds(p.description ?? ""));
     return processes.length ? [{ ...g, processes }] : [];
   });
 }

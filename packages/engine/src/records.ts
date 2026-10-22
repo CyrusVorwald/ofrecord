@@ -42,7 +42,8 @@ export function holdStanding(input: {
 export function isGovernmentAddress(email: string): boolean {
   const at = email.lastIndexOf("@");
   if (at < 1) return false;
-  return /\.(gov|mil)$/i.test(email.slice(at + 1).trim());
+  // A fully qualified domain's trailing dot ("agency.gov.") still delivers there.
+  return /\.(gov|mil)\.?$/i.test(email.slice(at + 1).trim());
 }
 
 /**

@@ -2,52 +2,49 @@
  * What self-serve sign-up judges of an address and a name (DECISIONS.md, Self-serve sign-up for
  * the commercial cloud profile): pure, so the service and its tests read one rule.
  */
+import { throwawayDomainList } from "./throwaway-domains.gen.ts";
 
-/** The domain of an address, lowercased, or null when it has none. */
+/** The domain of an address, lowercased, a trailing dot dropped, or null when it has none. */
 export function emailDomain(email: string): string | null {
   const at = email.lastIndexOf("@");
   if (at < 1) return null;
   const domain = email
     .slice(at + 1)
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/\.$/, "");
   return domain.includes(".") ? domain : null;
 }
 
 /**
- * The common throwaway mail services, whose addresses take any sign-up and are read by anyone:
- * refused, as the owner decided (21 October). A short list of the services most used to sign up
- * in bulk; a deployment that meets others adds them here.
+ * The throwaway mail services, whose addresses take any sign-up and are read by anyone, refused as
+ * the owner decided (21 October): the community's maintained list, vendored
+ * (`pnpm refresh:throwaway-domains`), and a deployment's own additions.
  */
-const throwaway = new Set([
-  "10minutemail.com",
-  "dispostable.com",
-  "emailondeck.com",
-  "fakeinbox.com",
-  "getnada.com",
-  "guerrillamail.com",
-  "guerrillamail.net",
-  "maildrop.cc",
-  "mailinator.com",
-  "mailnesia.com",
-  "mintemail.com",
-  "mohmal.com",
-  "sharklasers.com",
-  "spamgourmet.com",
-  "temp-mail.org",
-  "tempmail.com",
-  "tempmailo.com",
-  "throwawaymail.com",
-  "trashmail.com",
-  "yopmail.com",
-]);
+const throwaway = new Set(throwawayDomainList.split("\n"));
 
-/** An address at a throwaway mail service, or at one of its subdomains. */
-export function isThrowawayAddress(email: string): boolean {
+/** An address at a throwaway mail service, or at one of its subdomains; `more` adds a deployment's own. */
+export function isThrowawayAddress(email: string, more: readonly string[] = []): boolean {
   const domain = emailDomain(email);
   if (!domain) return false;
+  const extra = new Set(more.map((d) => d.trim().toLowerCase()));
   const parts = domain.split(".");
-  return parts.some((_, i) => throwaway.has(parts.slice(i).join(".")));
+  return parts.some((_, i) => {
+    const suffix = parts.slice(i).join(".");
+    return throwaway.has(suffix) || extra.has(suffix);
+  });
+}
+
+/**
+ * The mailbox an address reaches, as a sign-up limit counts it: lowercased, a `+tag` dropped, and a
+ * Gmail address's dots dropped, Googlemail read as Gmail, since each of those reaches one inbox.
+ */
+export function mailboxOf(email: string): string | null {
+  const domain = emailDomain(email);
+  if (!domain) return null;
+  const local = email.slice(0, email.lastIndexOf("@")).trim().toLowerCase().replace(/\+.*$/, "");
+  const gmail = domain === "gmail.com" || domain === "googlemail.com";
+  return gmail ? `${local.replaceAll(".", "")}@gmail.com` : `${local}@${domain}`;
 }
 
 /**

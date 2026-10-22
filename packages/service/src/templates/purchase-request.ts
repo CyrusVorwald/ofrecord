@@ -12,9 +12,15 @@ import {
 } from "./subrecipient.ts";
 
 /** The example in docs/process-definition.md; a test holds the engine's fixture equal to it. */
+/** The process's one line, in the template list and on New case. */
+const description =
+  "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.";
+
 const purchaseRequest: ProcessDefinition = {
   schemaVersion: 2,
   name: "Purchase request",
+  // What New case shows under the process's name (wave 7, CMP-8), the template's own line.
+  description,
   intake: "purchase-request",
   requirements: [
     work({
@@ -184,8 +190,7 @@ form.schema.fields.push({
 export const purchaseRequestTemplate = {
   name: "purchase-request",
   title: "Purchase request",
-  description:
-    "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
+  description,
   object: {
     ...objectOf("Purchase request", "Purchase requests", "purchase-request", attributes),
     namedBy: "item",
