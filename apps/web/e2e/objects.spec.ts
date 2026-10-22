@@ -29,14 +29,19 @@ test("an administrator creates an object, then adds a choice with two options, r
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Purchase requests");
     const rows = page.getByRole("list", { name: "Attributes" });
     const row = (name: string) => rows.getByRole("button", { name: new RegExp(`^${name}`) });
-    await expect(row("Amount")).toHaveText("AmountCurrencyUSDRequired");
+    // Each row says what uses it, as the Archive below is then not offered (OR-10).
+    await expect(row("Amount")).toHaveText(
+      "AmountCurrencyUSDRequiredUsed by Purchase request, the form Purchase request",
+    );
 
     await page.getByRole("button", { name: "Add attribute" }).click();
     const form = page.getByRole("form", { name: "New attribute" });
     await expect(form.getByRole("textbox", { name: "Name" })).toBeFocused();
     await form.getByRole("textbox", { name: "Name" }).fill("Priority");
     await expect(form.getByText("Key priority")).toBeVisible();
-    await form.getByRole("combobox", { name: "Type" }).selectOption({ label: "Choice" });
+    // The type is chosen by typing, from a list that says what each holds.
+    await form.getByRole("combobox", { name: "Type" }).fill("one option");
+    await page.getByRole("option", { name: "Choice One option from a list" }).click();
     await form.getByRole("button", { name: "Add option" }).click();
     await expect(form.getByRole("textbox", { name: "Option 1" })).toBeFocused();
     await page.keyboard.type("Low");
@@ -57,10 +62,10 @@ test("an administrator creates an object, then adds a choice with two options, r
     await open.getByRole("checkbox", { name: "Required" }).check();
     await page.getByRole("button", { name: "Save" }).click();
     await expect(row("Priority")).toBeFocused();
-    await expect(row("Priority")).toHaveText("PriorityChoiceRequiredLow, Urgent");
+    await expect(row("Priority")).toHaveText("PriorityChoiceLow, UrgentRequired");
 
     await page.reload();
-    await expect(row("Priority")).toHaveText("PriorityChoiceRequiredLow, Urgent");
+    await expect(row("Priority")).toHaveText("PriorityChoiceLow, UrgentRequired");
     await row("Priority").click();
     await expect(
       page.getByRole("group", { name: "Options" }).getByRole("textbox", { name: "Option 2" }),
@@ -68,13 +73,11 @@ test("an administrator creates an object, then adds a choice with two options, r
     await page.keyboard.press("Escape");
     await expect(row("Priority")).toBeFocused();
 
+    // Amount is in use: Archive is not offered, and says why where it stands.
     await row("Amount").click();
-    await page.getByRole("button", { name: "Archive", exact: true }).click();
-    const confirmAmount = page.getByRole("group", { name: "Archive attribute" });
-    await expect(confirmAmount).toContainText("Archive the attribute. Its values stay readable.");
-    await confirmAmount.getByRole("button", { name: "Archive attribute" }).click();
-    await expect(confirmAmount.getByRole("alert")).toContainText(inUse);
-    await confirmAmount.getByRole("button", { name: "Cancel" }).click();
+    const archiveAmount = page.getByRole("button", { name: "Archive", exact: true });
+    await expect(archiveAmount).toBeDisabled();
+    await expect(archiveAmount).toHaveAccessibleDescription(inUse);
     await page.keyboard.press("Escape");
 
     await row("Priority").click();

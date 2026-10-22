@@ -141,7 +141,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
       .click();
     await expect(page.getByRole("heading", { level: 1, name: "Parties" })).toBeVisible();
     await page.getByRole("button", { name: "New party" }).first().click();
-    const party = page.getByRole("form", { name: "New record" });
+    const party = page.getByRole("form", { name: "New party" });
     await expect(party.getByRole("textbox", { name: /^Name/ })).toBeFocused();
     await party.getByRole("textbox", { name: /^Name/ }).fill(`Party ${run}`);
     await party.getByRole("button", { name: "Create record" }).click();

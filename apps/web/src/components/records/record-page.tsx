@@ -1,7 +1,6 @@
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useMemo } from "react";
 import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { Comments } from "@/components/case/comments";
 import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page";
@@ -9,7 +8,8 @@ import { Section } from "@/components/section";
 import { PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { PartyViews } from "@/components/views/pinned-views";
-import { inGroup, useActions } from "@/lib/actions";
+import { bind, inGroup, useActions } from "@/lib/actions";
+import { focusComposer, useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
 import {
@@ -24,10 +24,24 @@ import { RecordDetails, valueId } from "./record-details";
 import { useRecordFields } from "./record-form";
 import { RECORD_HEADING } from "./record-list";
 import { RecordPeople } from "./record-people";
+import { RecordStepper } from "./record-stepper";
 import { linksOf } from "./record-table";
 import { ValueHistory } from "./value-history";
 
 const EDIT = "edit-record";
+
+/** Below 1280 px, where the sections are one column, the order of those after Details (OBJ-X4). */
+const narrowOrder = {
+  cases: "max-xl:order-1",
+  people: "max-xl:order-2",
+  history: "max-xl:order-3",
+  comments: "max-xl:order-4",
+};
+/** `Section`'s own layout, kept where a class is added to it. */
+const sectionClass = "flex scroll-mt-6 flex-col gap-2";
+
+/** The record page's own keys (OBJ-X3): E edits its first value, M comments, as Linear's issue page. */
+export const RECORD_KEYS = { edit: bind("e"), comment: bind("m") };
 
 export function RecordPage({
   project,
@@ -55,22 +69,10 @@ export function RecordPage({
   const rechecks =
     useInfiniteQuery(recordCases.infiniteListOptions({ record_id: record.id, limit: 50 })).data
       ?.pages[0]?.rechecks ?? null;
-  useActions(
-    useMemo(
-      () =>
-        editable && fields[0]
-          ? inGroup("Record", [
-              {
-                id: EDIT,
-                label: "Edit record",
-                kind: "focus",
-                run: () =>
-                  focusShown(document.getElementById(valueId(record.id, fields[0]?.slug ?? ""))),
-              },
-            ])
-          : [],
-      [editable, fields, record.id],
-    ),
+  useRecordKeys(
+    record.id,
+    editable ? fields[0]?.slug : undefined,
+    useMayComment(record.project_id ?? undefined) && !asOf,
   );
   return (
     <>
@@ -83,7 +85,11 @@ export function RecordPage({
             <AskButton open={assistant.open} onClick={() => assistant.setOpen(!assistant.open)} />
           )
         }
-      />
+      >
+        {!asOf && (
+          <RecordStepper projectSlug={project.slug} objectSlug={object.slug} recordId={record.id} />
+        )}
+      </PageHeader>
       <WithAssistant
         scope={{ kind: "party", record_id: record.id }}
         title={`${name}'s cases`}
@@ -92,72 +98,110 @@ export function RecordPage({
       >
         {/*
          * From 1280 px the main column takes the width left and the side column is held at the
-         * right edge, 384 px, as GitHub's and Attio's are; narrower, the side column follows.
+         * right edge, 384 px, as GitHub's and Attio's are. Narrower, the columns' sections are one
+         * column, what the reader acts on first (OBJ-X4): Details, Cases, People, History, then
+         * Comments, as GitHub puts its side column above the timeline.
          */}
-        <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto xl:flex-row xl:overflow-hidden">
-          <div className="min-w-0 xl:flex-1 xl:overflow-y-auto">
-            <div className="@container flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8">
-              <h1
-                id={RECORD_HEADING}
-                tabIndex={-1}
-                className="text-xl font-semibold tracking-tight wrap-anywhere outline-none"
-              >
-                {name}
-              </h1>
-              {asOf && (
-                <p
-                  role="status"
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm"
+        <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto xl:overflow-hidden">
+          <div className="@container flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 xl:min-h-0 xl:max-w-none xl:flex-1 xl:flex-row xl:gap-0 xl:p-0">
+            <div className="contents xl:block xl:min-w-0 xl:flex-1 xl:overflow-y-auto">
+              <div className="contents xl:@container xl:flex xl:max-w-3xl xl:flex-col xl:gap-6 xl:px-8 xl:py-6">
+                <h1
+                  id={RECORD_HEADING}
+                  tabIndex={-1}
+                  className="text-xl font-semibold tracking-tight wrap-anywhere outline-none"
                 >
-                  <span>As of {formatInstant(asOf)}</span>
-                  <Link to="." search={{}} className={cn(textLink, "font-medium")}>
-                    Back to now
-                  </Link>
-                </p>
-              )}
-              <Section title="Details">
-                <RecordDetails
-                  record={record}
-                  name={name}
-                  fields={fields}
-                  editable={editable}
-                  rechecks={rechecks}
-                  links={linksOf(links ?? []).get(record.id) ?? new Map()}
-                  projectSlug={project.slug}
+                  {name}
+                </h1>
+                {asOf && (
+                  <p
+                    role="status"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm"
+                  >
+                    <span>As of {formatInstant(asOf)}</span>
+                    <Link to="." search={{}} className={cn(textLink, "font-medium")}>
+                      Back to now
+                    </Link>
+                  </p>
+                )}
+                <Section title="Details">
+                  <RecordDetails
+                    record={record}
+                    name={name}
+                    fields={fields}
+                    editable={editable}
+                    rechecks={rechecks}
+                    links={linksOf(links ?? []).get(record.id) ?? new Map()}
+                    projectSlug={project.slug}
+                    asOf={asOf}
+                  />
+                </Section>
+                {/* The Views pinned on a Party's page, in each Project (wave 6). */}
+                {record.people && !asOf && (
+                  <div className={cn(narrowOrder.people, "flex flex-col gap-6")}>
+                    <PartyViews recordId={record.id} />
+                  </div>
+                )}
+                {/* The server lists people for a Party's record alone, and for none read as of an instant. */}
+                {record.people && (
+                  <div className={narrowOrder.people}>
+                    <RecordPeople recordId={record.id} people={record.people} inviting={invite} />
+                  </div>
+                )}
+                <Section title="History" className={cn(narrowOrder.history, sectionClass)}>
+                  <ValueHistory
+                    recordId={record.id}
+                    createdAt={record.created_at}
+                    asOf={asOf}
+                    projectSlug={project.slug}
+                  />
+                </Section>
+              </div>
+            </div>
+            <div className="contents xl:flex xl:w-96 xl:shrink-0 xl:flex-col xl:gap-6 xl:overflow-y-auto xl:border-l xl:px-6 xl:py-6">
+              <RecordCases
+                recordId={record.id}
+                name={name}
+                className={cn(narrowOrder.cases, sectionClass)}
+              />
+              <Section title="Comments" className={cn(narrowOrder.comments, sectionClass)}>
+                <Comments
+                  place={{
+                    subject: { record_id: record.id },
+                    projectId: record.project_id ?? undefined,
+                  }}
                   asOf={asOf}
-                />
-              </Section>
-              {/* The Views pinned on a Party's page, in each Project (wave 6). */}
-              {record.people && !asOf && <PartyViews recordId={record.id} />}
-              {/* The server lists people for a Party's record alone, and for none read as of an instant. */}
-              {record.people && (
-                <RecordPeople recordId={record.id} people={record.people} inviting={invite} />
-              )}
-              <Section title="History">
-                <ValueHistory
-                  recordId={record.id}
-                  createdAt={record.created_at}
-                  asOf={asOf}
-                  projectSlug={project.slug}
+                  readOnly={!!asOf}
                 />
               </Section>
             </div>
-          </div>
-          <div className="flex flex-col gap-6 border-t px-4 py-6 md:px-8 xl:w-96 xl:shrink-0 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:px-6">
-            <RecordCases recordId={record.id} name={name} />
-            <Section title="Comments">
-              <Comments
-                place={{
-                  subject: { record_id: record.id },
-                  projectId: record.project_id ?? undefined,
-                }}
-                asOf={asOf}
-                readOnly={!!asOf}
-              />
-            </Section>
           </div>
         </div>
       </WithAssistant>
     </>
   );
+}
+
+/**
+ * The record page's own actions and keys (OBJ-X3): Edit record, E, puts focus on the first value
+ * where the reader may change it; Comment, M, in the comment field where they may comment.
+ */
+function useRecordKeys(recordId: string, firstSlug: string | undefined, mayComment: boolean) {
+  const edit = {
+    id: EDIT,
+    label: "Edit record",
+    key: RECORD_KEYS.edit,
+    kind: "focus" as const,
+    run: () => focusShown(document.getElementById(valueId(recordId, firstSlug ?? ""))),
+  };
+  const comment = {
+    id: "comment",
+    label: "Comment",
+    key: RECORD_KEYS.comment,
+    keywords: ["comment", "note", "discuss"],
+    kind: "focus" as const,
+    run: focusComposer,
+  };
+  // useActions keeps whatever it is given each render, so the list needs no memo (web.md).
+  useActions(inGroup("Record", [...(firstSlug ? [edit] : []), ...(mayComment ? [comment] : [])]));
 }

@@ -233,15 +233,26 @@ function Choices({
 }
 
 /** An address's six parts, each labelled, in two columns from 768 px. */
+/**
+ * An address: its first line alone until that line takes focus or the field holds more, then
+ * every part, each labelled, so a form shows one line for it where Attio shows one (OR-9).
+ */
 function Address({ control, value }: { control: ControlProps; value: unknown }) {
   const held: Partial<Record<string, unknown>> =
     typeof value === "object" && value !== null ? value : {};
+  const [open, setOpen] = useState(() =>
+    addressParts.some((part, index) => index > 0 && String(held[part] ?? "") !== ""),
+  );
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {addressParts.map((part, index) => {
         const id = index === 0 ? control.id : `${control.id}-${part}`;
         return (
-          <Field key={part} className={index < 2 ? "md:col-span-2" : undefined}>
+          <Field
+            key={part}
+            hidden={index > 0 && !open}
+            className={index < 2 ? "md:col-span-2" : undefined}
+          >
             <FieldLabel htmlFor={id} className="font-normal">
               {addressLabels[part]}
             </FieldLabel>
@@ -251,6 +262,7 @@ function Address({ control, value }: { control: ControlProps; value: unknown }) 
               defaultValue={String(held[part] ?? "")}
               aria-invalid={control["aria-invalid"]}
               data-touch
+              {...(index === 0 ? { onFocus: () => setOpen(true) } : {})}
             />
           </Field>
         );

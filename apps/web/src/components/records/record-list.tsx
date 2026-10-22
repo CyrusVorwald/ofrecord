@@ -7,6 +7,7 @@ import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { inGroup, useActions } from "@/lib/actions";
+import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import {
@@ -17,6 +18,7 @@ import {
   recordViewDisplay,
   shownColumns,
 } from "@/lib/record-display";
+import type { RecordListPlace } from "@/lib/record-steps";
 import { attributeList, type DataObject, type Project, processList, records } from "@/lib/tables";
 import { RecordDisplayMenu, type RecordDisplayProps } from "./record-display-menu";
 import { RecordForm } from "./record-form";
@@ -52,10 +54,16 @@ export function RecordList({
   const params = { projectSlug: project.slug, objectSlug: object.slug };
   const importFile = () =>
     navigate({ to: "/projects/$projectSlug/objects/$objectSlug/import", params });
+  // The list a record opened from it keeps, to step through: "2 of 34 in Parties" (OR-8).
+  const viewName = useQuery(recordViews(project.id, object.id)).data?.items.find(
+    (v) => v.id === shown.viewId,
+  )?.name;
+  const place: RecordListPlace = { input: read.input, name: viewName ?? object.plural_name };
   const open = async (recordId: string) => {
     await navigate({
       to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
       params: { ...params, recordId },
+      state: { recordList: place },
     });
     focusShown(document.getElementById(RECORD_HEADING));
   };
@@ -120,6 +128,7 @@ export function RecordList({
           total={data.pages[0]?.total ?? null}
           itemProps={itemProps}
           onOpen={(id) => void open(id)}
+          place={place}
         />
         <div className="px-4 md:px-8">
           <ShowMore pages={read.query} onMore={focusFirstLoaded} />
@@ -166,7 +175,8 @@ export function RecordList({
       />
       {mayCreate && creating && (
         <RecordForm
-          objectId={object.id}
+          object={object}
+          projectSlug={project.slug}
           onDone={(created) => {
             if (created) return void open(created);
             setCreating(false);
@@ -231,18 +241,17 @@ function useRecordRows(
 ) {
   const aboutCases =
     useQuery(processList(projectId)).data?.items.some((p) => p.object_id === object.id) ?? false;
-  const query = useInfiniteQuery(
-    records.infiniteListOptions({
-      object_id: object.id,
-      limit: 50,
-      ...(shown.filter ? { filter: shown.filter } : {}),
-      ...(q ? { q } : {}),
-      sort: display.sort,
-      ...(display.sort === "attribute" ? { sort_attribute: display.sort_attribute } : {}),
-      direction: display.direction,
-      ...(aboutCases ? { cases: true } : {}),
-    }),
-  );
+  const input: Input<"list-records"> = {
+    object_id: object.id,
+    limit: 50,
+    ...(shown.filter ? { filter: shown.filter } : {}),
+    ...(q ? { q } : {}),
+    sort: display.sort,
+    ...(display.sort === "attribute" ? { sort_attribute: display.sort_attribute } : {}),
+    direction: display.direction,
+    ...(aboutCases ? { cases: true } : {}),
+  };
+  const query = useInfiniteQuery(records.infiniteListOptions(input));
   const pages = query.data?.pages ?? [];
   const cases = aboutCases
     ? new Map<string, ShownCase>(
@@ -251,6 +260,7 @@ function useRecordRows(
     : undefined;
   return {
     query,
+    input,
     rows: pages.flatMap((page) => page.items),
     cases,
     links: linksOf(pages.flatMap((page) => page.links ?? [])),

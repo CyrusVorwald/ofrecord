@@ -17,7 +17,16 @@ const sideColumns = defaultColumns.filter((c) => c !== "updated");
  * naming it in a current value, each the case list's row, newest first under a heading per project
  * when they are in several, as the server orders them, 50 at a time.
  */
-export function RecordCases({ recordId, name }: { recordId: string; name: string }) {
+export function RecordCases({
+  recordId,
+  name,
+  className,
+}: {
+  recordId: string;
+  name: string;
+  /** The section's classes, where the page places it (OBJ-X4). */
+  className?: string;
+}) {
   const query = useInfiniteQuery(
     recordCases.infiniteListOptions({ record_id: recordId, limit: 50 }),
   );
@@ -26,7 +35,7 @@ export function RecordCases({ recordId, name }: { recordId: string; name: string
   const rows = useStoredRows("case", data?.pages.flatMap((page) => page.items) ?? []).rows;
   const showProcess = new Set(rows.map((row) => row.process_id)).size > 1;
   return (
-    <Section title="Cases">
+    <Section title="Cases" className={className}>
       {!data ? (
         <Pending error={error} what="cases" />
       ) : rows.length === 0 ? (

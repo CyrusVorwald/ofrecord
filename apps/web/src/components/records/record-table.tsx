@@ -1,4 +1,5 @@
 import type { CaseListItem } from "@ofrecord/schemas";
+import type { AttributeTypeName } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
@@ -8,27 +9,9 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CalendarIcon,
-  CircleDollarSignIcon,
-  ClockIcon,
-  EyeOffIcon,
-  HashIcon,
-  Link2Icon,
-  ListIcon,
-  type LucideIcon,
-  MailIcon,
-  MapPinIcon,
-  PhoneIcon,
-  SquareCheckIcon,
-  StarIcon,
-  TagsIcon,
-  TypeIcon,
-  UserIcon,
-} from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { typeIcons } from "@/components/attribute-types";
 import { rowLink } from "@/components/list-rows";
 import { Overdue } from "@/components/status";
 import { textLink } from "@/components/tab-link";
@@ -36,6 +19,7 @@ import type { useListNavigation } from "@/hooks/use-list-navigation";
 import { useMedium } from "@/hooks/use-medium";
 import { caseStateLabels } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
+import type { RecordListPlace } from "@/lib/record-steps";
 import type { Attribute, RecordRow } from "@/lib/tables";
 
 /** A reference value's link, by the record holding it, then the Attribute's key (`links`). */
@@ -65,22 +49,6 @@ export interface ShownCase {
   more: number;
 }
 
-const typeIcons: Record<string, LucideIcon> = {
-  text: TypeIcon,
-  email: MailIcon,
-  phone: PhoneIcon,
-  number: HashIcon,
-  rating: StarIcon,
-  currency: CircleDollarSignIcon,
-  date: CalendarIcon,
-  timestamp: ClockIcon,
-  checkbox: SquareCheckIcon,
-  select: ListIcon,
-  multi_select: TagsIcon,
-  location: MapPinIcon,
-  record_reference: Link2Icon,
-  actor_reference: UserIcon,
-};
 const rightAligned = new Set(["number", "rating", "currency"]);
 
 type ItemProps = ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
@@ -105,6 +73,8 @@ export interface RecordTableProps {
   itemProps: (id: string) => ItemProps;
   /** Opens a record, as a press on its row anywhere but a link does. */
   onOpen: (id: string) => void;
+  /** The list, which a record opened from it keeps, to step through (OR-8). */
+  place?: RecordListPlace | undefined;
 }
 
 /**
@@ -134,6 +104,7 @@ function Table({
   total,
   itemProps,
   onOpen,
+  place,
 }: RecordTableProps) {
   const sortedBy = (a: Attribute) =>
     display.sort === "attribute" && display.sort_attribute === columnKey(a)
@@ -145,7 +116,7 @@ function Table({
   const header = (a: Attribute | undefined, label: string, hidable: boolean) => (
     <HeaderMenu
       label={label}
-      icon={a ? typeIcons[a.type] : undefined}
+      icon={a ? typeIcons[a.type as AttributeTypeName] : undefined}
       sorted={a ? sortedBy(a) : undefined}
       onSort={
         a && ordersBy(a)
@@ -207,6 +178,7 @@ function Table({
               <Link
                 to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
                 params={{ projectSlug, objectSlug, recordId: record.id }}
+                {...(place ? { state: { recordList: place } } : {})}
                 {...itemProps(record.id)}
                 className={cn(rowLink, "flex h-9 items-center truncate px-3 font-medium")}
                 // The whole name, where the column cuts a long one.
@@ -450,6 +422,7 @@ function Rows({
   cases,
   total,
   itemProps,
+  place,
 }: RecordTableProps) {
   return (
     <div className="flex flex-col">
@@ -464,6 +437,7 @@ function Rows({
               <Link
                 to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
                 params={{ projectSlug, objectSlug, recordId: record.id }}
+                {...(place ? { state: { recordList: place } } : {})}
                 {...itemProps(record.id)}
                 className={cn(
                   rowLink,

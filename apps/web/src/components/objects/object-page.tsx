@@ -44,23 +44,29 @@ export const objectRoute = (tab: "records" | "attributes") => ({
 export const useObject = (project: Project, slug: string) =>
   useSuspenseQuery(objectList(project.id)).data.items.find((o) => o.slug === slug) as DataObject;
 
-/** Where an object's pages sit: under its project, as the project's data, then the object. */
-export const useObjectCrumbs = (project: Project, object?: DataObject) => [
-  projectCrumb(project),
-  ...(object
-    ? [
-        {
-          label: object.plural_name,
-          link: (
-            <Link
-              to="/projects/$projectSlug/objects/$objectSlug"
-              params={{ projectSlug: project.slug, objectSlug: object.slug }}
-            />
-          ),
-        },
-      ]
-    : []),
-];
+/**
+ * Where an object's pages sit: under its project, as the project's data, then the object; an
+ * organization's object, Party, under the organization, since it is one for every project (OBJ-X5).
+ */
+export function useObjectCrumbs(project: Project, object?: DataObject) {
+  const organization = useSession().organization.name;
+  return [
+    object && object.project_id === null ? { label: organization } : projectCrumb(project),
+    ...(object
+      ? [
+          {
+            label: object.plural_name,
+            link: (
+              <Link
+                to="/projects/$projectSlug/objects/$objectSlug"
+                params={{ projectSlug: project.slug, objectSlug: object.slug }}
+              />
+            ),
+          },
+        ]
+      : []),
+  ];
+}
 
 /** Whether the reader may change what lives where the object does: its open project, or the organization. */
 export function useMayChange(
@@ -68,8 +74,9 @@ export function useMayChange(
   object: DataObject,
   operation: "create-attribute" | "create-record" | "update-record",
 ) {
+  const session = useSession();
   const where = object.project_id ?? undefined;
-  return (where === undefined || !project.archived_at) && mayRun(useSession(), operation, where);
+  return (where === undefined || !project.archived_at) && mayRun(session, operation, where);
 }
 
 /** An object's page: its plural name over two tabs, its records and its attributes. */
