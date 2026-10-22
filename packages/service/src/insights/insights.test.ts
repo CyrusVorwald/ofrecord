@@ -207,7 +207,8 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(last?.opened).toBeGreaterThanOrEqual(last?.closed ?? 0);
   });
 
-  it("refuses a date segment and a slice repeated as its segment, with a sentence", async () => {
+  // specRefusal's rules and sentences are the schemas' insights test's; here, that a read answers one.
+  it("refuses a spec it cannot read, with specRefusal's sentence", async () => {
     const refused = async (input: Record<string, unknown>) => {
       try {
         await read("admin", input);
@@ -218,12 +219,6 @@ describe.skipIf(!hasDatabase())("insights", () => {
     };
     expect(await refused({ measure: "cases", segment: "started" })).toBe(
       "Cases cannot be split by Started.",
-    );
-    expect(await refused({ measure: "cases", slice: "process", segment: "process" })).toBe(
-      "Choose a segment other than the slice.",
-    );
-    expect(await refused({ measure: "returns", segment: "process" })).toBe(
-      "Returns is already split by returned.",
     );
   });
 
