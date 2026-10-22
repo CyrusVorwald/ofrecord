@@ -23,7 +23,7 @@ export type ActorKind = (typeof actorKinds)[number];
  * `assignee`, `system`), `check` for a Check whose setting in force is `decide` (A), `override`
  * for setting a veto aside (2), and `delegation` for deciding on another Actor's behalf (2).
  */
-const authorities = [
+export const authorities = [
   "eligibility",
   "route",
   "waive",
