@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { sql } from "drizzle-orm";
+import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
-import { createDb, serverPoolLimits, withSession } from "./index.ts";
+import { CommitOutcomeUnknown, createDb, serverPoolLimits, withSession } from "./index.ts";
 import { databaseUrl } from "./testing/connect.ts";
 
 /**
@@ -98,6 +99,68 @@ describe.skipIf(!databaseUrl())("the server's database pool", () => {
         tx.execute<{ one: number }>(sql`SELECT 1 AS one`),
       );
       expect(after.rows).toEqual([{ one: 1 }]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  /** The SQLSTATE on an error or its cause, as drizzle wraps the driver's. */
+  const codeOf = (error: unknown) =>
+    (error as { code?: string }).code ?? (error as { cause?: { code?: string } }).cause?.code;
+
+  /** Ends the session `pid` from another of the pool's clients, after `ms`. This file's clone only. */
+  const terminateAfter = (pool: Pool, pid: number | undefined, ms: number) =>
+    sleep(ms).then(() => pool.query("SELECT pg_terminate_backend($1)", [pid]));
+
+  it("hands the caller the server's error when Postgres ends the session during a statement", async () => {
+    const { db, pool } = createDb(databaseUrl() as string);
+    try {
+      let ended: Promise<unknown> = Promise.resolve();
+      const running = withSession(db, {}, async (tx) => {
+        const [row] = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows;
+        ended = terminateAfter(pool, row?.pid, 300);
+        await tx.execute(sql`SELECT pg_sleep(5)`);
+      });
+      const error = await running.then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      await ended;
+      expect(codeOf(error)).toBe("57P01");
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("answers a session ended during COMMIT as an unknown outcome, with no code to try again on", async () => {
+    const { db, pool } = createDb(databaseUrl() as string);
+    try {
+      let ended: Promise<unknown> = Promise.resolve();
+      const committing = withSession(db, {}, async (tx) => {
+        const [row] = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows;
+        // As the owner, a deferred trigger that makes COMMIT itself take two seconds.
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`CREATE TEMP TABLE slow_commit (n int) ON COMMIT DROP`);
+        await tx.execute(
+          sql.raw(
+            "CREATE FUNCTION pg_temp.slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NULL; END $$",
+          ),
+        );
+        await tx.execute(
+          sql.raw(
+            "CREATE CONSTRAINT TRIGGER slow AFTER INSERT ON slow_commit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pg_temp.slow()",
+          ),
+        );
+        await tx.execute(sql`INSERT INTO slow_commit VALUES (1)`);
+        ended = terminateAfter(pool, row?.pid, 500);
+      });
+      const error = await committing.then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      await ended;
+      expect(error).toBeInstanceOf(CommitOutcomeUnknown);
+      expect(codeOf(error)).toBeUndefined();
     } finally {
       await pool.end();
     }
