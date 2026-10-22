@@ -93,13 +93,13 @@ describe("author spans", () => {
     expect(next.map((s) => s.by)).toEqual(["assistant", "person"]);
   });
 
-  it("tiles every block's text after any sequence of edits by anyone (property)", () => {
+  it("tiles every block's text after any sequence of edits by anyone (property)", async () => {
     const text = fc.string({ maxLength: 12 });
     const docArb = fc
       .array(fc.tuple(fc.constantFrom("a", "b", "c", "d"), text), { maxLength: 4 })
       .map((blocks) => page(...[...new Map(blocks)]));
     const authorArb = fc.constantFrom(rowan, riley, assistant);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(docArb, authorArb), { minLength: 1, maxLength: 6 }),
         (steps) => {
@@ -116,8 +116,8 @@ describe("author spans", () => {
     );
   });
 
-  it("credits only the changed middle to the saver (property)", () => {
-    fc.assert(
+  it("credits only the changed middle to the saver (property)", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), fc.string(), fc.string(), (head, old, now, tail) => {
         const before = page(["a", `${head}${old}${tail}`]);
         const after = page(["a", `${head}${now}${tail}`]);
@@ -160,9 +160,9 @@ describe("a suggestion carried onto a newer head", () => {
     expect(mergeBlocks(base, head, theirs)).toEqual({ conflicts: ["a"] });
   });
 
-  it("never loses the text of a block only one side changed (property)", () => {
+  it("never loses the text of a block only one side changed (property)", async () => {
     const edit = fc.option(fc.string({ minLength: 1, maxLength: 8 }), { nil: undefined });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.tuple(edit, edit, edit),
         fc.tuple(edit, edit, edit),
@@ -247,8 +247,8 @@ describe("what stops a Freeze", () => {
     });
   });
 
-  it("passes exactly when every reference resolves with its quote's hash (property)", () => {
-    fc.assert(
+  it("passes exactly when every reference resolves with its quote's hash (property)", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({
@@ -406,13 +406,13 @@ describe("attribution within one save that mixes hands", () => {
     );
   });
 
-  it("tiles every block exactly, with no overlap, whatever the hands and the merge (property)", () => {
+  it("tiles every block exactly, with no overlap, whatever the hands and the merge (property)", async () => {
     const text = fc.string({ maxLength: 10 });
     const docArb = fc
       .array(fc.tuple(fc.constantFrom("a", "b", "c"), text), { maxLength: 3 })
       .map((blocks) => page(...[...new Map(blocks)]));
     const author = fc.constantFrom(rowan, riley, assistant);
-    fc.assert(
+    await fc.assert(
       fc.property(
         docArb,
         docArb,

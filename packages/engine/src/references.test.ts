@@ -39,8 +39,8 @@ describe("reference resolution", () => {
     expect(resolutionOf(cite(0, 3), undefined, sha)).toEqual({ resolves: false, label: null });
   });
 
-  it("holds a quote exactly when it equals the span (property)", () => {
-    fc.assert(
+  it("holds a quote exactly when it equals the span (property)", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ maxLength: 40 }),
         fc.nat(40),
