@@ -20,32 +20,32 @@
       "reason": "Wave 7 case page: the unsent-words notice names an intake form's process on the event stream."
     },
     "@ofrecord/db": {
-      "lines": 5614,
-      "reason": "Wave 7 settings-core: migration 0128's schema, a delegation's group and time zone, the indexes for sign-ins, invitations, failing deliveries, and a member's delegations, and the organization rename policy with its RLS test."
+      "lines": 5643,
+      "reason": "wave 7 inbox-work after review: a Return's paused deadline that ends where the blocking ends, Waiting on the requester, the Inbox's live standing, My work's signals grouped by what the checks found and marked since the last look, the configurable home view, and getting started (INB-X1, IW-1, IW-3, OWN-1, CMP-5)"
     },
     "@ofrecord/engine": {
-      "lines": 9553,
-      "reason": "Wave 7 settings-core: a delegation's sentence names its days in the zone they were named in; the wall-clock rule moved to schemas. Then the case lists follow-up: a start filed for a Member records them as acted for, and Remind refuses reminding only yourself. Its review: the refusal for a Remind that waits on an App no one can be told in place of, and reminded names in reading order."
+      "lines": 9766,
+      "reason": "wave 7 inbox-work after review: a Return's paused deadline that ends where the blocking ends, Waiting on the requester, the Inbox's live standing, My work's signals grouped by what the checks found and marked since the last look, the configurable home view, and getting started (INB-X1, IW-1, IW-3, OWN-1, CMP-5)"
     },
     "@ofrecord/ports": {
       "lines": 2466,
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 15034,
-      "reason": "Wave 7 settings-core: export-members, update-organization, delegate-across-projects, the members' joined, last seen, away, and invitation fields, a webhook's failing_since, a delegation's group and time zone, reasons on grants, revokes and delegations, and the wall-clock rule shared with the browser."
+      "lines": 15242,
+      "reason": "wave 7 inbox-work after review: a Return's paused deadline that ends where the blocking ends, Waiting on the requester, the Inbox's live standing, My work's signals grouped by what the checks found and marked since the last look, the configurable home view, and getting started (INB-X1, IW-1, IW-3, OWN-1, CMP-5)"
     },
     "@ofrecord/service": {
-      "lines": 49462,
-      "reason": "Wave 7 settings-core: the members' joined, last seen, away, and invitation columns, export-members and update-organization, delegations across projects with their group revoke and time zone, a revoke's re-routing held for the Undo window, a webhook's failing_since, and their tests. Then the case lists follow-up: one starter helper every read names, and one computation of whom a Remind tells and records. Its review: Remind files each pooled person under the pool whose Role reaches them, reminds an App through its escalation or the administrators, and keeps delegators and delegates in their place."
+      "lines": 49954,
+      "reason": "wave 7 inbox-work after review: a Return's paused deadline that ends where the blocking ends, Waiting on the requester, the Inbox's live standing, My work's signals grouped by what the checks found and marked since the last look, the configurable home view, and getting started (INB-X1, IW-1, IW-3, OWN-1, CMP-5)"
     },
     "@ofrecord/ui": {
       "lines": 3992,
       "reason": "wave 7 shell: forced colours mark the palette's highlighted item, a list's current row, and the sidebar's current place"
     },
     "@ofrecord/web": {
-      "lines": 53465,
-      "reason": "Wave 7 settings-core: the members table with search, status, invitations, export, and the revoke form; row menus and page actions on six settings lists; the Delegate form's project picker, days in the reader's zone, and the away status; a failing webhook on the list; the organization page as setting rows with rename; and their stories and e2e."
+      "lines": 54258,
+      "reason": "wave 7 inbox-work after review: a Return's paused deadline that ends where the blocking ends, Waiting on the requester, the Inbox's live standing, My work's signals grouped by what the checks found and marked since the last look, the configurable home view, and getting started (INB-X1, IW-1, IW-3, OWN-1, CMP-5)"
     },
     "tools": {
       "lines": 2336,
