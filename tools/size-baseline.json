@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-21",
+  "date": "2026-10-22",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -20,32 +20,32 @@
       "reason": "Wave 7 case page: the unsent-words notice names an intake form's process on the event stream."
     },
     "@ofrecord/db": {
-      "lines": 5586,
-      "reason": "Wave 7 case page: the intake form's process on unsent words, its policy and owner-scope checks."
+      "lines": 5614,
+      "reason": "Wave 7 settings-core: migration 0128's schema, a delegation's group and time zone, the indexes for sign-ins, invitations, failing deliveries, and a member's delegations, and the organization rename policy with its RLS test."
     },
     "@ofrecord/engine": {
-      "lines": 9563,
-      "reason": "Wave 7 case page: one helper joins whom a requirement waits on (or, and, 2 of) from the decisions it still needs, for the full and short forms; who may reassign a requirement no one can act on; a history row names an App once."
+      "lines": 9529,
+      "reason": "Wave 7 settings-core: a delegation's sentence names its days in the zone they were named in; the wall-clock rule moved to schemas."
     },
     "@ofrecord/ports": {
       "lines": 2466,
       "reason": "wave 6 fix G1 nice items: N-seal, N-revoke, N-scopes, N-href, N-capture-buffer"
     },
     "@ofrecord/schemas": {
-      "lines": 14850,
-      "reason": "Wave 7 case page: unsent words on a process, a case's values and its requirements no one can act on, and a field ask's attribute, each since 2026-10-21."
+      "lines": 15034,
+      "reason": "Wave 7 settings-core: export-members, update-organization, delegate-across-projects, the members' joined, last seen, away, and invitation fields, a webhook's failing_since, a delegation's group and time zone, reasons on grants, revokes and delegations, and the wall-clock rule shared with the browser."
     },
     "@ofrecord/service": {
-      "lines": 49111,
-      "reason": "Wave 7 case page: the kept intake form cleared by its start, decided counts for the list rows, a case's no one can act with why and who may, a field ask's attribute, and the audit watch locking records before cases."
+      "lines": 49333,
+      "reason": "Wave 7 settings-core: the members' joined, last seen, away, and invitation columns, export-members and update-organization, delegations across projects with their group revoke and time zone, a revoke's re-routing held for the Undo window, a webhook's failing_since, and their tests."
     },
     "@ofrecord/ui": {
       "lines": 3992,
       "reason": "wave 7 shell: forced colours mark the palette's highlighted item, a list's current row, and the sidebar's current place"
     },
     "@ofrecord/web": {
-      "lines": 51870,
-      "reason": "Wave 7 case page: comments on the case, Reassign where no one can act, the start's dry run and kept intake, the next item after a decision, a case's facts edited in place through the record's write, history as activity, and the meeting page for someone who did not attend."
+      "lines": 53465,
+      "reason": "Wave 7 settings-core: the members table with search, status, invitations, export, and the revoke form; row menus and page actions on six settings lists; the Delegate form's project picker, days in the reader's zone, and the away status; a failing webhook on the list; the organization page as setting rows with rename; and their stories and e2e."
     },
     "tools": {
       "lines": 2336,
