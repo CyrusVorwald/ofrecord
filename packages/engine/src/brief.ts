@@ -1,4 +1,5 @@
 import type { PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
+import { parseDay } from "./dates.ts";
 import { canonical, formatDate } from "./text.ts";
 
 /**
@@ -64,17 +65,11 @@ interface Span {
 const squeeze = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const DATE = /\{\{date\s+(\d{4}-\d{2}-\d{2})\s*\|\s*([^}]+?)\s*\}\}/g;
 
-/** A real day, `YYYY-MM-DD`. */
-function dayOf(iso: string): Date | null {
-  const at = new Date(`${iso}T00:00:00Z`);
-  return Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== iso ? null : at;
-}
-
 /** A line's dates: resolved beside the phrase when a cited source says it, else the phrase alone. */
 function withDates(raw: string, said: string[]): { text: string; dates: BriefDate[] } {
   const dates: BriefDate[] = [];
   const text = raw.replace(DATE, (_all, iso: string, phrase: string) => {
-    const day = dayOf(iso);
+    const day = parseDay(iso);
     if (!day || !said.some((s) => squeeze(s).includes(squeeze(phrase)))) return phrase;
     dates.push({ on: iso, phrase });
     return `${formatDate(day)} ("${phrase}")`;
