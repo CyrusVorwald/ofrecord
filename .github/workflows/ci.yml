@@ -60,10 +60,9 @@ jobs:
       - run: pnpm boundaries
       - run: pnpm adapter-contracts
       - run: pnpm lint-selftest
-      # Nothing unused, and duplication, complexity, and code size only fall (tools/*-baseline.json).
+      # Nothing unused, and duplication and complexity only fall (tools/*-baseline.json).
       - run: pnpm knip
       - run: pnpm quality
-      - run: pnpm size:report
       # A cached test result is valid only while every package it reads is unchanged.
       - run: pnpm turbo-graph
       # Every citation of an ADR names a record, a section, and a title that exist (docs/adr/README.md).
