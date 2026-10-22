@@ -4,8 +4,9 @@ import { preview, run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { participantLabel } from "./evaluate/names.ts";
 import { added, participants, partyCase } from "./fixtures/participants.ts";
-import { upload } from "./fixtures/state.ts";
+import { at, reassignment, upload } from "./fixtures/state.ts";
 import { decisionEvidenceIds, fileTarget } from "./index.ts";
+import type { CaseState } from "./state.ts";
 
 /** External Participants (2; docs/external-participants-plan.md, EP1). */
 describe("an External Participant", () => {
@@ -136,5 +137,59 @@ describe("an External Participant", () => {
     expect(participantLabel("Dana Reyes", "Dana Reyes")).toBe("Dana Reyes");
     expect(participantLabel("Dana Reyes", "Reyes Consulting", true)).toBe("Dana Reyes");
     expect(participantLabel("Dana Reyes", null)).toBe("Dana Reyes");
+  });
+
+  it("accepts a participant's shown set, which leaves out evidence toward other requirements", () => {
+    const mine = added("e-fin", "q2-reports", "financial-report", "dana", 1);
+    const perf = added("e-perf", "q2-reports", "performance-report", "dana", 2);
+    const theirs = added("e-memo", "q2-review", "financial-report", "rowan", 3);
+    const state = partyCase({ evidence: [mine, perf, theirs], lastSequence: 3 });
+    const r = run(
+      state,
+      {
+        command: "decide",
+        requirementId: "q2-reports",
+        decisionId: "d-dana",
+        outcome: "Submit",
+        shownEvidenceIds: [mine.id, perf.id],
+      },
+      dana,
+      at(10),
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.decision?.deciderId).toBe("dana");
+  });
+
+  it("names no Party for a reassigned Requirement, or for one whose Party has no name", () => {
+    const why = (s: CaseState) =>
+      evaluate(s, now, dana, "dana").requirements.find((r) => r.id === "q2-reports")?.whyYouMayAct;
+    const reassigned = partyCase({
+      eligibility: { "q2-reports": ["dana", "rowan"], "q2-review": ["rowan"] },
+      reassignments: [reassignment(1, "q2-reports", ["rowan"])],
+    });
+    expect(why(reassigned)).toBe("You were asked to act on this requirement.");
+    expect(why(partyCase({ facts: { party: "unknown" } }))).toBe(
+      "You were asked to act on this requirement.",
+    );
+    const { parties: _p, ...unnamed } = partyCase().names;
+    expect(why(partyCase({ names: unnamed }))).toBe("You were asked to act on this requirement.");
+    // With no one invited, a Party with no name is not said.
+    const nobody = partyCase({
+      facts: { party: "unknown" },
+      eligibility: { "q2-reports": [], "q2-review": ["rowan"] },
+    });
+    expect(
+      evaluate(nobody, now).requirements.find((r) => r.id === "q2-reports")?.explanation,
+    ).toContain("No one is currently able to act on this.");
+  });
+
+  it("holds an External Participant to every command's permission but add-evidence's", () => {
+    const r = run(
+      partyCase(),
+      { command: "set-fact", attribute: "party", value: "marrow" },
+      dana,
+      now,
+    );
+    expect(r.ok ? null : r.refusal.code).toBe("not-permitted");
   });
 });
