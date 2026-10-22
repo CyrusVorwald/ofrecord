@@ -48,7 +48,7 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 
 ## Tests
 
-- Engine: a fixture per finding asserting the rendered sentence.
+- Engine: each finding and refusal has a test that triggers it through `verify` or `run` and asserts its code, and a finding's level. A test whose subject is state asserts fields (status, waiting on, blocked by, code), or builds the expected refusal or finding with the factory that renders it. Each sentence template's wording, and each sentence a command composes, is pinned once, where it is rendered; a fixed string is never pinned against its own literal. `packages/engine/src/writing.test.ts` holds the sentences it renders to the writing rules.
 - Schema: connects as each role and asserts grants and RLS on every table.
 - Service and API: real Postgres in CI; every registry operation has a test. A test that needs a service reads its variable through `requireService` from `@ofrecord/ports/testing` (or the `DATABASE_URL` setup in `packages/db`), skips locally when it is unset, and fails in CI. Nothing is done with failing or skipped tests.
 - Web: pure functions and hooks have Vitest unit tests, and a component's states are its stories, each a test that Vitest runs in Chromium with axe, a violation failing it (`vitest.config.ts` runs both projects, so `turbo run test` covers them).
