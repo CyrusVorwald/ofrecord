@@ -200,7 +200,7 @@ export type CheckSetting = Check["setting"];
 export type CheckCeiling = "off" | CheckSetting;
 
 /** The typed-decision adapter as it describes itself (docs/assisted-submission.md, model port). */
-export interface CheckModel {
+interface CheckModel {
   answerTypes: CheckAnswer["type"][];
   reportsConfidence: boolean;
 }

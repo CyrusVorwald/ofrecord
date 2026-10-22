@@ -144,7 +144,7 @@ export function bucketLabel(day: Day, bucket: InsightBucket): string {
 }
 
 /** How many buckets a burn-up may draw, so a long history in days cannot grow without end. */
-export const MAX_BUCKETS = 400;
+const MAX_BUCKETS = 400;
 
 /** One step of a burn-up: the bucket, and how many had opened and closed by its end. */
 export interface BurnUpPoint {
