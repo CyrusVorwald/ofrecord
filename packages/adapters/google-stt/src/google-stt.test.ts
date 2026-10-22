@@ -79,6 +79,13 @@ async function speech(behaviour: Behaviour = "answers", grpcStatus = "7") {
     }
     let heard = 0;
     const final = (n: number) => stream.write(grpcFrame(response(`second ${n}`, true, n * 1000)));
+    /** Second `n` heard: an interim, and its final, or the one before's when it lags. */
+    const answer = (n: number) => {
+      if (behaviour === "silent") return;
+      stream.write(grpcFrame(response(`second ${n}`, false, n * 1000 - 500)));
+      if (behaviour !== "lags") final(n);
+      else if (n > 1) final(n - 1);
+    };
     stream.on(
       "data",
       readFrames((m) => {
@@ -91,10 +98,7 @@ async function speech(behaviour: Behaviour = "answers", grpcStatus = "7") {
         call.audioBytes += (embedded(fields, 5)[0] as Uint8Array).length;
         while ((heard + 1) * 1000 <= call.audioBytes / AUDIO_BYTES_PER_MS) {
           heard += 1;
-          if (behaviour === "silent") continue;
-          stream.write(grpcFrame(response(`second ${heard}`, false, heard * 1000 - 500)));
-          if (behaviour !== "lags") final(heard);
-          else if (heard > 1) final(heard - 1);
+          answer(heard);
         }
       }),
     );
