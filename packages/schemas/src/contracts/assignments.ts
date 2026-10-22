@@ -21,7 +21,7 @@ import {
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
-import { AssignmentRow, CaseRow, EvidenceItem, Fact } from "./cases.ts";
+import { AccessCodeState, AssignmentRow, CaseRow, EvidenceItem, Fact } from "./cases.ts";
 
 /**
  * An Assignment as a list of them shows it, so a person can choose what to open first: what the
@@ -400,6 +400,51 @@ export const sendNoticeAgain = contract({
     "Sends the notice of an assignment whose delivery failed again, with a new link, to the person's address, or to a corrected address for a person invited for a party, which replaces theirs. Clears the address's delivery failure. Refused for a person who marked the notice as spam, and for an assignment no longer open.",
 });
 
+/** A code as a person types it: letters and digits, spaces and dashes left out, any case. */
+export const accessCodeInput = z
+  .string()
+  .max(200, "Use 6 to 32 letters and digits.")
+  .transform((code) => code.replace(/[\s-]/g, "").toUpperCase())
+  .pipe(
+    z
+      .string()
+      .regex(/^[A-Z0-9]{6,32}$/, "Use 6 to 32 letters and digits. Spaces and dashes are left out."),
+  );
+
+/**
+ * Sets the access code a person invited for a party enters on the Requirements of this case that
+ * ask for one, replacing any earlier code and lifting a lock, and sends any ask of theirs that
+ * waited for it; OfRecord never sends the code, so the asker gives it to them another way. By the
+ * person the case is for or whoever manages the project's assignments, each holding
+ * `project.assignments.complete`; from OfRecord's own pages only, so no assistant or outside client
+ * carries a code. A write outside the engine that changes an outside person's access, so it runs
+ * under the case's lock, is server-confirmed, and is never undone, as a command is.
+ */
+export const setAccessCode = contract({
+  name: "set-access-code",
+  group: "assignments",
+  kind: "write",
+  tier: 2,
+  sensitive: ["access"],
+  ownPagesOnly: true,
+  secret: ["code"],
+  since: "2026-10-21",
+  method: "POST",
+  path: "/projects/{project_id}/cases/{case_id}/access-codes/{actor_id}",
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    actor_id: rowId,
+    code: accessCodeInput,
+  }),
+  output: AccessCodeState,
+  permissions: ["project.assignments.complete"],
+  errors: ["project-archived"],
+  confirmation: "Set the access code.",
+  description:
+    "Sets the access code a person invited for a party enters before their emailed page shows a requirement that asks for one, replacing any earlier code and lifting a lock after too many wrong tries, and sends any ask of theirs that waited for it. By the person the case is for or whoever manages the project's assignments, under the case's lock. The code is never sent or answered.",
+});
+
 export const assignmentContracts = [
   listAssignments,
   getAssignment,
@@ -410,4 +455,5 @@ export const assignmentContracts = [
   delegateAcrossProjects,
   revokeDelegation,
   sendNoticeAgain,
+  setAccessCode,
 ];

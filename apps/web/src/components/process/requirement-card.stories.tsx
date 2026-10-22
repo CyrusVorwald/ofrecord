@@ -683,3 +683,60 @@ export const MoveThenEdit: Story = {
     );
   },
 };
+
+/** The purchase request with its documents asked of the people invited for its vendor (wave 7). */
+const byParty: ProcessDefinition = {
+  ...parallel,
+  requirements: parallel.requirements.map((r) =>
+    r.id === "documents" ? { ...r, assignment: { partyAttribute: "vendor" } } : r,
+  ),
+};
+const partyChecked: ProcessDefinition[] = [];
+
+/**
+ * A requirement that asks a party's people offers "Ask for an access code", which the check is sent;
+ * one that asks a role does not.
+ */
+export const AccessCodeForAParty: Story = {
+  beforeEach: api(
+    [
+      [
+        /POST .*\/process-check$/,
+        (_request, body) => {
+          partyChecked.push(body.definition as ProcessDefinition);
+          return json(200, {
+            findings: [],
+            blocking: false,
+            sentences: sentinelSentences(byParty),
+            changes: [],
+            checks_unavailable: null,
+          });
+        },
+      ],
+    ],
+    { draft: byParty },
+  ),
+  play: async ({ canvas }) => {
+    const named = sentinelSentences(byParty).requirements as Record<"documents" | "legal", string>;
+    await waitFor(() => expect(canvas.getByRole("button", { name: named.legal })).toBeVisible());
+    await userEvent.click(canvas.getByRole("button", { name: named.legal }));
+    await expect(
+      opened(canvas, "Sentinel legal review").queryByRole("checkbox", {
+        name: /^Ask for an access code/,
+      }),
+    ).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: named.documents }));
+    const box = opened(canvas, "Sentinel documents").getByRole("checkbox", {
+      name: /^Ask for an access code/,
+    });
+    await expect(box).not.toBeChecked();
+    partyChecked.length = 0;
+    await userEvent.click(box);
+    await expect(box).toBeChecked();
+    await waitFor(() =>
+      expect(
+        partyChecked.at(-1)?.requirements.find((r) => r.id === "documents")?.requireAccessCode,
+      ).toBe(true),
+    );
+  },
+};

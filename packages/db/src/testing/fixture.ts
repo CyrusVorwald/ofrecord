@@ -1098,6 +1098,7 @@ async function seedOrganization(
           decides: projectId === projectIds[0],
           adminActorId,
           delegateActorId,
+          participantActorId,
           formVersionId,
           documentTypeSlug,
           policyVersionId,
@@ -1165,6 +1166,8 @@ async function seedProject(
     adminActorId: string;
     /** Whom the Admin's delegation names. */
     delegateActorId: string;
+    /** The Organization's External Participant, whose access code the case holds (wave 7). */
+    participantActorId: string;
     formVersionId: string;
     documentTypeSlug: string;
     policyVersionId: string;
@@ -1575,6 +1578,13 @@ async function seedProject(
     actor_id: adminActorId,
     place: "reason:budget",
     body: "Half a reason",
+    ...base,
+  });
+  await s.insert("access_codes", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: ctx.participantActorId,
+    code_hash: "scrypt$c2FsdA$aGFzaA",
     ...base,
   });
   await s.insert("delivery_failures", {

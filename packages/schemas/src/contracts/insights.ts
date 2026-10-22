@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { identificationMethodEnum } from "../actors.ts";
 import { since } from "../api-versions.ts";
 import { filterFor, QueryCoverage, QueryFilter } from "../case-query.ts";
 import { Channel } from "../history.ts";
@@ -10,7 +11,6 @@ import {
   insightMeasures,
   insightPercentiles,
 } from "../insights.ts";
-import { identificationMethods } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { timelinessValues } from "../query.ts";
 import { contract } from "../registry.ts";
@@ -198,7 +198,7 @@ export const DecisionListItem = z
     on_behalf_of: z.object({ id: z.string(), name: z.string() }).nullable(),
     decided_at: z.string(),
     channel: Channel,
-    how_identified: z.enum(identificationMethods),
+    how_identified: identificationMethodEnum(),
     /** Documents it names as Evidence, and how many of them its decider opened before deciding. */
     evidence_named: z.int(),
     evidence_opened: z.int(),

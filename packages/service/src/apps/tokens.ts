@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { databaseCode } from "../errors.ts";
+import { windowLimiter } from "../limiter.ts";
 import type { ActingActor, AppCaller } from "../registry/definition.ts";
 import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
 import { grantOf } from "./gate.ts";
@@ -155,26 +156,9 @@ const SKEW_SECONDS = 60;
  * check secrets nor to write audit rows without limit (static review B9). Kept in the process, the
  * one that serves `/oauth/token`.
  */
-const FAILURES_PER_MINUTE = 10;
-const failures = new Map<string, { count: number; since: number }>();
-
-function slowed(clientId: string, now: Date): boolean {
-  const seen = failures.get(clientId);
-  if (!seen || now.getTime() - seen.since >= 60_000) {
-    failures.delete(clientId);
-    return false;
-  }
-  return seen.count >= FAILURES_PER_MINUTE;
-}
-
-function failed(clientId: string, now: Date): void {
-  const seen = failures.get(clientId);
-  if (!seen || now.getTime() - seen.since >= 60_000)
-    failures.set(clientId, { count: 1, since: now.getTime() });
-  else seen.count += 1;
-  // A map that only grows is a leak; the oldest entries go first.
-  if (failures.size > 10_000) failures.delete(failures.keys().next().value as string);
-}
+const failures = windowLimiter(10, 60_000);
+const slowed = failures.slowed;
+const failed = failures.count;
 
 /** The operations a token asks for: all granted when none are named, refused for one not granted. */
 function askedOperations(asked: string | undefined, granted: readonly string[]): string[] | null {

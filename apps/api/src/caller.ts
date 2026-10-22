@@ -59,12 +59,21 @@ export async function callerFrom(c: Context, deps: CallerDeps): Promise<Caller |
  * inside the decision's transaction. A session cookie on the same browser only says who is signed
  * in, for a Requirement that needs sign-in; it never changes who decides.
  */
-export function emailCaller(link: ResolvedLink, signedIn: Caller | null): CallerContext {
+export function emailCaller(
+  link: ResolvedLink,
+  signedIn: Caller | null,
+  /** The proof of the access code a participant entered on this browser (wave 7). */
+  accessCode?: string,
+): CallerContext {
   return {
     session: link.session,
     actor: link.actor,
     channel: EMAIL_CHANNEL,
-    magicLink: { id: link.id, ...(signedIn ? { signedInAs: signedIn.actor.id } : {}) },
+    magicLink: {
+      id: link.id,
+      ...(signedIn ? { signedInAs: signedIn.actor.id } : {}),
+      ...(accessCode ? { accessCode } : {}),
+    },
     // The recipient's own sign-in on this browser, which a Decision resting on it records.
     ...(signedIn?.signIn ? { signIn: signedIn.signIn } : {}),
   };

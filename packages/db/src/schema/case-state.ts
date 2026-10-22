@@ -54,6 +54,7 @@ export const identificationMethods = [
   "email_link",
   "email_link_signed_in",
   "participant_link",
+  "participant_link_code",
   "chat_connected",
   "chat_same_tenant",
   "api_token",

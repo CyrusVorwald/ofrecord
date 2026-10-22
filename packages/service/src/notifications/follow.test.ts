@@ -92,7 +92,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     const budget = mail.find((m) =>
       m.text.startsWith("Rowan Reviewer chose Approve on Budget review.\n"),
     );
-    expect(budget?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    expect(budget?.subject).toBe("Emailed decision, 30,000.00 USD");
     // Through sign-in, to the case at the requirement decided; never an emailed link.
     expect(budget?.text).toContain(encodeURIComponent(`/cases/${at.case.id}?requirement=budget`));
     expect(budget?.text).not.toContain("/email/");
@@ -119,7 +119,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     h.clock.advance(5 * 60_000);
     await h.drain();
     const [mail] = (await told()).slice(before);
-    expect(mail?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    expect(mail?.subject).toBe("Emailed comment, 30,000.00 USD");
     expect(mail?.text).toContain(
       `Riley Requester commented on Case ${at.case.number}.\n\n> The vendor confirmed the delivery date.`,
     );

@@ -13,6 +13,8 @@ import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
+import { currentCode, queueAskForCode, requiresAccessCode } from "../cases/access-codes.ts";
+import { loadRequirementSpec } from "../cases/catalog.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
@@ -35,6 +37,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
+import { headerText } from "../text.ts";
 import { deadlineRecipientsOf } from "./addressees.ts";
 import { addressSuppresses } from "./addresses.ts";
 import { deliveryNext } from "./delivery-notes.ts";
@@ -481,9 +484,6 @@ export async function dropNotices(
 
 const hostOf = (publicUrl: string) => new URL(publicUrl).host;
 
-/** Text bound for a mail header, without the control characters that could end the header. */
-const headerText = (text: string) => text.replace(/\p{Cc}/gu, "");
-
 /**
  * The case as the notice names it, its facts read as `recipient`, so it names only what they may
  * read, and only the key few its Process names, as Brex's approval email shows the amount and
@@ -660,14 +660,28 @@ const mayRead = async (tx: Tx, caseId: string, actorId: string) =>
     sql`SELECT r.actor_id FROM ${caseReaders(caseId)} WHERE r.actor_id = ${actorId}`,
   )) !== undefined;
 
-/** The Case's heading and the path of its page, by its Project's slug. */
-async function casePage(tx: Tx, caseId: string) {
-  const { projectId, ...heading } = await readCaseHeading(tx, caseId);
+/**
+ * The value of the Case's first key fact as `recipient` may read it, which a Member's subject
+ * carries beside the title (DECISIONS.md, a member's subject names the item).
+ */
+async function firstKeyFact(ctx: OperationContext, caseId: string, recipient: string) {
+  const loaded = await loadCase(ctx, { caseId });
+  const facts = await asActor(ctx.tx, recipient, (inner) => caseFacts(inner, loaded));
+  return keyFactsOf(facts, loaded.definition.keyFacts).key[0]?.value;
+}
+
+/** The Case's heading with its first key fact as `recipient` reads it, and the path of its page, by its Project's slug. */
+async function casePage(ctx: OperationContext, caseId: string, recipient: string) {
+  const { projectId, ...heading } = await readCaseHeading(ctx.tx, caseId);
   const project = await one<{ slug: string }>(
-    tx,
+    ctx.tx,
     sql`SELECT slug FROM projects WHERE id = ${projectId}`,
   );
-  return { heading, path: `/projects/${project?.slug}/cases/${caseId}` };
+  const fact = await firstKeyFact(ctx, caseId, recipient);
+  return {
+    heading: { ...heading, ...(fact ? { fact } : {}) },
+    path: `/projects/${project?.slug}/cases/${caseId}`,
+  };
 }
 
 /**
@@ -681,7 +695,7 @@ async function unreadCase(
   const caseId = notice.case_id as string;
   if (await readSince(ctx.tx, caseId, notice)) return { drop: "read" };
   if (!(await mayRead(ctx.tx, caseId, notice.actor_id))) return { drop: "not_eligible" };
-  return casePage(ctx.tx, caseId);
+  return casePage(ctx, caseId, notice.actor_id);
 }
 
 /**
@@ -801,7 +815,7 @@ async function commentContent(
     kind = "replied";
   }
   if (!(await mayRead(ctx.tx, comment.case_id, notice.actor_id))) return { drop: "not_eligible" };
-  const { heading, path } = await casePage(ctx.tx, comment.case_id);
+  const { heading, path } = await casePage(ctx, comment.case_id, notice.actor_id);
   const names = await actorNames(ctx.tx, mentioned);
   return {
     content: {
@@ -898,7 +912,7 @@ async function meetingInvitationContent(
     ctx.tx,
     sql`SELECT title, starts_at FROM meetings WHERE id = ${meetingId}`,
   );
-  const { heading, path } = await casePage(ctx.tx, notice.case_id as string);
+  const { heading, path } = await casePage(ctx, notice.case_id as string, notice.actor_id);
   return {
     kind: "meeting_invited",
     ...addressed,
@@ -1000,7 +1014,7 @@ async function digestContent(
  * reply address (2). Its `Message-ID` is the notice's own, the same on every try, since a try sends
  * the staged message whose link already holds.
  */
-function deliver(
+async function deliver(
   ctx: OperationContext,
   notice: NoticeRow,
   recipient: Recipient,
@@ -1016,15 +1030,25 @@ function deliver(
   const rendered = renderNotice(content);
   const host = hostOf(ctx.publicUrl);
   const about = mail.thread ?? (notice.case_id ? `case-${notice.case_id}` : undefined);
-  const thread = about ? `<${about}@${host}>` : undefined;
+  const anchor = about ? `<${about}@${host}>` : undefined;
+  // A Member's later notice in a thread replies to its first, as one conversation in every client.
+  const root = mail.thread ? undefined : await threadRoot(ctx, notice);
+  const subject = root ? `Re: ${root.subject}` : headerText(rendered.subject);
+  const replyTo = root ? `<${root.id}@${host}>` : anchor;
+  await ctx.tx.execute(sql`UPDATE notifications SET subject = ${subject} WHERE id = ${notice.id}`);
   const message = {
     reference: noticeReference(ctx.session.organizationId, notice.id),
     to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
     ...rendered,
-    subject: headerText(rendered.subject),
+    subject,
     headers: {
       "Message-ID": `<${notice.id}@${host}>`,
-      ...(thread ? { References: thread, "In-Reply-To": thread } : {}),
+      ...(replyTo
+        ? {
+            References: [anchor, root ? replyTo : undefined].filter(Boolean).join(" "),
+            "In-Reply-To": replyTo,
+          }
+        : {}),
     },
     ...(mail.fromName ? { fromName: headerText(mail.fromName) } : {}),
     ...(mail.replyTo
@@ -1033,6 +1057,49 @@ function deliver(
   };
   const link = mail.link ? { id: mail.link.id, expiresAt: mail.link.expiresAt } : undefined;
   return stage(ctx, notice.id, { message, ...(link ? { link } : {}) });
+}
+
+/** Acknowledgements OfRecord raises about a case, which reply in its conversation rather than start one. */
+const raisedPrefixes = [
+  RAISED_REQUIREMENT_PREFIX,
+  DELIVERY_REQUIREMENT_PREFIX,
+  "access-code-",
+  "cant-",
+];
+
+/**
+ * The first notice of the thread a Member's notice belongs to, which it replies to (wave 7;
+ * DECISIONS.md, a member's subject names the item), as DocuSign's request is one conversation: an
+ * ask's own notices (its reminders, its Return, its new link) thread with the ask's first email; a
+ * comment, a decision, an acknowledgement OfRecord raised, and every other notice about the case
+ * thread with the first email the recipient had about the case. None for the first, which keeps its
+ * own subject.
+ */
+async function threadRoot(
+  ctx: OperationContext,
+  notice: NoticeRow,
+): Promise<{ id: string; subject: string } | undefined> {
+  if (!notice.case_id || notice.kind === "digest") return undefined;
+  const ask = notice.assignment_id
+    ? await one<{ case_requirement_id: string; requirement_id: string }>(
+        ctx.tx,
+        sql`SELECT a.case_requirement_id, cr.requirement_id FROM assignments a
+              JOIN case_requirements cr ON cr.id = a.case_requirement_id WHERE a.id = ${notice.assignment_id}`,
+      )
+    : undefined;
+  const ownAsk = ask && !raisedPrefixes.some((p) => ask.requirement_id.startsWith(p));
+  return one<{ id: string; subject: string }>(
+    ctx.tx,
+    ownAsk
+      ? sql`SELECT n.id, n.subject FROM notifications n JOIN assignments a ON a.id = n.assignment_id
+             WHERE n.actor_id = ${notice.actor_id} AND a.case_requirement_id = ${ask.case_requirement_id}
+               AND n.subject IS NOT NULL AND n.id <> ${notice.id}
+             ORDER BY n.created_at, n.id LIMIT 1`
+      : sql`SELECT id, subject FROM notifications
+             WHERE actor_id = ${notice.actor_id} AND case_id = ${notice.case_id}
+               AND subject IS NOT NULL AND id <> ${notice.id}
+             ORDER BY created_at, id LIMIT 1`,
+  );
 }
 
 /** The link an Assignment's notice carries, minted for its recipient as the notice is sent. */
@@ -1080,6 +1147,13 @@ async function sendToParticipant(
              OR (COALESCE(a.due_at, 'infinity') = mine.due AND (n.sent_at IS NOT NULL OR n.id < ${notice.id})))
          LIMIT 1`,
   );
+  // A Requirement that asks for an access code waits for one: no link goes out before it exists,
+  // and whoever the case is for is asked to set it (wave 7; email/access-codes.ts).
+  const asksCode = requiresAccessCode(await loadRequirementSpec(ctx.tx, checked.caseRequirementId));
+  if (asksCode && !(await currentCode(ctx.tx, checked.loaded.row.id, recipient.actor_id))) {
+    await queueAskForCode(ctx.tx, scopeOf(ctx), checked.loaded.row.id, recipient.actor_id);
+    return "access_code_unset";
+  }
   const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
   const { name, due, overdue, condition } = checked.requirement;
   const content: ParticipantNotice = {
@@ -1096,6 +1170,8 @@ async function sendToParticipant(
       ...(due ? { due } : {}),
       ...(overdue ? { overdue } : {}),
       ...(condition ? { condition: true } : {}),
+      // The page asks for a code given another way; the notice says so and never carries it (wave 7).
+      ...(asksCode ? { accessCode: true as const } : {}),
     },
     link: { url: link.url, expiresAt: link.expiresAt },
   };

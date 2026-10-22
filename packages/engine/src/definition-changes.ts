@@ -27,6 +27,16 @@ import {
   withArticle,
 } from "./text.ts";
 
+/** A requirement's switches turned on or off: added only when needed, and asking for an access code (wave 7). */
+const switched = (r: string, p: Requirement, q: Requirement): string[] => [
+  ...(!!p.discretionary !== !!q.discretionary
+    ? [`${r} is ${q.discretionary ? "now" : "no longer"} ${WHEN_NEEDED}.`]
+    : []),
+  ...(!!p.requireAccessCode !== !!q.requireAccessCode
+    ? [`${r} ${q.requireAccessCode ? "now asks" : "no longer asks"} for an access code.`]
+    : []),
+];
+
 /** Canonical equality; a part a version leaves out is `undefined`, which an array holds as null. */
 const same = (a: unknown, b: unknown) => canonical([a]) === canonical([b]);
 
@@ -159,8 +169,7 @@ export function definitionChanges(
       const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
       if (bound !== binds)
         out.push(binds === "standard" ? `${r} is no longer ${bound}.` : `${r} is now ${binds}.`);
-      if (!!p.discretionary !== !!q.discretionary)
-        out.push(`${r} is ${q.discretionary ? "now" : "no longer"} ${WHEN_NEEDED}.`);
+      out.push(...switched(r, p, q));
       for (const [from, to, words] of [
         [p, q, "now"],
         [q, p, "no longer"],

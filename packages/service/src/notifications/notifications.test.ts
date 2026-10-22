@@ -103,7 +103,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       },
     )[0] as OutboundEmail;
     expect(budget.to).toEqual([{ address: "reviewer@example.com", name: "Rowan Reviewer" }]);
-    expect(budget.subject).toBe(`Purchase request (Case ${c.number})`);
+    expect(budget.subject).toBe("Review: Northwind Traders, 30,000.00 USD");
     expect(
       budget.text.startsWith(
         `Budget review is waiting on you.\nIt is due on ${due}.\n\nNorthwind Traders\n`,
@@ -305,7 +305,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       from_requirement_id: "approval",
     });
     const [message] = messageOf(returned[0] as NoticeRow);
-    expect(message?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    expect(message?.subject).toBe("Returned: Northwind, 30,000.00 USD");
     expect(message?.text).toContain(
       `Ada Approver returned Case ${at.case.number} to you from Approval: We need a second quote.`,
     );
@@ -397,7 +397,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       `reassigned:${h.people.approver.id}`,
     ]);
     const [message] = messageOf(fresh[0] as NoticeRow);
-    expect(message?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    // The ask's own thread: the pool's first notice of Approval to them began it.
+    expect(message?.subject).toBe("Re: Approve: Northwind, 30,000.00 USD");
     expect(message?.text).toMatch(/^Approval was reassigned to you\.\n/);
   });
 
@@ -495,7 +496,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(resent).toHaveLength(1);
     expect(resent[0]?.sent_at).toBeTruthy();
     const [again] = messageOf(resent[0] as NoticeRow);
-    expect(again?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    expect(again?.subject).toBe("Re: Approve: Northwind, 30,000.00 USD");
     expect(again?.text).toContain("Here is a new link for Approval.");
     expect(h.linkIn(again as OutboundEmail)).not.toBe(secret);
   });
@@ -511,7 +512,13 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       `budget:${h.people.reviewer.id}`,
     ]);
     const [message] = messageOf(overdue[0] as NoticeRow);
-    expect(message?.subject).toBe(`Purchase request (Case ${c.number})`);
+    // Overdue replies in the ask's thread, which its first email began (DocuSign's one conversation).
+    const first = (await notices(c.id)).find(
+      (n) => n.kind === "assigned" && n.actor_id === h.people.reviewer.id,
+    );
+    expect(message?.subject).toBe("Re: Review: Northwind, 30,000.00 USD");
+    expect(message?.headers?.["In-Reply-To"]).toMatch(new RegExp(`^<${first?.id}@`));
+    expect(message?.headers?.References).toContain(`<${first?.id}@`);
     expect(message?.text).toContain("Budget review is overdue.");
     // The deadline as the Case page says it, one hour past.
     expect(message?.text).toContain("It was due today.");
@@ -697,8 +704,11 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("has a test above for every reason a notice can be dropped", () => {
-    // An External Participant's own, where links are off, is tested with their notices below.
-    const own = notificationDropReasons.filter((r) => r !== "external_off");
+    // An External Participant's own, where links are off, is tested with their notices below, and
+    // an ask held for its access code in email/access-codes.test.ts.
+    const own = notificationDropReasons.filter(
+      (r) => r !== "external_off" && r !== "access_code_unset",
+    );
     expect([...droppedFor].sort()).toEqual([...own].sort());
   });
 });

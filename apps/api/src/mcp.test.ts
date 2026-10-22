@@ -522,6 +522,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       "resume-capture",
       "save-personal-notes",
       "send-draft",
+      "set-access-code",
       "start-capture",
       "stop-capture",
       "update-draft",

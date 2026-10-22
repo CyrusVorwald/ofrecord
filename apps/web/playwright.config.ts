@@ -45,13 +45,15 @@ export default defineConfig({
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
       // The emailed page is judged on the phone only.
-      testIgnore: /email-(approve|held|return-asks|veto|condition|participant)\.spec\.ts$/,
+      testIgnore:
+        /email-(approve|held|return-asks|veto|condition|participant|access-code)\.spec\.ts$/,
     },
     {
       // The main app at the acceptance width, 390 px, on a phone with JavaScript.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
-      testIgnore: /email-(approve|held|return-asks|veto|condition|participant)\.spec\.ts$/,
+      testIgnore:
+        /email-(approve|held|return-asks|veto|condition|participant|access-code)\.spec\.ts$/,
     },
     {
       // The emailed pages must work on a phone with no JavaScript, at the 390 px acceptance width.
@@ -61,7 +63,8 @@ export default defineConfig({
         viewport: { width: 390, height: 844 },
         javaScriptEnabled: false,
       },
-      testMatch: /email-(approve|held|return-asks|veto|condition|participant)\.spec\.ts$/,
+      testMatch:
+        /email-(approve|held|return-asks|veto|condition|participant|access-code)\.spec\.ts$/,
     },
   ],
 });

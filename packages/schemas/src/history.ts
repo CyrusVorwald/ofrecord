@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { authorityEnum } from "./actors.ts";
+import { authorityEnum, identificationMethodEnum } from "./actors.ts";
 import { enumSince } from "./api-versions.ts";
 import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
-import { channels, checkOverrideReasonKinds, identificationMethods } from "./lists.ts";
+import { channels, checkOverrideReasonKinds } from "./lists.ts";
 import { enforcements } from "./process-definition.ts";
 
 /**
@@ -102,7 +102,7 @@ export const HistoryEntryPublic = z
      * rests on (docs/security.md, Identification at decision); null for an entry with no Decision.
      */
     identification: z
-      .object({ method: z.enum(identificationMethods), provider: z.string().nullable() })
+      .object({ method: identificationMethodEnum(), provider: z.string().nullable() })
       .nullable(),
     detail: HistoryDetail,
     /**

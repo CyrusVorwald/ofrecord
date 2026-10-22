@@ -5,6 +5,7 @@ import {
   closedEnumWidenings,
   type Finding,
   unmarkedAdditions,
+  withLaterFieldsOmitted,
   withOpenEnumsWidened,
 } from "./openapi-diff.ts";
 
@@ -203,5 +204,37 @@ describe("a snapshot's open enums, widened to the current document's", () => {
     );
     const lost = doc(body, row(["assigned", "returned"]));
     assert.deepEqual(withOpenEnumsWidened(lost, doc(body, row(["assigned", "x"]))), lost);
+  });
+});
+
+describe("the current document as an earlier API version reads it", () => {
+  const branch = (extra: Schema) => ({
+    oneOf: [object({ kind: { enum: ["added"] }, flag: { type: "boolean" }, ...extra })],
+  });
+  const snapshot = doc(body, branch({}));
+
+  it("leaves out an optional field a later version added, inside a oneOf too", () => {
+    const now = doc(body, branch({ code: { type: "boolean", "x-ofrecord-since": LATER } }));
+    assert.deepEqual(withLaterFieldsOmitted(snapshot, now, V), snapshot);
+    // As the later version reads it, the field stays.
+    assert.deepEqual(withLaterFieldsOmitted(snapshot, now, LATER), now);
+  });
+
+  it("keeps a required field, so a request that newly needs one still breaks", () => {
+    const needs = doc(
+      object({ code: { type: "string", "x-ofrecord-since": LATER } }, ["code"]),
+      branch({}),
+    );
+    assert.deepEqual(withLaterFieldsOmitted(snapshot, needs, V), needs);
+  });
+
+  it("keeps a field the snapshot holds when it is re-dated, and refuses the re-dating", () => {
+    const held = doc(body, branch({ code: { type: "boolean" } }));
+    const redated = doc(body, branch({ code: { type: "string", "x-ofrecord-since": LATER } }));
+    assert.deepEqual(withLaterFieldsOmitted(held, redated, V), redated);
+    assert.deepEqual(
+      unmarkedAdditions(held, redated, V).map((f) => f.kind),
+      ["redated"],
+    );
   });
 });

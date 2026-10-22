@@ -8,9 +8,59 @@ export const caseLabel = (n: number): string => `Case ${n}`;
 export const caseLine = (processName: string, n: number): string =>
   `${processName}, ${caseLabel(n)}`;
 
-/** The one subject of every notice about a Case, so a mail client threads them: "Purchase request (Case 12)". */
+/** A Case whose Record has no title, as a subject names it: "Purchase request (Case 12)". */
 export const caseSubject = (processName: string, n: number): string =>
   `${processName} (${caseLabel(n)})`;
+
+/** What a Member's subject asks of them first, by the Requirement's kind (DECISIONS.md, a member's subject names the item). */
+const subjectVerbs = {
+  approval: "Approve",
+  review: "Review",
+  submission: "Submit",
+  acknowledgement: "Acknowledge",
+} as const satisfies Record<(typeof requirementKinds)[number], string>;
+
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+/**
+ * One line of text, its whitespace runs one space, cut at a word to `max` characters with "…",
+ * counted and cut in whole characters as a reader sees them (grapheme clusters), so a cut never
+ * splits an emoji, a combining mark, or a surrogate pair; a text with no space late enough is cut
+ * at the character.
+ */
+function clipped(text: string, max: number): string {
+  const one = text.replace(/\s+/g, " ").trim();
+  const chars = Array.from(graphemes.segment(one), (g) => g.segment);
+  if (chars.length <= max) return one;
+  const cut = chars.slice(0, max - 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).join("").trimEnd()}…`;
+}
+
+/**
+ * A Member's subject for a notice about a Case (DECISIONS.md, a member's subject names the item;
+ * docs/api-surface.md, Notices), as Ramp's and Brex's approval emails name the request: what it
+ * asks, the Record's title, and its first key fact, "Approve: Pinecrest Furniture, 11,240.00 USD".
+ * A Record with no title is named by its Process and number. A Return or a passed deadline says so
+ * in place of the ask, and a notice that asks nothing has none. The title is cut at a word to 60
+ * characters and the fact to 40, each on one line; no comment, reason, or reply reaches it.
+ */
+export function memberSubject(input: {
+  ask?: (typeof requirementKinds)[number] | "returned" | "overdue" | undefined;
+  title: string | null;
+  processName: string;
+  caseNumber: number;
+  fact?: string | undefined;
+}): string {
+  const { ask } = input;
+  const verb =
+    ask === "returned" ? "Returned" : ask === "overdue" ? "Overdue" : ask && subjectVerbs[ask];
+  const name = input.title?.trim()
+    ? clipped(input.title, 60)
+    : caseSubject(input.processName, input.caseNumber);
+  const fact = input.fact?.trim() ? `, ${clipped(input.fact, 40)}` : "";
+  return `${verb ? `${verb}: ` : ""}${name}${fact}`;
+}
 
 /** A Case as a notice heads it: "Purchase request, Case 12. Started by Riley Requester on 1 June 2026." */
 export const caseStarted = (processName: string, n: number, started: string): string =>
@@ -511,3 +561,65 @@ export function caseStateChange(
   if (change.kind === "ended" && "state" in change) return `Ended as ${change.state}`;
   return null;
 }
+
+/**
+ * What a Member's emailed page offers one who cannot act on what is asked (DECISIONS.md, from an
+ * emailed page a person may say "I can't do this"): to tell whoever manages the case why, so they
+ * can ask someone else, the person staying asked until they do, as DocuSign's decline carries a
+ * reason and leaves the envelope with its sender. The comment it posts, after the mentions, is
+ * "I can't do Approval: I am away until 3 November."
+ */
+export const cantDo = {
+  offer: (names: string[]): string =>
+    `Tell ${joinNames(names)} why, and they can ask someone else. You stay asked until they do.`,
+  button: (names: string[]): string => (names.length === 1 ? `Tell ${names[0]}` : "Tell them"),
+  comment: (requirement: string, reason: string): string => `I can't do ${requirement}: ${reason}`,
+  told: (names: string[]): string =>
+    `${joinNames(names)} ${names.length === 1 ? "was" : "were"} told. You are still asked until someone else is.`,
+  reasonMissing: "Say why, so they can ask someone else.",
+  tooMany: "You told them already. Wait an hour before telling them again.",
+  /** The acknowledgement that tells whoever manages the case at once, beside the comment. */
+  title: (person: string, requirement: string): string => `${person} can't do ${requirement}`,
+  acknowledge:
+    "Ask someone else, by reassigning it, or tell them another way. Acknowledge this once it is sorted out.",
+};
+
+/** How many wrong access codes lock one (wave 7; docs/security.md, the access code). */
+export const ACCESS_CODE_TRIES = 5;
+
+/**
+ * What the access code's surfaces say (wave 7; DECISIONS.md, outside participants get an
+ * access-code level of identity proof), as DocuSign's access code is given outside the email: the
+ * participant's notice says one is needed and carries none; their page asks for it, says how many
+ * tries are left, and once locked, that the Organization was told; the case page tells the asker
+ * how to give it; and a lock raises an acknowledgement on the case named for the Requirement and
+ * the person.
+ */
+export const accessCode = {
+  notice: (organization: string): string =>
+    `You need the access code ${organization} gives you another way. It is not in this email.`,
+  ask: (organization: string): string =>
+    `${organization} asks for an access code before you see this. They give it to you another way, never by email.`,
+  unset: (organization: string, inviter: string | null): string =>
+    `${organization} has not set your access code yet. Ask ${inviter ?? "them"} for it.`,
+  wrong: (left: number): string => `That code is not right. ${count(left, "try", "tries")} left.`,
+  wait: "Too many tries at once. Wait a minute, then try again.",
+  locked: (organization: string): string =>
+    `Too many wrong codes, so this is held. ${organization} was told and will give you a new code.`,
+  share: (person: string): string =>
+    `Give it to ${person} by phone or in person. OfRecord never emails it.`,
+  title: (requirement: string, person: string): string =>
+    `Access code locked: ${requirement}, ${person}`,
+  lockedSentence: (person: string): string =>
+    `${person} entered a wrong access code ${ACCESS_CODE_TRIES} times, so it is locked.`,
+  acknowledge:
+    "Set a new access code on the case and give it to them another way. Acknowledge this once it is sorted out.",
+  /** Before a code is set, the ask waits: the acknowledgement that asks for one, and its history sentence. */
+  neededTitle: (person: string): string => `Set an access code for ${person}`,
+  needed: (person: string): string =>
+    `${person}'s email waits for an access code. Set one on the case and give it to them by phone or in person; OfRecord sends the email once it is set.`,
+  neededSentence: (person: string): string =>
+    `${person}'s email waits for an access code, which no one has set.`,
+  setSentence: "The access code was set, so the email went.",
+  waiting: (person: string): string => `${person}'s email waits for the code.`,
+};

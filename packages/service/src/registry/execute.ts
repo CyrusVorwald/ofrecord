@@ -1,3 +1,4 @@
+import { scryptSync } from "node:crypto";
 import { isPerson } from "@ofrecord/engine";
 import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
 import { consumeMagicLink } from "../auth/magic-links.ts";
@@ -122,6 +123,10 @@ function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<
  * command's key follows its body less `expected_version`, so a retry sent from a Case read again
  * after a lost answer replays that answer (DECISIONS.md).
  */
+/** A secret as the idempotency hash takes it: scrypt, salted by the request's own key. */
+const sealedSecret = (value: string, key: string) =>
+  scryptSync(value, `idempotency:${key}`, 32).toString("base64url");
+
 async function claimFor(
   executor: Executor,
   op: Operation,
@@ -132,10 +137,18 @@ async function claimFor(
   if (key === undefined) return {};
   if (key.length > 255) throw invalid("An idempotency key is at most 255 characters.");
   const { expected_version: _, ...body } = input;
+  // A secret, an access code, reaches the stored hash only through scrypt salted by the key, as
+  // slow to guess as the code's own stored hash, so the same key with another code is refused as a
+  // different body rather than replayed (wave 7).
+  const kept = Object.fromEntries(
+    Object.entries(op.kind === "command" ? body : input).map(([k, v]) =>
+      op.secret?.includes(k) ? [k, sealedSecret(String(v), key)] : [k, v],
+    ),
+  );
   const claimed = await claimKey(executor.db, caller.session, {
     key,
     operation: op.name,
-    hash: requestHash(op.name, op.kind === "command" ? body : input),
+    hash: requestHash(op.name, kept),
     now: executor.clock.now(),
   });
   if (typeof claimed === "string") return { id: claimed };
@@ -196,9 +209,9 @@ async function handled(
   await checkScope(ctx, op, input);
   if (ctx.magicLink) {
     // Used before the command runs, in its transaction: a refusal rolls the use back too.
-    const { id, signedInAs } = ctx.magicLink;
+    const { id, signedInAs, accessCode } = ctx.magicLink;
     const target = { caseId: String(input.case_id), requirementId: String(input.requirement_id) };
-    await consumeMagicLink(ctx, { id, ...target }, signedInAs);
+    await consumeMagicLink(ctx, { id, ...target }, signedInAs, accessCode);
   }
   return op.output.parse(serialize(await op.handler(ctx, input, prepared)));
 }

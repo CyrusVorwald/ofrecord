@@ -27,6 +27,7 @@ import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
+import { AccessCodes } from "./access-codes";
 import { AddFile } from "./add-file";
 import { OwnershipLine } from "./claim-button";
 import { DecisionConditions } from "./decision-conditions";
@@ -480,6 +481,7 @@ function Where({
         </p>
       )}
       <Reminded detail={detail} requirementId={requirement.id} />
+      <AccessCodes detail={detail} actorIds={requirement.waitingOn} />
     </div>
   );
 }

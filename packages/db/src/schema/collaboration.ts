@@ -456,6 +456,11 @@ export const notificationDropReasons = [
    * spam, until a notice is sent to it again (wave 5; `email_addresses`).
    */
   "address_suppressed",
+  /**
+   * An External Participant's ask whose Requirement asks for an access code none is set for yet:
+   * no link is minted, and setting the code sends the ask again (wave 7).
+   */
+  "access_code_unset",
 ] as const;
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;
@@ -528,6 +533,11 @@ export const notifications = pgTable(
      * mints its link and cleared as the notice is sent or dropped (the transactional outbox).
      */
     sealedMessage: text("sealed_message"),
+    /**
+     * The subject it was sent with, kept so a later notice in its thread replies to it as
+     * "Re: <subject>" even after the title or a fact changed (wave 7; docs/api-surface.md, Notices).
+     */
+    subject: text("subject"),
     /** Held for the recipient's daily summary when it was recorded; never changes. */
     held: boolean("held").notNull().default(false),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
@@ -713,6 +723,46 @@ export const deliveryFailures = pgTable(
       uniqueIndex("delivery_failures_unopened_unique")
         .on(t.assignmentId, t.actorId)
         .where(sql`${t.failure} = 'unopened'`),
+    ];
+  },
+);
+
+/**
+ * The access code an External Participant enters before their emailed page shows a Requirement that
+ * asks for one (wave 7; docs/data-model.md, Collaboration; docs/security.md, the access code), one
+ * current row per Case and participant, set by the person who started the case or whoever manages
+ * the Project's assignments and given another way: only its scrypt hash with its own salt is kept.
+ * Each wrong try counts under the row's lock and the fifth locks it; a new code replaces the row,
+ * so a proof of the old one opens nothing. Read as its Case.
+ */
+export const accessCodes = pgTable(
+  "access_codes",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    /** The External Participant who enters it. */
+    actorId: uuid("actor_id").notNull(),
+    /** `scrypt$<salt>$<hash>`, base64url; never the code. */
+    codeHash: text("code_hash").notNull(),
+    failedAttempts: integer("failed_attempts").notNull().default(0),
+    lockedAt: timestamptz("locked_at"),
+    replacedAt: timestamptz("replaced_at"),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("access_codes", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.actor(t.actorId),
+      c.check("attempts", sql`${t.failedAttempts} >= 0`),
+      c.index(t.caseId),
+      uniqueIndex("access_codes_current_unique")
+        .on(t.caseId, t.actorId)
+        .where(sql`${t.replacedAt} is null`),
     ];
   },
 );

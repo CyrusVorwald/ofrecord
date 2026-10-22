@@ -247,7 +247,8 @@ function partyFindings(r: NormalizedRequirement, n: Normalized, references: Refe
         : [],
     ),
   ];
-  if (!("partyAttribute" in r.assignment)) return out;
+  if (!("partyAttribute" in r.assignment))
+    return r.requireAccessCode ? [...out, findings.accessCodeNotParty(r.name, r.id)] : out;
   const name = attributeName(r.assignment.partyAttribute, references);
   const asked = r.requires?.documents?.map((d) => d.type) ?? [];
   const held = [

@@ -10,6 +10,7 @@ import { readCaseMailbox } from "../../context/mailbox.ts";
 import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
 import { exportJobKinds } from "../../exports/assemble.ts";
+import { askForCodeJob } from "../../email/access-codes.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
 import { teamsJobKinds } from "../../meetings/teams.ts";
 import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/delivery.ts";
@@ -68,5 +69,6 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     ...chatWorkspaceJobKinds,
     ...teamsJobKinds,
     ...exportJobKinds,
+    askForCodeJob,
   ].map((kind) => [kind.name, kind]),
 );

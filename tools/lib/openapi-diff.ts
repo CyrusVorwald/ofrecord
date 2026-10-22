@@ -13,8 +13,11 @@ interface Document {
 }
 
 export interface Finding {
-  /** An addition naming no later API version, or a value added to a response enum not open. */
-  kind: "unmarked" | "closed-enum";
+  /**
+   * An addition naming no later API version, a value added to a response enum not open, or a field
+   * the snapshot holds that now names a later API version, which would read it as new.
+   */
+  kind: "unmarked" | "closed-enum" | "redated";
   /** The operation, and the field's path within it. */
   where: string;
   message: string;
@@ -126,11 +129,24 @@ class Additions {
     if (!isNode(o.properties) || !isNode(n.properties)) return;
     const [op, np] = [o.properties, n.properties];
     for (const name of Object.keys(op)) {
-      if (name in np) this.compare(op[name], np[name], `${where}.${name}`);
+      if (!(name in np)) continue;
+      this.redated(op[name], np[name], `${where}.${name}`);
+      this.compare(op[name], np[name], `${where}.${name}`);
     }
     for (const name of Object.keys(np).filter((k) => !(k in op))) {
       this.marked(`${where}.${name}`, "The field", np[name] as Node, resolve(this.now, np[name]));
     }
+  }
+
+  /** A field the snapshot holds may not take a later API version's mark: it is not new. */
+  private redated(was: unknown, is: unknown, where: string) {
+    if (this.rule === "closed" || !isNode(was) || !isNode(is)) return;
+    if (!later(is[SINCE], this.version) || later(was[SINCE], this.version)) return;
+    this.findings.push({
+      kind: "redated",
+      where,
+      message: `The field is in ${this.version}, but now names a later API version (${SINCE}).`,
+    });
   }
 
   operations() {
@@ -237,4 +253,44 @@ export function withOpenEnumsWidened<T>(snapshot: T, current: unknown): T {
     return out;
   };
   return widen(snapshot, current) as T;
+}
+
+/**
+ * The current document as a client of API version `version` reads it: each optional property that
+ * names a later API version (`x-ofrecord-since`) and that `snapshot` does not hold at the same
+ * place left out, wherever it sits. oasdiff reads no such mark, so an optional field added inside a
+ * branch of a `oneOf`, as a Requirement's inside a case history's changes, would otherwise read as
+ * a branch added; `unmarkedAdditions` still judges that every addition names its version. A field
+ * the snapshot holds stays whatever its mark, so a change to it still reaches oasdiff, and
+ * `unmarkedAdditions` refuses its re-dating; a required property stays, so a field a request newly
+ * needs is still a break.
+ */
+export function withLaterFieldsOmitted<T>(snapshot: unknown, current: T, version: string): T {
+  /** A node's properties, less each optional one a later version added that `was` does not hold. */
+  const properties = (was: Node, node: Node, value: Node): Node => {
+    const held = isNode(was.properties) ? was.properties : {};
+    const required = new Set(list(node.required));
+    const keeps = ([name, p]: [string, unknown]) =>
+      name in held || required.has(name) || !(isNode(p) && later(p[SINCE], version));
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(keeps)
+        .map(([name, p]) => [name, omit(held[name], p)]),
+    );
+  };
+  const omit = (was: unknown, node: unknown): unknown => {
+    if (Array.isArray(node))
+      return node.map((v, i) => omit(Array.isArray(was) ? was[i] : undefined, v));
+    if (!isNode(node)) return node;
+    const old = isNode(was) ? was : {};
+    return Object.fromEntries(
+      Object.entries(node).map(([key, value]) => [
+        key,
+        key === "properties" && isNode(value)
+          ? properties(old, node, value)
+          : omit(old[key], value),
+      ]),
+    );
+  };
+  return omit(snapshot, current) as T;
 }

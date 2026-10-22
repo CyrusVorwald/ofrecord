@@ -97,6 +97,7 @@ import {
   deliveryFailure,
   inboxReason,
   jobFailure,
+  memberSubject,
   noticeAction,
   noticeLead,
   participantNotice,
@@ -235,6 +236,7 @@ describe("how the engine writes", () => {
       findings.partyAttributeVerifier(r.name, name.attribute, "r", name.outcome),
       findings.partyAttributeSatisfaction(r.name, name.attribute, "r"),
       findings.partyAttributeSignIn(r.name, name.attribute, "r"),
+      findings.accessCodeNotParty(r.name, "r"),
       findings.partyAttributeHeldCheck(r.name, name.attribute, "r", name.check),
       findings.partyAttributeEscalation(r.name, name.attribute, "r"),
 
@@ -340,6 +342,7 @@ describe("how the engine writes", () => {
       ["party-attribute-verifier", "blocking", ["r"], [], []],
       ["party-attribute-satisfaction", "blocking", ["r"], [], []],
       ["party-attribute-sign-in", "blocking", ["r"], [], []],
+      ["access-code-not-party", "blocking", ["r"], [], []],
       ["party-attribute-held-check", "blocking", ["r"], [], []],
       ["party-attribute-escalation", "blocking", ["r"], [], []],
       ["party-attribute-fallback", "blocking", ["r"], [], []],
@@ -1857,11 +1860,34 @@ describe("how the engine writes", () => {
       caseSubject(name.project, 12),
       jobFailure.name("Source watch"),
       jobFailure.name("Processing", "quote.pdf"),
+      memberSubject({
+        ask: "approval",
+        title: "Pinecrest Furniture",
+        processName: name.project,
+        caseNumber: 12,
+        fact: "11,240.00 USD",
+      }),
+      memberSubject({ ask: "returned", title: null, processName: name.project, caseNumber: 12 }),
+      memberSubject({
+        title: `${"家".repeat(58)}👩‍👩‍👧😀😀`,
+        processName: name.project,
+        caseNumber: 12,
+      }),
+      memberSubject({
+        title: "Desks\r\nBcc: x",
+        processName: name.project,
+        caseNumber: 12,
+        fact: "a".repeat(50),
+      }),
     ]).toEqual([
       `${name.project}, Case 12`,
       `${name.project} (Case 12)`,
       "Source watch failed",
       "Processing failed: quote.pdf",
+      "Approve: Pinecrest Furniture, 11,240.00 USD",
+      `Returned: ${name.project} (Case 12)`,
+      `${"家".repeat(58)}👩‍👩‍👧…`,
+      `Desks Bcc: x, ${"a".repeat(39)}…`,
     ]);
   });
 

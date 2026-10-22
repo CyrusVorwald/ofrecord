@@ -248,6 +248,7 @@ function OpenRequirement({
           checked={r.discretionary === true}
           onChange={(on) => update({ discretionary: on })}
         />
+        <AccessCodeCheck id={id} requirement={r} update={update} />
       </div>
       <MayBeAddedBy id={id} requirement={r} roles={roles} problems={problems} update={update} />
       <CheckStack place={{ section: "requirements", id }} label="Checks" editing={editing} />
@@ -273,6 +274,27 @@ interface FieldsProps {
   editing: Editing;
   problems: Partial<Record<string, string>>;
   update: (patch: Partial<Requirement>) => void;
+}
+
+/**
+ * Whether the people invited for a party enter an access code before their page shows the
+ * requirement (wave 7, `requireAccessCode`); offered only where a party's people are asked.
+ */
+function AccessCodeCheck({
+  id,
+  requirement: r,
+  update,
+}: Pick<FieldsProps, "id" | "requirement" | "update">) {
+  if (!("partyAttribute" in r.assignment)) return null;
+  return (
+    <Check
+      label="Ask for an access code"
+      id={fieldId(id, "requireAccessCode")}
+      checked={r.requireAccessCode === true}
+      onChange={(on) => update({ requireAccessCode: on || undefined })}
+      description="Whoever the case is for sets it when the case starts. Their email waits for it."
+    />
+  );
 }
 
 /** The forms a requirement asks a response of, from the project's. */

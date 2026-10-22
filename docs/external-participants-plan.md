@@ -109,4 +109,6 @@ Code lines, tests apart, against `tools/size-baseline.json`: EP1 about db 60, sc
 
 ## Left
 
+The access code (wave 7) is built: a Requirement asking a Party's people may ask for a code the asker gives them another way (`requireAccessCode`, `set-access-code`, the decision's `participant_link_code`); text-message codes and ID checks wait for a customer who requires them (DECISIONS.md, outside participants get an access-code level of identity proof).
+
 The portal, Shares, and `request-evidence` are the largest items; bounces are the nearest. Disable's counts shipped with the subrecipient rough edges, read on the person's row (`disabling`). Each item this plan left, with what brings it forward, is on the [backlog](backlog.md).

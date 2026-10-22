@@ -170,7 +170,7 @@ export const noticeChannels = ["email", "teams", "slack"] as const;
  * How the person who recorded a Decision was identified (docs/security.md, Identification at
  * decision): signed in to the web app through the Organization's identity provider; an emailed
  * single-use link; an emailed link that also needed their own sign-in; an External Participant's
- * link; a Teams or Slack account connected through OfRecord's sign-in; a Teams account of the Entra tenant
+ * link, alone or with an access code; a Teams or Slack account connected through OfRecord's sign-in; a Teams account of the Entra tenant
  * the Organization signs in with; an API token; a Check (A); or the System.
  */
 export const identificationMethods = [
@@ -178,6 +178,8 @@ export const identificationMethods = [
   "email_link",
   "email_link_signed_in",
   "participant_link",
+  /** An External Participant's link and the access code the asker gave them another way (wave 7). */
+  "participant_link_code",
   "chat_connected",
   "chat_same_tenant",
   "api_token",
@@ -195,6 +197,9 @@ export type IdentificationMethod = (typeof identificationMethods)[number];
  * (docs/security.md, Identification at decision).
  */
 export const signInFactors = ["multi", "single"] as const;
+
+/** Where an External Participant's access code stands on a case (wave 7). */
+export const accessCodeStates = ["unset", "set", "locked"] as const;
 
 /** Why mail to an address is failing, as the provider last reported (wave 5). */
 export const emailAddressStates = ["bounced", "blocked", "complained"] as const;

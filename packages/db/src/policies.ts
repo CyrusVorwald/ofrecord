@@ -1111,6 +1111,7 @@ export const ownerScopes: Partial<
     ["case_id", "cases", "case"],
     ["assignment_id", "assignments", "assignment"],
   ],
+  access_codes: [["case_id", "cases", "case"]],
   pending_uploads: [["document_id", "documents", "document"]],
   /** A tab is in its View's Project; its page's Record may be the Organization's, as a Party's is. */
   view_tabs: [["view_id", "views", "view"]],

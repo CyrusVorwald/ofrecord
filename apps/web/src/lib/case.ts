@@ -52,6 +52,7 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     returned_asks: detail.returned_asks,
     delivery_failures: detail.delivery_failures,
     following: detail.following,
+    access_codes: detail.access_codes,
   });
 }
 

@@ -198,6 +198,54 @@
       }
     },
     "schemas": {
+      "AccessCodeState": {
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "may_set": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "set_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "set_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "unset",
+              "set",
+              "locked",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "waiting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor_id",
+          "name",
+          "state",
+          "set_by_name",
+          "set_at",
+          "waiting",
+          "may_set"
+        ],
+        "type": "object"
+      },
       "Action": {
         "properties": {
           "authority": {
@@ -2268,6 +2316,13 @@
       },
       "CaseDetail": {
         "properties": {
+          "access_codes": {
+            "items": {
+              "$ref": "#/components/schemas/AccessCodeState"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "assignments": {
             "items": {
               "$ref": "#/components/schemas/AssignmentRow"
@@ -2458,7 +2513,8 @@
           "return_asks_setting",
           "returned_asks",
           "delivery_failures",
-          "following"
+          "following",
+          "access_codes"
         ],
         "type": "object"
       },
@@ -4529,6 +4585,13 @@
       },
       "CommandResult": {
         "properties": {
+          "access_codes": {
+            "items": {
+              "$ref": "#/components/schemas/AccessCodeState"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "assignments": {
             "items": {
               "$ref": "#/components/schemas/AssignmentRow"
@@ -4750,6 +4813,7 @@
           "returned_asks",
           "delivery_failures",
           "following",
+          "access_codes",
           "history_id",
           "xid",
           "difference"
@@ -5679,6 +5743,7 @@
               "email_link",
               "email_link_signed_in",
               "participant_link",
+              "participant_link_code",
               "chat_connected",
               "chat_same_tenant",
               "api_token",
@@ -5689,6 +5754,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "participant_link_code": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "id": {
@@ -5843,6 +5911,7 @@
               "email_link",
               "email_link_signed_in",
               "participant_link",
+              "participant_link_code",
               "chat_connected",
               "chat_same_tenant",
               "api_token",
@@ -5853,6 +5922,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "participant_link_code": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "identity_provider": {
@@ -8904,6 +8976,7 @@
                   "email_link",
                   "email_link_signed_in",
                   "participant_link",
+                  "participant_link_code",
                   "chat_connected",
                   "chat_same_tenant",
                   "api_token",
@@ -8914,6 +8987,9 @@
                   "unknown"
                 ],
                 "type": "string",
+                "x-ofrecord-enum-since": {
+                  "participant_link_code": "2026-10-21"
+                },
                 "x-ofrecord-open-enum": true
               },
               "provider": {
@@ -17844,6 +17920,10 @@
           },
           "reassignableByAssignee": {
             "type": "boolean"
+          },
+          "requireAccessCode": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
           },
           "requireSignIn": {
             "type": "boolean"
@@ -49139,6 +49219,229 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/projects/{project_id}/cases/{case_id}/access-codes/{actor_id}": {
+      "post": {
+        "description": "Sets the access code a person invited for a party enters before their emailed page shows a requirement that asks for one, replacing any earlier code and lifting a lock after too many wrong tries, and sends any ask of theirs that waited for it. By the person the case is for or whoever manages the project's assignments, under the case's lock. The code is never sent or answered.",
+        "operationId": "set-access-code",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "actor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AccessCodeState"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Set the access code.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
+      }
+    },
     "/api/v1/projects/{project_id}/cases/{case_id}/add-evidence": {
       "post": {
         "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Answers the case and what changed.",
@@ -49823,6 +50126,10 @@
                       },
                       "reassignableByAssignee": {
                         "type": "boolean"
+                      },
+                      "requireAccessCode": {
+                        "type": "boolean",
+                        "x-ofrecord-since": "2026-10-21"
                       },
                       "requireSignIn": {
                         "type": "boolean"
@@ -66405,6 +66712,10 @@
                             "reassignableByAssignee": {
                               "type": "boolean"
                             },
+                            "requireAccessCode": {
+                              "type": "boolean",
+                              "x-ofrecord-since": "2026-10-21"
+                            },
                             "requireSignIn": {
                               "type": "boolean"
                             },
@@ -69487,6 +69798,10 @@
                             },
                             "reassignableByAssignee": {
                               "type": "boolean"
+                            },
+                            "requireAccessCode": {
+                              "type": "boolean",
+                              "x-ofrecord-since": "2026-10-21"
                             },
                             "requireSignIn": {
                               "type": "boolean"

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { enumSince } from "./api-versions.ts";
+import { identificationMethods } from "./lists.ts";
 
 /** Who acts, and on what ground (docs/tenancy-and-authorization.md, Actors; docs/case-model.md, Authority). */
 export const actorKinds = [
@@ -41,3 +42,7 @@ export type Authority = (typeof authorities)[number];
 
 /** The Authority enum as the API answers it: `project.read` arrived in API version 2026-10-21. */
 export const authorityEnum = () => enumSince(z.enum(authorities), { "project.read": "2026-10-21" });
+
+/** How a Decision's person was identified, as the API answers it: the access code arrived in 2026-10-21. */
+export const identificationMethodEnum = () =>
+  enumSince(z.enum(identificationMethods), { participant_link_code: "2026-10-21" });

@@ -313,6 +313,13 @@ describe("verify", () => {
         .findings.filter((f) => f.requirementIds?.includes("documents") && f.level === "blocking")
         .map((f) => [f.code, f.message]);
     expect(found(asking({}))).toEqual([]);
+    // An access code is the outside participant's alone (wave 7).
+    expect(found(asking({ requireAccessCode: true }))).toEqual([
+      [
+        "access-code-not-party",
+        "Quote and justification asks for an access code, which only the people invited for a party enter.",
+      ],
+    ]);
     expect(found(asking({ kind: "approval" }))).toEqual([
       [
         "non-human-judgement",
@@ -363,6 +370,7 @@ describe("verify", () => {
         "Quote and justification asks the people invited for Subrecipient, so one of them must be enough to satisfy it.",
       ],
     ]);
+    expect(codes(asking({ requireAccessCode: true }))).toEqual([]);
     expect(codes(asking({ requireSignIn: true }))).toEqual([
       [
         "party-attribute-sign-in",

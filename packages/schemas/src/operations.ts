@@ -616,6 +616,14 @@ export const operations = {
     confirmation: "Send the notice again, with a new link.",
     sensitive: true,
   },
+  "set-access-code": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/access-codes/{actor_id}",
+    pathFields: ["project_id", "case_id", "actor_id"],
+    permissions: ["project.assignments.complete"],
+    confirmation: "Set the access code.",
+    sensitive: true,
+  },
   "list-forms": {
     method: "GET",
     path: "/forms",

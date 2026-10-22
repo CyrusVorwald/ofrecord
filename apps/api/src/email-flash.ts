@@ -75,3 +75,63 @@ export async function takeFlash(
     return undefined;
   }
 }
+
+const CODE_COOKIE = "ofrecord_email_code";
+const codeContext = (linkId: string) => ({ purpose: "email-access-code", link: linkId });
+/** How long a browser's proof of the code lasts: the cookie's age and the sealed expiry alike. */
+const PROOF_SECONDS = 1800;
+
+/**
+ * Keeps the proof that this browser entered an External Participant's access code (wave 7): the
+ * current code's row and when the proof ends, sealed with the deployment's key for this link alone,
+ * in an HttpOnly cookie on the link's own path for thirty minutes; the sealed end holds even if the
+ * cookie is kept past its age. Never the code itself. Every post checks the proof
+ * again under the Case lock, so a code set since or locked opens nothing.
+ */
+export async function keepCodeProof(
+  c: Context,
+  kms: KmsPort,
+  at: { secret: string; linkId: string; secure: boolean },
+  proof: string,
+): Promise<void> {
+  const sealed = Buffer.from(
+    await kms.encrypt({
+      plaintext: new TextEncoder().encode(
+        JSON.stringify({ proof, expires: Date.now() + PROOF_SECONDS * 1000 }),
+      ),
+      context: codeContext(at.linkId),
+    }),
+  ).toString("base64url");
+  setCookie(c, CODE_COOKIE, sealed, {
+    path: `/email/${at.secret}`,
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: at.secure,
+    maxAge: PROOF_SECONDS,
+  });
+}
+
+/** The access code's proof this browser holds for the link; none when absent, ended, or not this link's. */
+export async function codeProof(
+  c: Context,
+  kms: KmsPort,
+  linkId: string,
+): Promise<string | undefined> {
+  const sealed = getCookie(c, CODE_COOKIE);
+  if (!sealed) return undefined;
+  try {
+    const bytes = await kms.decrypt({
+      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
+      context: codeContext(linkId),
+    });
+    const { proof, expires } = JSON.parse(new TextDecoder().decode(bytes)) as {
+      proof?: unknown;
+      expires?: unknown;
+    };
+    return typeof proof === "string" && typeof expires === "number" && expires > Date.now()
+      ? proof
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}

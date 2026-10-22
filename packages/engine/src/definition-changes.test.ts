@@ -30,3 +30,21 @@ describe("definitionChanges of checks", () => {
     ]);
   });
 });
+
+describe("definitionChanges of a requirement's switches", () => {
+  it("says a requirement now asks, and no longer asks, for an access code (wave 7)", () => {
+    const asking = {
+      ...before,
+      requirements: before.requirements.map((r) =>
+        r.id === "documents" ? { ...r, requireAccessCode: true } : r,
+      ),
+    };
+    const name = before.requirements.find((r) => r.id === "documents")?.name;
+    expect(definitionChanges(before, asking, references)).toEqual([
+      `${name} now asks for an access code.`,
+    ]);
+    expect(definitionChanges(asking, before, references)).toEqual([
+      `${name} no longer asks for an access code.`,
+    ]);
+  });
+});

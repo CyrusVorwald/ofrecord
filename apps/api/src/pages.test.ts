@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { type AuthDeps, bindAuth } from "./auth.ts";
 import {
+  accessCodePage,
   decidedPage,
   landingPage,
   participantDonePage,
@@ -116,6 +117,7 @@ const view: LandingView = {
     maxBytes: 32 * 1024 * 1024,
     stillNeeded: "Add what is still needed: Quote.",
   },
+  cantDo: { told: ["Rowan Requester"] },
   signIn: {
     required: false,
     satisfied: true,
@@ -332,6 +334,21 @@ app.get("/landing/refused", (c) =>
   }),
 );
 app.get("/landing/done", (c) => landingPage(c, 200, "s", view, { done: "file" }));
+// "Can't do this?": with the way to reassign, sent, and refused with the reason kept.
+const reassigning = {
+  ...view,
+  cantDo: { told: ["Rowan Requester"], reassign: "/auth/sign-in?organization=acme&return_to=%2Fp" },
+};
+app.get("/landing/cant-reassign", (c) => landingPage(c, 200, "s", reassigning));
+app.get("/landing/cant-sent", (c) => landingPage(c, 200, "s", view, { done: "cant" }));
+app.get("/landing/cant-refused", (c) =>
+  landingPage(c, 400, "s", view, {
+    cant: { text: "Away <b>until</b> Monday", problem: "Say why, so they can ask someone else." },
+  }),
+);
+app.get("/landing/cant-reassign-only", (c) =>
+  landingPage(c, 200, "s", { ...reassigning, mayComment: false }),
+);
 app.get("/landing/no-comment", (c) => landingPage(c, 200, "s", { ...view, mayComment: false }));
 // The comment form, idle in every view above; here refused and too long, with the text kept.
 app.get("/landing/comment-refused", (c) =>
@@ -556,6 +573,27 @@ const returned: ParticipantView = {
   },
 };
 app.get("/participant", (c) => participantPage(c, 200, "s", participant));
+// The access code's page (wave 7): asked, a wrong code, none set yet, and locked.
+const gate = {
+  organization: "Kettle Basin Community Action Agency",
+  recipient: "Dana Reyes",
+  inviter: "Avery Admin",
+  left: 5,
+};
+app.get("/participant/code", (c) => accessCodePage(c, 200, "s", { ...gate, state: "ask" }));
+app.get("/participant/code-wrong", (c) =>
+  accessCodePage(
+    c,
+    422,
+    "s",
+    { ...gate, state: "ask", left: 4 },
+    "That code is not right. 4 tries left.",
+  ),
+);
+app.get("/participant/code-unset", (c) => accessCodePage(c, 200, "s", { ...gate, state: "unset" }));
+app.get("/participant/code-locked", (c) =>
+  accessCodePage(c, 403, "s", { ...gate, state: "locked", left: 0 }),
+);
 app.get("/participant/one-missing", (c) =>
   participantPage(c, 200, "s", oneMissing, { done: "file" }),
 );
@@ -638,8 +676,16 @@ const paths = [
   "/landing/asks",
   "/landing/asks-refused",
   "/landing/asks-stray",
+  "/landing/cant-reassign",
+  "/landing/cant-sent",
+  "/landing/cant-refused",
+  "/landing/cant-reassign-only",
   "/decided",
   "/participant",
+  "/participant/code",
+  "/participant/code-wrong",
+  "/participant/code-unset",
+  "/participant/code-locked",
   "/participant/one-missing",
   "/participant/sent-without-file",
   "/landing/more-facts",
@@ -806,6 +852,53 @@ describe("the decision page", () => {
   });
 });
 
+describe("can't do this", () => {
+  it("folds a reason that tells whoever manages the case under the decision, apart from it, before the footer", async () => {
+    const page = await text("/landing/outcomes");
+    inOrder(page, [
+      'role="group" aria-label="Decide"',
+      '<details id="cant">',
+      "Can't do this?</summary>",
+      'action="/email/s/cant#cant"',
+      "Tell Rowan Requester why, and they can ask someone else. You stay asked until they do.",
+      '<label for="cant-reason"',
+      ">Tell Rowan Requester</button>",
+      "Not Ada Approver? Close this page.",
+    ]);
+    // Reassigning is not offered from the link to one who may not.
+    expect(page).not.toContain("Sign in to reassign");
+  });
+
+  it("offers reassigning only through a sign-in, to one who may reassign", async () => {
+    const page = await text("/landing/cant-reassign");
+    expect(page).toContain('href="/auth/sign-in?organization=acme&amp;return_to=%2Fp"');
+    expect(page).toContain(">Sign in to reassign</a>");
+    const only = await text("/landing/cant-reassign-only");
+    expect(only).not.toContain('action="/email/s/cant#cant"');
+    expect(only).toContain(">Sign in to reassign</a>");
+  });
+
+  it("says who was told once it was sent, and keeps a refused reason, escaped, with why at the field", async () => {
+    const sent = await text("/landing/cant-sent");
+    expect(sent).toContain('<details id="cant" open>');
+    expect(sent).toContain("Rowan Requester was told. You are still asked until someone else is.");
+    expect(sent).not.toContain('action="/email/s/cant#cant"');
+    const refused = await text("/landing/cant-refused");
+    inOrder(refused, [
+      '<details id="cant" open>',
+      '<label for="cant-reason"',
+      'id="cant-error"',
+      "Say why, so they can ask someone else.",
+      'aria-describedby="cant-error" aria-invalid="true"',
+      "Away &lt;b&gt;until&lt;/b&gt; Monday</textarea>",
+    ]);
+  });
+
+  it("shows nothing without anyone to tell or a way to reassign", async () => {
+    expect(await text("/landing/no-comment")).not.toContain("Can't do this?");
+  });
+});
+
 describe("the decision form", () => {
   const formOf = async (path: string) => {
     const page = await text(path);
@@ -959,7 +1052,8 @@ describe("the decision form", () => {
     // One multipart form, the file card's fields tied to it by its id from above the comments:
     // Add file posts it alone, an Outcome with it. The card opens with a button that posts nothing,
     // so Enter in its Name field adds nothing.
-    expect(page.match(/<form /g)).toHaveLength(2);
+    // The comment's, the decision's, and "Can't do this?"'s: the card has none of its own.
+    expect(page.match(/<form /g)).toHaveLength(3);
     expect(page).toMatch(/id="decision" enctype="multipart\/form-data"/);
     inOrder(page, [
       '<div id="upload"',
@@ -1163,6 +1257,45 @@ const controls = (page: string) =>
       /<(select|textarea|a) [^>]*>|<input (?![^>]*type="hidden")[^>]*>|<button (?![^>]*hidden)[^>]*>/g,
     ),
   ].map((m) => m[0]);
+
+describe("the access code's page", () => {
+  it("asks for the code given another way, one field and Continue, and nothing of the case", async () => {
+    const page = await text("/participant/code");
+    inOrder(page, [
+      "For Dana Reyes · Not you? Close this page.",
+      ">Enter your access code</h1>",
+      "asks for an access code before you see this. They give it to you another way, never by email.",
+      'action="/email/s/access-code"',
+      '<label for="access-code"',
+      'name="code" required maxlength="64" autocomplete="off"',
+      ">Continue</button>",
+    ]);
+    expect(page).not.toContain("Case");
+  });
+
+  it("says a wrong code at the field with the tries left and keeps nothing typed", async () => {
+    const page = await text("/participant/code-wrong");
+    inOrder(page, [
+      '<label for="access-code"',
+      'id="access-code-error"',
+      "That code is not right. 4 tries left.",
+      'aria-describedby="access-code-error" aria-invalid="true"',
+    ]);
+    expect(page).not.toMatch(/name="code"[^>]*value=/);
+  });
+
+  it("says who to ask while none is set, and that the organization was told once it is locked", async () => {
+    expect(await text("/participant/code-unset")).toContain(
+      "Kettle Basin Community Action Agency has not set your access code yet. Ask Avery Admin for it.",
+    );
+    const locked = await text("/participant/code-locked");
+    expect(locked).toContain(">This is held</h1>");
+    expect(locked).toContain(
+      "Too many wrong codes, so this is held. Kettle Basin Community Action Agency was told and will give you a new code.",
+    );
+    expect(locked).not.toContain('name="code"');
+  });
+});
 
 describe("an External Participant's page", () => {
   it("reads from who it is for, with the way out, to the ask, the case, the hint, what is needed, the upload, the decision, and who added them", async () => {

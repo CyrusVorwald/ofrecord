@@ -347,6 +347,12 @@ export const Requirement = z
        */
       fallback: AssignmentPolicy.optional(),
       requireSignIn: z.boolean().optional(),
+      /**
+       * The people invited for a party enter an access code the asker gives them another way before
+       * they see the ask (wave 7; docs/process-definition.md, Requirement; DocuSign's second level of
+       * recipient authentication). Only with `{ partyAttribute }`.
+       */
+      requireAccessCode: since(z.boolean().optional(), "2026-10-21"),
       checks: z.array(Check).optional(),
     },
     { error: (issue) => (issue.code === "invalid_type" ? "Describe the requirement." : undefined) },

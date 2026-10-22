@@ -120,6 +120,13 @@ export const findings = {
     "party-attribute-satisfaction",
     (r, a) => `${r} asks the people invited for ${a}, so one of them must be enough to satisfy it.`,
   ),
+  /** An access code is for the people invited for a party, who never sign in (wave 7). */
+  accessCodeNotParty: (requirement: string, id: string) =>
+    blocking(
+      "access-code-not-party",
+      `${requirement} asks for an access code, which only the people invited for a party enter.`,
+      id,
+    ),
   partyAttributeSignIn: onParty(
     "party-attribute-sign-in",
     (r, a) => `${r} requires sign-in, which the people invited for ${a} never do.`,

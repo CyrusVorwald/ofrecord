@@ -188,6 +188,14 @@ export const tableGrants = {
   unsent_texts: { policy: "home", update: ["body", "client_at"], delete: true },
   /** Append-only: a notice that did not reach its person, read as its Case. */
   delivery_failures: { policy: "case", update: [], delete: false },
+  /** A participant's access code (wave 7): its tries and lock counted, replaced by a new code, never deleted. */
+  access_codes: {
+    policy: "case",
+    update: ["failed_attempts", "locked_at", "replaced_at"],
+    delete: false,
+    // Every other column holds; the guard in its migration keeps the three moving one way.
+    freeze: [],
+  },
   decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },
   /** `case_id` once, from null, by trigger: a run joins its Case and changes nothing else (A). */
   check_runs: { policy: "project", update: ["case_id"], delete: false, freeze: [] },
@@ -271,7 +279,14 @@ export const tableGrants = {
   },
   notifications: {
     policy: "nullable_project",
-    update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id", "sealed_message"],
+    update: [
+      "sent_at",
+      "dropped_at",
+      "drop_reason",
+      "provider_message_id",
+      "sealed_message",
+      "subject",
+    ],
     delete: false,
     freeze: [],
   },

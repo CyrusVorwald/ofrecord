@@ -1,13 +1,14 @@
 import {
+  accessCode,
   caseLabel,
   caseLine,
-  caseSubject,
   commentNotice,
   deliveryFailure,
   formatDate,
   inboxReason,
   jobFailure,
   meetingInvitation,
+  memberSubject,
   noticeAction,
   noticeLead,
   participantNotice,
@@ -25,6 +26,12 @@ import type { NoticeKind } from "./index.ts";
 
 /** The Case as a notice names it: the emailed page's heading and the summary's facts. */
 export type NoticeCase = CaseHeading & { facts: { label: string; value: string }[] };
+
+/**
+ * A Case as a notice that quotes no facts names it, with the value of its first key fact as the
+ * recipient may read it, which the subject carries (DECISIONS.md, a member's subject names the item).
+ */
+type SubjectCase = CaseHeading & { fact?: string | undefined };
 
 export interface Addressed {
   recipientName: string;
@@ -99,7 +106,14 @@ export interface ParticipantNotice extends Addressed {
   /** The Record's name only where it is the Party's, else the Process and number alone. */
   case: { title: string | null; processName: string; number: number };
   /** `condition`: a Condition to meet, its name the text its decider wrote. */
-  requirement: { name: string; due?: string; overdue?: boolean; condition?: true };
+  /** `accessCode`: its page asks for a code the Organization gives them another way (wave 7). */
+  requirement: {
+    name: string;
+    due?: string;
+    overdue?: boolean;
+    condition?: true;
+    accessCode?: true;
+  };
   link: { url: string; expiresAt: Date };
 }
 
@@ -139,7 +153,7 @@ export interface ExportNotice extends Addressed {
  */
 export interface CommentNotice extends Addressed {
   kind: "mentioned" | "replied" | "commented";
-  case: CaseHeading;
+  case: SubjectCase;
   byName: string;
   quote: string[];
   link: { url: string };
@@ -151,7 +165,7 @@ export interface CommentNotice extends Addressed {
  */
 export interface DecisionNotice extends Addressed {
   kind: "decided";
-  case: CaseHeading;
+  case: SubjectCase;
   byName: string;
   requirement: string;
   outcome: string;
@@ -164,7 +178,7 @@ export interface DecisionNotice extends Addressed {
  */
 export interface ViewMatchedNotice extends Addressed {
   kind: "view_matched";
-  case: CaseHeading;
+  case: SubjectCase;
   view: string;
   /** How a matching Case's state changed, for a subscriber who asked to hear of it. */
   status?: string | undefined;
@@ -178,7 +192,7 @@ export interface ViewMatchedNotice extends Addressed {
  */
 export interface UnattendedNotice extends Addressed {
   kind: "no_one_able";
-  case: CaseHeading;
+  case: SubjectCase;
   requirement: string;
   cause: string;
   link: { url: string };
@@ -219,7 +233,7 @@ export interface DigestNotice extends Addressed {
  */
 export interface MeetingInvitationNotice extends Addressed {
   kind: "meeting_invited";
-  case: CaseHeading;
+  case: SubjectCase;
   byName: string;
   title: string;
   when: string;
@@ -324,7 +338,24 @@ const headingOf = (k: CaseHeading) => ({
   started: k.untitled ? k.started : startedSentence(k),
 });
 
-const subjectOf = (k: CaseHeading) => caseSubject(k.processName, k.number);
+/**
+ * A Member's subject: what the notice asks, the Record's title, and its first key fact
+ * ("Approve: Northwind Traders, 30,000.00 USD"); no text a comment, a reason, or a reply carries.
+ */
+const subjectOf = (k: SubjectCase | NoticeCase, ask?: SubjectAsk) =>
+  memberSubject({
+    ask,
+    title: k.untitled ? null : k.title,
+    processName: k.processName,
+    caseNumber: k.number,
+    fact: "facts" in k ? k.facts[0]?.value : k.fact,
+  });
+
+type SubjectAsk = Parameters<typeof memberSubject>[0]["ask"];
+
+/** What an Assignment's notice asks, for its subject: a Return or a passed deadline, else the Requirement's kind. */
+const askOf = (c: AssignmentNotice): SubjectAsk =>
+  c.kind === "returned" || c.kind === "overdue" ? c.kind : c.requirement.kind;
 
 /** "1 case", "3 cases". */
 const casesCount = (n: number) => (n === 1 ? "1 case" : `${n} cases`);
@@ -390,6 +421,7 @@ function participantParts(c: ParticipantNotice, footer: string[]): NoticeParts {
         requirement: name,
         condition: condition === true,
       }),
+      ...(c.requirement.accessCode ? [accessCode.notice(org)] : []),
     ],
     due: due ? { sentence: due, overdue: overdue === true } : undefined,
     heading: { title: c.case.title ?? line, started: c.case.title ? line : "" },
@@ -504,8 +536,8 @@ function caseNoticeParts(c: CaseNotice, footer: string[]): NoticeParts {
 }
 
 /**
- * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
- * so a mail client threads them and no text a person typed reaches a header.
+ * Every sentence of a notice. A Member's notice about a Case names the item in its subject, its
+ * thread kept by the `References` header; no comment, reason, or reply reaches a header.
  */
 function noticeParts(c: NoticeContent): NoticeParts {
   const footer = [
@@ -546,7 +578,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
   }
   const { kind, outcomes, missing, due, overdue } = c.requirement;
   return {
-    subject: subjectOf(c.case),
+    subject: subjectOf(c.case, askOf(c)),
     lead: leadOf(c),
     due: due ? { sentence: due, overdue: overdue === true } : undefined,
     heading,

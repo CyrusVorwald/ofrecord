@@ -158,7 +158,11 @@ export interface CallerContext {
    * used inside the operation's transaction, and `signedInAs` is the Actor of a signed-in session
    * on the same browser, if any, for Requirements that need sign-in.
    */
-  magicLink?: { id: string; signedInAs?: string };
+  /**
+   * The emailed link a post came through: who is signed in on its browser, and for an External
+   * Participant the proof of the access code entered there (wave 7), the current code's row.
+   */
+  magicLink?: { id: string; signedInAs?: string; accessCode?: string };
   /**
    * Set when a person pressed a button on an approval card (ADR 0014, Channel and record): the
    * platform's ids and how their chat identity was established, kept in the history entry's detail.

@@ -71,6 +71,7 @@ describe("the assistant field", () => {
         "save-policy-version",
         "save-process-version",
         "send-notice-again",
+        "set-access-code",
         "set-permission-mode",
         "update-comment",
         "update-organization-settings",

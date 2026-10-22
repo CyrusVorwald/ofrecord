@@ -18,6 +18,7 @@ import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
+import { accessCodeStates } from "./access-codes.ts";
 import { actorFor } from "./actor.ts";
 import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
@@ -240,6 +241,8 @@ export async function caseDetail(
         }),
     // The caller's own, as it stands now whatever the instant read (ADR 0012).
     following: await following(ctx.tx, ctx.actor.id, caseId),
+    // As of an instant, a read names no one's code: it is today's state alone (wave 7).
+    access_codes: asOf ? [] : await accessCodeStates(ctx, loaded),
     decisions: decisions.map((d) => ({
       ...d,
       // As of an instant the decider is named as the Decision recorded them, as the Audit package does.

@@ -4,6 +4,7 @@ import { formatDate } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
+import { proofHolds, requiresAccessCode } from "../cases/access-codes.ts";
 import { loadRequirementSpec } from "../cases/catalog.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { ServiceError } from "../errors.ts";
@@ -31,7 +32,9 @@ export type LinkRejection =
   | "revoked"
   | "unknown"
   | "wrong_actor"
-  | "sign_in_required";
+  | "sign_in_required"
+  /** A participant's Requirement asks for an access code this browser has not entered (wave 7). */
+  | "access_code_required";
 
 /** How long a link works, as its notice and its page say it. */
 export const linkLife = (expiresAt: Date): string =>
@@ -45,6 +48,7 @@ export const linkRejectionMessages: Record<LinkRejection, string> = {
   unknown: "This link is not valid",
   wrong_actor: "You are signed in as someone else. This link was sent to another person.",
   sign_in_required: "Sign in to decide.",
+  access_code_required: "Enter your access code first.",
 };
 
 interface IssuedLink {
@@ -386,6 +390,8 @@ interface CheckedLink {
   actorId: string;
   assignmentId: string;
   spec: Requirement | undefined;
+  /** Whether the Requirement asked for an access code and the browser's proof opened it (wave 7). */
+  codeChecked: boolean;
 }
 
 /** The link a post acts under and the Case and Requirement it names. */
@@ -407,6 +413,8 @@ export async function checkMagicLink(
   ctx: OperationContext,
   link: LinkTarget,
   signedInAs: string | undefined,
+  /** The proof of the access code this browser entered, for a Requirement that asks for one (wave 7). */
+  accessCode?: string,
 ): Promise<CheckedLink> {
   const { tx } = ctx;
   const scope = scopeOf(ctx);
@@ -438,7 +446,32 @@ export async function checkMagicLink(
     if (signedInAs === undefined) throw reject("sign_in_required");
     if (signedInAs !== row.actor_id) throw reject("wrong_actor");
   }
-  return { id: row.id, actorId: row.actor_id, assignmentId: row.assignment_id, spec };
+  // A participant's access code, entered on this browser and still the current one (wave 7).
+  const asked = await codeAsked(tx, recipient.kind, spec, link.caseId, row.actor_id, accessCode);
+  if (asked === "refused") throw reject("access_code_required");
+  return {
+    id: row.id,
+    actorId: row.actor_id,
+    assignmentId: row.assignment_id,
+    spec,
+    codeChecked: asked === "checked",
+  };
+}
+
+/**
+ * Whether a participant's Requirement asks for an access code, and if so whether this browser's
+ * proof opens the current one: `none` asked, `checked`, or `refused`.
+ */
+async function codeAsked(
+  tx: Tx,
+  kind: string,
+  spec: Requirement | undefined,
+  caseId: string,
+  actorId: string,
+  proof: string | undefined,
+): Promise<"none" | "checked" | "refused"> {
+  if (kind !== "external_participant" || !requiresAccessCode(spec)) return "none";
+  return (await proofHolds(tx, { caseId, actorId }, proof)) ? "checked" : "refused";
 }
 
 /**
@@ -451,10 +484,16 @@ export async function consumeMagicLink(
   ctx: OperationContext,
   link: LinkTarget,
   signedInAs: string | undefined,
+  accessCode?: string,
 ): Promise<void> {
   const { tx } = ctx;
   const scope = scopeOf(ctx);
-  const row = await checkMagicLink(ctx, link, signedInAs);
+  const row = await checkMagicLink(ctx, link, signedInAs, accessCode);
+  // The decision is identified by the code only where it was asked for and checked here.
+  if (ctx.magicLink?.accessCode && !row.codeChecked) {
+    const { accessCode: _unchecked, ...rest } = ctx.magicLink;
+    ctx.magicLink = rest;
+  }
   await tx.execute(sql`UPDATE magic_links SET used_at = ${scope.now} WHERE id = ${row.id}`);
   await tx.execute(
     sql`UPDATE magic_links SET revoked_at = ${scope.now}

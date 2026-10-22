@@ -59,8 +59,9 @@ import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { boundary } from "./drafts/boundary.ts";
 import { draftOperations } from "./drafts/operations.ts";
+import { accessCodeGate, accessCodeOperations, tryAccessCode } from "./email/access-codes.ts";
 import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
-import { emailComment } from "./email/comment.ts";
+import { emailCantDo, emailComment } from "./email/comment.ts";
 import {
   emailEvidenceUrl,
   emailLanding,
@@ -134,6 +135,7 @@ export { organizationSlug } from "./bootstrap.ts";
 export { type CaseHeading, startedSentence } from "./cases/summary.ts";
 export { commentHtml } from "./comments/html.ts";
 export { fileSizeText, fileTooLarge } from "./documents/files.ts";
+export type { AccessGate } from "./email/access-codes.ts";
 export type {
   Blocked,
   LandingComment,
@@ -185,6 +187,7 @@ export const operations = [
   listWorkSignals,
   ...delegationOperations,
   ...sendAgainOperations,
+  ...accessCodeOperations,
   ...formOperations,
   ...policyOperations,
   ...documentOperations,
@@ -373,7 +376,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     emailLanding: (link: ResolvedLink, secret: string, signedInAs?: string) =>
       emailLanding(options, link, secret, signedInAs),
     /** What an External Participant's link shows them, and nothing else (2; `ParticipantView`). */
-    participantView: (link: ResolvedLink) => participantView(options, link),
+    participantView: (link: ResolvedLink, proof?: string) => participantView(options, link, proof),
     /** The Case and the Decision a used link recorded, for its recipient (`UsedLinkView`). */
     emailUsedLink: (used: Parameters<typeof emailUsedLink>[1]) => emailUsedLink(options, used),
     /** What the page of a link that did not open shows beside its heading (`RejectedLinkView`). */
@@ -393,6 +396,14 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** Posts a top-level comment on the link's Case on channel email, leaving the link usable. */
     emailComment: (link: ResolvedLink, input: { signedInAs?: string; body: string }) =>
       emailComment(executor, link, input),
+    /** "I can't do this": a comment telling whoever manages the case why, the link unused (wave 7). */
+    emailCantDo: (link: ResolvedLink, input: { signedInAs?: string; reason: string }) =>
+      emailCantDo(executor, link, input),
+    /** Where a participant's page stands on its access code, given the proof this browser holds (wave 7). */
+    accessCodeGate: (link: ResolvedLink, proof: string | undefined) =>
+      accessCodeGate(executor, link, proof),
+    /** A code typed on a participant's page: the proof when right, else the try counted (wave 7). */
+    tryAccessCode: (link: ResolvedLink, code: string) => tryAccessCode(executor, link, code),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
     /** Approval cards in Teams and Slack (ADR 0014); absent where the profile selects no chat adapter. */
