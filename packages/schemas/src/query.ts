@@ -441,7 +441,7 @@ const legacyConditions: {
 };
 const legacyCaseFilterKeys = Object.keys(legacyConditions) as (keyof LegacyCaseFilters)[];
 
-/** The flat filters given, as conditions of the tree joined with AND; undefined when none is given. */
+/** The flat filters given, as conditions of the tree to join with AND; none when none is given. */
 export function legacyCaseFilter(flat: LegacyCaseFilters): QueryFilter[] {
   return legacyCaseFilterKeys.flatMap((key) => {
     const value = flat[key];
@@ -460,11 +460,18 @@ function aliasOf(f: QueryFilter): [keyof LegacyCaseFilters, string | boolean] | 
       : null;
   }
   if (!isCondition(f)) return null;
+  const value = singleValue(f);
+  if (value === undefined) return null;
   for (const key of legacyCaseFilterKeys) {
-    const value = singleValue(f);
-    if (value === undefined) return null;
     const made = (legacyConditions[key] as (v: unknown) => QueryFilter)(value);
-    if (JSON.stringify(made) === JSON.stringify(f)) return [key, value];
+    if (
+      isCondition(made) &&
+      made.field === f.field &&
+      made.op === f.op &&
+      Array.isArray(made.value) === Array.isArray(f.value) &&
+      singleValue(made) === value
+    )
+      return [key, value];
   }
   return null;
 }
