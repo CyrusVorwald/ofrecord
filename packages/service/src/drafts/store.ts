@@ -9,6 +9,7 @@ import type {
 } from "@ofrecord/schemas";
 import { contracts } from "@ofrecord/schemas";
 import type { listDrafts } from "@ofrecord/schemas/contracts/drafts";
+import { reviewedInput, sameReviewedInput } from "@ofrecord/schemas/draft-input";
 import type { Span } from "@ofrecord/schemas/provenance";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
@@ -68,8 +69,8 @@ export interface SentDraft {
 export const draftColumns = sql`id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version, drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at`;
 
 /** The hash the record keeps of a Draft's original input, in place of its text. */
-export const inputHashOf = (operation: string, input: unknown) =>
-  sha256Hex(canonical({ operation, input }));
+export const inputHashOf = (operation: string, input: Record<string, unknown>) =>
+  sha256Hex(canonical({ operation, input: reviewedInput(input) }));
 
 /** How long a client's same call answers the same Draft rather than making another. */
 const RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -108,7 +109,7 @@ export const effectiveInput = (row: Pick<DraftRow, "input" | "amended_input">) =
   row.amended_input ?? row.input;
 
 export const isEdited = (row: Pick<DraftRow, "input" | "amended_input">) =>
-  row.amended_input !== null && canonical(row.amended_input) !== canonical(row.input);
+  row.amended_input !== null && !sameReviewedInput(row.amended_input, row.input);
 
 /**
  * Where a Draft's Case stands now: its version, and whether the act can no longer be taken, since

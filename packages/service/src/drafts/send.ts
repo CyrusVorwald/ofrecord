@@ -1,4 +1,5 @@
-import { canonical, isPerson } from "@ofrecord/engine";
+import { isPerson } from "@ofrecord/engine";
+import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { changesSince } from "../cases/history-names.ts";
@@ -68,7 +69,8 @@ async function ready(
   asked: { draft_id: string; input: Record<string, unknown>; base_version: number | null },
 ): Promise<{ row: DraftRow; base: number | null; replay: boolean }> {
   const row = await readDraft(ctx.tx, asked.draft_id, true);
-  const shown = canonical(asked.input) === canonical(effectiveInput(row));
+  // The version is the base's to hold, so an input sent without it is still the one shown.
+  const shown = sameReviewedInput(asked.input, effectiveInput(row));
   if (row.status === "sent" && shown) return { row, base: row.base_version, replay: true };
   if (row.status !== "open") throw new ServiceError("conflict", closedSentence[row.status]);
   if (!shown)

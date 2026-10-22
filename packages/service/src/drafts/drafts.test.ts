@@ -195,6 +195,44 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     });
   });
 
+  it("answers a repeated call with its Draft whatever case version it names, and a redraft after the case moved with the stale one", async () => {
+    const c = await h.purchaseToApproval();
+    const decide = {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      requirement_id: "approval",
+      outcome: "Approve",
+    };
+    const version = (c.case as { version: number }).version;
+    const first = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: version },
+      mcp,
+    );
+    const again = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: version },
+      mcp,
+    );
+    expect(again.body.draft.id).toBe(first.body.draft.id);
+    await h.run(
+      "claim-assignment",
+      "approver",
+      { project_id: h.organization.projectId, case_id: c.case.id, requirement_id: "approval" },
+      web,
+    );
+    const moved = await h.run<Detail>("get-draft", "approver", { draft_id: first.body.draft.id });
+    const redrafted = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: moved.case_version },
+      mcp,
+    );
+    expect(redrafted.body.draft).toMatchObject({ id: first.body.draft.id, status: "stale" });
+  });
+
   it("tells the owner's open pages, in the same transaction, when a Draft is sent or superseded", async () => {
     const changes = (draftId: string) =>
       h
