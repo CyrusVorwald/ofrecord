@@ -18,7 +18,7 @@ export interface AuditFilingsPort {
   /**
    * Filings with a fiscal year end on or after `since`, newest first, one per fiscal year end; an
    * empty list for a UEI the registry does not know. Refuses `invalid_input` for a malformed UEI or
-   * day before any call, and `timeout` or `provider_error` as `boundedFetch` does. A message never
+   * day before any call, and `timeout` or `provider_error` as the vendor client does. A message never
    * names the UEI.
    */
   lookup(input: { uei: string; since: string; signal?: AbortSignal }): Promise<AuditFiling[]>;
