@@ -6,13 +6,19 @@ import {
   type TranscriptionInput,
 } from "@ofrecord/ports";
 import { transcriptionContract } from "@ofrecord/ports/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { handWritten, response } from "./fixtures/replies.ts";
 import { googleTranscription } from "./index.ts";
 import { resultsOf } from "./messages.ts";
 import { decode, embedded, scalar, text } from "./protobuf.ts";
 
-type Behaviour = "answers" | "stalls" | "fails";
+/**
+ * `lags` finalizes each second only once the next arrives, and the last one 150 ms after the stream
+ * is half-closed, as Google finalizes the old stream's tail after a roll-over; `silent` reads the
+ * audio and finalizes nothing; `goaway` answers as `answers` and sends a GOAWAY once its first
+ * stream ends, as Google does to move a client to a new connection.
+ */
+type Behaviour = "answers" | "stalls" | "fails" | "lags" | "silent" | "goaway";
 
 interface Call {
   headers: Record<string, string | string[] | undefined>;
@@ -72,6 +78,7 @@ async function speech(behaviour: Behaviour = "answers", grpcStatus = "7") {
       return;
     }
     let heard = 0;
+    const final = (n: number) => stream.write(grpcFrame(response(`second ${n}`, true, n * 1000)));
     stream.on(
       "data",
       readFrames((m) => {
@@ -84,14 +91,23 @@ async function speech(behaviour: Behaviour = "answers", grpcStatus = "7") {
         call.audioBytes += (embedded(fields, 5)[0] as Uint8Array).length;
         while ((heard + 1) * 1000 <= call.audioBytes / AUDIO_BYTES_PER_MS) {
           heard += 1;
+          if (behaviour === "silent") continue;
           stream.write(grpcFrame(response(`second ${heard}`, false, heard * 1000 - 500)));
-          stream.write(grpcFrame(response(`second ${heard}`, true, heard * 1000)));
+          if (behaviour !== "lags") final(heard);
+          else if (heard > 1) final(heard - 1);
         }
       }),
     );
     stream.on("end", () => {
-      stream.on("wantTrailers", () => stream.sendTrailers({ "grpc-status": "0" }));
-      stream.end();
+      stream.on("wantTrailers", () => {
+        stream.sendTrailers({ "grpc-status": "0" });
+        if (behaviour === "goaway") stream.session?.goaway();
+      });
+      if (behaviour !== "lags") return void stream.end();
+      setTimeout(() => {
+        if (heard) final(heard);
+        stream.end();
+      }, 150);
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -145,7 +161,16 @@ transcriptionContract(
   { resumes: true, stalls: true },
 );
 
-async function transcribe(url: string, inputs: TranscriptionInput[], extra = {}) {
+/**
+ * Each input written in turn, and the session's events. With `finals`, a write waits first until
+ * that many finals are in, as live audio arrives a second at a time while Google answers.
+ */
+async function transcribe(
+  url: string,
+  inputs: TranscriptionInput[],
+  extra = {},
+  finals?: (i: number) => number,
+) {
   const port = await googleTranscription({ ...options(url), ...extra });
   const session = port?.open({ language: "en-US" });
   if (!session) throw new Error("No session.");
@@ -154,11 +179,20 @@ async function transcribe(url: string, inputs: TranscriptionInput[], extra = {})
     for await (const e of session.events) out.push(e);
   })();
   read.catch(() => undefined);
-  for (const i of inputs) await session.write(i);
+  for (const [i, input] of inputs.entries()) {
+    const wanted = finals?.(i) ?? 0;
+    await vi.waitFor(() => expect(out.filter((e) => e.kind === "final").length).toBe(wanted));
+    await session.write(input);
+  }
   await session.end();
   await read;
   return out;
 }
+
+const spans = (out: TranscriptionEvent[]) =>
+  out
+    .flatMap((e) => (e.kind === "final" ? [[e.segment.startsMs, e.segment.endsMs]] : []))
+    .sort((a, b) => (a[0] as number) - (b[0] as number));
 
 describe("google-stt transcription", () => {
   it("calls StreamingRecognize at the US host's path, as the bearer, naming the inline recognizer", async () => {
@@ -217,12 +251,15 @@ describe("google-stt transcription", () => {
     }
   });
 
-  it("rolls each stream over before Google's limit, counting times on across streams", async () => {
+  it("rolls a stream over at its first final past the mark, counting times on across streams", async () => {
     const live = await speech();
     try {
-      const out = await transcribe(live.url, [second(0), second(0), second(0)], {
-        rollOverMs: 2000,
-      });
+      const out = await transcribe(
+        live.url,
+        [second(0), second(0), second(0)],
+        { rollOverMs: 2000 },
+        (i) => i,
+      );
       expect(live.calls).toHaveLength(2);
       const finals = out.flatMap((e) => (e.kind === "final" ? [e.segment] : []));
       expect(finals.map((s) => [s.text, s.startsMs, s.endsMs])).toEqual([
@@ -232,6 +269,65 @@ describe("google-stt transcription", () => {
       ]);
     } finally {
       await live.close();
+    }
+  });
+
+  it("ends a stream that heard no final within its grace after the mark, before Google's limit", async () => {
+    const silent = await speech("silent");
+    try {
+      await transcribe(
+        silent.url,
+        Array.from({ length: 53 }, () => second(0)),
+        {
+          rollOverMs: 2000,
+        },
+      );
+      // 2 s and its 50 s of grace, then a new stream.
+      expect(silent.calls.map((c) => c.audioBytes / AUDIO_BYTES_PER_MS)).toEqual([52_000, 1000]);
+    } finally {
+      await silent.close();
+    }
+  });
+
+  it("keeps each stream's own clock, so a final the old stream sends late moves no other's", async () => {
+    const lags = await speech("lags");
+    try {
+      const inputs = [second(0), second(0), second(0), second(0)];
+      const out = await transcribe(
+        lags.url,
+        inputs,
+        { rollOverMs: 2000 },
+        (i) => [0, 0, 1, 1][i] ?? 0,
+      );
+      expect(lags.calls).toHaveLength(2);
+      expect(spans(out)).toEqual([
+        [0, 1000],
+        [1000, 2000],
+        [2000, 3000],
+        [3000, 4000],
+      ]);
+    } finally {
+      await lags.close();
+    }
+  });
+
+  it("opens a new connection after Google's GOAWAY, never failing the capture on the old one", async () => {
+    const goaway = await speech("goaway");
+    try {
+      const out = await transcribe(
+        goaway.url,
+        [second(0), second(0), second(0)],
+        { rollOverMs: 1000 },
+        (i) => i,
+      );
+      expect(goaway.calls).toHaveLength(3);
+      expect(spans(out)).toEqual([
+        [0, 1000],
+        [1000, 2000],
+        [2000, 3000],
+      ]);
+    } finally {
+      await goaway.close();
     }
   });
 
