@@ -1,4 +1,5 @@
 import type { DelegationRow } from "@ofrecord/schemas";
+import { localTime } from "@ofrecord/schemas/wall-time";
 import { keys } from "@/lib/keys";
 import type { Undo } from "@/lib/writes";
 
@@ -58,39 +59,16 @@ export function delegationGroups(
 const holds = (d: DelegationRow) => d.standing === "in_force" || d.standing === "scheduled";
 
 /** The delegations a revoke of the row would end: those still holding or waiting that the reader may end. */
-export const endedByRevoke = (shown: ShownDelegation): DelegationRow[] =>
+const endedByRevoke = (shown: ShownDelegation): DelegationRow[] =>
   shown.members.filter((m) => holds(m) && m.may_revoke);
 
-/** The wall-clock time `instant` shows in `timeZone`, read as if it were UTC, in milliseconds. */
-function wallTime(instant: number, timeZone: string): number {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
-    })
-      .formatToParts(new Date(instant))
-      .map((p) => [p.type, Number(p.value)]),
-  ) as Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>;
-  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-}
-
 /**
- * The instant `day` (`YYYY-MM-DD`) begins in `timeZone`: its local midnight, as the engine's
- * `localTime` reads one, so a delegation planned on a New York evening for tomorrow waits for New
+ * The instant `day` (`YYYY-MM-DD`) begins in `timeZone`: its local midnight, by the engine's own
+ * rule (`localTime`), so a delegation planned on a New York evening for tomorrow waits for New
  * York's tomorrow, never UTC's (wave 7, SA-6).
  */
-export function zonedMidnight(day: string, timeZone: string): string {
-  const wall = Date.parse(`${day}T00:00:00.000Z`);
-  const first = wall - (wallTime(wall, timeZone) - wall);
-  const found = wall - (wallTime(first, timeZone) - first);
-  return new Date(wallTime(found, timeZone) === wall ? found : first).toISOString();
-}
+export const zonedMidnight = (day: string, timeZone: string): string =>
+  localTime(new Date(`${day}T00:00:00.000Z`), 0, timeZone).toISOString();
 
 /** The day after `day`, `YYYY-MM-DD`. */
 const nextDay = (day: string) =>
