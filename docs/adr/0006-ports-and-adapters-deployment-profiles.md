@@ -19,6 +19,8 @@ Every environment-varying dependency, such as identity, email, storage, keys, do
 - Every external touch goes through a port, even where only one adapter exists.
 - **A port is a required core plus optional members.** What every provider it serves can do is a required member. What only some can do is an optional member that an adapter declares by having it, such as the context source's member check (`checksMember`), email's `deliveryReports`, or chat's `tab`. The core reads the declaration, never the provider's name. A port held to the least capable provider would lose the member check or the delivery reports, which is why the ports are not written that way. This is the shape of the MCP SDK's declared server capabilities.
 
+- **An adapter reads a vendor's answer through a schema at the boundary.** Each field it relies on is parsed by a small zod schema that names only those fields (`vendorShape`), so a missing or mistyped one is `provider_error` where the answer arrives, never the text "undefined" or an Invalid Date stored far from the adapter. A cast or `String()` on a vendor's field is not used for that. The Graph meeting, subscription, message thread and calendar event, and Google's calendar event, are read so today; Slack's answers follow when its held adapter moves.
+
 The ports, the adapter each shape selects for each, and what selects no adapter yet are in [deployment profiles](../deployment-profiles.md), Ports and adapters. Later ports follow the same pattern, among them a port per public registry (ADR 0010) and the chat port (ADR 0014).
 
 **Retries.** One layer tries again, so retries never multiply across layers, as Google's SRE guidance asks:
