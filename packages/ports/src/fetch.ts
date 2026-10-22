@@ -229,7 +229,7 @@ interface FetchLimits {
 
 /**
  * One request and its body as text, on the vendor client's core, for the adapters not yet moved to
- * `vendorClient`: Slack, and claude until it takes Anthropic's SDK. It goes once they move.
+ * `vendorClient`: Slack alone. It goes once Slack moves.
  */
 export async function boundedFetch(
   url: string,
