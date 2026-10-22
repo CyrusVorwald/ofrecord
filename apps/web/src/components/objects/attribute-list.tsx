@@ -100,9 +100,10 @@ const Words = ({ words }: { words: unknown[] }) => (
  * The attributes as Attio's table (wave 7, OR-10): Name, Type, Flags, and Used by side by side
  * from 768 px, one line each; on a phone the name over the rest.
  */
-const rowGrid =
-  "flex flex-col gap-0.5 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.7fr)_minmax(0,1.6fr)] md:items-baseline md:gap-x-4";
+const rowGrid = "flex flex-col gap-0.5 md:grid md:grid-cols-12 md:items-baseline md:gap-x-4";
 const rowPad = "px-3 py-2 max-md:min-h-11";
+/** Each column's share of the twelve: Name, Type, Flags, Used by. */
+const cols = ["md:col-span-4", "md:col-span-2", "md:col-span-3", "md:col-span-3"] as const;
 
 /** What uses an attribute, in a few words: "Purchase approval, the form Purchase request". */
 const usedByWords = (uses: AttributeUses) => {
@@ -133,12 +134,12 @@ function Summary({
     .join(", ");
   return (
     <span className={rowGrid}>
-      <span className="flex min-w-0 items-baseline gap-2">
+      <span className={cn(cols[0], "flex min-w-0 items-baseline gap-2")}>
         <Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
         <span className="font-medium break-words">{a.name}</span>
         {names && <span className="text-xs text-muted-foreground">Names each record</span>}
       </span>
-      <span className="min-w-0 text-muted-foreground max-md:pl-5.5">
+      <span className={cn(cols[1], "min-w-0 text-muted-foreground max-md:pl-5.5")}>
         <Words
           words={[
             typeOf(a, objects),
@@ -148,14 +149,14 @@ function Summary({
         />
         {options && <span className="block truncate text-xs">{options}</span>}
       </span>
-      <span className="min-w-0 max-md:pl-5.5">
+      <span className={cn(cols[2], "min-w-0 max-md:pl-5.5")}>
         <Words
           words={(Object.keys(flags) as (keyof typeof flags)[]).map((key) => a[key] && flags[key])}
         />
       </span>
       {/* One line from 768 px, as the table's rows are; the whole of it in its title. */}
       <span
-        className="min-w-0 text-muted-foreground max-md:pl-5.5 md:truncate"
+        className={cn(cols[3], "min-w-0 text-muted-foreground max-md:pl-5.5 md:truncate")}
         title={uses && usedByWords(uses)}
       >
         {uses && (
@@ -230,10 +231,10 @@ export function AttributeList({
               "border-b text-xs font-medium text-muted-foreground max-md:hidden",
             )}
           >
-            <span>Name</span>
-            <span>Type</span>
-            <span>Flags</span>
-            <span>{editable ? "Used by" : ""}</span>
+            <span className={cols[0]}>Name</span>
+            <span className={cols[1]}>Type</span>
+            <span className={cols[2]}>Flags</span>
+            <span className={cols[3]}>{editable ? "Used by" : ""}</span>
           </div>
           <ul aria-label="Attributes" className="flex flex-col divide-y">
             {active.map((a) => (
