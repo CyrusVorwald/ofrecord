@@ -123,6 +123,7 @@ const sentences: Record<string, Sentence> = {
   "audit_log.read": () => "Read the audit log.",
   "audit_log.exported": (d) => `Exported ${count(num(d.count) ?? 0, "audit event")} as CSV.`,
   "organization.exported": () => "Exported the whole organization.",
+  "organization.created": () => "Created the organization by signing up.",
   "export.ready": () => "An export was built.",
   "export.downloaded": () => "Downloaded an export.",
   "export.expired": () => "An export expired and its file was removed.",

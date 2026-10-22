@@ -26,6 +26,8 @@ import * as ui from "./styles/classes.gen.ts";
  * cookie encrypted through the KMS port, so nothing about a sign-in in progress is stored.
  */
 export const SIGN_IN_COOKIE = "ofrecord_signin";
+/** Where self-serve sign-up starts and its form posts (sign-up.ts). */
+export const SIGN_UP_PATH = "/auth/sign-up";
 const SIGN_IN_TTL_SECONDS = 10 * 60;
 
 export interface AuthDeps extends CallerDeps {
@@ -34,21 +36,29 @@ export interface AuthDeps extends CallerDeps {
   ports: Ports;
   publicUrl: string;
   defaultOrganizationSlug: string | undefined;
+  /**
+   * Where a sign-in started for a sign-up ends (sign-up.ts): the provider's verified claims, never
+   * a session, since no Member holds them yet. Absent, no sign-in may be for a sign-up.
+   */
+  signedUp?: (c: Context, claims: IdentityClaims) => Promise<Response>;
 }
 
 const Pending = z.object({
   state: z.string(),
   nonce: z.string(),
   codeVerifier: z.string(),
+  /** A sign-in to a Member, or a sign-up's proof of the address, which names no organization. */
+  intent: z.enum(["sign-in", "sign-up"]).default("sign-in"),
   organization: z.string(),
   returnTo: z.string(),
   startedAt: z.number(),
 });
-export type Pending = z.infer<typeof Pending>;
+/** What a sign-in in progress carries, as sealed: a sign-in unless it says it is a sign-up. */
+export type Pending = z.input<typeof Pending>;
 
 /** Same-origin paths only, so a sign-in never lands on another site; the browser's own parsing decides. */
 /** How the provider says the person signed in, each part null when it said nothing. */
-const signInOf = (claims: IdentityClaims): SignIn => ({
+export const signInOf = (claims: IdentityClaims): SignIn => ({
   methods: claims.authMethods ?? null,
   contextClass: claims.authContextClass ?? null,
   at: claims.authTime ?? null,
@@ -69,28 +79,50 @@ export function safeReturnTo(value: string | undefined, publicUrl: string): stri
   return path.startsWith("//") ? "/" : path;
 }
 
-const secure = (publicUrl: string) => new URL(publicUrl).protocol === "https:";
+export const secure = (publicUrl: string) => new URL(publicUrl).protocol === "https:";
 
-/** Seals the values a sign-in in progress carries; exported so a test can mint an expired one. */
-export async function seal(ports: Ports, pending: Pending): Promise<string> {
+/** The session cookie a completed sign-in, or sign-up, sets. */
+export function setSessionCookie(c: Context, token: string, publicUrl: string) {
+  setCookie(c, SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: secure(publicUrl),
+    path: "/",
+    maxAge: SESSION_TTL_SECONDS,
+  });
+}
+
+/** Seals `value` through the KMS port for one `purpose`, as a cookie's value. */
+export async function sealFor(ports: Ports, purpose: string, value: unknown): Promise<string> {
   const bytes = await ports.kms.encrypt({
-    plaintext: new TextEncoder().encode(JSON.stringify(pending)),
-    context: { purpose: "sign-in" },
+    plaintext: new TextEncoder().encode(JSON.stringify(value)),
+    context: { purpose },
   });
   return Buffer.from(bytes).toString("base64url");
 }
 
-async function unseal(ports: Ports, sealed: string): Promise<Pending | null> {
+/** What `sealFor` sealed for `purpose`, read as `schema`; null for anything else. */
+export async function unsealFor<T>(
+  ports: Ports,
+  purpose: string,
+  sealed: string,
+  schema: z.ZodType<T>,
+): Promise<T | null> {
   try {
     const bytes = await ports.kms.decrypt({
       ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-      context: { purpose: "sign-in" },
+      context: { purpose },
     });
-    return Pending.parse(JSON.parse(new TextDecoder().decode(bytes)));
+    return schema.parse(JSON.parse(new TextDecoder().decode(bytes)));
   } catch {
     return null;
   }
 }
+
+/** Seals the values a sign-in in progress carries; exported so a test can mint an expired one. */
+export const seal = (ports: Ports, pending: Pending) => sealFor(ports, "sign-in", pending);
+
+const unseal = (ports: Ports, sealed: string) => unsealFor(ports, "sign-in", sealed, Pending);
 
 /**
  * A small server-rendered page for a sign-in that did not complete; no script, one link. It names
@@ -128,10 +160,97 @@ function failureStatus(error: unknown): 403 | 404 | 500 | 503 {
   return error.status === 503 ? 503 : 500;
 }
 
+/** A failure that refused no one: the provider or a service is away (503), or broke (500). */
+function unavailable(c: Context, status: 500 | 503, error: unknown, tryAgain: string) {
+  if (status === 503) {
+    return failurePage(c, 503, "Sign-in is unavailable", (error as Error).message, { tryAgain });
+  }
+  console.error(c.get("requestId"), error);
+  return failurePage(c, 500, "Sign-in did not complete", "Something went wrong. Try again later.", {
+    tryAgain,
+  });
+}
+
+/**
+ * Sends the browser to the identity provider, the values the callback checks sealed in a short
+ * cookie: for a sign-in to `organization`, or for a sign-up (sign-up.ts), which names none. The
+ * person's address and `prompt=login`, when the request gives them, go to the provider.
+ */
+export async function startSignIn(
+  c: Context,
+  deps: Pick<AuthDeps, "ports" | "publicUrl" | "clock">,
+  start: { intent: Pending["intent"]; organization: string; returnTo: string; tryAgain: string },
+) {
+  const redirectUri = `${new URL(deps.publicUrl).origin}/auth/callback`;
+  const loginHint = c.req.query("login_hint");
+  let begun: SignInStart;
+  try {
+    begun = await deps.ports.identity.beginSignIn({
+      redirectUri,
+      ...(loginHint ? { loginHint } : {}),
+      ...(c.req.query("prompt") === "login" ? { prompt: "login" as const } : {}),
+    });
+  } catch (error) {
+    return unavailable(c, isPortError(error) ? 503 : 500, error, start.tryAgain);
+  }
+  const pending: Pending = {
+    state: begun.state,
+    nonce: begun.nonce,
+    codeVerifier: begun.codeVerifier,
+    intent: start.intent,
+    organization: start.organization,
+    returnTo: start.returnTo,
+    startedAt: deps.clock.now().getTime(),
+  };
+  setCookie(c, SIGN_IN_COOKIE, await seal(deps.ports, pending), {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: secure(deps.publicUrl),
+    path: "/auth",
+    maxAge: SIGN_IN_TTL_SECONDS,
+  });
+  return c.redirect(begun.url, 302);
+}
+
+/**
+ * A callback that did not complete: the provider or a service away or broken (500, 503), refused
+ * by no one; or a refusal, recorded in the organization a sign-in named, which asks the provider
+ * for credentials again. A sign-up starts again from its own page and names no organization.
+ */
+async function didNotComplete(
+  c: Context,
+  deps: AuthDeps,
+  pending: z.output<typeof Pending>,
+  error: unknown,
+) {
+  const status = failureStatus(error);
+  const again = (fresh: boolean) =>
+    pending.intent === "sign-up"
+      ? `${SIGN_UP_PATH}${fresh ? "?prompt=login" : ""}`
+      : signInPath(pending.organization, fresh);
+  if (status === 500 || status === 503) return unavailable(c, status, error, again(false));
+  const { code, message } = error as { code: string; message: string };
+  // Audited, and on the request's access log line, where an operator reading the server sees it.
+  c.set("accessNote", `sign_in.failed: ${code}`);
+  if (pending.intent === "sign-in")
+    await deps.service.sessions.recordFailure({
+      organizationSlug: pending.organization,
+      reason: code,
+      channel: WEB_CHANNEL,
+    });
+  const organization = await deps.service.findOrganization(pending.organization);
+  return failurePage(c, status, "Sign-in did not complete", message, {
+    tryAgain: again(true),
+    organization: organization?.name,
+  });
+}
+
+/** The sign-in of an organization, asking the provider for credentials again when `fresh`. */
+const signInPath = (organization: string, fresh = false) =>
+  `/auth/sign-in?organization=${encodeURIComponent(organization)}${fresh ? "&prompt=login" : ""}`;
+
 export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
   const redirectUri = `${new URL(deps.publicUrl).origin}/auth/callback`;
-  const signInPath = (organization: string, fresh = false) =>
-    `/auth/sign-in?organization=${encodeURIComponent(organization)}${fresh ? "&prompt=login" : ""}`;
 
   /** No organization named, or a name no organization can have: the fallback, if any, is a way on. */
   const whichOrganization = (c: Context, named: string | undefined) =>
@@ -143,55 +262,17 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
       { tryAgain: deps.defaultOrganizationSlug ? "/auth/sign-in" : undefined },
     );
 
-  /** A failure that refused no one: the provider or a service is away (503), or broke (500). */
-  const unavailable = (c: Context, status: 500 | 503, error: unknown, tryAgain: string) => {
-    if (status === 503) {
-      return failurePage(c, 503, "Sign-in is unavailable", (error as Error).message, { tryAgain });
-    }
-    console.error(c.get("requestId"), error);
-    return failurePage(
-      c,
-      500,
-      "Sign-in did not complete",
-      "Something went wrong. Try again later.",
-      {
-        tryAgain,
-      },
-    );
-  };
-
   app.get("/auth/sign-in", async (c) => {
     const organization = c.req.query("organization") || deps.defaultOrganizationSlug;
     if (!organization || !organizationSlug.test(organization)) {
       return whichOrganization(c, organization);
     }
-    const loginHint = c.req.query("login_hint");
-    let start: SignInStart;
-    try {
-      start = await deps.ports.identity.beginSignIn({
-        redirectUri,
-        ...(loginHint ? { loginHint } : {}),
-        ...(c.req.query("prompt") === "login" ? { prompt: "login" as const } : {}),
-      });
-    } catch (error) {
-      return unavailable(c, isPortError(error) ? 503 : 500, error, signInPath(organization));
-    }
-    const pending: Pending = {
-      state: start.state,
-      nonce: start.nonce,
-      codeVerifier: start.codeVerifier,
+    return startSignIn(c, deps, {
+      intent: "sign-in",
       organization,
       returnTo: safeReturnTo(c.req.query("return_to"), deps.publicUrl),
-      startedAt: deps.clock.now().getTime(),
-    };
-    setCookie(c, SIGN_IN_COOKIE, await seal(deps.ports, pending), {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: secure(deps.publicUrl),
-      path: "/auth",
-      maxAge: SIGN_IN_TTL_SECONDS,
+      tryAgain: signInPath(organization),
     });
-    return c.redirect(start.url, 302);
   });
 
   app.get("/auth/callback", async (c) => {
@@ -224,6 +305,8 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
         nonce: pending.nonce,
         codeVerifier: pending.codeVerifier,
       });
+      // A sign-up's proof of the address goes on to make the organization; no Member holds it yet.
+      if (pending.intent === "sign-up" && deps.signedUp) return await deps.signedUp(c, claims);
       const signedIn = await deps.service.signIn({
         organizationSlug: pending.organization,
         claims,
@@ -235,33 +318,10 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
         signIn: signInOf(claims),
         channel: WEB_CHANNEL,
       });
-      setCookie(c, SESSION_COOKIE, created.token, {
-        httpOnly: true,
-        sameSite: "Lax",
-        secure: secure(deps.publicUrl),
-        path: "/",
-        maxAge: SESSION_TTL_SECONDS,
-      });
+      setSessionCookie(c, created.token, deps.publicUrl);
       return c.redirect(pending.returnTo, 302);
     } catch (error) {
-      // Only a refusal is recorded, and only a refusal asks the provider for credentials again.
-      const status = failureStatus(error);
-      if (status === 500 || status === 503) {
-        return unavailable(c, status, error, signInPath(pending.organization));
-      }
-      const { code, message } = error as { code: string; message: string };
-      // Audited, and on the request's access log line, where an operator reading the server sees it.
-      c.set("accessNote", `sign_in.failed: ${code}`);
-      await deps.service.sessions.recordFailure({
-        organizationSlug: pending.organization,
-        reason: code,
-        channel: WEB_CHANNEL,
-      });
-      const organization = await deps.service.findOrganization(pending.organization);
-      return failurePage(c, status, "Sign-in did not complete", message, {
-        tryAgain: signInPath(pending.organization, true),
-        organization: organization?.name,
-      });
+      return didNotComplete(c, deps, pending, error);
     }
   });
 

@@ -29,6 +29,7 @@ import { PERMISSIONS_POLICY, pageHeaders } from "./pages.ts";
 import { type Profile, SLACK_ACTIONS_PATH, serviceFor, TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
 import { signOutTarget } from "./sign-out.ts";
+import { bindSignUp } from "./sign-up.ts";
 import { bindVerify, VERIFY_PATH } from "./verify.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
@@ -198,12 +199,20 @@ export function createApp(options: AppOptions): App {
       );
     });
   if (profile.devClock) bindDevClock(app, profile.clock);
+  const signedUp = bindSignUp(app, {
+    service,
+    clock,
+    ports: profile.ports,
+    publicUrl: profile.publicUrl,
+    signUp: profile.signUp,
+  });
   bindAuth(app, {
     service,
     clock,
     ports: profile.ports,
     publicUrl: profile.publicUrl,
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
+    ...(profile.signUp.offered ? { signedUp } : {}),
   });
   bindEmail(app, {
     service,

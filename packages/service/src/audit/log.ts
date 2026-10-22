@@ -157,6 +157,11 @@ export const auditKinds = [
   "audit_log.exported",
   /** The whole organization asked for as a ZIP, before anything is read (wave 7, SET-X6). */
   "organization.exported",
+  /**
+   * An Organization made by its first administrator's own sign-up, with the domain of the address
+   * the identity provider verified (wave 7, OWN-2); an operator's command records none.
+   */
+  "organization.created",
   /** An export built, with its file's SHA-256, size, and counts; downloaded; its file removed at expiry. */
   "export.ready",
   "export.downloaded",

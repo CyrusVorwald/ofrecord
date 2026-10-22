@@ -10,6 +10,11 @@ export interface IdentityClaims {
   subject: string;
   email?: string;
   emailVerified?: boolean;
+  /**
+   * The person's name as the provider holds it (`name`, else `given_name` and `family_name`),
+   * which a sign-up offers as the new administrator's own (wave 7, OWN-2).
+   */
+  name?: string;
   /** The raw ID token, kept for `id_token_hint` at sign-out; never read for claims. */
   idToken?: string;
   /**

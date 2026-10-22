@@ -1,4 +1,4 @@
-import type { ChatInbound, ChatPlatform, DeliveryReport } from "@ofrecord/ports";
+import type { ChatInbound, ChatPlatform, DeliveryReport, IdentityClaims } from "@ofrecord/ports";
 import { installationOperations } from "./apps/installations.ts";
 import {
   issueInstallationToken,
@@ -103,6 +103,7 @@ import {
   consentedMicrosoftTenant,
   finishMicrosoftTenant,
 } from "./organization/microsoft-tenant.ts";
+import { organizationsOfIdentity, signUp, signUpAddress } from "./organization/sign-up.ts";
 import type { MemberInput } from "./organization/writes.ts";
 import { pageOperations } from "./pages/operations.ts";
 import { deniedOperations, permissionOperations } from "./permissions/operations.ts";
@@ -158,6 +159,7 @@ export {
   type VersionDraftNotice,
 } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
+export { windowLimiter } from "./limiter.ts";
 export {
   type CaptureConnection,
   type CaptureSocket,
@@ -165,6 +167,7 @@ export {
 } from "./meetings/relay.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
+export type { SignUpOutcome, SignUpRefusal } from "./organization/sign-up.ts";
 export type {
   CallerContext,
   ServiceDefaults,
@@ -324,6 +327,17 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       createMember(db, session, { ...input, now: clock.now() }),
     findOrganization: (slug: string) => findOrganization(db, slug),
     /** Adds the Role grants a Member lacks; answers how many were added. */
+    /**
+     * Self-serve sign-up (wave 7, OWN-2): whether a verified sign-in may make an Organization, the
+     * Organizations its identity is already in, and making one with its first administrator.
+     */
+    signUp: {
+      address: signUpAddress,
+      organizationsOf: (identity: { issuer: string; subject: string }) =>
+        organizationsOfIdentity(db, identity),
+      create: (input: { claims: IdentityClaims; form: unknown; channel: string }) =>
+        signUp(db, { ...input, now: clock.now(), ceilingSeen: offeredCeiling(options) }),
+    },
     /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */
     signIn: (input: Omit<Parameters<typeof signIn>[1], "now">) =>
       signIn(db, { ...input, now: clock.now() }),

@@ -18,6 +18,7 @@ import {
   signInPage,
 } from "./email-pages.ts";
 import { notice, pageHeaders } from "./pages.ts";
+import { formPage, notOffered, refusedPage } from "./sign-up.ts";
 import { classesOf, undefinedClasses } from "./testing/page-classes.ts";
 import { keysPage, notVerifiedPage, verifiedPage, verifyFormPage } from "./verify.ts";
 
@@ -644,6 +645,34 @@ app.get("/participant/acknowledged", (c) =>
     done: "Acknowledged",
   }),
 );
+// Self-serve sign-up (wave 7, OWN-2): the form, empty, with its problems, and the refusals.
+const signUpView = {
+  email: "ana@ferncliff.org",
+  typed: { organization_name: "", display_name: "Ana Ruiz" },
+  issues: [],
+  memberOf: [{ slug: "kettle", name: "Kettle Basin" }],
+};
+app.get("/sign-up", (c) => formPage(c, 200, signUpView));
+app.get("/sign-up/problems", (c) =>
+  formPage(c, 422, {
+    ...signUpView,
+    issues: [
+      {
+        path: ["organization_name"],
+        message: "Enter a name for the organization.",
+        code: "invalid_value",
+      },
+    ],
+  }),
+);
+const ana = { issuer: "https://idp.test", subject: "ana", email: "ana@county.gov" };
+const assisted = {
+  signUp: { offered: true, proxyHops: 0, assistedInstallEmail: "sales@ofrecord.example" },
+};
+app.get("/sign-up/government", (c) => refusedPage(c, "government", ana, assisted));
+app.get("/sign-up/throwaway", (c) => refusedPage(c, "throwaway", ana, assisted));
+app.get("/sign-up/unverified", (c) => refusedPage(c, "unverified", ana, assisted));
+app.get("/sign-up/not-offered", (c) => notOffered(c));
 // The failure page of a sign-in whose cookie is gone reads nothing but the clock.
 bindAuth(app, {
   publicUrl: "http://localhost:3000",
@@ -705,6 +734,12 @@ const paths = [
   "/verify/none",
   "/verify/match",
   "/verify/keys",
+  "/sign-up",
+  "/sign-up/problems",
+  "/sign-up/government",
+  "/sign-up/throwaway",
+  "/sign-up/unverified",
+  "/sign-up/not-offered",
 ];
 const text = async (path: string) => (await app.request(path)).text();
 
@@ -733,7 +768,7 @@ describe.each(paths)("the page at %s", (path) => {
 });
 
 describe("the page templates", () => {
-  it.each(["pages.ts", "email-pages.ts", "auth.ts", "verify.ts"])(
+  it.each(["pages.ts", "email-pages.ts", "auth.ts", "verify.ts", "sign-up.ts"])(
     "%s names only design tokens",
     (file) => {
       const source = readFileSync(new URL(file, import.meta.url), "utf8");

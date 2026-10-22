@@ -116,6 +116,18 @@ export const heading = (title: string) =>
 export const lead = (title: string, rest: Markup | Markup[]) =>
   html`<div class="flex flex-col gap-4">${heading(title)}${rest}</div>`;
 
+/** Why a field was refused, between its label and the field, which names it in `aria-describedby`. */
+export const fieldProblem = (id: string, problem: string | undefined) =>
+  problem ? html`<p id="${id}" class="text-sm font-medium text-destructive">${problem}</p>` : "";
+
+/** A field's attributes that point at its problem, when it has one. */
+export const describedBy = (id: string, problem: string | undefined, help = "") =>
+  problem
+    ? html` aria-describedby="${`${help} ${id}`.trim()}" aria-invalid="true"`
+    : help
+      ? html` aria-describedby="${help}"`
+      : "";
+
 /** A page with one heading and one or more sentences. */
 export function notice(
   c: Context,

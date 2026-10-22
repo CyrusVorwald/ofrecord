@@ -20,6 +20,8 @@ import {
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import {
+  describedBy,
+  fieldProblem,
   header,
   heading,
   lead,
@@ -182,18 +184,6 @@ export interface GivenReason {
   kind?: string;
   reason: string;
 }
-
-/** Why a field was refused, between its label and the field, which names it in `aria-describedby`. */
-const fieldProblem = (id: string, problem: string | undefined) =>
-  problem ? html`<p id="${id}" class="text-sm font-medium text-destructive">${problem}</p>` : "";
-
-/** A field's attributes that point at its problem, when it has one. */
-const describedBy = (id: string, problem: string | undefined, help = "") =>
-  problem
-    ? html` aria-describedby="${`${help} ${id}`.trim()}" aria-invalid="true"`
-    : help
-      ? html` aria-describedby="${help}"`
-      : "";
 
 /**
  * Which form a file card's fields post with: a form of its own, where the page has no decision;
