@@ -198,6 +198,16 @@ describe("an address carries the tree as flat filters and the rest", () => {
     );
   });
 
+  it("reads a condition back as its flat filter whatever order its keys were written in", () => {
+    expect(splitFlat({ op: "is", value: true, field: "overdue" } as Filter).flat).toEqual({
+      overdue: true,
+    });
+    expect(splitFlat({ value: ["p1"], op: "any_of", field: "process" } as Filter).flat).toEqual({
+      process_id: "p1",
+    });
+    expect(splitFlat({ field: "process", op: "any_of", value: "p1" } as Filter).flat).toEqual({});
+  });
+
   it("keeps a second condition on one flat name in the rest", () => {
     const tree: Filter = {
       and: [
