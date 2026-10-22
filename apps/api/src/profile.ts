@@ -53,7 +53,7 @@ import {
   type TextCompletionPort,
   type TranscriptionPort,
 } from "@ofrecord/ports";
-import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
+import { MAX_PDF_READ_BYTES, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults, SIGN_UP_PER_DAY } from "@ofrecord/service";
 import { type ProcessClock, processClock, startingShift } from "./clock.ts";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
@@ -291,7 +291,8 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
   const sources: Ports["documentSources"] = {};
   for (const source of l.spec.adapters.document_sources) {
     sources[source] = await build("document_sources", source, {
-      local: () => localFolderSource({ root: l.settings.OFRECORD_DOCUMENTS_DIR }),
+      local: () =>
+        localFolderSource({ root: l.settings.OFRECORD_DOCUMENTS_DIR, maxBytes: MAX_UPLOAD_BYTES }),
     });
   }
   return sources;

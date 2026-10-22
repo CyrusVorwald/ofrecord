@@ -12,6 +12,8 @@ import { PortError } from "@ofrecord/ports";
  */
 export interface LocalFolderSourceOptions {
   root: string;
+  /** A larger file is refused unread: the upload maximum, which the profile passes. */
+  maxBytes: number;
 }
 
 const contentTypes: Record<string, string> = {
@@ -44,7 +46,10 @@ async function sha256(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
-export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentSourcePort {
+export function localFolderSource({
+  root,
+  maxBytes,
+}: LocalFolderSourceOptions): DocumentSourcePort {
   let realRoot: string | undefined;
   const rootPath = async () => {
     if (realRoot) return realRoot;
@@ -145,9 +150,9 @@ export function localFolderSource({ root }: LocalFolderSourceOptions): DocumentS
     },
     async fetch({ itemId, version }) {
       const { real, info } = await locate(itemId, true);
-      // The file is read whole, so it is held to the upload maximum, 256 MB.
-      if (info.size > 256 * 1024 * 1024) {
-        throw new PortError("invalid_item", "That file is larger than 256 MB.");
+      // The file is read whole, so it is held to the upload maximum the profile passes.
+      if (info.size > maxBytes) {
+        throw new PortError("invalid_item", "That file is larger than an upload may be.");
       }
       // The bytes checked are the bytes returned, so a write in between cannot pass as this version.
       const bytes = await readFile(real);
