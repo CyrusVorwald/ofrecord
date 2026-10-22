@@ -1,4 +1,8 @@
-import Anthropic, { APIError } from "@anthropic-ai/sdk";
+import Anthropic, {
+  APIConnectionTimeoutError,
+  APIError,
+  APIUserAbortError,
+} from "@anthropic-ai/sdk";
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
 import {
   accessTokenOf,
@@ -169,8 +173,16 @@ export async function claudeClient(
 }
 
 /** An SDK failure that is not the deadline's as the port's error; `malformed` for one that does not parse. */
-function refusalOf(error: unknown, malformed: () => PortError, drop: () => void): PortError {
+function refusalOf(
+  error: unknown,
+  late: () => PortError,
+  malformed: () => PortError,
+  drop: () => void,
+): PortError {
   if (error instanceof PortError) return error;
+  // The SDK's own timer, or an abort, whichever fired before the deadline's: the time limit.
+  if (error instanceof APIConnectionTimeoutError || error instanceof APIUserAbortError)
+    return late();
   if (error instanceof SyntaxError) return malformed();
   if (!(error instanceof APIError))
     return new PortError("provider_error", "The Claude API could not be reached.");
@@ -205,7 +217,7 @@ export async function within<T>(
     answered = await until(deadline, late, call(api));
   } catch (error) {
     throw error instanceof PortError || !deadline.signal.aborted
-      ? refusalOf(error, malformed, drop)
+      ? refusalOf(error, late, malformed, drop)
       : late();
   }
   // The SDK answers a body that is not JSON as its text.
