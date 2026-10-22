@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { LANDING_HREF, landingHref } from "./citation-landing.ts";
 
@@ -47,5 +48,32 @@ describe("where a citation opens", () => {
     for (const h of hrefs) expect(h).toMatch(LANDING_HREF);
     expect("https://elsewhere.example/projects/x").not.toMatch(LANDING_HREF);
     expect("javascript:alert(1)").not.toMatch(LANDING_HREF);
+  });
+
+  // A Requirement's id is an author's string, so a space or any other character must still give a
+  // link the page schema keeps (schemas B-4).
+  it("gives a link LANDING_HREF keeps for any value, and the value back when read", async () => {
+    const text = fc.string({ minLength: 1, unit: "binary" });
+    await fc.assert(
+      fc.property(text, text, text, (project, requirement, page) => {
+        const toCase = landingHref({
+          to: "case",
+          project_slug: project,
+          case_id: c,
+          requirement,
+          file: page,
+        });
+        expect(toCase).toMatch(LANDING_HREF);
+        expect(new URL(toCase, "https://x.example").searchParams.get("requirement")).toBe(
+          requirement,
+        );
+        expect(
+          landingHref({ to: "page", project_slug: project, case_id: c, page_id: page }),
+        ).toMatch(LANDING_HREF);
+      }),
+    );
+    expect(landingHref({ to: "case", project_slug: "p", case_id: c, requirement: "a b~c" })).toBe(
+      `/projects/p/cases/${c}?requirement=a%20b%7Ec`,
+    );
   });
 });

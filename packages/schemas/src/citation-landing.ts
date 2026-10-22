@@ -32,11 +32,20 @@ export type Landing =
   | { to: "policy"; project_slug: string; policy_slug: string; version: number }
   | { to: "record"; project_slug: string; object_slug: string; record_id: string };
 
-const seg = encodeURIComponent;
+/**
+ * A value as one segment or query value of a landing: every character outside LANDING_HREF's class
+ * percent-encoded, as RFC 3986 reserves `!'()*` and the class refuses `~` (URLSearchParams would
+ * write a space as `+`, which it refuses too).
+ */
+const seg = (value: string) =>
+  encodeURIComponent(value).replace(
+    /[!'()*~]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 
 const query = (pairs: [string, string | undefined][]) => {
   const kept = pairs.filter((p): p is [string, string] => p[1] !== undefined);
-  return kept.length === 0 ? "" : `?${new URLSearchParams(kept).toString()}`;
+  return kept.length === 0 ? "" : `?${kept.map(([k, v]) => `${k}=${seg(v)}`).join("&")}`;
 };
 
 /** The app path a landing opens, as the web's routes name it. */
