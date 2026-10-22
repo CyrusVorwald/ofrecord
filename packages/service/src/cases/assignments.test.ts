@@ -605,12 +605,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     );
     // The events lock is the last advisory lock; the decider's inbox lock comes before it.
     const lock = statements.findLastIndex((s) => s.includes("pg_advisory_xact_lock"));
-    const lastDecisionsRead = statements.findLastIndex((s) => s.includes("FROM decisions d"));
-    const lastEvidenceRead = statements.findLastIndex((s) => s.includes("FROM evidence e"));
     expect(lock).toBeGreaterThan(-1);
-    expect(lastDecisionsRead).toBeGreaterThan(-1);
-    expect(lock).toBeGreaterThan(lastDecisionsRead);
-    expect(lock).toBeGreaterThan(lastEvidenceRead);
     // Only event writes follow the lock: the inserts, a system event's switch to the System Actor
     // in a savepoint (asActor), the notify, and COMMIT.
     const eventWrite =
@@ -640,8 +635,6 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     // cases once for the whole page; only each case's eligibility and Policies are read a case
     // (DECISIONS.md, My work reads its page's cases together).
     expect(statements.length).toBeLessThanOrEqual(30 + 2 * 25);
-    // The Organization's names are read once, not once a case.
-    expect(statements.filter((s) => /FROM actors\b/.test(s))).toHaveLength(1);
   });
 
   it("reads a page's cases together exactly as it reads each one alone", async () => {

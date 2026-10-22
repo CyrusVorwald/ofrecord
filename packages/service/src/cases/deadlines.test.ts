@@ -59,8 +59,8 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     await h.drain();
   };
   const deadlineJobs = (caseId: string) =>
-    admin<{ key: string; completed_at: Date | null }>(
-      sql`SELECT key, completed_at FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${caseId} ORDER BY run_at, key`,
+    admin<{ kind: string; run_at: Date; completed_at: Date | null }>(
+      sql`SELECT payload->>'kind' AS kind, run_at, completed_at FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${caseId} ORDER BY run_at, key`,
     );
   const overdueEvents = (caseId: string, requirementId = "budget") =>
     admin<{ payload: { requirement_id: string; due_at: string } }>(
@@ -167,16 +167,14 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     );
     expect(stored?.due_at.toISOString()).toBe(moved?.dueAt);
     const pending = (await deadlineJobs(c.id)).filter((j) => j.completed_at === null);
-    const row = (await read(c.id)).assignments.find((a) => a.requirement_id === "budget");
-    const key = (kind: string, at: number) =>
-      `deadline:${row?.case_requirement_id}:${kind}:${new Date(at).toISOString()}`;
     const due = (r: typeof set) => new Date(r?.dueAt as string).getTime();
-    expect(pending.map((j) => j.key)).toEqual(
+    // Moving the deadline queues new due and escalate jobs, each to run at its instant.
+    expect(pending.map((j) => [j.kind, j.run_at.getTime()])).toEqual(
       expect.arrayContaining([
-        key("due", due(set)),
-        key("due", due(moved)),
-        key("escalate", due(set) + 48 * HOUR),
-        key("escalate", due(moved) + 48 * HOUR),
+        ["due", due(set)],
+        ["due", due(moved)],
+        ["escalate", due(set) + 48 * HOUR],
+        ["escalate", due(moved) + 48 * HOUR],
       ]),
     );
     // Flagged, never enforced: past the deadline the decision is recorded, with the deadline then.
@@ -396,8 +394,8 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     await applyMigration(h, "0041_deadline_jobs.sql");
     const legal = (await read(c.id)).evaluation.requirements.find((r) => r.id === "legal");
     expect(legal?.status).toBe("blocked");
-    expect((await deadlineJobs(c.id)).map((j) => j.key.endsWith(`:due:${legal?.dueAt}`))).toEqual([
-      true,
+    expect((await deadlineJobs(c.id)).map((j) => [j.kind, j.run_at.toISOString()])).toEqual([
+      ["due", legal?.dueAt],
     ]);
     h.clock.advance(2 * HOUR);
     await h.drain();
