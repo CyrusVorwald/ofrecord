@@ -18,6 +18,9 @@ export const ReturnAskAbout = z
   .meta({ id: "ReturnAskAbout" });
 export type ReturnAskAbout = z.infer<typeof ReturnAskAbout>;
 
+/** What a Return's ask is about, one word for each member of ReturnAskAbout. */
+export type AskKind = "check" | "document" | "field" | "other";
+
 const origins = ["suggested", "named"] as const;
 
 /** An ask as the Decision stores it: numbered and worded by the server. */
