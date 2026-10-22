@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ChatCard, ChatPort, ChatRequest } from "../chat.ts";
-import { isPortError } from "../errors.ts";
+import type { ChatCard, ChatPort, ChatRequest, ChatUser } from "../chat.ts";
+import { isPortError, type PortErrorCode } from "../errors.ts";
 
 /**
  * How a test's token or signature goes wrong, each a request the adapter must refuse. A fixture
@@ -18,10 +18,14 @@ export type Forgery =
   /** Signed by a key the platform publishes but endorses only for another channel, such as Web Chat. */
   | "other-channel-key";
 
+/** The refusals of a post or a rewrite the port documents, which the service branches on. */
+export type ChatSendRefusal = "gone" | "access_revoked" | "rate_limited" | "provider_error";
+
 /**
  * What the chat contract runs against: the adapter, pointed at a stand-in for the platform that
- * signs what it is asked to and records what the adapter sends it; the platform's requests as it
- * sends them, recorded; and the platform's own reading of a card payload.
+ * signs what it is asked to, records what the adapter sends it, and answers the platform's own
+ * refusals when told to; the platform's requests as it sends them, recorded; and the platform's own
+ * reading of a card payload.
  */
 export interface ChatFixture {
   port: ChatPort;
@@ -52,6 +56,20 @@ export interface ChatFixture {
   decisionButtons(payload: unknown): string[];
   /** The card payloads the stand-in received, in order, posts and rewrites alike. */
   sent(): Promise<unknown[]>;
+  /**
+   * Each makes the stand-in answer the adapter's next post or rewrite of a message with the
+   * platform's own refusal of that kind (ADR 0006, section 7). `rate_limited` names a wait and
+   * still slows the adapter after any wait it waits out in place, so the refusal carries the wait.
+   * Every platform has `gone`, `rate_limited`, and `provider_error`; a
+   * platform whose access is a workspace's token also has `access_revoked`.
+   */
+  refuse: Record<"gone" | "rate_limited" | "provider_error", () => void> &
+    Partial<Record<"access_revoked", () => void>>;
+  /**
+   * For a port with `tab`: a single sign-on token the platform issued for this app to `person`, and
+   * tokens it must refuse (another tenant's, another app's, one signed by no key it publishes).
+   */
+  tab?: { person: ChatUser; token(): Promise<string>; forged(): Promise<string[]> };
 }
 
 const card = (actions: ChatCard["actions"], extra: Partial<ChatCard> = {}): ChatCard => ({
@@ -93,12 +111,28 @@ const refused = (e: unknown) => isPortError(e, "invalid_token");
 export function chatContract(
   name: string,
   make: () => ChatFixture | Promise<ChatFixture>,
-  options: { inbound?: boolean } = {},
+  options: { inbound?: boolean; tab?: boolean } = {},
 ) {
   describe(`${name} chat contract`, () => {
+    it("has a tab only when it is run with one", async () => {
+      expect((await make()).port.tab !== undefined).toBe(options.tab === true);
+    });
     if (options.inbound === false) notifyOnly(make);
     else interactive(make);
     sends(make, options.inbound !== false);
+    if (options.tab) tabSignIn(make);
+  });
+}
+
+function tabSignIn(make: () => ChatFixture | Promise<ChatFixture>) {
+  it("signs a person in to its tab by the platform's token for this app, and refuses every other with invalid_token", async () => {
+    const f = await make();
+    if (!(f.port.tab && f.tab)) throw new Error("A tab's fixture gives its tokens.");
+    expect(await f.port.tab.signIn(await f.tab.token())).toEqual(f.tab.person);
+    const forged = await f.tab.forged();
+    expect(forged.length).toBeGreaterThan(0);
+    for (const token of [...forged, "not-a-token"])
+      await expect(f.port.tab.signIn(token)).rejects.toSatisfy(refused);
   });
 }
 
@@ -242,5 +276,33 @@ function sends(make: () => ChatFixture | Promise<ChatFixture>, inbound: boolean)
     const before = (await f.sent()).length;
     await f.port.post({ user, conversation: posted, access }, card([open]));
     expect(await f.sent()).toHaveLength(before + 1);
+  });
+
+  it("refuses a post, and a rewrite where it rewrites, as the platform's refusal says: gone, access revoked, slowed down with the wait it named, or failed", async () => {
+    const f = await make();
+    const user = { tenantId: "tenant-1", userId: "object-1" };
+    const access = { token: "token-1" };
+    const posted = await f.port.post({ user, access }, card([open]));
+    const errorOf = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: unknown) => e,
+      );
+    const codes = Object.keys(f.refuse) as ChatSendRefusal[];
+    for (const code of ["gone", "rate_limited", "provider_error"] as const)
+      expect(codes).toContain(code);
+    for (const code of codes) {
+      const sends: (() => Promise<unknown>)[] = [
+        () => f.port.post({ user, conversation: posted, access }, card([open])),
+      ];
+      if (inbound) sends.push(() => f.port.update(posted, card([open]), access));
+      for (const send of sends) {
+        f.refuse[code]?.();
+        const error = await errorOf(send());
+        expect(isPortError(error) && (error.code as PortErrorCode), code).toBe(code);
+        if (code === "rate_limited")
+          expect((error as { retryAfterMs?: unknown }).retryAfterMs).toBeGreaterThan(0);
+      }
+    }
   });
 }
