@@ -118,10 +118,17 @@ export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
 export class ProviderRefusal<C extends PortErrorCode = PortErrorCode> extends PortError<C> {
   readonly status: number;
   readonly retryAfterMs?: number;
-  constructor(code: C, message: string, said: { status: number; retryAfterMs?: number }) {
+  /** The call already tried once more in place (`waitOnce`), so its caller tries no more. */
+  readonly triedAgain?: true;
+  constructor(
+    code: C,
+    message: string,
+    said: { status: number; retryAfterMs?: number; triedAgain?: true },
+  ) {
     super(code, message);
     this.status = said.status;
     if (said.retryAfterMs !== undefined) this.retryAfterMs = said.retryAfterMs;
+    if (said.triedAgain) this.triedAgain = true;
   }
 }
 

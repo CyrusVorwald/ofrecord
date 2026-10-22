@@ -75,7 +75,8 @@ export function graphTokens(options: {
  * One call with the app's token, made once more with a new token after a 401 the service itself
  * answered, since the held one may have been revoked. The token is had before the call, so a
  * refusal of the token endpoint is never read as the service's own 401. `again` tells the second
- * call it is one, so it never waits in place on top of it (`waitOnce`).
+ * call it is one, so it never waits in place on top of it (`waitOnce`), and a 401 on a call that
+ * already tried once more in place is not tried a third time: one try in place per call.
  */
 export async function withToken<T>(
   token: HeldToken<string>,
@@ -85,7 +86,8 @@ export async function withToken<T>(
   try {
     return await send(bearer, false);
   } catch (error) {
-    if (!(error instanceof ProviderRefusal && error.status === 401)) throw error;
+    if (!(error instanceof ProviderRefusal && error.status === 401) || error.triedAgain)
+      throw error;
     token.drop();
     return send(await token.get(), true);
   }
