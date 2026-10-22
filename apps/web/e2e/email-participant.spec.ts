@@ -233,6 +233,16 @@ test("an external participant adds her reports and submits from her emailed page
         const url = `${href.slice(0, href.lastIndexOf("/"))}/${id}`;
         expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(404);
       }
+      // Submit with nothing new is refused: the file sent back cannot answer its own ask (O8).
+      await page.getByRole("button", { name: "Submit" }).click();
+      await expect(
+        page.getByText(
+          "Quarter 1 reports is not ready for Submit. A new performance report is missing, since the last one was sent back.",
+        ),
+      ).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Sent");
+      await expect(needed.getByText("Performance report, still needed")).toHaveCount(1);
+      await judged(page);
       // What the page shows the decision citing, before the press.
       const shownIds = await page
         .locator('#decision input[type="hidden"][name="evidence_id"]')

@@ -265,11 +265,18 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
       .body as Answer;
     const desk = first.evidence.find((e) => e.document_name === "Desk quote");
     expect(documentsOf(first)?.accepts).toEqual([
-      { slug: "justification", name: "Justification", missing: true, replaces: null },
+      {
+        slug: "justification",
+        name: "Justification",
+        missing: true,
+        returned: false,
+        replaces: null,
+      },
       {
         slug: "quote",
         name: "Quote",
         missing: false,
+        returned: false,
         replaces: {
           id: desk?.document_id,
           name: "Desk quote",

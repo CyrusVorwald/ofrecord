@@ -18,9 +18,10 @@ const justification = {
   slug: "justification",
   name: "Justification",
   missing: true,
+  returned: false,
   replaces: null,
 };
-const quoteType = { slug: "quote", name: "Quote", missing: false, replaces: null };
+const quoteType = { slug: "quote", name: "Quote", missing: false, returned: false, replaces: null };
 const accepts = [justification, quoteType];
 const detail = storyCase({
   evaluation: { actions: [{ command: "add-evidence", requirementId: "documents" }] },
@@ -210,8 +211,20 @@ export const OnACondition: Story = {
         stale: [],
         superseded: [],
         accepts: [
-          { slug: "financial-report", name: "Financial report", missing: true, replaces: null },
-          { slug: "performance-report", name: "Performance report", missing: true, replaces: null },
+          {
+            slug: "financial-report",
+            name: "Financial report",
+            missing: true,
+            returned: false,
+            replaces: null,
+          },
+          {
+            slug: "performance-report",
+            name: "Performance report",
+            missing: true,
+            returned: false,
+            replaces: null,
+          },
         ],
       },
     }),

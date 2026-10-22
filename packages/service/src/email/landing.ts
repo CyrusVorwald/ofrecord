@@ -570,7 +570,7 @@ export async function landingFor(
       mayComment: ctx.permissions.project(link.projectId).has("project.write"),
       checks: runs,
       asks: await namedAsks(ctx, loaded, link.requirementId, outcomes),
-      ...(cannotDecide ? { cannotDecide } : {}),
+      ...(await whyNotOrTask(tx, link, requirement, cannotDecide)),
       cantDo: await cantDoView(ctx, link, evaluation.actions),
       signIn: signInView(link, options.returnTo, { required, signedInAs, names }),
     };
@@ -688,7 +688,9 @@ export async function participantView(
     const party = (await participantParties(tx, [link.actor.id])).get(link.actor.id);
     const heading = await participantHeading(tx, loaded.row.id, link.actor.id);
     const outcomes = may("decide") ? requirement.outcomes : [];
-    const { returned, reasked } = await returnedTo(tx, loaded, link, requirement.status);
+    const returned = await returnedTo(tx, loaded, link, requirement.status);
+    // A type a Return asks for again, which the engine counts missing until a new file answers it (A).
+    const chosen = requirement.evidence.accepts.find((t) => t.returned)?.slug;
     return {
       ...addressed(link),
       case: { id: loaded.row.id, ...heading },
@@ -696,7 +698,6 @@ export async function participantView(
       ...askedOf(requirement, spec, outcomes, {
         organization,
         party: party && !party.person ? party.name : null,
-        reasked,
         canAdd: may("add-evidence"),
       }),
       returned,
@@ -715,9 +716,9 @@ export async function participantView(
         // Without the Document a file would become a Version of, which a Member may have named;
         // a type a Return asks for again first, and chosen.
         accepts: requirement.evidence.accepts
-          .map((t) => ({ ...t, missing: t.missing || reasked.includes(t.slug), replaces: null }))
-          .sort((a, b) => Number(reasked.includes(b.slug)) - Number(reasked.includes(a.slug))),
-        ...(reasked[0] ? { chosen: reasked[0] } : {}),
+          .map((t) => ({ ...t, replaces: null }))
+          .sort((a, b) => Number(b.returned) - Number(a.returned)),
+        ...(chosen ? { chosen } : {}),
         maxBytes: EMAIL_UPLOAD_MAX_BYTES,
       },
     };
@@ -734,15 +735,15 @@ function askedOf(
   requirement: RequirementEvaluation,
   spec: Requirement | undefined,
   outcomes: RequirementEvaluation["outcomes"],
-  to: { organization: string; party: string | null; reasked: string[]; canAdd: boolean },
+  to: { organization: string; party: string | null; canAdd: boolean },
 ): Pick<ParticipantView, "ask" | "requirement" | "needed" | "ready" | "blocked"> {
-  const { organization, party, reasked } = to;
+  const { organization, party } = to;
   const condition = requirement.origin === "condition";
   const kind = requirement.kind === "acknowledgement" ? "acknowledgement" : "submission";
   const order = (spec?.requires?.documents ?? []).map((d) => d.type);
   const needed = requirement.evidence.accepts
     .filter(({ slug }) => order.includes(slug))
-    .map(({ slug, name, missing }) => ({ slug, name, missing: missing || reasked.includes(slug) }))
+    .map(({ slug, name, missing }) => ({ slug, name, missing }))
     .sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug));
   const satisfying = outcomes.find((o) => o.effect === "satisfies");
   const blocked = blockedBy(outcomes, requirement.evidence.missing, {
@@ -807,42 +808,34 @@ async function towardEvidence(
 }
 
 /**
- * The Return in force on the link's Requirement while it is to be worked, with its answerable asks,
- * and the types its asks name that no file added since it answers.
+ * The Return in force on the link's Requirement while it is to be worked, with its answerable asks;
+ * which types they leave missing is the engine's (`evidence.accepts`, A).
  */
 async function returnedTo(
   tx: Tx,
   loaded: LoadedCase,
   link: ResolvedLink,
   status: string,
-): Promise<{ returned: ParticipantView["returned"]; reasked: string[] }> {
+): Promise<ParticipantView["returned"]> {
   const { state } = loaded;
-  const none = { returned: null, reasked: [] };
-  if (status !== "open" && status !== "blocked") return none;
+  if (status !== "open" && status !== "blocked") return null;
   const change = state.changes.findLast(
     (c) => c.kind === "returned" && c.requirementId === link.requirementId,
   );
   const decision =
     change?.kind === "returned" ? state.decisions.find((d) => d.id === change.decisionId) : null;
-  if (!decision) return none;
+  if (!decision) return null;
   const by = state.names.actors[decision.deciderId] ?? "Someone";
   const shown = (await returnedAsks(tx, loaded, null, link.actor.id))[link.requirementId];
   const asked = (shown?.decision_id === decision.id ? shown.asks : []).filter((a) =>
     answerable(a.about),
   );
   const asks = asked.map((a) => ({ id: a.id, text: a.text, sentence: a.sentence }));
-  const newer = (slug: string) =>
-    state.evidence.some((e) => e.documentTypeSlug === slug && e.sequence > decision.sequence);
   return {
-    returned: {
-      by,
-      reason: decision.rationale ?? null,
-      lead: asks.length ? returnedLead(by, asks.length) : null,
-      asks,
-    },
-    reasked: asked.flatMap(({ about }) =>
-      "document" in about && !newer(about.document) ? [about.document] : [],
-    ),
+    by,
+    reason: decision.rationale ?? null,
+    lead: asks.length ? returnedLead(by, asks.length) : null,
+    asks,
   };
 }
 

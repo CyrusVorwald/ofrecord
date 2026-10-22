@@ -4,6 +4,7 @@ import type {
   ProcessDefinition,
   Refusal,
   Requirement,
+  ReturnAskAbout,
 } from "@ofrecord/schemas";
 import type { WorkingCalendar } from "../calendar.ts";
 import type { DecidingCheck } from "../check-sentences.ts";
@@ -36,6 +37,8 @@ export type CommandInput =
       onBehalfOf?: string;
       /** For an Outcome that satisfies with a condition, the Condition's text (2). */
       conditionText?: string;
+      /** On a Return, what each of its asks is about (A), which the Decision keeps. */
+      asks?: ReturnAskAbout[];
     }
   | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string; onBehalfOf?: string }
   | ({ command: "add-evidence"; evidenceId: string } & Omit<EvidenceItem, "id" | "sequence" | "at">)

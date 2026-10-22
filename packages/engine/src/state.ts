@@ -12,6 +12,7 @@ import type {
   PermissionName,
   ProcessDefinition,
   Requirement,
+  ReturnAskAbout,
 } from "@ofrecord/schemas";
 import type { WorkingCalendar } from "./calendar.ts";
 
@@ -59,6 +60,11 @@ export interface Decision {
   dueAt?: Date;
   authority: Authority;
   reconfirmsDecisionId?: string;
+  /**
+   * On a Return, what each of its asks is about (A; docs/assisted-submission.md, Return asks): a
+   * document ask stays missing toward the Requirement it reopened until a new file answers it.
+   */
+  asks?: ReturnAskAbout[];
 }
 
 /**
