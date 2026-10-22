@@ -114,16 +114,21 @@ export function teamsLinkPlace(url: string, teamsWeb: string): TeamsPlace | null
   return { in: "channel", teamId, channelId: conversationId, rootId, messageId };
 }
 
+/** A numeric character reference's character, or the reference as written when it names none. */
+const character = (written: string, code: number) =>
+  code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : written;
+
 /** HTML a message's body holds, as plain text: tags gone, entities and breaks kept as text. */
 export function plainText(html: string): string {
   return html
     .replace(/<(br|\/p|\/div|\/li)\s*\/?>/gi, "\n")
     .replace(/<[^>]*>/g, "")
+    .replace(/&#(\d{1,7});/g, (written, n) => character(written, Number(n)))
+    .replace(/&#x([0-9a-f]{1,6});/gi, (written, n) => character(written, Number.parseInt(n, 16)))
     .replace(/&nbsp;/g, " ")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
     .replace(/&amp;/g, "&")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
