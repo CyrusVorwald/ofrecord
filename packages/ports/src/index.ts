@@ -85,6 +85,7 @@ export {
   type Answered,
   boundedFetch,
   codeOfStatus,
+  deadlineSignal,
   retryAfterMs,
   statusRefusal,
   vendorClient,

@@ -8,12 +8,13 @@ import {
   type CompletionSource,
   completionInputProblems,
   completionOutputProblems,
+  deadlineSignal,
   inputCharacters,
   PortError,
   refuseInput,
   type TextCompletionPort,
 } from "@ofrecord/ports";
-import { answerAfter, deadlineOf } from "./model-fixture.ts";
+import { answerAfter } from "./model-fixture.ts";
 
 /**
  * The committed replies the `fixture` text adapter plays (ADR 0009, section 2), so the assistant is
@@ -174,7 +175,7 @@ export async function fixtureText(options: TextFixtureOptions): Promise<TextComp
     async complete(input, follow = {}): Promise<CompletionOutput> {
       refuseInput(completionInputProblems(input, MAX_INPUT_CHARACTERS));
       // One deadline for the whole reply, its words included, as a provider's stream has.
-      const deadline = deadlineOf(input.timeoutMs, follow.signal);
+      const deadline = deadlineSignal(input.timeoutMs, follow.signal);
       await answerAfter(latencyMs, deadline);
       const output: CompletionOutput = {
         ...turnOf(file, input),
