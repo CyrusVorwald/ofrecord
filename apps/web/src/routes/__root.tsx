@@ -97,7 +97,13 @@ const followColorScheme = `{const m=matchMedia("(prefers-color-scheme: dark)"),s
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
     // The class is the script's, set before React hydrates.
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      // A bar held at the foot of a phone's screen (the case's Decide bar) never hides what has
+      // focus: focus and scrolling into view stop above it (WCAG 2.2, 2.4.11; CAS-X2).
+      className="max-md:has-data-sticky-bar:scroll-pb-24"
+    >
       <head>
         <ScriptOnce>{followColorScheme}</ScriptOnce>
         <HeadContent />
