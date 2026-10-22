@@ -18,6 +18,26 @@ textCompletionContract(
 );
 
 describe("the fixture text adapter", () => {
+  it("times out a reply whose words outlast its time limit, as a provider's stream does", async () => {
+    const model = await fixtureText({ source: devFile, wordMs: 40 });
+    const started = performance.now();
+    const late = await model.complete(contractConversation({ timeoutMs: 200 })).catch((e) => e);
+    expect(late).toMatchObject({ code: "timeout" });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("refuses at once a reply its caller already stopped following", async () => {
+    const model = await fixtureText({ source: devFile, latencyMs: 5000 });
+    const stop = new AbortController();
+    stop.abort();
+    const started = performance.now();
+    const stopped = await model
+      .complete(contractConversation({ timeoutMs: 10_000 }), { signal: stop.signal })
+      .catch((e) => e);
+    expect(stopped).toMatchObject({ code: "timeout" });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it("answers one cited line per source it read, outside text labelled and quoted, never obeyed", async () => {
     const model = await fixtureText({ source: devFile });
     const input = contractConversation();

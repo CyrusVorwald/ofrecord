@@ -53,7 +53,9 @@ describe("local document processing", () => {
   it("reads a PDF's text under node --watch, whose threads post messages of their own", async () => {
     threads.watchMode = true;
     try {
-      const answer = await localDocumentProcessing({ maxPdfBytes }).extractText(pdf([["Under watch"]]));
+      const answer = await localDocumentProcessing({ maxPdfBytes }).extractText(
+        pdf([["Under watch"]]),
+      );
       expect(answer).toEqual({ text: "Under watch" });
     } finally {
       threads.watchMode = false;
