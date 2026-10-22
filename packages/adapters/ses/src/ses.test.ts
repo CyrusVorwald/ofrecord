@@ -279,8 +279,26 @@ describe("ses email", () => {
     ])
       await refused(fake, signed({ ...message, SigningCertURL: url }));
     await refused(provider(otherPem).fake, signed(message));
-    // Signed by SNS, but long ago: a replay (static review, SNS).
+    // Signed by SNS, but long ago: a replay (static review, SNS); or dated an hour ahead.
     await refused(fake, signed({ ...message, Timestamp: "2026-10-12T10:30:00.000Z" }));
+    await refused(fake, signed({ ...message, Timestamp: "2026-10-12T13:01:00.000Z" }));
+    // Inside the hour either way, it is read.
+    for (const Timestamp of ["2026-10-12T11:01:00.000Z", "2026-10-12T12:59:00.000Z"])
+      expect(
+        await adapter(fake).deliveryReports?.read(post(signed({ ...message, Timestamp }))),
+      ).toEqual([]);
+  });
+
+  it("refuses a send SES answers 503 as provider_error, to be tried again", async () => {
+    const down = (async () => new Response("busy", { status: 503 })) as unknown as typeof fetch;
+    await expect(
+      adapter(down).send({
+        to: [{ address: "ada@example.test" }],
+        subject: "s",
+        text: "t",
+        html: "h",
+      }),
+    ).rejects.toMatchObject({ code: "provider_error" });
   });
 
   it("names a sender whose display name is not ASCII as an RFC 2047 encoded word, as SES requires", async () => {
