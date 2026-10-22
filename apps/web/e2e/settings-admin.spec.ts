@@ -1,0 +1,114 @@
+import { api } from "./support/api.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
+import { axe, phone } from "./support/page.ts";
+import { grantRole } from "./support/projects.ts";
+
+/**
+ * Wave 7, SA-3: an administrator who grants themselves a role is found by "Acted on their own
+ * item", the screen reads the server's sentence, and Export CSV asks first, records it, and lists
+ * the export, ready to download once the worker builds it.
+ */
+test("the audit log finds an act on one's own item, and exports it", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  const run = marker();
+  const admin = await person("admin");
+  const project = await api(admin.ctx).post<{ id: string; name: string }>("/api/v1/projects", {
+    name: `Audit ${run}`,
+  });
+  await grantRole(admin.ctx, "admin@example.com", "Viewer", project.id);
+  await signedIn("admin");
+  await page.goto("/settings/audit-log?own=true");
+  const row = page.getByRole("button", { name: new RegExp(`Granted Viewer in ${project.name}`) });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Own item");
+  expect(await axe(page)).toEqual([]);
+  await row.click();
+  await expect(page.getByText("role.granted").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(
+    page.getByText(/^Exporting \d+ events?\. You are emailed when it is ready\.$/),
+  ).toBeVisible();
+  await page.goto("/settings/exports");
+  const exported = page.getByRole("list", { name: "Exports" }).getByRole("listitem").first();
+  await expect(exported).toContainText("Audit log");
+  await expect(exported.getByRole("button", { name: "Download" })).toBeVisible({ timeout: 30_000 });
+  expect(await axe(page)).toEqual([]);
+});
+
+/** Wave 7, SA-4: choosing Admin says what it allows and fixes Where across the organization. */
+test("choosing an organization role fixes where it is granted", async ({ page, signedIn }) => {
+  await signedIn("admin");
+  await page.goto("/settings/members?invite=true");
+  const form = page.getByRole("form", { name: "Invite people" });
+  await form.getByRole("combobox", { name: "Role" }).selectOption({ label: "Admin" });
+  const where = form.getByRole("combobox", { name: "Where" });
+  await expect(where).toBeDisabled();
+  await expect(where).toHaveValue("");
+  await expect(form.getByText("Admin is granted across the organization.")).toBeVisible();
+  await expect(form.getByText("Administers the organization.")).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});
+
+/**
+ * Wave 7, SA-4, SA-5, SA-14: the roles a person can read, one directory of integrations, and how
+ * people sign in, each a settings section an administrator reaches.
+ */
+test("roles, integrations, and sign-in read for an administrator", async ({ page, signedIn }) => {
+  await signedIn("admin");
+  await page.goto("/settings/roles");
+  const approver = page.getByRole("button", { name: /^Approver/ });
+  await approver.click();
+  await expect(page.getByRole("list", { name: "What Approver allows" })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+
+  await page.goto("/settings/integrations");
+  const list = page.getByRole("list", { name: "Integrations" });
+  await expect(list.getByText("Microsoft Teams")).toBeVisible();
+  await expect(list.getByText("Webhooks")).toBeVisible();
+  await expect(list.getByText("Checking")).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+  await list.getByRole("link", { name: /Webhooks$/ }).click();
+  await expect(page).toHaveURL(/\/settings\/webhooks$/);
+
+  await page.goto("/settings/sign-in");
+  await expect(page.getByText(/Members sign in through your identity provider at/)).toBeVisible();
+  await expect(page.getByText(/A session lasts 12 hours/)).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});
+
+/**
+ * Wave 7, SET-X6: Export organization asks first, then is built in the background; a second while
+ * one is built is refused with why.
+ */
+test("the organization export asks first and is built in the background", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "One export at a time: the desktop run asks for it.");
+  await signedIn("admin");
+  await page.goto("/settings/exports");
+  await page.getByRole("button", { name: "Export organization" }).click();
+  await expect(page.getByText(/Export everything the organization holds\?/)).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(
+    page
+      .getByText("Exporting the organization. You are emailed when it is ready.")
+      .or(
+        page.getByText(
+          "An organization export is already being built. You are emailed when it is ready.",
+        ),
+      ),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Exports" })
+      .getByText("Everything the organization holds")
+      .first(),
+  ).toBeVisible();
+});

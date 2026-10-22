@@ -132,6 +132,12 @@ function WebhookItem({
 }) {
   const update = useWrite("update-webhook", { invalidates });
   const ping = useWrite("ping-webhook", { invalidates });
+  const nameOf = useActorNames();
+  // An administrator reads every member's webhooks: each says whose it is (wave 7, SA-5).
+  const owner =
+    hook.owner_actor_id === useSession().actor.id
+      ? undefined
+      : (nameOf(hook.owner_actor_id) ?? "An app");
   const on = hook.status === "active";
   const failed = lastFailed(hook);
   const { Icon, tone } = failed
@@ -169,6 +175,7 @@ function WebhookItem({
         <span className="w-full min-w-0 truncate font-medium">{hook.description || hook.url}</span>
         <span className="w-full min-w-0 truncate text-xs text-muted-foreground">
           {[
+            ...(owner ? [`${owner}'s`] : []),
             ...(hook.description ? [hook.url] : []),
             eventsText(hook.events),
             statusText(hook),

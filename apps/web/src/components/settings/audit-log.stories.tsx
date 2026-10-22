@@ -1,0 +1,148 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor, within } from "storybook/test";
+import type { Output } from "@/lib/api";
+import { keys } from "@/lib/keys";
+import { memberList } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
+import {
+  administrator,
+  directoryQuery,
+  mockApi,
+  page,
+  people,
+  withShell,
+  withToaster,
+} from "@/testing/stories";
+import { AuditLogPage } from "./audit-log";
+
+type Event = Output<"list-audit-events">["items"][number];
+const event = (n: number, over: Partial<Event>): Event => ({
+  id: `0190a000-0000-7000-8000-00000000060${n}`,
+  kind: "role.granted",
+  actor_id: people.ada.id,
+  channel: "web",
+  subject_kind: "role_grant",
+  subject_id: `0190a000-0000-7000-8000-00000000070${n}`,
+  affected_actor_id: people.rowan.id,
+  detail: { role_id: "r", project_id: null },
+  text: "Sentinel granted Approver in Purchasing to Rowan Reviewer.",
+  occurred_at: new Date(Date.now() - n * 3_600_000).toISOString(),
+  ...over,
+});
+const events = [
+  event(1, {
+    affected_actor_id: people.ada.id,
+    text: "Sentinel granted Admin across the organization to Ada Approver.",
+  }),
+  event(2, {}),
+  event(3, {
+    kind: "sign_in.succeeded",
+    actor_id: people.sam.id,
+    affected_actor_id: null,
+    channel: "web",
+    text: "Sentinel signed in.",
+  }),
+  event(4, {
+    kind: "job_failed",
+    actor_id: null,
+    affected_actor_id: null,
+    channel: "system",
+    text: "Sentinel background work ran out of attempts.",
+  }),
+];
+const auditor = () => {
+  const s = administrator();
+  return {
+    ...s,
+    permissions: {
+      ...s.permissions,
+      organization: [...s.permissions.organization, "org.audit.read"],
+    },
+  };
+};
+const asked: URLSearchParams[] = [];
+let exported: Record<string, unknown>[] = [];
+
+const meta = {
+  title: "Settings/Audit log",
+  component: AuditLogPage,
+  parameters: {
+    layout: "fullscreen",
+    queries: [[memberList.queryKey, page([])], directoryQuery, [keys.session(), auditor()]],
+  },
+  beforeEach: () => {
+    asked.length = 0;
+    exported = [];
+    mockApi([
+      [
+        /GET \/api\/v1\/audit-events/,
+        (request) => {
+          const query = new URL(request.url).searchParams;
+          asked.push(query);
+          const own = query.get("own") === "true";
+          return json(
+            200,
+            page(own ? events.filter((e) => e.affected_actor_id === e.actor_id) : events),
+          );
+        },
+      ],
+      [
+        /POST \/api\/v1\/audit-events\/export/,
+        (_r, body) => {
+          exported.push(body as Record<string, unknown>);
+          return json(202, { export_id: "e", count: 1204 });
+        },
+      ],
+    ]);
+  },
+  decorators: [withShell, withToaster],
+} satisfies Meta<typeof AuditLogPage>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * Newest first, each row when, who, what in the server's sentence, and how; an act on the actor's
+ * own item says so; the System reads as OfRecord.
+ */
+export const Log: Story = {
+  play: async ({ canvas }) => {
+    const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    await expect(
+      list.getByText("Sentinel granted Approver in Purchasing to Rowan Reviewer."),
+    ).toBeVisible();
+    await expect(list.getAllByText("Own item")).toHaveLength(1);
+    await expect(list.getByText("Sam Lee")).toBeVisible();
+    await expect(list.getAllByText("OfRecord").length).toBeGreaterThan(0);
+    await expect(asked[0]?.get("direction")).toBe("desc");
+  },
+};
+
+/** Enter opens a row's every field: its kind, what it is about, its id, and its detail. */
+export const Opened: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    const row = list.getByText("Sentinel signed in.").closest("[aria-expanded]") as HTMLElement;
+    row.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(row).toHaveAttribute("aria-expanded", "true"));
+    await expect(canvas.getByText("sign_in.succeeded")).toBeVisible();
+  },
+};
+
+/** Export CSV asks first, sends the filters shown, and says how many events the server counted. */
+export const Export: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("list", { name: "Audit events" });
+    await userEvent.click(canvas.getByRole("button", { name: "Export CSV" }));
+    await expect(canvas.getByText(/Export the events these filters keep as CSV\?/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(exported).toEqual([{}]));
+    await waitFor(() =>
+      expect(
+        within(document.body).getByText(
+          "Exporting 1,204 events. You are emailed when it is ready.",
+        ),
+      ).toBeVisible(),
+    );
+  },
+};

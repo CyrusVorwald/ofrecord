@@ -1,5 +1,6 @@
 import {
   administers,
+  administersOrganization,
   isMember,
   mayDelegate,
   mayGrant,
@@ -38,6 +39,12 @@ export const SETTINGS_SECTIONS = {
       keywords: ["invite", "member", "people", "add", "email"],
     },
   },
+  // What each role allows, read only (wave 7, SA-4).
+  Roles: {
+    path: "/settings/roles",
+    sees: administers,
+    keywords: ["roles", "permissions", "what can", "who may", "access"],
+  },
   Projects: {
     path: "/settings/projects",
     sees: administers,
@@ -54,6 +61,12 @@ export const SETTINGS_SECTIONS = {
     sees: administers,
     keywords: ["checks", "ceiling", "calendar", "holidays", "time zone", "tenant"],
   },
+  // One row per integration, each linking where it is managed (wave 7, SA-5).
+  Integrations: {
+    path: "/settings/integrations",
+    sees: administersOrganization,
+    keywords: ["integrations", "connect", "teams", "slack", "microsoft", "mcp", "webhooks"],
+  },
   Apps: {
     path: "/settings/apps",
     sees: (s: Session) => mayRun(s, "install-app"),
@@ -69,6 +82,44 @@ export const SETTINGS_SECTIONS = {
     path: "/settings/permissions",
     sees: setsPermissions,
     keywords: ["roles", "access", "who can"],
+  },
+  // How members sign in, from the deployment profile (wave 7, SA-14).
+  "Sign-in": {
+    path: "/settings/sign-in",
+    sees: (s: Session) => mayRun(s, "get-sign-in-settings"),
+    keywords: [
+      "sign in",
+      "sso",
+      "single sign-on",
+      "security",
+      "identity",
+      "multi-factor",
+      "session",
+    ],
+  },
+  // Who did what across the organization (wave 7, SA-3).
+  "Audit log": {
+    path: "/settings/audit-log",
+    sees: (s: Session) => mayRun(s, "list-audit-events"),
+    keywords: ["audit", "log", "activity", "who did", "history", "security"],
+    action: {
+      label: "Export the audit log",
+      search: { open: true },
+      sees: (s: Session) => mayRun(s, "export-audit-log"),
+      keywords: ["export", "audit", "csv", "download"],
+    },
+  },
+  // The organization's exports, and the whole organization as one (wave 7, SET-X6).
+  Exports: {
+    path: "/settings/exports",
+    sees: (s: Session) => mayRun(s, "list-exports"),
+    keywords: ["export", "download", "data", "backup", "archive", "records request"],
+    action: {
+      label: "Export the organization",
+      search: { open: true },
+      sees: (s: Session) => mayRun(s, "export-organization"),
+      keywords: ["export", "organization", "everything", "download", "data"],
+    },
   },
   // Records officers' (wave 6, slice F; ADR 0018, section 8).
   "Legal holds": {
@@ -115,11 +166,12 @@ export const SETTINGS_SECTIONS = {
       keywords: ["delegate", "away", "leave", "out of office"],
     },
   },
-  // A Member's own; an administrator reads every one there too (ADR 0014).
+  // A Member's own, under Your account; an administrator reads every one, so for them it is the
+  // organization's, with each webhook's owner (ADR 0014; wave 7, SA-5).
   Webhooks: {
     path: "/settings/webhooks",
     sees: isMember,
-    account: true,
+    account: (s: Session) => !administersOrganization(s),
     keywords: ["webhook", "events", "deliveries", "signing secret"],
     action: {
       label: "Add webhook",
@@ -146,11 +198,26 @@ export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 
 export const ALL_SECTIONS = Object.keys(SETTINGS_SECTIONS) as SettingsSection[];
 
-/** The sections the reader sees, Calendar only where `native` meetings are on. */
-export const sectionsFor = (session: Session, native = false) =>
-  ALL_SECTIONS.filter(
+/** Whether a section is the reader's own, listed under "Your account". */
+export const isAccount = (section: SettingsSection, session: Session): boolean => {
+  const entry = SETTINGS_SECTIONS[section];
+  if (!("account" in entry)) return false;
+  return typeof entry.account === "function" ? entry.account(session) : entry.account;
+};
+
+/**
+ * The sections the reader sees, the organization's before their own, Calendar only where `native`
+ * meetings are on.
+ */
+export const sectionsFor = (session: Session, native = false) => {
+  const shown = ALL_SECTIONS.filter(
     (s) => SETTINGS_SECTIONS[s].sees(session) && (native || !("native" in SETTINGS_SECTIONS[s])),
   );
+  return [
+    ...shown.filter((s) => !isAccount(s, session)),
+    ...shown.filter((s) => isAccount(s, session)),
+  ];
+};
 
 /** The first section the reader sees, which `/settings` opens. */
 export const firstSection = (session: Session) =>

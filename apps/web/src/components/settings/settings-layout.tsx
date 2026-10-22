@@ -16,6 +16,7 @@ import { isMember, seesSettings, useSession } from "@/lib/session";
 import {
   ALL_SECTIONS,
   actionOf,
+  isAccount,
   SETTINGS_SECTIONS,
   type SettingsSection,
   sectionsFor,
@@ -193,10 +194,8 @@ export function SettingsLayout({
           {shown.map((label) => (
             <Fragment key={label}>
               {/* The reader's own settings, listed last, apart from the workspace's, under one heading. */}
-              {"account" in SETTINGS_SECTIONS[label] &&
-                !shown
-                  .slice(0, shown.indexOf(label))
-                  .some((s) => "account" in SETTINGS_SECTIONS[s]) && (
+              {isAccount(label, session) &&
+                !shown.slice(0, shown.indexOf(label)).some((s) => isAccount(s, session)) && (
                   <p className={groupHeading}>Your account</p>
                 )}
               <Link

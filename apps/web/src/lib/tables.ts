@@ -307,3 +307,26 @@ export const deliveryList = (webhookId: string) =>
       apiFetch("list-webhook-deliveries", { webhook_id: webhookId, limit: 100 }, { signal }),
   });
 export type Delivery = Output<"list-webhook-deliveries">["items"][number];
+
+/** The audit log, newest first, page by page, filtered as the page asks (wave 7, SA-3). */
+const auditEvents = defineCollection("audit-events", "list-audit-events");
+export const auditEventList = (params: Input<"list-audit-events">) =>
+  auditEvents.infiniteListOptions(params);
+/**
+ * The organization's exports, newest first, read again every few seconds while one is being built,
+ * since no event tells of one (wave 7, SET-X6).
+ */
+export const exportList = queryOptions({
+  queryKey: keys.lists("exports"),
+  queryFn: ({ signal }) => apiFetch("list-exports", { limit: 50 }, { signal }),
+  refetchInterval: (query) =>
+    query.state.data?.items.some((e) => e.status === "queued" || e.status === "building")
+      ? 3000
+      : false,
+});
+export type ExportRow = Output<"list-exports">["items"][number];
+/** How people sign in, from the deployment profile (wave 7, SA-14). */
+export const signInSettings = queryOptions({
+  queryKey: keys.lists("sign-in-settings"),
+  queryFn: ({ signal }) => apiFetch("get-sign-in-settings", {}, { signal }),
+});
