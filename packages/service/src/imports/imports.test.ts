@@ -222,6 +222,13 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       [delta as string]: true,
       [echo as string]: false,
     });
+    // An archived record leaves its object's list.
+    const listed = await h.run<{ items: { id: string }[] }>("list-records", "admin", {
+      object_id: objectId,
+      limit: 100,
+    });
+    expect(listed.items.map((r) => r.id)).not.toContain(delta);
+    expect(listed.items.map((r) => r.id)).toContain(echo);
     const acme = await h.run<{ items: { values: Record<string, unknown> }[] }>(
       "get-records-by-ids",
       "admin",

@@ -352,17 +352,21 @@ function OutcomeCell({
   );
 }
 
-/** Every skipped row with every reason, as one list, the column each is about named first. */
-function Skipped({ rows }: { rows: Row[] }) {
+/**
+ * Every skipped row with every reason, as one list; its heading under the plan's, or of the page's
+ * own rank once applied, where nothing else heads it.
+ */
+function Skipped({ rows, level = 3 }: { rows: Row[]; level?: 2 | 3 }) {
   const id = useId();
   if (rows.length === 0) return null;
+  const Heading = level === 2 ? "h2" : "h3";
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h3 id={id} className="text-sm font-medium">
+      <Heading id={id} className="text-sm font-medium">
         {rows.length === 1
           ? "1 row is skipped"
           : `${rows.length.toLocaleString("en-GB")} rows are skipped`}
-      </h3>
+      </Heading>
       <ul className="flex flex-col gap-1 text-sm">
         {rows.map((r) => (
           <li key={r.row} className="flex gap-3">
@@ -434,7 +438,7 @@ function DoneImport({
       {job.status === "applied" && (
         <>
           <RowsTable job={job} records={records} />
-          <Skipped rows={job.rows.filter((r) => r.outcome === "skip")} />
+          <Skipped rows={job.rows.filter((r) => r.outcome === "skip")} level={2} />
         </>
       )}
     </div>

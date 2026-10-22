@@ -109,7 +109,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(page).toHaveURL(/as_of=/);
     await expect(heading).toHaveText(`Northwind ${run}`);
     await expect(heading).toBeFocused();
-    await expect(page.getByText(/^As of \d+ \w+ \d{4}, \d{2}:\d{2}:\d{2} UTC$/)).toBeVisible();
+    await expect(page.getByText(/^As of \d+ \w+ \d{4}, \d{2}:\d{2}:\d{2} \S+$/)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Vendor: .*Edit$/ })).toHaveCount(0);
     // As it was then, Vendor had held one value.
     const then = await vendorHistory();

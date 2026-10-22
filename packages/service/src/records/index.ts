@@ -709,7 +709,8 @@ const rankKey = (column: SQL): SortKey => ({
 
 /**
  * The Records of an object a list reads, before its filter: in the Project asked for, or any the
- * caller reads, and made by the instant asked for.
+ * caller reads, made by the instant asked for, and not archived by then, as an import's Undo
+ * archives what it made (wave 7, OR-7).
  */
 export const recordListScope = (
   ctx: OperationContext,
@@ -717,7 +718,8 @@ export const recordListScope = (
 ) =>
   sql`object_id = ${input.object_id}
         AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`;
+        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}
+        AND (archived_at IS NULL OR archived_at > ${input.as_of ?? ctx.now})`;
 
 /**
  * An object's Records in the order they were made, or by one Attribute's value (wave 7), a Record

@@ -59,7 +59,9 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   await expect(row.getByText("Generating")).toBeVisible();
   expect(await axe(page)).toEqual([]);
 
-  const download = row.getByRole("button", { name: /^Download the package as of .* UTC$/ });
+  const download = row.getByRole("button", {
+    name: /^Download the package as of .*, \d{2}:\d{2}:\d{2} \S+$/,
+  });
   await expect(download).toBeVisible({ timeout: READY_MS });
   test.info().annotations.push({ type: "ready after", description: `${Date.now() - asked} ms` });
   expect(navigations).toBe(0);

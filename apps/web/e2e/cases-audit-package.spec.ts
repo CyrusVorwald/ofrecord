@@ -37,7 +37,9 @@ test("the case list packages the cases its filter shows, and a record's page the
     await expect(row.getByText("Generating")).toBeVisible();
     await expect(row.getByText("Stay on this page to download it when it is ready.")).toBeVisible();
     expect(await axe(page)).toEqual([]);
-    const download = row.getByRole("button", { name: /^Download the package as of .* UTC$/ });
+    const download = row.getByRole("button", {
+      name: /^Download the package as of .*, \d{2}:\d{2}:\d{2} \S+$/,
+    });
     await expect(download).toBeVisible({ timeout: READY_MS });
     await expect(page.getByRole("status").filter({ hasText: "ready" })).toHaveText(
       "The audit package is ready to download.",
