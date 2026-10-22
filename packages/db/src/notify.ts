@@ -13,7 +13,10 @@ export interface ListenOptions {
   connectionString: string;
   channel: string;
   onMessage: (payload: string) => void;
-  /** Each connection or query failure; the listener reconnects after it. */
+  /**
+   * Each connection or query failure, after which the listener reconnects, and each error
+   * `onMessage` threw, after which it goes on listening.
+   */
   onError?: ((error: unknown) => void) | undefined;
   /** Names the connection in `pg_stat_activity`, so a test can end it. */
   applicationName?: string | undefined;
@@ -41,8 +44,13 @@ export function listen({
     client = next;
     // A late signal from a connection already replaced must not tear down its successor.
     next.on("notification", (n) => {
-      if (client !== next) return;
-      if (n.payload !== undefined) onMessage(n.payload);
+      if (client !== next || n.payload === undefined) return;
+      // pg calls this from its socket handler, where a throw would end the process.
+      try {
+        onMessage(n.payload);
+      } catch (error) {
+        onError(error);
+      }
     });
     next.on("error", (error) => {
       if (client !== next) return;
