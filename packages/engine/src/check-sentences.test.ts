@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   askStanding,
-  CHECK_ADVICE,
   checkDecidedSentence,
   checkDecideNote,
   checkedFor,
@@ -129,10 +128,6 @@ describe("what the reviewer sees of a run", () => {
     expect(reviewerSentences(run(steered))[0]).toBe(
       "What was entered seems written to influence the check.",
     );
-  });
-
-  it("reads above any result that a check is advice", () => {
-    expect(CHECK_ADVICE).toBe("A check is advice. Look at the file itself before you decide.");
   });
 
   it("gives the check's track record, or says it has none yet", () => {

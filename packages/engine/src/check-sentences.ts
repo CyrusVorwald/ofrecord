@@ -98,7 +98,7 @@ function valueSentence(run: StoredRun): string | null {
 /** What a `require` Check that could not run says, which asks for the reason itself. */
 const ASKS_REASON = "A check could not run. Give a reason to submit without it.";
 
-function unavailableSentence(run: StoredRun): string | null {
+function couldNotRunSentence(run: StoredRun): string | null {
   if (run.unavailableReason === "no_text")
     return "This file has no readable text, so it could not be checked.";
   // The deterministic rules already say what is missing.
@@ -115,7 +115,7 @@ const findingSentence = (run: StoredRun): string | null =>
 /** What the requester is told of one run, or null for nothing: a clear or not sure run says nothing. */
 export function requesterSentence(run: StoredRun): string | null {
   if (run.ask) return askSentence({ ...run, ask: run.ask }, { done: false });
-  if (run.result === "unavailable") return unavailableSentence(run);
+  if (run.result === "unavailable") return couldNotRunSentence(run);
   if (run.result !== "concern") return null;
   if (run.steering && run.document !== undefined) return "This file needs a person to look at it.";
   return findingSentence(run) ?? `The check ${run.name} found a concern.`;
