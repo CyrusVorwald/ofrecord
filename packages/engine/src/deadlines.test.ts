@@ -880,6 +880,10 @@ describe("verification of deadlines from a fact and escalation", () => {
         "deadline-twice",
       ),
     ).toEqual([["blocking", "Budget review has two deadlines. Keep one."]]);
+    // A deadline in business days is a deadline too.
+    expect(found(budget({ deadlineBusinessDays: 3, deadlineHours: 24 }), "deadline-twice")).toEqual(
+      [["blocking", "Budget review has two deadlines. Keep one."]],
+    );
     expect(found(fromAudit, "deadline-twice")).toEqual([]);
   });
 
@@ -956,6 +960,9 @@ describe("verification of deadlines from a fact and escalation", () => {
       ),
     ).toEqual([["blocking", "Budget review escalates after its deadline but has none."]]);
     expect(found(escalating(), "escalation-without-deadline")).toEqual([]);
+    // An escalation counts a deadline in business days.
+    const inBusinessDays = escalating({ deadlineHours: undefined, deadlineBusinessDays: 3 });
+    expect(found(inBusinessDays, "escalation-without-deadline")).toEqual([]);
   });
 
   it("escalation-under-all", () => {
