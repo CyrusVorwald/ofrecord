@@ -92,7 +92,7 @@ async function judgeable(
 ) {
   if (view.target !== "cases") throw invalid("Only a view of cases can be subscribed to.");
   const catalog = await queryCatalog(ctx, { projectId });
-  const filter = viewFilter({ ...view, definition_schema_version: 2 });
+  const filter = viewFilter(view);
   for (const c of conditionsOf(filter)) {
     const field = catalog.fieldOf("cases", c.field);
     if (field && field !== "ambiguous" && field.now_only)

@@ -1,5 +1,5 @@
 import { caseStateChange } from "@ofrecord/engine";
-import { readViewDefinition } from "@ofrecord/schemas";
+import { type CaseViewDefinition, readViewDefinition } from "@ofrecord/schemas";
 import { allOf, type QueryFilter } from "@ofrecord/schemas/query";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -24,20 +24,28 @@ import { JUDGE_SUBSCRIPTIONS_JOB } from "./judge-queue.ts";
  * own `me`, gets one `view_matched` notice through the existing notices, which their Inbox shows.
  */
 
-/** The filter a View's list keeps: its Process and its tree. */
+/** The filter a View's list keeps: its Process and its tree, of a definition already read. */
 export const viewFilter = (view: {
   process_id: string | null;
-  definition: unknown;
-  definition_schema_version: number;
-}): QueryFilter => {
-  const definition = readViewDefinition(view.definition_schema_version, view.definition);
-  return allOf(
+  definition: Pick<CaseViewDefinition, "filter">;
+}): QueryFilter =>
+  allOf(
     ...(view.process_id
       ? [{ field: "process", op: "any_of" as const, value: [view.process_id] }]
       : []),
-    definition.filter,
+    view.definition.filter,
   );
-};
+
+/** The filter of a stored View, its definition read by the schema version it was stored under. */
+const storedViewFilter = (view: {
+  process_id: string | null;
+  definition: unknown;
+  definition_schema_version: number;
+}): QueryFilter =>
+  viewFilter({
+    process_id: view.process_id,
+    definition: readViewDefinition(view.definition_schema_version, view.definition),
+  });
 
 /** A subscription and its View, as the System reads them. */
 interface Subscribed {
@@ -153,7 +161,7 @@ async function judgeProject(ctx: OperationContext, projectId: string, caseIds: s
   const just = new Date(at.getTime() - 1);
   for (const s of subscribed) {
     const read = caseIds.filter((id) => readers.get(id)?.has(s.actor_id));
-    const of = { projectId, filter: viewFilter(s), me: s.actor_id, known };
+    const of = { projectId, filter: storedViewFilter(s), me: s.actor_id, known };
     // A View changed since to a filter no instant reads, or one no longer valid, tells no one.
     const met = await meetingThenAndNow(ctx, of, read, at, just);
     if (!met) continue;
