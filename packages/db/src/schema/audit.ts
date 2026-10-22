@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import { createdAt, id, nonEmptySubsetOf, timestamptz, updatedAt } from "./columns.ts";
 import { files } from "./documents.ts";
@@ -7,6 +16,61 @@ import { constraints, createdByActorId, organizationId } from "./tenancy.ts";
 
 export const auditPackageFormats = ["pdf", "json", "csv"] as const;
 export const auditPackageStatuses = ["queued", "ready", "failed"] as const;
+export const exportKinds = ["organization", "audit_log"] as const;
+export const exportStatuses = ["queued", "building", "ready", "failed", "expired"] as const;
+
+/**
+ * One export of the organization or of its audit log (wave 7, SET-X6 and SA-3; docs/security.md,
+ * Retention): asked for by a person who reads it, built by the worker, ready with its File, size,
+ * and SHA-256 until it expires, when its bytes go and the row stays; or failed with a reason. The
+ * request, its filters, and its instant never change.
+ */
+export const exportsTable = pgTable(
+  "exports",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    kind: text("kind", { enum: exportKinds }).notNull(),
+    filters: jsonb("filters").notNull(),
+    asOf: timestamptz("as_of").notNull(),
+    status: text("status", { enum: exportStatuses }).notNull().default("queued"),
+    failureReason: text("failure_reason"),
+    counts: jsonb("counts").notNull().default(sql`'{}'::jsonb`),
+    /** What it left out, each `{ what, why }`. */
+    leftOut: jsonb("left_out").notNull().default(sql`'[]'::jsonb`),
+    fileId: uuid("file_id"),
+    sha256: text("sha256"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    readyAt: timestamptz("ready_at"),
+    expiresAt: timestamptz("expires_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("exports", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.fileId, () => files),
+      c.oneOf(t.kind, exportKinds),
+      c.oneOf(t.status, exportStatuses),
+      c.check("filters", sql`jsonb_typeof(${t.filters}) = 'object'`),
+      c.check("left_out", sql`jsonb_typeof(${t.leftOut}) = 'array'`),
+      c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
+      c.check(
+        "ready",
+        sql`(${t.status} in ('ready', 'expired')) = (${t.fileId} is not null and ${t.sha256} is not null and ${t.readyAt} is not null and ${t.expiresAt} is not null)`,
+      ),
+      c.check("sha256", sql`${t.sha256} is null or ${t.sha256} ~ '^[0-9a-f]{64}$'`),
+      c.index(t.organizationId, t.createdAt),
+      c.index(t.fileId),
+      // One organization export at a time, so a second press waits for the first.
+      uniqueIndex("exports_one_organization_unique")
+        .on(t.organizationId)
+        .where(sql`${t.kind} = 'organization' and ${t.status} in ('queued', 'building')`),
+    ];
+  },
+);
 
 /**
  * One requested Audit package of one Case, or of several Cases of its Project, as of an instant
@@ -53,6 +117,8 @@ export const auditPackages = pgTable(
      */
     timestampedAt: timestamptz("timestamped_at"),
     timestampAuthority: text("timestamp_authority"),
+    /** The organization export it was made for, which it tells once it settles (wave 7, SET-X6). */
+    exportId: uuid("export_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -63,6 +129,7 @@ export const auditPackages = pgTable(
       ...c.scoped(),
       c.ref(t.caseId, () => cases),
       c.ref(t.fileId, () => files),
+      c.ref(t.exportId, () => exportsTable),
       c.oneOf(t.status, auditPackageStatuses),
       c.check("formats", nonEmptySubsetOf(t.formats, auditPackageFormats)),
       c.check(
@@ -82,6 +149,7 @@ export const auditPackages = pgTable(
       ),
       c.index(t.caseId),
       c.index(t.fileId),
+      c.index(t.exportId),
       // The public check of a package finds it by its hash (docs/security.md, Verifying a package).
       c.index(t.packageHash),
     ];

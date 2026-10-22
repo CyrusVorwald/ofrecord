@@ -46,12 +46,23 @@ export const fileReferences: readonly TableName[] = [
   "audit_packages",
   "audit_package_renewals",
   "hold_exports",
+  "exports",
 ];
+
+/**
+ * A reference that shows its File to fewer than those who read its row: an export's file to its
+ * requester alone, since an auditor who reads the list of exports does not read every case in one
+ * (wave 7, SET-X6).
+ */
+const fileReaders: Partial<Record<TableName, string>> = {
+  exports: "created_by_actor_id = (SELECT app_actor_id())",
+};
 
 const referencedFiles: string = fileReferences
   .map((table) => {
     const nullable = !tableConfig(table).columns.some((c) => c.name === "file_id" && c.notNull);
-    return `id IN (SELECT file_id FROM ${table}${nullable ? " WHERE file_id IS NOT NULL" : ""})`;
+    const only = [nullable ? "file_id IS NOT NULL" : "", fileReaders[table] ?? ""].filter(Boolean);
+    return `id IN (SELECT file_id FROM ${table}${only.length ? ` WHERE ${only.join(" AND ")}` : ""})`;
   })
   .join(" OR ");
 
@@ -831,6 +842,15 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(RECORDS_OFFICER),
     insert: write(`${holds("org.records.manage")} AND ${CREATED} AND (${HOME})`),
     update: both(RECORDS_OFFICER),
+  },
+  /**
+   * An export of the organization or its audit log (wave 7): read by its requester and by auditors
+   * of the Organization, asked for by an auditor in their own name, and moved on by the System.
+   */
+  exports: {
+    select: read(`(${CREATED} OR ${holds("org.audit.read")}) AND (${HOME})`),
+    insert: write(`${holds("org.audit.read")} AND ${CREATED} AND (${HOME})`),
+    update: both(`${holds("org.audit.read")} AND (${HOME})`),
   },
   /** An export: written by the records functions alone, read by records officers and auditors. */
   hold_exports: {

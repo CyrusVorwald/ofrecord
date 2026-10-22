@@ -911,6 +911,13 @@
       "when": 1792640538471,
       "tag": "0129_inbox_work",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1792654022712,
+      "tag": "0130_settings_admin",
+      "breakpoints": true
     }
   ]
 }
