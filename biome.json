@@ -29,23 +29,13 @@
       "complexity": {
         "noExcessiveCognitiveComplexity": {
           "level": "error",
-          "options": {
-            "maxAllowedComplexity": 15
-          }
+          "options": { "maxAllowedComplexity": 15 }
         }
       },
       "suspicious": {
-        "noImportCycles": {
-          "level": "error",
-          "options": {
-            "ignoreTypes": false
-          }
-        }
+        "noImportCycles": { "level": "error", "options": { "ignoreTypes": false } }
       },
-      "nursery": {
-        "noFloatingPromises": "error",
-        "noMisusedPromises": "error"
-      }
+      "nursery": { "noFloatingPromises": "error", "noMisusedPromises": "error" }
     }
   },
   "javascript": {
@@ -65,12 +55,7 @@
       "linter": {
         "rules": {
           "correctness": {
-            "useImportExtensions": {
-              "level": "error",
-              "options": {
-                "forceJsExtensions": false
-              }
-            }
+            "useImportExtensions": { "level": "error", "options": { "forceJsExtensions": false } }
           }
         }
       }
@@ -84,9 +69,11 @@
         "!**/*.test.ts",
         "!**/*.test.tsx",
         "!**/vitest.config.ts",
+        "!**/*.spec.ts",
         "!**/testing/**",
         "!**/fixtures/**",
-        "!**/*.stories.tsx"
+        "!**/*.stories.tsx",
+        "!apps/web/.storybook/**"
       ],
       "linter": {
         "rules": {
@@ -129,9 +116,11 @@
         "apps/api/src/**",
         "!apps/api/src/profile.ts",
         "!**/*.test.ts",
+        "!**/*.spec.ts",
         "!**/testing/**",
         "!**/fixtures/**",
-        "!**/*.stories.tsx"
+        "!**/*.stories.tsx",
+        "!apps/web/.storybook/**"
       ],
       "linter": {
         "rules": {
@@ -180,9 +169,11 @@
         "!**/*.test.ts",
         "!**/*.test.tsx",
         "!**/vitest.config.ts",
+        "!**/*.spec.ts",
         "!**/testing/**",
         "!**/fixtures/**",
-        "!**/*.stories.tsx"
+        "!**/*.stories.tsx",
+        "!apps/web/.storybook/**"
       ],
       "linter": {
         "rules": {
@@ -229,6 +220,8 @@
         "**/testing/**",
         "**/fixtures/**",
         "**/*.stories.tsx",
+        "apps/**/*.spec.ts",
+        "apps/web/.storybook/**",
         "!packages/adapters/**"
       ],
       "linter": {
@@ -252,12 +245,7 @@
     {
       "includes": ["packages/ui/src/components/breadcrumb.tsx"],
       "linter": {
-        "rules": {
-          "a11y": {
-            "useFocusableInteractive": "off",
-            "useSemanticElements": "off"
-          }
-        }
+        "rules": { "a11y": { "useFocusableInteractive": "off", "useSemanticElements": "off" } }
       }
     },
     {
@@ -265,57 +253,30 @@
         "packages/ui/src/components/button-group.tsx",
         "packages/ui/src/components/item.tsx"
       ],
-      "linter": {
-        "rules": {
-          "a11y": {
-            "useSemanticElements": "off"
-          }
-        }
-      }
+      "linter": { "rules": { "a11y": { "useSemanticElements": "off" } } }
     },
     {
       "includes": ["packages/ui/src/components/field.tsx"],
       "linter": {
         "rules": {
-          "a11y": {
-            "useSemanticElements": "off"
-          },
-          "suspicious": {
-            "noDoubleEquals": "off"
-          }
+          "a11y": { "useSemanticElements": "off" },
+          "suspicious": { "noDoubleEquals": "off" }
         }
       }
     },
     {
       "includes": ["packages/ui/src/components/input-group.tsx"],
       "linter": {
-        "rules": {
-          "a11y": {
-            "useKeyWithClickEvents": "off",
-            "useSemanticElements": "off"
-          }
-        }
+        "rules": { "a11y": { "useKeyWithClickEvents": "off", "useSemanticElements": "off" } }
       }
     },
     {
       "includes": ["packages/ui/src/components/label.tsx"],
-      "linter": {
-        "rules": {
-          "a11y": {
-            "noLabelWithoutControl": "off"
-          }
-        }
-      }
+      "linter": { "rules": { "a11y": { "noLabelWithoutControl": "off" } } }
     },
     {
       "includes": ["packages/ui/src/lib/command-score.ts"],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "noExcessiveCognitiveComplexity": "off"
-          }
-        }
-      }
+      "linter": { "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off" } } }
     },
     {
       "includes": ["packages/service/src/audit-package/html.ts", "packages/engine/src/verify.ts"],
@@ -324,9 +285,7 @@
           "complexity": {
             "noExcessiveCognitiveComplexity": {
               "level": "error",
-              "options": {
-                "maxAllowedComplexity": 12
-              }
+              "options": { "maxAllowedComplexity": 12 }
             }
           }
         }
@@ -372,12 +331,7 @@
       "linter": {
         "rules": {
           "suspicious": {
-            "noImportCycles": {
-              "level": "error",
-              "options": {
-                "ignoreTypes": true
-              }
-            }
+            "noImportCycles": { "level": "error", "options": { "ignoreTypes": true } }
           }
         }
       }
