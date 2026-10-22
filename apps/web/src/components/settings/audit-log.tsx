@@ -1,0 +1,311 @@
+import { Badge } from "@ofrecord/ui/components/badge";
+import { Button } from "@ofrecord/ui/components/button";
+import { useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { DownloadIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { Pending } from "@/components/error-message";
+import { InlineConfirm } from "@/components/inline-confirm";
+import { ListGroup, ListRow } from "@/components/list-rows";
+import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
+import { SearchField } from "@/components/search-field";
+import { ShowMore } from "@/components/show-more";
+import { useListNavigation } from "@/hooks/use-list-navigation";
+import type { Output } from "@/lib/api";
+import {
+  type AuditSearch,
+  type AuditWindow,
+  auditFilter,
+  auditKindNames,
+  auditWindows,
+  channelText,
+  narrowed,
+  whoActed,
+} from "@/lib/audit-log";
+import { formatAgo, formatInstant } from "@/lib/format";
+import { keys } from "@/lib/keys";
+import { mayRun, useSession } from "@/lib/session";
+import { auditEventList, memberList, useActorNames } from "@/lib/tables";
+import { say } from "@/lib/toasts";
+import { useWrite } from "@/lib/writes";
+import {
+  SECTION_ACTION_KEY,
+  SettingsLayout,
+  useAskedToOpen,
+  useOfflineReason,
+  useSectionAction,
+} from "./settings-layout";
+
+type Event = Output<"list-audit-events">["items"][number];
+type FilterKey = "actor" | "kind" | "time" | "own";
+
+const FILTER_ID = "audit-filter";
+const rowId = (id: string) => `audit-${id}`;
+/** The table's columns from 768 px: when, who, what, and how. */
+const columns = "md:flex md:flex-nowrap md:items-baseline md:gap-3";
+const col = {
+  when: "md:w-24 md:shrink-0",
+  who: "md:w-36 md:shrink-0 md:truncate",
+  what: "md:min-w-0 md:flex-1",
+  how: "md:w-24 md:shrink-0 md:text-right",
+};
+
+/** Now to the minute, so a window's start stays one key while the page shows. */
+const thisMinute = () => Math.floor(Date.now() / 60_000) * 60_000;
+
+/**
+ * The organization's audit log (wave 7, SA-3; docs/client-architecture.md, Settings), as GitHub's,
+ * Ramp's, and Klaviyo's read: newest first, each row when, who, what in a sentence, and how it
+ * came, searchable by words and filtered by person, kind, time, and "Acted on their own item",
+ * all in the address. Enter opens a row's every field. Export CSV asks first, since an export
+ * leaves OfRecord and is never undone; the server builds it and emails the reader.
+ */
+export function AuditLogPage() {
+  const session = useSession();
+  const search = useSearch({ strict: false }) as AuditSearch;
+  const navigate = useNavigate();
+  const nameOf = useActorNames();
+  const members = useSuspenseQuery(memberList).data.items;
+  const [minute] = useState(thisMinute);
+  const filter = auditFilter(search, new Date(minute));
+  const query = useInfiniteQuery(auditEventList({ ...filter, direction: "desc", limit: 50 }));
+  const events = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const mayExport = mayRun(session, "export-audit-log");
+  const [exporting, setExporting] = useAskedToOpen(mayExport);
+  useSectionAction("Audit log", mayExport, () => setExporting(true));
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState<string>();
+  const toggle = (id: string) => setOpen((was) => (was === id ? undefined : id));
+  const { itemProps } = useListNavigation(
+    events.map((e) => e.id),
+    (id) => toggle(id),
+    false,
+    { primary: true },
+  );
+  const setSearch = (
+    next: Partial<Record<keyof AuditSearch, string | true | undefined>>,
+    replace = false,
+  ) =>
+    void navigate({
+      to: ".",
+      search: (was: AuditSearch) =>
+        Object.fromEntries(Object.entries({ ...was, ...next }).filter(([, v]) => v !== undefined)),
+      replace,
+    } as Parameters<typeof navigate>[0]);
+  const filters: ListFilter<FilterKey>[] = [
+    {
+      key: "actor",
+      name: "Person",
+      values: members.map((m) => ({ value: m.actor_id, label: m.display_name })),
+    },
+    {
+      key: "kind",
+      name: "Kind",
+      values: Object.entries(auditKindNames).map(([value, label]) => ({ value, label })),
+    },
+    {
+      key: "time",
+      name: "Time",
+      values: Object.entries(auditWindows).map(([value, label]) => ({ value, label })),
+    },
+    { key: "own", name: "Own item", values: [{ value: "true", label: "Acted on their own item" }] },
+  ];
+  const chosenOf = (key: FilterKey) =>
+    key === "own" ? (search.own ? "true" : undefined) : search[key];
+  const set = (key: FilterKey, value: string | undefined) =>
+    setSearch({ [key]: key === "own" ? (value ? true : undefined) : (value as AuditWindow) });
+  const clear = () =>
+    setSearch({ q: undefined, actor: undefined, kind: undefined, time: undefined, own: undefined });
+
+  return (
+    <SettingsLayout
+      section="Audit log"
+      actions={
+        mayExport && (
+          <Button
+            ref={exportButton}
+            variant="ghost"
+            touch
+            aria-expanded={exporting}
+            aria-keyshortcuts={SECTION_ACTION_KEY.aria}
+            onClick={() => setExporting(true)}
+          >
+            <DownloadIcon aria-hidden />
+            <span className="max-md:sr-only">Export CSV</span>
+          </Button>
+        )
+      }
+    >
+      <p className="text-sm text-muted-foreground">
+        Who did what across the organization, newest first. Reading it is recorded too.
+      </p>
+      {exporting && (
+        <ExportConfirm
+          filter={filter}
+          onDone={() => {
+            setExporting(false);
+            exportButton.current?.focus();
+          }}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchField
+          label="Search the audit log"
+          value={search.q}
+          onChange={(q, replace) => setSearch({ q }, replace)}
+        />
+        <FilterMenu
+          id={FILTER_ID}
+          filters={filters}
+          chosenOf={chosenOf}
+          set={set}
+          clear={clear}
+          any={Boolean(search.actor || search.kind || search.time || search.own)}
+        />
+        <FilterChips filters={filters} chosenOf={chosenOf} set={set} filterId={FILTER_ID} />
+      </div>
+      {!query.data ? (
+        <Pending error={query.error} what="the audit log" />
+      ) : events.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {narrowed(search) ? "No events match. " : "Nothing is recorded yet."}
+          {narrowed(search) && (
+            <Button variant="link" className="h-auto p-0" onClick={clear}>
+              Clear search and filters
+            </Button>
+          )}
+        </p>
+      ) : (
+        <div className="flex flex-col">
+          <div aria-hidden className={`hidden pb-1 text-xs text-muted-foreground ${columns}`}>
+            <span className={col.when}>When</span>
+            <span className={col.who}>Who</span>
+            <span className={col.what}>What</span>
+            <span className={col.how}>How</span>
+          </div>
+          <ListGroup name="Audit events" layout="plain">
+            {events.map((e) => (
+              <EventRow
+                key={e.id}
+                event={e}
+                who={whoActed(e.actor_id, nameOf)}
+                open={open === e.id}
+                onToggle={() => toggle(e.id)}
+                item={itemProps(e.id)}
+              />
+            ))}
+          </ListGroup>
+          <ShowMore pages={query} />
+        </div>
+      )}
+    </SettingsLayout>
+  );
+}
+
+/** One event: when, who, the sentence with "Own item" where it is one, and how it came. */
+function EventRow({
+  event,
+  who,
+  open,
+  onToggle,
+  item,
+}: {
+  event: Event;
+  who: string;
+  open: boolean;
+  onToggle: () => void;
+  item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+}) {
+  const own = event.affected_actor_id !== null && event.affected_actor_id === event.actor_id;
+  return (
+    <li className="flex flex-col">
+      <ListRow
+        layout="plain"
+        id={rowId(event.id)}
+        {...item}
+        role="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={`flex-col items-start gap-0.5 ${columns}`}
+      >
+        <span className={`text-sm text-muted-foreground tabular-nums ${col.when}`}>
+          <time dateTime={event.occurred_at} title={formatInstant(event.occurred_at)}>
+            {formatAgo(event.occurred_at)}
+          </time>
+        </span>
+        <span className={`text-sm font-medium ${col.who}`}>{who}</span>
+        <span className={`text-sm text-pretty ${col.what}`}>
+          {event.text}
+          {own && (
+            <Badge variant="outline" className="ml-2 font-normal">
+              Own item
+            </Badge>
+          )}
+        </span>
+        <span className={`text-sm text-muted-foreground ${col.how}`}>
+          {channelText(event.channel)}
+        </span>
+      </ListRow>
+      {open && (
+        <dl className="mb-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 rounded-md bg-muted px-3 py-2 text-xs">
+          <dt className="text-muted-foreground">When</dt>
+          <dd>{formatInstant(event.occurred_at)}</dd>
+          <dt className="text-muted-foreground">Kind</dt>
+          <dd className="font-mono">{event.kind}</dd>
+          {event.subject_kind && (
+            <>
+              <dt className="text-muted-foreground">On</dt>
+              <dd className="font-mono break-all">
+                {event.subject_kind} {event.subject_id}
+              </dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">Event</dt>
+          <dd className="font-mono break-all">{event.id}</dd>
+          <dt className="text-muted-foreground">Detail</dt>
+          <dd className="font-mono break-all whitespace-pre-wrap">
+            {JSON.stringify(event.detail, null, 2)}
+          </dd>
+        </dl>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Export CSV, asked first in place, as the views bar asks a delete: an export leaves OfRecord and is
+ * never undone. The server says how many events it holds, records it, builds it, and emails a link.
+ */
+function ExportConfirm({
+  filter,
+  onDone,
+}: {
+  filter: ReturnType<typeof auditFilter>;
+  onDone: () => void;
+}) {
+  const offline = useOfflineReason();
+  const write = useWrite("export-audit-log", { invalidates: [keys.lists("exports")] });
+  return (
+    <InlineConfirm
+      text="Export the events these filters keep as CSV? It is built in the background, you are emailed a link, and the export is recorded."
+      action="Export"
+      destructive={false}
+      pending={write.isPending}
+      error={write.error}
+      describedBy={offline}
+      disabled={offline !== undefined}
+      onCancel={onDone}
+      onConfirm={() =>
+        write
+          .mutateAsync(filter)
+          .then(({ count }) => {
+            say(
+              `Exporting ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}. You are emailed when it is ready.`,
+            );
+            onDone();
+          })
+          .catch(() => {})
+      }
+    />
+  );
+}

@@ -94,6 +94,7 @@ export function Select({
   label,
   hideLabel,
   problem,
+  description,
   onChange,
   className,
   ...select
@@ -102,6 +103,8 @@ export function Select({
   label: string;
   hideLabel?: boolean;
   problem?: string | undefined;
+  /** What the choice means, or why it is fixed, under it (wave 7, SA-4). */
+  description?: ReactNode;
   onChange?: (value: string) => void;
 } & Omit<ComponentProps<typeof NativeSelect>, "onChange">) {
   return (
@@ -114,10 +117,11 @@ export function Select({
         id={id}
         onChange={onChange && ((event) => onChange(event.target.value))}
         aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? `${id}-error` : undefined}
+        aria-describedby={describedBy(id, description, problem)}
         data-touch
         className="w-full text-foreground"
       />
+      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
       <FieldProblem id={id} problem={problem} />
     </Field>
   );

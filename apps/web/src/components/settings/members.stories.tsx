@@ -276,7 +276,7 @@ export const InviteProblems: Story = {
               { path: ["email"], message: "Sentinel enter an email address." },
               {
                 path: ["grants", 0, "project_id"],
-                message: "Sentinel Admin is granted across the organization.",
+                message: "Sentinel Approver is not granted in Purchasing.",
               },
             ],
           }),
@@ -293,22 +293,60 @@ export const InviteProblems: Story = {
         .map((option) => option.textContent),
     ).toEqual(["Purchasing", "Facilities", "Across the organization"]);
     await userEvent.type(form.getByRole("textbox", { name: "Name (optional)" }), "Sam Lee");
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Role" }), "Admin");
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Role" }), "Approver");
     await userEvent.click(form.getByRole("button", { name: "Invite" }));
     const email = form.getByRole("textbox", { name: "Emails" });
     await waitFor(() => expect(email).toHaveAttribute("aria-invalid", "true"));
     await expect(email).toHaveFocus();
     await expect(email).toHaveAccessibleDescription("Sentinel enter an email address.");
     await expect(form.getByRole("combobox", { name: "Where" })).toHaveAccessibleDescription(
-      "Sentinel Admin is granted across the organization.",
+      "Sentinel Approver is not granted in Purchasing.",
     );
     await expect(invited).toEqual([
       {
         email: "",
         display_name: "Sam Lee",
-        grants: [{ role_id: id(201), project_id: PROJECT_ID }],
+        grants: [{ role_id: id(202), project_id: PROJECT_ID }],
       },
     ]);
+  },
+};
+
+/**
+ * A role with an organization permission is granted across the organization only (SA-4): choosing
+ * Admin says what it allows under Role, sets Where to across the organization, fixes it, and says
+ * why, so nothing is refused after the press; a project role frees it again.
+ */
+export const AdminLocksWhere: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/members$/,
+      (_request, body) => {
+        invited = [body as Record<string, unknown>];
+        return json(201, { ...member(9, "Sam Lee", "sam@example.com", "invited") });
+      },
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const form = await openInvite({ canvas, userEvent });
+    const role = form.getByRole("combobox", { name: "Role" });
+    const where = form.getByRole("combobox", { name: "Where" });
+    await userEvent.selectOptions(role, "Admin");
+    await expect(role).toHaveAccessibleDescription("Administers the organization.");
+    await expect(where).toBeDisabled();
+    await expect(where).toHaveValue("");
+    await expect(where).toHaveAccessibleDescription("Admin is granted across the organization.");
+    await userEvent.selectOptions(role, "Project admin");
+    await expect(where).toBeEnabled();
+    await expect(where).toHaveValue(PROJECT_ID);
+    await userEvent.selectOptions(role, "Admin");
+    await userEvent.type(form.getByRole("textbox", { name: "Emails" }), "sam@example.com");
+    await userEvent.click(form.getByRole("button", { name: "Invite" }));
+    await waitFor(() =>
+      expect(invited).toEqual([
+        { email: "sam@example.com", grants: [{ role_id: id(201), project_id: null }] },
+      ]),
+    );
   },
 };
 

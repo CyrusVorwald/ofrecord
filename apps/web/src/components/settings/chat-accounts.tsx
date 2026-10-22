@@ -1,9 +1,10 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
+import { metaOptions } from "@/lib/assistant";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { chatIdentitiesOptions } from "@/lib/notifications";
@@ -114,9 +115,30 @@ function Accounts({ platform, items }: { platform: Platform; items: Identity[] }
           </a>
         </div>
       ) : (
-        <p>No Teams account is connected. In Teams, add the OfRecord app and choose Connect.</p>
+        <TeamsNone />
       )}
       {failed && <ErrorMessage error={failed} />}
     </>
+  );
+}
+
+/**
+ * No Teams account yet: connecting starts in Teams, so the line links to the deployment's own app
+ * there, as its app package names it (wave 7, SA-5), where the deployment has one.
+ */
+function TeamsNone() {
+  const url = useQuery({ ...metaOptions(), select: (m) => m.features.teams_app_url }).data;
+  return (
+    <p>
+      No Teams account is connected. In Teams,{" "}
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+          add the OfRecord app
+        </a>
+      ) : (
+        "add the OfRecord app"
+      )}{" "}
+      and choose Connect.
+    </p>
   );
 }

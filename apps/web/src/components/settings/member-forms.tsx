@@ -1,4 +1,9 @@
 import { operations } from "@ofrecord/schemas/operations";
+import {
+  organizationOnly,
+  organizationOnlyText,
+  roleSummary,
+} from "@ofrecord/schemas/permission-text";
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -92,6 +97,11 @@ export function GrantForm({
     onSubmit: ({ value }) => send(value),
   });
   const emails = useStore(form.store, (state) => state.values.emails);
+  // A role with an organization permission is granted across the organization only, so Where is
+  // set there and fixed, with the server's own sentence, before anything is sent (SA-4).
+  const roleId = useStore(form.store, (state) => state.values.role_id);
+  const chosen = roles.find((r) => r.id === roleId);
+  const acrossOnly = chosen !== undefined && organizationOnly(chosen.permissions);
   const several = emailsOf(emails).length > 1;
   const { error, isPending } = member ? grant : invite;
   const under = member ? "" : "grants.0.";
@@ -120,7 +130,10 @@ export function GrantForm({
   };
 
   function send(value: typeof form.state.values) {
-    const grants = { role_id: value.role_id, project_id: value.project_id || null };
+    const grants = {
+      role_id: value.role_id,
+      project_id: acrossOnly ? null : value.project_id || null,
+    };
     if (member) {
       const reason = value.reason.trim();
       grant.mutate(
@@ -201,6 +214,7 @@ export function GrantForm({
               className="md:w-auto"
               value={field.state.value}
               onChange={field.handleChange}
+              description={chosen && roleSummary(chosen.permissions)}
               aria-required
               autoFocus={member !== undefined}
             >
@@ -216,8 +230,10 @@ export function GrantForm({
               label="Where"
               problem={problems[`${under}project_id`]}
               className="md:w-auto"
-              value={field.state.value}
+              value={acrossOnly ? "" : field.state.value}
               onChange={field.handleChange}
+              disabled={acrossOnly}
+              description={acrossOnly && chosen ? organizationOnlyText(chosen.name) : undefined}
             >
               {selectOptions(open.map((p) => [p.id, p.name]))}
               <NativeSelectOption value="">Across the organization</NativeSelectOption>
