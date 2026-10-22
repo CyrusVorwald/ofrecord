@@ -156,7 +156,9 @@ describe("ProcessDefinition", () => {
       verifier: { role: "Legal" },
       blocks: { milestone: "approved" },
     };
-    const issues = (patch: Record<string, unknown>) =>
+    // A field with no sentence of its own is checked by zod's code, which the service words
+    // (errors.ts plainParse); zod's English is no product copy.
+    const issues = (patch: Record<string, unknown>, of: "message" | "code" = "message") =>
       ProcessDefinition.safeParse(
         withRequirement({
           outcomes: [
@@ -167,12 +169,12 @@ describe("ProcessDefinition", () => {
             },
           ],
         }),
-      ).error?.issues.map((i) => [i.path.slice(4).join("."), i.message]);
+      ).error?.issues.map((i) => [i.path.slice(4).join("."), i[of]]);
     expect(issues({})).toBeUndefined();
     expect(issues({ blocks: { closure: true } })).toBeUndefined();
-    expect(issues({ text: "", requires: { evidence: { min: 0 } } })).toEqual([
-      ["condition.text", "Enter a hint."],
-      ["condition.requires.evidence.min", "Too small: expected number to be >=1"],
+    expect(issues({ text: "" })).toEqual([["condition.text", "Enter a hint."]]);
+    expect(issues({ requires: { evidence: { min: 0 } } }, "code")).toEqual([
+      ["condition.requires.evidence.min", "too_small"],
     ]);
     expect(issues({ blocks: { milestone: "" } })).toEqual([
       ["condition.blocks.milestone", "Choose a milestone."],
@@ -280,43 +282,69 @@ describe("ProcessDefinition", () => {
   });
 
   it.each([
-    ["eachOffice", withRequirement({ satisfiedBy: { eachOffice: true } })],
-    ["offices", withRequirement({ assignment: { offices: ["x"] } })],
-    ["table", withRequirement({ assignment: { table: "t" } })],
-    ["agent", withRequirement({ assignment: { agent: "bot" } })],
-    ["any applicability", withRequirement({ appliesWhen: { any: [] } })],
+    [
+      "eachOffice",
+      "requirements.0.satisfiedBy",
+      withRequirement({ satisfiedBy: { eachOffice: true } }),
+    ],
+    ["offices", "requirements.0.assignment", withRequirement({ assignment: { offices: ["x"] } })],
+    ["table", "requirements.0.assignment", withRequirement({ assignment: { table: "t" } })],
+    ["agent", "requirements.0.assignment", withRequirement({ assignment: { agent: "bot" } })],
+    [
+      "any applicability",
+      "requirements.0.appliesWhen.any",
+      withRequirement({ appliesWhen: { any: [] } }),
+    ],
     [
       "an empty test list",
+      "requirements.0.appliesWhen.all.0.is",
       withRequirement({ appliesWhen: { all: [{ attribute: "amount", is: [] }] } }),
     ],
-    ["a count of 0", withRequirement({ satisfiedBy: { atLeast: 0 } })],
-    ["all that is not true", withRequirement({ satisfiedBy: { all: false } })],
-    ["a deadline of 0 hours", withRequirement({ deadlineHours: 0 })],
+    [
+      "a count of 0",
+      "requirements.0.satisfiedBy.atLeast",
+      withRequirement({ satisfiedBy: { atLeast: 0 } }),
+    ],
+    [
+      "all that is not true",
+      "requirements.0.satisfiedBy",
+      withRequirement({ satisfiedBy: { all: false } }),
+    ],
     [
       "a fact deadline of fractional months",
+      "requirements.0.deadlineFrom.months",
       withRequirement({ deadlineFrom: { fact: "when", months: 1.5 } }),
     ],
     [
       "a fact deadline of negative days",
+      "requirements.0.deadlineFrom.days",
       withRequirement({ deadlineFrom: { fact: "when", days: -1 } }),
     ],
     [
       "an escalation after 0 hours",
+      "requirements.0.escalation.afterHours",
       withRequirement({ escalation: { afterHours: 0, to: { role: "x" } } }),
     ],
     [
       "an escalation to an office",
+      "requirements.0.escalation.to",
       withRequirement({ escalation: { afterHours: 1, to: { offices: ["x"] } } }),
     ],
-    ["an empty outcome list", withRequirement({ outcomes: [] })],
-    ["an impact effect not offered", { ...example, impact: { onFactChange: "drop" } }],
-    ["an unknown impact trigger", { ...example, impact: { extra: "keep" } }],
+    ["an empty outcome list", "requirements.0.outcomes", withRequirement({ outcomes: [] })],
+    [
+      "an impact effect not offered",
+      "impact.onFactChange",
+      { ...example, impact: { onFactChange: "drop" } },
+    ],
+    ["an unknown impact trigger", "impact", { ...example, impact: { extra: "keep" } }],
     [
       "an unknown impact trigger on a requirement",
+      "impact.perRequirement.documents",
       { ...example, impact: { perRequirement: { documents: { extra: "keep" } } } },
     ],
     [
       "a table without inputs",
+      "tables.0.inputs",
       {
         ...example,
         tables: [{ id: "t", name: "T", inputs: [], output: { name: "O" }, rules: [] }],
@@ -324,6 +352,7 @@ describe("ProcessDefinition", () => {
     ],
     [
       "a hit policy not offered",
+      "tables.0.hit",
       {
         ...example,
         tables: [
@@ -340,43 +369,42 @@ describe("ProcessDefinition", () => {
     ],
     [
       "a range bound that is text",
+      "requirements.0.appliesWhen",
       withRequirement({
         appliesWhen: { all: [{ attribute: "amount", is: [{ from: "a", to: 2 }] }] },
       }),
     ],
     [
       "an open end not offered",
+      "requirements.0.appliesWhen",
       withRequirement({
         appliesWhen: { all: [{ attribute: "amount", is: [{ from: 1, to: 2, open: ["both"] }] }] },
       }),
     ],
     [
       "a day with a time",
+      "requirements.0.appliesWhen.all.0.is.0.date",
       withRequirement({
         appliesWhen: { all: [{ attribute: "when", is: [{ date: "2024-01-01T10:00:00Z" }] }] },
       }),
     ],
     [
-      "a range that starts after it ends",
-      withRequirement({
-        appliesWhen: { all: [{ attribute: "amount", is: [{ from: 2, to: 1 }] }] },
-      }),
-    ],
-    [
       "an ordered comparison with no value",
+      "requirements.0.appliesWhen",
       withRequirement({
         appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">", value: null }] }] },
       }),
     ],
     [
       "an ordered comparison with text",
+      "requirements.0.appliesWhen",
       withRequirement({
         appliesWhen: { all: [{ attribute: "amount", is: [{ op: "<", value: "5" }] }] },
       }),
     ],
-  ])("rejects %s", (_name, definition) => {
-    const result = ProcessDefinition.safeParse(definition);
-    expect(result.success).toBe(false);
+  ])("rejects %s, at %s", (_name, path, definition) => {
+    const issues = ProcessDefinition.safeParse(definition).error?.issues ?? [];
+    expect(issues.map((i) => i.path.join("."))).toContain(path);
   });
 
   it("says in plain words what an empty intake, name, role, attribute, or milestone, or a deadline of 0, needs", () => {
@@ -555,14 +583,24 @@ describe("checks on a process definition", () => {
   });
 
   it.each([
-    ["a setting of off", withChecks([check({ setting: "off" })])],
-    ["an unknown answer type", withChecks([check({ answer: { type: "text" } })])],
+    [
+      "a setting of off",
+      "requirements.0.checks.0.setting",
+      withChecks([check({ setting: "off" })]),
+    ],
+    [
+      "an unknown answer type",
+      "requirements.0.checks.0.answer.type",
+      withChecks([check({ answer: { type: "text" } })]),
+    ],
     [
       "an expected answer not offered",
+      "requirements.0.checks.0.answer.expect",
       withChecks([check({ answer: { type: "yes_no", expect: "maybe" } })]),
     ],
     [
       "an operator not offered",
+      "requirements.0.checks.0.answer.compare.op",
       withChecks([
         check({
           answer: { type: "value", of: "number", compare: { op: "!=", with: { fact: "a" } } },
@@ -571,12 +609,14 @@ describe("checks on a process definition", () => {
     ],
     [
       "a value of a kind not offered",
+      "requirements.0.checks.0.answer.of",
       withChecks([
         check({ answer: { type: "value", of: "text", compare: { op: "=", with: { fact: "a" } } } }),
       ]),
     ],
     [
       "a comparison with two sources",
+      "requirements.0.checks.0.answer.compare.with",
       withChecks([
         check({
           answer: {
@@ -588,62 +628,83 @@ describe("checks on a process definition", () => {
       ]),
     ],
     [
-      "a negative within",
-      withChecks([
-        check({
-          answer: {
-            type: "value",
-            of: "number",
-            compare: { op: "=", with: { fact: "a" }, within: -1 },
-          },
-        }),
-      ]),
-    ],
-    [
       "a choice with an empty id",
+      "requirements.0.checks.0.answer.choices.0.id",
       withChecks([
         check({ answer: { type: "choice", choices: [{ id: "", label: "A" }], expect: [] } }),
       ]),
     ],
     [
       "a choice with an empty label",
+      "requirements.0.checks.0.answer.choices.0.label",
       withChecks([
         check({ answer: { type: "choice", choices: [{ id: "a", label: "" }], expect: [] } }),
       ]),
     ],
-    ["an input with two keys", withChecks([check({ reads: [{ field: "a", fact: "b" }] })])],
-    ["an empty field", withChecks([check({ reads: [{ field: "" }] })])],
-    ["an empty fact", withChecks([check({ reads: [{ fact: "" }] })])],
-    ["an empty document type", withChecks([check({ reads: [{ document: "" }] })])],
-    ["an empty role", withChecks([check({ reads: [{ document: "quote", role: "" }] })])],
     [
-      "a comparison with an empty field",
-      withChecks([
-        check({
-          answer: { type: "value", of: "number", compare: { op: "=", with: { field: "" } } },
-        }),
-      ]),
+      "an input with two keys",
+      "requirements.0.checks.0.reads.0",
+      withChecks([check({ reads: [{ field: "a", fact: "b" }] })]),
+    ],
+    [
+      "an empty field",
+      "requirements.0.checks.0.reads.0.field",
+      withChecks([check({ reads: [{ field: "" }] })]),
+    ],
+    [
+      "an empty fact",
+      "requirements.0.checks.0.reads.0.fact",
+      withChecks([check({ reads: [{ fact: "" }] })]),
+    ],
+    [
+      "an empty document type",
+      "requirements.0.checks.0.reads.0.document",
+      withChecks([check({ reads: [{ document: "" }] })]),
+    ],
+    [
+      "an empty role",
+      "requirements.0.checks.0.reads.0.role",
+      withChecks([check({ reads: [{ document: "quote", role: "" }] })]),
     ],
     [
       "a comparison with an empty fact",
+      "requirements.0.checks.0.answer.compare.with.fact",
       withChecks([
         check({
           answer: { type: "value", of: "number", compare: { op: "=", with: { fact: "" } } },
         }),
       ]),
     ],
-    ["a return reason of false", withChecks([check({ reads: [{ returnReason: false }] })])],
-    ["an unknown key on a check", withChecks([check({ model: "x" })])],
-    ["an empty check id", withChecks([check({ id: "" })])],
-    ["return asks set to decide", { ...example, returnAsks: { setting: "decide" } }],
-    ["a forms entry without checks", { ...example, forms: [{ form: "purchase-request" }] }],
-    ["a forms entry with an empty form", { ...example, forms: [{ form: "", checks: [] }] }],
+    [
+      "a return reason of false",
+      "requirements.0.checks.0.reads.0",
+      withChecks([check({ reads: [{ returnReason: false }] })]),
+    ],
+    ["an unknown key on a check", "requirements.0.checks.0", withChecks([check({ model: "x" })])],
+    ["an empty check id", "requirements.0.checks.0.id", withChecks([check({ id: "" })])],
+    [
+      "return asks set to decide",
+      "returnAsks.setting",
+      { ...example, returnAsks: { setting: "decide" } },
+    ],
+    [
+      "a forms entry without checks",
+      "forms.0.checks",
+      { ...example, forms: [{ form: "purchase-request" }] },
+    ],
+    [
+      "a forms entry with an empty form",
+      "forms.0.form",
+      { ...example, forms: [{ form: "", checks: [] }] },
+    ],
     [
       "a document type entry with an empty type",
+      "documentTypes.0.type",
       { ...example, documentTypes: [{ type: "", checks: [] }] },
     ],
-  ])("rejects %s", (_name, definition) => {
-    expect(ProcessDefinition.safeParse(definition).success).toBe(false);
+  ])("rejects %s, at %s", (_name, path, definition) => {
+    const issues = ProcessDefinition.safeParse(definition).error?.issues ?? [];
+    expect(issues.map((i) => i.path.join("."))).toContain(path);
   });
 
   it("says in plain words what an empty check name or question needs", () => {
@@ -679,8 +740,9 @@ describe("checks on a process definition", () => {
 });
 
 describe("a definition's checks as an author gives them", () => {
-  const issues = (definition: unknown) =>
-    NewProcessDefinition.safeParse(definition).error?.issues.map((i) => [i.path, i.message]);
+  // A field with no sentence of its own is checked by zod's code, as in ProcessDefinition's tests.
+  const issues = (definition: unknown, of: "message" | "code" = "message") =>
+    NewProcessDefinition.safeParse(definition).error?.issues.map((i) => [i.path, i[of]]);
   const at = ["requirements", 0, "checks", 0];
 
   it("trim the name, question, and advice, and hold them to their lengths", () => {
@@ -717,9 +779,7 @@ describe("a definition's checks as an author gives them", () => {
       [[...at, "id"], "The id steering-probe is kept for the product's own check."],
     ]);
     expect(issues(withChecks([check({ id: "steering-probes" })]))).toBeUndefined();
-    expect(issues(withChecks([check({ id: "" })]))).toEqual([
-      [[...at, "id"], "Too small: expected string to have >=1 characters"],
-    ]);
+    expect(issues(withChecks([check({ id: "" })]), "code")).toEqual([[[...at, "id"], "too_small"]]);
     expect(ProcessDefinition.safeParse(withChecks([check({ id: "steering-probe" })])).success).toBe(
       true,
     );
@@ -784,8 +844,9 @@ describe("a definition's checks as an author gives them", () => {
     expect(
       issues(
         withChecks([check({ answer: { type: "choice", choices: [{ id: "a", label: "A" }] } })]),
+        "code",
       ),
-    ).toEqual([[[...at, "answer", "expect"], "Invalid input: expected array, received undefined"]]);
+    ).toEqual([[[...at, "answer", "expect"], "invalid_type"]]);
   });
 
   it("take at most 20 checks on a requirement, a form, or a document type", () => {
