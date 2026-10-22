@@ -81,10 +81,7 @@ export interface EmailPort {
  * reserved `.test`) is refused with that failure and never sent, so a person, a test, or the demo
  * can watch a failure raised (docs/deployment-profiles.md, Email).
  */
-const simulatedFailureDomains: Record<
-  string,
-  { failure: DeliveryFailure; permanent: boolean }
-> = {
+const simulatedFailureDomains: Record<string, { failure: DeliveryFailure; permanent: boolean }> = {
   "bounce.ofrecord.test": { failure: "bounced", permanent: true },
   "mailboxfull.ofrecord.test": { failure: "bounced", permanent: false },
   "blocked.ofrecord.test": { failure: "blocked", permanent: true },
