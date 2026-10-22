@@ -35,7 +35,7 @@ import { OutcomesSetting } from "./outcomes-table";
 import { type Editing, Marks, partNotes, renewOf, unnamed } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";
 import {
-  AskedNow,
+  askedNow,
   EvidenceSetting,
   PolicyField,
   RequirementImpactSetting,
@@ -149,9 +149,9 @@ function OpenRequirement({
         }
         editing={editing}
         problem={problems.assignment}
+        description={askedNow(r.assignment, editing.holders)}
         onChange={(assignment) => assignment && update({ assignment })}
       />
-      <AskedNow policy={r.assignment} holders={editing.holders} />
       <Select
         id={fieldId(id, "satisfiedBy")}
         problem={problems.satisfiedBy}

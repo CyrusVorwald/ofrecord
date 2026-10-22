@@ -104,11 +104,14 @@ export function PolicyField<P extends Policy>({
   none,
   editing,
   problem,
+  description,
   onChange,
 }: {
   id: string;
   label: string;
   policy: P | undefined;
+  /** Said under the select, as who a role asks now is (AU-8). */
+  description?: ReactNode;
   kinds: PolicyKind[];
   none?: string;
   editing: Pick<Editing, "objectId" | "processId" | "holders">;
@@ -132,6 +135,7 @@ export function PolicyField<P extends Policy>({
         value={chosen}
         onChange={choose}
         problem={policy && "role" in policy ? problem : undefined}
+        description={description}
       >
         {none && <NativeSelectOption value="">{none}</NativeSelectOption>}
         {!none && !chosen && <NativeSelectOption value="">Choose a role</NativeSelectOption>}
@@ -168,34 +172,27 @@ export const roleWithPeople = (role: string, people: readonly string[] | undefin
   `${role} · ${!people?.length ? "no one" : people.length === 1 ? "1 person" : `${people.length} people`}`;
 
 /**
- * Who a role pool asks now, under "Who is asked" (AU-8): "Asked now: Fran Finance, Sam Lee", or that
- * no one holds the role in the project; nothing until the check answers or for another policy.
+ * Who a role pool asks now, under "Who is asked" as its description (AU-8): "Asked now: Fran
+ * Finance, Sam Lee", or that no one holds the role in the project; nothing until the check names the
+ * role, or for another policy.
  */
-export function AskedNow({
-  policy,
-  holders,
-}: {
-  policy: Policy | undefined;
-  holders: Record<string, string[]> | undefined;
-}) {
-  if (!policy || !("role" in policy) || !holders || !(policy.role in holders)) return null;
+export function askedNow(
+  policy: Policy | undefined,
+  holders: Record<string, string[]> | undefined,
+) {
+  if (!policy || !("role" in policy) || !holders || !(policy.role in holders)) return undefined;
   const people = holders[policy.role] ?? [];
+  if (!people.length) return `Asked now: no one holds ${policy.role} in this project.`;
   return (
-    <p className="text-xs text-muted-foreground">
-      {people.length ? (
-        <>
-          Asked now:{" "}
-          {people.map((id, i) => (
-            <Fragment key={id}>
-              {i > 0 && ", "}
-              <ActorName id={id} />
-            </Fragment>
-          ))}
-        </>
-      ) : (
-        `Asked now: no one holds ${policy.role} in this project.`
-      )}
-    </p>
+    <>
+      Asked now:{" "}
+      {people.map((id, i) => (
+        <Fragment key={id}>
+          {i > 0 && ", "}
+          <ActorName id={id} />
+        </Fragment>
+      ))}
+    </>
   );
 }
 
