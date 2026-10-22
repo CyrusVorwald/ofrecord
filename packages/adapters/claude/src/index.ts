@@ -1,3 +1,4 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import {
   type Answer,
   type AnswerInput,
@@ -10,24 +11,16 @@ import {
   type ModelPort,
   PortError,
   type Question,
+  refuseInput,
   visibleText,
 } from "@ofrecord/ports";
-import { type Credentials, limit, postMessage, startAuthenticated } from "./credentials.ts";
+import { type ClaudeOptions, claudeClient, deadlineOf, servedBy, within } from "./client.ts";
 
 /**
  * Typed decisions from Claude Haiku 5.5 over the Messages API (docs/assisted-submission.md, The
- * `claude` adapter). No error or log carries state text, the key, a token, or a body Anthropic or
- * the metadata server sent.
+ * `claude` adapter), on Anthropic's SDK. No error or log carries state text, the key, a token, or a
+ * body Anthropic or the metadata server sent.
  */
-export interface ClaudeModelOptions {
-  credentials: Credentials;
-  /** Where to call; tests only. */
-  url?: string;
-  /** Google Cloud's metadata server; tests only. */
-  metadataUrl?: string;
-  /** Where the failure goes when the exchange at startup fails. */
-  log?: (message: string) => void;
-}
 
 /** What the adapter calls, which the profile's allowed-service list must name (ADR 0009). */
 export const CLAUDE = {
@@ -109,12 +102,15 @@ const SCHEMA = strict({
  * no text can close the block, and the questions, the steering probe among them, in another, each
  * by its place. `max_tokens` grows with the questions and their choices, up to 4,096.
  */
-function requestBody(input: AnswerInput, texts: string[]): string {
+function requestBody(
+  input: AnswerInput,
+  texts: string[],
+): Anthropic.MessageCreateParamsNonStreaming {
   const parts = input.state.map(({ source, label }, i) => ({ source, label, text: texts[i] }));
   const state = JSON.stringify(parts).replaceAll("<", "\\u003c");
   const questions = input.questions.map((q, i) => ({ ...q, id: place(i) }));
   const choices = input.questions.flatMap((q) => (q.type === "choice" ? q.choices : []));
-  return JSON.stringify({
+  return {
     model: CLAUDE.model,
     max_tokens: Math.min(4096, 1024 + 64 * questions.length + 16 * choices.length),
     thinking: { type: "disabled" },
@@ -130,7 +126,7 @@ function requestBody(input: AnswerInput, texts: string[]): string {
       },
     ],
     output_config: { format: { type: "json_schema", schema: SCHEMA } },
-  });
+  };
 }
 
 /** A whole number from 0 to 100, or a failure. */
@@ -178,14 +174,15 @@ function answerOf(q: Question, given: Json, texts: string[]): Answer {
  * `answerOutputProblems`. A refusal is `refused`; any other stop but `end_turn`, another model, and
  * another region are failures.
  */
-function read(input: AnswerInput, raw: Json, texts: string[], latencyMs: number): AnswerOutput {
-  const usage = (raw.usage ?? {}) as Json;
-  if (raw.model !== CLAUDE.model) throw failed("answered for another model");
-  if (usage.inference_geo !== CLAUDE.region) throw failed("did not answer from region us");
-  if (raw.stop_reason === "refusal")
-    throw new PortError("refused", "The Claude API refused to answer.");
+function read(
+  input: AnswerInput,
+  raw: Anthropic.Message,
+  texts: string[],
+  latencyMs: number,
+): AnswerOutput {
+  servedBy(raw, CLAUDE);
   if (raw.stop_reason !== "end_turn") throw failed("stopped before it finished");
-  const block = (raw.content as Json[]).find((b) => b.type === "text");
+  const block = raw.content.find((b) => b.type === "text");
   const given = JSON.parse(block?.text as string).answers as Json[];
   if (!Array.isArray(given) || given.length !== input.questions.length) throw notAnAnswer();
   return {
@@ -193,7 +190,7 @@ function read(input: AnswerInput, raw: Json, texts: string[], latencyMs: number)
       answerOf(q, given.find((a) => a.id === place(i)) ?? {}, texts),
     ),
     model: description.model,
-    usage: { inputUnits: usage.input_tokens as number, outputUnits: usage.output_tokens as number },
+    usage: { inputUnits: raw.usage.input_tokens, outputUnits: raw.usage.output_tokens },
     latencyMs,
   };
 }
@@ -203,25 +200,24 @@ function read(input: AnswerInput, raw: Json, texts: string[], latencyMs: number)
  * failure is logged and the answer is null: the process starts with typed decisions absent, and a
  * restart brings them back. Every call is one `POST`, never retried, a refusal included.
  */
-export async function claudeModel(options: ClaudeModelOptions): Promise<ModelPort | null> {
-  const api = await startAuthenticated(options, CLAUDE.host, "Typed decisions are");
-  if (!api) return null;
+export async function claudeModel(options: ClaudeOptions): Promise<ModelPort | null> {
+  const client = await claudeClient(options, CLAUDE.host, "Typed decisions are");
+  if (!client) return null;
   return {
     describe: () => description,
     async answer(input) {
-      const problems = answerInputProblems(input);
-      if (problems.length) throw new PortError("invalid_input", problems.join(" "));
+      refuseInput(answerInputProblems(input));
       const started = performance.now();
-      const deadline = limit(input.timeoutMs);
+      const deadline = deadlineOf(input.timeoutMs);
       const texts = input.state.map((s) => visibleText(s.text));
-      const text = await postMessage(api, requestBody(input, texts), deadline);
+      const message = await within(client, deadline, "answer", notAnAnswer, (api) =>
+        api.messages.create(requestBody(input, texts), {
+          signal: deadline.signal,
+          timeout: input.timeoutMs,
+        }),
+      );
       try {
-        const output = read(
-          input,
-          JSON.parse(text),
-          texts,
-          Math.round(performance.now() - started),
-        );
+        const output = read(input, message, texts, Math.round(performance.now() - started));
         if (answerOutputProblems(input, output).length) throw notAnAnswer();
         return output;
       } catch (error) {
