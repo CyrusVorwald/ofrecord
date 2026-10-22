@@ -10,6 +10,7 @@ import {
   codeOfStatus,
   deadlineSignal,
   heldToken,
+  ModelRefusal,
   PortError,
   statusRefusal,
   vendorClient,
@@ -238,5 +239,5 @@ export function servedBy(raw: Message, pinned: { model: string; region: string }
   if (raw.usage?.inference_geo !== pinned.region)
     throw failed(`did not answer from region ${pinned.region}`);
   if (raw.stop_reason === "refusal")
-    throw new PortError("refused", "The Claude API refused to answer.");
+    throw new ModelRefusal("The Claude API refused to answer.", raw.stop_details?.category ?? null);
 }

@@ -133,6 +133,19 @@ export class ProviderRefusal<C extends PortErrorCode = PortErrorCode> extends Po
 }
 
 /**
+ * A model's refusal to answer (`refused`), with the category the provider names it by, such as
+ * Anthropic's `cyber` or `bio`, or null when it names none; never the provider's words. The
+ * evaluation set counts refusals by it.
+ */
+export class ModelRefusal extends PortError<"refused"> {
+  readonly category: string | null;
+  constructor(message: string, category: string | null) {
+    super("refused", message);
+    this.category = category;
+  }
+}
+
+/**
  * The codes trying again will not change (ADR 0006, section 1, Retries): a grant or consent that
  * ended, a policy, a request the provider will not take as sent, a refusal that repeats, a
  * credential or key that does not hold. Every other code, and every error that is not a
