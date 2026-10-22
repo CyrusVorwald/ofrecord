@@ -13,7 +13,7 @@ import type {
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
 import { isPerson } from "./evaluate/actions.ts";
 import { percentile } from "./insights.ts";
-import { isPending } from "./status.ts";
+import { isDropped, isPending } from "./status.ts";
 
 /**
  * A Process's history as the service reads it once (`scanProcess`, in the service), each entry with
@@ -71,14 +71,6 @@ export const returnedBy = (e: ScanEntry, requirementId: string | null) =>
     (c) => c.kind === "returned" && (requirementId === null || c.requirementId === requirementId),
   );
 
-/**
- * The baseline measures of a Process (docs/assisted-submission.md, Process health, Measures): how
- * long a person takes to decide each Requirement from when it opened, and over the judgements, a
- * person's Decisions on review and approval Requirements, how long they took, how many Cases were
- * returned, how many were made after their decider opened the Evidence they name, how many cite a
- * frozen page, and what became of the Drafts on its Cases, over a window.
- * From the history alone, with no model, pure after the reads.
- */
 type Measures = OutputOf<typeof getProcessHealth>["totals"]["measures"];
 
 export const hours = (ms: number) => Math.round(ms / 360_000) / 10;
@@ -151,10 +143,6 @@ function spansFor(entries: ScanEntry[], id: string): DecideSpan[] {
   return spans;
 }
 
-/** Statuses that drop an open span: it will never be satisfied as asked. */
-const dropped = (s: RequirementStatus | undefined) =>
-  s === "waived" || s === "withdrawn" || s === "not_applicable" || s === "vetoed" || s === "ended";
-
 /**
  * A Requirement's spans on a Case, each from when it became open or awaiting reconfirmation with no
  * span open to when it became satisfied, and when the one still open last opened.
@@ -168,13 +156,12 @@ export function satisfySpans(entries: ScanEntry[], id: string) {
     const after = e.requirement_statuses_after[id];
     if (after === undefined || after === before) continue;
     if (isPending(after)) {
-      const at = e.detail.opened?.find((o) => o.requirement_id === id)?.at;
-      opened = time(at ?? e.occurred_at);
+      opened = openedAt(e, id);
       start ??= opened;
     } else if (after === "satisfied" && start !== null) {
       closed.push(time(e.occurred_at) - start);
       start = null;
-    } else if (dropped(after)) start = null;
+    } else if (isDropped(after)) start = null;
   }
   const now = entries.at(-1)?.requirement_statuses_after[id];
   const open = now !== undefined && isPending(now) ? opened : null;
@@ -221,9 +208,12 @@ export const returnedIn = (c: CaseRun, w: Window) =>
   c.entries.some((e) => within(w, e.occurred_at) && returnedBy(e, null));
 
 /**
- * The measures of `cases` over `w`, with what became of their Drafts in it. Hook for slice
- * A: once a reason cites by reference (`text_references` with `source_kind` `case_history`), the
- * scan adds whether each Decision's reason cites, and a count of those judgements joins these.
+ * The baseline measures of a Process (docs/assisted-submission.md, Process health, Measures) over
+ * `w`: how long a person takes to decide each Requirement from when it opened, and over the
+ * judgements, a person's Decisions on review and approval Requirements, how long they took, how
+ * many Cases were returned, how many were made after their decider opened the Evidence they name,
+ * how many cite a frozen page, and what became of the Drafts on its Cases. From the history alone,
+ * with no model, pure after the reads.
  */
 export function measuresOf(
   cases: CaseRun[],

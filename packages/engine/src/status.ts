@@ -17,6 +17,10 @@ export const isGone = (status: RequirementStatus): boolean =>
 export const isWorkable = (status: RequirementStatus): boolean =>
   status === "open" || status === "blocked" || status === "needs_reconfirmation";
 
+/** Neither to be worked nor satisfied: waived, vetoed, ended, or gone, so it will not be satisfied as asked. */
+export const isDropped = (status: RequirementStatus): boolean =>
+  !isWorkable(status) && status !== "satisfied";
+
 /** Workable and not blocked: someone can act on it now. */
 export const isPending = (status: RequirementStatus): boolean =>
   status === "open" || status === "needs_reconfirmation";
