@@ -3,7 +3,6 @@ import { PermissionDecision } from "../drafts.ts";
 import { rowId } from "../inputs.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
-import { draftSpanAuthors } from "../provenance.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -17,7 +16,7 @@ import { contract } from "../registry.ts";
 const Span = z.strictObject({
   start: z.int().min(0),
   end: z.int().min(0),
-  by: z.enum(draftSpanAuthors),
+  by: z.enum(["model", "person"]),
 });
 const FieldProvenance = z
   .strictObject({ field: z.string().min(1).max(200), spans: z.array(Span).max(2000) })
