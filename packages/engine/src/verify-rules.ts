@@ -1,6 +1,6 @@
 import type { Finding, Literal, RuleTable, UnaryTests } from "@ofrecord/schemas";
 import { numericAttributeTypes } from "@ofrecord/schemas/lists";
-import { DAY_MS, dayOf, isDateLiteral } from "./dates.ts";
+import { addCalendar, DAY_MS, dayOf, isDateLiteral, parseDay } from "./dates.ts";
 import { leaves, type NormalizedRequirement } from "./definition.ts";
 import { holds, literalsOf, matchesEntry, matchesTests } from "./evaluate/applicability.ts";
 import { findings } from "./findings.ts";
@@ -46,11 +46,10 @@ function numberLine(literals: Literal[], type: string): number[] {
 
 /** Each day bound and the day either side of it, in order. */
 function dayLine(literals: Literal[]): string[] {
-  const shift = (date: string, d: number) =>
-    new Date(Date.parse(date) + d * DAY_MS).toISOString().slice(0, 10);
-  const days = literals
-    .filter(isDateLiteral)
-    .flatMap((l) => [-1, 0, 1].map((d) => shift(l.date, d)));
+  const days = literals.filter(isDateLiteral).flatMap((l) => {
+    const day = parseDay(l.date);
+    return day ? [-1, 0, 1].map((d) => addCalendar(day, 0, d).toISOString().slice(0, 10)) : [];
+  });
   return [...new Set(days)].sort(byCodeUnit);
 }
 
