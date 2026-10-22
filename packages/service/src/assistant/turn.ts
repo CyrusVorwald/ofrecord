@@ -201,7 +201,8 @@ export interface TurnOutcome {
   readOutsideText: boolean;
   share: { allowed: boolean; blocker: string | null } | null;
   model: { adapter: string; name: string; version: string };
-  usage: { inputUnits: number; outputUnits: number };
+  /** Summed over the turn's rounds; `cachedInputUnits` of the input were read from the provider's cache. */
+  usage: { inputUnits: number; outputUnits: number; cachedInputUnits: number };
   startedAt: Date;
   workedMs: number;
 }
@@ -309,6 +310,7 @@ async function converse(
       });
     usage.inputUnits += out.usage.inputUnits;
     usage.outputUnits += out.usage.outputUnits;
+    usage.cachedInputUnits += out.usage.cachedInputUnits ?? 0;
     if (out.stop !== "tool_use" || round === MAX_ROUNDS) return out;
     messages.push({
       role: "assistant",
@@ -353,7 +355,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     ...read,
     ...asked.read,
   ];
-  const usage = { inputUnits: 0, outputUnits: 0 };
+  const usage = { inputUnits: 0, outputUnits: 0, cachedInputUnits: 0 };
   const output = await converse(run, input, messages, usage);
   const { kept, refused } = citationsOf(run, output);
   await input.task?.finish(run, output.text, output.citations);

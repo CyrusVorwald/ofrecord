@@ -193,6 +193,8 @@ describe("the claude text adapter", () => {
       tools: [{ name: "get-case", input_schema: { type: "object" } }],
     });
     expect(body.thinking).toBeUndefined();
+    // The prefix the turn's rounds share is cached, so the round after reads it at the cache rate.
+    expect(body.cache_control).toEqual({ type: "ephemeral" });
     const result = body.messages[2].content[0];
     expect(result).toMatchObject({ type: "tool_result", tool_use_id: "call-1" });
     expect(result.content[1]).toEqual({
@@ -215,6 +217,7 @@ describe("the claude text adapter", () => {
       { start: 28, end: out.text.length, sourceIds: ["evidence:e1@1"] },
     ]);
     expect(out.stop).toBe("end");
+    expect(out.usage).toEqual({ inputUnits: 2140, outputUnits: 88, cachedInputUnits: 1900 });
   });
 
   it("asks for tool calls and keeps the round's own blocks to send back unchanged", async () => {

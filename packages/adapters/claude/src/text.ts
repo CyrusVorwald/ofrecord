@@ -22,7 +22,8 @@ import { type ClaudeOptions, claudeClient, deadlineOf, servedBy, within } from "
  * a source by the id the service gave it and by the span of its own text, never by matching text;
  * each source written outside the Organization stays a block of its own, titled as such. One
  * streamed request per round, never retried; no error or log carries a source's text, the key, or
- * a body Anthropic sent.
+ * a body Anthropic sent. The prefix a turn's rounds share (the tools, the system text, the rounds
+ * before) is cached (`cache_control`), so each round after the first reads it at the cache rate.
  */
 
 /** What the adapter calls, which the profile's allowed-service list must name (ADR 0009). */
@@ -32,7 +33,7 @@ export const CLAUDE_TEXT = {
   region: "us",
 } as const;
 /** Raised by any change to the request's shape or its mapping. */
-const ADAPTER_VERSION = "t1";
+const ADAPTER_VERSION = "t2";
 const MAX_INPUT_CHARACTERS = 600_000;
 
 const description: CompletionDescription = {
@@ -82,11 +83,13 @@ function messageOf(m: CompletionMessage): Anthropic.MessageParam {
 }
 
 /**
- * The Messages API body: fixed system text, the tools, and the conversation; low effort, in the US.
+ * The Messages API body: fixed system text, the tools, and the conversation; low effort, in the US,
+ * the longest prefix cached, which zero data retention allows.
  */
 const requestBody = (input: CompletionInput): Anthropic.MessageStreamParams => ({
   model: CLAUDE_TEXT.model,
   max_tokens: input.maxTokens,
+  cache_control: { type: "ephemeral" },
   output_config: { effort: "low" },
   inference_geo: CLAUDE_TEXT.region,
   system: input.system,
@@ -139,6 +142,7 @@ function read(raw: Anthropic.Message, latencyMs: number): CompletionOutput & { o
     usage: {
       inputUnits: usage.input_tokens,
       outputUnits: usage.output_tokens,
+      cachedInputUnits: usage.cache_read_input_tokens ?? 0,
     },
     latencyMs,
     opaque: raw.content,
