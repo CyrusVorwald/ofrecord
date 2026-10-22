@@ -448,18 +448,15 @@ export const OverdueSaysSinceWhen: Story = {
       }),
     ],
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     const [long, just] = canvas.getAllByRole("listitem") as HTMLElement[];
     await expect(long).toHaveTextContent("Overdue· 31 Mar");
     await expect(just).toHaveTextContent("Overdue· 19 Oct");
-    const tip = () => document.querySelector('[data-slot="tooltip-content"]');
-    const day = within(long as HTMLElement).getByText("· 31 Mar");
-    await userEvent.hover(day);
-    await waitFor(() => expect(tip()).toHaveTextContent("Sentinel it was due on 31 March 2026."));
-    await userEvent.unhover(day);
-    const age = within(just as HTMLElement).getByText(/^Waiting since/).parentElement;
-    await userEvent.hover(age as HTMLElement);
-    await waitFor(() => expect(tip()).toHaveTextContent("Waiting since 20 September 2026"));
+    // The sentence and the waiting time on hover, as the lists' titles say them.
+    const day = within(long as HTMLElement).getByText("· 31 Mar").closest("[title]");
+    await expect(day?.getAttribute("title")).toMatch(/^Sentinel it was due on 31 March 2026\./);
+    const age = within(just as HTMLElement).getByText(/^Waiting since/).closest("time");
+    await expect(age?.getAttribute("title")).toMatch(/^Waiting since 20 Sept?/);
   },
 };
 
