@@ -170,18 +170,12 @@ describe("an instant, as the case query and the contracts read it", () => {
     "2026-01-01T00:00:00+16:00",
     "2026-01-01T24:00:00Z",
     "2026-01-01T23:59:60Z",
+    "2026-01-01T00:00Z",
     "2026-01-01T00:60:00Z",
     "2026-01-01 00:00:00Z",
     "2026-01-01T00:00:00",
     "2026-01-01t00:00:00z",
   ])("%s", (value) => {
     expect(isInstantText(value)).toBe(instant.safeParse(value).success);
-  });
-
-  it("differs only on a time without its seconds, which the case query still takes", () => {
-    expect([
-      isInstantText("2026-01-01T00:00Z"),
-      instant.safeParse("2026-01-01T00:00Z").success,
-    ]).toEqual([true, false]);
   });
 });

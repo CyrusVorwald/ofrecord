@@ -345,9 +345,12 @@ describe("refusals and words, kind by kind", () => {
   const say = (f: QueryFilter) => filterRefusal(f, scope)?.message ?? null;
   it.each<[QueryFilter, string | null]>([
     [{ field: "at", op: "before", value: "2026-10-10T09:00:00Z" }, null],
-    [{ field: "at", op: "before", value: "2026-10-10T09:00+02:00" }, null],
     [
       { field: "at", op: "before", value: "2026-10-10" },
+      "At before needs a time, such as 2026-10-15T09:00:00Z, or one before or after the query's, such as -P30D.",
+    ],
+    [
+      { field: "at", op: "before", value: "2026-10-10T09:00+02:00" },
       "At before needs a time, such as 2026-10-15T09:00:00Z, or one before or after the query's, such as -P30D.",
     ],
     [
