@@ -72,15 +72,15 @@ export type CommandInput =
   | { command: "reopen-requirement"; requirementId: string; reason: string }
   /**
    * A person's reminder to the people a Requirement waits on (wave 7, CL-3), as Ramp's Remind: who
-   * started the case, or someone who manages assignments, once a day each for each Requirement,
-   * apart from the scheduled reminders and their cap (DECISIONS.md). `asking` is whom its open
-   * Assignments ask, as the service reads them under the Case lock: the people they name, and the
-   * Roles of their pools, which the entry records as Roles, never as their members.
+   * started the case (the state's `submitterId`), or someone who manages assignments, once a day
+   * each for each Requirement, apart from the scheduled reminders and their cap (DECISIONS.md).
+   * `asking` is whom its open Assignments ask, as the service reads them under the Case lock: the
+   * people they name, and the Roles of their pools, which the entry records as Roles, never as
+   * their members.
    */
   | {
       command: "remind";
       requirementId: string;
-      startedByActor: boolean;
       asking: { actorIds: string[]; roles: string[] };
       /** It waits on the person reminding alone, whom a reminder never tells. */
       onlyYou: boolean;

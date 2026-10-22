@@ -17,8 +17,8 @@ import { waitingOn } from "../evaluate/explain.ts";
 import { actorName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
-import type { Change } from "../state.ts";
-import { isPending, isReopenable } from "../status.ts";
+import type { Actor, Change } from "../state.ts";
+import { isPending, isReopenable, noOneCanAct } from "../status.ts";
 import { byCodeUnit } from "../text.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
@@ -36,11 +36,22 @@ import {
 /** A day, the least time between two reminders about one Requirement (Ramp's Remind). */
 const REMIND_EVERY_MS = DAY_MS;
 
+const manages = (actor: Actor) => actor.permissions.includes(permissions.manageAssignments);
+
+/** The people and pools a remind tells: each once, in code-unit order, never the person reminding. */
+const remindedBy = (ctx: Context<Input<"remind">>) => ({
+  actorIds: [...new Set(ctx.input.asking.actorIds)]
+    .filter((id) => id !== ctx.actor.id)
+    .sort(byCodeUnit),
+  roles: [...new Set(ctx.input.asking.roles)].sort(byCodeUnit),
+});
+
 /**
  * `remind` (wave 7, CL-3): tells the people a Requirement waits on that it still does, recorded on
- * the Case. Only while it is open and waits on someone; by whoever started the case or someone who
- * manages assignments; once a day, apart from the scheduled reminders and their cap (DECISIONS.md).
- * It changes no status and no deadline.
+ * the Case. Only while it is pending and waits on someone; by whoever started the case (the state's
+ * submitter) or someone who manages assignments; never telling the person reminding; once a day,
+ * apart from the scheduled reminders and their cap (DECISIONS.md). It changes no status and no
+ * deadline.
  */
 export const remind: Handler<Input<"remind">> = {
   check(ctx) {
@@ -48,35 +59,30 @@ export const remind: Handler<Input<"remind">> = {
     if (isRefusal(a)) return a;
     const name = a.spec.name;
     if (!isPending(a.status)) return refusals.notOpen(name, "reminded", statusPhrase[a.status]);
-    const mayRemind =
-      ctx.input.startedByActor || ctx.actor.permissions.includes(permissions.manageAssignments);
-    if (!mayRemind)
+    if (ctx.state.submitterId !== ctx.actor.id && !manages(ctx.actor))
       return refusals.remindNotAllowed(actorName(ctx.state.names.actors, ctx.actor.id), name);
-    const { asking, lastRemindedAt } = ctx.input;
-    if (waitingOn(a).length > 0 && ctx.input.onlyYou) return refusals.remindOnlyYou(name);
-    const [unreached] = ctx.input.unreached;
-    if (unreached && asking.actorIds.length + asking.roles.length === 0)
-      return refusals.remindUnreached(name, actorName(ctx.state.names.actors, unreached));
-    if (waitingOn(a).length === 0 || asking.actorIds.length + asking.roles.length === 0)
+    if (noOneCanAct({ status: a.status, waitingOn: waitingOn(a) }))
       return refusals.remindNoOne(name);
+    if (ctx.input.onlyYou) return refusals.remindOnlyYou(name);
+    const { actorIds, roles } = remindedBy(ctx);
+    const [unreached] = ctx.input.unreached;
+    if (actorIds.length + roles.length === 0)
+      return unreached
+        ? refusals.remindUnreached(name, actorName(ctx.state.names.actors, unreached))
+        : refusals.remindNoOne(name);
+    const { lastRemindedAt } = ctx.input;
     if (lastRemindedAt && ctx.now.getTime() - lastRemindedAt.getTime() < REMIND_EVERY_MS)
       return refusals.remindTooSoon(name);
     return null;
   },
   apply(ctx) {
     const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
-    const { actorIds, roles } = ctx.input.asking;
     return {
       state: { ...ctx.state, lastSequence: ctx.sequence },
       // The basis the operation took: managing assignments, else reading the case one started.
-      authority: ctx.actor.permissions.includes(permissions.manageAssignments)
-        ? "assignments.manage"
-        : "project.read",
+      authority: manages(ctx.actor) ? "assignments.manage" : "project.read",
       requirementId: a.id,
-      reminded: {
-        actorIds: [...new Set(actorIds)].sort(byCodeUnit),
-        roles: [...new Set(roles)].sort(byCodeUnit),
-      },
+      reminded: remindedBy(ctx),
     };
   },
 };

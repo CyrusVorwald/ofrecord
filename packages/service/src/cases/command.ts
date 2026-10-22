@@ -906,7 +906,6 @@ const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loa
     input: {
       command: "remind",
       requirementId: b.requirement_id,
-      startedByActor: starterIdOf(loaded.row) === ctx.actor.id,
       asking,
       onlyYou: targets.onlyYou,
       unreached: targets.unreached,
