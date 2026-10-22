@@ -10,7 +10,9 @@ import {
   PortError,
   textOf,
   threadText,
+  vendorShape,
 } from "@ofrecord/ports";
+import { z } from "zod";
 import type { TeamsCloud } from "./cloud.ts";
 import { type GraphToken, listOf, type MicrosoftContext, microsoftContext } from "./graph.ts";
 
@@ -41,6 +43,10 @@ export interface GraphOutlookOptions {
 
 const SELECT =
   "id,subject,from,toRecipients,ccRecipients,receivedDateTime,internetMessageId,internetMessageHeaders,conversationId,webLink,uniqueBody,hasAttachments";
+/** Each message's attachments as one read lists them, without their bytes. */
+const ATTACHMENTS = encodeURIComponent("attachments($select=id,name,contentType,size,isInline)");
+/** What the adapter reads of a message to find its thread. */
+const InThread = z.looseObject({ conversationId: z.string().min(1) });
 /** Text bodies, and ids that survive a move between folders. */
 const PREFER = ['outlook.body-content-type="text"', 'IdType="ImmutableId"'];
 const THREAD_MAX = 50;
@@ -233,28 +239,18 @@ export function mailReader(ms: MicrosoftContext) {
   }
   type Box = Awaited<ReturnType<typeof mailboxOf>>;
 
-  async function attachmentsOf(b: Box, messages: JsonObject[]): Promise<ContextAttachment[]> {
-    const out: ContextAttachment[] = [];
-    for (const m of messages.filter((x) => x.hasAttachments === true)) {
-      const id = String(m.id);
-      const listed = await graph.get(
-        b.token,
-        `${b.box}/messages/${encodeURIComponent(id)}/attachments?$select=id,name,contentType,size,isInline`,
-        PREFER,
-      );
-      out.push(...listOf(listed.value).flatMap((a) => fileOf(id, a)));
-    }
-    return out;
-  }
-
+  /** A thread's messages, each with its attachments' metadata in the same read; bytes are read alone. */
   async function conversation(b: Box, conversationId: string, addressedTo: string[] = []) {
     const listed = await graph.get(
       b.token,
-      `${b.box}/messages?$filter=${encodeURIComponent(`conversationId eq ${quoted(conversationId)}`)}&$select=${SELECT}&$top=${THREAD_MAX}`,
+      `${b.box}/messages?$filter=${encodeURIComponent(`conversationId eq ${quoted(conversationId)}`)}&$select=${SELECT}&$expand=${ATTACHMENTS}&$top=${THREAD_MAX}`,
       PREFER,
     );
     const messages = listOf(listed.value);
-    return threadOf(messages, b.inside, await attachmentsOf(b, messages), addressedTo);
+    const attachments = messages.flatMap((m) =>
+      listOf(m.attachments).flatMap((a) => fileOf(String(m.id), a)),
+    );
+    return threadOf(messages, b.inside, attachments, addressedTo);
   }
 
   /** The thread a message of the mailbox is in, or null when the message is not there. */
@@ -265,7 +261,7 @@ export function mailReader(ms: MicrosoftContext) {
       `${b.box}/messages/${encodeURIComponent(itemId)}?$select=id,conversationId`,
       PREFER,
     );
-    return conversation(b, String(message.conversationId));
+    return conversation(b, vendorShape(InThread, message, "Microsoft Graph API").conversationId);
   }
 
   /**
@@ -320,7 +316,8 @@ export function graphOutlook(options: GraphOutlookOptions): ContextSourcePort {
         PREFER,
       );
       const root = listOf(listed.value)[0];
-      return root ? conversation(b, String(root.conversationId)) : null;
+      if (!root) return null;
+      return conversation(b, vendorShape(InThread, root, "Microsoft Graph API").conversationId);
     },
 
     async attachment({ access, attachmentId }) {
