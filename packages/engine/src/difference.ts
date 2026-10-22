@@ -4,7 +4,7 @@ import { provideOf, verifyOf } from "./evaluate/conditions.ts";
 import { noOneAble } from "./evaluate/explain.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import { isGone, isPending, isReopenable, isWorkable } from "./status.ts";
-import { canonical, capitalize, joinNames, theMilestones } from "./text.ts";
+import { canonical, capitalize, humanizeKey, joinNames, theMilestones } from "./text.ts";
 
 /** What changed between two evaluations, by id, with the names the sentences use. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -58,8 +58,9 @@ function changesOf(before: Evaluation, after: Evaluation) {
     opened,
     ended: after.ended && !before.ended ? after.ended.state : undefined,
     caseReopened: before.ended !== undefined && !after.ended,
-    name: (id: string) => names.get(id) ?? id,
-    milestones: (ids: string[]) => theMilestones(ids.map((id) => milestoneNames.get(id) ?? id)),
+    name: (id: string) => names.get(id) ?? humanizeKey(id),
+    milestones: (ids: string[]) =>
+      theMilestones(ids.map((id) => milestoneNames.get(id) ?? humanizeKey(id))),
   };
 }
 type Changes = ReturnType<typeof changesOf>;
@@ -181,7 +182,8 @@ function decisionLead(
     const sent = r.blockedBy.filter(
       (id) => !earlier.includes(id) && after.requirements.some((x) => x.id === id),
     );
-    const name = (id: string) => after.requirements.find((x) => x.id === id)?.name ?? id;
+    const name = (id: string) =>
+      after.requirements.find((x) => x.id === id)?.name ?? humanizeKey(id);
     return sent.length
       ? { lead: `sends ${joinNames(sent.map(name))} back for resubmission`, named: sent }
       : { lead: `keeps ${r.name} open`, named: [] };

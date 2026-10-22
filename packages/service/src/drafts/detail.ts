@@ -1,3 +1,4 @@
+import { humanizeKey } from "@ofrecord/engine";
 import type { OutputOf } from "@ofrecord/schemas";
 import type { getDraft } from "@ofrecord/schemas/contracts/drafts";
 import { changesSince } from "../cases/history-names.ts";
@@ -45,8 +46,7 @@ const labels: Record<string, string> = {
   condition: "Condition",
   access: "Access",
 };
-const labelOf = (key: string) =>
-  labels[key] ?? `${key.charAt(0).toUpperCase()}${key.slice(1).replaceAll("_", " ")}`;
+const labelOf = (key: string) => labels[key] ?? humanizeKey(key);
 
 type Field = Detail["fields"][number];
 
