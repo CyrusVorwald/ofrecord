@@ -5,7 +5,6 @@ import { jobFailure } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { reservePendingUpload } from "../documents/files.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { enqueueAll, PRIORITY } from "../jobs/queue.ts";
@@ -15,7 +14,7 @@ import { one, rows, withSession } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { readAll } from "./files.ts";
 import { type ArchiveStamp, renewArchive } from "./seal.ts";
-import { storeReserved } from "./stored.ts";
+import { putReserved, storeReserved } from "./stored.ts";
 import { readZipEntry } from "./zip.ts";
 
 /**
@@ -116,22 +115,15 @@ async function renew(worker: WorkerView, payload: { audit_package_id: string; se
   );
   if (!renewed.archive) throw new Error("The renewal made no archive timestamp.");
   const archive = renewed.archive;
-  const contentType = "application/pdf";
-  const reserved = await worker.transaction((ctx) =>
-    reservePendingUpload(ctx, {
-      documentId: null,
-      projectId: latest.project_id,
-      contentType,
-      sizeBytes: renewed.pdf.byteLength,
-    }),
-  );
-  await read.storage.put(reserved.key, renewed.pdf, contentType);
+  const reserved = await putReserved(worker.transaction, read.storage, renewed.pdf, {
+    projectId: latest.project_id,
+    contentType: "application/pdf",
+  });
   await worker.transaction(async (ctx) => {
     const again = await latestArchive(ctx, payload.audit_package_id);
     // Another run renewed it meanwhile; the sweep removes these bytes.
     if (again?.sequence !== payload.sequence) return;
     const file = await storeReserved(ctx, reserved, renewed.pdf, {
-      contentType,
       originalName: `audit-package-archive-${payload.sequence + 1}.pdf`,
     });
     await recordArchive(ctx, {

@@ -6,8 +6,10 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readZipEntry } from "../audit-package/zip.ts";
 import { recordContext } from "../context/store.ts";
+import { sha256Hex } from "../hash.ts";
 import { rows, withSession } from "../session/index.ts";
 import {
+  asOwner,
   createHarness,
   type Harness,
   hasDatabase,
@@ -117,9 +119,10 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     const stream = await h.ports.storage.read(file?.storage_key as string);
     const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
     const manifest = readZipEntry(bytes, "manifest.json");
-    return JSON.parse(new TextDecoder().decode(manifest ?? new Uint8Array())) as {
+    const read = JSON.parse(new TextDecoder().decode(manifest ?? new Uint8Array())) as {
       items: { kind: string; id: string; sha256: string }[];
     };
+    return { ...read, entry: (path: string) => readZipEntry(bytes, path) };
   }
 
   const newCase = async () => (await h.submittedPurchase()).id;
@@ -203,7 +206,12 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
       "personal_notes",
       "transcript_segment",
     ]);
-    expect(manifest.items.every((i) => /^[0-9a-f]{64}$/.test(i.sha256))).toBe(true);
+    // Each item's file hashes to its manifest line, so a recipient can verify the export (B-1).
+    for (const item of manifest.items) {
+      const file = manifest.entry(`items/${item.kind}/${item.id}.json`);
+      expect(file, item.kind).not.toBeNull();
+      expect(sha256Hex(file as Uint8Array), item.kind).toBe(item.sha256);
+    }
     expect(await h.auditDetails("legal_hold.exported", hold.id)).toEqual([
       expect.objectContaining({ export_id: exported.export.id, counts: exported.counts }),
     ]);
@@ -213,6 +221,45 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     expect(listed?.exports.map((x) => x.id)).toEqual([exported.export.id]);
     await release(hold.id);
     await expect(exportOf(hold.id)).rejects.toSatisfy(refusedWith("hold-released"));
+  });
+
+  it("reserves an export's place before storing it, so bytes a dying request stored are swept, never orphaned", async () => {
+    const m = await meeting("Orphan check");
+    const hold = await place({ meeting_ids: [m.id] });
+    const storage = h.ports.storage;
+    const put = storage.put.bind(storage);
+    const before = new Set(storage.objects.keys());
+    // The request stores the ZIP, then its transaction is lost before it commits.
+    storage.put = async (...args: Parameters<typeof put>) => {
+      await put(...args);
+      throw new Error("The process died.");
+    };
+    try {
+      await expect(exportOf(hold.id)).rejects.toThrow();
+    } finally {
+      storage.put = put;
+    }
+    const left = [...storage.objects.keys()].filter((k) => !before.has(k));
+    expect(left).toHaveLength(1);
+    const key = left[0] ?? "";
+    const [reservation] = await h.sql("system", (tx) =>
+      rows<{ confirmed_at: Date | null }>(
+        tx,
+        sql`SELECT confirmed_at FROM pending_uploads WHERE storage_key = ${key}`,
+      ),
+    );
+    expect(reservation).toEqual({ confirmed_at: null });
+    // Once the reservation lapses, the sweep deletes the bytes.
+    await asOwner(
+      h,
+      ["pending_uploads"],
+      sql.raw(`ALTER TABLE pending_uploads DISABLE TRIGGER USER;
+        UPDATE pending_uploads SET expires_at = now() - interval '1 minute' WHERE storage_key = '${key}';
+        ALTER TABLE pending_uploads ENABLE TRIGGER USER`),
+    );
+    await h.worker.maintenance();
+    expect(storage.objects.has(key)).toBe(false);
+    await release(hold.id);
   });
 
   it("keeps a held writer's notes' earlier words when a save removes most of them", async () => {

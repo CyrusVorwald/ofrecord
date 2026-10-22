@@ -41,7 +41,7 @@ import {
 } from "./manifest.ts";
 import { recordArchive } from "./renewal.ts";
 import { type ArchiveStamp, type PackageSealer, packageSealer } from "./seal.ts";
-import { putZip, storeReserved } from "./stored.ts";
+import { putReserved, storeReserved } from "./stored.ts";
 import { writeZip, type ZipEntry } from "./zip.ts";
 
 /**
@@ -381,16 +381,17 @@ async function generateAuditPackageJob(
   const packageHash = assembled.manifest.package_hash;
   const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
-  // The bytes' place is reserved in a commit of its own before they are stored (putZip).
-  const zipType = "application/zip";
-  const reserved = await putZip(worker, read.storage, assembled.zip, row.project_id);
+  // The bytes' place is reserved in a commit of its own before they are stored (putReserved).
+  const reserved = await putReserved(worker.transaction, read.storage, assembled.zip, {
+    projectId: row.project_id,
+    contentType: "application/zip",
+  });
 
   await worker.transaction(async (ctx) => {
     const again = await loadForUpdate(ctx, id);
     // Another run finished it while this one rendered; the sweep removes these bytes.
     if (again?.status !== "queued") return;
     const stored = await storeReserved(ctx, reserved, assembled.zip, {
-      contentType: zipType,
       originalName: packageFileName(stem, row.as_of),
     });
     await ctx.tx.execute(
