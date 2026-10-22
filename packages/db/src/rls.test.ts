@@ -1982,6 +1982,38 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe("42501");
   });
 
+  it("lets a reader of its case resolve a thread's first comment as themselves, never a reply", async () => {
+    const [mine] = fx.B.projects;
+    const resolution = (overrides: Record<string, unknown> = {}) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      project_id: mine.id,
+      case_id: mine.caseId,
+      comment_id: mine.commentId,
+      resolved: true,
+      created_by_actor_id: fx.B.adminActorId,
+      ...overrides,
+    });
+    expect(await as(fx.B.admin).insert("comment_resolutions", resolution())).toBeNull();
+    // Recorded as someone else, or on another case, refused.
+    const writer = await memberWith(["project.read", "project.cases.read_all", "project.write"]);
+    expect(await as(writer).insert("comment_resolutions", resolution())).toBe("42501");
+    expect(
+      await as(writer).insert(
+        "comment_resolutions",
+        resolution({ created_by_actor_id: writer.actorId }),
+      ),
+    ).toBeNull();
+    const elsewhere = { case_id: fx.B.limited.shared.caseId };
+    expect(await as(fx.B.admin).insert("comment_resolutions", resolution(elsewhere))).toBe("42501");
+    // A reply is no thread's first comment.
+    const reply = rowOf.comment(fx.B, mine, { parent_comment_id: mine.commentId });
+    expect(await as(fx.B.admin).insert("comments", reply)).toBeNull();
+    expect(
+      await as(fx.B.admin).insert("comment_resolutions", resolution({ comment_id: reply.id })),
+    ).toBe("42501");
+  });
+
   it("lets a page's revision be written only as its writer, on a page they read, and never changed", async () => {
     const [mine, theirs] = fx.B.projects;
     const revision = (overrides: Record<string, unknown> = {}) => ({

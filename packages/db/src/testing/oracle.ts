@@ -217,6 +217,7 @@ export function expectedVisible(
       case "attribute_values":
       case "comments":
       case "comment_versions":
+      case "comment_resolutions":
       case "text_references":
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":

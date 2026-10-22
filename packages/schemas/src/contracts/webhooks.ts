@@ -28,7 +28,12 @@ const webhookEvent = enumSince(
   z
     .enum(eventTypes)
     .exclude(["draft.changed", "meeting.changed", "transcript.changed", "context.changed"]),
-  { "case.requirement_unattended": "2026-10-21", "record.archived": "2026-10-21" },
+  {
+    "case.requirement_unattended": "2026-10-21",
+    "record.archived": "2026-10-21",
+    "comment.resolved": "2026-10-21",
+    "comment.unresolved": "2026-10-21",
+  },
 );
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })

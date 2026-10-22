@@ -25,7 +25,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Document type** | An Organization-level catalogue entry that Requirements name: slug, name, accepted content types. |
 | **Source** | Where a Version's bytes came from: an upload, an item and version in SharePoint, OneDrive, Google Drive, or Box, or OfRecord itself, for a frozen Page or a Meeting's transcript or notes a person added (wave 6). |
 | **File** | One set of bytes in object storage, referenced by hash. |
-| **Comment** | A threaded remark on a Case or Record. |
+| **Comment** | A threaded remark on a Case or Record. A thread is resolved, and reopened, on its first comment ("Resolve thread", "Reopen thread"); a resolved thread folds to one line. |
 | **View** | A saved filter, sort, grouping, and column set over Cases or Records. |
 | **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed with its own secret to Standard Webhooks, thin (the event's id and type, never content), retried for about three days and then turned off with its owner told, and kept in a delivery log its owner reads and sends again from (2; [ADR 0014](adr/0014-integrations-and-the-extension-platform.md)). A **delivery** is one message to it, whose id every try and every redelivery sends. |
 

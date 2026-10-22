@@ -357,13 +357,18 @@ type Texter = Awaited<ReturnType<typeof valueTexter>>;
 /**
  * The Comments as the package prints them (docs/audit-package.md, section 10): an edited one with
  * `edited_at` and its earlier bodies, oldest first, and the rest without either, so a package with
- * no edits keeps its bytes. A Comment deleted by the instant shows no body, so none of them.
+ * no edits keeps its bytes. A Comment deleted by the instant shows no body, so none of them. A
+ * thread's first comment resolved by the instant carries when and by whom.
  */
 function withVersions(
   comments: Awaited<ReturnType<typeof commentsAsOf>>,
   versions: Awaited<ReturnType<typeof commentVersionsAsOf>>,
 ) {
-  return comments.map(({ edited_at, ...c }) => {
+  return comments.map(({ edited_at, resolved_at, resolved_by_actor_id, ...rest }) => {
+    // A thread resolved by the instant says when and by whom (wave 7, CMP-6); one never resolved
+    // carries neither, so its package keeps its bytes.
+    const c =
+      resolved_at && resolved_by_actor_id ? { ...rest, resolved_at, resolved_by_actor_id } : rest;
     if (!edited_at || c.body === null) return c;
     const bodies = versions.filter((v) => v.comment_id === c.id);
     return {

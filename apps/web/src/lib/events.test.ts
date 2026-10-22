@@ -126,6 +126,8 @@ const expected: Record<
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
+  "comment.resolved": commentChanged,
+  "comment.unresolved": commentChanged,
   "view.created": [],
   "view.updated": [],
   "view.deleted": [],

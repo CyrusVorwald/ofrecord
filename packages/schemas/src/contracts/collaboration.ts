@@ -41,6 +41,13 @@ export const CommentRow = z
     /** When its body last changed; null when it never changed, and once deleted. */
     edited_at: z.string().nullable(),
     created_at: z.string(),
+    /**
+     * When its thread was resolved, on a thread's first comment while it stands resolved (wave 7,
+     * CMP-6); null for an open thread and for a reply.
+     */
+    resolved_at: since(z.string().nullable().optional(), "2026-10-21"),
+    /** Who resolved its thread; null while it is open and for a reply. */
+    resolved_by_actor_id: since(z.string().nullable().optional(), "2026-10-21"),
   })
   .meta({ id: "CommentRow" });
 
@@ -184,6 +191,33 @@ export const deleteComment = contract({
   errors: ["project-archived"],
   description:
     "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
+});
+
+/**
+ * Resolve or reopen a comment thread (wave 7, CMP-6), as Linear's "Resolve thread" and GitHub's
+ * resolved conversation: on the thread's first comment, by anyone who may write on its subject; a
+ * resolved thread folds in the feed. Each resolve and reopen is kept, so the thread reads as it stood
+ * at any instant. A soft write: reopening undoes it.
+ */
+export const resolveComment = contract({
+  name: "resolve-comment",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/comments/{comment_id}/resolve",
+  input: z.strictObject({
+    comment_id: rowId,
+    /** True to resolve the thread, false to reopen it. */
+    resolved: z.boolean(),
+  }),
+  output: CommentRow,
+  permissions: ["project.write"],
+  errors: ["project-archived"],
+  description:
+    "Resolves a comment thread, or reopens it, on the thread's first comment. A thread already in that state changes nothing. Each resolve and reopen is kept with who did it and when.",
 });
 
 /**
@@ -837,6 +871,7 @@ export const collaborationContracts = [
   updateComment,
   listCommentVersions,
   deleteComment,
+  resolveComment,
   markCaseRead,
   markCaseUnread,
   listUnreadCases,

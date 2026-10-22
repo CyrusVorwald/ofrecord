@@ -567,6 +567,16 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     ),
   },
   /**
+   * A thread is resolved or reopened by anyone who may write on its subject, on its first comment
+   * alone, and read as its Comment is (wave 7, CMP-6).
+   */
+  comment_resolutions: {
+    select: read(ownedNullable(CASE_OR_RECORD)),
+    insert: write(
+      `${CREATED} AND (comment_id, COALESCE(case_id, record_id)) IN (SELECT c.id, COALESCE(c.case_id, c.record_id) FROM comments c WHERE c.parent_comment_id IS NULL) AND (${NULLABLE_WRITE})`,
+    ),
+  },
+  /**
    * A read marker is its Member's alone; the send job, which runs as its Organization's System
    * Actor, reads it to drop a notice already read.
    */
@@ -1109,6 +1119,7 @@ export const ownerScopes: Partial<
     ["record_id", "records", "record"],
   ],
   comment_versions: [["comment_id", "comments", "comment"]],
+  comment_resolutions: [["comment_id", "comments", "comment"]],
   case_reads: [["case_id", "cases", "case"]],
   inbox_states: [["case_id", "cases", "case"]],
   case_follows: [["case_id", "cases", "case"]],

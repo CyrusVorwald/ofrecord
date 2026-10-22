@@ -43,6 +43,7 @@ export interface ProjectFixture {
   decisionId: string;
   commentId: string;
   commentVersionId: string;
+  commentResolutionId: string;
   /** A page on the Case and its first revision (ADR 0016). */
   pageId: string;
   pageRevisionId: string;
@@ -1430,6 +1431,13 @@ async function seedProject(
     body: "Looks fine.",
     ...base,
   });
+  const commentResolutionId = await s.insert("comment_resolutions", {
+    id: uuidv7(),
+    case_id: caseId,
+    comment_id: commentId,
+    resolved: true,
+    ...base,
+  });
   await s.insert("case_reads", {
     id: uuidv7(),
     case_id: caseId,
@@ -2281,6 +2289,7 @@ async function seedProject(
     pageId,
     pageRevisionId,
     commentVersionId,
+    commentResolutionId,
     sharedViewId,
     ownViewId,
     magicLinkId,

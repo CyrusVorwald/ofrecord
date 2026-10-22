@@ -180,6 +180,12 @@ const AuditComment = z.strictObject({
   edited_at: z.string().optional(),
   /** Its earlier bodies, oldest first, beside `edited_at`. */
   versions: z.array(z.strictObject({ body: z.string(), created_at: z.string() })).optional(),
+  /**
+   * When its thread was resolved and by whom, on a thread's first comment resolved by `as_of`
+   * (wave 7, CMP-6); absent otherwise, so such a package keeps its bytes.
+   */
+  resolved_at: z.string().optional(),
+  resolved_by_actor_id: z.string().optional(),
 });
 
 const AuditMigration = z.strictObject({

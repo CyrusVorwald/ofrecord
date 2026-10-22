@@ -35,6 +35,8 @@ export const eventTypes = [
   "comment.created",
   "comment.updated",
   "comment.deleted",
+  "comment.resolved",
+  "comment.unresolved",
   "view.created",
   "view.updated",
   "view.deleted",

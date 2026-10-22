@@ -427,3 +427,42 @@ test("offline, a comment is refused with its reason at the field, keeps its text
   await expect(rowBy(page, "Avery Admin")).toHaveCount(0);
   await cleanUp((await person("admin")).ctx, driven.casePath);
 });
+
+test("a thread resolves, folds to one line, opens in place, and reopens, with Undo (CMP-6)", async ({
+  person,
+  signedIn,
+}) => {
+  const requester = await person("requester");
+  const run = marker();
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  await api(requester.ctx).post("/api/v1/comments", {
+    id: uuidv7(),
+    case_id: driven.caseId,
+    body: `Is this the only quote? ${run}`,
+  });
+  const { page } = await signedIn("admin");
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=history`);
+  const thread = rowBy(page, "Riley Requester");
+  await thread.hover();
+  await thread.getByRole("button", { name: /^Actions for the comment/ }).click();
+  await page.getByRole("menuitem", { name: "Resolve thread" }).click();
+  // Folded at once to who resolved it and how many comments it holds.
+  const line = page.getByRole("button", { name: "Resolved by Avery Admin · 1 comment" });
+  await expect(line).toBeVisible();
+  await expect(page.getByText(`Is this the only quote? ${run}`)).toHaveCount(0);
+  // Undo in the toast reopens it.
+  await toast(page, "Resolved the thread").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText(`Is this the only quote? ${run}`)).toBeVisible();
+  // Resolved again, it stays resolved on a fresh read, and opens in place.
+  await thread.hover();
+  await thread.getByRole("button", { name: /^Actions for the comment/ }).click();
+  await page.getByRole("menuitem", { name: "Resolve thread" }).click();
+  await expect(line).toBeVisible();
+  await expect(async () => {
+    await page.reload();
+    await expect(line).toBeVisible({ timeout: 2_000 });
+  }).toPass(pollOptions);
+  await line.click();
+  await expect(page.getByText(`Is this the only quote? ${run}`)).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});

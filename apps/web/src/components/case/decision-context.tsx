@@ -2,6 +2,8 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense } from "react";
+import { useStoredRows } from "@/lib/replica";
+import { scopeOf } from "@/lib/store";
 import { type Comment, commentList } from "@/lib/tables";
 
 // A comment's markdown loads with the comments, so a case without any carries none of it.
@@ -12,10 +14,21 @@ const LatestComments = lazy(() =>
 /** How many of the case's newest comments show above the decision. */
 const LATEST = 2;
 
-/** The case's newest live comments, `LATEST` of them in the order posted, and how many are left out. */
+const none: Comment[] = [];
+
+/**
+ * The case's newest live comments, `LATEST` of them in the order posted, and how many are left out;
+ * a resolved thread is settled, so neither its comments nor its replies show here (CMP-6).
+ */
 function latestOf(comments: Comment[]) {
+  const resolved = new Set(comments.filter((c) => c.resolved_at).map((c) => c.id));
   const live = comments
-    .filter((c) => c.deleted_at === null)
+    .filter(
+      (c) =>
+        c.deleted_at === null &&
+        !resolved.has(c.id) &&
+        !(c.parent_comment_id && resolved.has(c.parent_comment_id)),
+    )
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
   return { latest: live.slice(-LATEST), more: Math.max(0, live.length - LATEST) };
 }
@@ -39,10 +52,14 @@ export function DecisionContext({
   history: (label: string) => ReactNode;
   headlineClassName?: string;
 }) {
-  const comments = useQuery({
-    ...commentList({ case_id: detail.case.id }),
-    select: (page) => latestOf(page.items),
-  }).data;
+  const subject = { case_id: detail.case.id };
+  const listed = useQuery(commentList(subject));
+  // The store's rows, so a comment changed, deleted, or resolved elsewhere shows here at once, as
+  // in the feed (quality web.md, decision-context.tsx:42).
+  const rows = useStoredRows("comment", listed.data?.items ?? none, {
+    scope: scopeOf("comment", subject),
+  }).rows;
+  const comments = listed.data ? latestOf(rows) : undefined;
   const { requirements } = detail.evaluation;
   // The headline says more than the requirement's own explanation only while the case waits on
   // someone for another requirement too.
