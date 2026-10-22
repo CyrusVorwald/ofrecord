@@ -5,6 +5,7 @@ import {
   answerInputProblems,
   answerOutputProblems,
   confidenceOf,
+  divided,
   type ModelDescription,
   type ModelPort,
   PortError,
@@ -143,9 +144,11 @@ function choiceOf(q: Extract<Question, { type: "choice" }>, given: Json): Answer
   const listed = given.choices as Json[];
   if (!Array.isArray(listed) || listed.length !== q.choices.length) throw notAnAnswer();
   const chances = q.choices.map((c) => chanceOf(listed.find((s) => s.id === c.id)?.chance));
-  const sum = chances.reduce((total, n) => total + n, 0);
-  if (!sum) throw notAnAnswer();
-  const choices = q.choices.map(({ id }, i) => ({ id, probability: (chances[i] as number) / sum }));
+  const choices = divided(
+    q.choices.map((c) => c.id),
+    chances,
+  );
+  if (!choices) throw notAnAnswer();
   const confidence = reported(confidenceOf({ type: "choice", choices }));
   return { id: q.id, type: "choice", choices, confidence };
 }
@@ -164,8 +167,10 @@ function answerOf(q: Question, given: Json, texts: string[]): Answer {
   const { found, score } = given;
   const confidence = reported(chanceOf(given.chance) / 100);
   if (q.type === "score") return { id: q.id, type: q.type, score: score as number, confidence };
-  const written = typeof found !== "string" || texts.some((t) => t.includes(found));
-  return { id: q.id, type: q.type, found: (written ? found : null) as string | null, confidence };
+  // A value the state does not write is none, and the chance the model gave it is not its.
+  if (typeof found === "string" && !texts.some((t) => t.includes(found)))
+    return { id: q.id, type: q.type, found: null, confidence: null };
+  return { id: q.id, type: q.type, found: found as string | null, confidence };
 }
 
 /**

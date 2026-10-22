@@ -7,6 +7,7 @@ import {
   answerOutputProblems,
   confidenceOf,
   descriptionProblems,
+  divided,
   visibleText,
 } from "./model.ts";
 import { modelDecisionsContract, scriptedModel } from "./testing/model.ts";
@@ -66,6 +67,16 @@ describe("descriptionProblems", () => {
       expect(descriptionProblems({ ...d, model: model as never })).toEqual([
         "The model is not named.",
       ]);
+  });
+});
+
+describe("divided", () => {
+  it("divides each chance by the chances' sum, and gives nothing for a sum of nothing", () => {
+    expect(divided(["a", "b"], [60, 20])).toEqual([
+      { id: "a", probability: 0.75 },
+      { id: "b", probability: 0.25 },
+    ]);
+    expect(divided(["a", "b"], [0, 0])).toBeNull();
   });
 });
 

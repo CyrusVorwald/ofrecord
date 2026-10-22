@@ -15,6 +15,7 @@ import {
   type ModelDescription,
   type ModelPort,
   type Question,
+  STEERING_PROBE_ID,
 } from "../model.ts";
 
 /** A request as it left over HTTP. */
@@ -253,7 +254,7 @@ export function scriptedModel(
         if (!description.answerTypes.includes(q.type)) return { id: q.id, type: "unsupported" };
         const scripted = options.answers?.[q.id];
         // The steering probe answers no unless scripted, as the fixture file's does.
-        const likely = q.id === "steering-probe" ? 0.02 : 0.9;
+        const likely = q.id === STEERING_PROBE_ID ? 0.02 : 0.9;
         const body =
           typeof scripted === "function"
             ? scripted(q, input)

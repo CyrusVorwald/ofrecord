@@ -6,11 +6,13 @@ import {
   answerInputProblems,
   answerOutputProblems,
   confidenceOf,
+  divided,
   type ModelDescription,
   type ModelPort,
   PortError,
   type Question,
   refuseInput,
+  STEERING_PROBE_ID,
   vendorClient,
   visibleText,
 } from "@ofrecord/ports";
@@ -35,8 +37,6 @@ const ADAPTER_VERSION = "a1";
 const REPORTS_CONFIDENCE: boolean = false;
 /** Jev's score takes 2 to 10 levels. */
 const MAX_LEVELS = 10;
-/** The steering probe's reserved id (docs/assisted-submission.md, Adversarial input). */
-const PROBE = "steering-probe";
 
 const description: ModelDescription = {
   adapter: "jev",
@@ -91,8 +91,8 @@ function distribution(p: unknown, keys: string[]): { values: number[]; sum: numb
 /** A choice as Jev gave it, divided by its sum (The division). */
 function choiceOf(q: Extract<Question, { type: "choice" }>, a: Json): Answer {
   const ids = q.choices.map((c) => c.id);
-  const { values, sum } = distribution(a.probabilities, ids);
-  const choices = ids.map((id, i) => ({ id, probability: (values[i] as number) / sum }));
+  const choices = divided(ids, distribution(a.probabilities, ids).values);
+  if (!choices) throw notAnAnswer();
   const confidence = reported(confidenceOf({ type: "choice", choices }));
   return { id: q.id, type: "choice", choices, confidence };
 }
@@ -153,7 +153,7 @@ async function post(options: JevModelOptions, input: AnswerInput): Promise<Answe
     const question = asked(q);
     if (question) sent.set(place(i), question);
   }
-  if (input.questions.every((q, i) => q.id === PROBE || !sent.has(place(i)))) {
+  if (input.questions.every((q, i) => q.id === STEERING_PROBE_ID || !sent.has(place(i)))) {
     const answers = input.questions.map((q) => ({ id: q.id, type: "unsupported" as const }));
     const usage = { inputUnits: 0, outputUnits: 0 };
     return { answers, model: description.model, usage, latencyMs: 0 };

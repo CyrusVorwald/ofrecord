@@ -80,6 +80,26 @@ export interface ModelDescription {
 export const answerTypes = ["yes_no", "choice", "score", "value"] as const;
 
 /**
+ * The steering probe's reserved id (docs/assisted-submission.md, Adversarial input): the question a
+ * run adds beside its Checks', which an adapter asks only beside another. Schemas keeps the same id
+ * for the definitions, and a service test holds the two equal.
+ */
+export const STEERING_PROBE_ID = "steering-probe";
+
+/**
+ * The division (docs/assisted-submission.md, The division): each id with its chance divided by
+ * the chances' sum, so a sum that misses 1 is mended; null when they sum to nothing.
+ */
+export function divided(
+  ids: readonly string[],
+  chances: readonly number[],
+): { id: string; probability: number }[] | null {
+  const sum = chances.reduce((total, n) => total + n, 0);
+  if (!(sum > 0)) return null;
+  return ids.map((id, i) => ({ id, probability: (chances[i] ?? 0) / sum }));
+}
+
+/**
  * The answer a fixture or a fake gives a question nothing scripts: `likely` to yes and to the first
  * choice, the top of a score's range, and no value found.
  */
