@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { join } from "node:path";
 import { type ChatCard, type ChatRequest, isPortError } from "@ofrecord/ports";
-import { type ChatFixture, chatContract, type Forgery } from "@ofrecord/ports/testing";
+import {
+  type ChatFixture,
+  chatContract,
+  type Forgery,
+  replayExchanges,
+  vendorExchanges,
+} from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { blocksOf } from "./blocks.ts";
 import {
@@ -454,5 +460,36 @@ describe("the Slack adapter", () => {
     await expect(chat.post({ user, access: { token } }, card)).rejects.toSatisfy((e) =>
       isPortError(e, "access_revoked"),
     );
+  });
+});
+
+/**
+ * The adapter on Slack's own exchanges (`exchanges/chat.*.json`): recorded by
+ * `pnpm adapter-contracts:live` once it has run, Slack's published examples until then.
+ */
+describe("the Slack adapter on Slack's own exchanges", () => {
+  it("opens the person's conversation, posts a card there, and rewrites it, asking only what the exchanges answer", async () => {
+    const replay = replayExchanges(
+      vendorExchanges(new URL("./exchanges/", import.meta.url), "chat"),
+    );
+    const served = await serve((request) => replay.fetch(request));
+    try {
+      const chat = port({ ...slackHost("slack.com"), api: `${served.origin}/slack/api/` });
+      const access = { token: "xoxb-replayed" };
+      const card: ChatCard = {
+        summary: "Approval is waiting on you.",
+        title: "Laptop",
+        blocks: [],
+        actions: [],
+      };
+      const posted = await chat.post({ user: { tenantId: "T1", userId: "U1" }, access }, card);
+      expect(posted.conversationId).not.toBe("");
+      expect(posted.messageId).toMatch(/^\d+\.\d+$/);
+      await chat.update(posted, { ...card, summary: "You chose Approve." }, access);
+      expect(replay.unmatched()).toEqual([]);
+      expect(replay.unused()).toEqual([]);
+    } finally {
+      await new Promise<void>((done) => served.server.close(() => done()));
+    }
   });
 });

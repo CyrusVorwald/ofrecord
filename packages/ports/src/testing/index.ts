@@ -7,6 +7,7 @@ export * from "./context-source.ts";
 export * from "./document-processing.ts";
 export * from "./document-source.ts";
 export * from "./email.ts";
+export * from "./exchanges.ts";
 export * from "./kms.ts";
 export * from "./meeting-platform.ts";
 export * from "./meeting-platform-memory.ts";
