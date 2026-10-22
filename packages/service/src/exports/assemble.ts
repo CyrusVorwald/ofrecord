@@ -429,6 +429,19 @@ export const assembleExport = defineJobKind({
   },
 });
 
+/** A job about an export that ran out of attempts, raised to whoever asked for the export. */
+async function toldRequester(
+  ctx: OperationContext,
+  exportId: string,
+  said: { title: string; what: string },
+) {
+  const row = await one<{ created_by_actor_id: string }>(
+    ctx.tx,
+    sql`SELECT created_by_actor_id FROM exports WHERE id = ${exportId}`,
+  );
+  return row ? { ...said, ownerActorIds: [row.created_by_actor_id], projectId: null } : null;
+}
+
 /**
  * An export's file goes 7 days after it is ready, as GitHub's export link lapses (docs/security.md,
  * Retention): a copy, whose records stay where retention and legal holds keep them. The row stays,
@@ -441,20 +454,11 @@ const expireExport = defineJobKind({
   maxAttempts: 5,
   leaseSeconds: 60,
   /** A file kept past its days is told to the person who asked for it (principle 2). */
-  async failure(ctx, job) {
-    const row = await one<{ created_by_actor_id: string }>(
-      ctx.tx,
-      sql`SELECT created_by_actor_id FROM exports WHERE id = ${job.payload.export_id}`,
-    );
-    return row
-      ? {
-          title: jobFailure.name("Export expiry"),
-          what: `remove the file of an export you asked for after ${EXPORT_DAYS} days`,
-          ownerActorIds: [row.created_by_actor_id],
-          projectId: null,
-        }
-      : null;
-  },
+  failure: (ctx, job) =>
+    toldRequester(ctx, job.payload.export_id, {
+      title: jobFailure.name("Export expiry"),
+      what: `remove the file of an export you asked for after ${EXPORT_DAYS} days`,
+    }),
   async handler(ctx, job) {
     const row = await one<{ status: string; expires_at: Date | null; storage_key: string | null }>(
       ctx.tx,
@@ -493,20 +497,11 @@ export const exportDeadline = defineJobKind({
   maxAttempts: 5,
   leaseSeconds: 60,
   /** A deadline that could not be kept is told to the person who asked for the export. */
-  async failure(ctx, job) {
-    const row = await one<{ created_by_actor_id: string }>(
-      ctx.tx,
-      sql`SELECT created_by_actor_id FROM exports WHERE id = ${job.payload.export_id}`,
-    );
-    return row
-      ? {
-          title: jobFailure.name("Export deadline"),
-          what: "end an export whose audit packages were not ready within a day",
-          ownerActorIds: [row.created_by_actor_id],
-          projectId: null,
-        }
-      : null;
-  },
+  failure: (ctx, job) =>
+    toldRequester(ctx, job.payload.export_id, {
+      title: jobFailure.name("Export deadline"),
+      what: "end an export whose audit packages were not ready within a day",
+    }),
   async handler(ctx, job) {
     await markFailed(ctx, job.payload.export_id, STALLED_REASON);
   },
