@@ -156,6 +156,8 @@ describe("graph search", () => {
     fresh();
     const { search, grant } = await grantFor("reviewer@example.com");
     expect(await search.read({ grant, ref: "nonsense" })).toBeNull();
+    // A drive reference with a broken escape, as a truncated one would be.
+    expect(await search.read({ grant, ref: "drive:%E0/x" })).toBeNull();
     await expect(
       search.search({ grant: { refreshToken: "revoked-refresh-token" }, query: "x", limit: 1 }),
     ).rejects.toSatisfy((e) => isPortError(e, "access_revoked"));

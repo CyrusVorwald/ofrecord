@@ -4,14 +4,21 @@ import {
   type ContextLead,
   type ContextSearchGap,
   type ContextSearchPort,
+  isJsonObject,
   type JsonObject,
   jsonAt,
   PortError,
   textOf,
 } from "@ofrecord/ports";
-import { type GraphReaderOptions, listOf, microsoftContext } from "./graph.ts";
+import { type GraphReaderOptions, graphInstant, listOf, microsoftContext } from "./graph.ts";
 import { mailReader, outsideOf } from "./outlook.ts";
-import { type TeamsPlace, teamsKey, teamsKeyPlace, teamsReader } from "./teams-messages.ts";
+import {
+  plainText,
+  type TeamsPlace,
+  teamsKey,
+  teamsKeyPlace,
+  teamsReader,
+} from "./teams-messages.ts";
 
 /**
  * Microsoft 365 search as the person (ADR 0014, section 7): Graph's `/search/query` with their own
@@ -40,11 +47,9 @@ const appsOf: Record<EntityType, string[]> = {
 };
 const covers = ["outlook", "teams", "sharepoint", "onedrive"] as const;
 
-/** Graph's hit summary with its highlight tags gone. */
+/** Graph's hit summary with its highlight tags gone, as plain text. */
 const plain = (summary: unknown) =>
-  (textOf(summary) ?? "")
-    .replace(/<\/?c\d+>|<ddd\/>/g, "")
-    .replace(/<[^>]*>/g, "")
+  plainText((textOf(summary) ?? "").replace(/<\/?c\d+>|<ddd\/>/g, ""))
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, EXCERPT_MAX) || null;
@@ -100,16 +105,21 @@ const leadBuilders: Record<EntityType, (h: Hit) => ContextLead | null> = {
     author: person(r.from ?? r.sender),
     occurredAt: new Date(textOf(r.receivedDateTime) ?? textOf(r.sentDateTime) ?? 0),
   }),
-  event: ({ r, id, excerpt }) => ({
-    source: "outlook",
-    kind: "meeting",
-    ref: `event:${id}`,
-    url: https(r.webLink),
-    title: titled(textOf(r.subject), "Event"),
-    excerpt,
-    author: person(r.organizer),
-    occurredAt: new Date(`${textOf(jsonAt(r, "start", "dateTime")) ?? "1970-01-01T00:00:00"}Z`),
-  }),
+  event: ({ r, id, excerpt }) => {
+    // An event that names no start is not one OfRecord can place.
+    const occurredAt = graphInstant(r.start);
+    if (!occurredAt) return null;
+    return {
+      source: "outlook",
+      kind: "meeting",
+      ref: `event:${id}`,
+      url: https(r.webLink),
+      title: titled(textOf(r.subject), "Event"),
+      excerpt,
+      author: person(r.organizer),
+      occurredAt,
+    };
+  },
   chatMessage: ({ r, excerpt }) => {
     const place = placeOf(r);
     if (!place) return null;
@@ -142,7 +152,8 @@ const leadBuilders: Record<EntityType, (h: Hit) => ContextLead | null> = {
 };
 
 function leadOf(type: EntityType, hit: JsonObject): ContextLead | null {
-  const r = (jsonAt(hit, "resource") ?? {}) as JsonObject;
+  const resource = jsonAt(hit, "resource");
+  const r = isJsonObject(resource) ? resource : {};
   const id = textOf(r.id) ?? textOf(hit.hitId);
   return id ? leadBuilders[type]({ r, id, excerpt: plain(hit.summary) }) : null;
 }
@@ -192,7 +203,14 @@ export function graphSearch(options: GraphReaderOptions): ContextSearchPort {
   }
 
   async function readDrive(bearer: string, inside: string | null, ref: string) {
-    const [driveId = "", itemId = ""] = ref.split("/").map(decodeURIComponent);
+    let driveId = "";
+    let itemId = "";
+    try {
+      [driveId = "", itemId = ""] = ref.split("/").map(decodeURIComponent);
+    } catch {
+      // A reference with a broken escape names nothing OfRecord gave.
+      return null;
+    }
     const r = await graph.get(
       { bearer },
       `drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}?$select=id,name,webUrl,lastModifiedDateTime,lastModifiedBy,createdBy,parentReference`,
@@ -209,6 +227,7 @@ export function graphSearch(options: GraphReaderOptions): ContextSearchPort {
     const r = await graph.get(
       { bearer },
       `me/events/${encodeURIComponent(id)}?$select=id,subject,start,organizer,webLink,iCalUId,bodyPreview`,
+      ['outlook.timezone="UTC"'],
     );
     const lead = leadOf("event", { resource: r, summary: r.bodyPreview });
     if (!lead) return null;
