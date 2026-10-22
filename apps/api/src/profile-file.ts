@@ -304,6 +304,11 @@ const profileFileSchema = z
       })
       .default({}),
     /**
+     * The PDF renderer's settings. `sandbox: false` runs Chromium without its OS sandbox, for a host
+     * that cannot give it one; this is where a deployment records that choice, on purpose.
+     */
+    pdf_renderer: z.strictObject({ sandbox: z.boolean().default(true) }).default({ sandbox: true }),
+    /**
      * Each selected platform's place: Teams' cloud, and Slack's host; and for a deployment the
      * customer runs, whether the agency authorized the one inbound path the platform posts presses
      * to (ADR 0014, Boundary installs); without it, no Approve button.

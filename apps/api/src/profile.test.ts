@@ -621,6 +621,23 @@ describe("profile loader", () => {
     ).rejects.toThrow(/oidc-client-secret/);
   });
 
+  it("runs the PDF renderer sandboxed unless the profile turns the sandbox off, and says so at startup", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const dev = await readDev();
+    const dataDir = await tempDir("ofrecord-profile-");
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    onTestFinished(() => log.mockRestore());
+    const said = /without its OS sandbox/;
+    await loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir } });
+    expect(log.mock.calls.flat().some((m) => said.test(String(m)))).toBe(false);
+    await writeFile(
+      join(dir, "dev.json"),
+      JSON.stringify({ ...dev, pdf_renderer: { sandbox: false } }),
+    );
+    await loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir });
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(said));
+  });
+
   it("builds the Chromium PDF renderer without starting it, at the path the environment names", async () => {
     const dir = await tempDir("ofrecord-profiles-");
     const dev = await readDev();
