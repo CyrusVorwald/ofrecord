@@ -635,6 +635,9 @@ export const Saving: Story = {
   },
 };
 
+/** The menu of Rowan Reviewer's comment, by its name. */
+const rowansActions = "Actions for the comment by Rowan Reviewer";
+
 const resolvedRoot = comment(3, {
   body: "Sentinel is this the only quote?",
   resolved_at: "2026-09-27T09:00:00.000Z",
@@ -660,11 +663,7 @@ export const ResolvedThread: Story = {
     await userEvent.click(line);
     await expect(canvas.getByText("Sentinel is this the only quote?")).toBeVisible();
     await expect(canvas.getByText("Sentinel yes, the lowest of three.")).toBeVisible();
-    await userEvent.click(
-      within(canvasElement).getByRole("button", {
-        name: "Actions for the comment by Rowan Reviewer",
-      }),
-    );
+    await userEvent.click(within(canvasElement).getByRole("button", { name: rowansActions }));
     const menu = await within(document.body).findByRole("menu");
     await expect(
       await within(menu).findByRole("menuitem", { name: "Reopen thread" }),
@@ -696,11 +695,7 @@ export const ResolveAThread: Story = {
       ],
     ]),
   play: async ({ canvasElement, userEvent }) => {
-    await userEvent.click(
-      within(canvasElement).getByRole("button", {
-        name: "Actions for the comment by Rowan Reviewer",
-      }),
-    );
+    await userEvent.click(within(canvasElement).getByRole("button", { name: rowansActions }));
     const menu = await within(document.body).findByRole("menu");
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Resolve thread" }));
     await waitFor(() =>

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   index,
@@ -62,6 +63,37 @@ export const comments = pgTable(
   },
 );
 
+/** A row about one Comment, on its Case or Record, copied from it so the row is read as it is. */
+const ofComment = () => ({
+  id: id(),
+  organizationId: organizationId(),
+  projectId: uuid("project_id"),
+  caseId: uuid("case_id"),
+  recordId: uuid("record_id"),
+  commentId: uuid("comment_id").notNull(),
+});
+const made = () => ({ createdAt: createdAt(), createdByActorId: createdByActorId() });
+
+/** The constraints of a row about one Comment: its scope, its Comment and subject, and its order. */
+function commentChild(
+  c: ReturnType<typeof constraints>,
+  t: {
+    commentId: AnyPgColumn;
+    caseId: AnyPgColumn;
+    recordId: AnyPgColumn;
+    createdAt: AnyPgColumn;
+  },
+) {
+  return [
+    ...c.scoped(),
+    c.ref(t.commentId, (): Scoped => comments),
+    c.ref(t.caseId, (): Scoped => cases),
+    c.ref(t.recordId, (): Scoped => records),
+    c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
+    c.index(t.commentId, t.createdAt),
+  ];
+}
+
 /**
  * Every body a Comment has had, its first included, append-only (docs/data-model.md, comments): its
  * body as of an instant is the newest version by then. The Case or Record is copied from the
@@ -69,28 +101,8 @@ export const comments = pgTable(
  */
 export const commentVersions = pgTable(
   "comment_versions",
-  {
-    id: id(),
-    organizationId: organizationId(),
-    projectId: uuid("project_id"),
-    caseId: uuid("case_id"),
-    recordId: uuid("record_id"),
-    commentId: uuid("comment_id").notNull(),
-    body: text("body").notNull(),
-    createdAt: createdAt(),
-    createdByActorId: createdByActorId(),
-  },
-  (t) => {
-    const c = constraints("comment_versions", t);
-    return [
-      ...c.scoped(),
-      c.ref(t.commentId, (): Scoped => comments),
-      c.ref(t.caseId, (): Scoped => cases),
-      c.ref(t.recordId, (): Scoped => records),
-      c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
-      c.index(t.commentId, t.createdAt),
-    ];
-  },
+  { ...ofComment(), body: text("body").notNull(), ...made() },
+  (t) => commentChild(constraints("comment_versions", t), t),
 );
 
 /**
@@ -101,30 +113,9 @@ export const commentVersions = pgTable(
  */
 export const commentResolutions = pgTable(
   "comment_resolutions",
-  {
-    id: id(),
-    organizationId: organizationId(),
-    projectId: uuid("project_id"),
-    caseId: uuid("case_id"),
-    recordId: uuid("record_id"),
-    /** The thread's first comment. */
-    commentId: uuid("comment_id").notNull(),
-    /** Resolved, or reopened. */
-    resolved: boolean("resolved").notNull(),
-    createdAt: createdAt(),
-    createdByActorId: createdByActorId(),
-  },
-  (t) => {
-    const c = constraints("comment_resolutions", t);
-    return [
-      ...c.scoped(),
-      c.ref(t.commentId, (): Scoped => comments),
-      c.ref(t.caseId, (): Scoped => cases),
-      c.ref(t.recordId, (): Scoped => records),
-      c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
-      c.index(t.commentId, t.createdAt),
-    ];
-  },
+  // `comment_id` is the thread's first comment; `resolved`, resolved or reopened.
+  { ...ofComment(), resolved: boolean("resolved").notNull(), ...made() },
+  (t) => commentChild(constraints("comment_resolutions", t), t),
 );
 
 /**
