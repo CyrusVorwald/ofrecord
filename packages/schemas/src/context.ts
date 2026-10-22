@@ -83,11 +83,18 @@ export const contextSourceWords: Record<ContextSource, string> = {
   local: "Local folder",
 };
 
-/** The accounts a person connects to search and read as themselves, by provider. */
-export const contextProviderWords = {
+/**
+ * The providers of the accounts a person connects as themselves: to read their calendar for
+ * meetings, and to search and read as themselves for context.
+ */
+export const calendarProviders = ["microsoft", "google"] as const;
+export type CalendarProvider = (typeof calendarProviders)[number];
+
+/** Each connected account's provider, as a person reads its name. */
+export const contextProviderWords: Record<CalendarProvider, string> = {
   microsoft: "Microsoft 365",
   google: "Google",
-} as const;
+};
 
 const kindWords: Record<ContextKind, string> = {
   meeting: "meeting",
