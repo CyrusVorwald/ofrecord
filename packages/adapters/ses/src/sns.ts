@@ -1,5 +1,5 @@
 import { createVerify, X509Certificate } from "node:crypto";
-import { PortError } from "@ofrecord/ports";
+import { PortError, vendorClient } from "@ofrecord/ports";
 
 /**
  * Amazon SNS message signatures (https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html):
@@ -130,17 +130,21 @@ export function snsVerifier(options: {
   // SNS signs with a few certificates at a time, so a handful are kept, the oldest dropped first,
   // keyed by host and path alone so a query cannot grow the cache (static review, SNS).
   const certificates = new Map<string, Promise<X509Certificate>>();
+  const sns = vendorClient({
+    who: "SNS certificate service",
+    timeoutMs: 10_000,
+    fetch: options.fetch,
+    refusal: () => "provider_error",
+  });
   const certificate = (url: URL) => {
     const key = `${url.host}${url.pathname}`;
     let found = certificates.get(key);
     if (!found) {
       found = (async () => {
-        const response = await options.fetch(`https://${key}`, {
-          signal: AbortSignal.timeout(10_000),
-          redirect: "error",
+        const answered = await sns.ok(`https://${key}`).catch((cause: unknown) => {
+          throw unreadable((cause as Error).message, cause);
         });
-        if (!response.ok) throw unreadable(`SNS answered ${response.status} for its certificate.`);
-        return new X509Certificate(await response.text());
+        return new X509Certificate(answered.bytes);
       })();
       // A failed read is tried again next time rather than remembered.
       found.catch(() => certificates.delete(key));

@@ -1,4 +1,5 @@
 import {
+  type Answered,
   type DeliveryFailure,
   type DeliveryReport,
   type EmailAddress,
@@ -7,7 +8,9 @@ import {
   jsonAt,
   type OutboundEmail,
   PortError,
+  retryAfterMs,
   type SendResult,
+  vendorClient,
 } from "@ofrecord/ports";
 import { type CredentialSource, refreshing } from "./credentials.ts";
 import { type AwsCredentials, signRequest } from "./sigv4.ts";
@@ -75,25 +78,27 @@ const bodyOf = (message: OutboundEmail, from: EmailAddress, configurationSet?: s
 });
 
 /** SES's answer: its id, a rejected message as `blocked`, or any other error refused. */
-async function answerOf(response: Response): Promise<SendResult> {
-  const answer = (await response.json().catch(() => ({}))) as {
-    MessageId?: string;
-    message?: string;
-    __type?: string;
-  };
-  const type = response.headers.get("x-amzn-errortype") ?? answer.__type ?? "";
+function answerOf(answered: Answered): SendResult {
+  let answer: { MessageId?: unknown; message?: unknown; __type?: unknown } = {};
+  try {
+    answer = answered.json();
+  } catch {}
+  const type = answered.headers.get("x-amzn-errortype") ?? String(answer.__type ?? "");
   if (type.startsWith("MessageRejected")) {
     // The message was refused, not the address: SES adds nothing to its suppression list for it.
     return {
       refused: "blocked",
       permanent: false,
-      said: `MessageRejected: ${answer.message ?? ""}`.slice(0, 500),
+      said: `MessageRejected: ${String(answer.message ?? "")}`.slice(0, 500),
     };
   }
-  if (!response.ok || !answer.MessageId) {
+  const ok = answered.status >= 200 && answered.status < 300;
+  if (!ok || typeof answer.MessageId !== "string" || !answer.MessageId) {
+    const wait = retryAfterMs(answered.headers.get("retry-after"));
     throw new PortError(
       "provider_error",
-      `The mail service answered ${response.status} ${type.split(":")[0]}.`,
+      `The mail service answered ${answered.status} ${type.split(":")[0]}.`,
+      { status: answered.status, ...(wait === undefined ? {} : { retryAfterMs: wait }) },
     );
   }
   return { providerMessageId: answer.MessageId };
@@ -288,6 +293,13 @@ export function sesEmail(options: SesOptions): EmailPort {
   const base = (options.url ?? `https://email.${options.region}.amazonaws.com`).replace(/\/+$/, "");
   const source = options.credentials;
   const credentials = typeof source === "function" ? refreshing(source, now) : async () => source;
+  // Every refusal is `provider_error`, as the email port names one.
+  const ses = vendorClient({
+    who: "mail service",
+    timeoutMs: 10_000,
+    fetch: fetchFn,
+    refusal: () => "provider_error",
+  });
   const sns = snsVerifier({
     region: options.region,
     topicArn: options.topicArn,
@@ -299,9 +311,9 @@ export function sesEmail(options: SesOptions): EmailPort {
   const confirm = async (message: SnsMessage) => {
     const url = snsAddress(message.SubscribeURL, options.region);
     if (!url) throw new PortError("unauthorized", "The subscription is not on SNS's host.");
-    const answered = await fetchFn(url, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
-    if (!answered?.ok)
-      throw new PortError("provider_error", "The subscription could not be confirmed.");
+    await ses.ok(url).catch((cause: unknown) => {
+      throw new PortError("provider_error", "The subscription could not be confirmed.", { cause });
+    });
   };
 
   return {
@@ -321,18 +333,7 @@ export function sesEmail(options: SesOptions): EmailPort {
         credentials: await credentials(),
         at: now(),
       });
-      let response: Response;
-      try {
-        response = await fetchFn(url, {
-          method: "POST",
-          headers,
-          body,
-          signal: AbortSignal.timeout(10_000),
-        });
-      } catch (cause) {
-        throw new PortError("provider_error", "The mail service could not be reached.", { cause });
-      }
-      return answerOf(response);
+      return answerOf(await ses.answer(url, { method: "POST", headers, body }));
     },
     deliveryReports: {
       async read(request) {

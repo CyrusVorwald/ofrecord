@@ -4,6 +4,8 @@ import {
   type OutboundEmail,
   PortError,
   simulatedFailure,
+  textOf,
+  vendorClient,
 } from "@ofrecord/ports";
 
 /**
@@ -21,25 +23,15 @@ export interface MailpitOptions {
 const trim = (url: string) => url.replace(/\/+$/, "");
 const address = (a: EmailAddress) => ({ Email: a.address, ...(a.name ? { Name: a.name } : {}) });
 
-async function call<T>(fetchFn: typeof fetch, url: string, init: RequestInit): Promise<T> {
-  let response: Response;
-  try {
-    // A service that accepts the connection and stalls is given up on, like one that is down.
-    response = await fetchFn(url, { ...init, signal: AbortSignal.timeout(10_000) });
-  } catch (cause) {
-    throw new PortError("provider_error", "The mail service could not be reached.", { cause });
-  }
-  if (!response.ok) {
-    throw new PortError(
-      "provider_error",
-      `The mail service answered ${response.status} ${response.statusText}.`,
-    );
-  }
-  return (await response.json()) as T;
-}
-
 export function mailpitEmail({ url, from, fetch: fetchFn = fetch }: MailpitOptions): EmailPort {
   const base = trim(url);
+  // A service that accepts the connection and stalls is given up on, like one that is down.
+  const mailpit = vendorClient({
+    who: "mail service",
+    timeoutMs: 10_000,
+    fetch: fetchFn,
+    refusal: () => "provider_error",
+  });
   return {
     async send(message: OutboundEmail) {
       if (message.to.length === 0) {
@@ -47,7 +39,7 @@ export function mailpitEmail({ url, from, fetch: fetchFn = fetch }: MailpitOptio
       }
       const refused = simulatedFailure(message);
       if (refused) return refused;
-      const result = await call<{ ID: string }>(fetchFn, `${base}/api/v1/send`, {
+      const answered = await mailpit.ok(`${base}/api/v1/send`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -60,7 +52,9 @@ export function mailpitEmail({ url, from, fetch: fetchFn = fetch }: MailpitOptio
           ...(message.headers ? { Headers: message.headers } : {}),
         }),
       });
-      return { providerMessageId: result.ID };
+      const id = textOf(answered.json().ID);
+      if (!id) throw new PortError("provider_error", "The mail service answered no message id.");
+      return { providerMessageId: id };
     },
   };
 }
