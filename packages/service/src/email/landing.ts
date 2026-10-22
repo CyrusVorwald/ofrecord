@@ -33,7 +33,14 @@ import { threads } from "@ofrecord/schemas/comment-text";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { linkLife, linkSession, type Resolved, type ResolvedLink } from "../auth/magic-links.ts";
+import {
+  linkLife,
+  linkRejectionMessages,
+  linkSession,
+  type Resolved,
+  type ResolvedLink,
+} from "../auth/magic-links.ts";
+import { proofHolds, requiresAccessCode } from "../cases/access-codes.ts";
 import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
@@ -54,12 +61,14 @@ import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts"
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
+import { ServiceError } from "../errors.ts";
 import { activeMembers, actorNames, inviterOf, participantParties } from "../members.ts";
 import { systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "../session/index.ts";
 import { isUuid } from "../text.ts";
+import { caseManagersFor } from "./comment.ts";
 
 /**
  * The read model of the emailed page (docs/product-principles.md, 3 and 5): one screen with the
@@ -179,6 +188,13 @@ export interface LandingView {
    * with its sentence and the Outcomes it belongs to; null without `returnAsks` or a candidate.
    */
   asks: { candidates: (Pick<Candidate, "about" | "text"> & { outcomes: string[] })[] } | null;
+  /**
+   * "I can't do this" (DECISIONS.md, from an emailed page a person may say "I can't do this"): who
+   * is told, by name, whoever manages the case for this person; and where this person signs in to
+   * reassign it, when they may, the case page with its reassignment open. Null when no one is left
+   * to tell and they may not reassign.
+   */
+  cantDo: { told: string[]; reassign?: string } | null;
   signIn: {
     required: boolean;
     satisfied: boolean;
@@ -415,6 +431,36 @@ function requirementView(
   };
 }
 
+/**
+ * Who "I can't do this" tells, and the sign-in that leads to reassigning when the evaluation offers
+ * this person `reassign`: through the Organization's sign-in with their address, back to the case
+ * page with the reassignment open, so a forwarded link reaches it only by their own sign-in.
+ */
+async function cantDoView(
+  ctx: OperationContext,
+  link: LandingTarget,
+  actions: Evaluated["actions"],
+): Promise<LandingView["cantDo"]> {
+  const told = (await caseManagersFor(ctx, link)).map((t) => t.name);
+  const reassigns = actions.some(
+    (a) => a.command === "reassign" && a.requirementId === link.requirementId,
+  );
+  const project = reassigns
+    ? await one<{ slug: string }>(
+        ctx.tx,
+        sql`SELECT slug FROM projects WHERE id = ${link.projectId}`,
+      )
+    : undefined;
+  const page = project
+    ? `/projects/${project.slug}/cases/${link.caseId}?${new URLSearchParams({ requirement: link.requirementId, act: "reassign" })}`
+    : undefined;
+  const reassign = page
+    ? `/auth/sign-in?${new URLSearchParams({ organization: link.organization.slug, return_to: page, login_hint: link.email })}`
+    : undefined;
+  if (!told.length && !reassign) return null;
+  return { told, ...(reassign ? { reassign } : {}) };
+}
+
 /** The sign-in the decision may need: met by its own person, and naming another who is signed in. */
 function signInView(
   link: LandingTarget,
@@ -525,6 +571,7 @@ export async function landingFor(
       checks: runs,
       asks: await namedAsks(ctx, loaded, link.requirementId, outcomes),
       ...(cannotDecide ? { cannotDecide } : {}),
+      cantDo: await cantDoView(ctx, link, evaluation.actions),
       signIn: signInView(link, options.returnTo, { required, signedInAs, names }),
     };
   };
@@ -602,19 +649,37 @@ export interface ParticipantView {
 /** The asks a participant can answer: a document or their own words, never a fact or a Check. */
 const answerable = (about: { [k: string]: unknown }) => "document" in about || "other" in about;
 
+/** Refuses a participant's page whose Requirement asks for an access code this proof does not open (wave 7). */
+async function refuseWithoutCode(
+  tx: Tx,
+  link: ResolvedLink,
+  spec: Spec,
+  proof: string | undefined,
+): Promise<void> {
+  if (!requiresAccessCode(spec)) return;
+  if (await proofHolds(tx, { caseId: link.caseId, actorId: link.actor.id }, proof)) return;
+  throw new ServiceError("not_permitted", linkRejectionMessages.access_code_required, {
+    link_rejection: "access_code_required",
+  });
+}
+
 export async function participantView(
   deps: ServiceDeps,
   link: ResolvedLink,
+  /** The proof of the access code this browser entered, which a Requirement asking for one needs (wave 7). */
+  proof?: string,
 ): Promise<ParticipantView> {
   return readAs(deps, link, "email-participant", async (ctx) => {
     const { tx, now } = ctx;
     const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
-    const evaluation = evaluate(loaded.state, now, actorFor(ctx, link.projectId), link.actor.id);
-    const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
-    if (!requirement) throw new Error("The link's requirement is not on its case.");
     const spec = RequirementCatalog.of(loaded.definition, loaded.state.changes).spec(
       link.requirementId,
     );
+    // No page of what is asked without the code's proof, whatever path asks for it.
+    await refuseWithoutCode(tx, link, spec, proof);
+    const evaluation = evaluate(loaded.state, now, actorFor(ctx, link.projectId), link.actor.id);
+    const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
+    if (!requirement) throw new Error("The link's requirement is not on its case.");
     const may = (command: string) =>
       evaluation.actions.some(
         (a) => a.command === command && a.requirementId === link.requirementId,

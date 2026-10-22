@@ -223,6 +223,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     escalationWords(r, names.attributes),
     r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),
+    r.requireAccessCode && "with an access code",
   ]
     .filter(Boolean)
     .join(", ");

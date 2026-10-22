@@ -1,4 +1,4 @@
-Purchase request (Case 12)
+Northwind Traders, 30,000.00 USD
 Rowan Reviewer mentioned you on Case 12.
 
 > @Ada Approver can you check the quote (https://example.com/q) before Friday?

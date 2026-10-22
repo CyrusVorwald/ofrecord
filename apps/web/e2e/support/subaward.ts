@@ -1,9 +1,12 @@
-import { type APIRequestContext, expect, type Page } from "@playwright/test";
+import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
 import type { Page as ListPage } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
+import { requireService } from "./env.ts";
 import { type MailpitMessage, message, search } from "./mailpit.ts";
 import { pollOptions } from "./poll.ts";
+import { grantRole } from "./projects.ts";
 import { addFile } from "./purchase.ts";
+import type { SignedIn } from "./session.ts";
 
 /**
  * The Subaward monitoring template's cases against the running app (docs/subrecipient-monitoring-
@@ -149,3 +152,84 @@ export const returnQuarter1 = (reviewer: APIRequestContext, casePath: string) =>
       },
     ],
   });
+
+/**
+ * A project for one run of a participant's flow: who acts in it, the Organization's name, and the
+ * project made with the Subaward monitoring template on, Rowan Reviewer its grants manager and Ada
+ * Approver its finance director.
+ */
+export async function subawardProject(
+  person: (username: string) => Promise<SignedIn>,
+  name: string,
+) {
+  const [admin, reviewer, approver] = [
+    await person("admin"),
+    await person("reviewer"),
+    await person("approver"),
+  ];
+  const calls = api(admin.ctx);
+  const org = (await calls.get<{ organization: { name: string } }>("/api/v1/whoami")).organization
+    .name;
+  const project = await calls.post<{ id: string; slug: string }>("/api/v1/projects", { name });
+  const enable = async () => {
+    await calls.post(`/api/v1/projects/${project.id}/enable-template`, {
+      template: "subaward-monitoring",
+    });
+    await grantRole(admin.ctx, "reviewer@example.com", "Grants manager", project.id);
+    await grantRole(admin.ctx, "approver@example.com", "Finance director", project.id);
+  };
+  /** A party's record, by name, of kind organization. */
+  const partyNamed = async (party: string) =>
+    calls.post<{ id: string }>("/api/v1/records", {
+      object_id: (
+        await calls.get<ListPage<{ id: string; slug: string }>>("/api/v1/objects?limit=200")
+      ).items.find((o) => o.slug === "party")?.id,
+      values: { name: party, kind: choice("organization") },
+    });
+  /** The project's Subaward monitoring process. */
+  const processId = async () =>
+    (
+      await calls.get<ListPage<{ id: string; slug: string }>>(
+        `/api/v1/projects/${project.id}/processes?limit=200`,
+      )
+    ).items.find((p) => p.slug === "subaward-monitoring")?.id as string;
+  /** A subaward about `partyId`, started by Avery and awarded, so its Quarter 1 reports ask the party's people. */
+  const award = (partyId: string, marker: string, baseURL: string) =>
+    awardedSubaward({
+      starter: admin.ctx,
+      reviewer: reviewer.ctx,
+      approver: approver.ctx,
+      baseURL,
+      projectId: project.id,
+      partyId,
+      marker,
+    });
+  return { admin, reviewer, approver, calls, org, project, enable, partyNamed, processId, award };
+}
+
+/** Mailpit's address, or the test skipped where there is no inbox to read the email from. */
+export function inboxOrSkip(): string {
+  const url = requireService("MAILPIT_URL");
+  test.skip(!url, "MAILPIT_URL is not set, so there is no inbox to read the email from.");
+  return url as string;
+}
+
+/** Runs `act` on a desktop page with JavaScript, signed in as `as`, beside the phone the test drives. */
+export async function onDesktop(
+  browser: Browser,
+  as: SignedIn,
+  act: (page: Page) => Promise<void>,
+): Promise<void> {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    javaScriptEnabled: true,
+    isMobile: false,
+    hasTouch: false,
+  });
+  try {
+    await context.addCookies((await as.ctx.storageState()).cookies);
+    await act(await context.newPage());
+  } finally {
+    await context.close();
+  }
+}

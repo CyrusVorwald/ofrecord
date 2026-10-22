@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authorityEnum } from "../actors.ts";
+import { authorityEnum, identificationMethodEnum } from "../actors.ts";
 import { since } from "../api-versions.ts";
 import {
   attributeKey,
@@ -13,11 +13,11 @@ import { Evaluation, requirementStatuses } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
 import { actorOrMe, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
 import {
+  accessCodeStates,
   assignmentStatuses,
   caseStates,
   checkRunResults,
   finalStates,
-  identificationMethods,
   signInFactors,
 } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
@@ -135,7 +135,7 @@ export const DecisionRow = z
     reconfirms_decision_id: z.string().nullable(),
     occurred_at: z.string(),
     /** How the person who recorded it was identified (docs/security.md, Identification at decision). */
-    identification_method: z.enum(identificationMethods),
+    identification_method: identificationMethodEnum(),
     /** The sign-in issuer the method rests on, for `signed_in`, `email_link_signed_in`, and `chat_same_tenant`; else null. */
     identity_provider: z.string().nullable(),
     /**
@@ -253,6 +253,25 @@ export const Fact = z
   .meta({ id: "Fact" });
 
 /**
+ * An access code an External Participant enters before their page shows what a Requirement asking
+ * for one asks (wave 7; DECISIONS.md, outside participants get an access-code level of identity
+ * proof), as the case answers it for each person asked: not set, set by whom and when, or locked
+ * after too many wrong tries, and whether the reader may set it. Never the code.
+ */
+export const AccessCodeState = z
+  .object({
+    actor_id: z.string(),
+    name: z.string(),
+    state: z.enum(accessCodeStates),
+    set_by_name: z.string().nullable(),
+    set_at: z.string().nullable(),
+    /** An ask of theirs is open and its email waits for the code, which OfRecord sends once one is set. */
+    waiting: z.boolean(),
+    may_set: z.boolean(),
+  })
+  .meta({ id: "AccessCodeState" });
+
+/**
  * The one representation of a Case (docs/api-surface.md, `get-case`): its row, the Record's display
  * name as its title, the Process's name, the facts as a person reads them, the evaluation, the open
  * Assignments, the Evidence with the items a decision cites, and the Decisions. `get-case` answers it, a command answers it with
@@ -344,6 +363,11 @@ export const CaseDetail = z
      * it unless they unfollowed it. A followed case's decisions and comments reach their inbox.
      */
     following: z.boolean(),
+    /**
+     * For each External Participant asked on a Requirement that needs an access code (wave 7), where
+     * their code stands and whether the reader may set it; empty when none is asked for one.
+     */
+    access_codes: since(z.array(AccessCodeState), "2026-10-21"),
   })
   .meta({ id: "CaseDetail" });
 export type CaseDetail = z.infer<typeof CaseDetail>;

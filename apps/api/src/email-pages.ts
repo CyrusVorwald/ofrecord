@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { accessCode, cantDo } from "@ofrecord/engine";
 import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
+  type AccessGate,
   type Blocked,
   type CaseHeading,
   commentHtml,
@@ -158,9 +160,11 @@ export interface Typed {
   /** Why the file was not added. */
   uploadRefusal?: string;
   /** What the post before this page did, as its redirect names it. */
-  done?: "comment" | "file";
+  done?: "comment" | "file" | "cant";
   /** A comment not posted: what was typed, and why. */
   comment?: { text: string; problem: string };
+  /** "I can't do this" not sent: the reason typed, and why. */
+  cant?: { text: string; problem: string };
   /**
    * A submit the Checks held (A): the reasons given past each, by run, and the problem with any,
    * so each Check that holds it asks for its reason.
@@ -666,6 +670,37 @@ ${form}
 </section>`;
 }
 
+/**
+ * "Can't do this?" (DECISIONS.md, from an emailed page a person may say "I can't do this"), folded
+ * under the decision and apart from it, as DocuSign keeps Decline and Assign to someone else in
+ * its other actions beside Finish: a reason, posted as a comment that tells whoever manages the
+ * case, the person staying asked; and, for one who may reassign, the way to sign in and do it, so a
+ * forwarded link never moves the decision. Open once it was sent or refused. No script.
+ */
+function cantDoFold(secret: string, view: LandingView, typed: Typed, mayPost: boolean) {
+  const shown = view.cantDo;
+  if (!shown) return "";
+  const told = shown.told;
+  const tells = mayPost && view.mayComment && told.length > 0;
+  if (!tells && !shown.reassign) return "";
+  const problem = typed.cant?.problem;
+  const sent = typed.done === "cant";
+  const form = tells
+    ? html`<form method="post" action="${base(secret)}/cant#cant" class="flex flex-col gap-3">
+<p class="text-sm text-pretty text-muted-foreground">${cantDo.offer(told)}</p>
+<label for="cant-reason" class="${ui.label}">Why?</label>
+${fieldProblem("cant-error", problem)}
+<textarea id="cant-reason" name="reason" rows="3" maxlength="${COMMENT_MAX - 200}"${describedBy("cant-error", problem)} class="${ui.textarea}">${typed.cant?.text ?? ""}</textarea>
+<button type="submit" class="${ui.buttonOutline}">${cantDo.button(told)}</button>
+</form>`
+    : "";
+  const reassign = shown.reassign
+    ? html`<a href="${shown.reassign}" class="${textLink} flex min-h-11 items-center">Sign in to reassign</a>`
+    : "";
+  return html`<details id="cant"${problem || sent ? html` open` : ""}><summary class="${textLink} flex min-h-11 cursor-pointer items-center">Can't do this?</summary>
+<div class="mt-2 flex flex-col gap-4">${sent ? alert("success", cantDo.told(told)) : form}${reassign}</div></details>`;
+}
+
 export function landingPage(
   c: Context,
   status: PageStatus,
@@ -692,6 +727,7 @@ ${decides(view, other) ? fileCard(secret, view, typed) : ""}
 ${comments(secret, view, typed, !other && !(view.signIn.required && !view.signIn.satisfied))}
 ${actions(secret, view, typed, other)}
 ${decides(view, other) ? decisionBar(view) : ""}
+${other ? "" : cantDoFold(secret, view, typed, !(view.signIn.required && !view.signIn.satisfied))}
 ${footer([view.link.life, `Not ${view.recipient.name}? Close this page.`])}`,
     other ? { csp: signOutPolicy(c.get("signOutTarget")) } : {},
   );
@@ -847,6 +883,42 @@ ${dueLine(r)}
 ${neededList(secret, view)}
 ${participantDecision(secret, view, typed)}
 ${footer([view.addedYou, view.link.life])}`,
+  );
+}
+
+/**
+ * The access code's page (wave 7; docs/api-surface.md, Emailed pages): before an External
+ * Participant sees what a Requirement asking for one asks, who it is for, why a code is asked, and
+ * one field to enter it, a server form with no script; once none is set, who to ask; once locked,
+ * that the Organization was told. The code typed is never put back in the field.
+ */
+export function accessCodePage(
+  c: Context,
+  status: PageStatus,
+  secret: string,
+  gate: Extract<AccessGate, { organization: string }>,
+  problem?: string,
+) {
+  const title = gate.state === "locked" ? "This is held" : "Enter your access code";
+  const body =
+    gate.state === "unset"
+      ? html`<p class="text-pretty">${accessCode.unset(gate.organization, gate.inviter)}</p>`
+      : gate.state === "locked"
+        ? html`<p class="text-pretty">${accessCode.locked(gate.organization)}</p>`
+        : html`<p class="text-pretty">${accessCode.ask(gate.organization)}</p>
+<form method="post" action="${base(secret)}/access-code" class="flex flex-col gap-3">
+<label for="access-code" class="${ui.label}">Access code</label>
+${fieldProblem("access-code-error", problem)}
+<input id="access-code" type="text" name="code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"${describedBy("access-code-error", problem)} data-size="touch" class="${ui.input}">
+<button type="submit" class="${ui.button}">Continue</button>
+</form>`;
+  return page(
+    c,
+    status,
+    title,
+    html`${header(gate.organization, gate.recipient, true)}
+${heading(title)}
+${body}`,
   );
 }
 

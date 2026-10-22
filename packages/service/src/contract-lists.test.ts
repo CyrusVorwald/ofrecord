@@ -165,6 +165,8 @@ const schemasOwned: Record<string, string> = {
   addressParts:
     "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",
+  accessCodeStates:
+    "Where a participant's access code stands, read from access_codes' lock and current row (cases/access-codes.ts); no column lists it.",
   apiVersions:
     "The API versions this deployment serves (ADR 0015); the API resolves a request's against it, and nothing stores them yet.",
   assignmentDueGroups:

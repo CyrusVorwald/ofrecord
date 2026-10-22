@@ -167,6 +167,9 @@ const notices: Record<string, NoticeContent> = {
   "participant-condition": participant("assigned", {
     requirement: { name: "Send the signed audit", condition: true },
   }),
+  "participant-access-code": participant("assigned", {
+    requirement: { name: "Quarter 2 reports", due: "It is due on 29 June 2026.", accessCode: true },
+  }),
   "participant-untitled-no-inviter": participant("resent", {
     participant: { party: "Ferncliff Housing Alliance", inviter: null, introduce: true },
     case: { title: null, processName: "Subaward monitoring", number: 4 },
@@ -410,17 +413,33 @@ describe("notice templates", () => {
     expect(alone).toContain("Do not reply to this email; use the link.");
   });
 
-  it("names the case's process and number in the subject, never its title", () => {
-    const typed = { ...onCase, title: "Laptops\r\nBcc: x (Case 12)" };
+  it("names the item in a member's subject: the ask, the title, and the first key fact", () => {
+    // A title the requester typed reaches the subject on one line, so it cannot add a header.
+    const typed = { ...onCase, title: "Laptops\r\nBcc: x\u2028(Case 12)" };
     expect(renderNotice(assignment("assigned", { case: typed })).subject).toBe(
-      "Purchase request (Case 12)",
+      "Approve: Laptops Bcc: x (Case 12), 30,000.00 USD",
     );
     expect(renderNotice(assignment("assigned", { case: untitled })).subject).toBe(
-      "Purchase request (Case 12)",
+      "Approve: Purchase request (Case 12), 30,000.00 USD",
+    );
+    const long = {
+      ...onCase,
+      title: "Ergonomic standing desks and monitor arms for the third floor design studio",
+      facts: [{ label: "Reason", value: "Three designers join in July,\nand two more in August." }],
+    };
+    expect(renderNotice(assignment("assigned", { case: long })).subject).toBe(
+      "Approve: Ergonomic standing desks and monitor arms for the third…, Three designers join in July, and two…",
+    );
+    expect(renderNotice(assignment("overdue")).subject).toBe(
+      "Overdue: Northwind Traders, 30,000.00 USD",
     );
     expect(renderNotice(notices.job_failed as NoticeContent).subject).toBe(
-      "Purchase request (Case 12)",
+      "Northwind Traders, 30,000.00 USD",
     );
+    // A comment's text stays in the body: the subject names the case alone.
+    const mention = renderNotice(notices.mentioned as NoticeContent);
+    expect(mention.subject).toBe("Northwind Traders, 30,000.00 USD");
+    expect(mention.subject).not.toContain("quote");
     expect(renderNotice(notices["job_failed-without-case"] as NoticeContent).subject).toBe(
       "OfRecord could not process Signed quote",
     );
@@ -441,9 +460,11 @@ describe("notice templates", () => {
     expect(renderNotice(notices["digest-decisions"] as NoticeContent).subject).toBe(
       "Your OfRecord summary: 1 case with new decisions",
     );
-    // A decision and a comment on a followed case thread with the case's other notices.
-    expect(renderNotice(decision()).subject).toBe("Purchase request (Case 12)");
-    expect(renderNotice(comment("commented", ["Hi."])).subject).toBe("Purchase request (Case 12)");
+    // A decision and a comment on a followed case name the item too, and no comment text.
+    expect(renderNotice(decision()).subject).toBe("Northwind Traders, 30,000.00 USD");
+    expect(renderNotice(comment("commented", ["Hi."])).subject).toBe(
+      "Northwind Traders, 30,000.00 USD",
+    );
     // The operator's new organization invites its administrator from no one.
     expect(renderNotice(invitation({ inviterName: null })).text).toContain(
       "You are the administrator of Example on OfRecord.",

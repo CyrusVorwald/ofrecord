@@ -1,4 +1,4 @@
-Purchase request (Case 12)
+Northwind Traders, 30,000.00 USD
 Rowan Reviewer invited you to Risk review with Ferncliff on 20 October 2026, 14:00:00 UTC, about Case 12.
 
 > This meeting is transcribed by OfRecord for the case record, with speech to text by Google Cloud Speech-to-Text. The transcript is kept with the case under its records schedule and is never used to train a model. If you object, say so now and capture stops.

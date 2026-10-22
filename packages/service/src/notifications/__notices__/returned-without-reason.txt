@@ -1,4 +1,4 @@
-Purchase request (Case 12)
+Returned: Purchase request (Case 12), 30,000.00 USD
 Ada Approver returned Case 12 to you from Approval.
 Quote and justification is open again.
 

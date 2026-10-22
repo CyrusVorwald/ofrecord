@@ -2,19 +2,20 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
-import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
 import { magicLink, message, search } from "./support/mailpit.ts";
 import { scanStatic } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
-import { cleanUp, grantRole } from "./support/projects.ts";
+import { cleanUp } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
 import {
   addOnPage,
-  awardedSubaward,
   emailTo,
+  inboxOrSkip,
+  onDesktop,
   returnQuarter1,
   subawardIntake,
+  subawardProject,
 } from "./support/subaward.ts";
 
 /**
@@ -26,7 +27,6 @@ import {
  * replaces it and submits from the second. Her pages show what was asked of her and nothing else.
  * Runs in the phone-no-js project.
  */
-const choice = (option_id: string) => ({ option_id });
 
 /** What none of her pages may hold: a fact, another requirement, a heading of the Member's page, a Member but the inviter and the returner. */
 const absent = [
@@ -52,51 +52,22 @@ test("an external participant adds her reports and submits from her emailed page
   origin,
 }) => {
   test.setTimeout(240_000);
-  const mailpitUrl = requireService("MAILPIT_URL");
-  test.skip(!mailpitUrl, "MAILPIT_URL is not set, so there is no inbox to read the email from.");
-  const inbox = mailpitUrl as string;
+  const inbox = inboxOrSkip();
   const run = runMarker();
-  const admin = await person("admin");
-  const reviewer = await person("reviewer");
-  const approver = await person("approver");
-  const calls = api(admin.ctx);
-  const org = (await calls.get<{ organization: { name: string } }>("/api/v1/whoami")).organization
-    .name;
+  const made = await subawardProject(person, `Participant ${run}`);
+  const { admin, reviewer, approver, calls, org, project, partyNamed } = made;
   const dana = `dana-${run}@ferncliff.example`;
   const partyName = `Ferncliff Housing Alliance ${run}`;
-  const project = await calls.post<{ id: string; slug: string }>("/api/v1/projects", {
-    name: `Participant ${run}`,
-  });
   let casePath: string | undefined;
   try {
-    /** A party's record, by name. */
-    const partyNamed = async (name: string) =>
-      calls.post<{ id: string }>("/api/v1/records", {
-        object_id: (
-          await calls.get<ListPage<{ id: string; slug: string }>>("/api/v1/objects?limit=200")
-        ).items.find((o) => o.slug === "party")?.id,
-        values: { name, kind: choice("organization") },
-      });
     const party =
       await test.step("a project asks a party's people, and the party is made", async () => {
-        await calls.post(`/api/v1/projects/${project.id}/enable-template`, {
-          template: "subaward-monitoring",
-        });
-        await grantRole(admin.ctx, "reviewer@example.com", "Grants manager", project.id);
-        await grantRole(admin.ctx, "approver@example.com", "Finance director", project.id);
+        await made.enable();
         return partyNamed(partyName);
       });
 
     await test.step("Avery invites Dana on the party's page", async () => {
-      const context = await browser.newContext({
-        viewport: { width: 1280, height: 800 },
-        javaScriptEnabled: true,
-        isMobile: false,
-        hasTouch: false,
-      });
-      try {
-        await context.addCookies((await admin.ctx.storageState()).cookies);
-        const avery = await context.newPage();
+      await onDesktop(browser, admin, async (avery) => {
         await avery.goto(`/projects/${project.slug}/objects/party/records/${party.id}`);
         const people = avery.getByRole("region", { name: /^People/ });
         await expect(people).toContainText("No one is invited.", { timeout: 30_000 });
@@ -106,16 +77,10 @@ test("an external participant adds her reports and submits from her emailed page
         await people.getByRole("button", { name: "Invite" }).click();
         await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana} · Invited`);
         await expect(people.getByRole("listitem")).toContainText(/by Avery Admin$/);
-      } finally {
-        await context.close();
-      }
+      });
     });
 
-    const processId = (
-      await calls.get<ListPage<{ id: string; slug: string }>>(
-        `/api/v1/projects/${project.id}/processes?limit=200`,
-      )
-    ).items.find((p) => p.slug === "subaward-monitoring")?.id;
+    const processId = await made.processId();
     /** A case about `partyId`, started by Avery, so Rowan may review it, and its path. */
     const start = async (partyId: string) => {
       const started = await api(admin.ctx).post<{ case: { id: string; number: number } }>(
@@ -144,15 +109,7 @@ test("an external participant adds her reports and submits from her emailed page
       });
       return (await ids()).find((id) => !before.includes(id)) as string;
     };
-    const started = await awardedSubaward({
-      starter: admin.ctx,
-      reviewer: reviewer.ctx,
-      approver: approver.ctx,
-      baseURL: origin,
-      projectId: project.id,
-      partyId: party.id,
-      marker: run,
-    });
+    const started = await made.award(party.id, run, origin);
     casePath = started.path;
     const caseLine = `Subaward monitoring, Case ${started.number}`;
     const subject = `${org} asks for Quarter 1 reports`;

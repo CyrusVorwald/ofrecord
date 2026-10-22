@@ -15,6 +15,11 @@ export const auditKinds = [
   "magic_link.issued",
   "magic_link.used",
   "magic_link.rejected",
+  /** An External Participant's access code set, entered, entered wrong, and locked (wave 7). */
+  "access_code.set",
+  "access_code.entered",
+  "access_code.failed",
+  "access_code.locked",
   "notice.undelivered",
   /** A notice sent again after its delivery failed (wave 5). */
   "notice.sent_again",

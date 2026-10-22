@@ -23,6 +23,7 @@ import { breakingChanges, type Change } from "./lib/oasdiff.ts";
 import {
   closedEnumWidenings,
   unmarkedAdditions,
+  withLaterFieldsOmitted,
   withOpenEnumsWidened,
 } from "./lib/openapi-diff.ts";
 
@@ -68,7 +69,10 @@ async function changesSince(file: string, version: string): Promise<Change[]> {
   try {
     const base = join(dir, "snapshot.json");
     writeFileSync(base, JSON.stringify(withOpenEnumsWidened(read(file), current)));
-    return [...(await breakingChanges(base, CURRENT)), ...widened];
+    // Fields a later API version added are judged by `unmarkedAdditions`, not read as new branches.
+    const revision = join(dir, "current.json");
+    writeFileSync(revision, JSON.stringify(withLaterFieldsOmitted(read(file), current, version)));
+    return [...(await breakingChanges(base, revision)), ...widened];
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

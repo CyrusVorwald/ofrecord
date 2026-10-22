@@ -1,4 +1,4 @@
-Purchase request (Case 12)
+Acknowledge: Northwind Traders, 30,000.00 USD
 Here is a new link for Deadline tracking failed: Approval.
 
 Northwind Traders

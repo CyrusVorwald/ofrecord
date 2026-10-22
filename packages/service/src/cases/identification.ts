@@ -16,7 +16,9 @@ const machineMethods: Partial<Record<CallerContext["actor"]["kind"], Identificat
 /** What a link's caller rests on: the participant's link, or the recipient's link and maybe their sign-in. */
 const linkMethod = (caller: Pick<CallerContext, "actor" | "magicLink">): IdentificationMethod =>
   caller.actor.kind === "external_participant"
-    ? "participant_link"
+    ? caller.magicLink?.accessCode
+      ? "participant_link_code"
+      : "participant_link"
     : caller.magicLink?.signedInAs
       ? "email_link_signed_in"
       : "email_link";

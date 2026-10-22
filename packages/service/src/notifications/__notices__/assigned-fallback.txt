@@ -1,4 +1,4 @@
-Purchase request (Case 12)
+Approve: Northwind Traders, 30,000.00 USD
 Approval is waiting on you, since no one else may decide it.
 It is due on 4 June 2026.
 

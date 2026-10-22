@@ -124,7 +124,8 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       expect(mail.To.map((to) => to.Address)).toEqual([approverAddress]);
       expect(mail.To[0]?.Name).toBe(approverName);
       expect(mail.From.Address).toBe(senderAddress());
-      expect(mail.Subject).toContain(`Case ${driven.caseNumber}`);
+      // The subject names the item: the ask, the record's title, and its first key fact.
+      expect(mail.Subject).toMatch(new RegExp(`^Approve: Northwind ${marker}`));
       expect(mail.Text).toContain(`Northwind ${marker}`);
       const sent = await headers(inbox, mail.ID);
       const messageId = Object.entries(sent).find(
@@ -249,6 +250,33 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         author_actor_id: approverId,
         channel: "email",
       });
+    });
+
+    await test.step("say I can't do this, which tells the requester and keeps the link", async () => {
+      const why = `Away until Monday ${marker}`;
+      await page.getByText("Can't do this?", { exact: true }).click();
+      // The approver may not reassign, so the link offers no way to.
+      await expect(page.getByRole("link", { name: "Sign in to reassign" })).toHaveCount(0);
+      await scanStatic(browser, await page.content());
+      await page.getByLabel("Why?").fill(why);
+      const [answer] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.request().method() === "POST" && new URL(r.url()).pathname === `${secretPath}/cant`,
+        ),
+        page.getByRole("button", { name: "Tell Riley Requester" }).click(),
+      ]);
+      expect(answer.status()).toBe(303);
+      await expect(page).toHaveURL(`${secretPath}?done=cant#cant`);
+      await expect(page.getByRole("status")).toContainText(
+        "Riley Requester was told. You are still asked until someone else is.",
+      );
+      const listed = await requesterApi.get<Page<{ body: string; channel: string }>>(
+        `/api/v1/comments?case_id=${driven.caseId}&replies=true`,
+      );
+      expect(listed.items.find((c) => c.body.endsWith(why))?.body).toMatch(
+        /^@\[Riley Requester\]\(actor:[0-9a-f-]+\) I can't do Approval: Away until Monday /,
+      );
     });
 
     await test.step("approve with a reason", async () => {

@@ -369,6 +369,29 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
       expect(await grant(fx.B.checkActorId)).toBeNull();
     });
 
+    it("keeps an access code an external participant's, and its tries, lock, and replacement one way", async () => {
+      const project = fx.B.projects[0];
+      const code = (actorId: string) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: project.id,
+        case_id: project.caseId,
+        actor_id: actorId,
+        code_hash: "scrypt$c2FsdA$aGFzaA",
+        created_by_actor_id: fx.B.adminActorId,
+      });
+      // A Member holds no access code; the Organization's participant may.
+      expect(await adminB().insert("access_codes", code(fx.B.adminActorId))).not.toBeNull();
+      const row = code(fx.B.participantActorId);
+      // The fixture's code is the case's current one, so this one is inserted already replaced.
+      expect(await adminB().insert("access_codes", { ...row, replaced_at: new Date() })).toBeNull();
+      const set = adminB().updater("access_codes", row.id);
+      expect(await set("failed_attempts = 2, locked_at = now()")).toBeNull();
+      expect(await set("failed_attempts = 0")).not.toBeNull();
+      expect(await set("locked_at = NULL")).not.toBeNull();
+      expect(await set("replaced_at = NULL")).not.toBeNull();
+    });
+
     it("records no one for a pool Assignment", async () => {
       const pooled = await startedByAdmin();
       expect(

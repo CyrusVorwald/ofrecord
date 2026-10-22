@@ -10,6 +10,8 @@ const methodText: Record<IdentificationMethod, string> = {
   email_link: "Emailed link, single use",
   email_link_signed_in: "Emailed link, then signed in",
   participant_link: "Emailed link to an external participant, single use",
+  participant_link_code:
+    "Emailed link to an external participant, with an access code given another way",
   chat_connected: "A chat account connected by signing in to OfRecord",
   chat_same_tenant: "Teams, signed in to the organization's Microsoft Entra tenant",
   api_token: "API token",

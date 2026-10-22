@@ -267,7 +267,9 @@ test("a mention tells the person, an edit shows live with its history, and a rep
     // sign-in as Rowan.
     await sendWaitingNotices(databaseUrl as string, driven.caseId);
     const mention = await mailTo(inbox as string, "reviewer@example.com", run, "mentioned you");
-    expect(mention.Subject).toBe(`Purchase request (Case ${driven.caseNumber})`);
+    // The subject names the case's item; the comment's text never reaches a header.
+    expect(mention.Subject).not.toContain("Please check");
+    expect(mention.Subject).not.toMatch(/^(Approve|Review|Submit):/);
     expect(mention.Text).toContain(`Avery Admin mentioned you on Case ${driven.caseNumber}.`);
     expect(mention.Text).toContain(`> Please check the quote ${run}, @Rowan Reviewer`);
     const link = /^https?:\/\/\S+\/auth\/sign-in\?\S+$/m.exec(mention.Text)?.[0] as string;

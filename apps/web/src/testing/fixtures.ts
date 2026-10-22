@@ -64,6 +64,7 @@ export function caseDetail(overrides: { version?: number; title?: string } = {})
     returned_asks: {},
     delivery_failures: {},
     following: false,
+    access_codes: [],
   } satisfies CaseDetail;
 }
 

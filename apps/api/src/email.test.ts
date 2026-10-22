@@ -1,4 +1,5 @@
 import type { OutboundEmail } from "@ofrecord/ports";
+import { EMAIL_UPLOAD_LIMIT } from "@ofrecord/schemas/limits";
 import type { ResolvedLink } from "@ofrecord/service";
 import {
   escapeHtml,
@@ -307,6 +308,36 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       { channel: "email", parent_comment_id: null, body: `${half}${"\n".repeat(10)}${half}` },
       { channel: "email", parent_comment_id: null, body: "Please send the **signed** quote." },
     ]);
+    expect(
+      await query<{ used_at: Date | null }>(
+        t,
+        sql`SELECT used_at FROM magic_links WHERE id = ${linkId}`,
+      ),
+    ).toEqual([{ used_at: null }]);
+  });
+
+  it("says I can't do this as a comment to whoever manages the case, keeping the link, and keeps a blank reason's form", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    expect(page).toContain(`<form method="post" action="/email/${secret}/cant#cant"`);
+    const cant = (reason: string) => t.postForm(`/email/${secret}/cant`, [["reason", reason]]);
+    const blank = await cant("  ");
+    expect(blank.status).toBe(400);
+    expect(await blank.text()).toContain('<details id="cant" open>');
+    const sent = await cant("I am away\r\nuntil Monday.");
+    expect(sent.status).toBe(303);
+    const at = sent.headers.get("location") ?? "";
+    expect(at).toBe(`/email/${secret}?done=cant#cant`);
+    expect(await (await t.app.request(at)).text()).toContain(
+      "was told. You are still asked until someone else is.",
+    );
+    const [said] = await query<{ body: string; channel: string }>(
+      t,
+      sql`SELECT body, channel FROM comments WHERE case_id = ${caseId} ORDER BY id DESC LIMIT 1`,
+    );
+    expect(said?.channel).toBe("email");
+    expect(said?.body).toMatch(
+      /^@\[[^\]]+\]\(actor:[0-9a-f-]+\) I can't do Approval: I am away\nuntil Monday\.$/,
+    );
     expect(
       await query<{ used_at: Date | null }>(
         t,
@@ -1446,5 +1477,102 @@ describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => 
     expect(shown).toContain("Added by ");
     const id = added.evidence.at(-1)?.id;
     expect((await t.app.request(`/email/${secret}/evidence/${id}`)).status).toBe(404);
+  });
+});
+
+/**
+ * The access code on an External Participant's page (wave 7; docs/api-surface.md, Emailed pages):
+ * asked before anything of the case shows, a wrong code says the tries left, the right one gives
+ * the browser a sealed proof on the link's path, and a post without it shows the code's page.
+ */
+describe.skipIf(!hasDatabase())("an External Participant's access code", () => {
+  let t: TestApp;
+  let f: PartyFixture;
+  let secret: string;
+  let caseId: string;
+
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    f = await partyFixture(t.harness, { [REPORTS]: { requireAccessCode: true } });
+    await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+    caseId = (await f.start(f.ferncliff)).id;
+    await t.harness.drain();
+    // Her email waits for the code, which goes once it is set.
+    expect(f.mailTo("dana@ferncliff.example")).toEqual([]);
+    const [dana] = (await query<{ actor_id: string }>(
+      t,
+      sql`SELECT actor_id FROM external_participants WHERE email = 'dana@ferncliff.example'`,
+      "system",
+    )) as { actor_id: string }[];
+    await t.harness.run("set-access-code", "admin", {
+      project_id: f.projectId,
+      case_id: caseId,
+      actor_id: dana?.actor_id,
+      code: "RIVER-42",
+    });
+    ({ secret } = await f.linkTo("dana@ferncliff.example"));
+  });
+
+  /** A multipart post past the upload limit, which the body limit answers before any route. */
+  const oversized = (path: string) => {
+    const body = new FormData();
+    body.set("outcome", "Submit");
+    body.set("file", new File(["x".repeat(EMAIL_UPLOAD_LIMIT + 1)], "big.pdf"));
+    return t.app.request(`/email/${secret}${path}`, {
+      method: "POST",
+      headers: { origin: new URL(t.profile.publicUrl).origin },
+      body,
+    });
+  };
+
+  it("shows the code's page, never the ask, for a body over the limit and for a download without the code", async () => {
+    for (const path of ["/evidence", "/decide"]) {
+      const answer = await oversized(path);
+      const shown = await answer.text();
+      expect(shown, path).toContain(">Enter your access code</h1>");
+      expect(shown, path).not.toContain("Quarter 2 reports");
+    }
+    const download = await t.app.request(`/email/${secret}/evidence/${caseId}`);
+    expect(download.status).toBe(403);
+    expect(await download.text()).toContain(">Enter your access code</h1>");
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it("asks for the code first, counts a wrong one, and opens the page with the right one on this browser only", async () => {
+    const asked = await (await t.app.request(`/email/${secret}`)).text();
+    expect(asked).toContain(">Enter your access code</h1>");
+    expect(asked).not.toContain("Quarter 2 reports");
+    // A post without the code's proof records nothing and shows the code's page.
+    const blind = await t.postForm(`/email/${secret}/decide`, [["outcome", "Submit"]]);
+    expect(blind.status).toBe(403);
+    expect(await blind.text()).toContain(">Enter your access code</h1>");
+    const wrong = await t.postForm(`/email/${secret}/access-code`, [["code", "OCEAN-42"]]);
+    expect(wrong.status).toBe(422);
+    const said = await wrong.text();
+    expect(said).toContain("That code is not right. 4 tries left.");
+    expect(said).not.toContain("OCEAN");
+    const right = await t.postForm(`/email/${secret}/access-code`, [["code", "river42"]]);
+    expect(right.status).toBe(303);
+    const cookie = right.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(
+      /^ofrecord_email_code=[\w-]+; Max-Age=1800; Path=\/email\/[\w-]+; HttpOnly/,
+    );
+    expect(cookie).not.toMatch(/RIVER|river/);
+    const shown = await (
+      await t.app.request(`/email/${secret}`, { headers: { cookie: cookie.split(";")[0] ?? "" } })
+    ).text();
+    expect(shown).toContain("asks Ferncliff Housing Alliance for Quarter 2 reports.</h1>");
+    // Another browser, without the proof, is asked again.
+    expect(await (await t.app.request(`/email/${secret}`)).text()).toContain(
+      ">Enter your access code</h1>",
+    );
+    const events = await query<{ detail: unknown }>(
+      t,
+      sql`SELECT detail FROM audit_events WHERE kind LIKE 'access_code.%'`,
+      "system",
+    );
+    expect(JSON.stringify(events)).not.toMatch(/RIVER|OCEAN/i);
   });
 });

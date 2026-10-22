@@ -93,6 +93,12 @@ export interface OperationDefinition<
    */
   sensitive?: readonly [SensitiveReason, ...SensitiveReason[]];
   /**
+   * Input fields a secret travels in, an access code (wave 7): never stored, and in the hash an
+   * idempotency key keeps of the request only through scrypt salted by that key, so a stored row is
+   * as slow to try guesses against as the secret's own hash.
+   */
+  secret?: readonly string[];
+  /**
    * Names the operation had before a rename or merge (ADR 0015, section 10): an MCP client calling
    * one is answered by this operation, with a warning. Never listed as tools.
    */

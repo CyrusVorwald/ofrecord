@@ -106,7 +106,7 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
         case_id: caseId,
       })
     ).case.number;
-    expect(mail?.subject).toBe(`Purchase request (Case ${number})`);
+    expect(mail?.subject).toBe("Told, 10.00 USD");
     expect(mail?.text).toContain(`Riley Requester mentioned you on Case ${number}.`);
     expect(mail?.text).toContain("> @Rowan Reviewer, @Avery Admin, and @Ada Approver: see this.");
     // Through sign-in, back to the comment on the case's History.

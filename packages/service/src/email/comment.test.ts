@@ -122,3 +122,89 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
     );
   });
 });
+
+/**
+ * "I can't do this" from a Member's emailed page (DECISIONS.md, from an emailed page a person may
+ * say "I can't do this"): a comment that mentions whoever manages the case, with the reason, the
+ * person staying asked and the link unused.
+ */
+describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link", () => {
+  let h: Harness;
+  let link: ResolvedLink;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+    await h.purchaseToApproval({ vendor: "Handed back by email" });
+    await h.drain();
+    ({ link } = await h.linkFor("approver", "Approval is waiting on you."));
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("tells the person who started the case why, by a mention, and leaves the person asked", async () => {
+    const view = await h.service.emailLanding(link, "s", undefined);
+    expect(view.cantDo).toEqual({ told: [h.people.requester.displayName] });
+    const told = await h.service.emailCantDo(link, {
+      reason: "  I am away until\r\n3 November.  ",
+    });
+    expect(told).toEqual({ told: [h.people.requester.displayName] });
+    const [comment] = await h.sql("admin", (tx) =>
+      rows<{ body: string; channel: string; author_actor_id: string }>(
+        tx,
+        sql`SELECT body, channel, author_actor_id FROM comments WHERE case_id = ${link.caseId} ORDER BY created_at DESC LIMIT 1`,
+      ),
+    );
+    expect(comment).toEqual({
+      body: `@[${h.people.requester.displayName}](actor:${h.people.requester.id}) I can't do Approval: I am away until\n3 November.`,
+      channel: "email",
+      author_actor_id: h.people.approver.id,
+    });
+    const [still] = await h.sql("admin", (tx) =>
+      rows<{ status: string; used_at: Date | null }>(
+        tx,
+        sql`SELECT a.status, l.used_at FROM magic_links l JOIN assignments a ON a.id = l.assignment_id WHERE l.id = ${link.id}`,
+      ),
+    );
+    expect(still).toEqual({ status: "open", used_at: null });
+    // Beside the comment, an acknowledgement tells them at once, whatever their summary setting.
+    const acked = await h.sql("system", (tx) =>
+      rows<{ name: string; assignee: string }>(
+        tx,
+        sql`SELECT cr.spec->>'name' AS name, ac.display_name AS assignee FROM case_requirements cr
+              JOIN assignments a ON a.case_requirement_id = cr.id JOIN actors ac ON ac.id = a.assignee_actor_id
+             WHERE cr.case_id = ${link.caseId} AND cr.requirement_id LIKE 'cant-%'`,
+      ),
+    );
+    expect(acked).toEqual([
+      { name: "Ada Approver can't do Approval", assignee: h.people.requester.displayName },
+    ]);
+  });
+
+  it("is told at most three times an hour from one link", async () => {
+    for (const n of [1, 2]) await h.service.emailCantDo(link, { reason: `Away ${n}.` });
+    await expect(h.service.emailCantDo(link, { reason: "Away 3." })).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && /Wait an hour/.test(e.message),
+    );
+  });
+
+  it("refuses a blank reason, and a participant", async () => {
+    await expect(h.service.emailCantDo(link, { reason: "  " })).rejects.toSatisfy(
+      (e) => isServiceError(e, "invalid") && e.message === "Say why, so they can ask someone else.",
+    );
+    const participant = { ...link, actor: { ...link.actor, kind: "external_participant" } };
+    await expect(
+      h.service.emailCantDo(participant as ResolvedLink, { reason: "Away." }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+  });
+
+  it("tells whoever manages the project's assignments once the starter is gone", async () => {
+    const restore = await h.removeMember("requester");
+    try {
+      const view = await h.service.emailLanding(link, "s", undefined);
+      expect(view.cantDo?.told).toEqual([h.people.admin.displayName]);
+    } finally {
+      await restore();
+    }
+  });
+});

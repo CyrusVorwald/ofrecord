@@ -41,6 +41,8 @@ const EMAIL_ADD_EVIDENCE_OPERATION = "email-add-evidence";
 export interface EmailEvidenceInput {
   /** The Actor of a signed-in session on the same browser, if any, for the sign-in rule. */
   signedInAs?: string;
+  /** The proof of the access code a participant entered on this browser (wave 7). */
+  accessCode?: string;
   file: {
     body: ReadableStream<Uint8Array>;
     contentType: string;
@@ -101,7 +103,8 @@ export async function emailAddEvidence(
   const slug = input.documentTypeSlug;
   const key = keyOf(link, input.uploadKey);
   const caller: CallerContext = { session: link.session, actor: link.actor, channel: "email" };
-  const check = (ctx: OperationContext) => checkMagicLink(ctx, link, input.signedInAs);
+  const check = (ctx: OperationContext) =>
+    checkMagicLink(ctx, link, input.signedInAs, input.accessCode);
   const again = async () =>
     key
       ? await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, (ctx) =>

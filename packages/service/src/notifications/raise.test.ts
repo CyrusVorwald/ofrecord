@@ -134,7 +134,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     // The worker with extra kinds still sends notices: the built-in kinds were kept.
     const mail = (await h.mailTo("requester")).filter(
       (m) =>
-        m.subject === `Purchase request (Case ${c.number})` &&
+        m.text.includes(`Purchase request, Case ${c.number}.`) &&
         m.text.includes("Review and acknowledge\n"),
     );
     expect(mail).toHaveLength(1);
@@ -160,7 +160,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       expect(added.map((a) => a.assignee_actor_id)).toEqual([h.people.admin.id]);
       const mail = (await h.mailTo("admin")).filter(
         (m) =>
-          m.subject === `Purchase request (Case ${c.number})` &&
+          m.text.includes(`Purchase request, Case ${c.number}.`) &&
           m.text.includes("Review and acknowledge\n"),
       );
       expect(mail).toHaveLength(1);
@@ -196,7 +196,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     expect(notices[0]?.detail).toMatchObject({ job_id: jobId, audit_event_id: failed?.id });
     const mail = (await h.mailTo("requester")).filter(
       (m) =>
-        m.subject === `Purchase request (Case ${c.number})` &&
+        m.text.includes(`Purchase request, Case ${c.number}.`) &&
         m.text.includes("OfRecord could not track the deadline for Budget review after 1 try."),
     );
     expect(mail).toHaveLength(1);

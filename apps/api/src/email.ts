@@ -1,3 +1,4 @@
+import { accessCode } from "@ofrecord/engine";
 import type { KmsPort } from "@ofrecord/ports";
 import {
   EMAIL_COMMENT_LIMIT,
@@ -20,8 +21,9 @@ import { type Context, type Env, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { type Caller, callerFrom, emailCaller } from "./caller.ts";
-import { type Flash, keepFlash, takeFlash } from "./email-flash.ts";
+import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
+  accessCodePage,
   decidedPage,
   type GivenReason,
   landingPage,
@@ -57,6 +59,8 @@ interface Opened {
   secret: string;
   link: ResolvedLink;
   signedIn: Caller | null;
+  /** The access code's proof this browser holds, for a participant's link (wave 7). */
+  proof?: string;
 }
 
 /** A refusal a form shows above its field, with the page's status; none for any other failure. */
@@ -247,6 +251,15 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       ? uploadLimit(c, next)
       : formLimit(c, next);
 
+  /** An opened link with who is signed in here and, for a participant, the code's proof this browser holds. */
+  const openedLink = async (c: Context, link: ResolvedLink) => {
+    const proof =
+      link.actor.kind === "external_participant"
+        ? await codeProof(c, deps.kms, link.id)
+        : undefined;
+    return { link, signedIn: await callerFrom(c, deps), ...(proof ? { proof } : {}) };
+  };
+
   /**
    * The link the path names, or the page saying why it does not open, with the rejection audited.
    * A used link is gone (410) to a page request, and to a post it lost to an earlier one (409).
@@ -254,7 +267,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const opened = async (c: Context): Promise<Opened | { page: Response }> => {
     const secret = c.req.param("link") ?? "";
     const resolved = await service.resolveMagicLink(secret);
-    if (resolved.ok) return { secret, link: resolved.link, signedIn: await callerFrom(c, deps) };
+    if (resolved.ok) return { secret, ...(await openedLink(c, resolved.link)) };
     if (resolved.organizationId) {
       await service.recordLinkRejection({ ...resolved, organizationId: resolved.organizationId });
     }
@@ -269,7 +282,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    */
   const again = async (c: Context, status: PageStatus, o: Opened, typed: Typed) =>
     participating(o)
-      ? participantPage(c, status, o.secret, await service.participantView(o.link), typed)
+      ? participantAgain(c, status, o, typed)
       : landingPage(
           c,
           status,
@@ -280,6 +293,40 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         );
 
   /**
+   * A participant's page, which the service builds only with the access code's proof where their
+   * Requirement asks for one; without it, the code's page, whatever path asked (a body over the
+   * limit included), so no answer shows what is asked before the code (wave 7).
+   */
+  async function participantAgain(c: Context, status: PageStatus, o: Opened, typed: Typed) {
+    try {
+      return participantPage(
+        c,
+        status,
+        o.secret,
+        await service.participantView(o.link, o.proof),
+        typed,
+      );
+    } catch (error) {
+      if (!isServiceError(error) || error.details.link_rejection !== "access_code_required")
+        throw error;
+      const gated = await codeGate(c, o, 403);
+      if (gated) return gated;
+      throw error;
+    }
+  }
+
+  /**
+   * The access code's page in place of a participant's, while their Requirement asks for a code this
+   * browser has not entered (wave 7); undefined when it asks for none or the proof holds.
+   */
+  async function codeGate(c: Context, o: Opened, status: PageStatus, problem?: string) {
+    if (!participating(o)) return undefined;
+    const gate = await service.accessCodeGate(o.link, o.proof);
+    if (gate.state === "open" || gate.state === "proven") return undefined;
+    return accessCodePage(c, status, o.secret, gate, problem);
+  }
+
+  /**
    * The page for a post the link itself refused: another post used it first, it needs the
    * recipient's own sign-in on this browser, or it no longer opens. Nothing for any other failure.
    * `nothing` says what was not done.
@@ -287,6 +334,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   async function linkFailurePage(c: Context, o: Opened, error: ServiceError, nothing: string) {
     const rejection = error.details.link_rejection as LinkRejection | undefined;
     if (error.code === "conflict") return notice(c, 409, linkRejectionMessages.used, nothing);
+    const gated = rejection === "access_code_required" ? await codeGate(c, o, 403) : undefined;
+    if (gated) return gated;
     if (rejection === "sign_in_required" || rejection === "wrong_actor") {
       const view = await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id);
       return signInPage(c, 403, {
@@ -331,9 +380,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const done = c.req.query("done");
     // What the post before this page left, once: a file added, or why a decision was not recorded.
     const flash = await takeFlash(c, deps.kms, { secret: o.secret, linkId: o.link.id });
-    const typed: Typed = flash?.typed ?? (done === "comment" || done === "file" ? { done } : {});
+    const typed: Typed =
+      flash?.typed ?? (done === "comment" || done === "file" || done === "cant" ? { done } : {});
     // Showing the page records nothing: a mail scanner fetches it too (docs/security.md).
-    if (participating(o)) return again(c, 200, o, typed);
+    if (participating(o)) return (await codeGate(c, o, 200)) ?? again(c, 200, o, typed);
     const { secret, link, signedIn } = o;
     const view = await service.emailLanding(link, secret, signedIn?.actor.id);
     if (view.signIn.required && !view.signIn.satisfied) {
@@ -357,10 +407,22 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return o;
   };
 
+  /**
+   * A post that adds or decides: the link interacted with, and for a participant whose Requirement
+   * asks for an access code this browser has not entered, the code's page in its place (wave 7).
+   */
+  const acting = async (c: Context): Promise<Opened | { page: Response }> => {
+    const o = await interacted(c);
+    if ("page" in o) return o;
+    const gated = await codeGate(c, o, 403);
+    return gated ? { page: gated } : o;
+  };
+
   /** The file a form posted, added as the link's recipient, once for the page's key. */
   const addFile = (o: Opened, file: File, fields: DecisionFields) =>
     service.emailAddEvidence(o.link, {
       ...(o.signedIn ? { signedInAs: o.signedIn.actor.id } : {}),
+      ...(o.proof ? { accessCode: o.proof } : {}),
       file: {
         body: file.stream(),
         contentType: file.type,
@@ -441,7 +503,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const satisfies = (outcomes: { name: string; effect: string }[]) =>
       outcomes.some((x) => x.name === outcome && x.effect.startsWith("satisfies"));
     if (participating(o)) {
-      const view = await service.participantView(o.link);
+      const view = await service.participantView(o.link, o.proof);
       return { view, satisfying: satisfies(view.outcomes) };
     }
     const view = await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id);
@@ -450,7 +512,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
 
   /** What a participant's page after says, from their page before it, read once the file is added. */
   async function participantDone(o: Opened, added: boolean, before?: ParticipantView) {
-    const view = added || !before ? await service.participantView(o.link) : before;
+    const view = added || !before ? await service.participantView(o.link, o.proof) : before;
     return {
       organization: { name: view.organization.name },
       recipient: { name: view.recipient.name },
@@ -498,7 +560,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * was added, to the page again with both said; refused with nothing changed, the page again.
    */
   email.post("/:link/decide", decideLimit, async (c) => {
-    const o = await interacted(c);
+    const o = await acting(c);
     if ("page" in o) return o.page;
     const { link, signedIn } = o;
     const posted = await formFields(c);
@@ -523,7 +585,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       done = view ? await participantDone(o, added, view) : undefined;
       await service.execute(
         "decide",
-        emailCaller(link, signedIn),
+        emailCaller(link, signedIn, o.proof),
         decideBody(link, fields, overrides),
       );
     } catch (error) {
@@ -578,6 +640,34 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     }
   }
 
+  /**
+   * An access code typed on a participant's page (wave 7; docs/api-surface.md, Emailed pages): right,
+   * the browser keeps its proof and goes to the page; wrong, the page again with how many tries are
+   * left, the field empty; the fifth wrong try locks it and the page says the Organization was told.
+   */
+  email.post("/:link/access-code", formLimit, async (c) => {
+    const o = await interacted(c);
+    if ("page" in o) return o.page;
+    const form = await formOf(c);
+    const code = typeof form.code === "string" ? form.code : "";
+    const gate = await service.tryAccessCode(o.link, code);
+    if (gate.state === "open") return c.redirect(`/email/${o.secret}`, 303);
+    if (gate.state === "proven") {
+      await keepCodeProof(
+        c,
+        deps.kms,
+        { secret: o.secret, linkId: o.link.id, secure: deps.secureCookies },
+        gate.proof,
+      );
+      return c.redirect(`/email/${o.secret}`, 303);
+    }
+    if (gate.state === "ask")
+      return gate.wait
+        ? accessCodePage(c, 429, o.secret, gate, accessCode.wait)
+        : accessCodePage(c, 422, o.secret, gate, accessCode.wrong(gate.left));
+    return accessCodePage(c, gate.state === "locked" ? 403 : 200, o.secret, gate);
+  });
+
   email.post("/:link/resend", formLimit, async (c) => {
     await service.resendMagicLink(c.req.param("link"));
     return notice(
@@ -595,7 +685,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * already added.
    */
   email.post("/:link/evidence", uploadLimit, async (c) => {
-    const o = await interacted(c);
+    const o = await acting(c);
     if ("page" in o) return o.page;
     const fields = await formFields(c);
     const kept = typedOf(fields);
@@ -615,32 +705,62 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   });
 
   /**
-   * Posts a comment on the case (docs/api-surface.md, Emailed pages), then sends the browser to the
-   * page, so a reload posts nothing twice; the link stays unused.
+   * A text the page posts under the link's comment rule, from the form's `field`, its line breaks
+   * one newline each (a form sends CRLF, which the field's `maxlength` counts as one), sent on to the
+   * page at `done` so a reload posts nothing twice; refused, the page again with the text kept and
+   * why at its field. The link stays unused.
    */
-  email.post("/:link/comment", commentLimit, async (c) => {
-    const o = await interacted(c);
-    if ("page" in o) return o.page;
-    const { secret, link, signedIn } = o;
-    const form = await formOf(c);
-    // A form sends each line break as CRLF, which the field's `maxlength` counts as one.
-    const text = (typeof form.body === "string" ? form.body : "").replace(/\r\n?/g, "\n");
-    try {
-      await service.emailComment(link, {
-        ...(signedIn ? { signedInAs: signedIn.actor.id } : {}),
-        body: text,
-      });
-    } catch (error) {
-      return formRefused(c, o, "Nothing was posted", error, (problem) => ({
-        comment: { text, problem },
-      }));
-    }
-    return c.redirect(`/email/${secret}?done=comment#comment`, 303);
-  });
+  const textPost =
+    (
+      field: "body" | "reason",
+      send: (o: Opened, text: string) => Promise<unknown>,
+      at: { done: "comment" | "cant"; nothing: string },
+    ) =>
+    async (c: Context) => {
+      const o = await interacted(c);
+      if ("page" in o) return o.page;
+      const form = await formOf(c);
+      const value = form[field];
+      const text = (typeof value === "string" ? value : "").replace(/\r\n?/g, "\n");
+      try {
+        await send(o, text);
+      } catch (error) {
+        return formRefused(c, o, at.nothing, error, (problem) =>
+          at.done === "comment" ? { comment: { text, problem } } : { cant: { text, problem } },
+        );
+      }
+      return c.redirect(`/email/${o.secret}?done=${at.done}#${at.done}`, 303);
+    };
+  const signedInOf = ({ signedIn }: Opened) => (signedIn ? { signedInAs: signedIn.actor.id } : {});
+
+  /** Posts a comment on the case (docs/api-surface.md, Emailed pages). */
+  email.post(
+    "/:link/comment",
+    commentLimit,
+    textPost("body", (o, body) => service.emailComment(o.link, { ...signedInOf(o), body }), {
+      done: "comment",
+      nothing: "Nothing was posted",
+    }),
+  );
+
+  /**
+   * "I can't do this" (docs/api-surface.md, Emailed pages): a comment telling whoever manages the
+   * case why, the person staying asked, and the page again with who was told.
+   */
+  email.post(
+    "/:link/cant",
+    commentLimit,
+    textPost("reason", (o, reason) => service.emailCantDo(o.link, { ...signedInOf(o), reason }), {
+      done: "cant",
+      nothing: "Nothing was sent",
+    }),
+  );
 
   email.get("/:link/evidence/:evidence", async (c) => {
     const o = await opened(c);
     if ("page" in o) return o.page;
+    const gated = await codeGate(c, o, 403);
+    if (gated) return gated;
     const url = await service.emailEvidenceUrl(o.link, c.req.param("evidence"));
     if (!url) return notice(c, 404, "That file was not found", "It may have been replaced.");
     return c.redirect(url, 302);
