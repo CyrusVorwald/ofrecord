@@ -9,6 +9,7 @@ import {
   type ModelDescription,
   type ModelPort,
   PortError,
+  refuseInput,
   vendorClient,
 } from "@ofrecord/ports";
 
@@ -115,8 +116,7 @@ export async function endpointModel(options: EndpointModelOptions): Promise<Mode
   return {
     describe: () => described,
     async answer(input) {
-      const problems = answerInputProblems(input);
-      if (problems.length) throw new PortError("invalid_input", problems.join(" "));
+      refuseInput(answerInputProblems(input));
       return post(options, input);
     },
   };

@@ -10,6 +10,7 @@ import {
   completionOutputProblems,
   inputCharacters,
   PortError,
+  refuseInput,
   type TextCompletionPort,
 } from "@ofrecord/ports";
 import { answerAfter } from "./model-fixture.ts";
@@ -171,8 +172,7 @@ export async function fixtureText(options: TextFixtureOptions): Promise<TextComp
   return {
     describe: () => description,
     async complete(input, follow = {}): Promise<CompletionOutput> {
-      const refused = completionInputProblems(input, MAX_INPUT_CHARACTERS);
-      if (refused.length) throw new PortError("invalid_input", refused.join(" "));
+      refuseInput(completionInputProblems(input, MAX_INPUT_CHARACTERS));
       await answerAfter(latencyMs, input.timeoutMs, follow.signal);
       const output: CompletionOutput = {
         ...turnOf(file, input),

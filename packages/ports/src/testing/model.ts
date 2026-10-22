@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPortError, PortError } from "../errors.ts";
+import { isPortError, PortError, refuseInput } from "../errors.ts";
 import {
   type Answer,
   type AnswerBody,
@@ -242,8 +242,7 @@ export function scriptedModel(
     calls,
     describe: () => description,
     async answer(input) {
-      const problems = answerInputProblems(input);
-      if (problems.length) throw new PortError("invalid_input", problems.join(" "));
+      refuseInput(answerInputProblems(input));
       calls.push(input);
       if (options.fail) throw new PortError(options.fail, "The model is away.");
       if (options.stall) {
