@@ -170,6 +170,7 @@ const make = async (scenario = "answer") =>
 textCompletionContract("claude", async () => ({
   model: await make(),
   stalled: await make("stall"),
+  asksTool: await make("tool"),
   sent: () => [...requests],
 }));
 

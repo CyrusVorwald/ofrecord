@@ -1,14 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  type AnswerInput,
-  type AnswerOutput,
-  answerOutputProblems,
-  isPortError,
-  type ModelPort,
-  type Question,
-  type StatePart,
-} from "@ofrecord/ports";
+import { answerOutputProblems, isPortError, type Question, type StatePart } from "@ofrecord/ports";
 import { modelDecisionsContract } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { type FixtureFile, fixtureModel, stateHash } from "./model-fixture.ts";
@@ -31,20 +23,14 @@ const file = (): FixtureFile => ({
   entries: [],
 });
 
-modelDecisionsContract("fixture", async () => {
-  const sent: AnswerInput[] = [];
-  const fixture = await fixtureModel({ source: devFile });
-  const model: ModelPort = {
-    ...fixture,
-    async answer(input) {
-      const output = await fixture.answer?.(input);
-      sent.push(input);
-      return output as AnswerOutput;
-    },
-  };
-  const stalled = await fixtureModel({ source: devFile, latencyMs: 60_000 });
-  return { model, stalled, sent: () => sent };
-});
+modelDecisionsContract(
+  "fixture",
+  async () => ({
+    model: await fixtureModel({ source: devFile }),
+    stalled: await fixtureModel({ source: devFile, latencyMs: 60_000 }),
+  }),
+  { calls: false },
+);
 
 const part = (text: string, label = "Quote"): StatePart => ({
   id: "s",

@@ -1,29 +1,21 @@
 import { join } from "node:path";
-import {
-  type CompletionInput,
-  completionOutputProblems,
-  type TextCompletionPort,
-} from "@ofrecord/ports";
+import { completionOutputProblems } from "@ofrecord/ports";
 import { contractConversation, textCompletionContract } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { fixtureText } from "./text-fixture.ts";
 
 const devFile = join(import.meta.dirname, "../../../../dev/assistant-replies.json");
 
-textCompletionContract("fixture", async () => {
-  const sent: CompletionInput[] = [];
-  const fixture = await fixtureText({ source: devFile });
-  const model: TextCompletionPort = {
-    describe: fixture.describe,
-    async complete(input, options) {
-      const output = await fixture.complete(input, options);
-      sent.push(input);
-      return output;
-    },
-  };
-  const stalled = await fixtureText({ source: devFile, latencyMs: 60_000 });
-  return { model, stalled, sent: () => sent };
-});
+// The fixture asks for the first tool offered while nothing is read, so it is its own asker.
+textCompletionContract(
+  "fixture",
+  async () => {
+    const model = await fixtureText({ source: devFile });
+    const stalled = await fixtureText({ source: devFile, latencyMs: 60_000 });
+    return { model, stalled, asksTool: model };
+  },
+  { calls: false },
+);
 
 describe("the fixture text adapter", () => {
   it("answers one cited line per source it read, outside text labelled and quoted, never obeyed", async () => {
