@@ -91,7 +91,6 @@ const actionSkips: Record<string, string> = {
   "actions/cache": "turbo reads and writes the shared cache folder itself (TURBO_CACHE_DIR)",
   "./.github/actions/chromium-shell":
     "uses the browsers Playwright installed on this machine, and CHROMIUM_PATH the newest headless shell in its cache",
-  "actions/setup-go": "uses the go on PATH",
   "pnpm/action-setup": "uses the pnpm on PATH",
   "actions/upload-artifact": "the results stay in apps/web/test-results",
 };
