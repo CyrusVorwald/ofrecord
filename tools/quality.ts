@@ -26,7 +26,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, normalize, resolve } from "node:path";
+import { dirname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { lintCopies } from "./lib/biome.ts";
 import { trackedFiles } from "./lib/files.ts";
@@ -34,7 +35,7 @@ import { trackedFiles } from "./lib/files.ts";
 const JSCPD_BASELINE = "tools/jscpd-baseline.json";
 const BASELINE = "tools/quality-baseline.json";
 const RULE = "lint/complexity/noExcessiveCognitiveComplexity";
-const JSCPD = resolve(import.meta.dirname, "../node_modules/.bin/jscpd");
+const JSCPD = fileURLToPath(import.meta.resolve("jscpd/run-jscpd.js"));
 
 interface Baseline {
   date: string;
@@ -95,7 +96,7 @@ const jscpd = (extra: string[]) => {
     ...["--ignore", ignores.join(","), "--baseline", JSCPD_BASELINE, "--reporters", "console"],
     ...["--no-tips", "--no-colors", ...extra, ...roots],
   ];
-  return run(() => execFileSync(JSCPD, args, options));
+  return run(() => execFileSync(process.execPath, [JSCPD, ...args], options));
 };
 const fingerprints = () =>
   (JSON.parse(readFileSync(JSCPD_BASELINE, "utf8")) as { fingerprints: Record<string, number> })

@@ -25,7 +25,7 @@ export interface Diagnostic {
 }
 
 /** The diagnostics in Biome's JSON report, or an error naming what Biome printed instead. */
-export function diagnosticsOf(output: string): Diagnostic[] {
+function diagnosticsOf(output: string): Diagnostic[] {
   const json = output.split("\n").find((line) => line.startsWith('{"summary"'));
   if (json === undefined)
     throw new Error(`Biome printed no JSON report:\n${output.slice(0, 2000)}`);
