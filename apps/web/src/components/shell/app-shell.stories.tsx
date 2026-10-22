@@ -270,10 +270,8 @@ export const OrganizationMenu: Story = {
   name: "Organization menu",
   args: { session: administrator() },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByRole("link", { name: "New case in Purchasing" })).toHaveAttribute(
-      "href",
-      "/projects/purchasing/cases/new",
-    );
+    // Off a project's page, New case goes across the projects (CMP-8).
+    await expect(canvas.getByRole("link", { name: "New case" })).toHaveAttribute("href", "/new");
     await userEvent.click(canvas.getByRole("button", { name: "Example" }));
     const items = await within(document.body).findAllByRole("menuitem");
     await expect(items).toHaveLength(3);

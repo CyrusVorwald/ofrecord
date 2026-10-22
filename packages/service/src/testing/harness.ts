@@ -181,7 +181,7 @@ export interface Harness {
    * them as the requester, and approves Budget and Legal review as the reviewer, leaving Approval
    * open and waiting on the approver.
    */
-  purchaseToApproval(input?: { vendor?: string }): Promise<StartedCase>;
+  purchaseToApproval(input?: { vendor?: string; item?: string }): Promise<StartedCase>;
   /** As `run`, returning the status and the replay flag too. */
   runFull<T = unknown>(
     operation: string,

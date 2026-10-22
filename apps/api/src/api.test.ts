@@ -391,7 +391,7 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(await send("/cases", intake)).toEqual({
       status: 400,
       code: "invalid",
-      paths: [["intake_values", "vendor"]],
+      paths: [["intake_values", "item"]],
     });
     expect(await send("/processes", { name: "a\u0000b", slug: "nul" })).toMatchObject({
       status: 400,

@@ -133,11 +133,14 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
   beforeAll(async () => {
     t = await testApp({ harnessClock: true });
     origin = new URL(t.profile.publicUrl).origin;
-    const started = await t.harness.purchaseToApproval({ vendor: "Northwind Mail" });
+    const started = await t.harness.purchaseToApproval({
+      vendor: "Northwind Mail",
+      item: "Mail laptops",
+    });
     caseId = started.case.id;
     caseNumber = started.case.number;
     await t.harness.drain();
-    emailed = await messageTo(t, (m) => m.text.includes("Northwind Mail"));
+    emailed = await messageTo(t, (m) => m.text.includes("Mail laptops"));
     secret = t.harness.linkIn(emailed);
     const resolved = await t.service.resolveMagicLink(secret);
     if (!resolved.ok) throw new Error(`The emailed link did not open: ${resolved.reason}`);
@@ -182,7 +185,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(page).toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
     expect(page).toContain("For Ada Approver");
     expect(page).toContain(`>${escapeHtml(view.case.title)}</h1>`);
-    // The vendor is the title, so its fact is not repeated, as on the decided page.
+    // The item is the title, so its fact is not repeated, as on the decided page.
     expect(view.case.facts.map((f) => f.value)).not.toContain(view.case.title);
     expect(page).toContain(`Purchase request, Case ${caseNumber}. Started by Riley Requester on`);
     expect(page).toContain("Waiting on you.");
