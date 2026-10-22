@@ -199,7 +199,6 @@ export interface References {
 }
 
 export type CheckSetting = Check["setting"];
-export type CheckCeiling = ChecksCeiling;
 
 /** The typed-decision adapter as it describes itself (docs/assisted-submission.md, model port). */
 interface CheckModel {
@@ -210,7 +209,7 @@ interface CheckModel {
 /** What verification reads about this deployment's Checks (docs/assisted-submission.md). */
 export interface CheckEnvironment {
   /** The lower of the Organization's and the profile's `checks_ceiling`. */
-  ceiling: CheckCeiling;
+  ceiling: ChecksCeiling;
   /** Null when the deployment has no typed-decision adapter. */
   model: CheckModel | null;
   /** Each Check's setting in the current version, by id; a new Check is absent. */
