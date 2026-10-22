@@ -43,13 +43,12 @@ const path = resolve(repoRoot, values.set);
 const set = parseSet(readFileSync(path, "utf8"));
 const profile = await loadProfile();
 const { model } = profile.ports;
-if (!model.answer || !model.describe)
-  throw new Error(`Profile ${profile.name} selects no typed-decision adapter.`);
+if (!model) throw new Error(`Profile ${profile.name} selects no typed-decision adapter.`);
 const description = model.describe();
 if (values.cold && description.adapter === "jev")
   throw new Error("--cold does not apply to jev, which keeps no schema to compile.");
 const items = values.development ? set.items.filter((it) => !heldOut(it)) : set.items;
-const calls = await runSet(model as Parameters<typeof runSet>[0], { ...set, items });
+const calls = await runSet(model, { ...set, items });
 if (values.development) {
   const { records, text } = development(calls);
   writeFileSync(resolve(repoRoot, values.development), `${JSON.stringify(records, null, 1)}\n`);

@@ -49,7 +49,7 @@ export type NewRun = Omit<
 
 /** The adapter, as it describes itself, what bounds every call, and each Check's sample rate. */
 export interface Asking {
-  model: Required<Pick<ModelPort, "answer" | "describe">>;
+  model: ModelPort;
   description: ModelDescription;
   ceiling: ChecksCeiling;
   timeoutMs: number;

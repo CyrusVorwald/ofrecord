@@ -375,8 +375,8 @@ function federation(settings: Env) {
  * leaves them absent.
  */
 const buildModel = (l: Loading, kms: KmsPort) =>
-  build<ModelPort>("model_decisions", l.spec.adapters.model_decisions, {
-    none: () => ({}),
+  build<ModelPort | undefined>("model_decisions", l.spec.adapters.model_decisions, {
+    none: () => undefined,
     jev: async () => {
       allowedModelService(l.spec, { adapter: "jev", ...JEV });
       return jevModel({ key: (await kms.getSecret("jev-key")).trim() });
@@ -384,14 +384,14 @@ const buildModel = (l: Loading, kms: KmsPort) =>
     claude: async () => {
       const entry = allowedModelService(l.spec, { adapter: "claude", ...CLAUDE });
       const credentials = await claudeCredentials(l, kms, entry);
-      return (await claudeModel({ credentials })) ?? {};
+      return (await claudeModel({ credentials })) ?? undefined;
     },
     fixture: () => fixtureModel({ source: resolve(repoRoot, "dev/model-answers.json") }),
     endpoint: async () => {
       const url = l.settings.MODEL_DECISIONS_URL;
       if (!url) throw new Error("The endpoint for model_decisions needs MODEL_DECISIONS_URL.");
       const key = await kms.getSecret("model-decisions-key");
-      return (await endpointModel({ url, key })) ?? {};
+      return (await endpointModel({ url, key })) ?? undefined;
     },
   });
 
@@ -828,7 +828,7 @@ export async function loadProfile({
     contextSearch,
     documentProcessing,
     pdfRenderer,
-    model,
+    ...(model && { model }),
     ...(text && { text }),
     ...(auditFilings && { auditFilings }),
     ...(timestamps && { timestamps }),

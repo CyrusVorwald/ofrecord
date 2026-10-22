@@ -154,12 +154,13 @@ async function lookup(
   limited: "filling" | "return" | null,
 ): Promise<Lookup> {
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
-  if (ceiling === "off")
+  // A ceiling above off implies a model; a deployment with none is told Checks are unavailable.
+  const { model } = ctx.ports;
+  if (ceiling === "off" || !model)
     throw refused({
       code: "checks-unavailable",
       message: unavailableSentence() as string,
     });
-  const model = ctx.ports.model as Asking["model"];
   const description = model.describe();
   const stored: (string | null)[] = [];
   for (const p of planned)

@@ -143,8 +143,11 @@ export interface Ports {
   documentProcessing: DocumentProcessingPort;
   /** The Audit package PDF, rendered from its HTML in the worker (ADR 0004). */
   pdfRenderer: PdfRendererPort;
-  /** Typed decisions (A); an empty object when the profile selects `none`. */
-  model: ModelPort;
+  /**
+   * Typed decisions (A); absent when the profile selects `none` or the adapter could not start,
+   * and Checks then say they are unavailable in this deployment.
+   */
+  model?: ModelPort;
   /**
    * Text completion (ADR 0009, section 2): the assistant and Enhanced notes; absent when the
    * profile selects `none`, and every feature on it then says it is unavailable in this deployment.

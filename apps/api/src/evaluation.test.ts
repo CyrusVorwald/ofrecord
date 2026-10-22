@@ -481,7 +481,8 @@ describe("the evaluation set", () => {
 
   it("runs the fixture adapter over dev/evaluation and prints the same entry each time", async () => {
     const profile = await loadProfile({ name: "dev", env: {} });
-    const model = profile.ports.model as Parameters<typeof runSet>[0];
+    const { model } = profile.ports;
+    if (!model) throw new Error("The dev profile selects the fixture model.");
     const set = parseSet(setText);
     const once = async () =>
       entry({

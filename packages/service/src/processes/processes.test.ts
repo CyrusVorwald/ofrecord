@@ -783,7 +783,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     ]);
     const scripted = h.deps.ports.model;
     try {
-      h.useModel({});
+      h.useModel(undefined);
       expect(await said("checks-unavailable")).toEqual([
         "Checks are unavailable in this deployment, so Total on the quote will not run.",
       ]);

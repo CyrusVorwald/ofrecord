@@ -209,7 +209,7 @@ describe("profile loader", () => {
       legal_holds: true,
       deployment_shape: "dev",
     });
-    expect(profile.ports.model.describe?.().adapter).toBe("fixture");
+    expect(profile.ports.model?.describe().adapter).toBe("fixture");
     // The fixture's pretend apps and Graph's Outlook and Teams, each keyed by adapter and naming its
     // app, and Microsoft 365 search as the person (wave 6, slice K2).
     expect(
@@ -896,7 +896,7 @@ describe("typed decisions per shape (A)", () => {
       const saas = await load("saas", await file("saas", "saas", model), secrets);
       const dev = await loadDev(model, secrets);
       for (const profile of [saas, dev])
-        expect(profile.ports.model.describe?.()).toMatchObject({
+        expect(profile.ports.model?.describe()).toMatchObject({
           adapter: model,
           model: { name, version },
           reportsConfidence: false,
@@ -950,7 +950,7 @@ describe("typed decisions per shape (A)", () => {
       const { ports } = await load("saas", await file("saas", "saas", model), settings);
       const question = { id: "q", question: "Is it signed?", type: "yes_no" as const };
       await ports.model
-        .answer?.({ state: [], questions: [question], timeoutMs: 1000 })
+        ?.answer({ state: [], questions: [question], timeoutMs: 1000 })
         .catch(() => {});
     }
     const headers = sent.mock.calls.map(([, init]) => init?.headers as Record<string, string>);
@@ -970,7 +970,7 @@ describe("typed decisions per shape (A)", () => {
       ANTHROPIC_WORKSPACE_ID: "wrkspc_01",
       ANTHROPIC_IDENTITY_AUDIENCE: "https://api.anthropic.com",
     };
-    expect((await loadDev("claude", every, federated)).ports.model).toEqual({});
+    expect((await loadDev("claude", every, federated)).ports.model).toBeUndefined();
     expect(logged).toHaveBeenCalledWith(
       "Typed decisions are unavailable until a restart. The metadata server could not be reached.",
     );
@@ -1152,7 +1152,7 @@ describe("typed decisions per shape (A)", () => {
       },
       profilesDir: dir,
     });
-    expect(profile.ports.model).toEqual({});
+    expect(profile.ports.model).toBeUndefined();
     expect(String(logged.mock.calls[0]?.[0])).toMatch(/unavailable until a restart/);
   });
 
