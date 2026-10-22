@@ -1,5 +1,6 @@
 /**
- * Duplication and complexity only fall, and no shared ui module sits unused. Four checks, each a
+ * Duplication, complexity and import cycles only fall, and no shared ui module sits unused. Five
+ * checks, each a
  * function that returns its failures:
  *
  * 1. Clones: jscpd finds every duplicated block of 50 tokens and 5 lines in the source and fails
@@ -16,7 +17,11 @@
  *    `lint/plugin` comment hides is a site the same way, under `pluginSuppressions`.
  * 3. Overrides: a biome.json override that turns the complexity rule off is listed in the
  *    baseline's `complexityOff` with its reason.
- * 4. ui modules: each module in `packages/ui/src/{components,hooks,lib,classes,testing}` is
+ * 4. Cycles: the modules biome.json still lets import each other's types in a cycle, listed in one
+ *    override with `ignoreTypes: true` until each cycle is broken, are each still in one. Biome is
+ *    run over them without that override, and a listed module it no longer reports fails, so the
+ *    list only shrinks.
+ * 5. ui modules: each module in `packages/ui/src/{components,hooks,lib,classes,testing}` is
  *    imported from outside itself (packages/ui/README.md, "Delete a component nothing imports").
  *    knip cannot check this: every path ui's `exports` wildcards match is an entry to it.
  *
@@ -25,7 +30,7 @@
  * `--accept-growth "<reason>"` gives the reason, which it records with the date.
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -191,6 +196,14 @@ function suppressionFailures(): string[] {
   return [];
 }
 
+/** An override as the cycle check reads it. */
+interface CycleOverride {
+  includes: string[];
+  linter?: {
+    rules?: { suspicious?: { noImportCycles?: { options?: { ignoreTypes?: boolean } } } };
+  };
+}
+
 // 3. Overrides that turn the complexity rule off.
 interface Override {
   includes: string[];
@@ -224,7 +237,44 @@ function overrideFailures(): string[] {
   ];
 }
 
-// 4. ui modules nothing imports.
+// 4. Modules the cycle override still lists.
+function cycleFailures(): string[] {
+  const config = JSON.parse(readFileSync("biome.json", "utf8")) as { overrides: CycleOverride[] };
+  const allowance = config.overrides.find(
+    (o) => o.linter?.rules?.suspicious?.noImportCycles?.options?.ignoreTypes === true,
+  );
+  if (!allowance) return [];
+  const strict = { ...config, overrides: config.overrides.filter((o) => o !== allowance) };
+  // Only the listed modules are asked about; the rest are there for their imports.
+  // The listed modules and every module they reach by a relative import, so each cycle is whole.
+  const files: Record<string, string> = {};
+  const reach = (file: string): void => {
+    if (file in files || !existsSync(file)) return;
+    files[file] = readFileSync(file, "utf8");
+    for (const [, spec = ""] of files[file].matchAll(/["'](\.{1,2}\/[^"']+)["']/g)) {
+      const target = normalize(join(dirname(file), spec));
+      const found = [target, `${target}.ts`, `${target}.tsx`, join(target, "index.ts")].find(
+        (t) => /\.tsx?$/.test(t) && existsSync(t),
+      );
+      if (found) reach(found);
+    }
+  };
+  for (const f of allowance.includes) reach(f);
+  const { diagnostics } = lintCopies(
+    files,
+    ["--only=suspicious/noImportCycles"],
+    JSON.stringify(strict),
+  );
+  const cycled = new Set(diagnostics.map((d) => d.path));
+  const left = allowance.includes.filter((f) => !cycled.has(f));
+  return left.length
+    ? [
+        `Modules biome.json lets import types in a cycle are in none now; take them out of that override:\n  ${left.join("\n  ")}`,
+      ]
+    : [];
+}
+
+// 5. ui modules nothing imports.
 function uiFailures(): string[] {
   const specifiers = /(?:from\s+|import\s*\(?\s*)["']([^"']+)["']/g;
   const named = new Set<string>();
@@ -281,6 +331,7 @@ if (flags.update) {
     ...cloneFailures(),
     ...suppressionFailures(),
     ...overrideFailures(),
+    ...cycleFailures(),
     ...uiFailures(),
   ];
   if (failures.length) {
