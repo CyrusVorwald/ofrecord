@@ -145,6 +145,12 @@ async function request(
   }
 }
 
+/** The signal one call ends at: its time limit, or the caller's stop when it gives one. */
+export const deadlineSignal = (timeoutMs: number, stop?: AbortSignal): AbortSignal => {
+  const own = AbortSignal.timeout(timeoutMs);
+  return stop ? AbortSignal.any([own, stop]) : own;
+};
+
 const succeeded = (answered: Answered) => answered.status >= 200 && answered.status < 300;
 
 /**

@@ -7,6 +7,7 @@ import {
   answerInputProblems,
   answerOutputProblems,
   characterUsage,
+  deadlineSignal,
   defaultAnswer,
   descriptionProblems,
   type ModelDescription,
@@ -105,12 +106,6 @@ export interface FixtureModelOptions {
   latencyMs?: number;
 }
 
-/** The signal one call ends at: its time limit, or the caller's stop when it gives one. */
-export const deadlineOf = (timeoutMs: number, stop?: AbortSignal): AbortSignal => {
-  const own = AbortSignal.timeout(timeoutMs);
-  return stop ? AbortSignal.any([own, stop]) : own;
-};
-
 /**
  * Waits `latencyMs`, or refuses with `timeout` as soon as `deadline` ends, at once when it already
  * has, as a provider that answers late would. The wait leaves no listener on the signal behind it.
@@ -139,7 +134,7 @@ export async function fixtureModel(options: FixtureModelOptions): Promise<ModelP
     describe: () => description,
     async answer(input) {
       refuseInput(answerInputProblems(input));
-      await answerAfter(latencyMs, deadlineOf(input.timeoutMs));
+      await answerAfter(latencyMs, deadlineSignal(input.timeoutMs));
       const answers = input.questions.map((q): Answer => {
         if (!description.answerTypes.includes(q.type)) return { id: q.id, type: "unsupported" };
         const body = lookup(file, q, input.state);
