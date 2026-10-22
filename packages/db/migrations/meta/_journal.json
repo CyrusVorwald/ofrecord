@@ -953,6 +953,13 @@
       "when": 1792683993684,
       "tag": "0135_inbox_polish",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1792692171830,
+      "tag": "0136_authoring_lifecycle",
+      "breakpoints": true
     }
   ]
 }
