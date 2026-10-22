@@ -4,6 +4,7 @@ import {
   type DraftReason,
   type PermissionDecision,
 } from "@ofrecord/schemas";
+import type { Span } from "@ofrecord/schemas/provenance";
 import { audit } from "../audit/log.ts";
 import { notPermitted } from "../errors.ts";
 import { runInContext } from "../registry/context.ts";
@@ -309,8 +310,10 @@ async function hold(
       changes: answer?.difference?.sentences ?? [],
       provenance: freeTextPaths(op.input, input).map((field) => {
         const end = String(valueAt(input, field) ?? "").length;
-        const by = modelTextPaths(op, input, caller.turn).includes(field) ? "model" : "person";
-        return { field, spans: [{ start: 0, end, by: by as "model" | "person" }] };
+        const by: Span["by"] = modelTextPaths(op, input, caller.turn).includes(field)
+          ? "model"
+          : "person";
+        return { field, spans: [{ start: 0, end, by }] };
       }),
     });
     return asDrafted(row, deps.publicUrl, await standingOf(ctx.tx, row));

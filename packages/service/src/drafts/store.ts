@@ -9,6 +9,7 @@ import type {
 } from "@ofrecord/schemas";
 import { contracts } from "@ofrecord/schemas";
 import type { listDrafts } from "@ofrecord/schemas/contracts/drafts";
+import type { Span } from "@ofrecord/schemas/provenance";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notFound, ServiceError } from "../errors.ts";
@@ -52,7 +53,7 @@ export interface DraftRow {
 /** Who wrote which characters of one text field, over the text as it stands. */
 export interface Provenance {
   field: string;
-  spans: { start: number; end: number; by: "model" | "person" }[];
+  spans: Span[];
 }
 
 /** What a sent Draft's entry and audit row name (ADR 0013, section 6). */
