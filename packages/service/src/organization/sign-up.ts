@@ -58,7 +58,7 @@ type SignUpLimit = "identity" | "mailbox" | "domain";
  * October): counted from the Organizations' own rows in the transaction that makes one, under a
  * lock per key, so parallel posts, several API instances, and a restart all count alike.
  */
-const SIGN_UP_LIMITS: Record<SignUpLimit, number> = { identity: 3, mailbox: 3, domain: 5 };
+export const SIGN_UP_PER_DAY: Record<SignUpLimit, number> = { identity: 3, mailbox: 3, domain: 5 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type SignUpOutcome =
@@ -109,6 +109,7 @@ async function checkLimits(
   tx: Tx,
   keys: { id: string; identity: string; mailbox: string; domain: string | null },
   now: Date,
+  perDay: Record<SignUpLimit, number>,
 ) {
   const locks = [keys.identity, keys.mailbox, keys.domain]
     .flatMap((k, i) => (k ? [`sign-up:${i}:${k}`] : []))
@@ -133,8 +134,8 @@ async function checkLimits(
   );
   await tx.execute(sql`SELECT set_config('app.worker', '', true)`);
   if (made) throw new Stopped({ made: made.slug });
-  const reached = (Object.keys(SIGN_UP_LIMITS) as SignUpLimit[]).find(
-    (k) => (counts?.[k] ?? 0) >= SIGN_UP_LIMITS[k],
+  const reached = (Object.keys(perDay) as SignUpLimit[]).find(
+    (k) => (counts?.[k] ?? 0) >= perDay[k],
   );
   if (reached) throw new Stopped({ limited: reached });
 }
@@ -193,6 +194,7 @@ async function makeOne(
     now: Date;
     ceilingSeen: ChecksCeiling;
     channel: string;
+    perDay?: Record<SignUpLimit, number> | undefined;
   },
   made: {
     name: string;
@@ -215,7 +217,7 @@ async function makeOne(
     ceilingSeen: input.ceilingSeen,
     signUp: {
       ...made.keys,
-      before: (tx) => checkLimits(tx, made.keys, input.now),
+      before: (tx) => checkLimits(tx, made.keys, input.now, input.perDay ?? SIGN_UP_PER_DAY),
       after: async (tx, org) => {
         const scope = {
           organizationId: org.organizationId,
@@ -265,6 +267,8 @@ export async function signUp(
     channel: string;
     /** The deployment's own throwaway domains, beside the vendored list. */
     blocked?: readonly string[];
+    /** Organizations a day per key; the owner's unless the profile raises them. */
+    perDay?: Record<SignUpLimit, number>;
   },
 ): Promise<SignUpOutcome> {
   const address = signUpAddress(input.claims, input.blocked);

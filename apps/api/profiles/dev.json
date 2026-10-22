@@ -44,6 +44,7 @@
   },
   "defaults": {
     "require_sign_in_for_decisions": false,
-    "mcp_tier4_enabled": true
+    "mcp_tier4_enabled": true,
+    "sign_up_per_day": { "identity": 1000, "mailbox": 1000, "domain": 1000 }
   }
 }

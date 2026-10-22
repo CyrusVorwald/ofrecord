@@ -11,6 +11,10 @@ test("a person signs up, names the organization, and lands on Getting started as
 }) => {
   const run = marker();
   const name = `Signup ${run}`;
+  // axe runs as a script in the page, which the no-script project turns off; the others scan.
+  const scanned = async () => {
+    if (test.info().project.name !== "phone-no-js") expect(await axe(page)).toEqual([]);
+  };
   await page.goto("/auth/sign-up");
   // Keycloak's one screen: a sign-in, or in a realm that allows it, an account made there.
   await page.locator("#username").fill("reviewer@example.com");
@@ -24,7 +28,7 @@ test("a person signs up, names the organization, and lands on Getting started as
   await expect(page.getByText("Signed in as reviewer@example.com.")).toBeVisible();
   // The provider's name for the person is offered as theirs.
   await expect(page.getByLabel("Your name")).toHaveValue(/Rowan/);
-  expect(await axe(page)).toEqual([]);
+  await scanned();
 
   // Every problem at once, beside its field, from the server.
   await page.getByLabel("Your name").fill("");
@@ -39,7 +43,7 @@ test("a person signs up, names the organization, and lands on Getting started as
   await expect(organization).toHaveAttribute("aria-invalid", "true");
   // The first field with a problem takes focus, with no script.
   await expect(organization).toBeFocused();
-  expect(await axe(page)).toEqual([]);
+  await scanned();
 
   await organization.fill(name);
   await page.getByLabel("Your name").fill("Rowan Reviewer");

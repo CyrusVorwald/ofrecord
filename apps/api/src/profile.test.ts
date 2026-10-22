@@ -193,6 +193,7 @@ describe("profile loader", () => {
       // The dev profile's Keycloak, as its default OIDC_ISSUER names it.
       sign_in: { provider: "oidc", issuer_host: "localhost:8080" },
       mcp_tier4_enabled: true,
+      sign_up_per_day: { identity: 1000, mailbox: 1000, domain: 1000 },
       checks_ceiling: "decide",
       checks_timeout_ms: 2000,
       checks_sample_rate: 0.1,

@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
+import { SIGN_UP_PER_DAY } from "@ofrecord/service";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { SIGN_IN_COOKIE } from "./auth.ts";
@@ -167,24 +168,43 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     expect(await t.harness.service.signUp.organizationsOf(claims)).toHaveLength(1);
   });
 
+  /** The app at the owner's limits, which the dev profile raises for developers. */
+  const owners = () =>
+    createApp({
+      profile: { ...t.profile, signUp: { ...t.profile.signUp, perDay: SIGN_UP_PER_DAY } },
+      db: t.harness.db,
+    });
+
   it("limits the organizations one identity makes to 3 a day, and says so", async () => {
-    const claims = person();
-    for (const _ of [1, 2, 3])
-      expect((await post(await verified(claims), form("Limit"))).status).toBe(303);
-    const limited = await post(await verified(claims), form("Limit"));
-    expect(limited.status).toBe(429);
-    expect(await limited.text()).toContain("Too many organizations were made from here");
+    const limited = owners();
+    try {
+      const claims = person();
+      const at = { app: limited.app };
+      for (const _ of [1, 2, 3])
+        expect((await post(await verified(claims), form("Limit"), origin(), at)).status).toBe(303);
+      const refused = await post(await verified(claims), form("Limit"), origin(), at);
+      expect(refused.status).toBe(429);
+      expect(await refused.text()).toContain("Too many organizations were made from here");
+    } finally {
+      await limited.close();
+    }
   });
 
   it("limits one mailbox, its +tags one, and one email domain", async () => {
-    const domain = `m${uuidv7().slice(-10)}.example`;
-    const at = (local: string) => person({ email: `${local}@${domain}` });
-    for (const local of ["ana+a", "ana+b", "ana+c"])
-      expect((await post(await verified(at(local)), form("Tag"))).status).toBe(303);
-    expect((await post(await verified(at("Ana+d")), form("Tag"))).status).toBe(429);
-    for (const local of ["ben", "cy"])
-      expect((await post(await verified(at(local)), form("Dom"))).status).toBe(303);
-    expect((await post(await verified(at("di")), form("Dom"))).status).toBe(429);
+    const limited = owners();
+    try {
+      const at = { app: limited.app };
+      const domain = `m${uuidv7().slice(-10)}.example`;
+      const as = (local: string) => person({ email: `${local}@${domain}` });
+      for (const local of ["ana+a", "ana+b", "ana+c"])
+        expect((await post(await verified(as(local)), form("Tag"), origin(), at)).status).toBe(303);
+      expect((await post(await verified(as("Ana+d")), form("Tag"), origin(), at)).status).toBe(429);
+      for (const local of ["ben", "cy"])
+        expect((await post(await verified(as(local)), form("Dom"), origin(), at)).status).toBe(303);
+      expect((await post(await verified(as("di")), form("Dom"), origin(), at)).status).toBe(429);
+    } finally {
+      await limited.close();
+    }
   });
 
   it("limits one client address, read from the proxy's entry, to 10 an hour", async () => {

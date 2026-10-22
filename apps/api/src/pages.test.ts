@@ -672,6 +672,7 @@ const assisted = {
     proxyHops: 0,
     assistedInstallEmail: "sales@ofrecord.example",
     blockedDomains: [],
+    perDay: { identity: 3, mailbox: 3, domain: 5 },
   },
 };
 app.get("/sign-up/government", (c) => refusedPage(c, "government", ana, assisted));
