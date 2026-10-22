@@ -67,6 +67,8 @@ export function asks(
     ask: string | null;
     /** While a Return it made waits, what it waits for: "Waiting for Quote and justification to be resubmitted." */
     waiting: string | null;
+    /** Whether something holds it: a dependency, its Stage, a pending Return, or its opening day; `ask` then says what. */
+    blocked: boolean;
     dueSentence: string | null;
     dueOn: string | null;
     claimable: boolean;
@@ -83,6 +85,7 @@ export function asks(
         {
           ask: askSentence(a, analysis, state, actions, actor.id),
           waiting: a.paused ? pausedWaiting(a.paused) : null,
+          blocked: a.status === "blocked",
           dueSentence: dueSentenceOf(a, state, now),
           dueOn: (isWorkable(a.status) && a.dueAt && a.dueOn) || null,
           claimable: actions.some(

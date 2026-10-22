@@ -1,4 +1,5 @@
 import type { AssignmentListItem } from "@ofrecord/schemas";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
@@ -93,24 +94,61 @@ describe.skipIf(!hasDatabase())("the home view", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
-  it("marks My work's rows since the last look", async () => {
+  it("marks My work's rows since the last look: a notice after it changes a row, before it not", async () => {
     const c = await h.submittedPurchase({ vendor: "Seen" });
-    const read = () =>
-      h.run<{ items: AssignmentListItem[]; seen_at: string | null }>(
-        "list-assignments",
-        "reviewer",
-        { mine: true, sort: "due" },
-      );
-    const first = await read();
-    const row = first.items.find((r) => r.case_id === c.id);
-    expect(row?.changed_at).toBeDefined();
-    const seen = await h.run<{ seen_at: string }>("mark-work-seen", "reviewer", {});
-    const again = await read();
-    expect(again.seen_at).toBe(seen.seen_at);
-    const now = again.items.find((r) => r.case_id === c.id);
-    expect(new Date(now?.changed_at ?? 0).getTime()).toBeLessThanOrEqual(
-      new Date(seen.seen_at).getTime(),
+    const rowOf = async () =>
+      (
+        await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", {
+          mine: true,
+          case_id: c.id,
+        })
+      ).items.find((r) => r.requirement_id === "budget");
+    const first = await h.run<{ seen_at: string; previous: string | null }>(
+      "mark-work-seen",
+      "reviewer",
+      {},
     );
+    expect(new Date((await rowOf())?.changed_at ?? 0).getTime()).toBeLessThanOrEqual(
+      new Date(first.seen_at).getTime(),
+    );
+    h.clock.advance(60_000);
+    // A mention after the look reaches the reviewer: the row has changed since.
+    await h.run("create-comment", "requester", {
+      case_id: c.id,
+      body: `${mentionMarkdown(h.people.reviewer.displayName, h.people.reviewer.id)} is this right?`,
+    });
+    await h.drain();
+    expect(new Date((await rowOf())?.changed_at ?? 0).getTime()).toBeGreaterThan(
+      new Date(first.seen_at).getTime(),
+    );
+    // The next look answers the one before it, which this visit's marks are against.
+    const second = await h.run<{ previous: string | null }>("mark-work-seen", "reviewer", {});
+    expect(second.previous).toBe(first.seen_at);
+  });
+
+  it("falls back from an archived project, and refuses an organization default not everyone can open", async () => {
+    const other = await h.run<{ id: string; slug: string }>("create-project", "admin", {
+      name: "Annex works",
+    });
+    // No member but the admin holds a role in it, so as the organization's default it is refused.
+    await expect(setDefault({ kind: "project", id: other.id })).rejects.toSatisfy((e) =>
+      isServiceError(e, "refused"),
+    );
+    const view = await h.run<{ id: string }>("create-view", "admin", {
+      project_id: h.organization.projectId,
+      name: "Admin only",
+      is_shared: false,
+      definition: { sort: "created", direction: "desc", group: "none" },
+    });
+    await expect(setDefault({ kind: "view", id: view.id })).rejects.toSatisfy((e) =>
+      isServiceError(e, "refused"),
+    );
+    // The admin's own choice of it lands there until it is archived, then on the Inbox.
+    await choose("admin", { kind: "project", id: other.id });
+    expect(await home("admin")).toMatchObject({ kind: "project", project_slug: other.slug });
+    await h.run("archive-project", "admin", { project_id: other.id });
+    expect(await home("admin")).toMatchObject({ kind: "inbox", from: "default" });
+    await choose("admin", null);
   });
 
   it("getting started ticks itself from the organization's rows", async () => {

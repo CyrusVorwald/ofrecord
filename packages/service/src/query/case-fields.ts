@@ -55,7 +55,7 @@ export const assignmentOpenAt = (env: QueryTime, a = sql`a`) =>
 /** Whether Case `c` was overdue at the query's instant: open, with a Requirement to work past due. */
 export const overdueAt = (env: QueryTime) =>
   env.asOf
-    ? sql`(NOT ${endedAt(env)} AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (${statusAt(env)}) IN ('open', 'blocked', 'needs_reconfirmation') AND r.due_at < ${at(env)}))`
+    ? sql`(NOT ${endedAt(env)} AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (${statusAt(env)}) IN ('open', 'blocked', 'needs_reconfirmation') AND NOT (r.paused_at IS NOT NULL AND r.paused_at <= ${at(env)}) AND r.due_at < ${at(env)}))`
     : caseOverdue(env.at);
 
 /** The Case's state at the query's instant: active, or how it ended. */

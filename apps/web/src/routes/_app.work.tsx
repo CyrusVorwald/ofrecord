@@ -71,9 +71,9 @@ function WorkPage() {
     { params },
   );
   const first = work.data.pages[0];
-  // When the reader last looked, as this visit found it: the marks it gives stay until they leave.
-  const [seenAt] = useState(() => first?.seen_at ?? null);
-  useLookedAtWork();
+  // When the reader last looked before this visit, as the server says it now: the marks it gives
+  // stay until they leave.
+  const seenAt = useLookedAtWork();
   const total = (first?.total ?? rows.length + hidden) - hidden;
   // What waits on the reader that the filters leave out (Linear's "hidden by filters").
   const hiddenByFilters = useHiddenByFilters(
@@ -115,12 +115,17 @@ function WorkPage() {
  * Records once per visit that the reader looked at My work, a soft write of their own, so the next
  * visit marks what is new or changed since (wave 7, OWN-1).
  */
-function useLookedAtWork() {
+function useLookedAtWork(): string | null | undefined {
   const looked = useWrite("mark-work-seen", { invalidates: [] });
+  const [previous, setPrevious] = useState<string | null>();
   const mark = useRef(looked.mutate);
   useEffect(() => {
-    mark.current({});
+    mark.current(
+      {},
+      { onSuccess: (out) => setPrevious((was) => (was === undefined ? out.previous : was)) },
+    );
   }, []);
+  return previous;
 }
 
 /** My work's header: how many wait, then the list's tools. */

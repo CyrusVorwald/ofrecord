@@ -517,11 +517,13 @@ export const ContextMenuOnARow: Story = {
 };
 
 const checked = [
-  assignmentRow(40, { checks: { concerns: 0, unsettled: 0, clear: 2 } }),
-  assignmentRow(41, { checks: { concerns: 1, unsettled: 0, clear: 1 } }),
+  assignmentRow(40, { checks: { concerns: 0, unsettled: 0, clear: 2, running: 0, set_up: true } }),
+  assignmentRow(41, { checks: { concerns: 1, unsettled: 0, clear: 1, running: 0, set_up: true } }),
   assignmentRow(42),
-  assignmentRow(43, { checks: { concerns: 0, unsettled: 1, clear: 0 } }),
-  assignmentRow(44, { checks: { concerns: 2, unsettled: 0, clear: 0 } }),
+  assignmentRow(45, { checks: { concerns: 0, unsettled: 0, clear: 1, running: 1, set_up: true } }),
+  assignmentRow(46, { checks: { concerns: 0, unsettled: 0, clear: 0, running: 0, set_up: true } }),
+  assignmentRow(43, { checks: { concerns: 0, unsettled: 1, clear: 0, running: 0, set_up: true } }),
+  assignmentRow(44, { checks: { concerns: 2, unsettled: 0, clear: 0, running: 0, set_up: true } }),
 ];
 
 /**
@@ -539,7 +541,9 @@ export const ByWhatTheChecksFound: Story = {
     await expect(headings.map((h) => h?.replace(/\d+$/, "").trim())).toEqual([
       "A check found a concern",
       "A check could not answer",
+      "Checks still running",
       "Checks found nothing",
+      "No check results yet",
       "No checks",
     ]);
     const concerns = within(canvas.getByRole("list", { name: "A check found a concern" }));

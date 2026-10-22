@@ -1,15 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import type { Input, Output } from "./api";
-import {
-  formatSnooze,
-  type InboxNotice,
-  type InboxRow,
-  type InboxStandings,
-  newestOf,
-  owedOf,
-  unreadIn,
-} from "./inbox";
+import { formatSnooze, type InboxNotice, type InboxRow, newestOf, unreadIn } from "./inbox";
 import { keys } from "./keys";
 import type { StoreEdits } from "./writes";
 import { useUndoableWrite, useWrite } from "./writes";
@@ -73,13 +65,13 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 function doneTitle(
   before: Map<string, unknown>,
   keys: readonly string[],
-  standings: InboxStandings,
+  stillOwed: (row: InboxRow) => string | undefined,
 ): string {
   const one =
     keys.length === 1 ? (before.get(keys[0] as string) as InboxRow | undefined) : undefined;
-  const owed = one && owedOf(one, standings)?.requirement;
+  const owed = one && stillOwed(one);
   const done = `Done for ${subjectOf(before, keys)}`;
-  return owed ? `${done}. ${owed.name} still waits on you in My work` : done;
+  return owed ? `${done}. ${owed} still waits on you in My work` : done;
 }
 
 function subjectOf(before: Map<string, unknown>, keys: readonly string[]): string {
@@ -96,11 +88,11 @@ function subjectOf(before: Map<string, unknown>, keys: readonly string[]): strin
  */
 export function useInboxWrites({
   onUndone,
-  standings = {},
+  stillOwed = () => undefined,
 }: {
   onUndone?: (keys: string[]) => void;
-  /** Where each asking notice stands, so Done says an ask is still owed. */
-  standings?: InboxStandings;
+  /** The ask a row told of that still waits on the reader, by name, so Done says it is still owed. */
+  stillOwed?: (row: InboxRow) => string | undefined;
 } = {}) {
   const queryClient = useQueryClient();
   // The rows a write over the whole inbox changes, as the store held them when it was sent.
@@ -128,7 +120,7 @@ export function useInboxWrites({
     ...reads,
     store: { model: "inbox", edit: each(groupsOf, () => doneRow) },
     undo: (input, output, { before }) => ({
-      title: doneTitle(before, input.group_keys, standings),
+      title: doneTitle(before, input.group_keys, stillOwed),
       revert: async (send) => {
         await send("undo-inbox-done", restoreDone(output.groups));
         undone(output.groups)();

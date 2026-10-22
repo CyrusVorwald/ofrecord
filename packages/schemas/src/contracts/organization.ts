@@ -222,7 +222,11 @@ export const markWorkSeen = contract({
   method: "POST",
   path: "/me/work-seen",
   input: z.strictObject({}),
-  output: z.object({ seen_at: z.string() }),
+  output: z.object({
+    seen_at: z.string(),
+    /** When the caller looked before this, which this visit's marks are against; null the first time. */
+    previous: z.string().nullable(),
+  }),
   permissions: [],
   archived: "allowed",
   description:

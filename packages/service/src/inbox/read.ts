@@ -218,7 +218,7 @@ async function standingsOf(
   for (const key of evaluate) {
     const l = loaded.get(key.slice(0, 36));
     const said = l && asks(l.state, ctx.now, actorFor(ctx, l.projectId)).get(key.slice(37));
-    const waiting = said?.waiting ?? (said?.ask?.includes(" waits for ") ? said.ask : null);
+    const waiting = said?.blocked ? (said.waiting ?? said.ask) : null;
     out.set(key, waiting ? { state: "waiting", sentence: waiting } : DONE);
   }
   return out;
@@ -304,33 +304,42 @@ function rowOf(group: GroupRow, page: Page): InboxRow | undefined {
 }
 
 /** Groups as inbox rows, in the order given, each read once. */
-async function inboxRows(ctx: OperationContext, groups: GroupRow[]): Promise<InboxRow[]> {
+export async function inboxRows(ctx: OperationContext, groups: GroupRow[]): Promise<InboxRow[]> {
   if (groups.length === 0) return [];
   const page = { ...(await pageContext(ctx, groups)), now: ctx.now };
   return groups.flatMap((g) => rowOf(g, page) ?? []);
 }
 
-/** Groups as inbox rows, and where each asking notice of them stands now, by the notice's id. */
-export async function inboxPage(
+/**
+ * Where the asks of the caller's notices `ids` stand now, by the notice's id (`list-inbox-standings`):
+ * each asking notice of theirs about a requirement, read as `standingsOf` reads it.
+ */
+export async function noticeStandings(
   ctx: OperationContext,
-  groups: GroupRow[],
-): Promise<{ rows: InboxRow[]; standings: Record<string, Standing> }> {
-  if (groups.length === 0) return { rows: [], standings: {} };
-  const page = { ...(await pageContext(ctx, groups)), now: ctx.now };
-  const rows = groups.flatMap((g) => rowOf(g, page) ?? []);
-  const known = await standingsOf(ctx, page.notices, page.requirements.ofAssignment);
-  const standings: Record<string, Standing> = {};
-  for (const n of rows.flatMap((r) => [r.main, ...r.others])) {
-    const found = asking.has(n.kind) && n.requirement;
-    const standing = found && known.get(`${caseOf(rows, n.id)}:${n.requirement?.id}`);
-    if (standing) standings[n.id] = standing;
+  ids: readonly string[],
+): Promise<Record<string, Standing>> {
+  if (ids.length === 0) return {};
+  const notices = await rows<NoticeRow>(
+    ctx.tx,
+    sql`SELECT * FROM ${mine(ctx.actor.id)} m WHERE m.id = ANY(${uuidArray([...ids])})`,
+  );
+  const assigned = await rows<{ id: string; requirement_id: string }>(
+    ctx.tx,
+    sql`SELECT a.id, cr.requirement_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+         WHERE a.id = ANY(${uuidArray(notices.flatMap((n) => n.assignment_id ?? []))})`,
+  );
+  const ofAssignment = new Map(assigned.map((a) => [a.id, a.requirement_id]));
+  const known = await standingsOf(ctx, notices, ofAssignment);
+  const out: Record<string, Standing> = {};
+  for (const n of notices) {
+    const id =
+      (n.assignment_id ? ofAssignment.get(n.assignment_id) : undefined) ??
+      text(n.detail.requirement_id);
+    const standing = asking.has(n.kind) && id ? known.get(`${n.case_id}:${id}`) : undefined;
+    if (standing) out[n.id] = standing;
   }
-  return { rows, standings };
+  return out;
 }
-
-/** The case of the row holding notice `id`. */
-const caseOf = (rows: InboxRow[], id: string) =>
-  rows.find((r) => r.main.id === id || r.others.some((o) => o.id === id))?.case?.id;
 
 /** Inbox rows by group key, Done ones too, for the change feed (ADR 0011); none for a group gone. */
 export async function inboxRowsByKeys(

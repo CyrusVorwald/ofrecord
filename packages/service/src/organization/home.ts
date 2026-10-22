@@ -2,7 +2,9 @@ import type { HomeView, HomeViewKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import { refused } from "../errors.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
 
 /**
@@ -99,12 +101,47 @@ async function ensureReachable(ctx: OperationContext, view: HomeView): Promise<v
   );
 }
 
+/**
+ * Refuses an Organization default that some member could not open (wave 7 review): a View must be
+ * shared, and its Project, or the Project named, readable by every member who is not removed, by a
+ * grant in it or across the Organization, so no one lands on the Inbox in silence.
+ */
+async function ensureEveryoneReaches(ctx: OperationContext, view: HomeView): Promise<void> {
+  if (view.kind !== "project" && view.kind !== "view") return;
+  const found = await one<{ shared: boolean; left_out: number }>(
+    ctx.tx,
+    sql`WITH target AS (
+          SELECT ${view.kind === "view" ? sql`v.project_id, v.is_shared` : sql`${view.id}::uuid AS project_id, true AS is_shared`}
+            ${view.kind === "view" ? sql`FROM views v WHERE v.id = ${view.id}::uuid` : sql``})
+        SELECT t.is_shared AS shared,
+               (SELECT count(*)::int FROM members m WHERE m.status <> 'removed' AND NOT EXISTS (
+                  SELECT 1 FROM role_grants g JOIN roles r ON r.id = g.role_id
+                   WHERE g.member_id = m.id AND g.revoked_at IS NULL
+                     AND (g.project_id IS NULL OR g.project_id = t.project_id)
+                     AND 'project.read' = ANY(r.permissions))) AS left_out
+          FROM target t`,
+  );
+  const message = !found?.shared
+    ? "Choose a shared view: a private one is yours alone, so everyone else would land on the Inbox."
+    : found.left_out > 0
+      ? `${found.left_out === 1 ? "1 member" : `${found.left_out} members`} cannot open that project, so they would land on the Inbox. Choose one everyone can open.`
+      : undefined;
+  if (message)
+    throw refused(
+      { code: "home-view-unavailable", message },
+      { issues: [{ path: ["default_home_view"], message }] },
+    );
+}
+
 /** Sets the Organization's default home view, null unsetting it; the caller's reach is checked as an administrator's. */
 export async function setDefaultHomeView(
   ctx: OperationContext,
   view: HomeView | null,
 ): Promise<void> {
-  if (view) await ensureReachable(ctx, view);
+  if (view) {
+    await ensureReachable(ctx, view);
+    await ensureEveryoneReaches(ctx, view);
+  }
   await ctx.tx.execute(
     sql`UPDATE organization_settings SET default_home_view = ${view?.kind ?? null}, default_home_view_target_id = ${view?.id ?? null}
          WHERE organization_id = ${ctx.session.organizationId}`,
@@ -130,10 +167,11 @@ const updateMyPreferences = implement(contracts.updateMyPreferences, {
 const markWorkSeen = implement(contracts.markWorkSeen, {
   scope: "organization",
   async handler(ctx) {
+    const before = await workSeenAt(ctx);
     await ctx.tx.execute(
       sql`UPDATE members SET work_seen_at = ${ctx.now} WHERE actor_id = ${ctx.actor.id}`,
     );
-    return { seen_at: ctx.now.toISOString() };
+    return { seen_at: ctx.now.toISOString(), previous: before ? before.toISOString() : null };
   },
 });
 
@@ -150,18 +188,22 @@ export async function workSeenAt(ctx: OperationContext): Promise<Date | null> {
 const getStartChecklist = implement(contracts.getStartChecklist, {
   scope: "organization",
   async handler(ctx) {
-    const found = await one<{
-      project_slug: string | null;
-      process: boolean;
-      invited: boolean;
-      case_started: boolean;
-    }>(
-      ctx.tx,
-      sql`SELECT (SELECT p.slug FROM projects p WHERE p.archived_at IS NULL ORDER BY p.created_at, p.id LIMIT 1) AS project_slug,
+    // Read with the System's reach, so an administrator who reads only some projects still sees
+    // that the organization has a case.
+    const found = await asSystem(ctx.tx, scopeOf(ctx), (tx) =>
+      one<{
+        project_slug: string | null;
+        process: boolean;
+        invited: boolean;
+        case_started: boolean;
+      }>(
+        tx,
+        sql`SELECT (SELECT p.slug FROM projects p WHERE p.archived_at IS NULL ORDER BY p.created_at, p.id LIMIT 1) AS project_slug,
                  EXISTS (SELECT 1 FROM processes pr JOIN projects p ON p.id = pr.project_id
                           WHERE p.archived_at IS NULL AND pr.current_version_id IS NOT NULL) AS process,
                  (SELECT count(*) FROM members m WHERE m.status <> 'removed') > 1 AS invited,
                  EXISTS (SELECT 1 FROM cases) AS case_started`,
+      ),
     );
     return found ?? { project_slug: null, process: false, invited: false, case_started: false };
   },

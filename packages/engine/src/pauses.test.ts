@@ -154,3 +154,164 @@ describe("a deadline paused by a Return", () => {
     expect(approval(returned(patch).state, when)?.waitingOn).not.toContain("lee");
   });
 });
+
+describe("where a pause ends (wave 7 review)", () => {
+  const both = withRequirement("approval", {
+    outcomes: [
+      { name: "Approve", effect: "satisfies" },
+      { name: "Return", effect: "returns", returns: ["documents", "legal"] },
+      { name: "Reject", effect: "rejects" },
+    ],
+  } as Partial<Requirement>);
+  const returnAt = (state: CaseState, when: string) =>
+    ok(state, decide("approval", "Return", { rationale: "Out of date." }), actors.kim, day(when))
+      .state;
+  const back = (state: CaseState, when: string, version: string) => {
+    const added = ok(
+      state,
+      {
+        command: "add-evidence",
+        evidenceId: `e-${version}`,
+        kind: "document",
+        requirementId: "documents",
+        documentId: "doc-quote",
+        documentVersionId: version,
+        documentCurrentVersionId: version,
+        documentTypeSlug: "quote",
+      },
+      actors.ana,
+      day(when),
+    );
+    return ok(added.state, decide("documents", "Submit"), actors.ana, day(when)).state;
+  };
+
+  it("ends where the blocking ends, when a returned requirement stops applying", () => {
+    let s = returnAt(reviewed({ definition: both }), "2026-05-02T09:00:00");
+    expect(approval(s, day("2026-05-10T00:00:00"))?.dueSentence).toBe(
+      "Its deadline is paused until Quote and justification is resubmitted and Legal review is decided again.",
+    );
+    // Legal stops applying on 20 May; Documents comes back on 21 May.
+    s = ok(
+      s,
+      { command: "set-fact", attribute: "amount", value: 100 } as never,
+      actors.kim,
+      day("2026-05-20T00:00:00"),
+    ).state;
+    s = back(s, "2026-05-21T00:00:00", "v2");
+    const a = approval(s, day("2026-05-21T01:00:00"));
+    expect(a?.overdue).toBe(false);
+    expect(a?.pausedSince).toBeUndefined();
+    // 2 May 09:00 to 21 May 00:00 is 18 days and 15 hours: 19 whole days.
+    expect(a?.dueOn).toBe("2026-05-30");
+  });
+
+  it("stays paused while a case that ended and reopened still waits", () => {
+    let s = returnAt(reviewed(), "2026-05-02T09:00:00");
+    s = ok(
+      s,
+      { command: "close-case", reason: "Paused." } as never,
+      actors.kim,
+      day("2026-05-03T09:00:00"),
+    ).state;
+    s = ok(
+      s,
+      { command: "reopen-case", reason: "Back.", changedAttributes: [] } as never,
+      actors.kim,
+      day("2026-05-04T09:00:00"),
+    ).state;
+    const a = approval(s, day("2026-05-30T00:00:00"));
+    expect(a?.overdue).toBe(false);
+    expect(a?.pausedSince).toBe("2026-05-02T09:00:00.000Z");
+  });
+
+  /** The reviews decided again after a resubmission, so Approval may decide. */
+  const reviewedAgain = (state: CaseState, when: string) => {
+    let s = state;
+    for (const [id, by] of [
+      ["budget", actors.sam],
+      ["legal", actors.lee],
+    ] as const) {
+      const r = evaluate(s, day(when)).requirements.find((x) => x.id === id);
+      if (r?.status === "satisfied") continue;
+      const command = r?.status === "needs_reconfirmation" ? "Approve" : "Approve";
+      s = ok(s, decide(id, command), by, day(when)).state;
+    }
+    return s;
+  };
+
+  it("adds each of several returns", () => {
+    let s = returnAt(reviewed(), "2026-05-02T09:00:00");
+    s = reviewedAgain(back(s, "2026-05-04T09:00:00", "v2"), "2026-05-04T10:00:00");
+    s = returnAt(s, "2026-05-05T09:00:00");
+    s = back(s, "2026-05-07T09:00:00", "v3");
+    expect(approval(s, day("2026-05-07T10:00:00"))?.dueOn).toBe("2026-05-15");
+  });
+
+  it("counts whole working days held: 14 hours of one day count one, two minutes over midnight none", () => {
+    const sameDay = back(returnAt(reviewed(), "2026-05-02T09:00:00"), "2026-05-02T23:00:00", "v2");
+    expect(approval(sameDay, day("2026-05-03T00:00:00"))?.dueOn).toBe("2026-05-12");
+    const midnight = back(returnAt(reviewed(), "2026-05-02T23:59:00"), "2026-05-03T00:01:00", "v2");
+    expect(approval(midnight, day("2026-05-03T01:00:00"))?.dueOn).toBe("2026-05-11");
+  });
+
+  it("skips a weekend in the organization's calendar", () => {
+    const weekdays = { timeZone: "UTC", workingDays: [1, 2, 3, 4, 5], holidays: "none" as const };
+    // Friday 8 May 09:00 to Monday 11 May 09:00: 15 hours of Friday and 9 of Monday, one day.
+    const s = back(
+      returnAt(reviewed({ calendar: weekdays }), "2026-05-08T09:00:00"),
+      "2026-05-11T09:00:00",
+      "v2",
+    );
+    const before = approval(reviewed({ calendar: weekdays }), day("2026-05-08T08:00:00"));
+    const after = approval(s, day("2026-05-11T10:00:00"));
+    expect(before?.dueOn).toBe("2026-05-15");
+    expect(after?.dueOn).toBe("2026-05-18");
+  });
+
+  it("ends when what was returned is waived", () => {
+    let s = returnAt(reviewed(), "2026-05-02T09:00:00");
+    s = ok(
+      s,
+      { command: "waive-requirement", requirementId: "documents", reason: "On file." },
+      actors.kim,
+      day("2026-05-04T09:00:00"),
+    ).state;
+    const a = approval(s, day("2026-05-04T10:00:00"));
+    expect(a?.pausedSince).toBeUndefined();
+    expect(a?.dueOn).toBe("2026-05-13");
+  });
+
+  it("starts again from a reopen of the returning requirement", () => {
+    let s = returnAt(reviewed(), "2026-05-02T09:00:00");
+    s = reviewedAgain(back(s, "2026-05-04T09:00:00", "v2"), "2026-05-04T10:00:00");
+    s = ok(s, decide("approval", "Approve"), actors.kim, day("2026-05-05T09:00:00")).state;
+    s = ok(
+      s,
+      { command: "reopen-case", reason: "Again.", changedAttributes: [] } as never,
+      actors.kim,
+      day("2026-05-06T08:00:00"),
+    ).state;
+    s = ok(
+      s,
+      { command: "reopen-requirement", requirementId: "approval", reason: "Recheck." },
+      actors.kim,
+      day("2026-05-06T09:00:00"),
+    ).state;
+    // Reset by the reopen: ten days from 6 May, the earlier pause gone with the earlier opening.
+    expect(approval(s, day("2026-05-06T10:00:00"))?.dueOn).toBe("2026-05-16");
+  });
+
+  it("keeps an escalation made before the return once the moved deadline has passed", () => {
+    const patch = {
+      definition: withRequirement("approval", {
+        escalation: { afterHours: 24, to: { role: "Finance lead" } },
+      } as Partial<Requirement>),
+      escalationEligibility: { approval: ["lee"] },
+    };
+    let s = returnAt(reviewed(patch), "2026-05-20T09:00:00");
+    s = back(s, "2026-05-21T09:00:00", "v2");
+    const a = approval(s, day("2026-05-21T10:00:00"));
+    expect(a?.dueOn).toBe("2026-05-12");
+    expect(a?.overdue).toBe(true);
+  });
+});

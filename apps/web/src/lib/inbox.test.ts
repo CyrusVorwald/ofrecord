@@ -18,7 +18,6 @@ import {
   snoozeProblem,
   snoozeUntil,
   stableRows,
-  standingsOf,
   standingWords,
   unreadIn,
   validateInboxSearch,
@@ -243,10 +242,5 @@ describe("where an ask stands (wave 7, IW-1, OWN-1)", () => {
       approval,
     );
     expect(owedOf(row(GROUP, { main: asked("gone") }), standings)).toBeUndefined();
-  });
-  it("reads every page's standings together", () => {
-    expect(
-      standingsOf([{ standings: { a: standings.mine } }, { standings: { b: standings.gone } }]),
-    ).toEqual({ a: standings.mine, b: standings.gone });
   });
 });

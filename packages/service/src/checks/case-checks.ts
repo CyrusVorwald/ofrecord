@@ -161,9 +161,22 @@ export interface CheckCounts {
   concerns: number;
   unsettled: number;
   clear: number;
+  /** Checks still running on a current file of the case, whose job has not finished. */
+  running: number;
+  /** Whether any Check is set up for the case's files, its intake Form, or the requirement itself. */
+  set_up: boolean;
 }
 
-const NO_CHECKS: CheckCounts = { concerns: 0, unsettled: 0, clear: 0 };
+const NO_CHECKS: CheckCounts = { concerns: 0, unsettled: 0, clear: 0, running: 0, set_up: false };
+
+/** Whether `definition` sets up any Check a row of Requirement `requirementId` could show. */
+const checksSetUp = (definition: CaseState["definition"] | undefined, requirementId: string) =>
+  !!definition &&
+  [
+    ...(definition.forms ?? []),
+    ...(definition.documentTypes ?? []),
+    ...definition.requirements.filter((r) => r.id === requirementId),
+  ].some((p) => (p.checks?.length ?? 0) > 0);
 
 type CountedRun = {
   case_id: string;
@@ -187,10 +200,20 @@ type CountedRun = {
  */
 export async function checkCountsOf(
   ctx: Pick<OperationContext, "tx">,
-  caseIds: readonly string[],
+  definitions: ReadonlyMap<string, CaseState["definition"]>,
 ): Promise<(caseId: string, requirementId: string) => CheckCounts> {
+  const caseIds = [...definitions.keys()];
   if (caseIds.length === 0) return () => NO_CHECKS;
-  const ids = uuidArray([...new Set(caseIds)]);
+  const ids = uuidArray(caseIds);
+  // The files whose Checks' job has not finished, each a run still to come.
+  const pending = await rows<{ case_id: string; type: string }>(
+    ctx.tx,
+    sql`SELECT j.payload->>'case_id' AS case_id, d.document_type_slug AS type FROM jobs j
+          JOIN document_versions v ON v.id = (j.payload->>'document_version_id')::uuid
+          JOIN documents d ON d.id = v.document_id
+         WHERE j.kind = ${versionChecks.name} AND j.completed_at IS NULL
+           AND (j.payload->>'case_id')::uuid = ANY(${ids})`,
+  );
   const runs = await rows<CountedRun>(
     ctx.tx,
     sql`SELECT r.case_id, r.check_id, r.check_snapshot->>'name' AS name, r.result, r.attached_to, cr.requirement_id,
@@ -226,10 +249,19 @@ export async function checkCountsOf(
     const shown = [...onFiles, ...own].filter((r) => !r.hidden);
     const named = (results: string[]) =>
       new Set(shown.filter((r) => results.includes(r.result)).map((r) => r.name)).size;
+    const definition = definitions.get(caseId);
     return {
       concerns: named(["concern"]),
       unsettled: named(["unsure", "unavailable"]),
       clear: named(["clear"]),
+      running: new Set(
+        pending
+          .filter((p) => p.case_id === caseId && definition)
+          .flatMap((p) =>
+            checksOfType(definition as CaseState["definition"], p.type).map((c) => c.name),
+          ),
+      ).size,
+      set_up: checksSetUp(definition, requirementId),
     };
   };
 }

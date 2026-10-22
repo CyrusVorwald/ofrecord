@@ -1,17 +1,20 @@
 import { isSatisfying, type NormalizedRequirement } from "../definition.ts";
 import type { CaseState, Change } from "../state.ts";
+import { isHeld } from "../status.ts";
+import type { DecisionAnalysis } from "./decisions.ts";
 
 /**
  * A pause of a Requirement's deadline while a Return it made waits on the other side
  * (docs/process-definition.md, Deadlines; owner decision 2026-10-21): from the Return's instant until
- * everything it returned is back, read from the history alone, so a read as of any instant and the
- * Audit package say the same.
+ * every Requirement it named is held again, by the same test that blocks the returning Requirement
+ * (`isHeld`: satisfied, waived, withdrawn, removed, or not applicable), read from the history alone,
+ * so a read as of any instant and the Audit package say the same.
  */
 export interface Pause {
   /** The Return's Decision. */
   decisionId: string;
   since: Date;
-  /** When everything it returned was satisfied or waived again, or the pause otherwise ended; absent while it runs. */
+  /** When everything it returned was held again, or the returning Requirement was reset; absent while it runs. */
   until?: Date;
   /** The Requirements it returned, by id, name, and kind, which a paused deadline waits for. */
   waitingFor: { id: string; name: string; kind: NormalizedRequirement["kind"] }[];
@@ -19,35 +22,32 @@ export interface Pause {
 
 type Returned = Change & { kind: "returned" };
 
-/** How many satisfying Decisions by distinct deciders a Requirement needs. */
-function neededOf(spec: NormalizedRequirement | undefined, state: CaseState, id: string): number {
-  if (!spec) return 1;
-  if ("atLeast" in spec.satisfiedBy) return spec.satisfiedBy.atLeast;
-  if ("all" in spec.satisfiedBy) return Math.max(1, state.eligibility[id]?.length ?? 1);
-  return 1;
+/** What `pausesOf` reads of each Requirement of the Case, as the analysis before blocking has it. */
+export interface Target {
+  spec: NormalizedRequirement;
+  present: boolean;
+  applies: boolean;
+  baseStatus: Parameters<typeof isHeld>[0];
+  decisions: Pick<DecisionAnalysis, "counted" | "deciders" | "needed">;
+  waiver?: { at: Date } | undefined;
+  removedBy?: { at: Date } | undefined;
 }
 
 /**
- * The first instant after `sequence` at which Requirement `id` was held again: satisfied by enough
- * distinct deciders since its last reset, waived, or removed. A later Return or reopen of it starts
- * the count again. Undefined while it has not been.
+ * The first instant after `sequence` at which a satisfying Decision, a waiver, or a removal held
+ * Requirement `id` again, counted as `analyzeDecisions` counts them (distinct deciders, a later
+ * Return or reopen of it starting the count again). Undefined when none did.
  */
-function heldAgainAt(
-  id: string,
-  sequence: number,
-  state: CaseState,
-  spec: NormalizedRequirement | undefined,
-): Date | undefined {
-  const needed = neededOf(spec, state, id);
+function heldByActAt(id: string, sequence: number, state: CaseState, needed: number) {
   type Step = { sequence: number; at: Date; held?: true; reset?: true; decider?: string };
   const steps: Step[] = [
     ...state.changes.flatMap((c): Step[] => {
       if (c.sequence <= sequence || !("requirementId" in c) || c.requirementId !== id) return [];
       if (c.kind === "waived" || c.kind === "removed")
         return [{ sequence: c.sequence, at: c.at, held: true }];
-      if (c.kind === "returned" || c.kind === "reopened")
-        return [{ sequence: c.sequence, at: c.at, reset: true }];
-      return [];
+      return c.kind === "returned" || c.kind === "reopened"
+        ? [{ sequence: c.sequence, at: c.at, reset: true }]
+        : [];
     }),
     ...state.decisions.flatMap((d): Step[] =>
       d.sequence > sequence &&
@@ -68,25 +68,54 @@ function heldAgainAt(
   return undefined;
 }
 
-/** The first change after `sequence` that ends a pause of `id` whatever was returned: its reset, or the case's end. */
-function endedAt(id: string, sequence: number, state: CaseState): Date | undefined {
-  return state.changes.find(
+/**
+ * Since when a Requirement held now has been held by a route no act records: it stopped applying,
+ * by the latest change after `sequence` to a fact its applicability reads (the change that left it
+ * not applying, since it does not apply now), else by the latest change of any kind after it.
+ */
+function heldByStateSince(target: Target, sequence: number, state: CaseState): Date | undefined {
+  const after = <T extends { sequence: number }>(list: readonly T[]) =>
+    list.filter((x) => x.sequence > sequence);
+  const candidates = target.applies
+    ? [...after(state.factChanges), ...after(state.changes)]
+    : after(state.factChanges).filter((f) => target.spec.reads.includes(f.attribute));
+  return candidates.sort((a, b) => b.sequence - a.sequence)[0]?.at;
+}
+
+/** When Requirement `id`, returned at `sequence`, was held again; undefined while it is not. */
+function backAt(id: string, sequence: number, state: CaseState, target: Target | undefined) {
+  if (!target) return undefined;
+  const byAct = heldByActAt(id, sequence, state, Math.max(1, target.decisions.needed));
+  if (byAct) return byAct;
+  return isHeld(target.baseStatus) ? heldByStateSince(target, sequence, state) : undefined;
+}
+
+/** The first act after `sequence` that resets the returning Requirement or starts its next Decision. */
+function resetAt(id: string, sequence: number, state: CaseState): Date | undefined {
+  const reset = state.changes.find(
     (c) =>
       c.sequence > sequence &&
-      (c.kind === "ended" ||
-        ((c.kind === "reopened" || c.kind === "removed") && c.requirementId === id)),
-  )?.at;
+      (c.kind === "reopened" || c.kind === "removed") &&
+      c.requirementId === id,
+  );
+  const decided = state.decisions.find((d) => d.sequence > sequence && d.requirementId === id);
+  return [reset?.at, decided?.at]
+    .filter((at): at is Date => at !== undefined)
+    .sort((a, b) => a.getTime() - b.getTime())[0];
 }
 
 /**
  * The pauses of Requirement `id`'s deadline since it opened at `openedAt`, oldest first: one for
- * each Return it made, from the Return until every Requirement the Return named was held again, or
- * it was reset, or the case ended, whichever came first.
+ * each Return it made. A Return the blocking still waits for (`pending`) runs; any other ended when
+ * every Requirement it named was held again, or the returning Requirement was reset or decided
+ * again, whichever came first. An end of the case suspends nothing: a case that ends and reopens
+ * while the Return waits is still paused.
  */
 export function pausesOf(
   id: string,
   state: CaseState,
-  specOf: (id: string) => NormalizedRequirement | undefined,
+  targets: ReadonlyMap<string, Target>,
+  pending: readonly Returned[],
   openedAt: Date | undefined,
 ): Pause[] {
   if (!openedAt) return [];
@@ -99,28 +128,26 @@ export function pausesOf(
   );
   return [...byDecision].map(([decisionId, returns]) => {
     const first = returns[0] as Returned;
-    const backAt = returns.map((c) =>
-      heldAgainAt(c.requirementId, c.sequence, state, specOf(c.requirementId)),
+    const waitingFor = returns.map((c) => {
+      const spec = targets.get(c.requirementId)?.spec;
+      return {
+        id: c.requirementId,
+        name: spec?.name ?? c.requirementId,
+        kind: spec?.kind ?? ("submission" as const),
+      };
+    });
+    if (pending.some((p) => p.decisionId === decisionId))
+      return { decisionId, since: first.at, waitingFor };
+    const back = returns.map((c) =>
+      backAt(c.requirementId, c.sequence, state, targets.get(c.requirementId)),
     );
-    const back = backAt.every((at) => at !== undefined)
-      ? new Date(Math.max(...backAt.map((at) => at.getTime())))
+    const allBack = back.every((at) => at !== undefined)
+      ? new Date(Math.max(...back.map((at) => (at as Date).getTime())))
       : undefined;
-    const ended = endedAt(id, first.sequence, state);
-    const until = [back, ended]
-      .filter((at): at is Date => at !== undefined)
-      .sort((a, b) => a.getTime() - b.getTime())[0];
-    return {
-      decisionId,
-      since: first.at,
-      ...(until ? { until } : {}),
-      waitingFor: returns.map((c) => {
-        const spec = specOf(c.requirementId);
-        return {
-          id: c.requirementId,
-          name: spec?.name ?? c.requirementId,
-          kind: spec?.kind ?? "submission",
-        };
-      }),
-    };
+    const until =
+      [allBack, resetAt(id, first.sequence, state)]
+        .filter((at): at is Date => at !== undefined)
+        .sort((a, b) => a.getTime() - b.getTime())[0] ?? first.at;
+    return { decisionId, since: first.at, until, waitingFor };
   });
 }

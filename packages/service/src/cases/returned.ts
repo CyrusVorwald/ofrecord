@@ -42,10 +42,17 @@ export const listReturned = implement(contracts.listReturned, {
       const asked = asks(l.state, ctx.now, actorFor(ctx, l.projectId)).get(r.requirement_id);
       if (!asked?.waiting) return [];
       const specOf = requirementSpecOf(l.state);
-      const returnedTo = l.state.changes.findLast(
+      // The latest Return it made, every Requirement it named: the requester's if any is a submission.
+      const latest = l.state.changes.findLast(
         (c) => c.kind === "returned" && c.byRequirementId === r.requirement_id,
       );
-      const target = returnedTo && "requirementId" in returnedTo ? returnedTo.requirementId : "";
+      const decisionId = latest?.kind === "returned" ? latest.decisionId : undefined;
+      const toRequester = l.state.changes.some(
+        (c) =>
+          c.kind === "returned" &&
+          c.decisionId === decisionId &&
+          specOf(c.requirementId)?.kind === "submission",
+      );
       return [
         {
           case_id: r.case_id,
@@ -57,8 +64,7 @@ export const listReturned = implement(contracts.listReturned, {
           requirement_name: specOf(r.requirement_id)?.name ?? r.requirement_id,
           returned_at: r.paused_at.toISOString(),
           waiting: asked.waiting,
-          waiting_on:
-            specOf(target)?.kind === "submission" ? ("requester" as const) : ("others" as const),
+          waiting_on: toRequester ? ("requester" as const) : ("others" as const),
           due_sentence: asked.dueSentence,
         },
       ];

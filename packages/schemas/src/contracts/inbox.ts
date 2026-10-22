@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { enumSince, since } from "../api-versions.ts";
+import { enumSince } from "../api-versions.ts";
 import { instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
@@ -137,17 +137,33 @@ export const listInbox = contract({
     ...pageInput,
     limit: limitUpTo(100, 50),
   }),
-  output: countedPage(InboxRow).extend({
-    /**
-     * Where each asking notice of the page stands now, by the notice's id; a notice that asks
-     * nothing is not named (wave 7, IW-1). Read with the page, not carried by a row the change feed
-     * sends, since it changes with the case, not the notice.
-     */
-    standings: since(z.record(z.string(), InboxAskStanding), "2026-10-21"),
-  }),
+  output: countedPage(InboxRow),
   permissions: [],
   description:
     "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise. Each row names its case and the case's state, the notice it shows and the others, whether something is unread, and until when it is snoozed. Groups marked Done are left out until a newer notice arrives, snoozed ones unless asked for. Filters: unread only, kinds, who caused a notice, and process. The first page says how many rows match.",
+});
+
+/**
+ * Where the asks of the caller's notices stand now (wave 7, IW-1): its own read, apart from the
+ * rows, since it changes with the case, not the notice, so a client reads it again whenever a case
+ * it shows changes, its own decision included.
+ */
+export const listInboxStandings = contract({
+  name: "list-inbox-standings",
+  group: "inbox",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/inbox/standings",
+  input: z.strictObject({ notice_ids: z.array(rowId).max(200) }),
+  output: z.object({
+    /** By the notice's id; a notice that asks nothing, or is not the caller's, is not named. */
+    standings: z.record(z.string(), InboxAskStanding),
+  }),
+  permissions: [],
+  description:
+    "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
 });
 
 export const getInboxCount = contract({
@@ -334,6 +350,7 @@ export const unfollowCase = contract({
 
 export const inboxContracts = [
   listInbox,
+  listInboxStandings,
   getInboxCount,
   markInboxRead,
   markInboxUnread,

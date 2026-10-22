@@ -1732,7 +1732,7 @@ describe("how the engine writes", () => {
       `${name.requirement} is open again.`,
       `${name.requirement} is still waiting on you.`,
       `${name.actor} asked you to look at ${name.requirement} on Case 12.`,
-      `${name.requirement} is still waiting on you.`,
+      `Reminder: ${name.requirement} was waiting on you.`,
       `${name.actor} asked you to look at ${name.requirement}.`,
     ]);
     expectWritten(leads, sampleNames);
@@ -1895,7 +1895,7 @@ describe("how the engine writes", () => {
       `${by} returned it to you.`,
       `${name.requirement} passed its deadline.`,
       `Reminder: ${name.requirement} was waiting on you.`,
-      `Reminder: ${name.requirement} was due soon.`,
+      `Reminder: ${name.requirement}'s deadline was near.`,
       `${name.requirement} was assigned to you, since no one else may decide it.`,
       `${by} mentioned you: can you check the quote?`,
       `${by} mentioned you: the vendor sent a long note about…`,

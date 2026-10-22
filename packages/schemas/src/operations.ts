@@ -982,6 +982,12 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "list-inbox-standings": {
+    method: "GET",
+    path: "/inbox/standings",
+    pathFields: [],
+    permissions: [],
+  },
   "get-inbox-count": {
     method: "GET",
     path: "/inbox/count",
