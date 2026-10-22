@@ -343,6 +343,25 @@ export const withoutCiteLinks = (text: string): string => {
 
 const escapeText = (text: string) => text.replace(/[\\`*_[\]~|]/g, "\\$&");
 
+/**
+ * A paragraph's Markdown with what would open a block at the start of a line escaped, the first
+ * line's and each after a hard break: leading spaces and tabs, which would indent it into code or
+ * be dropped, as character references; a heading's `#`s; a quote's `>`; a list's bullet or number
+ * (CommonMark's `1.` and `1)`); and a rule's or a setext heading's `-`, `+` and `=`.
+ * prosemirror-markdown escapes the same, but for `1)` and the leading spaces.
+ */
+const paragraphMarkdown = (content: InlineNode[] | undefined): string =>
+  inlineMarkdown(content)
+    .split("\\\n")
+    .map((line) =>
+      line
+        .replace(/^[ \t]+/, (lead) => lead.replace(/ /g, "&#32;").replace(/\t/g, "&#9;"))
+        .replace(/^[-+>=]/, "\\$&")
+        .replace(/^#{1,6}(\s|$)/, "\\$&")
+        .replace(/^(\d{1,9})([.)])(\s|$)/, "$1\\$2$3"),
+    )
+    .join("\\\n");
+
 const markOpen = (mark: Mark): string =>
   mark.type === "bold"
     ? "**"
@@ -355,7 +374,7 @@ const markOpen = (mark: Mark): string =>
           : "[";
 
 const markClose = (mark: Mark): string =>
-  mark.type === "link" ? `](${mark.attrs.href})` : markOpen(mark);
+  mark.type === "link" ? `](${mark.attrs.href.replace(/[()"]/g, "\\$&")})` : markOpen(mark);
 
 function inlineMarkdown(content: InlineNode[] | undefined): string {
   return (content ?? [])
@@ -380,7 +399,7 @@ function listMarkdown(list: ListNode, indent: string): string {
       return item.content
         .map((child, j) => {
           if (child.type === "paragraph")
-            return `${j === 0 ? `${indent}${bullet}` : pad}${inlineMarkdown(child.content)}`;
+            return `${j === 0 ? `${indent}${bullet}` : pad}${paragraphMarkdown(child.content)}`;
           return listMarkdown(child, pad);
         })
         .join("\n");
@@ -404,7 +423,7 @@ function tableMarkdown(table: TableNode): string {
 function blockMarkdown(block: BlockNode): string {
   switch (block.type) {
     case "paragraph":
-      return inlineMarkdown(block.content);
+      return paragraphMarkdown(block.content);
     case "heading":
       return `${"#".repeat(block.attrs.level)} ${inlineMarkdown(block.content)}`;
     case "table":

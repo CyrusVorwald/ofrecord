@@ -1,4 +1,5 @@
 import fc from "fast-check";
+import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import { commentMarkdown } from "./comment-markdown.ts";
 import { blockId, PageDocument } from "./page.ts";
@@ -166,6 +167,58 @@ describe("page text", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  // A frozen Version's file reads as the page did (schemas B-14): text that would open a block, a
+  // heading, list, quote or rule, at the start of a line, is escaped, as prosemirror-markdown does.
+  it("escapes what would open a block at the start of a line, so a paragraph stays one", async () => {
+    const reader = new MarkdownIt("commonmark");
+    const line = fc.stringMatching(/^[-+*>#=1.) \ta]{0,8}$/);
+    await fc.assert(
+      fc.property(fc.array(line, { minLength: 1, maxLength: 3 }), (lines) => {
+        const content = lines.flatMap((text, i) => [
+          ...(i > 0 ? [{ type: "hardBreak" as const }] : []),
+          ...(text ? [{ type: "text" as const, text }] : []),
+        ]);
+        if (lines.join("").trim() === "") return;
+        const page: PageDoc = {
+          type: "doc",
+          content: [{ type: "paragraph", attrs: { id: "p" }, content }],
+        };
+        const blocks = reader
+          .parse(renderPageText(page), {})
+          .filter((t) => t.level === 0)
+          .map((t) => t.type);
+        expect(blocks).toEqual(["paragraph_open", "paragraph_close"]);
+      }),
+    );
+    const typed = (text: string): PageDoc => ({
+      type: "doc",
+      content: [{ type: "paragraph", attrs: { id: "p" }, content: [{ type: "text", text }] }],
+    });
+    expect(renderPageText(typed("# not a heading"))).toBe("\\# not a heading\n");
+    expect(renderPageText(typed("1. not a list"))).toBe("1\\. not a list\n");
+    expect(renderPageText(typed("2) not a list"))).toBe("2\\) not a list\n");
+  });
+
+  it("escapes a link's parentheses and quotes, so the link ends where its address does", () => {
+    const linked: PageDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { id: "p" },
+          content: [
+            {
+              type: "text",
+              text: "spec",
+              marks: [{ type: "link", attrs: { href: "https://e.example/a_(b)" } }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(renderPageText(linked)).toBe("[spec](https://e.example/a_\\(b\\))\n");
   });
 
   it("renders the same text for the same page, and another for another quote", () => {
