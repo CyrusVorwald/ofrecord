@@ -61,11 +61,11 @@ meetingPlatformContract("memory platform", () => {
       request: memoryPlatformPost("", "?challenge=c-1"),
       reply: { status: 200, type: "text/plain", body: "c-1" },
     }),
-    notification: (notices) => memoryPlatformPost(JSON.stringify({ notices })),
+    notification: (events) => memoryPlatformPost(JSON.stringify({ events })),
     malformed: () => [
       memoryPlatformPost("{}"),
       memoryPlatformPost("not json"),
-      memoryPlatformPost(JSON.stringify({ notices: [{ subscriptionId: "s", event: "created" }] })),
+      memoryPlatformPost(JSON.stringify({ events: [{ subscriptionId: "s", kind: "created" }] })),
     ],
   };
 });

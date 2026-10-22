@@ -3,8 +3,8 @@ import type { CalendarPort } from "../calendar.ts";
 import { isPortError, type PortErrorCode } from "../errors.ts";
 import type {
   MeetingPlatformPort,
+  PlatformEvent,
   PlatformJoinLink,
-  PlatformNotice,
   PlatformNotifications,
 } from "../meeting-platform.ts";
 import { readWebVtt } from "../transcription.ts";
@@ -36,8 +36,8 @@ export interface MeetingPlatformFixture {
    * status, media type, and body.
    */
   challenge(): { request: Request; reply: { status: number; type: string; body: string } };
-  /** A post of these notices, in the platform's words and form. */
-  notification(notices: PlatformNotice[]): Request;
+  /** A post of these events, in the platform's words and form. */
+  notification(events: PlatformEvent[]): Request;
   /** Posts the platform never sends: a body not of its shape, and one that is not JSON. */
   malformed(): Request[];
   close?(): Promise<void>;
@@ -138,22 +138,22 @@ export function meetingPlatformContract(
     );
 
     it(
-      "answers the platform's challenge as it asks, and reads each notice in the product's words with its secret",
+      "answers the platform's challenge as it asks, and reads each event in the product's words with its secret",
       withFixture(async (f) => {
         const { request, reply } = f.challenge();
         const answered = await f.port.notifications(request);
-        if (!("reply" in answered)) throw new Error("The challenge was read as notices.");
+        if (!("reply" in answered)) throw new Error("The challenge was read as events.");
         expect(answered.reply.status).toBe(reply.status);
         expect(answered.reply.headers.get("content-type")).toContain(reply.type);
         expect(await answered.reply.text()).toBe(reply.body);
-        const notices: PlatformNotice[] = [
-          { subscriptionId: "sub-1", secret: "s3cret-state", event: "transcript_ready" },
-          { subscriptionId: "sub-2", secret: null, event: "ended" },
-          { subscriptionId: "sub-3", secret: "s3cret-state", event: "renew_soon" },
-          { subscriptionId: "sub-4", secret: "s3cret-state", event: "missed" },
+        const events: PlatformEvent[] = [
+          { subscriptionId: "sub-1", secret: "s3cret-state", kind: "transcript_ready" },
+          { subscriptionId: "sub-2", secret: null, kind: "ended" },
+          { subscriptionId: "sub-3", secret: "s3cret-state", kind: "renew_soon" },
+          { subscriptionId: "sub-4", secret: "s3cret-state", kind: "missed" },
         ];
-        const read: PlatformNotifications = await f.port.notifications(f.notification(notices));
-        expect(read).toEqual({ notices });
+        const read: PlatformNotifications = await f.port.notifications(f.notification(events));
+        expect(read).toEqual({ events });
       }),
     );
 

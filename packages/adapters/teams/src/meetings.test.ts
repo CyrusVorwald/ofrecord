@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Server } from "node:http";
-import { type PlatformNotice, PortError, readWebVtt } from "@ofrecord/ports";
+import { type PlatformEvent, PortError, readWebVtt } from "@ofrecord/ports";
 import {
   calendarContract,
   meetingPlatformContract,
@@ -80,13 +80,13 @@ const graphPost = (body: string, query = "") =>
   });
 
 /**
- * A notice as Graph posts it (graph-rest-1.0 changeNotification, and the lifecycle events of
+ * An event as Graph posts it (graph-rest-1.0 changeNotification, and the lifecycle events of
  * change-notifications-lifecycle-events): a change carries `changeType` and its resource, a
  * lifecycle event `lifecycleEvent` and none.
  */
-const graphNotification = (n: PlatformNotice) => {
+const graphNotification = (n: PlatformEvent) => {
   const said = { subscriptionId: n.subscriptionId, clientState: n.secret };
-  if (n.event === "transcript_ready")
+  if (n.kind === "transcript_ready")
     return {
       ...said,
       changeType: "created",
@@ -96,7 +96,7 @@ const graphNotification = (n: PlatformNotice) => {
     renew_soon: "reauthorizationRequired",
     ended: "subscriptionRemoved",
   } as const;
-  return { ...said, lifecycleEvent: n.event === "missed" ? "missed" : lifecycle[n.event] };
+  return { ...said, lifecycleEvent: n.kind === "missed" ? "missed" : lifecycle[n.kind] };
 };
 
 meetingPlatformContract("graph meetings on the recording", () => ({
@@ -117,7 +117,7 @@ meetingPlatformContract("graph meetings on the recording", () => ({
     request: graphPost("", "?validationToken=Validation%3A%20Testing%20client%20application"),
     reply: { status: 200, type: "text/plain", body: "Validation: Testing client application" },
   }),
-  notification: (notices) => graphPost(JSON.stringify({ value: notices.map(graphNotification) })),
+  notification: (events) => graphPost(JSON.stringify({ value: events.map(graphNotification) })),
   malformed: () => [
     graphPost("{}"),
     graphPost("not json"),
@@ -216,7 +216,7 @@ describe("graph meetings", () => {
     listen = async (request) => {
       const read = await graph.notifications(request);
       if ("reply" in read) return read.reply;
-      for (const n of read.notices) heard.push(`${n.event}:${n.secret}`);
+      for (const n of read.events) heard.push(`${n.kind}:${n.secret}`);
       return new Response(null, { status: 202 });
     };
     try {

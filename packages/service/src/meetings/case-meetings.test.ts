@@ -1,4 +1,4 @@
-import type { PlatformEvent } from "@ofrecord/ports";
+import type { PlatformEventKind } from "@ofrecord/ports";
 import {
   memoryCalendarFixture,
   memoryPlatformFixture,
@@ -236,7 +236,7 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     expect(await challenged.text()).toBe("hello there");
     const [subscription] = [...platform.subscriptions.keys()].slice(-1);
     const forged = JSON.stringify({
-      notices: [{ subscriptionId: subscription, secret: "guess", event: "transcript_ready" }],
+      events: [{ subscriptionId: subscription, secret: "guess", kind: "transcript_ready" }],
     });
     expect((await post(forged)).status).toBe(202);
     expect(await h.auditDetails("meeting.notification_refused", m.id)).toEqual([
@@ -269,10 +269,10 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     );
     if (!first) throw new Error("The meeting was not subscribed.");
     const [id, held] = first;
-    const notify = (event: PlatformEvent) =>
+    const notify = (kind: PlatformEventKind) =>
       h.service.meetingPlatforms.teamsNotification(
         h.organization.organizationId,
-        memoryPlatformPost(platform.notification(thread, event)),
+        memoryPlatformPost(platform.notification(thread, kind)),
       );
     const later = new Date(h.clock.now().getTime() + 60_000);
     held.expiresAt = later;
