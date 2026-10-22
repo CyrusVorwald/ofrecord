@@ -187,20 +187,17 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
   }
 
   /** What the records functions see: the earlier words kept for `subjectId`. */
-  async function copies(subjectId: string) {
-    await client.query("BEGIN");
-    try {
-      await client.query("SET LOCAL ROLE ofrecord_records");
-      await applySession(client, fx.A.admin);
-      const { rows } = await client.query<{ content: unknown }>(
-        "SELECT content FROM held_copies WHERE subject_id = $1 ORDER BY created_at, id",
-        [subjectId],
-      );
-      return rows.map((r) => r.content);
-    } finally {
-      await client.query("ROLLBACK");
-    }
-  }
+  const copies = (subjectId: string) =>
+    actingAs(client, fx.A.admin, "ofrecord_records").tx(
+      async (c) =>
+        (
+          await c.query<{ content: unknown }>(
+            "SELECT content FROM held_copies WHERE subject_id = $1 ORDER BY created_at, id",
+            [subjectId],
+          )
+        ).rows.map((r) => r.content),
+      { commit: false },
+    );
 
   describe("the one hold check", () => {
     it("is not fooled by temporary tables named as its own (static review DB-1)", async () => {
@@ -297,9 +294,46 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       expect(await held("personal_notes", n)).toBe(true);
       expect(await held("unsent_text", u)).toBe(true);
       expect(await held("transcript_segment", m.segments[0] as string)).toBe(true);
-      // B's material is another Organization's, which no hold of A's reaches.
       await release(h);
       expect(await held("personal_notes", n)).toBe(false);
+    });
+
+    // Quality sweep (db T-7): this claim stood as a comment with no assertion.
+    it("leaves another Organization's material unheld under a whole-organization hold", async () => {
+      await as(fx.B.admin).query(
+        "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $1 WHERE released_at IS NULL",
+        [fx.B.adminActorId],
+      );
+      const ofB = (table: string) => {
+        const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.B.id);
+        if (!row) throw new Error(`no fixture row of B for ${table}`);
+        return row.id;
+      };
+      const material = [
+        ["personal_notes", ofB("personal_notes")],
+        ["transcript_segment", ofB("transcript_segments")],
+        ["meeting", ofB("meetings")],
+      ] as const;
+      const heldForB = async () => {
+        const out: boolean[] = [];
+        for (const [kind, id] of material)
+          out.push(
+            (
+              await as(fx.B.admin).one<{ h: boolean }>("SELECT material_held($1, $2) AS h", [
+                kind,
+                id,
+              ])
+            ).h,
+          );
+        return out;
+      };
+      expect(await heldForB()).toEqual([false, false, false]);
+      const h = await hold({ whole_organization: true });
+      try {
+        expect(await heldForB()).toEqual([false, false, false]);
+      } finally {
+        await release(h);
+      }
     });
 
     it("protects no more once its 30 days are ended early, and again once reactivated", async () => {
