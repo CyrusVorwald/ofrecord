@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_NAME_LENGTH } from "./limits.ts";
+import { MAX_NAME_LENGTH, SEARCH_QUERY_MAX } from "./limits.ts";
 import { MAX_SLUG_LENGTH } from "./slug.ts";
 import { fromYearOne, heldOffset } from "./wall-time.ts";
 
@@ -18,7 +18,7 @@ export const rowId = idOf("That is not an id.");
 export const key = z.string().min(1);
 
 /** What a person types to search a list, 1 to 100 characters, matched as typed. */
-export const searchQuery = z.string().min(1).max(MAX_SLUG_LENGTH);
+export const searchQuery = z.string().min(1).max(SEARCH_QUERY_MAX);
 
 /** What a field over its limit says: "A note is at most 1,000 characters." */
 const atMost = (what: string, max: number) =>
