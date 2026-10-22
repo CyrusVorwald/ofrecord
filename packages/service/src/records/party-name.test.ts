@@ -19,9 +19,7 @@ describe.skipIf(!hasDatabase())("a Party's name", () => {
       }),
     );
     expect(refused.code).toBe("invalid");
-    expect(refused.details.issues).toEqual([
-      expect.objectContaining({ path: ["values", "name"] }),
-    ]);
+    expect(refused.details.issues).toEqual([expect.objectContaining({ path: ["values", "name"] })]);
   });
 
   it("names the Party once given", async () => {

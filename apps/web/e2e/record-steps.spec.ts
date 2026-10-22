@@ -12,15 +12,15 @@ test("a record opened from a searched list says where it stands, and J and K ste
   page,
   signedIn,
 }) => {
-  const admin = await signedIn("admin");
-  const calls = api(admin.ctx);
   const run = marker();
+  const admin = await signedIn("admin");
   const { id: projectId, slug } = await projectWithTemplate(admin.ctx, `Steps ${run}`);
   try {
-    const objects = await calls.get<{ items: { id: string; slug: string }[] }>(
+    const calls = api(admin.ctx);
+    const { items } = await calls.get<{ items: { id: string; slug: string }[] }>(
       `/api/v1/objects?project_id=${projectId}`,
     );
-    const objectId = objects.items.find((o) => o.slug === "purchase-request")?.id;
+    const objectId = items.find((o) => o.slug === "purchase-request")?.id;
     for (const n of [1, 2, 3])
       await calls.post("/api/v1/records", {
         object_id: objectId,

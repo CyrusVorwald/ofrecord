@@ -51,6 +51,19 @@ export interface ShownCase {
 
 const rightAligned = new Set(["number", "rating", "currency"]);
 
+/** A record's link from the list, which keeps the list for stepping through (OR-8). */
+const recordLink = (
+  projectSlug: string,
+  objectSlug: string,
+  recordId: string,
+  place: RecordListPlace | undefined,
+) =>
+  ({
+    to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
+    params: { projectSlug, objectSlug, recordId },
+    ...(place ? { state: { recordList: place } } : {}),
+  }) as const;
+
 type ItemProps = ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 
 export interface RecordTableProps {
@@ -176,9 +189,7 @@ function Table({
           >
             <th scope="row" className={cn(cellClass, nameCell, "bg-background p-0 font-normal")}>
               <Link
-                to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
-                params={{ projectSlug, objectSlug, recordId: record.id }}
-                {...(place ? { state: { recordList: place } } : {})}
+                {...recordLink(projectSlug, objectSlug, record.id, place)}
                 {...itemProps(record.id)}
                 className={cn(rowLink, "flex h-9 items-center truncate px-3 font-medium")}
                 // The whole name, where the column cuts a long one.
@@ -435,9 +446,7 @@ function Rows({
           return (
             <li key={record.id} className="relative">
               <Link
-                to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
-                params={{ projectSlug, objectSlug, recordId: record.id }}
-                {...(place ? { state: { recordList: place } } : {})}
+                {...recordLink(projectSlug, objectSlug, record.id, place)}
                 {...itemProps(record.id)}
                 className={cn(
                   rowLink,

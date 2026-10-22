@@ -181,6 +181,15 @@ export const Untitled: Story = {
   },
 };
 
+/** Opens New record, the form held in the story's canvas. */
+async function openNewRecord(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
+  return within(canvas.getByRole("form", { name: "New purchase request" }));
+}
+
 /**
  * New record, for one who may add one (OR-9): the attribute a record must have, which names it,
  * first, the rest under More fields; each problem the server names shows at its field, focus on
@@ -206,8 +215,7 @@ export const NewRecordWithProblems: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
-    const form = within(canvas.getByRole("form", { name: "New purchase request" }));
+    const form = await openNewRecord(canvas, userEvent);
     const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
     await expect(vendor).toHaveFocus();
     await expect(form.queryByRole("textbox", { name: /Sentinel amount/ })).toBeNull();
@@ -234,10 +242,7 @@ export const NewRecordDraft: Story = {
   name: "New record draft",
   args: { mayCreate: true },
   play: async ({ canvas, userEvent }) => {
-    const opened = async () => {
-      await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
-      return within(canvas.getByRole("form", { name: "New purchase request" }));
-    };
+    const opened = () => openNewRecord(canvas, userEvent);
     let form = await opened();
     await expect(form.queryByRole("button", { name: "Discard" })).toBeNull();
     await userEvent.keyboard("Sentinel draft");
@@ -267,8 +272,7 @@ export const NewRecordCreateMore: Story = {
       [/GET .*\/records/, () => json(200, { items: [recordRow(1)], next_cursor: null, total: 1 })],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
-    const form = within(canvas.getByRole("form", { name: "New purchase request" }));
+    const form = await openNewRecord(canvas, userEvent);
     await userEvent.click(form.getByRole("checkbox", { name: "Create more" }));
     const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
     await userEvent.type(vendor, "Sentinel made");

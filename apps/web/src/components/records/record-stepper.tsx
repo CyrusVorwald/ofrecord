@@ -10,7 +10,7 @@ import { records } from "@/lib/tables";
 import { RECORD_HEADING } from "./record-list";
 
 /** J and K step through the list a record was opened from, as Attio's record and Linear's issue do. */
-export const STEP_KEYS = { next: bind("j"), previous: bind("k") };
+const STEP_KEYS = { next: bind("j"), previous: bind("k") };
 
 /**
  * Where the record sits in the list it was opened from (wave 7, OR-8): Previous and Next record,

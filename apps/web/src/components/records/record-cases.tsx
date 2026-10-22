@@ -35,7 +35,7 @@ export function RecordCases({
   const rows = useStoredRows("case", data?.pages.flatMap((page) => page.items) ?? []).rows;
   const showProcess = new Set(rows.map((row) => row.process_id)).size > 1;
   return (
-    <Section title="Cases" className={className}>
+    <Section title="Cases" {...(className ? { className } : {})}>
       {!data ? (
         <Pending error={error} what="cases" />
       ) : rows.length === 0 ? (
