@@ -83,8 +83,7 @@ const sqlState = (error: unknown): string | undefined => {
 /**
  * The session ended while COMMIT was on its way or running, so whether the transaction committed is
  * unknown: never answered as busy, since trying again blind could apply it twice. It carries no
- * SQLSTATE of its own; `serverError` is the error the connection was lost with, as far as it is
- * seen (drizzle's failed rollback hides the one COMMIT itself received).
+ * SQLSTATE of its own; `serverError` is the error the server ended the session with.
  */
 export class CommitOutcomeUnknown extends Error {
   readonly serverError: unknown;
@@ -103,10 +102,10 @@ export class CommitOutcomeUnknown extends Error {
  * It holds the client itself, so a transaction whose session Postgres ended answers with the
  * server's error: drizzle's own rollback on the dead client fails first, and its "Failed query:
  * rollback" carries no code. The server's error reaches the client's listener when the session
- * ends between statements, and the failing statement, `fn`'s or COMMIT, when it ends during one, the
- * listener then seeing only the uncoded close; the first of these with a SQLSTATE is thrown, such as 25P03 for a
- * transaction idle past its limit or 57P01 for one an administrator or a failover ended, which
- * certainly rolled back and answer 503 to try again. A session that ends once `fn` has returned and
+ * ends between statements, and the failing statement when it ends during one, in `fn`, in a
+ * savepoint, or in COMMIT, which `watchFatal` records before drizzle hides it; the first error with
+ * a SQLSTATE is thrown, such as 25P03 for a transaction idle past its limit or 57P01 for one an
+ * administrator or a failover ended, which certainly rolled back and answer 503 to try again. A session that ends once `fn` has returned and
  * COMMIT is next answers CommitOutcomeUnknown, a 500. A client lost with no server error throws
  * the first error it emitted.
  */
@@ -116,11 +115,12 @@ export async function withSession<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   const client = await db.$client.connect();
+  const watched = watchFatal(client);
   let failed: unknown;
   let committing = false;
   try {
-    return await orm(client).transaction(async (tx) => {
-      await bindSession(client, session);
+    return await orm(watched).transaction(async (tx) => {
+      await bindSession(watched, session);
       try {
         const result = await fn(tx);
         // Lost before this, the session never saw COMMIT, so it rolled back.
@@ -140,4 +140,30 @@ export async function withSession<T>(
     // pg-pool discards a client that is no longer queryable.
     client.release();
   }
+}
+
+/**
+ * `client` with each statement watched: the first error of severity FATAL, the server's own word
+ * that it ended the session, is recorded as the client's lost error. A statement in a savepoint, or
+ * COMMIT, that the server ended rejects with that error, and drizzle then replaces it with its
+ * failed `rollback to savepoint` or rollback, while the client's listener sees only the uncoded
+ * close; this reads it at the source, before either. The client itself is left as it was.
+ */
+function watchFatal(client: PoolClient): PoolClient {
+  const query = (...args: unknown[]) => {
+    const result = (client.query as (...a: unknown[]) => unknown)(...args);
+    if (result instanceof Promise)
+      result.catch((error: unknown) => {
+        if ((error as { severity?: string })?.severity === "FATAL" && !lostConnection.has(client))
+          lostConnection.set(client, error as Error);
+      });
+    return result;
+  };
+  return new Proxy(client, {
+    get: (target, property) => {
+      if (property === "query") return query;
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }
