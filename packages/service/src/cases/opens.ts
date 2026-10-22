@@ -1,11 +1,12 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { OpenChannel } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
-import { type SQL, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { isGatedChannel } from "../drafts/tiers.ts";
 import { notFound, notPermitted } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
+import { jsonb } from "../sql.ts";
 import { inMyWork } from "./eligibility.ts";
 import { caseIn } from "./rows.ts";
 
@@ -26,14 +27,23 @@ export interface Opener {
   at: Date;
 }
 
-/** Inserts the first open the selection names: `assignment_id`, or the Version and its Document. */
-async function insertOpen(tx: Tx, o: Opener, selection: SQL): Promise<number> {
+/**
+ * Inserts the first opens the rows name, each with its own id: an `assignment_id`, or a Version and
+ * its Document. One statement for them all; an open already held is left as first recorded.
+ */
+async function insertOpens(
+  tx: Tx,
+  o: Opener,
+  opened: { assignment_id?: string; document_version_id?: string; document_id?: string }[],
+): Promise<number> {
+  if (opened.length === 0) return 0;
   const inserted = await rows<{ id: string }>(
     tx,
     sql`INSERT INTO case_opens (id, organization_id, project_id, case_id, actor_id, assignment_id, document_version_id, document_id, channel, opened_at, created_by_actor_id)
-        SELECT ${uuidv7()}::uuid, ${o.organizationId}::uuid, ${o.projectId}::uuid, ${o.caseId}::uuid, ${o.actorId}::uuid,
+        SELECT s.id, ${o.organizationId}::uuid, ${o.projectId}::uuid, ${o.caseId}::uuid, ${o.actorId}::uuid,
                s.assignment_id, s.document_version_id, s.document_id, ${o.channel}, ${o.at}::timestamptz, ${o.actorId}::uuid
-          FROM (${selection}) s
+          FROM jsonb_to_recordset(${jsonb(opened.map((row) => ({ id: uuidv7(), ...row })))})
+               AS s(id uuid, assignment_id uuid, document_version_id uuid, document_id uuid)
         ON CONFLICT DO NOTHING
         RETURNING id`,
   );
@@ -53,16 +63,11 @@ export async function openAssignments(tx: Tx, o: Opener, assignmentId?: string):
          WHERE a.case_id = ${o.caseId} AND a.status = 'open' AND ${which}
          ORDER BY a.id`,
   );
-  // One statement per Assignment, so each first open gets its own id.
-  let recorded = 0;
-  for (const a of found) {
-    recorded += await insertOpen(
-      tx,
-      o,
-      sql`SELECT ${a.id}::uuid AS assignment_id, NULL::uuid AS document_version_id, NULL::uuid AS document_id`,
-    );
-  }
-  return recorded;
+  return insertOpens(
+    tx,
+    o,
+    found.map((a) => ({ assignment_id: a.id })),
+  );
 }
 
 /**
@@ -80,11 +85,7 @@ export async function openEvidence(
          WHERE id = ${evidenceId} AND case_id = ${o.caseId} AND kind = 'document'`,
   );
   if (!item) return undefined;
-  return insertOpen(
-    tx,
-    o,
-    sql`SELECT NULL::uuid AS assignment_id, ${item.document_version_id}::uuid AS document_version_id, ${item.document_id}::uuid AS document_id`,
-  );
+  return insertOpens(tx, o, [item]);
 }
 
 /**
