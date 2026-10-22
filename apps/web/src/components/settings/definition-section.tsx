@@ -1,9 +1,11 @@
 import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Link, type LinkOptions, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { TextField, useProblems } from "@/components/fields";
 import { ListGroup, ListRow } from "@/components/list-rows";
@@ -23,6 +25,7 @@ export function DefinitionSection({
   create,
   empty,
   rows,
+  archived = [],
   page,
 }: {
   title: string;
@@ -32,6 +35,8 @@ export function DefinitionSection({
     | undefined;
   empty: string;
   rows: DefinitionRow[];
+  /** The archived (wave 7, AU-4), behind "Archived (n)", closed at first, as an object's attributes are. */
+  archived?: DefinitionRow[];
   page?: { link: (key: string) => LinkOptions; heading: string };
 }) {
   const navigate = useNavigate();
@@ -83,6 +88,24 @@ export function DefinitionSection({
           </li>
         ))}
       </ListGroup>
+      {archived.length > 0 && (
+        <Collapsible className="flex flex-col gap-2 text-muted-foreground">
+          <DisclosureTrigger>Archived ({archived.length})</DisclosureTrigger>
+          <CollapsibleContent render={<ul aria-label={`Archived ${title.toLowerCase()}`} />}>
+            {archived.map((r) => (
+              <li key={r.key}>
+                <ListRow
+                  layout="plain"
+                  {...(page ? { render: <Link {...page.link(r.key)} /> } : {})}
+                  className="max-md:flex-col max-md:items-start max-md:gap-1"
+                >
+                  {r.children}
+                </ListRow>
+              </li>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
     </Section>
   );
 }

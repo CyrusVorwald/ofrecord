@@ -34,6 +34,11 @@ describe("version drafts", () => {
     expect(draftIn("process", "")).toBeNull();
   });
 
+  it("keep the version a draft was restored from (AU-3)", () => {
+    const restored = { base_version_id: "v3", value: edited, restored_from_version_id: "v1" };
+    expect(draftIn("process", draftText(restored, base))).toEqual(restored);
+  });
+
   it("keep nothing once the draft equals what it was edited from, and say when one is too long", () => {
     expect(draftText({ base_version_id: "v1", value: structuredClone(base) }, base)).toBe("");
     expect(draftTooLong("x".repeat(VERSION_DRAFT_MAX + 1))).toBe(true);

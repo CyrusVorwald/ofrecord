@@ -13,7 +13,7 @@ import { formatDate, utcDay } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { sameDefinition } from "@/lib/process-draft";
 import type { PolicyVersion, Project } from "@/lib/tables";
-import { keptDraftList, type PolicyDraft, VERSION_PLACE } from "@/lib/version-drafts";
+import { keptDraftList, type PolicyDraft, restoreId, VERSION_PLACE } from "@/lib/version-drafts";
 import { useWrite } from "@/lib/writes";
 import { useCitingRequirements, usePolicy } from "./policy-page";
 
@@ -60,7 +60,16 @@ const draftOf = (version: PolicyVersion | undefined): PolicyDraft => ({
  * so one saved since is refused with the newer version's notice. A reader who may not save is told
  * why.
  */
-export function EditPolicy({ project, slug }: { project: Project; slug: string }) {
+export function EditPolicy({
+  project,
+  slug,
+  restore,
+}: {
+  project: Project;
+  slug: string;
+  /** An earlier version's number the draft opens as, its text and source in force from today (AU-3). */
+  restore?: number | undefined;
+}) {
   const { policy, version, versions, params, crumb } = usePolicy(project, slug);
   const refusal = useSaveRefusal(project, policy, "policy");
   const navigate = useNavigate();
@@ -77,6 +86,7 @@ export function EditPolicy({ project, slug }: { project: Project; slug: string }
     versions,
     starts,
     save,
+    restoreId(versions, policy.current_version_id, restore),
   );
   const cited = useCitingRequirements(project, policy.slug);
   useTodayForAKeptDay(draft);
@@ -99,6 +109,7 @@ export function EditPolicy({ project, slug }: { project: Project; slug: string }
           ...(value.effective_until ? { effective_until: value.effective_until } : {}),
           ...(value.source_url.trim() ? { source_url: value.source_url.trim() } : {}),
           base_version_id: draft.base,
+          ...(draft.restored ? { restored_from_version_id: draft.restored.id } : {}),
         },
         {
           onSuccess: leave,

@@ -773,6 +773,12 @@ const versionDraftsRoute: Route = [
   () => json(200, { items: [] }),
 ];
 
+/** What two process versions differ by: nothing, unless a story answers it itself (AU-3). */
+const compareRoute: Route = [
+  /^GET \/api\/v1\/projects\/[^/]+\/processes\/[^/]+\/compare\?/,
+  () => json(200, { changes: [] }),
+];
+
 export function mockApi(handlers: Route[]) {
   unsentSaved.length = 0;
   unsentKept = [];
@@ -789,6 +795,7 @@ export function mockApi(handlers: Route[]) {
       ...handlers,
       draftsRoute,
       versionDraftsRoute,
+      compareRoute,
     ].find(([pattern]) => pattern.test(line));
     return handler
       ? handler[1](request, body)
@@ -1068,6 +1075,7 @@ export const processVersion = (
   sentences: { requirements: {}, stages: {}, milestones: {} },
   changes: [],
   source: null,
+  restored_from_version_id: null,
   saved_by_actor_id: people.ada.id,
   open_cases: 0,
   created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
@@ -1641,6 +1649,7 @@ export const formVersion = (n: number, schema: FormSchema = purchaseForm): FormV
   version_number: n,
   schema,
   schema_version: 1,
+  restored_from_version_id: null,
   saved_by_actor_id: people.ada.id,
   created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
 });
@@ -1736,6 +1745,7 @@ export const policyVersion = (n: number, fields: Partial<PolicyVersion> = {}): P
   effective_from: "2026-01-01",
   effective_until: null,
   source_url: null,
+  restored_from_version_id: null,
   saved_by_actor_id: people.ada.id,
   created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
   ...fields,

@@ -1,11 +1,19 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
+import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
-import { columns, OtherDrafts, useEditEntry, useSaveRefusal } from "@/components/version-editor";
+import {
+  columns,
+  OtherDrafts,
+  useDefines,
+  useEditEntry,
+  useSaveRefusal,
+} from "@/components/version-editor";
 import {
   CurrentVersionLink,
+  restoredFacts,
   savedFacts,
   VersionSection,
   VersionsList,
@@ -112,6 +120,12 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
   const { form, versions, targets, params, crumb } = useForm(project, slug);
   const current = versions.find((v) => v.id === form.current_version_id);
   const editable = useSaveRefusal(project, form, "form") === null;
+  const lifecycle = useDefinitionLifecycle({
+    kind: "form",
+    row: form,
+    projectId: project.id,
+    editable: useDefines(project, form, "form"),
+  });
   const edit = useEditEntry({
     editable,
     kind: "form",
@@ -127,8 +141,14 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
       heading={form.name}
       headingId="form-heading"
       subtitle={<OtherDrafts kind="form" id={form.id} enabled={editable} />}
-      actions={edit}
+      actions={
+        <>
+          {edit}
+          {lifecycle.menu}
+        </>
+      }
     >
+      {lifecycle.panel}
       {current ? (
         <VersionSection number={current.version_number}>
           <FormFields schema={current.schema} targets={targets} />
@@ -167,13 +187,32 @@ export function FormVersionPage({
   const { form, versions, targets, params, crumb } = useForm(project, slug);
   const version = versions.find((v) => v.version_number === number) as FormVersion;
   const current = versions.find((v) => v.id === form.current_version_id);
+  const navigate = useNavigate();
+  const editable = useSaveRefusal(project, form, "form") === null;
+  const restore = useEditFromVersion({
+    kind: "form",
+    id: form.id,
+    number,
+    editable: editable && version !== current,
+    open: () =>
+      void navigate({
+        to: "/projects/$projectSlug/forms/$formSlug/edit",
+        params,
+        search: { restore: number },
+      }),
+  });
   return (
     <ProjectPage
       crumbs={useDefinitionCrumbs(project, crumb, `Version ${number}`)}
       heading={form.name}
       headingId="form-heading"
+      actions={restore.action}
     >
-      <VersionSection number={number} facts={savedFacts(version)}>
+      {restore.confirm}
+      <VersionSection
+        number={number}
+        facts={[...savedFacts(version), ...restoredFacts(version, versions)]}
+      >
         {current && current !== version && (
           <CurrentVersionLink
             number={current.version_number}

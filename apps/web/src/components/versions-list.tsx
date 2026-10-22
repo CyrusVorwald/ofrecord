@@ -14,6 +14,15 @@ export const savedFacts = (version: { created_at: string; saved_by_actor_id: str
   ["Saved by", <ActorName key="by" id={version.saved_by_actor_id} />],
 ];
 
+/** "Restored from: Version 2" for a version saved from an earlier one (wave 7, AU-3); nothing otherwise. */
+export const restoredFacts = (
+  version: { restored_from_version_id?: string | null | undefined },
+  versions: readonly { id: string; version_number: number }[],
+): Fact[] => {
+  const from = versions.find((v) => v.id === version.restored_from_version_id);
+  return from ? [["Restored from", `Version ${from.version_number}`]] : [];
+};
+
 /** The way from an earlier version's page to the current one, drawn by `link`. */
 export const CurrentVersionLink = ({ link, number }: { link: LinkRender; number: number | null }) =>
   link({ className: cn(textLink, "self-start"), children: `Current version: ${number}` });

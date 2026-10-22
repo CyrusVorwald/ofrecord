@@ -34,6 +34,7 @@ import {
   purchasing,
   session,
   withShell,
+  withToaster,
 } from "@/testing/stories";
 import { ProcessPage } from "./process-page";
 
@@ -377,5 +378,114 @@ export const AnotherAdminsDraft: Story = {
     await expect(
       await canvas.findByText(/has an unsaved draft, changed 2 hours ago\.$/),
     ).toHaveTextContent("Ada Approver has an unsaved draft, changed 2 hours ago.");
+  },
+};
+
+/** The header's More menu (AU-4), as Attio's workflow menu: Rename, Duplicate, and Archive. */
+export const MoreMenu: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "More actions for Purchase request" }),
+    );
+    const menu = within(await screen.findByRole("menu"));
+    await expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Rename",
+      "Duplicate",
+      "Archive",
+    ]);
+  },
+};
+
+/** Archive is at once, said in a toast with Undo, which restores it (AU-4; Notion's "Archived page"). */
+export const Archive: Story = {
+  decorators: [withToaster],
+  beforeEach: () =>
+    mockApi([
+      [
+        /^POST .*\/processes\/[^/]+\/archive$/,
+        () =>
+          Response.json(processListItem({ archived_at: "2026-10-22T12:00:00.000Z" }), {
+            status: 200,
+          }),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "More actions for Purchase request" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    await expect(await screen.findByText("Archived Purchase request")).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+  },
+};
+
+/** An archived process says so under its name, with Restore; Edit and the menu are gone. */
+export const ArchivedProcess: Story = {
+  parameters: {
+    queries: [
+      ...queries(),
+      [
+        processList(PROJECT_ID).queryKey,
+        page([
+          processListItem({
+            current_version_id: current.id,
+            current_version_number: 3,
+            archived_at: "2026-10-20T12:00:00.000Z",
+          }),
+        ]),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        "Archived on 20 October 2026. No new case starts under it; open cases run on.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Restore" })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "More actions for Purchase request" }),
+    ).toBeNull();
+  },
+};
+
+/** Rename opens the name in place; saved, a toast names the new name with Undo. */
+export const Rename: Story = {
+  decorators: [withToaster],
+  beforeEach: () =>
+    mockApi([
+      [
+        /^PATCH .*\/processes\/[^/]+$/,
+        (_request, body) => Response.json(processListItem({ name: String(body.name) })),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "More actions for Purchase request" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const name = await canvas.findByRole("textbox", { name: "Name" });
+    await expect(name).toHaveFocus();
+    await userEvent.clear(name);
+    await userEvent.type(name, "Purchases{Enter}");
+    await expect(await screen.findByText("Renamed Purchase request to Purchases")).toBeVisible();
+  },
+};
+
+/** Duplicate asks for a name and a slug, the slug following the name until it is edited. */
+export const Duplicate: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "More actions for Purchase request" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    const form = within(await canvas.findByRole("form", { name: "Duplicate Purchase request" }));
+    const name = form.getByRole("textbox", { name: "Name" });
+    await expect(name).toHaveValue("Copy of Purchase request");
+    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("purchase-request-copy");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Travel request");
+    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-request");
   },
 };

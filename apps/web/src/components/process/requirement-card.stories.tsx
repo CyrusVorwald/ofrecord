@@ -12,6 +12,7 @@ import {
   opened,
   PROCESS_ID,
   page,
+  people,
   purchaseDefinition,
   sentinelOutcomes,
   sentinelSentences,
@@ -738,6 +739,50 @@ export const AccessCodeForAParty: Story = {
       expect(
         partyChecked.at(-1)?.requirements.find((r) => r.id === "documents")?.requireAccessCode,
       ).toBe(true),
+    );
+  },
+};
+
+/**
+ * Who is asked counts each role's people in the project (AU-8), as ServiceNow names the approvers a
+ * choice reaches, and under it says who is asked now, from the last check.
+ */
+export const WhoIsAskedCounts: Story = {
+  beforeEach: api(
+    [
+      [
+        /POST .*\/process-check$/,
+        (_request, body) =>
+          json(200, {
+            findings: [],
+            blocking: false,
+            sentences: sentinelSentences(body.definition as ProcessDefinition),
+            outcomes: sentinelOutcomes(body.definition as ProcessDefinition),
+            changes: [],
+            checks_unavailable: null,
+            role_holders: {
+              Requester: [people.rowan.id],
+              Finance: [people.ada.id, people.rowan.id],
+              Legal: [people.ada.id],
+              Viewer: [],
+            },
+          }),
+      ],
+    ],
+    { draft: parallel },
+  ),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
+    await userEvent.click(card(canvas, "legal"));
+    const fields = opened(canvas, "Sentinel legal review");
+    const asked = fields.getByRole("combobox", { name: "Who is asked" });
+    await waitFor(() =>
+      expect(within(asked).getByRole("option", { name: "Legal · 1 person" })).toBeTruthy(),
+    );
+    await expect(within(asked).getByRole("option", { name: "Finance · 2 people" })).toBeTruthy();
+    await expect(within(asked).getByRole("option", { name: "Viewer · no one" })).toBeTruthy();
+    await expect(await fields.findByText(/^Asked now:/)).toHaveTextContent(
+      "Asked now: Ada Approver",
     );
   },
 };

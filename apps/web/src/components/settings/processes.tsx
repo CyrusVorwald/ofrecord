@@ -4,9 +4,28 @@ import { useId, useState } from "react";
 import { problemAt, Select, selectOptions } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
-import { objectList, type Project, processList } from "@/lib/tables";
+import { objectList, type ProcessListItem, type Project, processList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DefinitionSection, NewDefinition } from "./definition-section";
+import { archivedByName } from "./definitions";
+
+/** A process's row: its name, its current version, and its open cases. */
+const row = (p: ProcessListItem) => ({
+  key: p.slug,
+  children: (
+    <>
+      <span className="min-w-0 font-medium break-words">{p.name}</span>
+      <span className="text-muted-foreground">
+        {p.current_version_number === null
+          ? "No version yet"
+          : `Version ${p.current_version_number}`}
+      </span>
+      <span className="text-muted-foreground md:ml-auto">
+        Open cases <span className="text-foreground">{p.open_cases}</span>
+      </span>
+    </>
+  ),
+});
 
 /**
  * The project's processes, by name, each a link to its page with its current version and open
@@ -39,22 +58,8 @@ export function Processes({ project }: { project: Project }) {
         }),
         heading: "process-heading",
       }}
-      rows={processes.map((p) => ({
-        key: p.slug,
-        children: (
-          <>
-            <span className="min-w-0 font-medium break-words">{p.name}</span>
-            <span className="text-muted-foreground">
-              {p.current_version_number === null
-                ? "No version yet"
-                : `Version ${p.current_version_number}`}
-            </span>
-            <span className="text-muted-foreground md:ml-auto">
-              Open cases <span className="text-foreground">{p.open_cases}</span>
-            </span>
-          </>
-        ),
-      }))}
+      rows={processes.filter((p) => !p.archived_at).map(row)}
+      archived={archivedByName(processes).map(row)}
     />
   );
 }

@@ -2,7 +2,8 @@ import type { ImpactPolicy, Requirement } from "@ofrecord/schemas";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { ActorName } from "@/components/actor-name";
 import { fieldId } from "@/components/card-stack";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Check, Select, selectOptions, TextField } from "@/components/fields";
@@ -110,11 +111,12 @@ export function PolicyField<P extends Policy>({
   policy: P | undefined;
   kinds: PolicyKind[];
   none?: string;
-  editing: Pick<Editing, "objectId" | "processId">;
+  editing: Pick<Editing, "objectId" | "processId" | "holders">;
   problem: string | undefined;
   onChange: (policy: P | undefined) => void;
 }) {
   const roles = useSuspenseQuery(roleList).data.items.map((r) => r.name);
+  const held = editing.holders;
   const chosen = choiceOf(policy);
   const role = policy && "role" in policy ? policy.role : "";
   const choose = (value: string) => {
@@ -134,7 +136,7 @@ export function PolicyField<P extends Policy>({
         {none && <NativeSelectOption value="">{none}</NativeSelectOption>}
         {!none && !chosen && <NativeSelectOption value="">Choose a role</NativeSelectOption>}
         {selectOptions([
-          ...roles.map((r): [string, string] => [r, r]),
+          ...roles.map((r): [string, string] => [r, held ? roleWithPeople(r, held[r]) : r]),
           ...keptChoice(role, roles),
           ...kinds
             .filter((k) => k !== "role")
@@ -151,6 +153,46 @@ export function PolicyField<P extends Policy>({
         />
       )}
     </>
+  );
+}
+
+/**
+ * A role as "Who is asked" offers it, with how many people a pool on it asks in the project now
+ * (wave 7, AU-8), as ServiceNow names the approvers a choice reaches: "Finance · 2 people",
+ * "Viewer · no one".
+ */
+export const roleWithPeople = (role: string, people: readonly string[] | undefined) =>
+  `${role} · ${!people?.length ? "no one" : people.length === 1 ? "1 person" : `${people.length} people`}`;
+
+/**
+ * Who a role pool asks now, under "Who is asked" (AU-8): "Asked now: Fran Finance, Sam Lee", or that
+ * no one holds the role in the project; nothing until the check answers or for another policy.
+ */
+export function AskedNow({
+  policy,
+  holders,
+}: {
+  policy: Policy | undefined;
+  holders: Record<string, string[]> | undefined;
+}) {
+  if (!policy || !("role" in policy) || !holders || !policy.role) return null;
+  const people = holders[policy.role] ?? [];
+  return (
+    <p className="text-xs text-muted-foreground">
+      {people.length ? (
+        <>
+          Asked now:{" "}
+          {people.map((id, i) => (
+            <Fragment key={id}>
+              {i > 0 && ", "}
+              <ActorName id={id} />
+            </Fragment>
+          ))}
+        </>
+      ) : (
+        `Asked now: no one holds ${policy.role} in this project.`
+      )}
+    </p>
   );
 }
 
