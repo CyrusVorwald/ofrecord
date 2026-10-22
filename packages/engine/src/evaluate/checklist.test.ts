@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withRequirement } from "../fixtures/purchase-request.ts";
-import { actors, at, caseWith, decision, document } from "../fixtures/state.ts";
+import { actors, at, caseWith, change, decision, document } from "../fixtures/state.ts";
 import { evaluate } from "./index.ts";
 
 // The conditions of a decision, as GitHub's merge box lists them above Merge (docs/case-model.md,
@@ -74,6 +74,22 @@ describe("checklistOf", () => {
     ]);
   });
 
+  it("says a requirement it waited for is satisfied, or was waived", () => {
+    const dependency = (state: ReturnType<typeof caseWith>) =>
+      checklist(state, "budget")?.find((l) => l.kind === "dependencies");
+    expect(dependency(caseWith({ decisions: [decision(2, "documents", "ana")] }))).toEqual({
+      kind: "dependencies",
+      met: true,
+      sentence: "Quote and justification is satisfied.",
+    });
+    const waived = change(2, { kind: "waived", requirementId: "documents", reason: "Covered." });
+    expect(dependency(caseWith({ changes: [waived] }))).toEqual({
+      kind: "dependencies",
+      met: true,
+      sentence: "Quote and justification was waived.",
+    });
+  });
+
   it("marks a deadline that passed as not met", () => {
     const late = caseWith({ decisions: reviewed });
     const lines = evaluate(late, at(5000), actors.kim, "kim").requirements.find(
@@ -104,6 +120,11 @@ describe("checklistOf", () => {
       met: true,
       sentence: "Your decision completes Approval.",
     });
+    // An Actor the case names nowhere is "someone", as every other sentence says.
+    const named = { ...state, names: { ...state.names, actors: { kim: "Kim Chen" } } };
+    expect(checklist(named, "approval")?.find((l) => l.kind === "others")?.sentence).toBe(
+      "2 more approvals are needed. Kim Chen and someone are asked.",
+    );
   });
 
   it("is empty once the requirement is no longer to be worked", () => {

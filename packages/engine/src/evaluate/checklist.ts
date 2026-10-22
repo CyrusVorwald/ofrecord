@@ -3,7 +3,7 @@ import type { CaseState } from "../state.ts";
 import { isWorkable } from "../status.ts";
 import { capitalize, count, joinNames, theMilestone } from "../text.ts";
 import { barredRefusal } from "./actions.ts";
-import { dueSentenceOf, waitingOn } from "./explain.ts";
+import { dueSentenceOf, remaining, waitingOn } from "./explain.ts";
 import { actorName, milestoneName, requirementName, waitsFor } from "./names.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
@@ -138,9 +138,8 @@ function otherLines(
   state: CaseState,
   reader: string | undefined,
 ): ChecklistLine[] {
-  const { needed, deciders } = a.decisions;
-  if (needed <= 1) return [];
-  const pending = Math.max(0, needed - Math.min(deciders.size, needed));
+  if (a.decisions.needed <= 1) return [];
+  const { pending } = remaining(a);
   const waiting = waitingOn(a);
   const after = reader && waiting.includes(reader) ? pending - 1 : pending;
   if (after <= 0)
@@ -154,7 +153,9 @@ function otherLines(
       },
     ];
   const more = `${count(after, `more ${a.spec.kind}`)} ${after === 1 ? "is" : "are"} needed.`;
-  const others = waiting.filter((id) => id !== reader).map((id) => state.names.actors[id] ?? id);
+  const others = waiting
+    .filter((id) => id !== reader)
+    .map((id) => actorName(state.names.actors, id));
   const asked = others.length
     ? ` ${joinNames(others)} ${others.length === 1 ? "is" : "are"} asked.`
     : "";
