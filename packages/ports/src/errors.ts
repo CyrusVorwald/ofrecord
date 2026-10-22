@@ -161,6 +161,11 @@ const FINAL = new Set<PortErrorCode>([
 export const isFinal = (error: unknown): boolean =>
   error instanceof PortError && FINAL.has(error.code);
 
+/** Refuses `invalid_input` naming every problem, before anything is sent. */
+export function refuseInput(problems: string[]): void {
+  if (problems.length) throw new PortError("invalid_input", problems.join(" "));
+}
+
 export function isPortError<C extends PortErrorCode>(
   error: unknown,
   code?: C,

@@ -10,6 +10,7 @@ import {
   type ModelPort,
   PortError,
   type Question,
+  refuseInput,
   vendorClient,
   visibleText,
 } from "@ofrecord/ports";
@@ -186,8 +187,7 @@ export function jevModel(options: JevModelOptions): ModelPort {
   return {
     describe: () => description,
     async answer(input) {
-      const problems = answerInputProblems(input);
-      if (problems.length) throw new PortError("invalid_input", problems.join(" "));
+      refuseInput(answerInputProblems(input));
       return post(options, input);
     },
   };

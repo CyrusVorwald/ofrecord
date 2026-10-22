@@ -12,6 +12,7 @@ import {
   type ModelPort,
   PortError,
   type Question,
+  refuseInput,
   type StatePart,
 } from "@ofrecord/ports";
 
@@ -138,8 +139,7 @@ export async function fixtureModel(options: FixtureModelOptions): Promise<ModelP
   return {
     describe: () => description,
     async answer(input) {
-      const refused = answerInputProblems(input);
-      if (refused.length) throw new PortError("invalid_input", refused.join(" "));
+      refuseInput(answerInputProblems(input));
       await answerAfter(latencyMs, input.timeoutMs);
       const answers = input.questions.map((q): Answer => {
         if (!description.answerTypes.includes(q.type)) return { id: q.id, type: "unsupported" };
