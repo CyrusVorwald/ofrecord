@@ -68,6 +68,8 @@ describe("insights", () => {
     expect(nextBucket("2026-10-12", "week")).toBe("2026-10-19");
     expect(nextBucket("2026-01-31", "day")).toBe("2026-02-01");
     expect(nextBucket("2026-12-01", "month")).toBe("2027-01-01");
+    // A month from the 31st is the next month's last day, never a day of the month after.
+    expect(nextBucket("2026-01-31", "month")).toBe("2026-02-28");
     expect(nextBucket("2026-10-01", "quarter")).toBe("2027-01-01");
     expect(nextBucket("2026-01-01", "year")).toBe("2027-01-01");
     expect(bucketLabel("2026-10-12", "day")).toBe("12 Oct");
