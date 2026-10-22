@@ -43,8 +43,9 @@ One `system` Actor exists per Organization, and one `check` Actor (A), created w
 | `attributes` | `owner_kind` (`object` \| `process`), `object_id` or `process_id`, `name`, `slug`, `type`, `is_required`, `is_unique`, `is_multi_value`, `is_builtin`, `default_value`, `config` (jsonb), `archived_at` | follows owner | 1 |
 | `records` | `object_id`, `project_id` (null for Records of Organization-level Objects), `archived_at` | org (+project) | 1 |
 | `attribute_values` | below | follows record or case | 1 |
+| `import_jobs` | `project_id` (the Object's), `target` (`records`; Cases when `import-tracker` comes), `object_id`, `file_name`, `columns` and `rows` (jsonb, the file's header and its rows of text as read), `row_count`, `mapping` (jsonb, each column's Attribute key or null), `outcome` (jsonb, once applied: each row's outcome and Record, each updated Record's values before), `status` (`draft`, `applied`, `undone`), `applied_by_actor_id`, `applied_at`, `undo_until`, `undone_by_actor_id`, `undone_at`, `settled_at` (wave 7, OR-7: a spreadsheet's import, never deleted, so who imported what stays) | org (+project) | 1 |
 
-`archived_at` on objects, records, processes, forms, policies, and document types is reserved: Phase 1 has no operation that archives them, so it is always null, and the grant to set it arrives with that operation.
+`archived_at` on processes, forms, policies, and document types is reserved: Phase 1 has no operation that archives them, so it is always null, and the grant to set it arrives with that operation. A Record's is set by an import's Undo alone (wave 7), which archives the Records the import created; an archived Record leaves its Object's list from that instant, and its values are closed then.
 
 **Party** is a built-in Organization-level Object (`slug = 'party'`) with Attributes `name`, `kind` (person \| organization), `email` (multi-value), `phone` (multi-value), `address`, `external_id`. Users may add Attributes to it and may not archive the built-in ones.
 
