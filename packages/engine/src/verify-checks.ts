@@ -1,4 +1,5 @@
 import type { Check, CheckAnswer, CheckInput, Finding, ProcessDefinition } from "@ofrecord/schemas";
+import { checksCeilings } from "@ofrecord/schemas/lists";
 import { checkInputs, checksOf } from "./checks.ts";
 import type { Normalized, NormalizedRequirement } from "./definition.ts";
 import { findings } from "./findings.ts";
@@ -50,10 +51,9 @@ const typePhrases: Record<string, string> & Record<keyof typeof comparable, stri
   list: "a list",
 };
 
-const settingRank: Record<CheckCeiling, number> = { off: 0, advise: 1, require: 2, decide: 3 };
-
-/** Whether `a` allows more than `b`, in the order off, advise, require, decide. */
-const above = (a: CheckCeiling, b: CheckCeiling): boolean => settingRank[a] > settingRank[b];
+/** Whether `a` allows more than `b`, in the schemas' order: off, advise, require, decide. */
+const above = (a: CheckCeiling, b: CheckCeiling): boolean =>
+  checksCeilings.indexOf(a) > checksCeilings.indexOf(b);
 
 function attached(n: Normalized, references: References): Attached[] {
   const types = bySlug(references.documentTypes);
