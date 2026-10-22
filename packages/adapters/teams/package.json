@@ -15,7 +15,8 @@
   "dependencies": {
     "@microsoft/teams.cards": "catalog:",
     "@ofrecord/ports": "workspace:*",
-    "jose": "catalog:"
+    "jose": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",

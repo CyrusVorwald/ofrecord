@@ -2,6 +2,7 @@ import {
   type Answered,
   type Clock,
   isJsonObject,
+  type JsonObject,
   jsonAt,
   type MeetingPlatformPort,
   PLATFORM_TRANSCRIPT_MAX_BYTES,
@@ -15,7 +16,9 @@ import {
   type PortErrorCode,
   textOf,
   vendorClient,
+  vendorShape,
 } from "@ofrecord/ports";
+import { z } from "zod";
 import type { TeamsCloud } from "./cloud.ts";
 import { listOf } from "./graph.ts";
 import { graphTokens, withToken } from "./token.ts";
@@ -47,12 +50,14 @@ const WHO = "Microsoft Graph API";
 /** Unattributed WebVTT, which Graph serves when the tenant turned speaker attribution off. */
 const UNATTRIBUTED = "application/vnd.microsoft.graph.transcript+text";
 
-type Json = Record<string, unknown>;
-const text = (v: unknown): string | null => textOf(v) ?? null;
-const objectAt = (v: unknown, ...path: string[]): Json => {
-  const found = jsonAt(v, ...path);
-  return isJsonObject(found) ? found : {};
-};
+/** What the adapter reads of an `onlineMeeting`: its id, which every later path names. */
+const OnlineMeeting = z.looseObject({ id: z.string().min(1) });
+/** What the adapter reads of a `subscription` Graph made or renewed. */
+const Subscription = z.looseObject({
+  id: z.string().min(1),
+  expirationDateTime: z.iso.datetime({ offset: true }),
+});
+const Renewed = Subscription.pick({ expirationDateTime: true });
 
 /** Graph's refusal by status and its error's code, never echoing its message to a person. */
 export function graphRefusal({ status, text }: Pick<Answered, "status" | "text">): PortErrorCode {
@@ -71,53 +76,52 @@ const graph = vendorClient({ who: WHO, timeoutMs: 10_000, refusal: graphRefusal 
 const lowerEscapes = (url: string) => url.replace(/%[0-9A-F]{2}/g, (e) => e.toLowerCase());
 
 function participant(p: unknown, organizer: boolean): PlatformParticipant | null {
-  const user = objectAt(p, "identity", "user");
-  const id = text(user.id);
+  const id = textOf(jsonAt(p, "identity", "user", "id"));
   if (!id) return null;
   return {
     platformId: id.toLowerCase(),
-    name: text(user.displayName),
-    email: text(jsonAt(p, "upn")),
+    name: textOf(jsonAt(p, "identity", "user", "displayName")) ?? null,
+    email: textOf(jsonAt(p, "upn")) ?? null,
     organizer,
   };
 }
 
-function meetingOf(tenantId: string, organizerId: string, m: Json): PlatformMeeting {
-  const parts = objectAt(m, "participants");
-  const attendees = Array.isArray(parts.attendees) ? parts.attendees : [];
+function meetingOf(tenantId: string, organizerId: string, found: JsonObject): PlatformMeeting {
+  const m = vendorShape(OnlineMeeting, found, WHO);
+  const parts = jsonAt(m, "participants");
   return {
     tenantId,
     organizerId,
-    meetingId: String(m.id),
-    title: text(m.subject),
-    startsAt: text(m.startDateTime),
-    endsAt: text(m.endDateTime),
+    meetingId: m.id,
+    title: textOf(m.subject) ?? null,
+    startsAt: textOf(m.startDateTime) ?? null,
+    endsAt: textOf(m.endDateTime) ?? null,
     participants: [
-      participant(parts.organizer, true),
-      ...attendees.map((a) => participant(a, false)),
+      participant(jsonAt(parts, "organizer"), true),
+      ...listOf(jsonAt(parts, "attendees")).map((a) => participant(a, false)),
     ].filter(
       (p): p is PlatformParticipant => p !== null && (p.organizer || p.platformId !== organizerId),
     ),
   };
 }
 
-function summaryOf(insight: Json): PlatformSummary {
+function summaryOf(insight: JsonObject): PlatformSummary {
   const notes = listOf(insight.meetingNotes);
   const items = listOf(insight.actionItems);
   return {
     id: String(insight.id),
     notes: notes.map((n) => ({
-      title: text(n.title) ?? "",
-      text: text(n.text) ?? "",
+      title: textOf(n.title) ?? "",
+      text: textOf(n.text) ?? "",
       points: listOf(n.subpoints).map((p) => ({
-        title: text(p.title) ?? "",
-        text: text(p.text) ?? "",
+        title: textOf(p.title) ?? "",
+        text: textOf(p.text) ?? "",
       })),
     })),
     actionItems: items.map((a) => ({
-      title: text(a.title) ?? "",
-      text: text(a.text) ?? "",
-      owner: text(a.ownerDisplayName),
+      title: textOf(a.title) ?? "",
+      text: textOf(a.text) ?? "",
+      owner: textOf(a.ownerDisplayName) ?? null,
     })),
   };
 }
@@ -143,13 +147,13 @@ export function graphNotifications(body: string): PlatformNotifications {
   return {
     events: value.map((v) => {
       const n = isJsonObject(v) ? v : {};
-      const subscriptionId = text(n.subscriptionId);
+      const subscriptionId = textOf(n.subscriptionId);
       if (!subscriptionId)
         throw new PortError("invalid_input", "A notification names no subscription.");
-      const word = text(n.lifecycleEvent) ?? text(n.changeType) ?? "";
+      const word = textOf(n.lifecycleEvent) ?? textOf(n.changeType) ?? "";
       return {
         subscriptionId,
-        secret: text(n.clientState),
+        secret: textOf(n.clientState) ?? null,
         kind: Object.hasOwn(GRAPH_EVENTS, word)
           ? (GRAPH_EVENTS[word] as PlatformEventKind)
           : "missed",
@@ -216,8 +220,8 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
       return listOf(listed.value)
         .map((t) => ({
           id: String(t.id),
-          createdAt: text(t.createdDateTime) ?? "",
-          endsAt: text(t.endDateTime),
+          createdAt: textOf(t.createdDateTime) ?? "",
+          endsAt: textOf(t.endDateTime) ?? null,
         }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
@@ -250,10 +254,15 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
             const path = `copilot/${meetingPath(ref)}/aiInsights`;
             try {
               const listed = await call(ref.tenantId, path);
-              const first = listOf(listed.value).at(-1) ?? {};
-              if (!text(first.id)) return null;
+              // The newest insight by when it was made, since Graph promises no order.
+              const newest = listOf(listed.value)
+                .filter((i) => textOf(i.id))
+                .sort((a, b) =>
+                  String(b.createdDateTime ?? "").localeCompare(String(a.createdDateTime ?? "")),
+                )[0];
+              if (!newest) return null;
               return summaryOf(
-                await call(ref.tenantId, `${path}/${encodeURIComponent(String(first.id))}`),
+                await call(ref.tenantId, `${path}/${encodeURIComponent(String(newest.id))}`),
               );
             } catch (error) {
               // No Copilot licence, or none made: no summary, which is not a failure.
@@ -277,10 +286,8 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
           clientState: to.secret,
         }),
       });
-      return {
-        id: String(made.id),
-        expiresAt: new Date(String(made.expirationDateTime)),
-      };
+      const { id, expirationDateTime } = vendorShape(Subscription, made, WHO);
+      return { id, expiresAt: new Date(expirationDateTime) };
     },
 
     async renew(tenantId, subscriptionId, expiresAt) {
@@ -288,7 +295,7 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
         method: "PATCH",
         body: JSON.stringify({ expirationDateTime: expiresAt.toISOString() }),
       });
-      return { expiresAt: new Date(String(renewed.expirationDateTime)) };
+      return { expiresAt: new Date(vendorShape(Renewed, renewed, WHO).expirationDateTime) };
     },
 
     async unsubscribe(tenantId, subscriptionId) {

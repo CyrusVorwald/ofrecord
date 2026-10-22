@@ -258,6 +258,32 @@ describe("graph meetings", () => {
     expect(error.message).toBe("The Microsoft Graph API answered 403.");
   });
 
+  it("reads the newest Copilot insight by when it was made, whatever order Graph lists them in", async () => {
+    const graph = port();
+    const m = await graph.resolve(fake.graph.joinUrl("transcribed"));
+    graphAnswer = Response.json({
+      value: [
+        { id: "aiinsight-earlier", createdDateTime: "2026-10-15T09:00:00Z" },
+        { id: "aiinsight-ferncliff-1", createdDateTime: "2026-10-15T14:42:10Z" },
+        { id: "aiinsight-earliest", createdDateTime: "2026-10-14T09:00:00Z" },
+      ],
+    });
+    expect((await graph.summary?.(m))?.id).toBe("aiinsight-ferncliff-1");
+  });
+
+  it("refuses an answer that lacks a field the adapter relies on as provider_error, never as an Invalid Date", async () => {
+    const graph = port();
+    const m = await graph.resolve(fake.graph.joinUrl("transcribed"));
+    graphAnswer = Response.json({ id: "subscription-1" }, { status: 201 });
+    const to = { deliverTo: "https://ofrecord.test/n", secret: "s", expiresAt: new Date() };
+    await expect(graph.subscribe(m, to)).rejects.toMatchObject({ code: "provider_error" });
+    graphAnswer = Response.json({ value: [{ subject: "No id" }] });
+    await expect(graph.resolve(fake.graph.joinUrl("transcribed"))).rejects.toMatchObject({
+      code: "provider_error",
+      message: "The Microsoft Graph API answered a body OfRecord cannot read.",
+    });
+  });
+
   it("refuses a notification that names no subscription", () => {
     expect(() => graphNotifications('{"value":[{"clientState":"x"}]}')).toThrow(PortError);
   });

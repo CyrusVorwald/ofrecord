@@ -12,6 +12,9 @@
     "typecheck": "tsc",
     "test": "vitest run"
   },
+  "dependencies": {
+    "zod": "catalog:"
+  },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
     "@types/node": "catalog:",
