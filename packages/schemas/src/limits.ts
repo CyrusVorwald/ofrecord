@@ -3,19 +3,6 @@
 /** The longest comment, in characters: a comment is a remark, and a longer text is a document. */
 export const COMMENT_MAX = 10_000;
 
-/**
- * The longest search a person types, in characters: its own limit, though it equals a slug's
- * (`MAX_SLUG_LENGTH`), which the web's search fields still read.
- */
-export const SEARCH_QUERY_MAX = 100;
-
-/** The most fields a form an author saves holds, and the longest label one of them has. */
-export const FORM_FIELDS_MAX = 200;
-export const FORM_LABEL_MAX = 200;
-
-/** The most capture rules a process's meeting settings hold. */
-export const CAPTURE_RULES_MAX = 20;
-
 /** The longest reason given to submit past a held Check, in characters. */
 export const CHECK_REASON_MAX = 2000;
 
