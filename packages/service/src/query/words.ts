@@ -79,36 +79,47 @@ async function namesFor(
 ) {
   const ids = namedIds(filter, catalog, subject);
   const names = new Map<string, string>();
-  const processes = await rows<{ id: string; name: string }>(
-    ctx.tx,
-    sql`SELECT id::text, name FROM processes WHERE id = ANY(${uuidArray([...ids.process])})`,
+  // Each lookup runs only for ids the filter names: most name none of most kinds.
+  const read = <T>(found: Set<string>, query: () => Promise<T[]>) =>
+    found.size === 0 ? Promise.resolve([]) : query();
+  const processes = await read(ids.process, () =>
+    rows<{ id: string; name: string }>(
+      ctx.tx,
+      sql`SELECT id::text, name FROM processes WHERE id = ANY(${uuidArray([...ids.process])})`,
+    ),
   );
   for (const p of processes) names.set(p.id, p.name);
   for (const [id, name] of Object.entries(await actorNames(ctx.tx, [...ids.person])))
     names.set(id, name);
-  const records = await recordDisplayNames(
-    ctx.tx,
-    [...ids.record].map((record_id) => ({ record_id, number: 0 })),
-    null,
-  );
-  for (const id of ids.record) names.set(id, records.text(id) ?? "A record");
-  const parts = await rows<{ id: string; name: string }>(
-    ctx.tx,
-    // The current version's name, else the newest version that had the part: a Requirement since
-    // removed keeps the name it was decided under (wave 6, Insights).
-    sql`SELECT DISTINCT ON (x->>'id') x->>'id' AS id, x->>'name' AS name
+  if (ids.record.size > 0) {
+    const records = await recordDisplayNames(
+      ctx.tx,
+      [...ids.record].map((record_id) => ({ record_id, number: 0 })),
+      null,
+    );
+    for (const id of ids.record) names.set(id, records.text(id) ?? "A record");
+  }
+  const parts = await read(ids.part, () =>
+    rows<{ id: string; name: string }>(
+      ctx.tx,
+      // The current version's name, else the newest version that had the part: a Requirement since
+      // removed keeps the name it was decided under (wave 6, Insights).
+      sql`SELECT DISTINCT ON (x->>'id') x->>'id' AS id, x->>'name' AS name
           FROM processes p JOIN process_versions v ON v.process_id = p.id,
                jsonb_array_elements(COALESCE(v.definition->'stages', '[]') || COALESCE(v.definition->'requirements', '[]') || COALESCE(v.definition->'milestones', '[]')) x
          WHERE x->>'id' = ANY(${textArray([...ids.part])})
          ORDER BY x->>'id', (v.id = p.current_version_id) DESC, v.version_number DESC, p.id`,
+    ),
   );
   for (const p of parts) names.set(p.id, p.name);
   // A policy version by its policy's name and its number: "Delegation of authority, version 2".
-  const versions = await rows<{ id: string; name: string }>(
-    ctx.tx,
-    sql`SELECT v.id::text, p.name || ', version ' || v.version_number AS name
-          FROM policy_versions v JOIN policies p ON p.id = v.policy_id
-         WHERE v.id = ANY(${uuidArray([...ids.policy_version].filter(isRowId))})`,
+  const versions = await read(ids.policy_version, () =>
+    rows<{ id: string; name: string }>(
+      ctx.tx,
+      sql`SELECT v.id::text, p.name || ', version ' || v.version_number AS name
+            FROM policy_versions v JOIN policies p ON p.id = v.policy_id
+           WHERE v.id = ANY(${uuidArray([...ids.policy_version].filter(isRowId))})`,
+    ),
   );
   for (const v of versions) names.set(v.id, v.name);
   for (const a of catalog.attributes) for (const o of optionsOf(a.config)) names.set(o.id, o.label);
