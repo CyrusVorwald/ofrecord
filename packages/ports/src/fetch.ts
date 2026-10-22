@@ -218,8 +218,7 @@ interface FetchLimits {
 
 /**
  * One request and its body as text, on the vendor client's core, for the adapters not yet moved to
- * `vendorClient`: Slack, the Teams Bot Connector and the Teams tab, and claude until it takes
- * Anthropic's SDK. It goes once they move.
+ * `vendorClient`: Slack, and claude until it takes Anthropic's SDK. It goes once they move.
  */
 export async function boundedFetch(
   url: string,
