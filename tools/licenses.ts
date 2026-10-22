@@ -25,7 +25,7 @@ const allowed = new Set([
  * Values the ADRs rely on (ADR 0007), which allows CC-BY-4.0 for data files only, so each package
  * under it is named here.
  */
-const exceptions: Record<string, string> = {
+export const exceptions: Record<string, string> = {
   "caniuse-lite": "CC-BY-4.0",
   "@fontsource-variable/geist": "OFL-1.1",
   lightningcss: "MPL-2.0",
@@ -47,42 +47,51 @@ const devExceptions: Record<string, string> = {
   "@csstools/css-syntax-patches-for-csstree": "MIT-0",
 };
 
-function expressionAllowed(expression: string): boolean {
+/** Whether an SPDX expression is allowed: AND binds tighter than OR, and parentheses fail closed. */
+export function expressionAllowed(expression: string): boolean {
   const e = expression.trim();
   if (/\bOR\b/i.test(e)) return e.split(/\s+OR\s+/i).some(expressionAllowed);
   if (/\bAND\b/i.test(e)) return e.split(/\s+AND\s+/i).every(expressionAllowed);
   return allowed.has(e);
 }
 
-const failures: string[] = [];
-const counts: number[] = [];
-for (const [flag, allowedHere] of [
-  ["--prod", exceptions],
-  ["", devExceptions],
-] as const) {
-  const raw = execFileSync("pnpm", ["licenses", "list", "--json", ...(flag ? [flag] : [])], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  const byLicense = JSON.parse(raw) as Record<string, { name: string; versions: string[] }[]>;
-  let count = 0;
-  for (const [license, packages] of Object.entries(byLicense)) {
-    for (const p of packages) {
-      count++;
-      if (expressionAllowed(license) || allowedHere[p.name] === license) continue;
-      failures.push(`${p.name}@${p.versions.join(",")}: ${license}${flag ? "" : " (development)"}`);
+/** Whether a package's license passes: an allowed expression, or its exception's exact string. */
+export const allowedFor = (name: string, license: string, recorded: Record<string, string>) =>
+  expressionAllowed(license) || recorded[name] === license;
+
+if (import.meta.main) {
+  const failures: string[] = [];
+  const counts: number[] = [];
+  for (const [flag, allowedHere] of [
+    ["--prod", exceptions],
+    ["", devExceptions],
+  ] as const) {
+    const raw = execFileSync("pnpm", ["licenses", "list", "--json", ...(flag ? [flag] : [])], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const byLicense = JSON.parse(raw) as Record<string, { name: string; versions: string[] }[]>;
+    let count = 0;
+    for (const [license, packages] of Object.entries(byLicense)) {
+      for (const p of packages) {
+        count++;
+        if (allowedFor(p.name, license, allowedHere)) continue;
+        failures.push(
+          `${p.name}@${p.versions.join(",")}: ${license}${flag ? "" : " (development)"}`,
+        );
+      }
     }
+    counts.push(count);
   }
-  counts.push(count);
+  if (counts.includes(0)) {
+    console.error("licenses: pnpm listed no packages");
+    process.exit(1);
+  }
+  if (failures.length) {
+    console.error(`Disallowed licenses:\n  ${failures.join("\n  ")}`);
+    process.exit(1);
+  }
+  console.log(
+    `licenses: ${counts[0]} production packages and ${counts[1]} in all, every one allowed or recorded`,
+  );
 }
-if (counts.includes(0)) {
-  console.error("licenses: pnpm listed no packages");
-  process.exit(1);
-}
-if (failures.length) {
-  console.error(`Disallowed licenses:\n  ${failures.join("\n  ")}`);
-  process.exit(1);
-}
-console.log(
-  `licenses: ${counts[0]} production packages and ${counts[1]} in all, every one allowed or recorded`,
-);
