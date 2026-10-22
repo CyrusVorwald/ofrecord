@@ -66,7 +66,10 @@ export interface HistoryEntry {
   decisionId?: string;
   evidenceId?: string;
   authority: Authority;
-  /** The Actor a delegate decided for (2), which `case_history.on_behalf_of_actor_id` records. */
+  /**
+   * The Actor a delegate decided for (2), or the Member an App started the Case for (X-S8), which
+   * `case_history.on_behalf_of_actor_id` records.
+   */
   onBehalfOf?: string;
   reason?: string;
   enforcement?: Enforcement;
@@ -464,7 +467,14 @@ type StartInput = Pick<
   | "escalationEligibility"
   | "names"
   | "calendar"
-> & { intake: { formId: string; formResponseId: string; evidenceId: string } };
+> & {
+  intake: { formId: string; formResponseId: string; evidenceId: string };
+  /**
+   * The Member an App files the Case for (wave 5 exploratory X-S8): its starter and submitter, whom
+   * the start's history entry names as acted for.
+   */
+  requestedFor?: string | null;
+};
 
 /** The evaluation of a Case that does not exist yet: what `start-case` is compared against. */
 export const emptyEvaluation: Evaluation = {
@@ -490,7 +500,7 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     formId: input.intake.formId,
     formResponseId: input.intake.formResponseId,
   };
-  const { intake: _, ...given } = input;
+  const { intake: _, requestedFor, ...given } = input;
   const state: CaseState = {
     ...given,
     factChanges: [],
@@ -501,8 +511,9 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     openedAt: {},
     delegations: [],
     lastSequence: 1,
-    // The Actor starting the case submits it (docs/process-definition.md, `distinctFromSubmitter`).
-    submitterId: actor.id,
+    // Its starter submits it (docs/process-definition.md, `distinctFromSubmitter`): the Member an
+    // App filed it for, else the Actor starting it, as a reload reads it.
+    submitterId: requestedFor ?? actor.id,
     ...(input.calendar ? { calendar: input.calendar } : {}),
   };
   // A Case whose final Milestone needs nothing at all ends as it starts; the end is recorded here.
@@ -516,6 +527,9 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
   // reports only the Stages it enters, the Milestones, and an end.
   return {
     ...started,
+    ...(requestedFor && requestedFor !== actor.id
+      ? { entry: { ...started.entry, onBehalfOf: requestedFor } }
+      : {}),
     events: started.events.filter(
       (e) =>
         e.type !== "case.requirement_changed" &&

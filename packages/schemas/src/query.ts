@@ -184,7 +184,8 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("waiting_on", "Waiting on", "person", { many: true }),
     field("overdue", "Overdue", "yes_no", { operators: ["is"] }),
     field("delivery_failed", "Delivery failed", "yes_no", { operators: ["is"], now_only: true }),
-    // An open requirement no one is able to act on: no open assignment names or asks anyone (CL-1).
+    // The engine's verdict that no one can act on an open requirement (`noOneCanAct`,
+    // engine/src/status.ts): it waits on no one, a barred or decided assignee counting as no one (CL-1).
     field("no_one_able", "No one can act", "yes_no", { operators: ["is"] }),
     // Who started the case: the Member an App filed it for, else who started it (CMP-1).
     field("started_by", "Started by", "person"),

@@ -32,6 +32,7 @@ import { caseRowAsOf } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { delegationStands, type PartyFacts, resolveEligibility } from "./eligibility.ts";
 import { caseColumns, historyColumns, historyCutAt } from "./rows.ts";
+import { starterIdOf } from "./starter.ts";
 
 /**
  * Everything the engine reads about one Case, assembled from the tables (docs/case-model.md,
@@ -71,10 +72,6 @@ interface HistoryRow {
 
 /** The case's working calendar as the state carries it: absent when it counts in UTC, every day. */
 const calendarPart = (calendar: WorkingCalendar | null) => (calendar ? { calendar } : {});
-
-/** Whom a Case's pools ask as its starter: the Member an App filed it for, else who started it. */
-export const starterIdOf = (row: CaseRow & { requested_for_actor_id?: string | null }): string =>
-  row.requested_for_actor_id ?? row.created_by_actor_id;
 
 /** A Case's row as `loadCase` reads it, with its Process's object, its name, and the stored title. */
 type FoundCase = CaseRow & {

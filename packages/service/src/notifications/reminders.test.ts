@@ -156,6 +156,56 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     });
   });
 
+  it("records exactly whom it tells, never the person reminding, and refuses reminding only yourself (CL-3)", async () => {
+    const { admin, reviewer } = h.people;
+    await h.grantRole("admin", "Finance");
+    const c = await h.submittedPurchase();
+    const body = { project_id: h.organization.projectId, case_id: c.id, requirement_id: "budget" };
+    const told = (id: string) =>
+      noticesTo(c.id, id).then((n) => n.filter((x) => x.kind === "reminder"));
+    const remindedIn = async (historyId: string) =>
+      (
+        await h.sql("admin", (tx) =>
+          rows<{ detail: Record<string, unknown> }>(
+            tx,
+            sql`SELECT detail FROM case_history WHERE id = ${historyId}`,
+          ),
+        )
+      )[0]?.detail.reminded;
+    const remindAsAdmin = async () => {
+      const dry = await h.run<{ confirmation: string }>("remind", "admin", body, { dryRun: true });
+      const done = await h.run<{ history_id: string }>("remind", "admin", body);
+      h.clock.advance(25 * HOUR);
+      return { confirmation: dry.confirmation, reminded: await remindedIn(done.history_id) };
+    };
+    // A pool they are in is named by its Role, and tells its other members, never them.
+    expect(await remindAsAdmin()).toEqual({
+      confirmation: "Reminding the Finance role about Budget review sends a notice now.",
+      reminded: { actor_ids: [], roles: ["Finance"] },
+    });
+    expect(await told(reviewer.id)).toHaveLength(1);
+    expect(await told(admin.id)).toEqual([]);
+    // Named beside another, the other is told and named, and they are neither.
+    const reassign = (ids: string[]) =>
+      h.run("reassign", "admin", { ...body, assignee_actor_ids: ids });
+    await reassign([admin.id, reviewer.id]);
+    expect(await remindAsAdmin()).toEqual({
+      confirmation: "Reminding Rowan Reviewer about Budget review sends a notice now.",
+      reminded: { actor_ids: [reviewer.id], roles: [] },
+    });
+    expect(await told(reviewer.id)).toHaveLength(2);
+    expect(await told(admin.id)).toEqual([]);
+    // Waiting on them alone, it says so plainly, and records and tells no one.
+    await reassign([admin.id]);
+    await expect(h.run("remind", "admin", body)).rejects.toSatisfy(
+      (e) =>
+        refusedAs(e)?.message ===
+        "Budget review waits only on you, so there is no one else to remind.",
+    );
+    expect(await told(admin.id)).toEqual([]);
+    await h.revokeGrants("admin", { role: "Finance" });
+  });
+
   it("stops once the requirement is decided", async () => {
     const c = await h.submittedPurchase();
     await h.decide("reviewer", c.id, "budget", "Approve");

@@ -24,8 +24,8 @@
       "reason": "Wave 7 settings-core: migration 0128's schema, a delegation's group and time zone, the indexes for sign-ins, invitations, failing deliveries, and a member's delegations, and the organization rename policy with its RLS test."
     },
     "@ofrecord/engine": {
-      "lines": 9529,
-      "reason": "Wave 7 settings-core: a delegation's sentence names its days in the zone they were named in; the wall-clock rule moved to schemas."
+      "lines": 9542,
+      "reason": "Wave 7 settings-core: a delegation's sentence names its days in the zone they were named in; the wall-clock rule moved to schemas. Then the case lists follow-up: a start filed for a Member records them as acted for, and Remind refuses reminding only yourself."
     },
     "@ofrecord/ports": {
       "lines": 2466,
@@ -36,8 +36,8 @@
       "reason": "Wave 7 settings-core: export-members, update-organization, delegate-across-projects, the members' joined, last seen, away, and invitation fields, a webhook's failing_since, a delegation's group and time zone, reasons on grants, revokes and delegations, and the wall-clock rule shared with the browser."
     },
     "@ofrecord/service": {
-      "lines": 49333,
-      "reason": "Wave 7 settings-core: the members' joined, last seen, away, and invitation columns, export-members and update-organization, delegations across projects with their group revoke and time zone, a revoke's re-routing held for the Undo window, a webhook's failing_since, and their tests."
+      "lines": 49378,
+      "reason": "Wave 7 settings-core: the members' joined, last seen, away, and invitation columns, export-members and update-organization, delegations across projects with their group revoke and time zone, a revoke's re-routing held for the Undo window, a webhook's failing_since, and their tests. Then the case lists follow-up: one starter helper every read names, and one computation of whom a Remind tells and records."
     },
     "@ofrecord/ui": {
       "lines": 3992,

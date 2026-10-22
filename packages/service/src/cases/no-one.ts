@@ -3,7 +3,8 @@ import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { roleHeld, roleReaches, starterOf } from "./eligibility.ts";
+import { roleHeld, roleReaches } from "./eligibility.ts";
+import { starterOf } from "./starter.ts";
 
 /**
  * Why no one can act on a requirement, as stored beside the verdict (wave 7, CL-1) and carried in
@@ -17,6 +18,10 @@ export type StoredCause =
   | { kind: "no_holder"; role: string }
   | { kind: "starter_only"; role: string; starter_actor_id: string }
   | { kind: "barred"; role: string | null };
+
+/** The Actors a stored cause names, whose names `causeSentence` reads: its starter, else none. */
+export const causeActorIds = (cause: StoredCause | null): string[] =>
+  cause?.kind === "starter_only" ? [cause.starter_actor_id] : [];
 
 /** The engine's sentence of a stored cause, the starter named from `actors`. */
 export const causeSentence = (cause: StoredCause, actors: Record<string, string>): string =>

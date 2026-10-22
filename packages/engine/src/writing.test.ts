@@ -806,6 +806,7 @@ describe("how the engine writes", () => {
       refusals.reassignAll(r),
       refusals.reassignNotAllowed(name.actor, r),
       refusals.remindNoOne(r),
+      refusals.remindOnlyYou(r),
       refusals.remindTooSoon(r),
       refusals.remindNotAllowed(name.actor, r),
       refusals.closeBlocked([r], []),
@@ -831,9 +832,9 @@ describe("how the engine writes", () => {
       refusals.intakeCheckRequired(),
     ];
     // not-eligible has a second and third sentence, for the Check Actor where no check may decide
-    // and for an App the process does not name, and separation-of-duties and reassign-barred one
-    // each for the person who submitted the case.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 4);
+    // and for an App the process does not name, separation-of-duties and reassign-barred one
+    // each for the person who submitted the case, and remind-no-one one for waiting only on you.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 5);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -933,6 +934,7 @@ describe("how the engine writes", () => {
         `${name.actor} cannot reassign ${r}. Only someone who manages assignments can.`,
       ],
       ["remind-no-one", `${r} waits on no one, so there is no one to remind.`],
+      ["remind-no-one", `${r} waits only on you, so there is no one else to remind.`],
       ["remind-too-soon", `You reminded about ${r} less than a day ago. Remind again tomorrow.`],
       [
         "remind-not-allowed",

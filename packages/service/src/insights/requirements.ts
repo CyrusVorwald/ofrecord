@@ -12,7 +12,7 @@ import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { asksAnyone, decidedOn, uuid, waitingOn } from "../cases/eligibility.ts";
-import { causeSentence, type StoredCause } from "../cases/no-one.ts";
+import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { unattendedAt, unattendedCauseAt } from "../cases/unattended-at.ts";
 import { actorNames } from "../members.ts";
 import { idKey, pagedRowsBy, type SortKey } from "../pagination.ts";
@@ -122,12 +122,7 @@ const listRequirements = implement(contracts.listRequirements, {
         })
       : new Map<string, string>();
     const actors = await actorNames(ctx.tx, [
-      ...new Set(
-        found.items.flatMap((r) => [
-          ...r.actor_ids,
-          ...(r.cause?.kind === "starter_only" ? [r.cause.starter_actor_id] : []),
-        ]),
-      ),
+      ...new Set(found.items.flatMap((r) => [...r.actor_ids, ...causeActorIds(r.cause ?? null)])),
     ]);
     return {
       next_cursor: found.next_cursor,

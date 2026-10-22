@@ -7,6 +7,7 @@ import { valueTexter } from "../records/values.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import type { LoadedCase } from "./load-state.ts";
+import { starterOf } from "./starter.ts";
 
 /**
  * What a person needs to recognise a Case away from the app, as an emailed notice and the emailed
@@ -117,7 +118,8 @@ export interface CaseHeading {
   processName: string;
   number: number;
   /**
-   * "Started by Riley Requester on 1 October 2026.", the engine's sentence; for a Case the System
+   * "Started by Riley Requester on 1 October 2026.", the engine's sentence naming the starter as
+   * `starterIdOf` does, the Member an App filed it for else who started it; for a Case the System
    * started, "Started automatically on 1 October 2026.", never "Started by System".
    */
   started: string;
@@ -137,8 +139,8 @@ export async function readCaseHeading(
   >(
     tx,
     sql`SELECT c.title, p.name AS "processName", c.number, c.project_id AS "projectId", c.record_id, c.started_at,
-               c.created_by_actor_id AS by, a.display_name AS starter, a.kind IS NOT DISTINCT FROM 'system' AS system
-          FROM cases c JOIN processes p ON p.id = c.process_id LEFT JOIN actors a ON a.id = c.created_by_actor_id
+               ${starterOf(sql`c`)} AS by, a.display_name AS starter, a.kind IS NOT DISTINCT FROM 'system' AS system
+          FROM cases c JOIN processes p ON p.id = c.process_id LEFT JOIN actors a ON a.id = ${starterOf(sql`c`)}
          WHERE c.id = ${caseId}`,
   );
   if (!c) throw notFound("That case was not found.");

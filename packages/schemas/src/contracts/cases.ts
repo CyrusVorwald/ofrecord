@@ -44,6 +44,11 @@ export const CaseRow = z
     created_at: z.string(),
     updated_at: z.string(),
     created_by_actor_id: z.string(),
+    /**
+     * Who started it: the Member an App filed it for, else who created it, the one starter every
+     * read names and `started_by` filters by.
+     */
+    started_by_actor_id: since(z.string(), "2026-10-21"),
     /** The request in the system that sent it, and the App that sent it, or null (ADR 0014, section 3). */
     external_ref: z
       .object({
@@ -387,8 +392,6 @@ export const CaseListItem = CaseRow.extend({
   summary: CaseListSummary,
   /** How many comments on the case the caller has not read; 0 unless they follow it. */
   unread_comments: z.int(),
-  /** Who started it: whom it was requested for, else who created it, as `started_by` filters. */
-  started_by_actor_id: since(z.string(), "2026-10-21"),
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 

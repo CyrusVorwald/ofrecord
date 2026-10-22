@@ -2,6 +2,7 @@ import { jobFailure } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
+import { starterIdOf } from "../cases/starter.ts";
 import { isServiceError } from "../errors.ts";
 import type { FailedJobSubject } from "../jobs/kind.ts";
 import { activeMembers, type Recipient } from "../members.ts";
@@ -22,19 +23,19 @@ interface FailedJob {
 }
 
 /**
- * Who a Case's failure goes to: the Actor who started it while that Member is active, else every
+ * Who a Case's failure goes to: its starter (`starterIdOf`) while that Member is active, else every
  * active Member holding `project.assignments.manage` in the Project or Organization-wide; and of
  * them, the assignees an Assignment can reach, since the send job drops a notice to anyone without
  * `project.assignments.complete` in the Project. One read of the grants answers both.
  */
 export async function caseRecipients(
   ctx: OperationContext,
-  c: { created_by_actor_id: string; project_id: string },
+  c: { created_by_actor_id: string; requested_for_actor_id: string | null; project_id: string },
   /** Someone never asked, such as the person whose mail failed, so it falls to the managers. */
   skip?: string,
 ): Promise<{ recipients: Recipient[]; assignees: Recipient[] }> {
-  const starter =
-    c.created_by_actor_id === skip ? [] : await activeMembers(ctx.tx, [c.created_by_actor_id]);
+  const starterId = starterIdOf(c);
+  const starter = starterId === skip ? [] : await activeMembers(ctx.tx, [starterId]);
   const grants = await rows<{ actor_id: string; manages: boolean; completes: boolean }>(
     ctx.tx,
     sql`SELECT g.actor_id,
@@ -42,7 +43,7 @@ export async function caseRecipients(
                bool_or('project.assignments.complete' = ANY(g.permissions)) AS completes
           FROM ${activeGrants}
          WHERE (g.project_id IS NULL OR g.project_id = ${c.project_id})
-           ${starter.length ? sql`AND g.actor_id = ${c.created_by_actor_id}` : sql``}
+           ${starter.length ? sql`AND g.actor_id = ${starterId}` : sql``}
          GROUP BY g.actor_id`,
   );
   const recipients = starter.length
@@ -67,9 +68,10 @@ export async function raiseFailedJob(
       id: string;
       project_id: string;
       created_by_actor_id: string;
+      requested_for_actor_id: string | null;
     }>(
       ctx.tx,
-      sql`SELECT id, project_id, created_by_actor_id FROM cases WHERE id = ${subject.caseId}`,
+      sql`SELECT id, project_id, created_by_actor_id, requested_for_actor_id FROM cases WHERE id = ${subject.caseId}`,
     );
     if (c) {
       projectId = c.project_id;

@@ -80,10 +80,11 @@ async function raise(ctx: OperationContext, failureId: string, f: Failure): Prom
     requirement_id: string;
     final_state: string | null;
     created_by_actor_id: string;
+    requested_for_actor_id: string | null;
     person: string;
   }>(
     ctx.tx,
-    sql`SELECT a.project_id, a.case_id, a.status, cr.requirement_id, c.final_state, c.created_by_actor_id,
+    sql`SELECT a.project_id, a.case_id, a.status, cr.requirement_id, c.final_state, c.created_by_actor_id, c.requested_for_actor_id,
                (SELECT display_name FROM actors WHERE id = ${f.actorId}) AS person
           FROM assignments a
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
