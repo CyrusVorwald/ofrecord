@@ -36,6 +36,27 @@ export function entraOf(claims: Record<string, unknown>): IdentityClaims["entra"
   return { tenantId: tid, objectId: oid };
 }
 
+/** The person's name: `name`, else `given_name` and `family_name` together, on one line. */
+function nameOf(claims: Record<string, unknown>): string | undefined {
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const name =
+    text(claims.name).trim() || `${text(claims.given_name)} ${text(claims.family_name)}`.trim();
+  return name.replace(/\s+/g, " ") || undefined;
+}
+
+/** What the port answers of a validated ID token: each optional claim only when well formed. */
+function claimsOf(claims: oauth.IDToken, idToken: unknown): IdentityClaims {
+  const out: IdentityClaims = { issuer: claims.iss, subject: claims.sub };
+  if (typeof idToken === "string") out.idToken = idToken;
+  if (typeof claims.email === "string") out.email = claims.email;
+  if (typeof claims.email_verified === "boolean") out.emailVerified = claims.email_verified;
+  const name = nameOf(claims);
+  if (name) out.name = name;
+  const entra = entraOf(claims);
+  if (entra) out.entra = entra;
+  return Object.assign(out, signInOf(claims));
+}
+
 const messages: Record<IdentityErrorCode, string> = {
   state_mismatch: "The sign-in did not match the one that was started.",
   nonce_mismatch: "The sign-in did not match the one that was started.",
@@ -178,14 +199,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         });
         const claims = oauth.getValidatedIdTokenClaims(result);
         if (!claims) throw new PortError("invalid_token", messages.invalid_token);
-        const out: IdentityClaims = { issuer: claims.iss, subject: claims.sub };
-        if (typeof result.id_token === "string") out.idToken = result.id_token;
-        if (typeof claims.email === "string") out.email = claims.email;
-        if (typeof claims.email_verified === "boolean") out.emailVerified = claims.email_verified;
-        const entra = entraOf(claims);
-        if (entra) out.entra = entra;
-        Object.assign(out, signInOf(claims));
-        return out;
+        return claimsOf(claims, result.id_token);
       } catch (error) {
         throw translate(error);
       }

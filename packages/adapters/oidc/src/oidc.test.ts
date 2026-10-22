@@ -68,6 +68,7 @@ describe("oidc identity", () => {
       subject: "user-123",
       email: "approver@example.com",
       emailVerified: true,
+      name: "Ada Approver",
     });
     // The raw token is kept for the sign-out hint and never read for claims.
     expect(idToken?.split(".")).toHaveLength(3);
@@ -87,6 +88,22 @@ describe("oidc identity", () => {
     });
     expect(claims).toMatchObject({ issuer: provider.issuer, subject: "user-123" });
     expect(claims.idToken?.split(".")).toHaveLength(3);
+  });
+
+  it("keeps the person's name, from name or from their given and family names", async () => {
+    const named = async (shape: (c: Record<string, unknown>) => Record<string, unknown>) => {
+      provider.shape = shape;
+      const id = identity();
+      const start = await id.beginSignIn({ redirectUri });
+      return (
+        await id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start })
+      ).name;
+    };
+    expect(await named((c) => ({ ...c, name: "  Ana   Ruiz " }))).toBe("Ana Ruiz");
+    expect(
+      await named(({ name: _n, ...c }) => ({ ...c, given_name: "Ana", family_name: "Ruiz" })),
+    ).toBe("Ana Ruiz");
+    expect(await named((c) => ({ ...c, name: 7 }))).toBeUndefined();
   });
 
   it("keeps how the person signed in, when the provider says, and drops what is malformed", async () => {

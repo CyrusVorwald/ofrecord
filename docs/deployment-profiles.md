@@ -118,6 +118,8 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OFRECORD_DOCUMENTS_DIR` | `dev/documents` | the local folder document source |
 | `OFRECORD_AUDIT_FILINGS_FILE` | `dev/audit-filings.json`, the sample's UEIs with no filings; `pnpm dev:demo` writes `.data/audit-filings.json`, which a server started for the demo names here; required when `audit_filings` is `file`, and refused at startup when no file is there | the `file` adapter for audit filings, read on each lookup |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
+| `OFRECORD_PROXY_HOPS` (wave 7) | 0: the socket's own peer | how many proxies in front append to `X-Forwarded-For`, so a request's client address is that many from the right; self-serve sign-up's limit per address reads it (Self-serve sign-up per shape) |
+| `OFRECORD_ASSISTED_INSTALL_EMAIL` (wave 7) | unset: the page names no address | where a .gov or .mil sign-up is told to write for an assisted install |
 | `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
 | `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter; `EMAIL_FROM` is the SES adapter's sender too |
 | `SES_REGION`, `SES_TOPIC_ARN`, `SES_CONFIGURATION_SET`, `OFRECORD_SECRET_SES_CREDENTIALS` (wave 4) | unset; the region and topic are required when `email_out` is `ses`, and the credentials: the container's or instance's role when the secret `ses-credentials` is unset (the ECS task role or EKS Pod Identity through `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI`, else the instance profile through IMDSv2), read at startup, read again beside the calls once fewer than five minutes of a set are left, and waited for only in its last minute, as AWS advises; otherwise the secret's long-lived key, `accessKeyId:secretAccessKey`. Temporary credentials in the secret are refused at startup, since they end within hours and nothing could read them again | the `ses` adapter: where it sends, the SNS topic its bounce, complaint, and reject events arrive by (no other is taken), and the configuration set that publishes them |
@@ -280,6 +282,18 @@ Object stores sign URLs on their own hosts. The local storage adapter has no hos
 A profile that selects an adapter its shape does not allow refuses to start.
 
 `jev` and `claude` are never selected outside dev and SaaS: each is reached over the public internet. `jev` is selected in SaaS only once its terms are in writing and meet the zero-retention rule of the model row, and `claude` only once zero retention is arranged through sales. Each pins its host, model, and region, and the loader refuses to start it unless the allowed-service list names what it pins. `jev` reads the secret `jev-key` through the KMS port. `claude` uses workload identity federation where its entry names `federation`, on Google Cloud's metadata server in SaaS, and refuses to start without all five `ANTHROPIC_` settings; elsewhere it reads the secret `anthropic-key` through the KMS port. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and behaves as [Assisted submission](assisted-submission.md), The endpoint adapter, says, at startup too; in dev it fronts a translator for development. A boundary profile calls the endpoint and nothing else, and the endpoint's host joins the allowed-service list with Phase 4's outbound-call assertion ([Security](security.md), Encryption and secrets). An adapter whose model reports no confidence caps every Check at `advise`. The `fixture` adapter answers from `dev/model-answers.json` (Assisted submission, The fixture adapter). The contract suite for typed decisions is in `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
+
+### Self-serve sign-up per shape (wave 7)
+
+`/auth/sign-up` makes an Organization for a person the identity provider verified (DECISIONS.md, Self-serve sign-up; [Security](security.md)). It is offered where the shape is dev or SaaS and the profile's `organization_mode` is `multi-tree`, and nowhere else: a single tree has its one Organization, and a boundary install keeps the operator's `create-organization`. The identity provider is the one sign-in screen for both: in SaaS its realm or tenant lets a person create an account there and verifies the address by an emailed code or link before the ID token says `email_verified`; the dev realm, shared by every checkout, keeps registration off, so its four users, whose addresses are verified, are the ones who sign up in development.
+
+| Shape | Self-serve sign-up |
+|---|---|
+| Dev | offered (multi-tree) |
+| SaaS | offered (multi-tree) |
+| State and local | not offered |
+| Federal civilian | not offered |
+| IL5 | not offered |
 
 ### MCP per shape (wave 5)
 

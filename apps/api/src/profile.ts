@@ -102,6 +102,12 @@ export interface Profile {
   http: HttpSurface[];
   /** The Teams app this deployment's package describes, where the profile selects Teams (ADR 0014). */
   teamsApp?: TeamsApp;
+  /**
+   * Self-serve sign-up (wave 7, OWN-2; DECISIONS.md): offered in the dev and SaaS shapes of many
+   * Organization trees, never in a boundary install or a single tree; with how many proxies append
+   * to `X-Forwarded-For` and where a government sign-up writes for an assisted install.
+   */
+  signUp: { offered: boolean; proxyHops: number; assistedInstallEmail: string | null };
 }
 
 /** What the Teams app package and the tab's page need to know of the profile's Teams. */
@@ -732,6 +738,10 @@ function checkSettings(l: Loading): void {
   }
 }
 
+/** Self-serve sign-up is offered in the dev and SaaS shapes of many trees, nowhere else (DECISIONS.md). */
+const signUpOffered = (spec: Pick<ProfileFile, "shape" | "organization_mode">) =>
+  (spec.shape === "dev" || spec.shape === "saas") && spec.organization_mode === "multi-tree";
+
 export async function loadProfile({
   name = process.env.OFRECORD_PROFILE ?? "dev",
   env = process.env,
@@ -827,6 +837,11 @@ export async function loadProfile({
       (s): s is HttpSurface => s !== undefined,
     ),
     ...(chat.teamsApp ? { teamsApp: chat.teamsApp } : {}),
+    signUp: {
+      offered: signUpOffered(spec),
+      proxyHops: l.settings.OFRECORD_PROXY_HOPS,
+      assistedInstallEmail: l.settings.OFRECORD_ASSISTED_INSTALL_EMAIL ?? null,
+    },
   };
 }
 
