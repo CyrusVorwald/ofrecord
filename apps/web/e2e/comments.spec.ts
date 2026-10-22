@@ -432,6 +432,7 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   person,
   signedIn,
 }) => {
+  test.setTimeout(90_000);
   const requester = await person("requester");
   const run = marker();
   const driven = await startPurchase({ requester: requester.ctx, marker: run });

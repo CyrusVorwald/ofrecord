@@ -94,7 +94,6 @@ export function CommentFeed({
   const mayComment = useMayComment(place.projectId) && !readOnly;
   const { actor } = useSession();
   const deletes = useDeleteComment(place);
-  const resolve = useResolveThread(place);
   // The resolved threads the reader opened in place, as Linear's folded thread opens.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const open = (id: string, on: boolean) =>
@@ -107,8 +106,9 @@ export function CommentFeed({
   const earlier = useEarlierVersions(place);
   // A delete held under its toast shows at once, as the server will show it, also where the store
   // does not hold the comment.
+  const resolve = useResolveThread(place);
   const comments = listed.map((comment) =>
-    deletes.hiding(comment.id) ? deleted(comment, actor.id) : comment,
+    resolve.shown(deletes.hiding(comment.id) ? deleted(comment, actor.id) : comment),
   );
   useEffect(() => {
     if (mayComment) prefetchEditor();
@@ -134,7 +134,7 @@ export function CommentFeed({
       comment={comment}
       earlier={earlier(comment.body)}
       {...(mayComment && comment.parent_comment_id === null && !comment.pending
-        ? { onResolve: (resolved: boolean) => resolve(comment, resolved) }
+        ? { onResolve: (resolved: boolean) => resolve.send(comment, resolved) }
         : {})}
       mayComment={mayComment}
       highlighted={anchor.highlighted === comment.id}
@@ -547,28 +547,37 @@ function CollapseThread({ id, onCollapse }: { id: string; onCollapse: () => void
 }
 
 /**
- * Resolving a thread, a soft write shown at once in the store, with Undo in its toast, as Linear's
- * Resolve thread is undone (wave 7, CMP-6).
+ * Resolving a thread, a soft write shown at once, as the server will show it, with Undo in its
+ * toast, as Linear's Resolve thread is undone (wave 7, CMP-6). What the reader pressed shows over
+ * the comments read until they read it back.
  */
 function useResolveThread(place: CommentPlace) {
   const { actor } = useSession();
+  const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(new Map());
   const write = useWrite("resolve-comment", {
     invalidates: [commentList(place.subject).queryKey],
-    store: {
-      model: "comment",
-      edit: (store, { comment_id, resolved }) =>
-        store.update(comment_id, (c) => ({
-          ...(c as Comment),
-          resolved_at: resolved ? new Date().toISOString() : null,
-          resolved_by_actor_id: resolved ? actor.id : null,
-        })),
-    },
   });
-  return (comment: Comment, resolved: boolean) => {
-    write.mutate({ comment_id: comment.id, resolved });
-    say(resolved ? "Resolved the thread" : "Reopened the thread", {
-      undo: () => write.mutate({ comment_id: comment.id, resolved: !resolved }),
-    });
+  const set = (id: string, resolved: boolean) => {
+    setPressed((was) => new Map(was).set(id, resolved));
+    write.mutate({ comment_id: id, resolved });
+  };
+  return {
+    send: (comment: Comment, resolved: boolean) => {
+      set(comment.id, resolved);
+      say(resolved ? "Resolved the thread" : "Reopened the thread", {
+        undo: () => set(comment.id, !resolved),
+      });
+    },
+    /** `comment` as the reader's press shows it until the comments read back agree. */
+    shown: (comment: Comment): Comment => {
+      const resolved = pressed.get(comment.id);
+      if (resolved === undefined || resolved === (comment.resolved_at != null)) return comment;
+      return {
+        ...comment,
+        resolved_at: resolved ? new Date().toISOString() : null,
+        resolved_by_actor_id: resolved ? actor.id : null,
+      };
+    },
   };
 }
 
