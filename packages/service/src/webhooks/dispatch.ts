@@ -7,6 +7,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { createDelivery, type ThinBody } from "./deliveries.ts";
 import { DISPATCH_JOB } from "./dispatch-queue.ts";
+import { endWaits } from "./waits.ts";
 
 /**
  * The change feed's reader for webhooks and callbacks (ADR 0011; ADR 0014, sections 2 and 3). A
@@ -15,7 +16,8 @@ import { DISPATCH_JOB } from "./dispatch-queue.ts";
  * webhook's owner, so row-level security keeps to what the owner reads, and each live callback's
  * Case's events as the System. Each becomes a delivery with a thin body, never a row's content
  * (ADR 0015, section 8). A row lock on the webhook or callback serializes two runs, so none is
- * delivered twice; no job key, so a change committed while one runs is never swallowed.
+ * delivered twice; the job is keyed per Organization while it waits (`dispatch-queue.ts`), so a
+ * burst of writes queues one run, and a change committed while one runs queues the next.
  */
 const BATCH = 200;
 
@@ -152,25 +154,22 @@ interface CallbackRow {
   id: string;
   case_id: string;
   cursor: number;
-  expires_at: Date;
   api_version: string;
 }
 
-/** Reads one callback's Case's next events and tells its waiting system; ends it at the Case's end. */
-async function dispatchCallback(ctx: OperationContext, callbackId: string): Promise<void> {
+/**
+ * Reads one callback's Case's next events and tells its waiting system; ends it at the Case's end.
+ * Answers how many events it read, or 0 once the wait is over. A wait past its expiry is ended by
+ * the worker's maintenance (`endExpiredWaits`), so it hears nothing more here.
+ */
+async function dispatchCallback(ctx: OperationContext, callbackId: string): Promise<number> {
   const callback = await one<CallbackRow>(
     ctx.tx,
-    sql`SELECT c.id, c.case_id, c.cursor::int AS cursor, c.expires_at, i.api_version
+    sql`SELECT c.id, c.case_id, c.cursor::int AS cursor, i.api_version
           FROM case_callbacks c JOIN installations i ON i.id = c.installation_id
-         WHERE c.id = ${callbackId} AND c.ended_at IS NULL FOR UPDATE OF c`,
+         WHERE c.id = ${callbackId} AND c.ended_at IS NULL AND c.expires_at > ${ctx.now} FOR UPDATE OF c`,
   );
-  if (!callback) return;
-  if (callback.expires_at.getTime() <= ctx.now.getTime()) {
-    await ctx.tx.execute(
-      sql`UPDATE case_callbacks SET ended_at = ${ctx.now}, end_reason = 'expired' WHERE id = ${callback.id}`,
-    );
-    return;
-  }
+  if (!callback) return 0;
   // The start's own events commit in the callback's own transaction: it hears what happens after,
   // told apart by the transaction that wrote each row.
   const read = await rows<{
@@ -208,15 +207,16 @@ async function dispatchCallback(ctx: OperationContext, callbackId: string): Prom
     if (ended) {
       // The final outcome is posted once; then OfRecord forgets the URL (ADR 0014, section 3).
       await ctx.tx.execute(
-        sql`UPDATE case_callbacks SET ended_at = ${ctx.now}, end_reason = 'case_ended', cursor = ${e.sequence}
-             WHERE id = ${callback.id}`,
+        sql`UPDATE case_callbacks SET cursor = ${e.sequence} WHERE id = ${callback.id}`,
       );
-      return;
+      await endWaits(ctx.tx, sql`id = ${callback.id}`, "case_ended", ctx.now);
+      return 0;
     }
   }
   const last = read.at(-1)?.sequence;
   if (last !== undefined)
     await ctx.tx.execute(sql`UPDATE case_callbacks SET cursor = ${last} WHERE id = ${callback.id}`);
+  return read.length;
 }
 
 export const dispatch = defineJobKind({
@@ -230,16 +230,19 @@ export const dispatch = defineJobKind({
         ctx.tx,
         sql`SELECT id FROM webhooks WHERE status = 'active' AND deleted_at IS NULL ORDER BY id`,
       ),
+      // Only the waits whose Case has an event after their cursor have anything to read.
       callbacks: await rows<{ id: string }>(
         ctx.tx,
-        sql`SELECT id FROM case_callbacks WHERE ended_at IS NULL ORDER BY id`,
+        sql`SELECT c.id FROM case_callbacks c
+             WHERE c.ended_at IS NULL AND c.expires_at > ${ctx.now}
+               AND EXISTS (SELECT 1 FROM events e WHERE e.case_id = c.case_id AND e.sequence > c.cursor)
+             ORDER BY c.id`,
       ),
     }));
-    for (const hook of live.webhooks) {
-      // A webhook far behind is read a batch at a time, each in a transaction of its own.
+    // A webhook or a wait far behind is read a batch at a time, each in a transaction of its own.
+    for (const hook of live.webhooks)
       while ((await worker.transaction((ctx) => dispatchWebhook(ctx, hook.id))) === BATCH);
-    }
     for (const callback of live.callbacks)
-      await worker.transaction((ctx) => dispatchCallback(ctx, callback.id));
+      while ((await worker.transaction((ctx) => dispatchCallback(ctx, callback.id))) === BATCH);
   },
 });

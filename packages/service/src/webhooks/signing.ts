@@ -72,13 +72,32 @@ export async function storeSecret(
   );
 }
 
-/** Gives every secret of the owner still unexpired an expiry, so a new one replaces them after `at`. */
-export async function expireSecrets(tx: Tx, owner: Owner, at: Date): Promise<void> {
+/**
+ * Rotates the owner's secret: locks the owner's row, so two rotations at once take turns and the
+ * second gives the first's new secret its expiry too (service D-15); gives every secret still
+ * unexpired the expiry `until`, as Stripe rolls a secret, so one is current and the old ones end;
+ * then stores and answers a new one, which the caller hands out once.
+ */
+export async function rotateSecret(
+  tx: Tx,
+  kms: KmsPort,
+  owner: Owner,
+  until: Date,
+  meta: { id: string; actorId: string; now: Date },
+): Promise<string> {
+  await tx.execute(
+    owner.webhookId
+      ? sql`SELECT 1 FROM webhooks WHERE id = ${owner.webhookId} FOR UPDATE`
+      : sql`SELECT 1 FROM installations WHERE id = ${owner.installationId} FOR UPDATE`,
+  );
   const column = owner.webhookId ? sql`webhook_id` : sql`installation_id`;
   await tx.execute(
-    sql`UPDATE signing_secrets SET expires_at = LEAST(COALESCE(expires_at, ${at}), ${at})
-         WHERE ${column} = ${owner.webhookId ?? owner.installationId} AND (expires_at IS NULL OR expires_at > ${at})`,
+    sql`UPDATE signing_secrets SET expires_at = ${until}
+         WHERE ${column} = ${owner.webhookId ?? owner.installationId} AND (expires_at IS NULL OR expires_at > ${until})`,
   );
+  const secret = newSigningSecret();
+  await storeSecret(tx, kms, owner, secret, meta);
+  return secret;
 }
 
 /** The owner's secrets in force at `now`, newest first, decrypted to sign with. */

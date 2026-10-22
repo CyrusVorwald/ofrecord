@@ -11,6 +11,7 @@ import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { createDelivery } from "../webhooks/deliveries.ts";
 import { callbackBody } from "../webhooks/dispatch.ts";
+import { endWaits } from "../webhooks/waits.ts";
 
 /**
  * Uninstalling an App cancels what waits on it, visibly (ADR 0014, section 1; the Attio lesson,
@@ -52,11 +53,7 @@ export async function endInstallation(
   const scope = scopeOf(ctx);
   // The waits and the Cases may be in any Project, so the System reads and ends them.
   const { callbacks, cases } = await asSystem(ctx.tx, ctx.session, async (tx) => {
-    const ended = await rows<{ id: string; case_id: string }>(
-      tx,
-      sql`UPDATE case_callbacks SET ended_at = ${ctx.now}, end_reason = 'uninstalled'
-           WHERE installation_id = ${row.id} AND ended_at IS NULL RETURNING id, case_id`,
-    );
+    const ended = await endWaits(tx, sql`installation_id = ${row.id}`, "uninstalled", ctx.now);
     for (const c of ended)
       await createDelivery(
         tx,

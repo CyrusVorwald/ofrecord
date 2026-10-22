@@ -8,12 +8,13 @@ import { raiseFailedJob } from "../notifications/raise.ts";
 import { holdersOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
-import { one, type Tx } from "../session/index.ts";
+import { exactlyOne, one, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { openCallbackUrl } from "./callback-url.ts";
 import { appHostsOf, hostRefusal } from "./hosts.ts";
 import { post, type Sent } from "./send.ts";
 import { secretsInForce, signedHeaders } from "./signing.ts";
+import { endWaits, forgetIfDone } from "./waits.ts";
 
 /**
  * Sending a delivery (ADR 0014, section 2; docs/api-surface.md, Apps, webhooks, and chat): one job
@@ -65,7 +66,6 @@ type Signer =
 interface Target {
   delivery_id: string;
   status: string;
-  attempts: number;
   body: ThinBody;
   /** Where it goes; for a callback, opened from its sealed address, or null once forgotten. */
   url: string | null;
@@ -87,7 +87,6 @@ async function targetOf(ctx: OperationContext, deliveryId: string): Promise<Targ
   const found = await one<{
     id: string;
     status: string;
-    attempts: number;
     body: ThinBody;
     webhook_id: string | null;
     case_callback_id: string | null;
@@ -101,7 +100,7 @@ async function targetOf(ctx: OperationContext, deliveryId: string): Promise<Targ
     installation_id: string | null;
   }>(
     ctx.tx,
-    sql`SELECT d.id, d.status, d.attempts, d.body, d.webhook_id, d.case_callback_id,
+    sql`SELECT d.id, d.status, d.body, d.webhook_id, d.case_callback_id,
                w.url AS webhook_url, (w.status = 'active' AND w.deleted_at IS NULL) AS webhook_live, w.owner_actor_id,
                w.installation_id AS webhook_installation_id,
                c.url AS callback_url, c.url_sealed AS callback_sealed, c.installation_id,
@@ -124,7 +123,6 @@ async function targetOf(ctx: OperationContext, deliveryId: string): Promise<Targ
   return {
     delivery_id: found.id,
     status: found.status,
-    attempts: found.attempts,
     body: found.body,
     url: webhook ? found.webhook_url : callbackUrl,
     shown: (webhook ? found.webhook_url : found.callback_url) ?? "",
@@ -164,11 +162,12 @@ async function logAttempt(
   await ctx.tx.execute(
     sql`SELECT id FROM webhook_deliveries WHERE id = ${target.delivery_id} FOR UPDATE`,
   );
-  const last = await one<{ n: number }>(
+  const last = await exactlyOne<{ n: number }>(
     ctx.tx,
     sql`SELECT COALESCE(max(number), 0)::int AS n FROM webhook_delivery_attempts WHERE delivery_id = ${target.delivery_id}`,
+    "count of tries",
   );
-  const number = (last?.n ?? target.attempts) + 1;
+  const number = last.n + 1;
   await ctx.tx.execute(
     sql`INSERT INTO webhook_delivery_attempts (id, organization_id, delivery_id, number, requested_by_actor_id, url, request_headers,
           status_code, response_body, response_headers, error, duration_ms, attempted_at, created_at, created_by_actor_id)
@@ -241,18 +240,9 @@ async function close(
   );
 }
 
-/**
- * Forgets a callback's address once its wait is over and none of its messages waits to be sent,
- * as ADR 0014 says OfRecord does after the final message (static review B8).
- */
-async function forgetIfDone(ctx: OperationContext, target: Target): Promise<void> {
-  if (!target.case_callback_id) return;
-  await ctx.tx.execute(
-    sql`UPDATE case_callbacks SET url_sealed = NULL
-         WHERE id = ${target.case_callback_id} AND ended_at IS NOT NULL AND url_sealed IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM webhook_deliveries WHERE case_callback_id = ${target.case_callback_id} AND status = 'pending')`,
-  );
-}
+/** Forgets the address of the delivery's callback once its wait is over and nothing waits to go. */
+const forgetCallback = (ctx: OperationContext, target: Target) =>
+  target.case_callback_id ? forgetIfDone(ctx.tx, target.case_callback_id) : Promise.resolve();
 
 /**
  * Settles a delivery after a try: delivered; ended by its receiver's 410 Gone, which ends a
@@ -267,16 +257,16 @@ async function settle(
   number: number,
   manual: boolean,
 ): Promise<void> {
+  // Cancelled while the try was in flight, as when its webhook was deleted or turned off: the try
+  // is logged and the delivery stays cancelled, with no next try and no turning off (service D-2).
+  if (!manual && target.status !== "pending") return;
   if (succeeded(sent) || sent.status === 410) {
     await close(ctx, target, number, succeeded(sent));
     if (sent.status === 410 && target.case_callback_id)
-      await ctx.tx.execute(
-        sql`UPDATE case_callbacks SET ended_at = ${ctx.now}, end_reason = 'receiver_ended'
-             WHERE id = ${target.case_callback_id} AND ended_at IS NULL`,
-      );
+      await endWaits(ctx.tx, sql`id = ${target.case_callback_id}`, "receiver_ended", ctx.now);
     if (sent.status === 410 && target.webhook_id)
       await turnOff(ctx, target, number, "receiver_gone");
-    return forgetIfDone(ctx, target);
+    return forgetCallback(ctx, target);
   }
   if (manual) {
     await ctx.tx.execute(
@@ -302,7 +292,7 @@ async function settle(
          WHERE id = ${target.delivery_id}`,
   );
   if (target.webhook_id) await turnOff(ctx, target, number, "failing");
-  await forgetIfDone(ctx, target);
+  await forgetCallback(ctx, target);
 }
 
 /**
@@ -323,9 +313,6 @@ async function toldOfTurnOff(ctx: OperationContext, webhookId: string): Promise<
   return active && first ? [first] : holdersOf(ctx.tx, "org.manage");
 }
 
-/** What turning a webhook off says, by why. */
-const turnedOffWhy = { failing: "failing", receiver_gone: "receiver_gone" } as const;
-
 /**
  * Turns a webhook off, after a delivery failed for three days or its receiver answered 410 Gone,
  * cancels what waited to be tried, and tells its owner, or for an App's the administrator who
@@ -335,13 +322,16 @@ async function turnOff(
   ctx: OperationContext,
   target: Target,
   tries: number,
-  reason: keyof typeof turnedOffWhy,
+  reason: "failing" | "receiver_gone",
 ): Promise<void> {
   const webhookId = target.webhook_id as string;
-  await ctx.tx.execute(
-    sql`UPDATE webhooks SET status = 'disabled', disabled_reason = ${turnedOffWhy[reason]}, disabled_at = ${ctx.now}
-         WHERE id = ${webhookId} AND status = 'active'`,
+  // A webhook deleted or turned off meanwhile is not turned off again, nor its owner told so.
+  const turnedOff = await one<{ id: string }>(
+    ctx.tx,
+    sql`UPDATE webhooks SET status = 'disabled', disabled_reason = ${reason}, disabled_at = ${ctx.now}
+         WHERE id = ${webhookId} AND status = 'active' AND deleted_at IS NULL RETURNING id`,
   );
+  if (!turnedOff) return;
   await ctx.tx.execute(
     sql`UPDATE webhook_deliveries SET status = 'cancelled', next_attempt_at = NULL
          WHERE webhook_id = ${webhookId} AND status = 'pending'`,
@@ -368,9 +358,12 @@ async function turnOff(
   });
 }
 
+/** Why a try to a callback whose address was forgotten does not go. */
+const FORGOTTEN = "OfRecord no longer holds this address.";
+
 /** Why a try may not go at all: an App's host no longer approved, or a callback's address forgotten. */
 async function stopped(ctx: OperationContext, target: Target): Promise<string | null> {
-  if (target.url === null) return "OfRecord no longer holds this address.";
+  if (target.url === null) return FORGOTTEN;
   if (!target.installation_id) return null;
   const app = await appHostsOf(ctx.tx, target.installation_id);
   return app ? hostRefusal(app, target.url) : null;
@@ -386,7 +379,7 @@ async function refuseTry(
   const sent: Sent = { status: null, headers: {}, body: null, error, durationMs: 0 };
   const number = await logAttempt(ctx, target, sent, { headers: {}, manualBy, at: ctx.now });
   await close(ctx, target, number, false);
-  await forgetIfDone(ctx, target);
+  await forgetCallback(ctx, target);
 }
 
 type Prepared = {
@@ -412,15 +405,18 @@ async function attempt(
     const target = await targetOf(ctx, deliveryId);
     if (!target) return null;
     if (!manualBy && (target.status !== "pending" || !target.live)) {
-      if (target.status === "pending")
+      if (target.status === "pending") {
         await ctx.tx.execute(
           sql`UPDATE webhook_deliveries SET status = 'cancelled', next_attempt_at = NULL WHERE id = ${deliveryId}`,
         );
+        // A wait that ended with this message still queued forgets its address now.
+        await forgetCallback(ctx, target);
+      }
       return null;
     }
     const refused = await stopped(ctx, target);
-    if (refused || target.url === null) {
-      await refuseTry(ctx, target, refused ?? "", manualBy);
+    if (target.url === null || refused) {
+      await refuseTry(ctx, target, refused ?? FORGOTTEN, manualBy);
       return null;
     }
     const secrets = await secretsInForce(
@@ -447,19 +443,13 @@ async function attempt(
       sql`SELECT id FROM webhook_deliveries WHERE id = ${deliveryId} FOR UPDATE`,
     );
     const now = await targetOf(ctx, deliveryId);
-    const target = { ...prepared.target, attempts: now?.attempts ?? prepared.target.attempts };
+    const target = { ...prepared.target, status: now?.status ?? prepared.target.status };
     const number = await logAttempt(ctx, target, sent, {
       headers: prepared.headers,
       manualBy,
       at: prepared.at,
     });
-    await settle(
-      ctx,
-      { ...target, status: now?.status ?? target.status },
-      sent,
-      number,
-      manualBy !== null,
-    );
+    await settle(ctx, target, sent, number, manualBy !== null);
     return "sent" as const;
   });
 }

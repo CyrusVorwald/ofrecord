@@ -10,9 +10,10 @@ export const DISPATCH_JOB = "webhooks-dispatch";
 
 /**
  * Queues the dispatch when a transaction wrote events the Organization's webhooks or a Case's
- * callback may hear of; `writeEvents` calls it as its events are written. No job key, so a change
- * committed while a dispatch runs is never swallowed; the row locks the dispatch takes keep two
- * runs from sending one event twice.
+ * callback may hear of; `writeEvents` calls it as its events are written. Keyed per Organization
+ * while it waits (`keyMode: "waiting"`, graphile-worker's replace mode), so a burst of writes runs
+ * one dispatch, and a change committed while one runs queues the next, which reads it; the row
+ * locks the dispatch takes keep two runs from sending one event twice.
  */
 export async function queueDispatch(
   tx: Tx,
@@ -28,5 +29,11 @@ export async function queueDispatch(
               OR EXISTS (SELECT 1 FROM case_callbacks WHERE ended_at IS NULL AND case_id = ANY(${uuidArray([...caseIds])})) AS yes`,
     ),
   );
-  if (wanted?.yes) await enqueue(tx, scope, { kind: DISPATCH_JOB, payload: {} });
+  if (wanted?.yes)
+    await enqueue(tx, scope, {
+      kind: DISPATCH_JOB,
+      payload: {},
+      key: DISPATCH_JOB,
+      keyMode: "waiting",
+    });
 }

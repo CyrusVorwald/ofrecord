@@ -12,7 +12,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { expireSecrets, newSigningSecret, storeSecret } from "../webhooks/signing.ts";
+import { newSigningSecret, rotateSecret, storeSecret } from "../webhooks/signing.ts";
 import { writeGrantRule } from "./gate.ts";
 import {
   checkRequirements,
@@ -482,9 +482,7 @@ async function rotateSecrets(
   if (input.rotate_signing_secret) {
     const owner = { organizationId: ctx.session.organizationId, installationId: row.id };
     const until = new Date(ctx.now.getTime() + SIGNING_OVERLAP_HOURS * 3_600_000);
-    await expireSecrets(ctx.tx, owner, until);
-    const signingSecret = newSigningSecret();
-    await storeSecret(ctx.tx, ctx.ports.kms, owner, signingSecret, {
+    const signingSecret = await rotateSecret(ctx.tx, ctx.ports.kms, owner, until, {
       id: uuidv7(),
       actorId: ctx.actor.id,
       now: ctx.now,
