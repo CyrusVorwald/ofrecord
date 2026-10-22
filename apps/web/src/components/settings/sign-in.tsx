@@ -7,7 +7,7 @@ import { SettingsLayout } from "./settings-layout";
 type SignIn = Output<"get-sign-in-settings">;
 
 /** Each rule as one row, its name and one line, as Linear's Security page states its rules. */
-export function signInRows(s: SignIn): { id: string; label: string; line: string }[] {
+function signInRows(s: SignIn): { id: string; label: string; line: string }[] {
   const provider =
     s.provider === "workos"
       ? `Members sign in through your identity provider by single sign-on, connected through WorkOS (${s.issuer_host}).`

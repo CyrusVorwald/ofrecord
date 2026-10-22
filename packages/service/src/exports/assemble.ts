@@ -10,9 +10,8 @@ import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import type { AuditFilter } from "../audit/read.ts";
 import { readAll } from "../audit-package/files.ts";
-import { storeReserved } from "../audit-package/stored.ts";
+import { putZip, storeReserved } from "../audit-package/stored.ts";
 import { writeZip, type ZipEntry } from "../audit-package/zip.ts";
-import { reservePendingUpload } from "../documents/files.ts";
 import { sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
@@ -27,11 +26,10 @@ import { auditLogCsv, type LeftOut, NEVER_EXPORTED, organizationFiles } from "./
 import { ASSEMBLE_EXPORT_JOB, assembleKey } from "./names.ts";
 
 /** The manifest's version of what an export holds and how it is laid out. */
-export const EXPORT_GENERATOR_VERSION = "1";
+const EXPORT_GENERATOR_VERSION = "1";
 
-export const EXPORT_FAILED_REASON = `The export could not be built. ${ERROR_IN_AUDIT_LOG}`;
-export const EXPORT_REVOKED_REASON =
-  "The person who asked for this export may no longer export it.";
+const EXPORT_FAILED_REASON = `The export could not be built. ${ERROR_IN_AUDIT_LOG}`;
+const EXPORT_REVOKED_REASON = "The person who asked for this export may no longer export it.";
 const tooLarge = `The export is larger than ${EXPORT_LIMIT_TEXT}. Export again without the files cited as evidence.`;
 
 /** What each kind of export needs of its requester, when asked for and again when built. */
@@ -302,15 +300,7 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     return;
   }
   const zipType = "application/zip";
-  const reserved = await worker.transaction((ctx) =>
-    reservePendingUpload(ctx, {
-      documentId: null,
-      projectId: null,
-      contentType: zipType,
-      sizeBytes: assembled.zip.byteLength,
-    }),
-  );
-  await read.storage.put(reserved.key, assembled.zip, zipType);
+  const reserved = await putZip(worker, read.storage, assembled.zip, null);
   await worker.transaction(async (ctx) => {
     const again = await one<{ status: string }>(
       ctx.tx,
@@ -395,7 +385,7 @@ export const assembleExport = defineJobKind({
  * Retention): a copy, whose records stay where retention and legal holds keep them. The row stays,
  * expired, with its hash, so the audit log and the list still say what was exported.
  */
-export const expireExport = defineJobKind({
+const expireExport = defineJobKind({
   name: "expire-export",
   payload: z.object({ export_id: z.string() }),
   key: (p) => `export-expiry:${p.export_id}`,
