@@ -120,8 +120,8 @@ function DraftImport({
           {job.columns.map((column, n) => (
             <form.Field key={column.name + String(n)} name={`mapping[${n}]`}>
               {(field) => (
-                <li className="grid items-center gap-x-4 gap-y-1 py-2 md:grid-cols-[minmax(0,1fr)_auto_16rem]">
-                  <div className="min-w-0">
+                <li className="flex flex-col gap-x-4 gap-y-1 py-2 md:flex-row md:items-center">
+                  <div className="min-w-0 md:flex-1">
                     <p className="truncate font-medium">{column.name}</p>
                     <p className="truncate text-sm text-muted-foreground">
                       {column.samples.join(", ") || "No values"}
@@ -135,6 +135,7 @@ function DraftImport({
                     id={`${id}-column-${n}`}
                     label={`Attribute for ${column.name}`}
                     hideLabel
+                    className="md:w-64 md:shrink-0"
                     value={field.state.value}
                     problem={problemAt(map.error, `mapping.${n}`)}
                     onChange={(slug) => {
@@ -288,7 +289,7 @@ function RowsTable({
   const done = job.status !== "draft";
   const rows = job.rows.filter((r) => r.row <= 21);
   return (
-    <div className="-mx-4 max-w-[100vw] overflow-x-auto md:mx-0 md:max-w-full">
+    <div className="-mx-4 overflow-x-auto md:mx-0">
       <table className="w-full text-sm">
         <caption className="sr-only">
           {done ? "The first rows and what each did" : "The first rows and what each will do"}
