@@ -2,9 +2,9 @@
  * The rules biome.json itself decides, proved on fixtures linted at their real relative paths in a
  * temporary repository (tools/lib/biome.ts): the restricted imports of each override, test support
  * imported only by tests and stories, the `.ts` extension where Node runs the source, import
- * cycles type-only imports included, the glossary's banned word as two GritQL plugins, and the
- * complexity limit failing CI. Biome's own detection is Biome's to test; these hold the
- * configuration.
+ * cycles type-only imports included, the engine's purity, the glossary's banned word as two GritQL
+ * plugins, and the complexity limit failing CI. Biome's own detection is Biome's to test; these
+ * hold the configuration.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -23,7 +23,8 @@ describe("restricted imports", () => {
     "packages/service/src/zz_helpers.ts": 'import "@ofrecord/db/testing";\n',
     "packages/service/src/zz_vitest.ts": 'import "vitest";\n',
     "packages/service/src/zz_fixtures.ts": 'import "@ofrecord/engine/fixtures/purchase-request";\n',
-    "packages/service/src/zz_fixtures_more.ts": 'import "@ofrecord/engine/fixtures/subrecipient";\n',
+    "packages/service/src/zz_fixtures_more.ts":
+      'import "@ofrecord/engine/fixtures/subrecipient";\n',
     "apps/api/src/zz_adapter.ts": 'import "@ofrecord/adapter-local";\n',
     "apps/api/src/zz_helpers.ts": 'import "@ofrecord/service/testing";\n',
     "apps/web/src/zz_ui_testing.ts": 'import "@ofrecord/ui/testing/colours";\n',
@@ -108,6 +109,38 @@ describe("import extensions", () => {
       "apps/api/src/zz_extension.ts",
       "packages/service/src/zz_extension.ts",
       "tools/zz_extension.ts",
+    ]);
+  });
+});
+
+describe("the pure engine", () => {
+  it("refuses a Node module and an I/O global in engine source, not in its tests or fixtures", () => {
+    const files = {
+      "packages/engine/src/zz_fs.ts":
+        'import { readFileSync } from "node:fs";\nexport const f = readFileSync;\n',
+      "packages/engine/src/zz_fetch.ts": 'export const f = () => fetch("https://example.com");\n',
+      "packages/engine/src/zz_env.ts": "export const e = process.env.HOME;\n",
+      "packages/engine/src/zz_log.ts": 'export const l = () => console.log("x");\n',
+      "packages/engine/src/zz_fs.test.ts":
+        'import { readFileSync } from "node:fs";\nexport const f = readFileSync;\n',
+      "packages/engine/src/fixtures/zz_env.ts": "export const e = process.env.HOME;\n",
+      "packages/service/src/zz_env.ts": "export const e = process.env.HOME;\n",
+    };
+    const { diagnostics } = lintCopies(files);
+    const seen = new Set(
+      diagnostics
+        .filter((d) =>
+          ["lint/correctness/noNodejsModules", "lint/style/noRestrictedGlobals"].includes(
+            d.category,
+          ),
+        )
+        .map((d) => d.path),
+    );
+    assert.deepEqual([...seen].sort(), [
+      "packages/engine/src/zz_env.ts",
+      "packages/engine/src/zz_fetch.ts",
+      "packages/engine/src/zz_fs.ts",
+      "packages/engine/src/zz_log.ts",
     ]);
   });
 });
