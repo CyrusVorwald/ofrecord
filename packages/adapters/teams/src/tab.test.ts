@@ -1,6 +1,6 @@
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { Server } from "node:http";
 import { type ChatCard, isPortError } from "@ofrecord/ports";
-import { type ChatFixture, chatContract } from "@ofrecord/ports/testing";
+import { type ChatFixture, chatContract, serve } from "@ofrecord/ports/testing";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FAKE_TEAMS_PATH, fakeTeams } from "./fake.ts";
@@ -32,25 +32,13 @@ const scriptedFor = (url: string) => {
 
 beforeAll(async () => {
   let surface: ((r: Request) => Promise<Response>) | undefined;
-  server = createServer(async (req: IncomingMessage, res) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk as Buffer);
-    const body = chunks.length ? Buffer.concat(chunks) : undefined;
-    const request = new Request(`http://127.0.0.1${req.url}`, {
-      method: req.method ?? "GET",
-      headers: req.headers as Record<string, string>,
-      ...(body && req.method !== "GET" ? { body } : {}),
-    });
-    const scripted = scriptedFor(req.url ?? "");
-    const answered =
-      scripted ?? (surface ? await surface(request) : new Response(null, { status: 404 }));
-    res.writeHead(answered.status, Object.fromEntries(answered.headers));
-    res.end(Buffer.from(await answered.arrayBuffer()));
-  });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("no port");
-  origin = `http://127.0.0.1:${address.port}`;
+  const served = await serve(
+    async (request) =>
+      scriptedFor(new URL(request.url).pathname) ??
+      (surface ? surface(request) : new Response(null, { status: 404 })),
+  );
+  server = served.server;
+  origin = served.origin;
   fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
   surface = fake.surface.fetch;
 });
