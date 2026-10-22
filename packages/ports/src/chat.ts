@@ -196,6 +196,11 @@ export interface ChatPort {
    */
   readonly inbound: boolean;
   /**
+   * Where a person adds OfRecord's app on the platform, its deep link (Teams' `/l/app/{id}` in the
+   * profile's cloud; wave 7, SA-5), where the platform has one.
+   */
+  readonly appUrl?: string;
+  /**
    * Verifies the request and reads it. Refuses with `invalid_token` when the token or signature is
    * missing, forged, expired, for another app or issuer, or names another endpoint than the body
    * does, and with `invalid_input` when a verified body is not one the platform sends.

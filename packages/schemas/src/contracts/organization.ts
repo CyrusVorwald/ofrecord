@@ -903,6 +903,46 @@ export const updateProjectAuditWatch = contract({
     "Sets the project's single audit watch: the process whose records the System keeps from the FAC, and whether it starts each subrecipient's next audit year. Null turns it off.",
 });
 
+/** How members sign in, the identity provider's kind as the deployment profile names it. */
+export const signInProviders = ["oidc", "workos"] as const;
+
+/**
+ * How people sign in here (wave 7, SA-14; DECISIONS.md, "How people sign in"), read from the
+ * deployment profile, as Linear's Security page and Slack's Authentication page state their rules:
+ * nothing in it is set here, and single sign-on and directory sync are set up with OfRecord.
+ */
+export const getSignInSettings = contract({
+  name: "get-sign-in-settings",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/sign-in-settings",
+  input: z.strictObject({}),
+  output: z
+    .object({
+      /** The identity provider members sign in through: OpenID Connect, or WorkOS. */
+      provider: z.enum(signInProviders),
+      /** The host of the provider's issuer, as members see it when they sign in. */
+      issuer_host: z.string(),
+      /** Members join only by invitation, becoming members at their first sign-in. */
+      invitation_only: z.boolean(),
+      /** How long a session lasts before members sign in again. */
+      session_hours: z.int(),
+      /** In the last 30 days: sign-ins, and how many used more than one factor. */
+      recent_sign_ins: z.object({ total: z.int(), multi_factor: z.int() }),
+      /** Whether every decision needs a member signed in, rather than an emailed link alone. */
+      decisions_need_sign_in: z.boolean(),
+      /** Whether outside participants act through links sent to their email. */
+      outside_participant_links: z.boolean(),
+    })
+    .meta({ id: "SignInSettings" }),
+  permissions: ["org.manage"],
+  description:
+    "How members and outside participants sign in, from the deployment profile: the identity provider, invitation-only membership, session length, recent sign-ins with more than one factor, and whether decisions need signing in. Nothing in it is set here.",
+});
+
 export const organizationContracts = [
   whoami,
   updateMyPreferences,
@@ -932,4 +972,5 @@ export const organizationContracts = [
   connectMicrosoftTenant,
   disconnectMicrosoftTenant,
   updateProjectAuditWatch,
+  getSignInSettings,
 ];

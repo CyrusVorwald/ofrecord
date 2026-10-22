@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
-import { oneFieldSet, optionalInstant, rowId } from "../inputs.ts";
+import { oneFieldSet, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
 import { sortDirections } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -16,10 +17,40 @@ export const AuditEventRow = z
     channel: z.string(),
     subject_kind: z.string().nullable(),
     subject_id: z.string().nullable(),
+    /**
+     * The person the act was done to, where there is one (wave 7, SA-3): the member granted or
+     * revoked a role, invited, or removed; the outside participant invited or disabled; whoever
+     * started the case an owner decided past separation of duties. Equal to `actor_id` when someone
+     * acted on their own item.
+     */
+    affected_actor_id: since(z.string().nullable(), "2026-10-21"),
     detail: z.record(z.string(), z.unknown()),
+    /** What happened, in one plain sentence ("Granted Approver in Purchasing to Rowan Reviewer."). */
+    text: since(z.string(), "2026-10-21"),
     occurred_at: z.string(),
   })
   .meta({ id: "AuditEventRow" });
+
+/**
+ * What the audit log is filtered by, on the screen, in the API, and in its export (wave 7, SA-3),
+ * as Ramp's audit log filters by actor, affected user, and "Acted on own item".
+ */
+const auditFilter = {
+  kind: z.string().optional(),
+  from: optionalInstant,
+  until: optionalInstant,
+  /** Who acted. */
+  actor_id: since(rowId.optional(), "2026-10-21"),
+  /** Whom the act was done to. */
+  affected_actor_id: since(rowId.optional(), "2026-10-21"),
+  /** True: only acts on the actor's own item, the actor and the person affected one. */
+  own: since(queryBoolean, "2026-10-21"),
+  /** Words in the kind, the names of who acted and whom it was done to, or the event's detail. */
+  q: since(searchQuery.optional(), "2026-10-21"),
+};
+
+/** The most events one export of the audit log holds. */
+export const MAX_EXPORTED_EVENTS = 100_000;
 
 /**
  * Audit packages (docs/audit-package.md; docs/api-surface.md, Audit and reporting): asked for with
@@ -74,14 +105,40 @@ export const listAuditEvents = contract({
   method: "GET",
   path: "/audit-events",
   input: z.strictObject({
-    kind: z.string().optional(),
-    from: optionalInstant,
-    until: optionalInstant,
+    ...auditFilter,
+    /** Oldest first (the default) or newest first. */
+    direction: since(z.enum(sortDirections).default("asc"), "2026-10-21"),
     ...pageInput,
   }),
   output: page(AuditEventRow),
   permissions: ["org.audit.read"],
-  description: "The organization's audit log: sign-ins, refused commands, process saves, and more.",
+  description:
+    "The organization's audit log: sign-ins, refused commands, process saves, and more, filtered by kind, time, who acted, whom it was done to, acts on one's own item, and words. Reading it is recorded, once per reader in ten minutes.",
+});
+
+/**
+ * The audit log as CSV, filtered as listed (wave 7, SA-3), built in the background and linked by
+ * email, as GitHub exports its audit log: recorded with who, when, the filters, and the count before
+ * anything is read, and never undone.
+ */
+export const exportAuditLog = contract({
+  name: "export-audit-log",
+  group: "audit",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  status: 202,
+  // It sends the organization's record of who did what out of OfRecord.
+  sensitive: ["outside"],
+  path: "/audit-events/export",
+  input: z.strictObject(auditFilter),
+  output: z.object({ export_id: z.string(), count: z.int() }).meta({ id: "AuditLogExport" }),
+  permissions: ["org.audit.read"],
+  errors: ["export-too-large"],
+  archived: "allowed",
+  confirmation: "Export the audit log as CSV.",
+  description: `Asks for the audit log as CSV, filtered as list-audit-events filters it, at most ${MAX_EXPORTED_EVENTS.toLocaleString("en-US")} events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Recorded in the audit log.`,
 });
 
 export const generateAuditPackage = contract({
@@ -244,6 +301,7 @@ export const recordCaseOpen = contract({
 
 export const auditContracts = [
   listAuditEvents,
+  exportAuditLog,
   generateAuditPackage,
   generateCasesAuditPackage,
   getAuditPackage,

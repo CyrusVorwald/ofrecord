@@ -113,6 +113,10 @@ export function tabSignIn(options: Omit<TeamsTabOptions, "appSecret">): ChatTab 
  * links to (its path, as the tab's `subPageId`), on the cloud's Teams client
  * (https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/build-and-test/deep-link-application).
  */
+/** Where a person adds the app in Teams, its deep link in the cloud (wave 7, SA-5). */
+export const appLink = (cloud: TeamsCloud, appId: string): string =>
+  `${cloud.teamsWeb}/l/app/${encodeURIComponent(appId)}`;
+
 function tabLink(cloud: TeamsCloud, appId: string, url: string): string {
   const page = new URL(url);
   const link = new URL(`${cloud.teamsWeb}/l/entity/${encodeURIComponent(appId)}/${WORK_TAB}`);
@@ -154,6 +158,7 @@ export function teamsTab(options: TeamsTabOptions): ChatPort {
   return {
     platform: "teams",
     inbound: false,
+    appUrl: appLink(cloud, appId),
     tab: tabSignIn(options),
 
     async receive() {

@@ -300,7 +300,12 @@ export const NotificationPreferences = z
     checks_ceiling_raised: mode,
     /** A case newly matching a view the caller subscribes to (wave 6). */
     view_matched: mode,
-    always_at_once: z.array(enumSince(z.enum(atOnceNoticeKinds), { no_one_able: "2026-10-21" })),
+    always_at_once: z.array(
+      enumSince(z.enum(atOnceNoticeKinds), {
+        no_one_able: "2026-10-21",
+        export_ready: "2026-10-21",
+      }),
+    ),
     /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */
     time_zone: z.string().nullable(),
     /** The hour of the caller's day the daily summary comes at. */
