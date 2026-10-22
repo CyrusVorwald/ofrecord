@@ -5,8 +5,10 @@ import {
   derChildren,
   derContents,
   derTagged,
+  parsedOr,
   readDer,
   readOid,
+  readTime,
 } from "./der.ts";
 import { PortError } from "./errors.ts";
 import type { ValidationData } from "./revocation.ts";
@@ -84,22 +86,7 @@ const bad = (why: string) =>
   new PortError("provider_error", `The timestamp authority's answer ${why}.`);
 
 /** A parse that throws on malformed DER answers the port's error, never a RangeError. */
-function parsed<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof PortError) throw error;
-    throw bad("does not parse");
-  }
-}
-
-/** The time a GeneralizedTime states: `20261014170927Z`, with optional fractions. */
-function generalizedTime(text: string): Date {
-  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\.\d+)?Z$/.exec(text);
-  if (!m) throw bad("states no time");
-  const [, y, mo, d, h, mi, s, f] = m;
-  return new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}${f ?? ""}Z`);
-}
+const parsed = <T>(read: () => T): T => parsedOr(() => bad("does not parse"), read);
 
 interface TstInfo {
   digestAlgorithm: string;
@@ -127,9 +114,8 @@ function readTstInfo(info: Uint8Array): TstInfo {
       ),
     ),
     digest: derContents(info, derTagged(hashed, 0x04, "imprint digest")),
-    at: generalizedTime(
-      new TextDecoder().decode(derContents(info, derTagged(time, 0x18, "TSTInfo time"))),
-    ),
+    // A GeneralizedTime alone (RFC 3161, 2.4.2).
+    at: readTime(info, derTagged(time, 0x18, "TSTInfo time")),
     nonce: nonce ? derBytes(info, nonce) : null,
   };
 }

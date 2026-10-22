@@ -6,8 +6,11 @@ import {
   derChildren,
   derContents,
   derTagged,
+  parsedOr,
   readDer,
   readOid,
+  readTime,
+  SHA1_OID,
 } from "./der.ts";
 import { PortError } from "./errors.ts";
 import { signatureValid } from "./signatures.ts";
@@ -38,7 +41,7 @@ export interface ValidationData {
 
 const OCSP_BASIC = "1.3.6.1.5.5.7.48.1.1";
 /** SHA-1, which an OCSP CertID names a certificate's issuer by (RFC 5019, 2.1.1), as responders expect. */
-const SHA1_ALGORITHM = () => der.sequence(der.oid("1.3.14.3.2.26"), der.null());
+const SHA1_ALGORITHM = () => der.sequence(der.oid(SHA1_OID), der.null());
 /** How far a response's times may sit from this host's clock. */
 const SKEW_MS = 5 * 60_000;
 
@@ -48,14 +51,8 @@ const refused = (why: string) =>
   new PortError("provider_error", `The certificate's revocation check ${why}.`);
 
 /** A parse that throws on malformed DER answers the port's error. */
-function parsed<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof PortError) throw error;
-    throw refused("answered something that does not parse");
-  }
-}
+const parsed = <T>(read: () => T): T =>
+  parsedOr(() => refused("answered something that does not parse"), read);
 
 /** The CertID naming `certificate` by its issuer's name and key hashes and its serial. */
 const certId = (certificate: CertificateInfo, issuer: CertificateInfo) =>
@@ -74,12 +71,9 @@ export function ocspRequest(certificate: Uint8Array, issuer: Uint8Array): Uint8A
   );
 }
 
-const time = (bytes: Uint8Array, e: DerElement | undefined): Date => {
-  const text = new TextDecoder().decode(derContents(bytes, derTagged(e, 0x18, "time")));
-  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\.\d+)?Z$/.exec(text);
-  if (!m) throw new RangeError("A time does not parse.");
-  return new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7] ?? ""}Z`);
-};
+/** An OCSP response's time, which is a GeneralizedTime (RFC 6960, 4.2.1). */
+const time = (bytes: Uint8Array, e: DerElement | undefined): Date =>
+  readTime(bytes, derTagged(e, 0x18, "time"));
 
 /** A response's times are current at `now`: issued by then, and not yet past its next update. */
 function current(thisUpdate: Date, nextUpdate: Date | null, now: Date): boolean {
@@ -227,8 +221,8 @@ function checkCrlBody(crl: Uint8Array, body: DerElement, cert: CertificateInfo, 
   );
   if (!issuerName || !sameBytes(derBytes(crl, issuerName), cert.issuer))
     throw refused("answered another issuer's CRL");
-  const nextUpdate = isTime(maybeNext) ? crlTime(crl, maybeNext) : null;
-  if (!current(crlTime(crl, thisUpdate), nextUpdate, now)) throw refused("answered out of date");
+  const nextUpdate = isTime(maybeNext) ? readTime(crl, maybeNext) : null;
+  if (!current(readTime(crl, thisUpdate), nextUpdate, now)) throw refused("answered out of date");
   const list = isTime(maybeNext) ? maybeList : maybeNext;
   const entries = list?.tag === 0x30 ? derChildren(crl, list) : [];
   const listed = entries.some((entry) => {
@@ -236,14 +230,4 @@ function checkCrlBody(crl: Uint8Array, body: DerElement, cert: CertificateInfo, 
     return serial !== undefined && sameBytes(derBytes(crl, serial), cert.serial);
   });
   if (listed) throw refused("says the certificate was revoked");
-}
-
-/** A CRL's time, UTCTime or GeneralizedTime. */
-function crlTime(bytes: Uint8Array, e: DerElement | undefined): Date {
-  if (e?.tag === 0x18) return time(bytes, e);
-  const text = new TextDecoder().decode(derContents(bytes, derTagged(e, 0x17, "time")));
-  const m = /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(text);
-  if (!m) throw new RangeError("A time does not parse.");
-  const year = Number(m[1]) >= 50 ? `19${m[1]}` : `20${m[1]}`;
-  return new Date(`${year}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`);
 }
