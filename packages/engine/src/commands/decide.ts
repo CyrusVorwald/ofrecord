@@ -88,15 +88,25 @@ function recorded(
   };
 }
 
+type Outcome = RequirementAnalysis["spec"]["outcomes"][number];
+
+/** The Condition an Outcome sets with `text`, or null: only one that satisfies with a condition, given words. */
+function settingCondition(outcome: Outcome | undefined, text: string | undefined) {
+  const words = text?.trim();
+  return outcome?.effect === "satisfies_with_condition" && outcome.condition && words
+    ? { condition: outcome.condition, text: words }
+    : null;
+}
+
 /** The Condition a Decision sets (2; docs/process-definition.md, Conditions): its two Requirements, by the ordinary `added` change. */
 function conditionChanges(
   ctx: Context<Input<"decide">>,
   decision: Decision,
-  outcome: RequirementAnalysis["spec"]["outcomes"][number],
+  outcome: Outcome,
 ): Change[] {
-  const { condition } = outcome;
-  const text = ctx.input.conditionText?.trim();
-  if (outcome.effect !== "satisfies_with_condition" || !condition || !text) return [];
+  const set = settingCondition(outcome, ctx.input.conditionText);
+  if (!set) return [];
+  const { condition, text } = set;
   return conditionRequirements(ctx.state, decision.requirementId, condition, text).map((spec) => ({
     kind: "added",
     requirementId: spec.id,
@@ -120,8 +130,8 @@ export function conditionRequirementsOf(
   text: string | undefined,
 ): Requirement[] {
   const o = requirementSpecOf(state)(requirementId)?.outcomes.find((x) => x.name === outcome);
-  if (o?.effect !== "satisfies_with_condition" || !o.condition || !text?.trim()) return [];
-  return conditionRequirements(state, requirementId, o.condition, text.trim());
+  const set = settingCondition(o, text);
+  return set ? conditionRequirements(state, requirementId, set.condition, set.text) : [];
 }
 
 export const decide: Handler<Input<"decide">> = {
