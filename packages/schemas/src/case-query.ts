@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { enumSince } from "./api-versions.ts";
 import { instant } from "./inputs.ts";
 import { caseGroups, caseSorts, sortDirections } from "./lists.ts";
 import {
@@ -127,11 +128,11 @@ export const caseOrderAndGroups = {
   /** The number, amount, date, or time Attribute an `attribute` order sorts by. */
   sort_attribute: attributeKey.optional(),
   direction: z.enum(sortDirections),
-  group: z.enum(caseGroups),
+  group: enumSince(z.enum(caseGroups), { waiting_on: "2026-10-21" }),
   /** The Attribute of a closed set an `attribute` grouping groups by. */
   group_attribute: attributeKey.optional(),
   /** A second grouping within each group; only with a grouping. */
-  sub_group: z.enum(caseGroups).optional(),
+  sub_group: enumSince(z.enum(caseGroups), { waiting_on: "2026-10-21" }).optional(),
   sub_group_attribute: attributeKey.optional(),
 };
 

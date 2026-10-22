@@ -175,9 +175,15 @@ function caseActions(
   ];
 }
 
+/** What a group of Cases with no value for the grouping is called, by grouping. */
+const emptyGroupNames: Partial<Record<ListDisplay["group"], string>> = {
+  stage: "No active stage",
+  waiting_on: "Waiting on nothing",
+};
+
 /** A group's name as its heading says it; a Case with no value for the grouping is in "No value". */
 const groupName = (group: ListDisplay["group"], name: string | undefined) =>
-  name ? name : group === "stage" ? "No active stage" : "No value";
+  name ? name : (emptyGroupNames[group] ?? "No value");
 
 /**
  * A Project's cases, one row each, grouped as the server grouped them under a heading with the

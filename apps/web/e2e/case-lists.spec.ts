@@ -195,3 +195,29 @@ test("each open requirement keeps to one line, and a phone's row says whom it wa
   await expect(row).toContainText("waiting on you or anyone else with the Finance role");
   await expect(row).toContainText("Finance role");
 });
+
+test("the list groups by whom a case waits on, a case waiting on two roles in both groups, no one last (CL-4)", async ({
+  signedIn,
+  person,
+  origin,
+}) => {
+  const run = marker();
+  const admin = await signedIn("admin");
+  const requester = await person("requester");
+  // At 30,000 the reviews ask the Finance role and the Legal role at once.
+  await driveToReviews({ requester: requester.ctx, marker: run, baseURL: origin });
+  // Started by the Admin, the requester's pool asks no requester: no one can act on it.
+  await startPurchase({ requester: admin.ctx, marker: run });
+  const { page } = admin;
+  await page.goto(`${list}?q=${run}&group=waiting_on`);
+  const headings = page.getByRole("heading", { level: 2 });
+  await expect(headings.filter({ hasText: "Finance role" })).toBeVisible();
+  await expect(headings.filter({ hasText: "Legal role" })).toBeVisible();
+  await expect(headings.filter({ hasText: "No one can act" })).toBeVisible();
+  const names = await headings.allInnerTexts();
+  const at = (name: string) => names.findIndex((n) => n.includes(name));
+  expect(at("Finance role")).toBeLessThan(at("No one can act"));
+  expect(at("Legal role")).toBeLessThan(at("No one can act"));
+  await expect(page.getByText("1 also in another group").first()).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});

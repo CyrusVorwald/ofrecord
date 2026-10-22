@@ -4,12 +4,14 @@ import { type SQL, sql } from "drizzle-orm";
 import { invalid, ServiceError } from "../errors.ts";
 import { idKey, instantKey, type KeysetSort, type SortKey, textKey } from "../pagination.ts";
 import { inForce, type QueryAttribute } from "../query/attributes.ts";
-import { endedAt, requirementOpenAt } from "../query/case-fields.ts";
+import { assignmentOpenAt, endedAt, requirementOpenAt } from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import type { QueryCatalog } from "../query/index.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { optionsOf } from "../records/values.ts";
 import { jsonb, textArray } from "../sql.ts";
+import { asksAnyone } from "./eligibility.ts";
+import { unattendedAt } from "./unattended-at.ts";
 
 /**
  * How `list-cases` orders and groups its rows (docs/api-surface.md, `list-cases`; design 4.2): a
@@ -74,6 +76,24 @@ const everyStage = (time: QueryTime, alias: SQL) =>
         WHERE pv.id = ${time.asOf ? sql`COALESCE(last.process_version_id, c.process_version_id)` : sql`c.process_version_id`} AND NOT ${endedAt(time)}
           AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
           AND NOT COALESCE((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')), false)) ${alias} ON true`;
+
+/**
+ * Whom Case `c` waits on at the list's instant, one row each, as `alias` (CL-4): each Role a pool
+ * that asks someone waits on ("Approver role", rank 0), each person an open Assignment names (rank
+ * 1, by name), and "No one can act" while the engine's stored verdict says a requirement asks no one
+ * (rank 2), as Linear groups by assignee. A Case waiting on no one is in no group, its key empty.
+ */
+const everyWaitedOn = (time: QueryTime, alias: SQL) =>
+  sql`LEFT JOIN LATERAL (SELECT DISTINCT w.key, w.name, w.rank FROM (
+        SELECT CASE WHEN a.assignee_actor_id IS NULL THEN 'role:' || a.assignee_role ELSE 'actor:' || a.assignee_actor_id::text END AS key,
+               CASE WHEN a.assignee_actor_id IS NULL THEN a.assignee_role || ' role'
+                    ELSE (SELECT ac.display_name FROM actors ac WHERE ac.id = a.assignee_actor_id) END AS name,
+               CASE WHEN a.assignee_actor_id IS NULL THEN 0 ELSE 1 END AS rank
+          FROM assignments a WHERE a.case_id = c.id AND NOT ${endedAt(time)} AND ${assignmentOpenAt(time)} AND ${asksAnyone}
+        UNION ALL
+        SELECT 'none', 'No one can act', 2
+         WHERE NOT ${endedAt(time)} AND EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id
+                 AND ${unattendedAt(time.asOf ? time.at : undefined)})) w) ${alias} ON true`;
 
 /** The soonest due time of a Requirement still to be worked at the list's instant. */
 const soonestDue = (time: QueryTime) =>
@@ -211,6 +231,21 @@ function groupingOf(
     }
     case "timeliness":
       return rankedGroup(timelinessOf(time), caseTimeliness, sql`''`);
+    case "waiting_on": {
+      // Roles, then people by name, then No one; a Case waiting on several is in each group.
+      const at = sql.raw(alias);
+      return {
+        key: sql`COALESCE(${at}.key, '')`,
+        name: sql`COALESCE(${at}.name, '')`,
+        keys: [
+          rankKey(sql`COALESCE(${at}.rank, 3)`),
+          textKey(sql`COALESCE(${at}.name, ${LAST_TEXT})`, "asc"),
+          textKey(sql`COALESCE(${at}.key, '')`, "asc"),
+        ],
+        join: everyWaitedOn(time, at),
+        many: true,
+      };
+    }
     default:
       return attributeGrouping(attributeOf(catalog, attribute, path), time, path, alias);
   }
