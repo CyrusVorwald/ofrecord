@@ -77,7 +77,7 @@ export function ProcessCatalog({
  * New case across the Projects groups them (CMP-8), and as one plain list inside a Project. A
  * choice made `from` New case links back to it.
  */
-export function ProcessRows({
+function ProcessRows({
   groups,
   titled = false,
   from,
