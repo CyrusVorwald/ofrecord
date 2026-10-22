@@ -194,11 +194,11 @@ export interface References {
    * them, exactly (docs/process-definition.md, Versioning). Absent for a new Process.
    */
   /**
-   * How many people a Role pool on each Role asks in the Project, read on `asOf` (wave 7, AU-8):
-   * with it, verification counts who could decide each review and approval today, in place of
-   * saying that it is not verified. Absent, nothing is counted.
+   * Whom a Role pool on each Role asks in the Project, by Actor id, and who may start a case there,
+   * read on `asOf` (wave 7, AU-8): with it, verification counts who could decide each review and
+   * approval today, in place of saying that it is not verified. Absent, nothing is counted.
    */
-  roleHolders?: { asOf: Date; byRole: Record<string, number> };
+  roleHolders?: { asOf: Date; byRole: Record<string, string[]>; starters: string[] };
   retiredParts?: Partial<
     Record<"requirements" | "stages" | "milestones", Record<string, { name: string }[]>>
   >;

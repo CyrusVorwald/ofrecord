@@ -20,6 +20,16 @@ describe("the audit log in sentences (SA-3)", () => {
       "Exported 1,204 audit events as CSV.",
     );
     expect(auditText("members.exported", { count: 1 })).toBe("Exported 1 member as CSV.");
+    expect(
+      auditText(
+        "definition.updated",
+        { definition: "process", name: "Purchase request", archived: true },
+        {},
+      ),
+    ).toBe("Archived the process Purchase request.");
+    expect(
+      auditText("definition.updated", { definition: "form", name: "Intake", from: "Request" }, {}),
+    ).toBe("Renamed the form Request to Intake.");
     expect(auditText("project.updated", { archived: true }, { subject: "Finance office" })).toBe(
       "Archived Finance office.",
     );

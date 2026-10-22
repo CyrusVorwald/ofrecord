@@ -62,6 +62,16 @@ const sentences: Record<string, Sentence> = {
       : d.archived === false
         ? `Restored ${named(n, "a project")}.`
         : `Renamed a project to ${str(d.name) ?? named(n, "a new name")}.`,
+  "definition.updated": (d) => {
+    const noun = str(d.definition) ?? "definition";
+    const name = str(d.name);
+    const what = name ? `the ${noun} ${name}` : `a ${noun}`;
+    if (d.archived === true) return `Archived ${what}.`;
+    if (d.archived === false) return `Restored ${what}.`;
+    const from = str(d.from);
+    return `Renamed ${from ? `the ${noun} ${from}` : `a ${noun}`} to ${name ?? "a new name"}.`;
+  },
+
   "settings.changed": (d) =>
     d.setting === "name"
       ? `Renamed the organization to ${str(d.to) ?? "a new name"}.`

@@ -290,6 +290,21 @@ export const refusals = {
       "project-archived",
       `${project} is archived, so its cases can be read but nothing starts or changes in it.`,
     ),
+  /** A process archived (wave 7, AU-4): no case starts under it and no version is saved. */
+  processArchived: (process: string) =>
+    refusal("process-archived", `${process} is archived. Restore it first.`),
+  /** A form a current process still takes in or asks for, each named, refused archiving (AU-4). */
+  formInUse: (form: string, processes: string[]) =>
+    refusal(
+      "form-in-use",
+      `${joinNames(processes)} ${processes.length === 1 ? "uses" : "use"} the form ${form}. Change ${processes.length === 1 ? "it" : "them"} first.`,
+    ),
+  /** A policy a requirement of a current process still cites, each named, refused archiving (AU-4). */
+  policyInUse: (policy: string, citing: { process: string; requirements: string[] }[]) =>
+    refusal(
+      "policy-in-use",
+      `${citing.map((c) => `${joinNames(c.requirements)} in ${c.process}`).join("; ")} ${citing.length === 1 && citing[0]?.requirements.length === 1 ? "cites" : "cite"} the policy ${policy}. Change ${citing.length === 1 && citing[0]?.requirements.length === 1 ? "it" : "them"} first.`,
+    ),
   projectHasOpenCases: (project: string, open: number) =>
     refusal(
       "project-has-open-cases",

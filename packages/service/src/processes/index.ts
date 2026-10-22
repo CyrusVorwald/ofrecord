@@ -4,6 +4,8 @@ import {
   definitionChanges,
   definitionSentences,
   offeredOutcomes,
+  refusals,
+  restoredSentence,
   separationTurnedOff,
   unavailableSentence,
   verify,
@@ -21,36 +23,44 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { roleHolders } from "../cases/eligibility.ts";
 import { type SettingChange, settingsOf, verifiedChecks } from "../checks/accuracy.ts";
 import type { Figures } from "../checks/score.ts";
+import { archiveDefinition, renameDefinition } from "../definitions/lifecycle.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
-import { asSystem, ensureCheckActor } from "../permissions.ts";
+import { asSystem, ensureCheckActor, holdersOf } from "../permissions.ts";
 import { ensurePolicy } from "../policies/index.ts";
-import { attributeRowColumns, ensureObject, type ObjectSeed } from "../records/index.ts";
+import {
+  attributeRowColumns,
+  ensureObject,
+  insertAttribute,
+  type ObjectSeed,
+} from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, visibleProject } from "../sql.ts";
 import { type Template, templates } from "../templates/index.ts";
 import { clearVersionDraft } from "../unsent/index.ts";
-import { refuseStaleBase } from "../versions.ts";
+import { refuseStaleBase, restoredFrom } from "../versions.ts";
 import { getProcessHealth } from "./health.ts";
 import { resolveReferences, retiredParts } from "./references.ts";
+import { tryProcess } from "./try.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 const processColumns = sql`processes.id, processes.project_id, object_id, name, slug, current_version_id, archived_at, processes.created_at, updated_at`;
-const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id AS saved_by_actor_id, created_at`;
+const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 /**
- * A Process a case can start under: one with a current version. `start-case` finds its
- * Process by it and `list-processes` filters by it, so the list never offers what start refuses.
+ * A Process a case can start under: one with a current version, not archived (wave 7, AU-4).
+ * `list-processes` filters by it, so the list never offers what `start-case` refuses.
  */
-export const startable = sql`current_version_id IS NOT NULL`;
+const startable = sql`current_version_id IS NOT NULL AND processes.archived_at IS NULL`;
 
 const processVersions = { table: sql`process_versions`, parentColumn: sql`process_id` };
 
@@ -86,12 +96,20 @@ async function check(
 ) {
   const before = base ? (await loadProcessVersion(ctx.tx, base)).definition : null;
   const checks = await verifiedChecks(ctx, scope, definition, before);
+  const holders = await roleHolders(ctx.tx, scope.projectId);
   const references = {
     ...(await resolveReferences(ctx.tx, scope)),
     checks: checks.environment,
     ...(scope.processId ? { retiredParts: await retiredParts(ctx.tx, scope.processId, base) } : {}),
+    // Who could decide each review and approval, counted against today's members (AU-8).
+    roleHolders: {
+      asOf: ctx.now,
+      byRole: holders,
+      starters: await holdersOf(ctx.tx, "project.write", sql`= ${scope.projectId}::uuid`),
+    },
   };
   return {
+    holders,
     before,
     settingChanges: checks.changes,
     figures: checks.figures,
@@ -129,12 +147,20 @@ async function saveVersion(
   definition: ProcessDefinition,
   source: Record<string, unknown> | null,
   base?: string | null,
+  restored?: string,
 ) {
   const parent = { table: sql`processes`, id: process.id, name: process.name };
   const changed = {
     code: "process-changed",
     missing: "That process version was not found.",
   } as const;
+  const restoredNumber = await restoredFrom(
+    ctx.tx,
+    process.id,
+    processVersions,
+    restored,
+    changed.missing,
+  );
   const { current, next: versionNumber } = await refuseStaleBase(
     ctx.tx,
     parent,
@@ -143,12 +169,18 @@ async function saveVersion(
     changed,
   );
   // What it changes from the version it replaces: the base, or the current one read under the lock.
-  const { before, sentences, report, changes, settingChanges, figures } = await check(
+  const checked = await check(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
     definition,
     base === undefined ? current : base,
   );
+  const { before, sentences, report, settingChanges, figures } = checked;
+  // A restored version says so first (AU-3), as Attio's "Restored from" does.
+  const changes =
+    restoredNumber === undefined
+      ? checked.changes
+      : [restoredSentence(restoredNumber), ...checked.changes];
   if (report.blocking) {
     throw refused(
       {
@@ -162,8 +194,8 @@ async function saveVersion(
   refuseUnlessOwner(ctx, turnedOff);
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${ctx.actor.id})`,
+    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${restored ?? null}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(
     sql`UPDATE processes SET current_version_id = ${id} WHERE id = ${process.id}`,
@@ -342,7 +374,7 @@ const checkProcess = implement(contracts.checkProcess, {
       if (input.process_id && version.process_id !== input.process_id)
         throw notFound("That process version was not found.");
     }
-    const { report, sentences, changes, unavailable } = await check(
+    const { report, sentences, changes, unavailable, holders } = await check(
       ctx,
       {
         projectId: input.project_id,
@@ -358,6 +390,7 @@ const checkProcess = implement(contracts.checkProcess, {
       changes,
       checks_unavailable: unavailable,
       outcomes: offeredOutcomes(input.definition),
+      role_holders: holders,
     };
   },
 });
@@ -385,12 +418,14 @@ const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
   async handler(ctx, input) {
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
+    if (process.archived_at) throw refused(refusals.processArchived(process.name));
     const saved = await saveVersion(
       ctx,
       process,
       input.definition,
       input.source ?? null,
       input.base_version_id,
+      input.restored_from_version_id,
     );
     // The saver's draft of this version is saved, so it is no longer kept (AU-11).
     await clearVersionDraft(ctx, { process_id: process.id });
@@ -567,6 +602,113 @@ async function installTemplate(ctx: OperationContext, projectId: string, t: Temp
   };
 }
 
+/** A process as its lifecycle writes take it, locked, so a case starting under it waits. */
+async function lockedProcess(ctx: OperationContext, projectId: string, processId: string) {
+  await loadProcess(ctx.tx, projectId, processId);
+  await ctx.tx.execute(sql`SELECT 1 FROM processes WHERE id = ${processId} FOR UPDATE`);
+  return loadProcess(ctx.tx, projectId, processId);
+}
+
+const renameProcess = implement(contracts.renameProcess, {
+  scope: "project",
+  async handler(ctx, input) {
+    const process = await lockedProcess(ctx, input.project_id, input.process_id);
+    await renameDefinition(ctx, "process", process, input.name);
+    return loadProcess(ctx.tx, input.project_id, process.id);
+  },
+});
+
+const archiveProcess = implement(contracts.archiveProcess, {
+  scope: "project",
+  async handler(ctx, input) {
+    // Under the row lock `start-case` shares, so no case starts as the process is archived.
+    const process = await lockedProcess(ctx, input.project_id, input.process_id);
+    await archiveDefinition(ctx, "process", process, true);
+    return loadProcess(ctx.tx, input.project_id, process.id);
+  },
+});
+
+const restoreProcess = implement(contracts.restoreProcess, {
+  scope: "project",
+  async handler(ctx, input) {
+    const process = await lockedProcess(ctx, input.project_id, input.process_id);
+    await archiveDefinition(ctx, "process", process, false);
+    return loadProcess(ctx.tx, input.project_id, process.id);
+  },
+});
+
+/**
+ * A copy of a process (wave 7, AU-4), as Attio duplicates a workflow: a new process for the same
+ * object, its own attributes copied first so what its rules read still verifies, then its first
+ * version the source's current definition under the new name, saved and verified as any version.
+ * Part ids are kept: they are unique only within a process and its versions, and the copy has no
+ * earlier version a decision could carry over from.
+ */
+const duplicateProcess = implement(contracts.duplicateProcess, {
+  scope: "project",
+  async handler(ctx, input) {
+    const source = await loadProcess(ctx.tx, input.project_id, input.process_id);
+    if (!source.current_version_id) throw invalid("That process has no version to copy.");
+    const current = await loadProcessVersion(ctx.tx, source.current_version_id);
+    const id = await insertProcess(ctx, input.project_id, {
+      objectId: source.object_id,
+      name: input.name,
+      slug: input.slug,
+    });
+    const own = await rows<z.input<typeof AttributeRow>>(
+      ctx.tx,
+      sql`SELECT ${attributeRowColumns} FROM attributes WHERE process_id = ${source.id} AND archived_at IS NULL ORDER BY id`,
+    );
+    for (const a of own)
+      await insertAttribute(ctx.tx, scopeOf(ctx), input.project_id, {
+        process_id: id,
+        name: a.name,
+        slug: a.slug,
+        type: a.type,
+        is_required: a.is_required,
+        is_unique: a.is_unique,
+        is_multi_value: a.is_multi_value,
+        config: a.config,
+      });
+    const copy = await loadProcess(ctx.tx, input.project_id, id);
+    await saveVersion(
+      ctx,
+      copy,
+      { ...current.definition, name: input.name },
+      {
+        kind: "copy",
+        process_id: source.id,
+        version_number: current.version_number,
+      },
+    );
+    return loadProcess(ctx.tx, input.project_id, id);
+  },
+});
+
+/**
+ * What one version of a process changes from another (wave 7, AU-3), as Snowflake compares with
+ * the current version: the engine's change sentences from `from` to `to`, named as now.
+ */
+const compareProcessVersions = implement(contracts.compareProcessVersions, {
+  scope: "project",
+  async handler(ctx, input) {
+    const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
+    const versionOf = async (id: string) => {
+      const v = await loadProcessVersion(ctx.tx, id, input.project_id);
+      if (v.process_id !== process.id) throw notFound("That process version was not found.");
+      return v.definition as ProcessDefinition;
+    };
+    const from = await versionOf(input.from_version_id);
+    const to = await versionOf(input.to_version_id);
+    const references = await resolveReferences(ctx.tx, {
+      projectId: process.project_id,
+      objectId: process.object_id,
+      processId: process.id,
+    });
+    return { changes: definitionChanges(from, to, references) };
+  },
+});
+
 export const processOperations = [
   listProcesses,
   listOrganizationProcesses,
@@ -579,4 +721,10 @@ export const processOperations = [
   listTemplates,
   enableTemplate,
   getProcessHealth,
+  renameProcess,
+  archiveProcess,
+  restoreProcess,
+  duplicateProcess,
+  compareProcessVersions,
+  tryProcess,
 ];

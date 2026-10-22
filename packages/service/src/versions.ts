@@ -66,3 +66,23 @@ export async function refuseStaleBase(
     message: `Version ${current?.n} of ${parent.name} was saved after the version you edited. Your changes were not saved.`,
   });
 }
+
+/**
+ * The number of the earlier version a save was restored from (wave 7, AU-3), which must be a
+ * version of the same parent; undefined when none is named. Another parent's is `missing`.
+ */
+export async function restoredFrom(
+  tx: Tx,
+  parentId: string,
+  versions: Versions,
+  versionId: string | undefined,
+  missing: string,
+): Promise<number | undefined> {
+  if (versionId === undefined) return undefined;
+  const found = await one<{ n: number }>(
+    tx,
+    sql`SELECT version_number AS n FROM ${versions.table} WHERE id = ${versionId} AND ${versions.parentColumn} = ${parentId}`,
+  );
+  if (!found) throw notFound(missing);
+  return found.n;
+}

@@ -45,6 +45,8 @@ export const auditKinds = [
   "delegation.revoked",
   "project.created",
   "project.updated",
+  /** A process, form, or policy renamed, archived, or restored (wave 7, AU-4). */
+  "definition.updated",
   "settings.changed",
   "check.overridden",
   "check.decided",

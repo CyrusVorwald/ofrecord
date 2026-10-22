@@ -19,26 +19,30 @@ export const separated = (r: NormalizedRequirement, n: Normalized) =>
   r.distinctFromSubmitter === true || sodPartners(r, n).length > 0;
 
 /**
- * Who could decide a review or approval today, as far as the membership read says (wave 7, AU-8): the
- * people its Role is held by in the Project, or the people it names, less as many as separation of
- * duties may keep apart: the person who submitted the case, and one decider for each decision a
- * partner needs. Undefined when the membership was not read, or it asks a Party or an App, whose
- * people are known only once a case starts.
+ * Who could decide a review or approval today, as far as the membership read says (wave 7, AU-8):
+ * the people its Role is held by in the Project, or the people it names, less as many of them as
+ * separation of duties may keep apart: the person who submitted the case, where one of them may
+ * start a case, and the deciders of each partner, where they may be among them. Undefined when the
+ * membership was not read, or it asks a Party or an App, whose people are known once a case starts.
  */
 export function staffing(r: NormalizedRequirement, n: Normalized, references: References) {
   const held = references.roleHolders;
   if (!held || (r.kind !== "review" && r.kind !== "approval")) return undefined;
   const policy = r.assignment;
   const role = "role" in policy ? policy.role : undefined;
-  const people =
-    role !== undefined
-      ? (held.byRole[role] ?? 0)
-      : "members" in policy
-        ? policy.members.length
-        : undefined;
+  // Named people are known by email, not as Actors: each of them may be kept apart.
+  const pool = role !== undefined ? (held.byRole[role] ?? []) : undefined;
+  const people = pool?.length ?? ("members" in policy ? policy.members.length : undefined);
   if (people === undefined) return undefined;
-  const partners = sodPartners(r, n);
-  const apart = (r.distinctFromSubmitter ? 1 : 0) + partners.reduce((t, p) => t + needed(p), 0);
+  const among = (ids: readonly string[]) =>
+    pool ? pool.filter((id) => ids.includes(id)).length : people;
+  const submitter = r.distinctFromSubmitter === true && among(held.starters) > 0;
+  const partners = sodPartners(r, n).flatMap((p) => {
+    const theirs = "role" in p.assignment ? held.byRole[p.assignment.role] : undefined;
+    const shared = Math.min(needed(p), theirs ? among(theirs) : people);
+    return shared > 0 ? [{ name: p.name, needed: shared }] : [];
+  });
+  const apart = (submitter ? 1 : 0) + partners.reduce((t, p) => t + p.needed, 0);
   return {
     short: people - apart < needed(r),
     finding: () =>
@@ -48,8 +52,8 @@ export function staffing(r: NormalizedRequirement, n: Normalized, references: Re
         people,
         ...(role === undefined ? {} : { role }),
         needed: needed(r),
-        submitter: r.distinctFromSubmitter === true,
-        partners: partners.map((p) => ({ name: p.name, needed: needed(p) })),
+        submitter,
+        partners,
       }),
   };
 }
