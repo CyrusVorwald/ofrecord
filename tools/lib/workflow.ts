@@ -2,7 +2,7 @@
  * Reads `.github/workflows/ci.yml` into the steps `pnpm ci:local` runs (tools/ci-local.ts), so the
  * local gate and CI never drift: every `run:` step of the jobs it names, in order, with the job's
  * environment and its own, in the shell GitHub would give it, and every step that only makes sense
- * on a GitHub runner skipped with the reason. A local composite action (`uses: ./…`) is read from
+ * on a GitHub runner skipped with the reason. A composite action of this repository (`uses: $/…`, or `./…`) is read from
  * its `action.yml` and planned step by step under the same rules, as GitHub runs it. A step key or
  * a job setting this reader does not model is refused, as an unknown action is, so nothing in the
  * workflow is silently dropped here. Pure: the caller supplies the workflow text, a reader for the
@@ -109,7 +109,11 @@ const actionCommands: Record<string, (inputs: WorkflowStep["with"]) => string> =
   },
 };
 
-const actionOf = (step: WorkflowStep) => step.uses?.replace(/@.*$/, "");
+/**
+ * The action a step uses, without its version; an action of this repository, named by GitHub's
+ * self-repository form (`$/.github/actions/setup`), as the path from the root it is here.
+ */
+const actionOf = (step: WorkflowStep) => step.uses?.replace(/@.*$/, "").replace(/^\$\//, "./");
 const isLocalAction = (action: string | undefined) =>
   action?.startsWith("./") === true && !(action in actionSkips);
 

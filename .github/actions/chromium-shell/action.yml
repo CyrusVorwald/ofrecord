@@ -5,15 +5,17 @@ description: >-
 runs:
   using: composite
   steps:
-    - uses: actions/cache@v6
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: ms-playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
     # playwright-core and @playwright/test share one catalog version, so these are the builds both use.
     - shell: bash
       run: pnpm --filter @ofrecord/adapter-chromium exec playwright-core install --with-deps chromium chromium-headless-shell
+    # The path written is the newest shell Playwright installed, found by `ls`, never input from
+    # outside the runner, so writing it to GITHUB_ENV runs nothing it names.
     - shell: bash
-      run: |
+      run: | # zizmor: ignore[github-env]
         p=$(ls -d ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort -V | tail -1)
         test -x "$p"
         echo "CHROMIUM_PATH=$p" >> "$GITHUB_ENV"
