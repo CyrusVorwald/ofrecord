@@ -10,7 +10,7 @@ import { keys } from "@/lib/keys";
 import type { DataObject, Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 
-export const CHOOSE_FILE = "import-choose";
+const CHOOSE_FILE = "import-choose";
 
 /**
  * The first step of an import (wave 7, OR-7), as Attio's Upload file: a CSV dropped on the area or

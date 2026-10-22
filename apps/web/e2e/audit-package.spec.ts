@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { inflateRawSync } from "node:zlib";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette } from "./support/page.ts";
+import { axe, openPalette, packageDownload } from "./support/page.ts";
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
 // Generating a case's audit package from its History tab, against the running app, whose worker
@@ -59,10 +59,7 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   await expect(row.getByText("Generating")).toBeVisible();
   expect(await axe(page)).toEqual([]);
 
-  const download = row.getByRole("button", {
-    name: /^Download the package as of .*, \d{2}:\d{2}:\d{2} \S+$/,
-  });
-  await expect(download).toBeVisible({ timeout: READY_MS });
+  const download = await packageDownload(row, READY_MS);
   test.info().annotations.push({ type: "ready after", description: `${Date.now() - asked} ms` });
   expect(navigations).toBe(0);
   await expect(section.getByRole("status")).toHaveText("The audit package is ready to download.");

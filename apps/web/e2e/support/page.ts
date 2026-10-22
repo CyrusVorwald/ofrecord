@@ -187,3 +187,15 @@ export async function stepTwoRows(page: Page, rows: Locator) {
   await page.keyboard.press("j");
   await expect(rows.nth(1)).toBeFocused();
 }
+
+/**
+ * An audit package's Download in `row` once the package is ready, named with the instant it is as
+ * of in the reader's zone (wave 7), waited for as long as a render behind other tests' takes.
+ */
+export async function packageDownload(row: Locator, timeout: number): Promise<Locator> {
+  const download = row.getByRole("button", {
+    name: /^Download the package as of .*, \d{2}:\d{2}:\d{2} \S+$/,
+  });
+  await expect(download).toBeVisible({ timeout });
+  return download;
+}
