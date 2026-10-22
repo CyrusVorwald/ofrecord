@@ -1,4 +1,5 @@
 import { checkDecidedSentence } from "@ofrecord/engine";
+import { ProviderRefusal } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type {
   CaseDetail,
@@ -193,6 +194,38 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
     expect([...(audits[0]?.check_run_ids ?? [])].sort()).toEqual(runs.map((r) => r.id).sort());
     // The case cites the quote the runs read, and reads no note once satisfied.
     expect((await caseOf(caseId)).requirement_check_notes).toEqual({});
+  });
+
+  it("tries again no sooner than the longest wait a model that slowed it down named", async () => {
+    const slowed = (minutes: number) => () => {
+      throw new ProviderRefusal("rate_limited", "The model answered 429.", {
+        status: 429,
+        retryAfterMs: minutes * 60_000,
+      });
+    };
+    h.useModel(
+      scriptedModel({
+        describe: { model: { name: "scripted", version: String(++version) } },
+        answers: { "terms-signed": slowed(10), "terms-dated": slowed(25) },
+      }),
+    );
+    const caseId = await started();
+    await bindTerms(caseId, sampledText(caseId, "A quote sent while the model is busy.", false));
+    const at = h.clock.now().getTime();
+    await h.drain();
+    const jobs = await admin<{
+      run_at: Date;
+      completed_at: Date | null;
+      last_error: string | null;
+    }>(
+      sql`SELECT run_at, completed_at, last_error FROM jobs WHERE kind = ${decideChecks.name} AND payload->>'case_id' = ${caseId}`,
+    );
+    const waiting = jobs.filter((j) => j.last_error !== null);
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const job of waiting) {
+      expect(job.completed_at).toBeNull();
+      expect(new Date(job.run_at).getTime() - at).toBeGreaterThanOrEqual(25 * 60_000);
+    }
   });
 
   it("decides at exactly its threshold and not just below it", async () => {

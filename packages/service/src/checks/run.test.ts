@@ -1,4 +1,4 @@
-import type { AnswerBody, ModelDescription } from "@ofrecord/ports";
+import { type AnswerBody, type ModelDescription, ProviderRefusal } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { Check } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import type { Planned } from "./sources.ts";
 /** One Check over one field, asked of a model that answers it `body` and the probe `probe`. */
 async function asked(
   answer: Check["answer"],
-  body: AnswerBody | null,
+  body: AnswerBody | (() => AnswerBody) | null,
   {
     probe = 0.02,
     describe = {},
@@ -58,13 +58,27 @@ async function asked(
     timeoutMs: 1000,
     sampleRate: () => 0,
   };
-  const { run } = await ask(planned, asking);
-  return { ...run, sent: model.calls[0]?.questions.map((q) => q.id) };
+  const { run, refusal } = await ask(planned, asking);
+  return { ...run, refusal, sent: model.calls[0]?.questions.map((q) => q.id) };
 }
 
 function yes(p: number, confidence: number | null = Math.max(p, 1 - p)): AnswerBody {
   return { type: "yes_no", yes: p, confidence };
 }
+
+describe("a run the model did not answer", () => {
+  it("answers the port's refusal beside the run, so a job reads the wait it named", async () => {
+    const said = new ProviderRefusal("rate_limited", "The model answered 429.", {
+      status: 429,
+      retryAfterMs: 60_000,
+    });
+    const run = await asked({ type: "yes_no", expect: "yes" }, () => {
+      throw said;
+    });
+    expect(run.unavailable_reason).toBe("model_error");
+    expect(run.refusal).toBe(said);
+  });
+});
 
 describe("an answer mapped to a result", () => {
   it("reads yes at exactly 0.5, against the answer expected", async () => {
