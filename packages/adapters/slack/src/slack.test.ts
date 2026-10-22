@@ -9,6 +9,7 @@ import {
   replayExchanges,
   vendorExchanges,
 } from "@ofrecord/ports/testing";
+import type { ActionsBlockElement, Button, HeaderBlock, KnownBlock } from "@slack/types";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { blocksOf } from "./blocks.ts";
 import {
@@ -144,50 +145,49 @@ const sentCards = async (): Promise<unknown[]> =>
 
 type Json = Record<string, unknown>;
 
-const knownBlocks = new Set(["header", "context", "rich_text", "actions", "section"]);
+/** A message as `chat.postMessage` takes it, its blocks in Slack's own types. */
+type Message = { text?: string; blocks?: KnownBlock[] };
 
-/** What Slack would refuse in one block (https://docs.slack.dev/reference/block-kit/blocks). */
-function blockProblems(block: Json): string[] {
-  if (!knownBlocks.has(String(block.type))) return [`unknown block ${block.type}`];
-  if (block.type === "header") {
-    const t = block.text as Json;
-    return t.type === "plain_text" && String(t.text).length <= 150
-      ? []
-      : ["a header Slack refuses"];
-  }
-  if (block.type === "actions") return buttonProblems((block.elements as Json[]) ?? []);
+/**
+ * What Slack would refuse in a message that its types cannot say
+ * (https://docs.slack.dev/reference/block-kit/blocks): the limits of a header, a label, a value,
+ * the blocks and the buttons; unique action ids; a button that goes somewhere; and the `text` a
+ * notification reads. Also the product's rule that a context holds plain text alone. The shapes
+ * themselves, block and element types and `plain_text` where Slack wants it, are `@slack/types`',
+ * which `blocks.ts` is built with.
+ */
+function problems(payload: unknown): string[] {
+  const { text, blocks = [] } = payload as Message;
+  return [
+    ...(text ? [] : ["no text"]),
+    ...(blocks.length > 0 && blocks.length <= 50 ? [] : [`${blocks.length} blocks`]),
+    ...blocks.flatMap(blockProblems),
+  ];
+}
+
+function blockProblems(block: KnownBlock): string[] {
+  if (block.type === "header")
+    return block.text.text.length <= 150 ? [] : ["a header past 150 characters"];
   if (block.type === "context")
-    return ((block.elements as Json[]) ?? []).every((e) => e.type === "plain_text")
+    return block.elements.every((e) => e.type === "plain_text")
       ? []
       : ["a context element that is not plain text"];
+  if (block.type === "actions") return buttonProblems(block.elements);
   return [];
 }
 
-function buttonProblems(buttons: Json[]): string[] {
+function buttonProblems(elements: ActionsBlockElement[]): string[] {
+  const buttons = elements.filter((e): e is Button => e.type === "button");
   const ids = buttons.map((b) => b.action_id);
   return [
     ...(new Set(ids).size === ids.length ? [] : ["two buttons with one action id"]),
     ...(buttons.length <= 25 ? [] : ["more than 25 buttons"]),
     ...buttons.flatMap((b) => [
-      ...(b.type === "button" ? [] : [`a ${b.type} where a button was meant`]),
-      ...(String((b.text as Json).text).length <= 75 ? [] : ["a label past 75 characters"]),
-      ...(b.value === undefined || String(b.value).length <= 2000 ? [] : ["a value past 2000"]),
-      ...(b.url === undefined || URL.canParse(String(b.url))
-        ? []
-        : ["a button URL that is not one"]),
+      ...(b.text.text.length <= 75 ? [] : ["a label past 75 characters"]),
+      ...(b.value === undefined || b.value.length <= 2000 ? [] : ["a value past 2000"]),
+      ...(b.url === undefined || URL.canParse(b.url) ? [] : ["a button URL that is not one"]),
       ...(b.value === undefined && b.url === undefined ? ["a button that carries nothing"] : []),
     ]),
-  ];
-}
-
-/** What Slack would refuse in a message: no `text` for notifications, too many blocks, a bad block. */
-function problems(payload: unknown): string[] {
-  const message = payload as Json;
-  const blocks = (message.blocks as Json[] | undefined) ?? [];
-  return [
-    ...(typeof message.text === "string" && message.text ? [] : ["no text"]),
-    ...(blocks.length > 0 && blocks.length <= 50 ? [] : [`${blocks.length} blocks`]),
-    ...blocks.flatMap(blockProblems),
   ];
 }
 
@@ -366,12 +366,20 @@ describe("the Slack adapter", () => {
       ],
     });
     expect(blocks.length).toBe(50);
-    const header = blocks.find((b) => b.type === "header") as Json;
-    expect(String((header.text as Json).text)).toMatch(/^\*Laptop\* <for> y+…$/);
-    expect(String((header.text as Json).text)).toHaveLength(150);
+    const header = blocks.find((b): b is HeaderBlock => b.type === "header");
+    expect(header?.text.text).toMatch(/^\*Laptop\* <for> y+…$/);
+    expect(header?.text.text).toHaveLength(150);
     expect(JSON.stringify(blocks)).toContain("Open it in OfRecord to decide.");
     expect(JSON.stringify(blocks)).not.toContain("Approve ends it.");
     expect(decisionButtons({ blocks })).toEqual([]);
+  });
+
+  it("is built to Slack's own types, which refuse a block Slack does not take", () => {
+    // @ts-expect-error Slack's header takes plain text alone, never mrkdwn.
+    const header: KnownBlock = { type: "header", text: { type: "mrkdwn", text: "*Laptop*" } };
+    // @ts-expect-error A button's label is a text object, never a bare string.
+    const button: Button = { type: "button", action_id: "decide:0", text: "Approve" };
+    expect([header.type, button.type]).toEqual(["header", "button"]);
   });
 
   it("gives each decision button a spoken name and the first the primary style", () => {
@@ -384,7 +392,9 @@ describe("the Slack adapter", () => {
         { kind: "decide", label: "Approve with note", confirmation: "b", data: { o: "2" } },
       ],
     });
-    const [first, second] = ((blocks.at(-1) as Json).elements as Json[]) ?? [];
+    const actions = blocks.at(-1);
+    if (actions?.type !== "actions") throw new Error("The card ends in no buttons.");
+    const [first, second] = actions.elements;
     expect(first).toMatchObject({
       style: "primary",
       accessibility_label: "Approve: Laptop for Rowan",

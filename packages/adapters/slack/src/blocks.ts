@@ -1,8 +1,19 @@
 import type { ChatAction, ChatBlock, ChatCard } from "@ofrecord/ports";
+import type {
+  ActionsBlock,
+  Button,
+  ContextBlock,
+  KnownBlock,
+  PlainTextElement,
+  RichTextBlock,
+  RichTextElement,
+  RichTextSection,
+  RichTextText,
+} from "@slack/types";
 
 /**
- * OfRecord's card drawn in Block Kit (https://docs.slack.dev/block-kit/), as plain JSON (ADR 0014,
- * section 4). The message's top-level `text` is the card's summary, which is what a phone
+ * OfRecord's card drawn in Block Kit (https://docs.slack.dev/block-kit/), typed by Slack's own
+ * `@slack/types`, so the compiler refuses a block shape Slack does not take (ADR 0014, section 4). The message's top-level `text` is the card's summary, which is what a phone
  * notification and a screen reader read. Text is drawn in `rich_text` elements, which Slack shows
  * literally, so a name with `*` or `<` reads as typed and a link is a link only where OfRecord drew
  * one. Each decision button is a `button` whose `value` carries the card's data (the Case version
@@ -21,32 +32,35 @@ const BLOCKS_MAX = 50;
 /** Said where a button cannot carry its data in Slack's 2000 characters, so OfRecord decides instead. */
 const OPEN_TO_DECIDE = "Open it in OfRecord to decide.";
 
-type Json = Record<string, unknown>;
-
 /** Cut to `max` characters, ending in an ellipsis when cut. */
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-const plain = (s: string, max = TEXT_MAX) => ({
+const plain = (s: string, max = TEXT_MAX): PlainTextElement => ({
   type: "plain_text",
   text: cut(s, max),
   emoji: false,
 });
 
 /** A run of literal text, bold where asked. */
-const run = (s: string, bold = false): Json => ({
+const run = (s: string, bold = false): RichTextText => ({
   type: "text",
   text: cut(s, TEXT_MAX),
   ...(bold ? { style: { bold: true } } : {}),
 });
 
-const richText = (...elements: Json[]): Json => ({
-  type: "rich_text",
-  elements: [{ type: "rich_text_section", elements }],
+const section = (...elements: RichTextElement[]): RichTextSection => ({
+  type: "rich_text_section",
+  elements,
 });
 
-const context = (s: string): Json => ({ type: "context", elements: [plain(s)] });
+const richText = (...elements: RichTextElement[]): RichTextBlock => ({
+  type: "rich_text",
+  elements: [section(...elements)],
+});
 
-function blockOf(block: ChatBlock): Json {
+const context = (s: string): ContextBlock => ({ type: "context", elements: [plain(s)] });
+
+function blockOf(block: ChatBlock): RichTextBlock | ContextBlock {
   switch (block.kind) {
     case "heading":
       return richText(run(block.text, true));
@@ -60,19 +74,16 @@ function blockOf(block: ChatBlock): Json {
       return {
         type: "rich_text",
         elements: [
-          ...(block.title
-            ? [{ type: "rich_text_section", elements: [run(block.title, true)] }]
-            : []),
+          ...(block.title ? [section(run(block.title, true))] : []),
           {
             type: "rich_text_list",
             style: "bullet",
-            elements: block.items.map((l) => ({
-              type: "rich_text_section",
-              elements: [
+            elements: block.items.map((l) =>
+              section(
                 { type: "link", url: l.url, text: cut(l.label, TEXT_MAX) },
                 ...(l.detail ? [run(`  ${l.detail}`)] : []),
-              ],
-            })),
+              ),
+            ),
           },
         ],
       };
@@ -85,7 +96,7 @@ function carriedValue(action: Extract<ChatAction, { kind: "decide" }>): string |
   return value.length <= VALUE_MAX ? value : undefined;
 }
 
-function buttonOf(action: ChatAction, index: number, title: string): Json | undefined {
+function buttonOf(action: ChatAction, index: number, title: string): Button | undefined {
   if (action.kind === "open")
     return {
       type: "button",
@@ -116,22 +127,24 @@ function decisions(card: ChatCard) {
 }
 
 /** The card's blocks: its top, its body, where it stands, the confirmations, then the buttons. */
-export function blocksOf(card: ChatCard): Json[] {
+export function blocksOf(card: ChatCard): KnownBlock[] {
   const { carried, dropped } = decisions(card);
   const shown = card.actions.filter((a) => a.kind === "open" || carried.includes(a));
   const buttons = shown
     .map((a) => buttonOf(a, a.kind === "decide" ? carried.indexOf(a) : -1, card.title))
-    .filter((b): b is Json => b !== undefined);
-  const top = [
+    .filter((b): b is Button => b !== undefined);
+  const top: KnownBlock[] = [
     ...(card.eyebrow ? [context(card.eyebrow)] : []),
     { type: "header", text: plain(card.title, HEADER_MAX) },
     ...(card.subtitle ? [context(card.subtitle)] : []),
   ];
-  const tail = [
+  const tail: KnownBlock[] = [
     ...(card.status ? [richText(run(card.status.text, true))] : []),
     ...(dropped ? [richText(run(OPEN_TO_DECIDE))] : []),
     ...carried.map((d) => richText(run(d.confirmation))),
-    ...(buttons.length ? [{ type: "actions", block_id: "actions", elements: buttons }] : []),
+    ...(buttons.length
+      ? [{ type: "actions", block_id: "actions", elements: buttons } satisfies ActionsBlock]
+      : []),
   ];
   const room = BLOCKS_MAX - top.length - tail.length;
   const body = card.blocks.map(blockOf);
