@@ -60,6 +60,17 @@ afterAll(() => {
 });
 
 const clock = { now: () => new Date() };
+const audience = applicationIdUri(PUBLIC, APP_ID);
+/** A single sign-on token the fake Teams issues for `asked`. */
+const sso = async (asked: Json) =>
+  (
+    (await (
+      await fetch(`${origin}${FAKE_TEAMS_PATH}/sso`, {
+        method: "POST",
+        body: JSON.stringify(asked),
+      })
+    ).json()) as { token: string }
+  ).token;
 const port = () =>
   teamsTab({
     cloud: fake.cloud,
@@ -100,8 +111,36 @@ chatContract(
     // An activity feed entry carries no button at all.
     decisionButtons: () => [],
     sent: notifications,
+    // Graph's answers to sendActivityNotification: the app not installed for the person, slowed
+    // down, or failed.
+    refuse: {
+      gone: () => script.push(Response.json({ error: { code: "Forbidden" } }, { status: 403 })),
+      rate_limited: () =>
+        script.push(new Response(null, { status: 429, headers: { "retry-after": "120" } })),
+      provider_error: () => script.push(new Response(null, { status: 500 })),
+    },
+    tab: {
+      person: { tenantId: TENANT, userId: "oid-ada", name: "Ada Approver" },
+      token: () => sso({ tenantId: TENANT, userId: "oid-ada", name: "Ada Approver", audience }),
+      forged: async () => {
+        const { privateKey } = await generateKeyPair("RS256");
+        return [
+          // Another tenant's sign-in, another app's audience, another delegated scope (parity
+          // P-C2), and one signed by a key Entra does not publish.
+          await sso({ tenantId: "another-tenant", userId: "oid-ada", audience }),
+          await sso({ tenantId: TENANT, userId: "oid-ada", audience: "api://elsewhere/x" }),
+          await sso({ tenantId: TENANT, userId: "oid-ada", audience, scope: "User.Read" }),
+          await new SignJWT({ tid: TENANT, oid: "oid-ada" })
+            .setProtectedHeader({ alg: "RS256", kid: "forged" })
+            .setIssuer(`${fake.cloud.loginEndpoint}/${TENANT}/v2.0`)
+            .setAudience(audience)
+            .setExpirationTime("1h")
+            .sign(privateKey),
+        ];
+      },
+    },
   }),
-  { inbound: false },
+  { inbound: false, tab: true },
 );
 
 const card: ChatCard = {
@@ -176,43 +215,8 @@ describe("the Teams tab", () => {
     keyScript = [];
   });
 
-  it("signs a person in to the tab by a single sign-on token of the app's tenant, for the app, alone", async () => {
-    const sso = async (asked: Json) =>
-      (
-        (await (
-          await fetch(`${origin}${FAKE_TEAMS_PATH}/sso`, {
-            method: "POST",
-            body: JSON.stringify(asked),
-          })
-        ).json()) as { token: string }
-      ).token;
-    const tab = port().tab;
-    if (!tab) throw new Error("no tab");
-    const audience = applicationIdUri(PUBLIC, APP_ID);
+  // The sign-in itself is the chat contract's tab case.
+  it("names the tab's application ID URI by the deployment's host and the app", () => {
     expect(audience).toBe(`api://ofrecord.agency.test/${APP_ID}`);
-    expect(
-      await tab.signIn(
-        await sso({ tenantId: TENANT, userId: "oid-ada", name: "Ada Approver", audience }),
-      ),
-    ).toEqual({ tenantId: TENANT, userId: "oid-ada", name: "Ada Approver" });
-    const refused = (token: string) =>
-      expect(tab.signIn(token)).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
-    // Another tenant's sign-in, another app's audience, an unsigned token, one signed elsewhere.
-    await refused(await sso({ tenantId: "another-tenant", userId: "oid-ada", audience }));
-    await refused(
-      await sso({ tenantId: TENANT, userId: "oid-ada", audience: "api://elsewhere/x" }),
-    );
-    // A token for the app issued for another delegated scope (parity P-C2).
-    await refused(await sso({ tenantId: TENANT, userId: "oid-ada", audience, scope: "User.Read" }));
-    await refused("not-a-token");
-    const { privateKey } = await generateKeyPair("RS256");
-    await refused(
-      await new SignJWT({ tid: TENANT, oid: "oid-ada" })
-        .setProtectedHeader({ alg: "RS256", kid: "forged" })
-        .setIssuer(`${fake.cloud.loginEndpoint}/${TENANT}/v2.0`)
-        .setAudience(audience)
-        .setExpirationTime("1h")
-        .sign(privateKey),
-    );
   });
 });

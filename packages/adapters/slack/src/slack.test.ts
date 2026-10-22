@@ -56,6 +56,13 @@ async function serve(handle: (request: Request) => Promise<Response>) {
 let server: Server;
 let origin = "";
 let fake: FakeSlack;
+/** The Web API's refusal of the next message posted or rewritten, for the contract. */
+const refusals: Response[] = [];
+/** Slack's own error words (docs.slack.dev/reference/methods/chat.postMessage, Errors). */
+const refuseWith = (error: string) => () => {
+  refusals.push(Response.json({ ok: false, error }));
+};
+
 /** The Web API's answers for the error tests, in order. */
 let script: Response[] = [];
 let scriptedCalls = 0;
@@ -68,6 +75,8 @@ beforeAll(async () => {
       scriptedCalls += 1;
       return script.shift() ?? Response.json({ ok: true, channel: "D1", ts: "1.1" });
     }
+    const refusal = /\/api\/chat\.(postMessage|update)$/.test(path) ? refusals.shift() : undefined;
+    if (refusal) return refusal;
     if (path.startsWith(FAKE_SLACK_PATH) && surface) return surface(request);
     return new Response(null, { status: 404 });
   });
@@ -210,6 +219,22 @@ chatContract("slack", async (): Promise<ChatFixture> => {
     problems,
     decisionButtons,
     sent: sentCards,
+    refuse: {
+      gone: refuseWith("channel_not_found"),
+      access_revoked: refuseWith("token_revoked"),
+      // Still slowed after the one short wait the adapter waits in place. A wait too long to
+      // wait in place is dropped by slack.ts, which wave 7 holds, so the job never learns it.
+      rate_limited: () => {
+        for (let i = 0; i < 2; i += 1)
+          refusals.push(
+            Response.json(
+              { ok: false, error: "ratelimited" },
+              { status: 429, headers: { "retry-after": "1" } },
+            ),
+          );
+      },
+      provider_error: refuseWith("fatal_error"),
+    },
   };
 });
 
@@ -361,27 +386,12 @@ describe("the Slack adapter", () => {
     expect(second).not.toHaveProperty("style");
   });
 
-  it("tells Slack's refusals apart: gone, the workspace's token gone, slowed down, waited once when short", async () => {
+  // Each refusal's code is the chat contract's; here, the one wait in place and no token.
+  it("waits once in place for a short wait Slack names, and sends nothing without a token", async () => {
     const chat = port({ ...fake.host, api: `${origin}/scripted/` });
     const at = { serviceUrl: "x", conversationId: "D1", messageId: "1.1" };
     const access = { token: "xoxb-1" };
     const card: ChatCard = { summary: "s", title: "t", blocks: [], actions: [] };
-    const refusedWith = async (answer: Response) => {
-      script = [answer];
-      return chat.update(at, card, access).then(
-        () => "none",
-        (e: unknown) => (isPortError(e) ? e.code : String(e)),
-      );
-    };
-    expect(await refusedWith(Response.json({ ok: false, error: "channel_not_found" }))).toBe(
-      "gone",
-    );
-    expect(await refusedWith(Response.json({ ok: false, error: "token_revoked" }))).toBe(
-      "access_revoked",
-    );
-    expect(await refusedWith(Response.json({ ok: false, error: "fatal_error" }))).toBe(
-      "provider_error",
-    );
     script = [
       new Response(JSON.stringify({ ok: false, error: "ratelimited" }), {
         status: 429,

@@ -54,6 +54,16 @@ function scriptedConnector(request: Request): Response {
   scripted.push(request.headers.get("authorization") ?? "");
   return script.shift() ?? Response.json({ id: "m-1" }, { status: 201 });
 }
+/** The Bot Connector's refusal of the next message posted or rewritten, for the contract. */
+const refusals: Response[] = [];
+const refuseNext =
+  (status: number, code?: string, headers: Record<string, string> = {}) =>
+  () => {
+    refusals.push(
+      Response.json(code ? { error: { code, message: code } } : {}, { status, headers }),
+    );
+  };
+
 /** The bot endpoint behind the fake: what the adapter read, or 401. */
 async function botAnswer(at: ChatPort, request: Request): Promise<Response> {
   const read = await at
@@ -66,6 +76,19 @@ async function botAnswer(at: ChatPort, request: Request): Promise<Response> {
 }
 /** What the bot endpoint behind the fake answered, for the loop test. */
 let bot: ChatPort | undefined;
+
+/**
+ * The test's own answers before the fake's: its key service, the scripted connector, the bot
+ * endpoint, and the contract's refusal of the next message.
+ */
+function ownAnswer(request: Request, path: string): Response | Promise<Response> | undefined {
+  if (path === "/keys/openid") return openId();
+  if (path.startsWith("/scripted/")) return scriptedConnector(request);
+  if (path === "/keys/jwks")
+    return keySetAnswer?.() ?? Response.json({ keys: [ours.jwk, webchat.jwk] });
+  if (path === "/bot" && bot) return botAnswer(bot, request);
+  return path.includes("/activities") ? refusals.shift() : undefined;
+}
 
 beforeAll(async () => {
   const pair = await generateKeyPair("RS256", { extractable: true });
@@ -85,11 +108,8 @@ beforeAll(async () => {
   let fakeSurface: ((r: Request) => Promise<Response>) | undefined;
   const served = await serve(async (request) => {
     const path = new URL(request.url).pathname;
-    if (path === "/keys/openid") return openId();
-    if (path.startsWith("/scripted/")) return scriptedConnector(request);
-    if (path === "/keys/jwks")
-      return keySetAnswer?.() ?? Response.json({ keys: [ours.jwk, webchat.jwk] });
-    if (path === "/bot" && bot) return botAnswer(bot, request);
+    const own = ownAnswer(request, path);
+    if (own) return own;
     if (path.startsWith(FAKE_TEAMS_PATH) && fakeSurface) return fakeSurface(request);
     return new Response(null, { status: 404 });
   });
@@ -248,6 +268,12 @@ chatContract(
     problems,
     decisionButtons,
     sent,
+    // Microsoft's words for each (learn.microsoft.com/microsoftteams/platform/bots/build-conversational-capability#status-codes-from-bot-conversational-apis).
+    refuse: {
+      gone: refuseNext(403, "MessageWritesBlocked"),
+      rate_limited: refuseNext(429, undefined, { "retry-after": "120" }),
+      provider_error: refuseNext(500, "ServiceError"),
+    },
   }),
 );
 
