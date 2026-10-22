@@ -1,3 +1,5 @@
+import type { ApiVersion } from "./api-versions.ts";
+
 /**
  * The event types the stream announces (docs/api-surface.md, Events), a closed list: the service
  * writes only these, and the web app maps each to the reads it makes stale.
@@ -69,6 +71,11 @@ export const eventTypes = [
   "context.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
+
+/** The API version each event type added after the first arrived in, for `enumSince`. */
+export const eventTypesSince = {
+  "case.requirement_unattended": "2026-10-21",
+} as const satisfies Partial<Record<EventType, ApiVersion>>;
 
 /**
  * One message on the stream: the `events` row it announces, with no event name, or a heartbeat,

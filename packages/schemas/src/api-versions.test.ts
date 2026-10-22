@@ -72,6 +72,9 @@ describe("since", () => {
     expect(
       z.globalRegistry.get(enumSince(z.enum(["a", "b"]), { b: FIRST_API_VERSION })),
     ).toMatchObject({ [ENUM_SINCE_KEY]: { b: FIRST_API_VERSION } });
+    // A value the enum does not hold is no value to mark.
+    // @ts-expect-error: "c" is not one of the enum's values.
+    enumSince(z.enum(["a", "b"]), { c: FIRST_API_VERSION });
   });
 
   it("names a served API version on every operation, field, and enum value that names one", () => {
