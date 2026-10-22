@@ -93,10 +93,34 @@ const formsOf = (value: string) => {
   return [...new Set([value, once, encodeURIComponent(once)])];
 };
 
+/** `value` in base64 as an id may carry it: padded, unpadded, and URL-safe. */
+export function base64Forms(value: string): string[] {
+  const padded = Buffer.from(value, "utf8").toString("base64");
+  return [
+    ...new Set([padded, padded.replace(/=+$/, ""), Buffer.from(value).toString("base64url")]),
+  ];
+}
+
+/**
+ * The swaps for a value a vendor carries inside an id in base64, such as a Graph meeting id, which
+ * is base64 of `1*<organizer>*0**<thread>`: each form of `real` to the same form of `placeholder`,
+ * so a replay that echoes the id finds it.
+ */
+export function base64Swaps(real: string, placeholder: string): Record<string, string> {
+  const to = base64Forms(placeholder);
+  return Object.fromEntries(base64Forms(real).map((form, i) => [form, to[i] ?? to[0] ?? ""]));
+}
+
+/** What a run of base64 in `text` decodes to, each run on its own, so an id hiding a value is read. */
+const decodedRuns = (text: string) =>
+  (text.match(/[A-Za-z0-9+/_-]{12,}={0,2}/g) ?? []).map((run) =>
+    Buffer.from(run, "base64").toString("latin1"),
+  );
+
 /**
  * Writes the file, refusing when it still holds a credential's form (`SECRET_VALUE`) or a value of
- * `forbid` in any form, such as a live check's tenant, account, or token: a field the recorder
- * missed fails here, loudly, before the file is committed.
+ * `forbid` in any form, such as a live check's tenant, account, or token, plainly, escaped, or
+ * inside a run of base64: a field the recorder missed fails here, loudly, before it is committed.
  */
 export function writeExchanges(
   url: URL,
@@ -104,8 +128,14 @@ export function writeExchanges(
   forbid: Record<string, string> = {},
 ): void {
   const text = `${JSON.stringify(file, null, 2)}\n`;
+  const decoded = decodedRuns(text);
   const held = Object.entries(forbid)
-    .filter(([, value]) => value && formsOf(value).some((form) => text.includes(form)))
+    .filter(
+      ([, value]) =>
+        value &&
+        (formsOf(value).some((form) => text.includes(form)) ||
+          decoded.some((d) => d.includes(value))),
+    )
     .map(([name]) => name);
   if (held.length) throw new Error(`The recording still holds the value of ${held.join(", ")}.`);
   if (new RegExp(SECRET_VALUE.source).test(text))
@@ -149,7 +179,7 @@ export function replayExchanges(file: ExchangeFile) {
 
 /** Names whose values are credentials or signatures, never kept in a recording. */
 const SECRET_NAME =
-  /token|secret|password|assertion|code_verifier|^code$|state|key|^sig$|signature|cookie|authorization/i;
+  /token|secret|password|passcode|joinMeetingId|conferenceId|assertion|code_verifier|^code$|state|key|^sig$|signature|cookie|authorization/i;
 /** Fields that are credentials though their names say nothing: Slack's webhook address. */
 const SECRET_FIELDS: Record<string, string> = { incoming_webhook: "url" };
 /** Values that are credentials whatever their field: a JWT, a Slack token, a bearer string. */
