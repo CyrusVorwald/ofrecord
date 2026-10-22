@@ -41,7 +41,7 @@ const narrowOrder = {
 const sectionClass = "flex scroll-mt-6 flex-col gap-2";
 
 /** The record page's own keys (OBJ-X3): E edits its first value, M comments, as Linear's issue page. */
-export const RECORD_KEYS = { edit: bind("e"), comment: bind("m") };
+const RECORD_KEYS = { edit: bind("e"), comment: bind("m") };
 
 export function RecordPage({
   project,

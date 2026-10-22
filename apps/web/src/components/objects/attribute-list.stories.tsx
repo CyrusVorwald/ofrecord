@@ -437,7 +437,7 @@ export const UsedBy: Story = {
     });
     await expect(card(canvas, "vendor")).not.toHaveTextContent("Used by");
     await userEvent.click(amount);
-    const archive = canvas.getByRole("button", { name: "Archive", exact: true });
+    const archive = canvas.getByRole("button", { name: "Archive" });
     await expect(archive).toHaveAttribute("aria-disabled", "true");
     await expect(archive).toHaveAccessibleDescription(inUse);
   },
