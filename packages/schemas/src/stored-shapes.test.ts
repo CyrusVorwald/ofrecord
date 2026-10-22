@@ -32,6 +32,13 @@ describe("stored shapes", () => {
     expect(details.some((d) => "migration" in d)).toBe(true);
   });
 
+  // A stored field with no sample could be renamed or tightened unseen (schemas C-3).
+  it("hold, among them, every key a history detail stores", () => {
+    expect([...new Set(details.flatMap((d) => Object.keys(d as object)))].sort()).toEqual(
+      Object.keys(HistoryDetail.shape).sort(),
+    );
+  });
+
   it("read the purchase request's definition and intake form as they were saved", () => {
     const definition = sample("purchase-request-definition");
     expect(ProcessDefinition.parse(definition)).toEqual(definition);
@@ -39,9 +46,17 @@ describe("stored shapes", () => {
     expect(FormSchema.parse(form)).toEqual(form);
   });
 
-  it("read a definition with checks as it was saved", () => {
-    const definition = sample("checks-definition");
-    expect(ProcessDefinition.parse(definition)).toEqual(definition);
+  it("read a definition with checks, and one with every part, as they were saved", () => {
+    for (const name of ["checks-definition", "full-definition"]) {
+      const definition = sample(name);
+      expect(ProcessDefinition.parse(definition)).toEqual(definition);
+    }
+  });
+
+  it("hold, among the definitions, every key a definition stores", () => {
+    const names = ["purchase-request-definition", "checks-definition", "full-definition"];
+    const keys = new Set(names.flatMap((n) => Object.keys(sample(n) as object)));
+    expect([...keys].sort()).toEqual(Object.keys(ProcessDefinition.shape).sort());
   });
 
   it("read check overrides as written, one of each reason kind", () => {
