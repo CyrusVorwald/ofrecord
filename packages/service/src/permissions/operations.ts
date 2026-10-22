@@ -2,7 +2,6 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import {
   contracts as all,
   assistantOf,
-  type ChannelKind,
   type ChannelMode,
   channelModes,
   type DraftReason,
@@ -79,9 +78,6 @@ export function actFromRegistry(
   };
 }
 
-/** A channel's kind, or the kinds a rule naming none reaches. */
-const kindOf = (channel: string): ChannelKind => channelKindOf(channel);
-
 /** Checks the caller may write at the layer, and answers where the row goes. */
 function placeFor(
   ctx: OperationContext,
@@ -136,17 +132,23 @@ const listPermissionRules = implement(contracts.listPermissionRules, {
   },
 });
 
+/** The rules in force, with one rule's new version in place of its old. */
+async function rulesWith(tx: Tx, replacing: StoredRule | null) {
+  const stored = (await newestRules(tx))
+    .filter((r) => !r.removed && r.rule_id !== replacing?.ruleId)
+    .map(storedRule);
+  return replacing ? [...stored, replacing] : stored;
+}
+
 /** The decision the rules give an act, with one rule's new version in place of its old. */
 async function decideWith(
   tx: Tx,
   act: Act,
   replacing: StoredRule | null,
+  rules?: Awaited<ReturnType<typeof rulesWith>>,
 ): Promise<PermissionDecision> {
-  const stored = (await newestRules(tx))
-    .filter((r) => !r.removed && r.rule_id !== replacing?.ruleId)
-    .map(storedRule);
-  const modes = (await modeRows(tx, kindOf(act.channel))).map(storedMode);
-  return decide(act, replacing ? [...stored, replacing] : stored, modes);
+  const modes = (await modeRows(tx, channelKindOf(act.channel))).map(storedMode);
+  return decide(act, rules ?? (await rulesWith(tx, replacing)), modes);
 }
 
 const effectWords = { act: "act", draft: "a draft", deny: "a refusal" } as const;
@@ -221,6 +223,8 @@ async function checkExamples(
   }[],
   rule: StoredRule,
 ): Promise<void> {
+  // The rules are read once for every example; each example's channel reads its own modes.
+  const rules = await rulesWith(ctx.tx, rule);
   for (const [i, example] of examples.entries()) {
     const op = contractOf.get(example.operation);
     if (!op) {
@@ -233,7 +237,7 @@ async function checkExamples(
       process: example.process ?? null,
       fields: example.fields ?? [],
     });
-    const decision = await decideWith(ctx.tx, act, rule);
+    const decision = await decideWith(ctx.tx, act, rule, rules);
     if (decision.effect !== example.expect) {
       const message = `Example ${i + 1} gets ${effectWords[decision.effect]}, not ${effectWords[example.expect]}: ${decisionSentence(decision, op.name)}`;
       throw invalid(message, [{ path: ["examples", i, "expect"], message }]);
@@ -411,7 +415,7 @@ const explainPermission = implement(contracts.explainPermission, {
             matched: [],
           }
         : await decideWith(ctx.tx, act, null);
-    const modes = (await modeRows(ctx.tx, kindOf(input.channel))).map(storedMode);
+    const modes = (await modeRows(ctx.tx, channelKindOf(input.channel))).map(storedMode);
     const chain = recordedLayers.map((layer) => ({
       layer,
       mode:
@@ -446,17 +450,17 @@ export const permissionOperations = [
  */
 export async function deniedOperations(tx: Tx, channel: string): Promise<Set<string>> {
   const rules = (await newestRules(tx)).filter((r) => !r.removed).map(storedRule);
-  const modes = (await modeRows(tx, kindOf(channel))).map(storedMode);
+  const modes = (await modeRows(tx, channelKindOf(channel))).map(storedMode);
   // What only a person's own session calls is never listed to a client (wave 5 OA-8, X-N6).
   const denied = new Set<string>();
+  // Rules scoped to a Project, a Process, or a field may not reach every call: only a rule that
+  // reaches every call leaves a tool out.
+  const unscoped = rules.filter(
+    (r) => r.layer !== "project" && r.processes.length === 0 && r.fields.length === 0,
+  );
   for (const op of all) {
     if (isGatedChannel(channel) && ownSessionOnly(op)) denied.add(op.name);
     if (op.kind === "read") continue;
-    // Rules scoped to a Project, a Process, or a field may not reach every call: only a rule that
-    // reaches every call leaves a tool out.
-    const unscoped = rules.filter(
-      (r) => r.layer !== "project" && r.processes.length === 0 && r.fields.length === 0,
-    );
     if (decide(actFromRegistry(op, { channel }), unscoped, modes).effect === "deny")
       denied.add(op.name);
   }
