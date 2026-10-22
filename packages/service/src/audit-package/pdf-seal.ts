@@ -1,4 +1,5 @@
 import { sha256Bytes } from "../hash.ts";
+import { escapeHtml } from "../text.ts";
 import { srgbProfile } from "./icc.ts";
 
 /**
@@ -151,13 +152,6 @@ const pdfText = (value: string): string => {
   return `<FEFF${bytes.toString("hex").toUpperCase()}>`;
 };
 
-const xmlEscape = (s: string): string =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
 const PRODUCER = "OfRecord";
 
 function xmp(title: string, at: Date): Buffer {
@@ -170,7 +164,7 @@ function xmp(title: string, at: Date): Buffer {
 <pdfaid:part>2</pdfaid:part>
 <pdfaid:conformance>B</pdfaid:conformance>
 <dc:format>application/pdf</dc:format>
-<dc:title><rdf:Alt><rdf:li xml:lang="x-default">${xmlEscape(title)}</rdf:li></rdf:Alt></dc:title>
+<dc:title><rdf:Alt><rdf:li xml:lang="x-default">${escapeHtml(title)}</rdf:li></rdf:Alt></dc:title>
 <xmp:CreateDate>${date}</xmp:CreateDate>
 <xmp:ModifyDate>${date}</xmp:ModifyDate>
 <xmp:MetadataDate>${date}</xmp:MetadataDate>

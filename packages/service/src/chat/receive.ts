@@ -7,10 +7,10 @@ import type {
   ChatPlatform,
   ChatUser,
 } from "@ofrecord/ports";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { systemActorOf } from "../permissions.ts";
 import { one, withSession } from "../session/index.ts";
-import { isUuid } from "../text.ts";
 import { connectCard, DECIDE_VERB } from "./card.ts";
 import { identityById, noteHeard, sealConnect } from "./identities.ts";
 import { chatDecide } from "./jobs.ts";
@@ -109,7 +109,7 @@ function shownOf(
   const v = text(data.v);
   const e = text(data.e);
   const evidenceIds = e ? e.split(",") : [];
-  if (!/^\d{1,15}$/.test(v) || !evidenceIds.every(isUuid)) return undefined;
+  if (!/^\d{1,15}$/.test(v) || !evidenceIds.every(isRowId)) return undefined;
   return { version: Number(v), evidenceIds };
 }
 
@@ -131,7 +131,7 @@ async function pressed(
 ): Promise<Pressed & { systemId?: string }> {
   const organizationId = text(inbound.data.o);
   const cardId = text(inbound.data.c);
-  if (!isUuid(organizationId) || !isUuid(cardId)) return { kind: "gone" };
+  if (!isRowId(organizationId) || !isRowId(cardId)) return { kind: "gone" };
   const system = await withSession(deps.db, { organizationId }, (tx) =>
     systemActorOf(tx, organizationId),
   );
@@ -223,7 +223,7 @@ export async function afterReply(
 ): Promise<void> {
   const organizationId = text(inbound.data.o);
   const cardId = text(inbound.data.c);
-  if (!isUuid(organizationId) || !isUuid(cardId)) return;
+  if (!isRowId(organizationId) || !isRowId(cardId)) return;
   const system = await withSession(deps.db, { organizationId }, (tx) =>
     systemActorOf(tx, organizationId),
   );
