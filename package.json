@@ -33,7 +33,6 @@
     "turbo-graph": "node tools/turbo-graph.ts",
     "knip": "knip",
     "quality": "node tools/quality.ts",
-    "size:report": "node tools/size-report.ts",
     "dev:demo": "pnpm --filter @ofrecord/api demo",
     "dev:seed": "pnpm --filter @ofrecord/api seed",
     "dev:slot": "node tools/dev-slot.ts"

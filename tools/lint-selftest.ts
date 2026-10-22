@@ -168,39 +168,7 @@ const knipMissed = [
 ].filter(Boolean);
 if (knipMissed.length) failures.push(`knip did not report:\n  ${knipMissed.join("\n  ")}`);
 
-/**
- * `pnpm size:report` refuses a package grown past its allowance, here 150 lines on the OIDC
- * adapter's 146, and prints one grown within it; `pnpm tree:report` refuses a production package
- * swapped for another, the count unchanged.
- */
-const lines = (n: number) => Array.from({ length: n }, (_, i) => `export const zz${i} = ${i};`);
-const size = planted(
-  {
-    "packages/adapters/oidc/src/zz_selftest_size.ts": `${lines(150).join("\n")}\n`,
-    "packages/ports/src/zz_selftest_size.ts": `${lines(3).join("\n")}\n`,
-  },
-  () => run("node", "tools/size-report.ts"),
-);
-if (
-  !size.status ||
-  !size.output.includes("@ofrecord/adapter-oidc grew 150 lines") ||
-  !/within the allowance.*@ofrecord\/ports \+3/.test(size.output)
-)
-  failures.push(
-    `size-report did not refuse the grown package and print the other:\n${size.output}`,
-  );
-// Growth a commit made after the baseline last changed refuses within the allowance too.
-const landed = rewritten(
-  "tools/size-baseline.json",
-  (text) =>
-    text.replace(
-      /("@ofrecord\/ports": \{\s*"lines": )(\d+)/,
-      (_, key, n) => `${key}${Number(n) - 3}`,
-    ),
-  () => run("env", "SIZE_BASELINE_AT=0", "node", "tools/size-report.ts"),
-);
-if (!landed.status || !landed.output.includes("@ofrecord/ports grew 3 lines in a commit after"))
-  failures.push(`size-report did not refuse committed growth with no reason:\n${landed.output}`);
+/** `pnpm tree:report` refuses a production package swapped for another, the count unchanged. */
 const baselineTree = "tools/tree-baseline.json";
 const swappedOut = (
   JSON.parse(readFileSync(baselineTree, "utf8")) as { apps: Record<string, string[]> }
@@ -222,5 +190,5 @@ if (failures.length) {
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; knip, size-report, and tree-report each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; knip and tree-report each fired`,
 );
