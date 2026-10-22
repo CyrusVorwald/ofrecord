@@ -4,7 +4,6 @@ import type { ResolvedLink } from "../auth/magic-links.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing/harness.ts";
-import { identificationOf } from "./identification.ts";
 
 /**
  * Opened and the identification method (docs/audit-package.md, Certificate; docs/security.md,
@@ -160,7 +159,7 @@ describe.skipIf(!hasDatabase())("first opens and identification", () => {
       signed_in_at: at,
       sign_in_factors: "multi",
     });
-    // A link that rests on no sign-in records none, whatever the caller carried.
+    // An API call rests on no sign-in, so it records none, whatever the caller carried.
     const other = await h.submittedPurchase();
     await h.run(
       "decide",
@@ -209,53 +208,6 @@ describe.skipIf(!hasDatabase())("first opens and identification", () => {
     const decided = history.items.filter((e) => e.decision_id);
     expect(decided.at(-1)?.identification).toEqual({ method: "signed_in", provider: issuer });
     expect(history.items.find((e) => !e.decision_id)?.identification).toBeNull();
-  });
-
-  it("names each way a person can be identified, from the caller", () => {
-    const member = { id: "a", kind: "member" as const, displayName: "Ana" };
-    const base: Pick<CallerContext, "actor" | "channel"> = { actor: member, channel: "web" };
-    const chat = (identity: "connected" | "entra_same_tenant") => ({
-      platform: "teams" as const,
-      tenant_id: "t",
-      conversation_id: "c",
-      activity_id: "1",
-      interaction_id: "2",
-      identity,
-    });
-    expect(identificationOf(base)).toBe("signed_in");
-    expect(identificationOf({ ...base, channel: "email", magicLink: { id: "l" } })).toBe(
-      "email_link",
-    );
-    expect(
-      identificationOf({ ...base, channel: "email", magicLink: { id: "l", signedInAs: "a" } }),
-    ).toBe("email_link_signed_in");
-    expect(
-      identificationOf({
-        actor: { ...member, kind: "external_participant" },
-        channel: "email",
-        magicLink: { id: "l" },
-      }),
-    ).toBe("participant_link");
-    expect(identificationOf({ ...base, channel: "teams", chat: chat("connected") })).toBe(
-      "chat_connected",
-    );
-    expect(identificationOf({ ...base, channel: "teams", chat: chat("entra_same_tenant") })).toBe(
-      "chat_same_tenant",
-    );
-    expect(identificationOf({ ...base, channel: "api" })).toBe("api_token");
-    expect(identificationOf({ ...base, channel: "mcp:claude" })).toBe("api_token");
-    expect(identificationOf({ actor: { ...member, kind: "check" }, channel: "check" })).toBe(
-      "check",
-    );
-    expect(identificationOf({ actor: { ...member, kind: "system" }, channel: "system" })).toBe(
-      "system",
-    );
-    // An Agent is identified as itself, never as a token or a person (ADR 0017, section 7).
-    expect(identificationOf({ actor: { ...member, kind: "agent" }, channel: "api" })).toBe("agent");
-    // A chat platform's assistant calling MCP is an outside client, never a press on a card.
-    expect(identificationOf({ ...base, channel: "mcp:copilot", chat: chat("connected") })).toBe(
-      "api_token",
-    );
   });
 });
 

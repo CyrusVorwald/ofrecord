@@ -12,15 +12,20 @@ import { one, type Tx } from "../session/index.ts";
 
 /**
  * The channels the gateway decides (ADR 0013, section 2; ADR 0014, section 1): the assistant, an
- * MCP client (`mcp:<client>`), a REST OAuth client (`api:<client>`), and an App acting through its
- * Installation (`app:<slug>`). A person's own channels (`web`, `email`, `teams`, `slack`) and
+ * outside client (`isClientChannel`), and an App acting through its Installation (`app:<slug>`). A person's own channels (`web`, `email`, `teams`, `slack`) and
  * OfRecord's own (`system`, `import`, `check`, `fac`, an API token's `api`) are not gated.
  */
 export const isGatedChannel = (channel: string): boolean =>
-  channel === "assistant" ||
-  channel.startsWith("mcp:") ||
-  channel.startsWith("api:") ||
-  channel.startsWith("app:");
+  channel === "assistant" || isClientChannel(channel) || channel.startsWith("app:");
+
+/**
+ * An outside client's channel, which a token it holds identifies: an MCP client's `mcp:<client>`,
+ * or ADR 0013's REST OAuth client's `api:<client>`, which is not built and which the Channel schema
+ * cannot hold yet; it is gated and identified as a client's already, so building it changes neither.
+ * The one test of a client's channel, which the gateway and the identification at decision share.
+ */
+export const isClientChannel = (channel: string): boolean =>
+  channel.startsWith("mcp:") || channel.startsWith("api:");
 
 /**
  * Whether only a person's own session in OfRecord calls `op`, never an outside client or an App:

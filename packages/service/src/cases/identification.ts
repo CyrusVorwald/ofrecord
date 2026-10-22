@@ -1,4 +1,5 @@
 import { chatPlatforms, type IdentificationMethod } from "@ofrecord/schemas";
+import { isClientChannel } from "../drafts/tiers.ts";
 import type { CallerContext } from "../registry/definition.ts";
 
 /** Kinds that act by machine: what identified them is their own kind, not a person's sign-in. */
@@ -27,9 +28,9 @@ const linkMethod = (caller: Pick<CallerContext, "actor" | "magicLink">): Identif
  * How the person recording a Decision was identified (docs/security.md, Identification at
  * decision), from the caller as the registry received it: a machine by its kind; a press on a chat
  * card, on the platform's own channel, by how its account was established (ADR 0014), never a call
- * through a chat platform's assistant to MCP, which is an outside client (ADR 0017, section 8); an emailed link, with the recipient's own
- * session when the Requirement needed one; an API call by its token; otherwise a signed-in session
- * in the web app.
+ * through a chat platform's assistant to MCP, which is an outside client (ADR 0017, section 8); an
+ * emailed link, with the recipient's own session when the Requirement needed one; an API call or an
+ * outside client's by its token; otherwise a signed-in session in the web app.
  */
 export function identificationOf(
   caller: Pick<CallerContext, "actor" | "channel" | "magicLink" | "chat">,
@@ -39,7 +40,7 @@ export function identificationOf(
   if (caller.chat && (chatPlatforms as readonly string[]).includes(caller.channel))
     return caller.chat.identity === "entra_same_tenant" ? "chat_same_tenant" : "chat_connected";
   if (caller.magicLink) return linkMethod(caller);
-  if (caller.channel === "api" || caller.channel.startsWith("mcp:")) return "api_token";
+  if (caller.channel === "api" || isClientChannel(caller.channel)) return "api_token";
   return "signed_in";
 }
 
