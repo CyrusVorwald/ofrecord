@@ -341,7 +341,11 @@ export const withoutCiteLinks = (text: string): string => {
 
 // Markdown ----------------------------------------------------------------------------------------
 
-const escapeText = (text: string) => text.replace(/[\\`*_[\]~|]/g, "\\$&");
+/**
+ * Text with every character escaped that Markdown would read as markup inline: emphasis, code,
+ * links, tables, and `<` and `&`, which would open HTML or a character reference.
+ */
+const escapeText = (text: string) => text.replace(/[\\`*_[\]~|<&]/g, "\\$&");
 
 /**
  * A paragraph's Markdown with what would open a block at the start of a line escaped, the first
@@ -373,8 +377,15 @@ const markOpen = (mark: Mark): string =>
           ? "`"
           : "[";
 
+/**
+ * A link's address as a Markdown destination: `(`, `)` and `"` escaped, as prosemirror-markdown
+ * writes them, and a space, `<` and `>`, which would end it, percent-encoded.
+ */
+const linkDestination = (href: string) =>
+  href.replace(/[()"]/g, "\\$&").replace(/[ <>]/g, (c) => encodeURIComponent(c));
+
 const markClose = (mark: Mark): string =>
-  mark.type === "link" ? `](${mark.attrs.href.replace(/[()"]/g, "\\$&")})` : markOpen(mark);
+  mark.type === "link" ? `](${linkDestination(mark.attrs.href)})` : markOpen(mark);
 
 function inlineMarkdown(content: InlineNode[] | undefined): string {
   return (content ?? [])

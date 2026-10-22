@@ -178,7 +178,7 @@ describe("page text", () => {
   // heading, list, quote or rule, at the start of a line, is escaped, as prosemirror-markdown does.
   it("escapes what would open a block at the start of a line, so a paragraph stays one", async () => {
     const reader = new MarkdownIt("commonmark");
-    const line = fc.stringMatching(/^[-+*>#=1.) \ta]{0,8}$/);
+    const line = fc.stringMatching(/^[-+*>#=1.) \ta<&;!/d]{0,8}$/);
     await fc.assert(
       fc.property(fc.array(line, { minLength: 1, maxLength: 3 }), (lines) => {
         const content = lines.flatMap((text, i) => [
@@ -204,6 +204,8 @@ describe("page text", () => {
     expect(renderPageText(typed("# not a heading"))).toBe("\\# not a heading\n");
     expect(renderPageText(typed("1. not a list"))).toBe("1\\. not a list\n");
     expect(renderPageText(typed("2) not a list"))).toBe("2\\) not a list\n");
+    expect(renderPageText(typed("<div>raw</div>"))).toBe("\\<div>raw\\</div>\n");
+    expect(renderPageText(typed("&copy; 2026"))).toBe("\\&copy; 2026\n");
   });
 
   it("escapes a link's parentheses and quotes, so the link ends where its address does", () => {
@@ -224,6 +226,10 @@ describe("page text", () => {
       ],
     };
     expect(renderPageText(linked)).toBe("[spec](https://e.example/a_\\(b\\))\n");
+    const spaced = structuredClone(linked);
+    const mark = (spaced.content[0] as ParagraphNode).content?.[0] as { marks: Mark[] };
+    mark.marks = [{ type: "link", attrs: { href: "https://e.example/a b<c>" } }];
+    expect(renderPageText(spaced)).toBe("[spec](https://e.example/a%20b%3Cc%3E)\n");
   });
 
   it("renders the same text for the same page, and another for another quote", () => {
