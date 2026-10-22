@@ -35,7 +35,11 @@ vi.mock("node:worker_threads", async (importOriginal) => {
  */
 vi.setConfig({ testTimeout: 30_000 });
 
-documentProcessingContract("local", async () => localDocumentProcessing());
+documentProcessingContract(
+  "local",
+  async () => localDocumentProcessing(),
+  async (limits) => localDocumentProcessing(limits),
+);
 
 const pdf = (pages: string[][]) => ({
   body: streamOf(minimalPdf(pages), 4096),
@@ -51,22 +55,6 @@ describe("local document processing", () => {
     } finally {
       threads.watchMode = false;
     }
-  });
-
-  it("answers unsupported when a PDF takes longer than its time", async () => {
-    const processing = localDocumentProcessing({ timeoutMs: 1 });
-    expect(await processing.extractText(pdf([["Slow"]]))).toEqual({ unsupported: true });
-  });
-
-  it("answers unsupported for a PDF over the byte limit and reads one at the limit", async () => {
-    const bytes = minimalPdf([["Exact"]]);
-    const read = (maxPdfBytes: number) =>
-      localDocumentProcessing({ maxPdfBytes }).extractText({
-        body: streamOf(bytes, 4096),
-        contentType: "application/pdf",
-      });
-    expect(await read(bytes.byteLength)).toEqual({ text: "Exact" });
-    expect(await read(bytes.byteLength - 1)).toEqual({ unsupported: true });
   });
 
   it("answers unsupported for a PDF over the page limit and reads one at the limit", async () => {
