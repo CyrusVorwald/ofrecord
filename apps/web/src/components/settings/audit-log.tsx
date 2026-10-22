@@ -42,12 +42,12 @@ type FilterKey = "actor" | "kind" | "time" | "own";
 const FILTER_ID = "audit-filter";
 const rowId = (id: string) => `audit-${id}`;
 /** The table's columns from 768 px: when, who, what, and how. */
-const columns = "md:flex md:flex-nowrap md:items-baseline md:gap-3";
+const columns = "md:flex md:flex-row md:flex-nowrap md:items-baseline md:gap-3";
 const col = {
   when: "md:w-24 md:shrink-0",
   who: "md:w-36 md:shrink-0 md:truncate",
-  what: "md:min-w-0 md:flex-1",
-  how: "md:w-24 md:shrink-0 md:text-right",
+  what: "max-md:order-last max-md:basis-full md:min-w-0 md:flex-1",
+  how: "max-md:ml-auto md:w-24 md:shrink-0 md:text-right",
 };
 
 /** Now to the minute, so a window's start stays one key while the page shows. */
@@ -226,7 +226,7 @@ function EventRow({
         role="button"
         aria-expanded={open}
         onClick={onToggle}
-        className={`flex-col items-start gap-0.5 ${columns}`}
+        className={`flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 ${columns}`}
       >
         <span className={`text-sm text-muted-foreground tabular-nums ${col.when}`}>
           <time dateTime={event.occurred_at} title={formatInstant(event.occurred_at)}>
@@ -247,25 +247,25 @@ function EventRow({
         </span>
       </ListRow>
       {open && (
-        <dl className="mb-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 rounded-md bg-muted px-3 py-2 text-xs">
-          <dt className="text-muted-foreground">When</dt>
-          <dd>{formatInstant(event.occurred_at)}</dd>
-          <dt className="text-muted-foreground">Kind</dt>
-          <dd className="font-mono">{event.kind}</dd>
-          {event.subject_kind && (
-            <>
-              <dt className="text-muted-foreground">On</dt>
-              <dd className="font-mono break-all">
-                {event.subject_kind} {event.subject_id}
+        <dl className="mb-2 flex flex-col gap-1 rounded-md bg-muted px-3 py-2 text-xs">
+          {[
+            ["When", formatInstant(event.occurred_at)],
+            ["Kind", event.kind],
+            ...(event.subject_kind
+              ? [["On", `${event.subject_kind} ${event.subject_id ?? ""}`]]
+              : []),
+            ["Event", event.id],
+            ["Detail", JSON.stringify(event.detail, null, 2)],
+          ].map(([term, value]) => (
+            <div key={term} className="flex gap-4">
+              <dt className="w-12 shrink-0 text-muted-foreground">{term}</dt>
+              <dd
+                className={`min-w-0 break-all ${term === "When" ? "" : "font-mono whitespace-pre-wrap"}`}
+              >
+                {value}
               </dd>
-            </>
-          )}
-          <dt className="text-muted-foreground">Event</dt>
-          <dd className="font-mono break-all">{event.id}</dd>
-          <dt className="text-muted-foreground">Detail</dt>
-          <dd className="font-mono break-all whitespace-pre-wrap">
-            {JSON.stringify(event.detail, null, 2)}
-          </dd>
+            </div>
+          ))}
         </dl>
       )}
     </li>
