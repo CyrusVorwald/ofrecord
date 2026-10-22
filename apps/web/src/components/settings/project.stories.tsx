@@ -103,6 +103,7 @@ const enabled = (findings: { code: string; level: string; message: string }[]) =
     slug: "purchase-request",
     current_version_id: "0190a000-0000-7000-8000-0000000000cc",
     archived_at: null,
+    archived_by_actor_id: null,
     created_at: at,
     updated_at: at,
   },
