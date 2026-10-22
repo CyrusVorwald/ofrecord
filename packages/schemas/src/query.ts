@@ -359,7 +359,9 @@ export const dayIn = (at: Date, timeZone: string): string =>
 
 /**
  * The instant a day begins in a zone, its local midnight; where a clock change skips midnight, the
- * first instant after the gap (`localTime`).
+ * first instant after the gap (`localTime`). That holds for every gap that begins at midnight, as
+ * every one does in 2025 and 2026; a gap that spans midnight without starting at it (23:30 to
+ * 00:30) would need the first instant whose day is `day`, as Temporal's `startOfDay` reads it.
  */
 export const dayStart = (day: string, timeZone: string): Date =>
   localTime(new Date(`${day}T00:00:00Z`), 0, timeZone);
