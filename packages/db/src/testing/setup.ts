@@ -11,9 +11,9 @@ import { migrate } from "../migrate.ts";
  * (`database.ts`), with the database's clock to start the tests' clock at. A superuser owner would
  * hide the two ways this design fails closed in production: FORCE ROW LEVEL SECURITY binds the
  * owner, and a definer-rights function owned by a plain role sees nothing. Roles are cluster-wide
- * and are never dropped. A reaper drops each clone a finished file closed to connections
- * (`database.ts`), one at a time, as each drop waits on a checkpoint of the whole cluster; teardown
- * stops it and drops the template and every clone left, a cut-off file's among them.
+ * and are never dropped. A reaper drops the clones finished files closed to connections
+ * (`database.ts`) as the run goes, together, since each drop waits on a checkpoint of the whole
+ * cluster; teardown stops it and drops the template and every clone left, a cut-off file's too.
  */
 const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
