@@ -1,10 +1,11 @@
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useMemo } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DraftsGroup } from "@/components/drafts/draft-rows";
 import { RouteLoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
+import { ReturnedGroup } from "@/components/work/returned-group";
 import { WorkTools } from "@/components/work/work-tools";
 import { WorkView } from "@/components/work/work-view";
 import { useSame } from "@/hooks/use-same";
@@ -19,6 +20,7 @@ import {
   type WorkSearch,
   workParams,
 } from "@/lib/work";
+import { useWrite } from "@/lib/writes";
 
 /**
  * What waits on the reader in every Project they can see: the first page after sign-in, Linear's
@@ -69,6 +71,9 @@ function WorkPage() {
     { params },
   );
   const first = work.data.pages[0];
+  // When the reader last looked, as this visit found it: the marks it gives stay until they leave.
+  const [seenAt] = useState(() => first?.seen_at ?? null);
+  useLookedAtWork();
   const total = (first?.total ?? rows.length + hidden) - hidden;
   // What waits on the reader that the filters leave out (Linear's "hidden by filters").
   const hiddenByFilters = useHiddenByFilters(
@@ -98,10 +103,24 @@ function WorkPage() {
         total={total}
         more={work}
         hiddenByFilters={hiddenByFilters}
+        seenAt={seenAt}
         above={<DraftsGroup />}
+        below={<ReturnedGroup />}
       />
     </Page>
   );
+}
+
+/**
+ * Records once per visit that the reader looked at My work, a soft write of their own, so the next
+ * visit marks what is new or changed since (wave 7, OWN-1).
+ */
+function useLookedAtWork() {
+  const looked = useWrite("mark-work-seen", { invalidates: [] });
+  const mark = useRef(looked.mutate);
+  useEffect(() => {
+    mark.current({});
+  }, []);
 }
 
 /** My work's header: how many wait, then the list's tools. */

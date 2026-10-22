@@ -87,12 +87,16 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       [
         "delegate-across-projects",
         "export-members",
+        "get-start-checklist",
         "list-hold-choices",
         "list-organization-processes",
+        "list-returned",
         "mark-case-unread",
+        "mark-work-seen",
         "remind",
         "search-cases",
         "search-records",
+        "update-my-preferences",
         "update-organization",
       ].map((name) => ({ name, since: "2026-10-21", deprecation: null })),
     );

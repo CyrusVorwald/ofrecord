@@ -19,7 +19,7 @@ test("the Inbox is the first page and opens what a notice is about", async ({
   await expect(page).toHaveURL(/\/inbox$/);
   const row = noticeRow(page, atApproval.caseNumber);
   // The engine's reason, and the dot while it is unread.
-  await expect(row).toContainText("Approval is waiting on you.");
+  await expect(row).toContainText("Approval was assigned to you.");
   await expect(unreadDot(row)).toBeVisible();
   await openSidebar(page);
   await expect(page.getByRole("navigation", { name: "Main" })).toContainText(/\d+ unread/);

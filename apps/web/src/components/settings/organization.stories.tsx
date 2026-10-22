@@ -23,6 +23,7 @@ const unset: Settings = {
   checks_ceiling_in_force: "require",
   case_mailbox: "cases@example.com",
   case_mailbox_available: true,
+  default_home_view: null,
   calendar: null,
   reminders: null,
   reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },

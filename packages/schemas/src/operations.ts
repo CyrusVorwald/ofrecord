@@ -13,6 +13,24 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "update-my-preferences": {
+    method: "PATCH",
+    path: "/me/preferences",
+    pathFields: [],
+    permissions: [],
+  },
+  "mark-work-seen": {
+    method: "POST",
+    path: "/me/work-seen",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-start-checklist": {
+    method: "GET",
+    path: "/organization/start",
+    pathFields: [],
+    permissions: ["org.manage"],
+  },
   "list-members": {
     method: "GET",
     path: "/members",
@@ -541,6 +559,12 @@ export const operations = {
     path: "/assignments/{assignment_id}",
     pathFields: ["assignment_id"],
     permissions: ["project.read"],
+  },
+  "list-returned": {
+    method: "GET",
+    path: "/returned",
+    pathFields: [],
+    permissions: [],
   },
   "list-delegations": {
     method: "GET",

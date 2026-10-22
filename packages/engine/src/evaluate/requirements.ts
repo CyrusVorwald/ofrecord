@@ -1,5 +1,12 @@
 import type { ConditionSpec, RequirementStatus } from "@ofrecord/schemas";
-import { ALWAYS, addWorkingDays, endOfDay, localDay, nextWorkingDay } from "../calendar.ts";
+import {
+  ALWAYS,
+  addWorkingDays,
+  endOfDay,
+  localDay,
+  nextWorkingDay,
+  workingDaysBetween,
+} from "../calendar.ts";
 import { addCalendar, parseDay } from "../dates.ts";
 import {
   type Normalized,
@@ -24,6 +31,7 @@ import {
   type RequirementEvidence,
   requirementEvidence,
 } from "./evidence.ts";
+import { type Pause, pausesOf } from "./pauses.ts";
 
 /** Everything derived about one Requirement on one Case, before sentences. */
 export interface RequirementAnalysis {
@@ -61,6 +69,11 @@ export interface RequirementAnalysis {
   /** The day a deadline counted from a fact names, `YYYY-MM-DD`. */
   dueOn?: string;
   escalatesAt?: Date;
+  /**
+   * The pause in force (owner decision 2026-10-21): a Return it made waits on the other side, so its
+   * deadline, counted from its opening, stops counting until what it returned is back.
+   */
+  paused?: Pause;
   /** Its opening day, while that holds it blocked before it has opened (2). */
   blockedUntil?: Date;
   overdue: boolean;
@@ -255,16 +268,42 @@ function dueDay(
  * from the opening in hours, or a day from a date fact or in working days, which falls due at the
  * midnight that ends it in the calendar's zone, UTC without one, none while the fact is not set;
  * with when its escalation is due. One counted from a fact is known while its opening day holds the
- * Requirement (2).
+ * Requirement (2). One counted from the opening moves later by each pause that ended, in hours by
+ * the time it lasted and in working days by the working days it covered, and while a pause runs it
+ * says so; one from a fact is a day set outside the case and never pauses.
  */
 function deadlineOf(
   r: NormalizedRequirement,
   state: CaseState,
   openedAt: Date | undefined,
   held: boolean,
-): Pick<RequirementAnalysis, "dueAt" | "dueOn" | "escalatesAt"> {
-  const day = dueDay(r, state, openedAt, held);
-  const dueAt = day ? endOfDay(day, state.calendar ?? ALWAYS) : dueAtOf(openedAt, r.deadlineHours);
+  pauses: Pause[],
+): Pick<RequirementAnalysis, "dueAt" | "dueOn" | "escalatesAt" | "paused"> {
+  const calendar = state.calendar ?? ALWAYS;
+  const counted = r.deadlineFrom ? [] : pauses;
+  const ended = counted.filter((p) => p.until !== undefined);
+  const running = counted.find((p) => p.until === undefined);
+  const base = dueDay(r, state, openedAt, held);
+  const day =
+    base && ended.length
+      ? addWorkingDays(
+          base,
+          ended.reduce(
+            (n, p) =>
+              n +
+              workingDaysBetween(
+                localDay(p.since, calendar.timeZone),
+                localDay(p.until as Date, calendar.timeZone),
+                calendar,
+              ),
+            0,
+          ),
+          calendar,
+        )
+      : base;
+  const hours = dueAtOf(openedAt, r.deadlineHours);
+  const pausedMs = ended.reduce((n, p) => n + ((p.until as Date).getTime() - p.since.getTime()), 0);
+  const dueAt = day ? endOfDay(day, calendar) : hours && new Date(hours.getTime() + pausedMs);
   if (!dueAt) return {};
   return {
     dueAt,
@@ -272,6 +311,7 @@ function deadlineOf(
     ...(r.escalation
       ? { escalatesAt: new Date(dueAt.getTime() + r.escalation.afterHours * HOUR_MS) }
       : {}),
+    ...(running ? { paused: running } : {}),
   };
 }
 
@@ -280,6 +320,7 @@ function analyzeUnblocked(
   state: CaseState,
   evidence: EvidenceAnalysis,
   now: Date,
+  specOf: (id: string) => NormalizedRequirement | undefined,
 ): Unblocked {
   const r = base.spec;
   const applicable = applies(r, state.facts);
@@ -306,7 +347,13 @@ function analyzeUnblocked(
     evidence: requirementEvidence(r, evidence, state),
     baseStatus,
     ...(blockedUntil ? { blockedUntil } : {}),
-    ...deadlineOf(r, state, openedAt, blockedUntil !== undefined),
+    ...deadlineOf(
+      r,
+      state,
+      openedAt,
+      blockedUntil !== undefined,
+      pausesOf(r.id, state, specOf, openedAt),
+    ),
   };
 }
 
@@ -446,8 +493,14 @@ function analyzeBlocking(
   const live = blocked ? "blocked" : a.baseStatus;
   // On a Case that ended, what was still to be worked ended with it; what was settled keeps its status.
   const status = ended && isWorkable(live) ? "ended" : live;
-  // Neither overdue nor escalated before it opens (2).
-  const workable = isWorkable(status) && !a.blockedUntil;
+  // A pause holds only while its Return still waits, and only on a Case still running.
+  const { paused: _paused, ...rest } = a;
+  const paused =
+    status === "blocked" && holds.pendingReturns.some((c) => c.decisionId === a.paused?.decisionId)
+      ? a.paused
+      : undefined;
+  // Neither overdue nor escalated before it opens (2), nor while its deadline is paused.
+  const workable = isWorkable(status) && !a.blockedUntil && !paused;
   const due = a.escalatesAt && workable && now.getTime() >= a.escalatesAt.getTime();
   const { reassignment, added, ...who } = whoMayDecide(
     a.id,
@@ -456,7 +509,8 @@ function analyzeBlocking(
   );
   const fallback = fallbackOf(a, state, who.asked);
   return {
-    ...a,
+    ...rest,
+    ...(paused ? { paused } : {}),
     ...(reassignment ? { reassignment } : {}),
     ...who,
     ...(fallback
@@ -478,11 +532,10 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
   const n = normalize(input.definition);
   const state = ordered(input);
   const evidence = analyzeEvidence(state);
+  const set = requirementSet(state, n);
+  const specOf = (id: string) => set.get(id)?.spec ?? n.requirements.get(id);
   const unblocked = new Map(
-    [...requirementSet(state, n)].map(([id, base]) => [
-      id,
-      analyzeUnblocked(base, state, evidence, now),
-    ]),
+    [...set].map(([id, base]) => [id, analyzeUnblocked(base, state, evidence, now, specOf)]),
   );
   withdrawConditions(unblocked, state);
   const milestones = analyzeMilestones(n, unblocked);

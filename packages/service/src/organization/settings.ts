@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { DEFAULT_REMINDERS } from "@ofrecord/engine";
-import type { ChecksCeiling } from "@ofrecord/schemas";
+import type { ChecksCeiling, HomeView } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import { type AssistantSetting, assistantSetting } from "../assistant/enabled.ts";
@@ -21,6 +21,7 @@ import { rows } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
 import { type CalendarShown, calendarJson, calendarOf, calendarShown } from "./calendar.ts";
+import { defaultHomeView, setDefaultHomeView } from "./home.ts";
 import { type RemindersShown, reminderDefaultOf, remindersShown } from "./reminders.ts";
 
 /**
@@ -46,6 +47,7 @@ export async function shown(ctx: OperationContext) {
     ...assistantShown(await assistantSetting(ctx.tx, ctx, organizationId)),
     case_mailbox: await caseMailboxOf(ctx.tx),
     case_mailbox_available: mailboxReader(ctx.ports) !== undefined,
+    default_home_view: await defaultHomeView(ctx),
   };
 }
 
@@ -85,6 +87,20 @@ async function setAssistant(ctx: OperationContext, to: boolean | null): Promise<
   );
   await record(ctx, "settings.changed", "organization", organizationId, {
     setting: "assistant_enabled",
+    from,
+    to,
+  });
+}
+
+/** Sets the default home view, or with null unsets it, audited when it changes (wave 7, OWN-1). */
+async function setHome(ctx: OperationContext, to: HomeView | null): Promise<void> {
+  const organizationId = ctx.session.organizationId;
+  const from = await defaultHomeView(ctx);
+  if (JSON.stringify(from) === JSON.stringify(to)) return;
+  await ensureRow(ctx);
+  await setDefaultHomeView(ctx, to);
+  await record(ctx, "settings.changed", "organization", organizationId, {
+    setting: "default_home_view",
     from,
     to,
   });
@@ -232,6 +248,7 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
     }
     if (input.assistant_enabled !== undefined) await setAssistant(ctx, input.assistant_enabled);
     if (input.case_mailbox !== undefined) await setCaseMailbox(ctx, input.case_mailbox);
+    if (input.default_home_view !== undefined) await setHome(ctx, input.default_home_view);
     return shown(ctx);
   },
 });

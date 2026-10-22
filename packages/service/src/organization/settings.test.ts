@@ -70,6 +70,7 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       assistant_in_force: false,
       case_mailbox: null,
       case_mailbox_available: false,
+      default_home_view: null,
     });
   });
 

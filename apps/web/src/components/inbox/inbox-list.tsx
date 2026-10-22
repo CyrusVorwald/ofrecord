@@ -39,7 +39,8 @@ import { CaseStateGlyph } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
-import { formatSnooze, type InboxNotice, type InboxRow } from "@/lib/inbox";
+import { formatSnooze, type InboxNotice, type InboxRow, standingWords } from "@/lib/inbox";
+import { useStandings } from "@/lib/inbox-standings";
 import { initialsOf } from "@/lib/owner";
 import type { ProjectKey } from "@/lib/project-key";
 
@@ -193,6 +194,7 @@ export function InboxList({
  */
 function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | undefined }) {
   const read = !row.unread;
+  const now = standingWords(row.main, useStandings());
   return (
     <>
       <RowContent>
@@ -214,7 +216,16 @@ function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | 
             )}
           </span>
         </RowTitle>
-        <RowReason>{row.main.reason}</RowReason>
+        <RowReason>
+          {row.main.reason}
+          {now && (
+            <>
+              <span aria-hidden> · </span>
+              <span className="sr-only"> Now: </span>
+              {now}
+            </>
+          )}
+        </RowReason>
         {row.snoozed_until && (
           <RowReason>
             <ClockIcon aria-hidden className="mr-1 inline size-3 align-middle" />

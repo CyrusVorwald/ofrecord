@@ -28,6 +28,7 @@ import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.m
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app.settings.permissions'
+import { Route as AppSettingsPreferencesRouteImport } from './routes/_app.settings.preferences'
 import { Route as AppProjectsProjectSlugDecisionsRouteImport } from './routes/_app.projects.$projectSlug.decisions'
 import { Route as AppProjectsProjectSlugRequirementsRouteImport } from './routes/_app.projects.$projectSlug.requirements'
 import { Route as AppSettingsAppsIndexRouteImport } from './routes/_app.settings.apps.index'
@@ -147,6 +148,11 @@ const AppSettingsOrganizationRoute = AppSettingsOrganizationRouteImport.update({
 const AppSettingsPermissionsRoute = AppSettingsPermissionsRouteImport.update({
   id: '/permissions',
   path: '/permissions',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsPreferencesRoute = AppSettingsPreferencesRouteImport.update({
+  id: '/preferences',
+  path: '/preferences',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppProjectsProjectSlugDecisionsRoute =
@@ -316,6 +322,7 @@ export interface FileRoutesByFullPath {
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
+  '/settings/preferences': typeof AppSettingsPreferencesRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
@@ -360,6 +367,7 @@ export interface FileRoutesByTo {
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
+  '/settings/preferences': typeof AppSettingsPreferencesRoute
   '/settings': typeof AppSettingsIndexRoute
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
@@ -407,6 +415,7 @@ export interface FileRoutesById {
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
+  '/_app/settings/preferences': typeof AppSettingsPreferencesRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/_app/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
@@ -454,6 +463,7 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/permissions'
+    | '/settings/preferences'
     | '/settings/'
     | '/projects/$projectSlug/decisions'
     | '/projects/$projectSlug/requirements'
@@ -498,6 +508,7 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/permissions'
+    | '/settings/preferences'
     | '/settings'
     | '/projects/$projectSlug/decisions'
     | '/projects/$projectSlug/requirements'
@@ -544,6 +555,7 @@ export interface FileRouteTypes {
     | '/_app/settings/notifications'
     | '/_app/settings/organization'
     | '/_app/settings/permissions'
+    | '/_app/settings/preferences'
     | '/_app/settings/'
     | '/_app/projects/$projectSlug/decisions'
     | '/_app/projects/$projectSlug/requirements'
@@ -710,6 +722,13 @@ declare module '@tanstack/react-router' {
       path: '/permissions'
       fullPath: '/settings/permissions'
       preLoaderRoute: typeof AppSettingsPermissionsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/preferences': {
+      id: '/_app/settings/preferences'
+      path: '/preferences'
+      fullPath: '/settings/preferences'
+      preLoaderRoute: typeof AppSettingsPreferencesRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/projects/$projectSlug/decisions': {
@@ -900,6 +919,7 @@ interface AppSettingsRouteChildren {
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsPermissionsRoute: typeof AppSettingsPermissionsRoute
+  AppSettingsPreferencesRoute: typeof AppSettingsPreferencesRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsAppsInstallationIdRoute: typeof AppSettingsAppsInstallationIdRoute
   AppSettingsProjectsSlugRoute: typeof AppSettingsProjectsSlugRoute
@@ -919,6 +939,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsPermissionsRoute: AppSettingsPermissionsRoute,
+  AppSettingsPreferencesRoute: AppSettingsPreferencesRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsAppsInstallationIdRoute: AppSettingsAppsInstallationIdRoute,
   AppSettingsProjectsSlugRoute: AppSettingsProjectsSlugRoute,

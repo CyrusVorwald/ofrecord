@@ -82,6 +82,13 @@ export const SETTINGS_SECTIONS = {
       keywords: ["hold", "legal", "records request", "preserve"],
     },
   },
+  // The reader's own (wave 7, OWN-1): the home view they land on.
+  Preferences: {
+    path: "/settings/preferences",
+    sees: isMember,
+    account: true,
+    keywords: ["home", "start page", "landing"],
+  },
   Notifications: {
     path: "/settings/notifications",
     sees: isMember,

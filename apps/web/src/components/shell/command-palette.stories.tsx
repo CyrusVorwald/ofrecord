@@ -176,6 +176,7 @@ export const Opens: Story = {
       "Inbox",
       "My work",
       "Cases in Purchasing",
+      "Preferences",
       "Notifications",
       "Webhooks",
       "Connected accounts",

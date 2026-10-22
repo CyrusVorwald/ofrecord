@@ -260,7 +260,7 @@ export function RowAge({
   className,
 }: {
   at: string;
-  label: "Waiting since" | "Last changed" | "Started" | "on";
+  label: "Waiting since" | "Last changed" | "Started" | "Returned on" | "on";
   className?: string;
 }) {
   return (

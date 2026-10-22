@@ -332,10 +332,12 @@ export type InboxReasonKind =
 
 /**
  * An inbox row's reason line (ADR 0012): one sentence saying why the notice reached the reader,
- * as Linear's inbox words its rows, quoting what was said where there is something to quote:
- * "Ana Ruiz mentioned you: can you check the quote?", "Budget review is waiting on you.",
- * "Rowan Reviewer chose Approve on Legal review.". `by` is who acted, absent when the reader may
- * not read them; `excerpt` the words quoted, a comment's first words or a Return's reason.
+ * as an event, past tense, as GitHub's "Review requested" and Linear's "assigned you" name what
+ * happened, so it stays true once the ask has moved on; the row says the ask's state beside it.
+ * It quotes what was said where there is something to quote: "Ana Ruiz mentioned you: can you
+ * check the quote?", "Budget review was assigned to you.", "Reminder: Approval was waiting on
+ * you.", "Rowan Reviewer chose Approve on Legal review.". `by` is who acted, absent when the reader
+ * may not read them; `excerpt` the words quoted, a comment's first words or a Return's reason.
  */
 export function inboxReason(
   kind: InboxReasonKind,
@@ -359,15 +361,18 @@ export function inboxReason(
   const requirement = input.requirement ?? "A requirement";
   const quoting = (said: string) => (input.excerpt ? `${said}: ${input.excerpt}` : said);
   const reasons: Record<InboxReasonKind, () => string> = {
-    assigned: () => waitingOnYou(requirement, input.escalated, input.fallback),
+    assigned: () =>
+      input.escalated
+        ? `${requirement} was escalated to you after its deadline`
+        : `${requirement} was assigned to you${input.fallback ? ", since no one else may decide it" : ""}`,
     reassigned: () => `${by} reassigned ${input.requirement ?? "a requirement"} to you`,
     returned: () => returnedToYou(by, "it", input.fromName, input.excerpt),
-    overdue: () => `${requirement} is overdue`,
+    overdue: () => `${requirement} passed its deadline`,
     reminder: () =>
       input.manual
         ? `${by} asked you to look at ${input.requirement ?? "a requirement"}`
-        : `${requirement} is still waiting on you`,
-    due_soon: () => `${requirement} is due soon`,
+        : `Reminder: ${requirement} was waiting on you`,
+    due_soon: () => `Reminder: ${requirement}'s deadline was near`,
     mentioned: () => quoting(`${by} mentioned you`),
     replied: () => quoting(`${by} replied to your comment`),
     commented: () => quoting(`${by} commented`),

@@ -25,6 +25,7 @@ const closedAt = (env: QueryTime) => {
 const timeliness = (env: QueryTime) =>
   sql`(CASE WHEN cr.due_at IS NULL THEN 'no_due'
             WHEN ${closedAt(env)} IS NOT NULL THEN CASE WHEN ${closedAt(env)} <= cr.due_at THEN 'on_time' ELSE 'late' END
+            WHEN ${env.asOf ? sql`false` : sql`cr.paused_at IS NOT NULL`} THEN 'not_due'
             WHEN cr.due_at < ${at(env)} THEN 'overdue'
             WHEN cr.due_at <= ${at(env)} + interval '1 day' THEN 'due_within_day'
             WHEN cr.due_at <= ${at(env)} + interval '7 days' THEN 'due_within_week'

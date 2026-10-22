@@ -62,6 +62,8 @@ export const keys = {
   unfilteredCount: (operation: string, params: Params) =>
     ["unfiltered-count", operation, params] as const,
   everyUnfilteredCount: () => ["unfiltered-count"] as const,
+  /** Getting started's steps (wave 7, CMP-5), read again each time `/` opens. */
+  startChecklist: () => ["start-checklist"] as const,
   /** How many inbox groups are unread, apart from the inbox's lists so their reads leave it be. */
   inboxCount: () => ["inbox-count"] as const,
   /**

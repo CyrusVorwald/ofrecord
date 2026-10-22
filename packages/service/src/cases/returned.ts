@@ -1,0 +1,68 @@
+import { asks, requirementSpecOf } from "@ofrecord/engine";
+import * as contracts from "@ofrecord/schemas/contracts/index";
+import { sql } from "drizzle-orm";
+import { implement } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
+import { actorFor } from "./actor.ts";
+import { loadCases } from "./load-state.ts";
+
+/** At most this many returns are listed; a person rarely has more waiting at once. */
+const MAX_RETURNED = 100;
+
+/**
+ * What the caller returned that still waits for what they sent back (owner decision 2026-10-21;
+ * docs/client-architecture.md, My work): each requirement whose deadline a Return pauses, whose
+ * latest Return the caller made, for themselves or for someone they decide for, on a case still
+ * running, in every Project they can read. The paused deadline is the projection's, kept by every
+ * command; each case is evaluated once for what it waits for.
+ */
+export const listReturned = implement(contracts.listReturned, {
+  scope: "handler",
+  async handler(ctx) {
+    const me = ctx.actor.id;
+    const found = await rows<{ case_id: string; requirement_id: string; paused_at: Date }>(
+      ctx.tx,
+      sql`SELECT cr.case_id, cr.requirement_id, cr.paused_at
+            FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+           WHERE cr.paused_at IS NOT NULL AND c.final_state IS NULL
+             AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
+             AND (SELECT d.actor_id = ${me} OR d.on_behalf_of_actor_id = ${me} FROM decisions d
+                   WHERE d.case_requirement_id = cr.id AND d.effect = 'returns'
+                   ORDER BY d.occurred_at DESC, d.id DESC LIMIT 1)
+           ORDER BY cr.paused_at, cr.id
+           LIMIT ${MAX_RETURNED}`,
+    );
+    const loaded = await loadCases(
+      ctx,
+      found.map((r) => r.case_id),
+    );
+    const items = found.flatMap((r) => {
+      const l = loaded.get(r.case_id);
+      if (!l) return [];
+      const asked = asks(l.state, ctx.now, actorFor(ctx, l.projectId)).get(r.requirement_id);
+      if (!asked?.waiting) return [];
+      const specOf = requirementSpecOf(l.state);
+      const returnedTo = l.state.changes.findLast(
+        (c) => c.kind === "returned" && c.byRequirementId === r.requirement_id,
+      );
+      const target = returnedTo && "requirementId" in returnedTo ? returnedTo.requirementId : "";
+      return [
+        {
+          case_id: r.case_id,
+          project_id: l.projectId,
+          case_number: l.row.number,
+          case_title: l.title,
+          process_name: l.processName,
+          requirement_id: r.requirement_id,
+          requirement_name: specOf(r.requirement_id)?.name ?? r.requirement_id,
+          returned_at: r.paused_at.toISOString(),
+          waiting: asked.waiting,
+          waiting_on:
+            specOf(target)?.kind === "submission" ? ("requester" as const) : ("others" as const),
+          due_sentence: asked.dueSentence,
+        },
+      ];
+    });
+    return { items };
+  },
+});

@@ -37,6 +37,8 @@ export const meetingAiSettings = ["off", "on"] as const;
 export const meetingAcknowledgements = ["announcement", "members_click", "all_explicit"] as const;
 
 export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
+/** Where a Member lands on opening OfRecord (wave 7). */
+export const homeViews = ["inbox", "work", "project", "view"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
 
@@ -240,6 +242,9 @@ export const organizationSettings = pgTable(
      * one until legal holds work, as in every boundary shape.
      */
     governmentEntity: boolean("government_entity").notNull().default(false),
+    /** Where a Member who chose none lands (wave 7), as `members.home_view`; null, the Inbox. */
+    defaultHomeView: text("default_home_view", { enum: homeViews }),
+    defaultHomeViewTargetId: uuid("default_home_view_target_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -255,6 +260,11 @@ export const organizationSettings = pgTable(
       c.oneOf(t.meetingCapture, meetingCaptureSettings),
       c.oneOf(t.meetingAi, meetingAiSettings),
       c.oneOf(t.meetingAcknowledgement, meetingAcknowledgements),
+      c.oneOf(t.defaultHomeView, homeViews),
+      c.check(
+        "default_home_view_target",
+        sql`(${t.defaultHomeView} IN ('project', 'view')) = (${t.defaultHomeViewTargetId} IS NOT NULL)`,
+      ),
       c.check("meeting_notice_length", sql`length(${t.meetingNoticeText}) <= 2000`),
       c.check("case_mailbox", sql`${t.caseMailbox} ~ '^[a-z0-9._%-]{1,64}@[a-z0-9.-]{1,253}$'`),
       c.check(
@@ -318,6 +328,15 @@ export const members = pgTable(
      * 08:00 their time; null until a browser reports one, read as UTC.
      */
     timeZone: text("time_zone"),
+    /**
+     * Where the Member lands on opening OfRecord (wave 7): `inbox`, `work`, a Project's cases
+     * (`project`), or a saved case View (`view`), the last two naming their target; null, the
+     * Organization's default.
+     */
+    homeView: text("home_view", { enum: homeViews }),
+    homeViewTargetId: uuid("home_view_target_id"),
+    /** When the Member last looked at My work, which marks what is new or changed since (wave 7). */
+    workSeenAt: timestamptz("work_seen_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -329,6 +348,11 @@ export const members = pgTable(
       c.actor(t.actorId),
       c.oneOf(t.status, memberStatuses),
       c.check("time_zone", sql`length(${t.timeZone}) between 1 and 64`),
+      c.oneOf(t.homeView, homeViews),
+      c.check(
+        "home_view_target",
+        sql`(${t.homeView} IN ('project', 'view')) = (${t.homeViewTargetId} IS NOT NULL)`,
+      ),
       c.unique(t.actorId),
       unique("members_organization_id_idp_unique").on(t.organizationId, t.idpIssuer, t.idpSubject),
     ];

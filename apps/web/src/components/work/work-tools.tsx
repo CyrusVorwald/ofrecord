@@ -13,9 +13,11 @@ import {
   deadlines,
   filtered,
   type WorkFilters,
+  type WorkGrouping,
   type WorkOrder,
   type WorkPatch,
   type WorkSearch,
+  workGroupings,
   workOrders,
 } from "@/lib/work";
 
@@ -28,6 +30,10 @@ const orderWords: Record<WorkOrder, string> = {
   deadline: "Deadline",
   waiting: "Longest waiting",
   newest: "Newest",
+};
+const groupingWords: Record<WorkGrouping, string> = {
+  deadline: "Deadline",
+  checks: "What the checks found",
 };
 const FILTER = "work-filter";
 
@@ -81,7 +87,7 @@ function useFilters(requirements: string[], projects: Project[], search: WorkSea
  * then each filter set as a chip that clears it. Filter sets the deadline group, the requirement,
  * the Project, or the process; f opens it. The server filters and orders, so each choice reaches
  * every row, not only those read. Display orders the rows by deadline, in its groups, or by how long
- * each has waited. Each choice is in the palette too, and each is a new address, so Back undoes it.
+ * each has waited; by deadline, it groups them by the deadline or by what the checks found. Each choice is in the palette too, and each is a new address, so Back undoes it.
  */
 export function WorkTools({
   requirements,
@@ -97,7 +103,14 @@ export function WorkTools({
 }) {
   const filters = useFilters(requirements, projects, search);
   const order: WorkOrder = search.order ?? "deadline";
-  const setOrder = (next: WorkOrder) => go({ order: next === "deadline" ? undefined : next });
+  const setOrder = (next: WorkOrder) =>
+    go({
+      order: next === "deadline" ? undefined : next,
+      ...(next === "deadline" ? {} : { grouping: undefined }),
+    });
+  const grouping: WorkGrouping = search.grouping ?? "deadline";
+  const setGrouping = (next: WorkGrouping) =>
+    go({ grouping: next === "deadline" ? undefined : next, order: undefined });
   const set = (key: keyof WorkFilters, value: string | undefined) => go({ [key]: value });
   const chosenOf = (key: keyof WorkFilters) => search[key];
   useActions(
@@ -106,13 +119,23 @@ export function WorkTools({
       chosenOf,
       set,
       FILTER,
-      workOrders.map((o) => ({
-        id: `order-${o}`,
-        label: `Order: ${orderWords[o]}`,
-        current: o === order,
-        keywords: ["sort", "display"],
-        run: () => setOrder(o),
-      })),
+      workOrders
+        .map((o) => ({
+          id: `order-${o}`,
+          label: `Order: ${orderWords[o]}`,
+          current: o === order,
+          keywords: ["sort", "display"],
+          run: () => setOrder(o),
+        }))
+        .concat(
+          workGroupings.map((g) => ({
+            id: `group-${g}`,
+            label: `Group by: ${groupingWords[g]}`,
+            current: order === "deadline" && g === grouping,
+            keywords: ["group", "display", "checks"],
+            run: () => setGrouping(g),
+          })),
+        ),
     ),
   );
   return (
@@ -131,6 +154,15 @@ export function WorkTools({
         orders={workOrders.map((o) => ({ value: o, label: orderWords[o] }))}
         order={order}
         onOrder={setOrder}
+        grouping={
+          order === "deadline"
+            ? {
+                values: workGroupings.map((g) => ({ value: g, label: groupingWords[g] })),
+                value: grouping,
+                onGroup: (g) => setGrouping(g as WorkGrouping),
+              }
+            : undefined
+        }
       />
     </div>
   );

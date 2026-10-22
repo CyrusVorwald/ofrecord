@@ -14,7 +14,7 @@ import {
   searchQuery,
   slug,
 } from "../inputs.ts";
-import { checksCeilings, emailAddressStates, holidaySets } from "../lists.ts";
+import { checksCeilings, emailAddressStates, holidaySets, homeViews } from "../lists.ts";
 import {
   CaptureRule,
   meetingAcknowledgements,
@@ -120,6 +120,39 @@ export const ActorRow = z
   })
   .meta({ id: "ActorRow" });
 
+/**
+ * A home view as chosen (wave 7, OWN-1): the Inbox, My work, a Project's cases (`id` its Project),
+ * or a saved case View (`id` the View); `id` null for the first two.
+ */
+export const HomeView = z
+  .object({ kind: z.enum(homeViews), id: z.string().nullable() })
+  .meta({ id: "HomeView" });
+export type HomeView = z.infer<typeof HomeView>;
+
+/** A home view to set: a Project's cases and a View name theirs, the Inbox and My work nothing. */
+export const HomeViewInput = z
+  .strictObject({ kind: z.enum(homeViews), id: rowId.nullable().default(null) })
+  .refine((v) => (v.kind === "project" || v.kind === "view") === (v.id !== null), {
+    error: "Choose a project or a view for this home view.",
+    path: ["id"],
+  })
+  .meta({ id: "HomeViewInput" });
+
+/**
+ * Where the caller lands now: their own choice, else the Organization's default, else the Inbox;
+ * a choice whose Project is archived or out of their reach, or whose View is gone or not theirs to
+ * read, gives way to the next. A Project's cases name its slug, a View its Project's slug too.
+ */
+const ResolvedHome = z
+  .object({
+    kind: z.enum(homeViews),
+    project_slug: z.string().nullable(),
+    view_id: z.string().nullable(),
+    /** Whose choice it is. */
+    from: z.enum(["member", "organization", "default"]),
+  })
+  .meta({ id: "ResolvedHome" });
+
 const WhoamiOutput = z
   .object({
     actor: ActorRef,
@@ -130,8 +163,12 @@ const WhoamiOutput = z
         email: z.string(),
         /** The IANA time zone their browser reported; null until one has. */
         time_zone: z.string().nullable(),
+        /** Their own home view as chosen; null, the Organization's default (wave 7). */
+        home_view: since(HomeView.nullable(), "2026-10-21"),
       })
       .nullable(),
+    /** Where they land on opening OfRecord (wave 7, OWN-1). */
+    home: since(ResolvedHome, "2026-10-21"),
     channel: z.string(),
     permissions: z.object({
       organization: z.array(z.string()),
@@ -151,6 +188,73 @@ export const whoami = contract({
   output: WhoamiOutput,
   permissions: [],
   description: "Who is signed in, in which organization, and what they may do.",
+});
+
+export const updateMyPreferences = contract({
+  name: "update-my-preferences",
+  group: "organization",
+  kind: "write",
+  tier: 1,
+  since: "2026-10-21",
+  idempotent: true,
+  method: "PATCH",
+  path: "/me/preferences",
+  input: z.strictObject({
+    /** Where the caller lands on opening OfRecord; null, the Organization's default. */
+    home_view: HomeViewInput.nullable().optional(),
+  }),
+  output: z.object({ home_view: HomeView.nullable(), home: ResolvedHome }),
+  permissions: [],
+  // A person's own preference changes no record.
+  archived: "allowed",
+  errors: ["home-view-unavailable"],
+  description:
+    "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read; null returns them to the organization's default. Answers the choice and where they land now.",
+});
+
+export const markWorkSeen = contract({
+  name: "mark-work-seen",
+  group: "organization",
+  kind: "write",
+  tier: 1,
+  since: "2026-10-21",
+  idempotent: true,
+  method: "POST",
+  path: "/me/work-seen",
+  input: z.strictObject({}),
+  output: z.object({ seen_at: z.string() }),
+  permissions: [],
+  archived: "allowed",
+  description:
+    "Records that the caller looked at My work now, so its rows say what is new or changed since. Their own, changing no record.",
+});
+
+/**
+ * Getting started (wave 7, CMP-5): what a new Organization has done, read from its own state, so
+ * each step ticks itself; shown until its first case.
+ */
+export const getStartChecklist = contract({
+  name: "get-start-checklist",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/organization/start",
+  input: z.strictObject({}),
+  output: z.object({
+    /** An open project, and the slug of the first, which the later steps link to; null without one. */
+    project_slug: z.string().nullable(),
+    /** A process enabled in an open project. */
+    process: z.boolean(),
+    /** A member besides the first. */
+    invited: z.boolean(),
+    /** A case started, after which the checklist is done. */
+    case_started: z.boolean(),
+  }),
+  permissions: ["org.manage"],
+  description:
+    "What the organization has set up so far: an open project, a process that starts cases, another member, and a first case.",
 });
 
 export const listMembers = contract({
@@ -644,6 +748,8 @@ const OrganizationSettings = z
      */
     case_mailbox: z.string().nullable(),
     case_mailbox_available: z.boolean(),
+    /** Where a member who chose none lands; null, the Inbox (wave 7, OWN-1). */
+    default_home_view: since(HomeView.nullable(), "2026-10-21"),
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -690,15 +796,17 @@ export const updateOrganizationSettings = contract({
     assistant_enabled: z.boolean().nullable().optional(),
     /** The Case mailbox's address; null, none (wave 6). */
     case_mailbox: caseMailbox.nullable().optional(),
+    /** Where a member who chose none lands; null, the Inbox (wave 7). */
+    default_home_view: since(HomeViewInput.nullable().optional(), "2026-10-21"),
   }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
   // No project is named.
   archived: "allowed",
   confirmation: "Change the organization's settings.",
-  errors: ["checks-ceiling-above-profile"],
+  errors: ["checks-ceiling-above-profile", "home-view-unavailable"],
   description:
-    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; and the Case mailbox mail forwarded to a case lands from.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; the Case mailbox mail forwarded to a case lands from; and the home view a member who chose none lands on.",
 });
 
 export const connectMicrosoftTenant = contract({
@@ -793,6 +901,9 @@ export const updateProjectAuditWatch = contract({
 
 export const organizationContracts = [
   whoami,
+  updateMyPreferences,
+  markWorkSeen,
+  getStartChecklist,
   listMembers,
   listActors,
   listRoles,

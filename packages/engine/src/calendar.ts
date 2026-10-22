@@ -152,6 +152,14 @@ export function addWorkingDays(day: Date, n: number, calendar: WorkingCalendar):
   return d;
 }
 
+/** How many working days fall from `from` up to `to`, `from` counted and `to` not; 0 when `to` is not later. */
+export function workingDaysBetween(from: Date, to: Date, calendar: WorkingCalendar): number {
+  let n = 0;
+  for (let d = from; d.getTime() < to.getTime(); d = plusDays(d, 1))
+    if (isWorkingDay(d, calendar)) n++;
+  return n;
+}
+
 /** The `n`th working day before `day`, which itself does not count. */
 export function subtractWorkingDays(day: Date, n: number, calendar: WorkingCalendar): Date {
   let d = day;

@@ -11,6 +11,7 @@ import { uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, memberColumns, projectColumns, seenBy } from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
 import { memberExportOperations } from "./members-export.ts";
+import { homeOf, homeOperations, ownHomeView } from "./home.ts";
 import { metaOperations } from "./meta.ts";
 import { microsoftTenantOperations } from "./microsoft-tenant.ts";
 import { settingsOperations } from "./settings.ts";
@@ -31,7 +32,8 @@ const whoami = implement(contracts.whoami, {
     return {
       actor: { id: ctx.actor.id, kind: ctx.actor.kind, display_name: ctx.actor.displayName },
       organization,
-      member: member ?? null,
+      member: member ? { ...member, home_view: await ownHomeView(ctx) } : null,
+      home: await homeOf(ctx),
       channel: ctx.channel,
       permissions: {
         organization: [...ctx.permissions.organization].sort(),
@@ -102,6 +104,7 @@ const getProject = implement(contracts.getProject, {
 
 export const organizationOperations = [
   whoami,
+  ...homeOperations,
   listMembers,
   listActors,
   listRoles,

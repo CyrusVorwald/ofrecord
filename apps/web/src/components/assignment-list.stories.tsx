@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
+import { byCheckGroup } from "@/lib/work";
 import { commandResult, json } from "@/testing/fixtures";
 import {
   assignmentRow,
@@ -512,5 +513,67 @@ export const ContextMenuOnARow: Story = {
     );
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
+
+const checked = [
+  assignmentRow(40, { checks: { concerns: 0, unsettled: 0, clear: 2 } }),
+  assignmentRow(41, { checks: { concerns: 1, unsettled: 0, clear: 1 } }),
+  assignmentRow(42),
+  assignmentRow(43, { checks: { concerns: 0, unsettled: 1, clear: 0 } }),
+  assignmentRow(44, { checks: { concerns: 2, unsettled: 0, clear: 0 } }),
+];
+
+/**
+ * Grouped by what the checks found (wave 7, IW-3): a concern first, then not sure or could not
+ * run, then nothing, then no checks, each in the server's deadline order, and no group reading as
+ * ready. A row with a concern says how many before its ask.
+ */
+export const ByWhatTheChecksFound: Story = {
+  name: "By what the checks found",
+  globals: wide,
+  // As My work orders them for this grouping (`useWorkOrder`).
+  args: { rows: byCheckGroup(checked), grouping: "checks" },
+  play: async ({ canvas }) => {
+    const headings = canvas.getAllByRole("heading").map((h) => h.textContent);
+    await expect(headings.map((h) => h?.replace(/\d+$/, "").trim())).toEqual([
+      "A check found a concern",
+      "A check could not answer",
+      "Checks found nothing",
+      "No checks",
+    ]);
+    const concerns = within(canvas.getByRole("list", { name: "A check found a concern" }));
+    const [first, second] = concerns.getAllByRole("link") as [HTMLElement, HTMLElement];
+    await expect(first).toHaveTextContent("Case 41");
+    await expect(first).toHaveTextContent("1 concern");
+    await expect(second).toHaveTextContent("2 concerns");
+    await expect(canvas.queryByText(/ready/i)).toBeNull();
+  },
+};
+
+/** New or changed since the reader last looked at My work (wave 7, OWN-1). */
+export const SinceTheLastLook: Story = {
+  name: "Since the last look",
+  globals: wide,
+  args: {
+    rows: [
+      assignmentRow(50, {
+        since: "2026-10-21T09:00:00.000Z",
+        changed_at: "2026-10-21T09:00:00.000Z",
+      }),
+      assignmentRow(51, { changed_at: "2026-10-21T10:00:00.000Z" }),
+      assignmentRow(52),
+    ],
+    seenAt: "2026-10-20T00:00:00.000Z",
+  },
+  play: async ({ canvas }) => {
+    const [fresh, changed, same] = canvas.getAllByRole("link") as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    await expect(fresh).toHaveTextContent("New since you last looked");
+    await expect(changed).toHaveTextContent("Changed since you last looked");
+    await expect(same).not.toHaveTextContent("since you last looked");
   },
 };

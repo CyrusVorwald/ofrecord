@@ -1,9 +1,13 @@
-import { inboxReason } from "@ofrecord/engine";
+import { asks, inboxReason } from "@ofrecord/engine";
 import type { InboxNoticeKind } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
-import type { InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
+import type { InboxAskStanding, InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
 import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import { actorFor } from "../cases/actor.ts";
 import { caseOverdue } from "../cases/case-predicates.ts";
+import { inMyWork } from "../cases/eligibility.ts";
+import { loadCases } from "../cases/load-state.ts";
 import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { definitionsOf, rowCatalog } from "../cases/reads.ts";
 import { commentsNow } from "../comments/reads.ts";
@@ -154,6 +158,72 @@ async function commentExcerpts(tx: Tx, ids: string[]): Promise<Map<string, strin
   );
 }
 
+/** The kinds of notice that asked the reader to act on a requirement, whose ask a row says the state of. */
+const asking = new Set<InboxNoticeKind>([
+  "assigned",
+  "reassigned",
+  "returned",
+  "reminder",
+  "due_soon",
+  "overdue",
+]);
+
+type Standing = z.infer<typeof InboxAskStanding>;
+const DONE: Standing = { state: "done", sentence: "No longer waiting on you." };
+
+/**
+ * Where each ask the page's notices told of stands now, by `<case>:<requirement>` (wave 7, IW-1):
+ * waiting on the reader while My work lists it for them (`inMyWork`); no longer, once its
+ * requirement is no longer to be worked or the case ended; else, read from the case's evaluation,
+ * what it waits for while something holds it, or no longer theirs once it asks someone else. Only
+ * the cases of asks still open and not in the reader's work are evaluated, each once.
+ */
+async function standingsOf(
+  ctx: OperationContext,
+  notices: NoticeRow[],
+  ofAssignment: Map<string, string>,
+): Promise<Map<string, Standing>> {
+  const asked = [
+    ...new Set(
+      notices.flatMap((n) => {
+        if (!asking.has(n.kind) || !n.case_id) return [];
+        const id =
+          (n.assignment_id ? ofAssignment.get(n.assignment_id) : undefined) ??
+          text(n.detail.requirement_id);
+        return id ? [`${n.case_id}:${id}`] : [];
+      }),
+    ),
+  ];
+  if (asked.length === 0) return new Map();
+  const caseIds = [...new Set(asked.map((k) => k.slice(0, 36)))];
+  const found = await rows<{ key: string; workable: boolean; mine: boolean }>(
+    ctx.tx,
+    sql`SELECT cr.case_id || ':' || cr.requirement_id AS key,
+               (c.final_state IS NULL AND (cr.status = 'open' OR cr.awaiting_reconfirmation)) AS workable,
+               EXISTS (SELECT 1 FROM assignments a WHERE a.case_requirement_id = cr.id AND a.status = 'open'
+                         AND ${inMyWork(ctx.actor.id, ctx.now)}) AS mine
+          FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+         WHERE cr.case_id = ANY(${uuidArray(caseIds)})`,
+  );
+  const byKey = new Map(found.map((r) => [r.key, r]));
+  const out = new Map<string, Standing>();
+  const evaluate: string[] = [];
+  for (const key of asked) {
+    const r = byKey.get(key);
+    if (r?.mine) out.set(key, { state: "waiting_on_you", sentence: null });
+    else if (!r?.workable) out.set(key, DONE);
+    else evaluate.push(key);
+  }
+  const loaded = await loadCases(ctx, [...new Set(evaluate.map((k) => k.slice(0, 36)))]);
+  for (const key of evaluate) {
+    const l = loaded.get(key.slice(0, 36));
+    const said = l && asks(l.state, ctx.now, actorFor(ctx, l.projectId)).get(key.slice(37));
+    const waiting = said?.waiting ?? (said?.ask?.includes(" waits for ") ? said.ask : null);
+    out.set(key, waiting ? { state: "waiting", sentence: waiting } : DONE);
+  }
+  return out;
+}
+
 type Page = Awaited<ReturnType<typeof pageContext>> & { now: Date };
 
 /** The requirement a notice is about: its assignment's, a decision's, or a raised one's. */
@@ -234,11 +304,33 @@ function rowOf(group: GroupRow, page: Page): InboxRow | undefined {
 }
 
 /** Groups as inbox rows, in the order given, each read once. */
-export async function inboxRows(ctx: OperationContext, groups: GroupRow[]): Promise<InboxRow[]> {
+async function inboxRows(ctx: OperationContext, groups: GroupRow[]): Promise<InboxRow[]> {
   if (groups.length === 0) return [];
   const page = { ...(await pageContext(ctx, groups)), now: ctx.now };
   return groups.flatMap((g) => rowOf(g, page) ?? []);
 }
+
+/** Groups as inbox rows, and where each asking notice of them stands now, by the notice's id. */
+export async function inboxPage(
+  ctx: OperationContext,
+  groups: GroupRow[],
+): Promise<{ rows: InboxRow[]; standings: Record<string, Standing> }> {
+  if (groups.length === 0) return { rows: [], standings: {} };
+  const page = { ...(await pageContext(ctx, groups)), now: ctx.now };
+  const rows = groups.flatMap((g) => rowOf(g, page) ?? []);
+  const known = await standingsOf(ctx, page.notices, page.requirements.ofAssignment);
+  const standings: Record<string, Standing> = {};
+  for (const n of rows.flatMap((r) => [r.main, ...r.others])) {
+    const found = asking.has(n.kind) && n.requirement;
+    const standing = found && known.get(`${caseOf(rows, n.id)}:${n.requirement?.id}`);
+    if (standing) standings[n.id] = standing;
+  }
+  return { rows, standings };
+}
+
+/** The case of the row holding notice `id`. */
+const caseOf = (rows: InboxRow[], id: string) =>
+  rows.find((r) => r.main.id === id || r.others.some((o) => o.id === id))?.case?.id;
 
 /** Inbox rows by group key, Done ones too, for the change feed (ADR 0011); none for a group gone. */
 export async function inboxRowsByKeys(
