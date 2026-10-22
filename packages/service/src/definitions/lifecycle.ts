@@ -110,7 +110,7 @@ export const lockDefinitionRow = (ctx: OperationContext, kind: "form" | "policy"
   ctx.tx.execute(sql`SELECT 1 FROM ${tables[kind]} WHERE id = ${id} FOR UPDATE`);
 
 /** The Forms and Policies a definition names, by slug: its intake, the forms it asks for or checks, and the policies it cites. */
-export function namedDefinitions(definition: ProcessDefinition) {
+function namedDefinitions(definition: ProcessDefinition) {
   const forms = new Set([definition.intake, ...(definition.forms ?? []).map((f) => f.form)]);
   const policies = new Set<string>();
   for (const r of normalize(definition).requirements.values()) {

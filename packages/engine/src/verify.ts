@@ -49,6 +49,9 @@ import { attributeOf, literalMatchesType, satisfiable, tableRuleFindings } from 
  */
 export const memberKey = (email: string): string => email.toLowerCase();
 
+/** The archived Forms and Policies a definition may not name (wave 7, review B1). */
+const archivedOf = (references: References) => new Set(references.archived ?? []);
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function referenceFindings(n: Normalized, references: References): Finding[] {
   const out: Finding[] = [];
@@ -57,7 +60,7 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
   const requirementIds = new Set(n.order);
   const milestoneIds = new Set(n.milestones.keys());
   const d = n.definition;
-  const archived = new Set(references.archived ?? []);
+  const archived = archivedOf(references);
   if (!references.forms.includes(d.intake))
     out.push(findings.unknownReference(d.name, d.intake, undefined, archived.has(d.intake)));
   for (const r of n.requirements.values()) {

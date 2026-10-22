@@ -1,5 +1,5 @@
 import { boolean, foreignKey, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
-import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
+import { createdAt, id, updatedAt, versionedHeader } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -13,12 +13,7 @@ export const processes = pgTable(
     objectId: uuid("object_id").notNull(),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
-    currentVersionId: uuid("current_version_id"),
-    archivedAt: archivedAt(),
-    /** Who archived it, with `archived_at`; null while it is not (wave 7, AU-4). */
-    archivedByActorId: uuid("archived_by_actor_id"),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
+    ...versionedHeader(),
     createdByActorId: createdByActorId(),
   },
   (t) => {

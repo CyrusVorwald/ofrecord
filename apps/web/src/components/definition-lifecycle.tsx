@@ -67,8 +67,8 @@ export function useEditFromVersion({
   id: string;
   number: number;
   editable: boolean;
-  /** Opens the editor; `replace`, once a kept draft was asked about. */
-  open: (replace: boolean) => void;
+  /** Opens the editor at `search`: the version to restore, and whether a kept draft was asked about. */
+  open: (search: { restore: number; asked?: true }) => void;
 }): { action: ReactNode; confirm: ReactNode } {
   const read = useQuery({ ...keptDraftList(kind, id), enabled: editable });
   const kept = read.data?.items;
@@ -85,7 +85,7 @@ export function useEditFromVersion({
         // Until the kept draft is read, a press could replace it without asking (review nit).
         disabled={read.isPending}
         onClick={() => {
-          if (!keepsDraft(kept)) return open(false);
+          if (!keepsDraft(kept)) return open({ restore: number });
           setAsking(true);
           focusOn("replace-draft-cancel");
         }}
@@ -98,7 +98,7 @@ export function useEditFromVersion({
         text={`Your draft will be replaced with version ${number}. Its unsaved changes will be lost.`}
         action="Replace draft"
         cancelId="replace-draft-cancel"
-        onConfirm={() => open(true)}
+        onConfirm={() => open({ restore: number, asked: true })}
         onCancel={() => {
           setAsking(false);
           focusOn("edit-from-version");
