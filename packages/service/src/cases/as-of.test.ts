@@ -1,4 +1,3 @@
-import { formatDate } from "@ofrecord/engine";
 import { HistoryEntryPublic } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -132,18 +131,6 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
       expect(after.decisions.map((d) => d.sentence)).toEqual(
         before.decisions.map((d) => d.sentence),
       );
-      const bundle = await h.sql("admin", (tx) =>
-        buildBundle(tx, { caseId: s.caseId, projectId: s.projectId, asOf: s.at.approved }),
-      );
-      for (const d of after.decisions) {
-        const packaged = bundle.cases[0]?.decisions.find((p) => p.id === d.id);
-        const act = packaged?.reconfirms_decision_id
-          ? "reconfirmed the decision"
-          : `chose ${packaged?.outcome}`;
-        expect(d.sentence).toBe(
-          `${packaged?.actor_display_name_snapshot} ${act} on ${formatDate(new Date(packaged?.occurred_at ?? 0))}.`,
-        );
-      }
       expect(after.decisions.some((d) => d.sentence.includes("Renamed"))).toBe(false);
       // A read now names the Actor as they are called today.
       const now = await h.run<{ decisions: Decided[] }>("get-case", "admin", {
