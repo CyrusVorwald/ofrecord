@@ -143,7 +143,7 @@ export async function memoryTimestamps(now?: () => Date): Promise<TimestampPort>
     authority: "timestamp.test",
     async timestamp(digest) {
       if (digest.byteLength !== 32)
-        throw new PortError("provider_error", "A timestamp is of a SHA-256 digest.");
+        throw new PortError("invalid_input", "A timestamp is of a SHA-256 digest.");
       const nonce = randomBytes(8);
       return readTimestampResponse(authority.respond(timestampRequest(digest, nonce)), {
         digest,
@@ -192,10 +192,10 @@ export function timestampsContract(name: string, make: () => Promise<TimestampPo
       expect(alone).toEqual({ certificates: stamped.chain.slice(-1), ocsps: [], crls: [] });
     });
 
-    it("refuses a digest that is not SHA-256's length", async () => {
+    it("refuses a digest that is not SHA-256's length with invalid_input, never sent", async () => {
       const port = await make();
       await expect(port.timestamp(new Uint8Array(3))).rejects.toSatisfy((e) =>
-        isPortError(e, "provider_error"),
+        isPortError(e, "invalid_input"),
       );
     });
   });

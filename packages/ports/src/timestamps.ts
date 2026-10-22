@@ -33,9 +33,10 @@ export interface TimestampPort {
    * A timestamp of a SHA-256 digest: the authority's whole response (`.tsr`, which `openssl ts`
    * reads), its token (a CMS SignedData of TSTInfo), the time it states, and the certificates from
    * its signer to the profile's pinned authority certificate. The token is verified before it is
-   * answered (`verifyTimestampToken`). Refuses with `provider_error` when the authority is away,
-   * refuses, answers for another digest or request, or signs with a certificate the profile does
-   * not trust.
+   * answered (`verifyTimestampToken`). Refuses with `invalid_input`, never sent, when the digest
+   * is not SHA-256's length; `timeout` when the authority does not answer in time; and
+   * `provider_error` when it is away, refuses, answers for another digest or request, or signs
+   * with a certificate the profile does not trust.
    */
   timestamp(digest: Uint8Array): Promise<Timestamp>;
   /**
