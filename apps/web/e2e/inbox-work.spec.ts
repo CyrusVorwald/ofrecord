@@ -1,7 +1,9 @@
+import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
-import { noticeRow } from "./support/work.ts";
+import { axe, phone, toast } from "./support/page.ts";
+import { addFile } from "./support/purchase.ts";
+import { inboxRow, noticeRow } from "./support/work.ts";
 
 // Wave 7, inbox-work: a Return pauses the approver's deadline and keeps the case in My work under
 // "Waiting on the requester" (owner decision 2026-10-21); the Inbox row names the event and says
@@ -11,7 +13,10 @@ import { noticeRow } from "./support/work.ts";
 test("a returned case stays in My work under Waiting on the requester, its deadline paused, and the Inbox says what it waits for", async ({
   page,
   atApproval,
+  person,
+  origin,
 }) => {
+  test.setTimeout(120_000);
   const approver = api(atApproval.approver.ctx);
   await approver.post(`${atApproval.casePath}/decide`, {
     requirement_id: "approval",
@@ -46,6 +51,64 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
   await expect(row).toContainText("Waiting for Quote and justification to be resubmitted.");
   await expect(row).not.toContainText("is waiting on you");
   expect(await axe(page)).toEqual([]);
+
+  // The requester resubmits and the reviews stand again: while My work is open, the case leaves
+  // Waiting on the requester and waits on the approver once more, shown once.
+  await page.goto("/work");
+  await expect(returned).toBeVisible();
+  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
+  for (const doc of [
+    { type: "quote", name: "Quote" },
+    { type: "justification", name: "Justification" },
+  ])
+    await addFile({
+      requester: requester.ctx,
+      baseURL: origin,
+      ...atApproval,
+      type: doc.type,
+      name: `${doc.name} again ${atApproval.run}`,
+      fileName: `${doc.type}-again-${atApproval.run}.txt`,
+      contentType: "text/plain",
+      bytes: Buffer.from(`${doc.name}, brought up to date, ${atApproval.run}.\n`),
+      requirementId: "documents",
+    });
+  await api(requester.ctx).post(`${atApproval.casePath}/decide`, {
+    requirement_id: "documents",
+    outcome: "Submit",
+  });
+  for (const id of ["budget", "legal"]) {
+    const now = await api(reviewer.ctx).get<CaseDetail>(atApproval.casePath);
+    if (now.evaluation.requirements.find((r) => r.id === id)?.status !== "satisfied")
+      await api(reviewer.ctx).post(`${atApproval.casePath}/decide`, {
+        requirement_id: id,
+        outcome: "Approve",
+      });
+  }
+  await expect(returned).toHaveCount(0, { timeout: 15_000 });
+  await expect(inboxRow(page, atApproval.caseNumber)).toHaveCount(1);
+});
+
+test("deciding in the Inbox's pane, then Done, never says the ask still waits", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  await onlyInboxOn(page, atApproval.caseId);
+  await page.goto("/inbox");
+  const row = noticeRow(page, atApproval.caseNumber);
+  await row.click();
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  await expect(pane.getByText("Approval waits on you.")).toBeVisible();
+  const approve = pane.getByRole("button", { name: "Approve", exact: true });
+  // Its dry run has answered, as the decision's confirmation under it says.
+  await expect(approve).toHaveAccessibleDescription(/\S/);
+  await approve.click();
+  // Once the server confirms it, the pane no longer says the ask waits.
+  await expect(pane.getByText("Approval waits on you.")).toHaveCount(0, { timeout: 15_000 });
+  await row.click();
+  await page.keyboard.press("e");
+  await expect(toast(page, `Done for Case ${atApproval.caseNumber}`)).toBeVisible();
+  await expect(toast(page, /still waits on you/)).toHaveCount(0);
 });
 
 test("My work groups by what the checks found, the quote's concern first, and never says ready", async ({
@@ -101,4 +164,34 @@ test("the home view is the person's choice, set in Preferences, and / lands ther
   }
   await page.goto("/");
   await expect(page).toHaveURL(/\/inbox$/);
+});
+
+test("My work marks a row changed since the last look, and the mark clears on the next", async ({
+  page,
+  atReviews,
+  person,
+}) => {
+  await onlyWorkOn(page, atReviews.caseId);
+  const looked = () => page.waitForResponse((r) => r.url().endsWith("/api/v1/me/work-seen"));
+  // Each visit records its look once the list shows; the next is marked against it.
+  const visit = async () => {
+    const recorded = looked();
+    await page.goto("/work");
+    await recorded;
+  };
+  await visit();
+  const row = inboxRow(page, atReviews.caseNumber).first();
+  await expect(row).toBeVisible();
+  // A mention after this look reaches the reviewer.
+  const requester = await person("requester");
+  await api(requester.ctx).post("/api/v1/comments", {
+    case_id: atReviews.caseId,
+    body: `@[Rowan Reviewer](actor:${atReviews.reviewer.actorId}) Is the quote current ${atReviews.run}?`,
+  });
+  await visit();
+  await expect(row).toContainText(/(New|Changed) since you last looked/);
+  expect(await axe(page)).toEqual([]);
+  await visit();
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("since you last looked");
 });

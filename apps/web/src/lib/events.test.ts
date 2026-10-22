@@ -59,7 +59,15 @@ const projectProcesses = keys.lists("processes", { project_id: projectId });
 const projectFailing = deliveryFailingKey(projectId);
 // How many rows each list's filters hide is counted again on any case's change.
 const unfilteredCounts = keys.everyUnfilteredCount();
-const caseChanged = [theCase, previews, projectProcesses, unfilteredCounts];
+// Where an Inbox ask stands and what the reader returned change with any case (wave 7).
+const caseChanged = [
+  theCase,
+  previews,
+  projectProcesses,
+  unfilteredCounts,
+  keys.lists("inbox-standings"),
+  keys.lists("assignments", { returned: true }),
+];
 const noticeFailed = [...caseChanged, projectFailing];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
@@ -417,6 +425,8 @@ describe("subscribeToEvents", () => {
       [{ queryKey: previews }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
       [{ queryKey: unfilteredCounts }, { cancelRefetch: false }],
+      [{ queryKey: keys.lists("inbox-standings") }, { cancelRefetch: false }],
+      [{ queryKey: keys.lists("assignments", { returned: true }) }, { cancelRefetch: false }],
     ]);
 
     // A refused stream is not reopened by the browser, so the client does it.

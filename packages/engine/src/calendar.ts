@@ -152,12 +152,26 @@ export function addWorkingDays(day: Date, n: number, calendar: WorkingCalendar):
   return d;
 }
 
-/** How many working days fall from `from` up to `to`, `from` counted and `to` not; 0 when `to` is not later. */
-export function workingDaysBetween(from: Date, to: Date, calendar: WorkingCalendar): number {
-  let n = 0;
-  for (let d = from; d.getTime() < to.getTime(); d = plusDays(d, 1))
-    if (isWorkingDay(d, calendar)) n++;
-  return n;
+/**
+ * How many whole working days the time from `from` to `to` covers, in the calendar's zone: the
+ * working days' hours it spans, each working day 24 of them and a day off none, rounded to the
+ * nearest whole day, so 14 hours of a working day count one and two minutes over midnight none.
+ */
+export function workingDaysHeld(from: Date, to: Date, calendar: WorkingCalendar): number {
+  if (to.getTime() <= from.getTime()) return 0;
+  const zone = calendar.timeZone;
+  let ms = 0;
+  for (
+    let d = localDay(from, zone);
+    d.getTime() <= localDay(to, zone).getTime();
+    d = plusDays(d, 1)
+  ) {
+    if (!isWorkingDay(d, calendar)) continue;
+    const start = Math.max(localTime(d, 0, zone).getTime(), from.getTime());
+    const end = Math.min(localTime(plusDays(d, 1), 0, zone).getTime(), to.getTime());
+    if (end > start) ms += end - start;
+  }
+  return Math.round(ms / DAY_MS);
 }
 
 /** The `n`th working day before `day`, which itself does not count. */

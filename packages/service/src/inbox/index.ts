@@ -12,7 +12,7 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, rows } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { type GroupRow, inboxGroups, mine } from "./groups.ts";
-import { inboxPage } from "./read.ts";
+import { inboxRows, noticeStandings } from "./read.ts";
 import { type Group, inboxChanged, later, type Marks, writeStates } from "./state.ts";
 
 /**
@@ -78,9 +78,13 @@ const listInbox = implement(contracts.listInbox, {
             )
           ).total
         : null;
-    const { rows, standings } = await inboxPage(ctx, found.items);
-    return { items: rows, next_cursor: found.next_cursor, total, standings };
+    return { items: await inboxRows(ctx, found.items), next_cursor: found.next_cursor, total };
   },
+});
+
+const listInboxStandings = implement(contracts.listInboxStandings, {
+  scope: "handler",
+  handler: async (ctx, input) => ({ standings: await noticeStandings(ctx, input.notice_ids) }),
 });
 
 const getInboxCount = implement(contracts.getInboxCount, {
@@ -259,6 +263,7 @@ const unfollowCase = implement(contracts.unfollowCase, {
 
 export const inboxOperations = [
   listInbox,
+  listInboxStandings,
   getInboxCount,
   markInboxRead,
   markInboxUnread,

@@ -219,18 +219,27 @@ describe("a row the reader is reading, held in place", () => {
 });
 
 describe("what the checks found (wave 7, IW-3)", () => {
-  const checks = (concerns: number, unsettled: number, clear: number) => ({
-    checks: { concerns, unsettled, clear },
+  const checks = (
+    concerns: number,
+    unsettled: number,
+    clear: number,
+    running = 0,
+    set_up = true,
+  ) => ({
+    checks: { concerns, unsettled, clear, running, set_up },
   });
   it("puts a row in the worst group its checks found, a concern before not sure, and none ran last", () => {
     expect(checkGroupOf(checks(1, 1, 1))).toBe("concern");
     expect(checkGroupOf(checks(0, 2, 1))).toBe("unsettled");
     expect(checkGroupOf(checks(0, 0, 3))).toBe("clear");
-    expect(checkGroupOf(checks(0, 0, 0))).toBe("none");
+    // A check still running keeps a row out of "found nothing".
+    expect(checkGroupOf(checks(0, 0, 3, 1))).toBe("running");
+    expect(checkGroupOf(checks(0, 0, 0))).toBe("awaited");
+    expect(checkGroupOf(checks(0, 0, 0, 0, false))).toBe("none");
   });
   it("keeps the deadline order inside each group", () => {
     const rows = [
-      { id: "a", ...checks(0, 0, 0) },
+      { id: "a", ...checks(0, 0, 0, 0, false) },
       { id: "b", ...checks(1, 0, 0) },
       { id: "c", ...checks(0, 0, 1) },
       { id: "d", ...checks(2, 0, 0) },

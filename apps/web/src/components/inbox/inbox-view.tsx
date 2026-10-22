@@ -30,7 +30,7 @@ import {
   snapshotRead,
   stableRows,
 } from "@/lib/inbox";
-import { useStandings } from "@/lib/inbox-standings";
+import { useStillOwed } from "@/lib/inbox-standings";
 import { useInboxWrites } from "@/lib/inbox-writes";
 import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
@@ -137,7 +137,7 @@ export function InboxView({
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [snoozeDialog, setSnoozeDialog] = useState<{ rows: InboxRow[]; presets: boolean }>();
   const writes = useInboxWrites({
-    standings: useStandings(),
+    stillOwed: useStillOwed(),
     onUndone: (keys) => {
       if (wide && keys[0])
         void navigate({

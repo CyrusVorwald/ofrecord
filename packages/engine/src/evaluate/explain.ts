@@ -669,18 +669,36 @@ function runningDueSentence(a: RequirementAnalysis, state: CaseState, now: Date)
  * decided again."
  */
 function pausedSentence(p: Pause): string {
-  const names = p.waitingFor.map((w) => w.name);
-  const verb = names.length === 1 ? "is" : "are";
-  return `Its deadline is paused until ${joinNames(names)} ${verb} ${comesBack(p)}.`;
+  return `Its deadline is paused until ${backClauses(p, "is")}.`;
 }
 
-/** How what a Return named comes back: a submission is resubmitted, anything else decided again. */
-const comesBack = (p: Pause) =>
-  p.waitingFor.every((w) => w.kind === "submission") ? "resubmitted" : "decided again";
+/**
+ * What a Return named and how each comes back, by its own kind: "Quote and justification is
+ * resubmitted", "Quote and justification is resubmitted and Legal review is decided again"; with
+ * "to be", "Quote and justification to be resubmitted".
+ */
+function backClauses(p: Pause, verb: "is" | "to be"): string {
+  const groups = [
+    {
+      names: p.waitingFor.filter((w) => w.kind === "submission").map((w) => w.name),
+      how: "resubmitted",
+    },
+    {
+      names: p.waitingFor.filter((w) => w.kind !== "submission").map((w) => w.name),
+      how: "decided again",
+    },
+  ];
+  return groups
+    .filter((g) => g.names.length > 0)
+    .map((g) => {
+      const be = verb === "to be" ? "to be" : g.names.length === 1 ? "is" : "are";
+      return `${joinNames(g.names)} ${be} ${g.how}`;
+    })
+    .join(" and ");
+}
 
 /** What a paused Requirement waits for, as a row says it: "Waiting for Quote and justification to be resubmitted." */
-export const pausedWaiting = (p: Pause): string =>
-  `Waiting for ${joinNames(p.waitingFor.map((w) => w.name))} to be ${comesBack(p)}.`;
+export const pausedWaiting = (p: Pause): string => `Waiting for ${backClauses(p, "to be")}.`;
 
 /**
  * A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". One that is a

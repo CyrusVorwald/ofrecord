@@ -42,7 +42,6 @@ import { notFound } from "../errors.ts";
 import { actorNames, participantParties } from "../members.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { calendarOf } from "../organization/calendar.ts";
-import { workSeenAt } from "../organization/home.ts";
 import {
   idKey,
   idPage,
@@ -810,7 +809,7 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
   const facts = await caseFactsOf(ctx.tx, cases);
   const checks = await checkCountsOf(
     ctx,
-    found.map((a) => a.case_id),
+    new Map(cases.map((l) => [l.row.id, l.state.definition])),
   );
   const read = new Map(
     cases.map((l, i) => [
@@ -912,10 +911,8 @@ export const listAssignments = implement(contracts.listAssignments, {
         sql`${assignmentRows(ctx, input.mine === true, p.keys)} WHERE ${where} AND ${p.after} ${p.tail}`,
     );
     const first = input.cursor === undefined;
-    const seen = input.mine ? await workSeenAt(ctx) : null;
     return {
       ...found,
-      seen_at: seen ? seen.toISOString() : null,
       total: first ? await assignmentCount(ctx, where) : null,
       requirement_names: first ? await requirementNames(ctx, input) : null,
       items: await assignmentItems(ctx, found.items),

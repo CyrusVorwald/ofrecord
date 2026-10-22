@@ -21,11 +21,23 @@ const closedAt = (env: QueryTime) => {
   return env.asOf ? sql`(CASE WHEN ${closed} <= ${at(env)} THEN ${closed} END)` : closed;
 };
 
+/**
+ * Whether case Requirement `cr`'s deadline was paused at the query's instant, by a Return still
+ * waiting (owner decision 2026-10-21): a pause running now that began by then. A pause that ended
+ * before now has already moved `due_at` later, which a read as of an earlier instant cannot undo,
+ * so such a read compares with the moved deadline; the engine's own read as of an instant
+ * (`get-case` with `as_of`, the Audit package) counts it exactly.
+ */
+const pausedAt = (env: QueryTime, r = sql`cr`) =>
+  env.asOf
+    ? sql`(${r}.paused_at IS NOT NULL AND ${r}.paused_at <= ${at(env)})`
+    : sql`(${r}.paused_at IS NOT NULL)`;
+
 /** How case Requirement `cr` stands against its due time at the query's instant (design 3.4). */
 const timeliness = (env: QueryTime) =>
   sql`(CASE WHEN cr.due_at IS NULL THEN 'no_due'
             WHEN ${closedAt(env)} IS NOT NULL THEN CASE WHEN ${closedAt(env)} <= cr.due_at THEN 'on_time' ELSE 'late' END
-            WHEN ${env.asOf ? sql`false` : sql`cr.paused_at IS NOT NULL`} THEN 'not_due'
+            WHEN ${pausedAt(env)} THEN 'not_due'
             WHEN cr.due_at < ${at(env)} THEN 'overdue'
             WHEN cr.due_at <= ${at(env)} + interval '1 day' THEN 'due_within_day'
             WHEN cr.due_at <= ${at(env)} + interval '7 days' THEN 'due_within_week'

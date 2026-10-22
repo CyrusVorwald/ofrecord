@@ -172,7 +172,14 @@ function ofProject(event: Event): Record<string, string> {
  * list's filters hide; a record's cases are the store's, which the delta keeps current.
  */
 function caseChanged(event: Event): QueryKey[] {
-  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.everyUnfilteredCount()];
+  return [
+    ...ofCase(event),
+    keys.lists("processes", ofProject(event)),
+    keys.everyUnfilteredCount(),
+    // Where an Inbox ask stands, and what the reader returned, change with any case (wave 7).
+    keys.lists("inbox-standings"),
+    keys.lists("assignments", { returned: true }),
+  ];
 }
 /**
  * A notice that did not reach its person: the case, and whether its Project now shows Delivery

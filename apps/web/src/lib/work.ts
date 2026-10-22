@@ -14,24 +14,29 @@ export type WorkGrouping = (typeof workGroupings)[number];
 
 /**
  * What a row's Checks found, the group "What the checks found" puts it in, worst first: a concern;
- * not sure or could not run; nothing; or no Check ran. Only the Checks count, never a deadline,
- * and no group says a row is ready: a check is advice, and the decision is a person's.
+ * not sure or could not run; still running, which keeps a row out of "found nothing" until its
+ * results are in; nothing; set up with no result yet; or none set up. Only the Checks count, never
+ * a deadline, and no group says a row is ready: a check is advice, and the decision is a person's.
  */
-const checkGroups = ["concern", "unsettled", "clear", "none"] as const;
+const checkGroups = ["concern", "unsettled", "running", "clear", "awaited", "none"] as const;
 export type CheckGroup = (typeof checkGroups)[number];
 export const checkGroupNames: Record<CheckGroup, string> = {
   concern: "A check found a concern",
   unsettled: "A check could not answer",
+  running: "Checks still running",
   clear: "Checks found nothing",
+  awaited: "No check results yet",
   none: "No checks",
 };
 
 /** Which of the checks' groups `row` falls in. */
 export function checkGroupOf(row: Pick<AssignmentListItem, "checks">): CheckGroup {
-  const { concerns, unsettled, clear } = row.checks;
+  const { concerns, unsettled, running, clear, set_up } = row.checks;
   if (concerns > 0) return "concern";
   if (unsettled > 0) return "unsettled";
-  return clear > 0 ? "clear" : "none";
+  if (running > 0) return "running";
+  if (clear > 0) return "clear";
+  return set_up ? "awaited" : "none";
 }
 
 /** `rows` with the checks' groups in their order, each keeping the order it had (by deadline). */

@@ -22,24 +22,25 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     await h.close();
   });
 
-  const approvalOf = async (caseId: string) =>
+  const approvalOf = async (caseId: string, id = "approval") =>
     (
       await h.run<CaseDetail>("get-case", "admin", {
         project_id: h.organization.projectId,
         case_id: caseId,
       })
-    ).evaluation.requirements.find((r) => r.id === "approval");
+    ).evaluation.requirements.find((r) => r.id === id);
   const returned = (person: Person) =>
     h.run<{ items: ReturnedItem[] }>("list-returned", person, {});
-  const pausedAt = async (caseId: string) =>
+  const approvalRow = async (caseId: string) =>
     (
       await h.sql("admin", (tx) =>
-        rows<{ paused_at: Date | null }>(
+        rows<{ paused_at: Date | null; unattended_since: Date | null }>(
           tx,
-          sql`SELECT paused_at FROM case_requirements WHERE case_id = ${caseId} AND requirement_id = 'approval'`,
+          sql`SELECT paused_at, unattended_since FROM case_requirements WHERE case_id = ${caseId} AND requirement_id = 'approval'`,
         ),
       )
-    )[0]?.paused_at;
+    )[0];
+  const pausedAt = async (caseId: string) => (await approvalRow(caseId))?.paused_at;
   const overdueEvents = (caseId: string) =>
     h.sql("admin", (tx) =>
       rows<{ id: string }>(
@@ -47,20 +48,19 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
         sql`SELECT id FROM events WHERE type = 'assignment.overdue' AND case_id = ${caseId} AND payload->>'requirement_id' = 'approval'`,
       ),
     );
-  type Page = {
-    items: InboxRow[];
-    next_cursor: string | null;
-    standings: Record<string, { state: string; sentence: string | null }>;
-  };
-  /** The assigned notice about `requirementId` on the case's row, with where its ask stands. */
+  type Page = { items: InboxRow[]; next_cursor: string | null };
+  /** The assigned notice about `requirementId` on the case's row, with where its ask stands now. */
   const askOf = async (person: Person, caseId: string, requirementId: string) => {
     const pages = await h.runAll<Page>("list-inbox", person, {});
     const row = pages.flatMap((p) => p.items).find((r) => r.id === `case:${caseId}`);
     const notice = [row?.main, ...(row?.others ?? [])].find(
       (n) => n?.requirement?.id === requirementId && n.kind === "assigned",
     );
-    const standing = notice && pages.find((p) => notice.id in p.standings)?.standings[notice.id];
-    return notice && { reason: notice.reason, standing };
+    if (!notice) return undefined;
+    const { standings } = await h.run<{
+      standings: Record<string, { state: string; sentence: string | null }>;
+    }>("list-inbox-standings", person, { notice_ids: [notice.id] });
+    return { reason: notice.reason, standing: standings[notice.id] };
   };
 
   it("pauses while the requester holds it, lists it for the returner, and moves the deadline once it is back", async () => {
@@ -80,6 +80,8 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     });
     expect(paused?.pausedSince).toBeDefined();
     expect(await pausedAt(c.id)).toBeInstanceOf(Date);
+    // Paused is held, not stuck: no one is told no one can act on it (CL-1).
+    expect((await approvalRow(c.id))?.unattended_since).toBeNull();
 
     // The approver's My work keeps it; nobody else's does.
     expect((await returned("approver")).items).toEqual([
@@ -120,6 +122,17 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     );
     expect(await pausedAt(c.id)).toBeNull();
     expect((await returned("approver")).items.some((i) => i.case_id === c.id)).toBe(false);
+    // Once the reviews stand again, the approval waits on the approver in My work once more.
+    for (const id of ["budget", "legal"]) {
+      const r = (await approvalOf(c.id, id))?.status;
+      if (r !== "satisfied") await h.decide("reviewer", c.id, id, "Approve");
+    }
+    const work = await h.run<{ items: { case_id: string; requirement_id: string }[] }>(
+      "list-assignments",
+      "approver",
+      { mine: true, case_id: c.id },
+    );
+    expect(work.items.map((a) => a.requirement_id)).toEqual(["approval"]);
   });
 
   it("says an ask no longer waits once it was decided", async () => {

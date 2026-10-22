@@ -1,11 +1,56 @@
-import { createContext, useContext } from "react";
-import type { InboxStandings } from "./inbox";
+import type { CaseDetail } from "@ofrecord/schemas";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useMemo } from "react";
+import { apiFetch } from "./api";
+import { type InboxRow, type InboxStandings, noticesOf, owedOf } from "./inbox";
+import { keys } from "./keys";
 
 /**
- * Where each asking notice the Inbox shows stands now (wave 7, IW-1), from the pages read: kept
- * beside the rows, not in them, since the change feed sends a row as it was noticed, while where
- * its ask stands changes with the case.
+ * Where the asks of the notices the Inbox shows stand now (wave 7, IW-1): a read of its own beside
+ * the rows (`list-inbox-standings`), since it changes with the case, not the notice. Every change to
+ * a case and every command the reader applies reads it again (`events.ts`, `command.ts`), so a row
+ * never says an ask waits on the reader once they decided it.
  */
+export const standingsQuery = (noticeIds: string[]) =>
+  queryOptions({
+    queryKey: keys.lists("inbox-standings", { notice_ids: noticeIds }),
+    queryFn: ({ signal }) =>
+      apiFetch("list-inbox-standings", { notice_ids: noticeIds }, { signal }),
+    enabled: noticeIds.length > 0,
+    staleTime: 0,
+  });
+
+/** The standings of `rows`' asking notices, read as the rows show; none until the read answers. */
+export function useInboxStandings(rows: InboxRow[]): InboxStandings {
+  const ids = useMemo(
+    () =>
+      rows
+        .flatMap(noticesOf)
+        .filter((n) => n.requirement)
+        .map((n) => n.id)
+        .sort()
+        .slice(0, 200),
+    [rows],
+  );
+  return useQuery(standingsQuery(ids)).data?.standings ?? {};
+}
+
 export const StandingsContext = createContext<InboxStandings>({});
 
 export const useStandings = () => useContext(StandingsContext);
+
+/**
+ * The ask a row told of that still waits on the reader, by its requirement's name: as its standing
+ * says, unless the case as the client holds it already says otherwise, as after the reader's own
+ * decision in the pane.
+ */
+export function useStillOwed(): (row: InboxRow) => string | undefined {
+  const standings = useStandings();
+  const queryClient = useQueryClient();
+  return (row) => {
+    const owed = owedOf(row, standings)?.requirement;
+    if (!owed || !row.case) return undefined;
+    const detail = queryClient.getQueryData<CaseDetail>(keys.caseDetail(row.case.id));
+    return detail && !detail.evaluation.waitingOnYou.includes(owed.id) ? undefined : owed.name;
+  };
+}

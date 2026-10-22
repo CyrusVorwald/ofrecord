@@ -97,6 +97,17 @@ describe("spans to decide", () => {
     expect(spansOf(entries, "review")).toEqual([3, 4]);
   });
 
+  it("leaves out the time a Return held the case, as its paused deadline does (wave 7)", () => {
+    const entries = [
+      entry(0, {}, { review: "open" }),
+      // The reviewer returns at 3; the case is the requester's until it comes back at 50.
+      entry(3, { review: "open" }, { review: "blocked" }, decision("review", "returns")),
+      entry(50, { review: "blocked" }, { review: "open" }),
+      entry(52, { review: "open" }, { review: "satisfied" }, decision("review", "satisfies")),
+    ];
+    expect(spansOf(entries, "review")).toEqual([3, 2]);
+  });
+
   it("counts a time blocked in between, and starts again only when it opens after a decision", () => {
     const entries = [
       entry(0, {}, { review: "open" }),

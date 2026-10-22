@@ -198,7 +198,7 @@ function PaneCase({
       ) : (
         <div className="flex max-w-2xl flex-col gap-6 px-6 py-6">
           <PaneHeading title={detail?.title ?? row.case.title} detail={detail} />
-          <OwedLink row={row} />
+          <OwedLink row={row} detail={detail} />
           {detail && settled && requirement && (
             <div className="border-t pt-6">
               <RequirementDetail
@@ -238,9 +238,10 @@ function PaneCase({
  * what is owed while the Inbox holds what happened (DECISIONS.md, Inbox and My work stay separate
  * places); nothing once it no longer waits on them.
  */
-function OwedLink({ row }: { row: CaseRow }) {
+function OwedLink({ row, detail }: { row: CaseRow; detail: CaseDetail | undefined }) {
   const owed = owedOf(row, useStandings())?.requirement;
-  if (!owed) return null;
+  // The case as the pane holds it is the truth: once the reader decided, it no longer waits.
+  if (!owed || (detail && !detail.evaluation.waitingOnYou.includes(owed.id))) return null;
   return (
     <p className="-mt-3 text-sm text-muted-foreground">
       {owed.name} waits on you.{" "}

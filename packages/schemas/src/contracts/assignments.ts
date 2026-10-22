@@ -63,7 +63,18 @@ export const AssignmentListItem = AssignmentRow.extend({
    * a concern, how many were not sure or could not run, and how many found nothing. A result the
    * sample hides is left out, and a deadline is never counted. All zero when no Check ran.
    */
-  checks: since(z.object({ concerns: z.int(), unsettled: z.int(), clear: z.int() }), "2026-10-21"),
+  checks: since(
+    z.object({
+      concerns: z.int(),
+      unsettled: z.int(),
+      clear: z.int(),
+      /** Checks still running on a current file, whose results are still to come. */
+      running: z.int(),
+      /** Whether any Check is set up for the case's files, its intake form, or the requirement. */
+      set_up: z.boolean(),
+    }),
+    "2026-10-21",
+  ),
   /**
    * When it last changed for the caller: when it opened, or the newest notice about its case that
    * reached them, whichever is later (wave 7, OWN-1). My work marks it new or changed when this is
@@ -97,11 +108,6 @@ export const listAssignments = contract({
     limit: limitUpTo(25),
   }),
   output: countedPage(AssignmentListItem).extend({
-    /**
-     * With `mine`, when the caller last looked at My work, before this read; null when they never
-     * have, or without `mine` (wave 7, OWN-1).
-     */
-    seen_at: since(z.string().nullable(), "2026-10-21"),
     /**
      * On the first page, the requirement names of the assignments every filter but the
      * requirement's own keeps, by code unit, which a requirement filter chooses from; null on a page
