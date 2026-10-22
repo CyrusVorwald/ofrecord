@@ -112,46 +112,50 @@ const eventFor = (failure: string, messageId: string, reference: string) => {
   };
 };
 
-emailContract("ses", () => {
-  const { fake } = provider();
-  return {
-    port: adapter(fake),
-    refused: {
-      message: { to: [{ address: REJECTED }], subject: "s", text: "t", html: "<p>h</p>" },
-      failure: "blocked",
-    },
-    reports: {
-      genuine: ({ providerMessageId, reference, failure }) =>
-        post(
-          signed({
+emailContract(
+  "ses",
+  () => {
+    const { fake } = provider();
+    return {
+      port: adapter(fake),
+      refused: {
+        message: { to: [{ address: REJECTED }], subject: "s", text: "t", html: "<p>h</p>" },
+        failure: "blocked",
+      },
+      reports: {
+        genuine: ({ providerMessageId, reference, failure }) =>
+          post(
+            signed({
+              Type: "Notification",
+              Message: JSON.stringify(eventFor(failure, providerMessageId, reference)),
+            }),
+          ),
+        forged: ({ providerMessageId, reference, failure }) => {
+          const real = signed({
             Type: "Notification",
             Message: JSON.stringify(eventFor(failure, providerMessageId, reference)),
-          }),
-        ),
-      forged: ({ providerMessageId, reference, failure }) => {
-        const real = signed({
-          Type: "Notification",
-          Message: JSON.stringify(eventFor(failure, providerMessageId, reference)),
-        });
-        return post({
-          ...real,
-          Message: JSON.stringify(eventFor(failure, "someone-else", reference)),
-        });
-      },
-      malformed: () => post("not json"),
-      ignored: ({ providerMessageId, reference }) =>
-        post(
-          signed({
-            Type: "Notification",
-            Message: JSON.stringify({
-              eventType: "Delivery",
-              mail: { messageId: providerMessageId, tags: tags(reference) },
+          });
+          return post({
+            ...real,
+            Message: JSON.stringify(eventFor(failure, "someone-else", reference)),
+          });
+        },
+        malformed: () => post("not json"),
+        ignored: ({ providerMessageId, reference }) =>
+          post(
+            signed({
+              Type: "Notification",
+              Message: JSON.stringify({
+                eventType: "Delivery",
+                mail: { messageId: providerMessageId, tags: tags(reference) },
+              }),
             }),
-          }),
-        ),
-    },
-  };
-});
+          ),
+      },
+    };
+  },
+  { reports: true },
+);
 
 describe("ses email", () => {
   it("sends one SigV4-signed SES v2 request, with the reference as a tag and the configuration set", async () => {

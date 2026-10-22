@@ -59,24 +59,28 @@ const audio = (channel: CaptureChannel, fromMs: number, seconds: number) =>
     writeFrame(channel, fromMs + i * 1000, new Uint8Array(1000 * AUDIO_BYTES_PER_MS)),
   );
 
-transcriptionContract("scripted speech", () => {
-  const { port } = scriptedSpeech();
-  const second = (channel: CaptureChannel) => ({
-    kind: "audio" as const,
-    channel,
-    pcm: new Uint8Array(1000 * AUDIO_BYTES_PER_MS),
-  });
-  return {
-    port,
-    inputs: [second(0), second(1), second(0)],
-    expected: ["second 1 on 0", "second 1 on 1", "second 2 on 0"],
-    resume: {
-      offsetMs: { 0: 5000 },
-      inputs: [second(0)],
-      expected: ["second 6 on 0"],
-    },
-  };
-});
+transcriptionContract(
+  "scripted speech",
+  () => {
+    const { port } = scriptedSpeech();
+    const second = (channel: CaptureChannel) => ({
+      kind: "audio" as const,
+      channel,
+      pcm: new Uint8Array(1000 * AUDIO_BYTES_PER_MS),
+    });
+    return {
+      port,
+      inputs: [second(0), second(1), second(0)],
+      expected: ["second 1 on 0", "second 1 on 1", "second 2 on 0"],
+      resume: {
+        offsetMs: { 0: 5000 },
+        inputs: [second(0)],
+        expected: ["second 6 on 0"],
+      },
+    };
+  },
+  { resumes: true },
+);
 
 /**
  * The capture relay (ADR 0009, section 4; ADR 0018, section 3): tokens, interim text never

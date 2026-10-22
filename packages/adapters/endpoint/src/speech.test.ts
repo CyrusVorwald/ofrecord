@@ -71,29 +71,33 @@ const frame = (channel: 0 | 1, ms: number): TranscriptionInput => ({
 
 const fast = { readyTimeoutMs: 500, drainTimeoutMs: 500 };
 
-transcriptionContract("endpoint", async () => {
-  const live = await endpoint();
-  const stalls = await endpoint("stalls");
-  const port = await endpointTranscription({ url: live.url, key: "k", ...fast });
-  // A stalled endpoint still describes its model at startup; it never becomes ready to stream.
-  const stalled = await endpointTranscription({ url: stalls.url, key: "k", ...fast });
-  if (!(port && stalled)) throw new Error("The endpoint did not describe its model.");
-  return {
-    port,
-    stalled,
-    inputs: [frame(0, 1000), frame(1, 500), frame(0, 1000)],
-    expected: ["frame 1 on 0", "frame 2 on 1", "frame 3 on 0"],
-    resume: {
-      offsetMs: { 0: 4000, 1: 2000 },
-      inputs: [frame(0, 1000), frame(1, 1000)],
-      expected: ["frame 1 on 0", "frame 2 on 1"],
-    },
-    close: async () => {
-      await live.close();
-      await stalls.close();
-    },
-  };
-});
+transcriptionContract(
+  "endpoint",
+  async () => {
+    const live = await endpoint();
+    const stalls = await endpoint("stalls");
+    const port = await endpointTranscription({ url: live.url, key: "k", ...fast });
+    // A stalled endpoint still describes its model at startup; it never becomes ready to stream.
+    const stalled = await endpointTranscription({ url: stalls.url, key: "k", ...fast });
+    if (!(port && stalled)) throw new Error("The endpoint did not describe its model.");
+    return {
+      port,
+      stalled,
+      inputs: [frame(0, 1000), frame(1, 500), frame(0, 1000)],
+      expected: ["frame 1 on 0", "frame 2 on 1", "frame 3 on 0"],
+      resume: {
+        offsetMs: { 0: 4000, 1: 2000 },
+        inputs: [frame(0, 1000), frame(1, 1000)],
+        expected: ["frame 1 on 0", "frame 2 on 1"],
+      },
+      close: async () => {
+        await live.close();
+        await stalls.close();
+      },
+    };
+  },
+  { resumes: true, stalls: true },
+);
 
 describe("endpoint transcription", () => {
   it("connects with the bearer key and starts with the language, the format, and the offsets", async () => {

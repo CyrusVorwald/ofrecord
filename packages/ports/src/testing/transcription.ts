@@ -13,8 +13,8 @@ import {
 
 /**
  * What the transcription contract runs against: the adapter, a script of inputs and the final
- * texts they yield, the same script resumed from an offset, and, for an adapter that calls out, the
- * same adapter on a provider that never answers.
+ * texts they yield, for an adapter that resumes the same script from an offset, and, for an adapter
+ * that calls out, the same adapter on a provider that never answers.
  */
 export interface TranscriptionFixture {
   port: TranscriptionPort;
@@ -64,13 +64,22 @@ async function refusal(promise: Promise<unknown>) {
   return (error as { code: string }).code;
 }
 
+/** What only some fixtures give, which the case that needs it reads. */
+function given<K extends "resume" | "stalled">(f: TranscriptionFixture, key: K) {
+  const value = f[key];
+  if (!value) throw new Error(`The fixture gives no ${key}.`);
+  return value as NonNullable<TranscriptionFixture[K]>;
+}
+
 /**
  * Behaviour every transcription adapter must show (ADR 0009, section 4). `make` returns a fresh
- * fixture for each case.
+ * fixture for each case. `resumes`, for an adapter that counts from an offset, and `stalls`, for one
+ * that calls out, register the cases that need `resume` and `stalled`; no other adapter runs them.
  */
 export function transcriptionContract(
   name: string,
   make: () => TranscriptionFixture | Promise<TranscriptionFixture>,
+  { resumes = false, stalls = false }: { resumes?: boolean; stalls?: boolean } = {},
 ) {
   const withFixture = (fn: (f: TranscriptionFixture) => Promise<void>) => async () => {
     const f = await make();
@@ -129,48 +138,54 @@ export function transcriptionContract(
     );
 
     it(
-      "ends its events at once on abort, with no error",
+      "ends its events at once on abort, with no error, dropping every final not yet read",
       withFixture(async (f) => {
         const session = f.port.open(OPEN);
-        const first = f.inputs[0] as TranscriptionInput;
-        await session.write(first);
+        for (const input of f.inputs) await session.write(input);
         session.abort();
         const seen: TranscriptionEvent[] = [];
-        for await (const e of session.events) seen.push(e);
-        expect(seen.length).toBeLessThanOrEqual(f.expected.length * 50);
-      }),
-    );
-
-    it(
-      "counts every time from the offset it resumes at",
-      withFixture(async (f) => {
-        if (!f.resume) return;
-        const session = f.port.open({ ...OPEN, offsetMs: f.resume.offsetMs });
-        const out = finals(await run(session, f.resume.inputs));
-        expect(out.map((s) => s.text)).toEqual(f.resume.expected);
-        for (const s of out) {
-          const offset = s.channel === null ? 0 : (f.resume.offsetMs[s.channel] ?? 0);
-          expect(s.startsMs).toBeGreaterThanOrEqual(offset);
-        }
-      }),
-    );
-
-    it(
-      "refuses with timeout or provider_error when its provider never answers",
-      withFixture(async (f) => {
-        if (!f.stalled) return;
-        const session = f.stalled.open(OPEN);
         const read = (async () => {
-          for await (const _ of session.events);
-        })().catch((e: unknown) => e);
-        const wrote = Promise.all(f.inputs.slice(0, 2).map((i) => session.write(i))).then(() =>
-          session.end(),
+          for await (const e of session.events) seen.push(e);
+        })();
+        const late = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("The events did not end after abort.")), 2000),
         );
-        expect(["timeout", "provider_error"]).toContain(await refusal(wrote));
-        const ended = await read;
-        if (ended) expect(isPortError(ended)).toBe(true);
+        await Promise.race([read, late]);
+        expect(seen).toEqual([]);
       }),
-      30_000,
     );
+
+    if (resumes)
+      it(
+        "counts every time from the offset it resumes at",
+        withFixture(async (f) => {
+          const resume = given(f, "resume");
+          const session = f.port.open({ ...OPEN, offsetMs: resume.offsetMs });
+          const out = finals(await run(session, resume.inputs));
+          expect(out.map((s) => s.text)).toEqual(resume.expected);
+          for (const s of out) {
+            const offset = s.channel === null ? 0 : (resume.offsetMs[s.channel] ?? 0);
+            expect(s.startsMs).toBeGreaterThanOrEqual(offset);
+          }
+        }),
+      );
+
+    if (stalls)
+      it(
+        "refuses with timeout or provider_error when its provider never answers",
+        withFixture(async (f) => {
+          const session = given(f, "stalled").open(OPEN);
+          const read = (async () => {
+            for await (const _ of session.events);
+          })().catch((e: unknown) => e);
+          const wrote = Promise.all(f.inputs.slice(0, 2).map((i) => session.write(i))).then(() =>
+            session.end(),
+          );
+          expect(["timeout", "provider_error"]).toContain(await refusal(wrote));
+          const ended = await read;
+          if (ended) expect(isPortError(ended)).toBe(true);
+        }),
+        30_000,
+      );
   });
 }
