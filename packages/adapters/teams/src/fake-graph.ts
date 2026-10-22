@@ -124,6 +124,10 @@ export function fakeGraph(options: FakeGraphOptions) {
   /** Scopes granted per refresh token, as Entra keeps them across a rotation. */
   const grantedScopes = new Map<string, string>();
   const subscriptions = new Map<string, Json & { tenantId: string; clientState: string }>();
+  /** Tenants whose administrator withdrew the app's consent, where Entra gives it no token. */
+  const unconsented = new Set<string>();
+  /** What Entra answers the app's next token requests in place of a token, in order. */
+  const tokenRefusals: Response[] = [];
 
   /** A work account's object id: the recording's, else one made from its address, the same each time. */
   const oidOf = (account: string) => {
@@ -142,15 +146,30 @@ export function fakeGraph(options: FakeGraphOptions) {
   const bearer = (request: Request) =>
     (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
 
+  /** The app's own token in `tenant`, or what Entra answers in its place. */
+  function appTokenFor(tenant: string): Response {
+    const refusal = tokenRefusals.shift();
+    if (refusal) return refusal;
+    // Entra's answer for an app that has no service principal in the tenant.
+    if (unconsented.has(tenant))
+      return json(
+        {
+          error: "unauthorized_client",
+          error_description:
+            "AADSTS700016: Application with identifier was not found in the directory.",
+        },
+        400,
+      );
+    const access = `fake-${randomUUID()}`;
+    appTokens.set(access, tenant);
+    return json({ token_type: "Bearer", access_token: access, expires_in: 3600 });
+  }
+
   /** Entra's token endpoint: client credentials for a tenant, or a work account's code and refresh. */
   async function token(request: Request, tenant: string): Promise<Response> {
     const form = new URLSearchParams(await request.text());
     const grant = form.get("grant_type");
-    if (grant === "client_credentials") {
-      const access = `fake-${randomUUID()}`;
-      appTokens.set(access, tenant);
-      return json({ token_type: "Bearer", access_token: access, expires_in: 3600 });
-    }
+    if (grant === "client_credentials") return appTokenFor(tenant);
     // A code or refresh token read against another tenant than its own, as Entra refuses it.
     if (tenant !== "organizations" && tenant !== teams.tenantId)
       return json(
@@ -665,6 +684,11 @@ export function fakeGraph(options: FakeGraphOptions) {
     }
     if (request.method === "GET" && parts[1] === "subscriptions")
       return json([...subscriptions.values()].map(({ clientState: _, ...s }) => s));
+    // The tenant's administrator withdraws the app's consent, so the dev demo can show it.
+    if (request.method === "POST" && parts[1] === "withdraw-consent") {
+      unconsented.add(String(((await request.json()) as Json).tenant));
+      return json({ withdrawn: true });
+    }
     if (request.method === "POST" && parts[1] === "mail") {
       const asked = (await request.json()) as Json;
       deliverMail(String(asked.mailbox), asked.message as Json);
@@ -710,6 +734,10 @@ export function fakeGraph(options: FakeGraphOptions) {
     control,
     joinUrl,
     isAppToken,
+    /** The tenant's administrator withdraws the app's consent. */
+    withdrawConsent: (tenant: string) => unconsented.add(tenant),
+    /** Entra answers the app's next token request with `answer`: an outage, or a refusal. */
+    refuseNextToken: (answer: Response) => tokenRefusals.push(answer),
     deliverMail,
     removeMail,
     removeTeamsMessage,

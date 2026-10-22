@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import type { Server } from "node:http";
+import { isPortError } from "@ofrecord/ports";
 import { serve, tenantConsentContract } from "@ofrecord/ports/testing";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fakeTeams } from "./fake.ts";
 import { microsoftTenantConsent } from "./tenant-consent.ts";
 
@@ -10,34 +12,14 @@ import { microsoftTenantConsent } from "./tenant-consent.ts";
  * administrator is of it, and the app's own token there proves the consent.
  */
 const APP_ID = "00000000-0000-4000-8000-0000000000aa";
+const VERIFIER = "a-verifier-of-at-least-forty-three-characters-long-xyz";
 let server: Server;
 let origin = "";
 let fake: ReturnType<typeof fakeTeams>;
 
-/** What Entra's token endpoint answers the app in place of the fake's, for the contract. */
-let withdrawn = false;
-let away = false;
-async function entra(request: Request): Promise<Response | undefined> {
-  if (!new URL(request.url).pathname.endsWith("/oauth2/v2.0/token")) return undefined;
-  const form = new URLSearchParams(await request.clone().text());
-  if (form.get("grant_type") !== "client_credentials") return undefined;
-  if (away) return new Response(null, { status: 503 });
-  // Entra's answer for an app with no service principal in the tenant.
-  if (withdrawn)
-    return Response.json(
-      {
-        error: "unauthorized_client",
-        error_description:
-          "AADSTS700016: Application with identifier was not found in the directory.",
-      },
-      { status: 400 },
-    );
-  return undefined;
-}
-
 beforeAll(async () => {
   let handle: (r: Request) => Promise<Response> = async () => new Response(null, { status: 503 });
-  const served = await serve(async (request) => (await entra(request)) ?? handle(request));
+  const served = await serve((request) => handle(request));
   server = served.server;
   origin = served.origin;
   fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
@@ -57,19 +39,50 @@ const redirectUri = () => `${origin}/microsoft/consented`;
 const follow = async (url: string) =>
   new URL((await fetch(url, { redirect: "manual" })).headers.get("location") ?? "").searchParams;
 
+/** A fresh fake Teams, so a withdrawn consent or a scripted refusal stays in its own case. */
+const fresh = () => {
+  fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
+  return fake;
+};
+
 tenantConsentContract("microsoft on the fake Entra", () => {
-  withdrawn = false;
-  away = false;
+  const { graph } = fresh();
   return {
     port: port(),
-    tenant: fake.graph.teamsTenantId,
+    tenant: graph.teamsTenantId,
     redirectUri: redirectUri(),
     follow,
-    withdraw: () => {
-      withdrawn = true;
-    },
-    outage: () => {
-      away = true;
-    },
+    withdraw: () => graph.withdrawConsent(graph.teamsTenantId),
+    outage: () => graph.refuseNextToken(new Response(null, { status: 503 })),
   };
+});
+
+describe("a tenant claimed through Entra", () => {
+  it("reads Entra's error, so a 400 that is not about consent, such as a wrong scope, is not not_consented", async () => {
+    fresh();
+    const consent = port();
+    const tenant = fake.graph.teamsTenantId;
+    const signIn = consent.signInUrl({
+      tenant,
+      state: "s",
+      challenge: createHash("sha256").update(VERIFIER).digest("base64url"),
+      nonce: "n-1",
+      redirectUri: redirectUri(),
+    });
+    const code = (await follow(signIn)).get("code") ?? "";
+    fake.graph.refuseNextToken(
+      Response.json(
+        {
+          error: "invalid_scope",
+          error_description:
+            "AADSTS70011: The provided value for the input parameter 'scope' is not valid.",
+        },
+        { status: 400 },
+      ),
+    );
+    const error = await consent
+      .confirm({ tenant, code, verifier: VERIFIER, nonce: "n-1", redirectUri: redirectUri() })
+      .catch((e: unknown) => e);
+    expect(isPortError(error, "provider_error"), String(error)).toBe(true);
+  });
 });
