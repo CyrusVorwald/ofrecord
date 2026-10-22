@@ -14,8 +14,6 @@
  * application access policy that names the organizer.
  */
 import {
-  base64Forms,
-  base64Swaps,
   type Exchange,
   liveEnvironment,
   recordingFetch,
@@ -37,8 +35,13 @@ const PLACEHOLDER = {
   tenant: "00000000-0000-4000-8000-000000000001",
   organizer: "00000000-0000-4000-8000-000000000002",
   appId: "00000000-0000-4000-8000-000000000003",
-  thread: "19:meeting_placeholder@thread.v2",
 };
+/**
+ * A placeholder thread exactly as long as `thread`, so the meeting id built from it has the real
+ * one's shape and padding in base64, and the replay's paths match.
+ */
+const placeholderThread = (thread: string) =>
+  `19:meeting_${"0".repeat(Math.max(1, Buffer.byteLength(thread) - "19:meeting_@thread.v2".length))}@thread.v2`;
 /** The thread a Teams join link names, its escapes undone. */
 const threadOf = (joinUrl: string) =>
   decodeURIComponent(joinUrl.split("/l/meetup-join/")[1]?.split("/")[0] ?? "");
@@ -50,13 +53,16 @@ it("reads a real meeting's transcript from Graph, and records the exchanges", as
   // Before the adapter is imported, since its clients take the fetch there is when they are made.
   const thread = threadOf(env.OFRECORD_LIVE_GRAPH_JOIN_URL);
   const meetingId = meetingIdOf(env.OFRECORD_LIVE_GRAPH_ORGANIZER, thread);
+  const threadStandIn = placeholderThread(thread);
   globalThis.fetch = recordingFetch(globalThis.fetch, exchanges, {
-    ...base64Swaps(meetingId, meetingIdOf(PLACEHOLDER.organizer, PLACEHOLDER.thread)),
-    [env.OFRECORD_LIVE_GRAPH_JOIN_URL]: `https://teams.microsoft.com/l/meetup-join/${encodeURIComponent(PLACEHOLDER.thread)}/0`,
-    [thread]: PLACEHOLDER.thread,
-    [env.OFRECORD_LIVE_GRAPH_TENANT]: PLACEHOLDER.tenant,
-    [env.OFRECORD_LIVE_GRAPH_ORGANIZER]: PLACEHOLDER.organizer,
-    [env.OFRECORD_LIVE_GRAPH_APP_ID]: PLACEHOLDER.appId,
+    base64: { [meetingId]: meetingIdOf(PLACEHOLDER.organizer, threadStandIn) },
+    replace: {
+      [env.OFRECORD_LIVE_GRAPH_JOIN_URL]: `https://teams.microsoft.com/l/meetup-join/${encodeURIComponent(threadStandIn)}/0`,
+      [thread]: threadStandIn,
+      [env.OFRECORD_LIVE_GRAPH_TENANT]: PLACEHOLDER.tenant,
+      [env.OFRECORD_LIVE_GRAPH_ORGANIZER]: PLACEHOLDER.organizer,
+      [env.OFRECORD_LIVE_GRAPH_APP_ID]: PLACEHOLDER.appId,
+    },
   });
   const { graphMeetings } = await import("./meetings.ts");
   const graph = graphMeetings({
@@ -87,10 +93,6 @@ it("reads a real meeting's transcript from Graph, and records the exchanges", as
       hosts: { graph: clouds.commercial.graph, login: clouds.commercial.loginEndpoint },
       exchanges,
     },
-    {
-      ...env,
-      MEETING_THREAD: thread,
-      ...Object.fromEntries(base64Forms(meetingId).map((form, i) => [`MEETING_ID_${i}`, form])),
-    },
+    { ...env, MEETING_THREAD: thread, MEETING_ID: meetingId },
   );
 }, 60_000);
