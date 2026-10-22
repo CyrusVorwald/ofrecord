@@ -45,6 +45,8 @@ it.each(both)("%s is the engine fixture with its Checks", (_, t, fixture, checks
     returnAsks,
     outlines: _outlines,
     keyFacts: _keyFacts,
+    // The catalog's line on New case (wave 7, CMP-8), which the engine fixture does not carry.
+    description: _description,
     ...rest
   } = t.process.definition;
   expect(rest).toEqual(fixture);
