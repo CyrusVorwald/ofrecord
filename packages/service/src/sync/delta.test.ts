@@ -88,12 +88,9 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
     });
     expect(started.syncId).toBeGreaterThan(before);
     expect(started.syncId).toBe(await newest());
-    // A write that changes no row a client holds answers the newest it found.
-    const marked = await h.runFull("mark-case-read", "requester", {
-      project_id: projectId,
-      case_id: started.body.case.id,
-      read_through: h.clock.now().toISOString(),
-    });
+    // A write that changes no row a client holds answers the newest it found. (A read marker now
+    // tells the reader's own streams, so My work's dots clear in every tab: review S5.)
+    const marked = await h.runFull("mark-work-seen", "requester", {});
     expect(marked.syncId).toBe(started.syncId);
   });
 
