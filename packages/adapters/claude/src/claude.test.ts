@@ -66,6 +66,7 @@ const server = createServer(async (req, res) => {
   const [, scenario = "", route = ""] =
     /^(?:\/([a-z0-9-]+))?(\/(?:v1|computeMetadata)\/.*)$/.exec(path) ?? [];
   requests.push({ method: req.method ?? "", url: route, headers: req.headers, body });
+  if (scenario === "moved") return void res.writeHead(307, { location: "/v1/messages" }).end();
   if (scenario === "drip") {
     res.writeHead(200).write("{");
     return void setTimeout(() => res.end("}"), 1000);
@@ -75,7 +76,11 @@ const server = createServer(async (req, res) => {
     : route === "/v1/oauth/token"
       ? exchanged(scenario)
       : answered(scenario);
-  if (reply) res.writeHead(reply[0] as number).end(reply[1]);
+  // The Messages API answers JSON, as Anthropic labels it.
+  const json: Record<string, string> =
+    route === "/v1/messages" ? { "content-type": "application/json" } : {};
+  if (route === "/v1/messages" && scenario === "status-429") json["retry-after"] = "7";
+  if (reply) res.writeHead(reply[0] as number, json).end(reply[1]);
 });
 
 let base = "";
@@ -415,7 +420,7 @@ describe("claude model", () => {
         "The metadata server answered 404.",
         "The Claude token exchange answered 401.",
         "The Claude token exchange answered a body that is not a token.",
-        "The Claude token exchange answered a body that is not a token.",
+        "The Claude token exchange answered a body that is not a JSON object.",
         "The metadata server could not be reached.",
       ].map((m) => `Typed decisions are unavailable until a restart. ${m}`),
     );
@@ -476,6 +481,29 @@ describe("claude model", () => {
     const drip = await dripping.answer({ ...input, timeoutMs: 300 }).catch((e) => e);
     expect(isPortError(drip, "timeout"), String(drip)).toBe(true);
     expect(drip.message).toBe("The Claude API did not answer within 300 ms.");
+  });
+
+  it("names a status by its code, with the wait a 429 asks for, and forgets a token a 401 refused", async () => {
+    const throttled = await failure("status-429");
+    expect(throttled).toMatchObject({ code: "rate_limited", status: 429, retryAfterMs: 7000 });
+    expect(await failure("status-401")).toMatchObject({ code: "access_revoked", status: 401 });
+    const model = ready(await federated("status-401"));
+    requests.length = 0;
+    await model.answer(input).catch(() => undefined);
+    await model.answer(input).catch(() => undefined);
+    expect(requests.map((r) => r.url)).toEqual([
+      "/v1/messages",
+      IDENTITY,
+      "/v1/oauth/token",
+      "/v1/messages",
+    ]);
+  });
+
+  it("refuses a redirect, so the key never follows it to another host", async () => {
+    const error = await failure("moved");
+    // The address it names answers, so only the refusal keeps the call from following it.
+    expect(error).toMatchObject({ code: "provider_error" });
+    expect(messages()).toHaveLength(1);
   });
 
   it("describes claude-haiku-5-5 without confidence, its answer types those it was measured on", async () => {

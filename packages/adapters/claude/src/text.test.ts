@@ -16,7 +16,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CLAUDE_TEXT, claudeText } from "./text.ts";
 
 const KEY = "fake-anthropic-key-5b0e";
-const usage = { input_tokens: 2140, output_tokens: 88, inference_geo: "us" };
+const usage = {
+  input_tokens: 2140,
+  cache_read_input_tokens: 1900,
+  output_tokens: 88,
+  inference_geo: "us",
+};
 const message = (content: unknown[], stop_reason: string, more: Record<string, unknown> = {}) => ({
   id: "msg_01",
   type: "message",
