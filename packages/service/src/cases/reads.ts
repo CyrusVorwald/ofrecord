@@ -16,7 +16,6 @@ import {
   waitingOnPhrase,
   waitingOnShort,
 } from "@ofrecord/engine";
-import * as contracts from "@ofrecord/schemas";
 import {
   type assignmentDueGroups,
   type assignmentSorts,
@@ -27,6 +26,7 @@ import {
   type Requirement,
   type requirementKinds,
 } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/index";
 import type { caseTimeliness } from "@ofrecord/schemas/lists";
 import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
