@@ -57,19 +57,19 @@ export const NewReturnAsk = z
   )
   .refine((a) => !("other" in a.about) || a.text, {
     path: ["text"],
-    message: "Enter what the requester must fix.",
+    error: "Enter what the requester must fix.",
   })
   .refine((a) => "other" in a.about || a.text === undefined, {
     path: ["text"],
-    message: "Only an ask in your own words takes text.",
+    error: "Only an ask in your own words takes text.",
   })
   .refine((a) => (a.origin === "suggested") === (a.check_run_id !== undefined), {
     path: ["check_run_id"],
-    message: "A suggested ask names the run that suggested it, and only it does.",
+    error: "A suggested ask names the run that suggested it, and only it does.",
   })
   .refine((a) => !("other" in a.about) || a.origin === "named", {
     path: ["origin"],
-    message: "An ask in your own words is named, never suggested.",
+    error: "An ask in your own words is named, never suggested.",
   })
   .meta({ id: "NewReturnAsk" });
 

@@ -41,7 +41,7 @@ const ScopeRequest = z
     purpose,
   })
   .refine((s) => (s.operation === undefined) !== (s.group === undefined), {
-    message: "Name an operation or a group, not both.",
+    error: "Name an operation or a group, not both.",
   })
   // Nested, so a tool's input may carry it too: only the top of a tool's input refuses `oneOf`.
   .meta({

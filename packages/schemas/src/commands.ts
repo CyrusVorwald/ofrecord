@@ -31,7 +31,7 @@ const CheckOverride = z
   )
   .refine((o) => o.reason_kind !== "other" || o.reason, {
     path: ["reason"],
-    message: "Enter a reason.",
+    error: "Enter a reason.",
   });
 const checkOverrides = z.array(CheckOverride, { error: giveReasons }).min(1).max(100).optional();
 /** A request's reference in the system that sent it: the system, its id there, and a link back. */
@@ -98,11 +98,11 @@ export const StartCase = z
   })
   .refine((b) => !(b.record_id && b.values), {
     path: ["values"],
-    message: "Give a record or new values, not both.",
+    error: "Give a record or new values, not both.",
   })
   .refine((b) => !b.intake_form_response_id !== !b.intake_values, {
     path: ["intake_values"],
-    message: "Give an intake form response or intake values.",
+    error: "Give an intake form response or intake values.",
   });
 
 export const Decide = z.strictObject({
