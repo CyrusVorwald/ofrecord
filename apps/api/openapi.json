@@ -23678,7 +23678,7 @@
     },
     "/api/v1/audit-events/export": {
       "post": {
-        "description": "Asks for the audit log as CSV, filtered as list-audit-events filters it, at most 100,000 events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Recorded in the audit log.",
+        "description": "Asks for the audit log as CSV, filtered as list-audit-events filters it, at most 100,000 events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Refused past the limit once the events are counted; then recorded in the audit log with the filters and the count before the events themselves are read.",
         "operationId": "export-audit-log",
         "parameters": [
           {

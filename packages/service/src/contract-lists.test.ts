@@ -148,6 +148,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  authorities:
+    "Written by the engine and read back as history; the column is free text the engine alone fills.",
   signInProviders:
     "The identity adapters a deployment profile may select, as apps/api's profile file names them; nothing stores one.",
   contextOrigins:
