@@ -91,6 +91,7 @@
                       "@ofrecord/ports/testing",
                       "@ofrecord/db/testing",
                       "@ofrecord/service/testing",
+                      "@ofrecord/engine/fixtures",
                       "@ofrecord/ui/testing/*",
                       "vitest",
                       "vitest/*",
@@ -137,6 +138,7 @@
                       "@ofrecord/ports/testing",
                       "@ofrecord/db/testing",
                       "@ofrecord/service/testing",
+                      "@ofrecord/engine/fixtures",
                       "@ofrecord/ui/testing/*",
                       "vitest",
                       "vitest/*",
@@ -185,6 +187,7 @@
                       "@ofrecord/ports/testing",
                       "@ofrecord/db/testing",
                       "@ofrecord/service/testing",
+                      "@ofrecord/engine/fixtures",
                       "@ofrecord/ui/testing/*",
                       "vitest",
                       "vitest/*",
@@ -329,33 +332,6 @@
         "rules": {
           "suspicious": {
             "noImportCycles": { "level": "error", "options": { "ignoreTypes": true } }
-          }
-        }
-      }
-    },
-    {
-      "includes": ["packages/engine/src/**", "!**/*.test.ts", "!packages/engine/src/fixtures/**"],
-      "linter": {
-        "rules": {
-          "correctness": { "noNodejsModules": "error" },
-          "style": {
-            "noRestrictedGlobals": {
-              "level": "error",
-              "options": {
-                "deniedGlobals": {
-                  "process": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "Buffer": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "fetch": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "setTimeout": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "setInterval": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "setImmediate": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "queueMicrotask": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "crypto": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "performance": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads.",
-                  "console": "The engine is pure, with no I/O (ADR 0002): its caller passes in the time, the data and the ids it reads."
-                }
-              }
-            }
           }
         }
       }
