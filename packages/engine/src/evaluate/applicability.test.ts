@@ -293,6 +293,17 @@ describe("rule tables", () => {
     const changed = (d: ProcessDefinition) => tightened(before, legalOf(d));
     expect(changed(withTable({ hit: "unique" }))).toBe(true);
     expect(changed(withTable())).toBe(false);
+    // What decides the result does: the inputs it reads, a rule's test or result, the otherwise.
+    expect(changed(withTable({ inputs: [{ attribute: "vendor" }, { attribute: "amount" }] }))).toBe(
+      true,
+    );
+    const [first, ...rest] = vendorRisk.rules;
+    if (!first) throw new Error("the table has no rules");
+    expect(changed(withTable({ rules: [{ ...first, result: "low" }, ...rest] }))).toBe(true);
+    expect(
+      changed(withTable({ rules: [{ ...first, when: [[{ op: ">=", value: 1 }], "-"] }, ...rest] })),
+    ).toBe(true);
+    expect(changed(withTable({ output: { name: "Risk", otherwise: "high" } }))).toBe(true);
     // Only what decides the result counts: a name, a reason, a policy, or the tables' order does not.
     const reworded = vendorRisk.rules.map((r) => ({ ...r, reason: "Reworded." }));
     for (const patch of [
