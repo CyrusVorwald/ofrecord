@@ -63,8 +63,8 @@ export interface ChatFixture {
    * Every platform has `gone`, `rate_limited`, and `provider_error`; a
    * platform whose access is a workspace's token also has `access_revoked`.
    */
-  refuse: Record<"gone" | "rate_limited" | "provider_error", () => void> &
-    Partial<Record<"access_revoked", () => void>>;
+  refuse: Record<"gone" | "rate_limited" | "provider_error", () => void | Promise<void>> &
+    Partial<Record<"access_revoked", () => void | Promise<void>>>;
   /**
    * For a port with `tab`: a single sign-on token the platform issued for this app to `person`, and
    * tokens it must refuse (another tenant's, another app's, one signed by no key it publishes).
@@ -297,7 +297,7 @@ function sends(make: () => ChatFixture | Promise<ChatFixture>, inbound: boolean)
       ];
       if (inbound) sends.push(() => f.port.update(posted, card([open]), access));
       for (const send of sends) {
-        f.refuse[code]?.();
+        await f.refuse[code]?.();
         const error = await errorOf(send());
         expect(isPortError(error) && (error.code as PortErrorCode), code).toBe(code);
         if (code === "rate_limited")

@@ -54,15 +54,13 @@ function scriptedConnector(request: Request): Response {
   scripted.push(request.headers.get("authorization") ?? "");
   return script.shift() ?? Response.json({ id: "m-1" }, { status: 201 });
 }
-/** The Bot Connector's refusal of the next message posted or rewritten, for the contract. */
-const refusals: Response[] = [];
-const refuseNext =
-  (status: number, code?: string, headers: Record<string, string> = {}) =>
-  () => {
-    refusals.push(
-      Response.json(code ? { error: { code, message: code } } : {}, { status, headers }),
-    );
-  };
+/** The fake Teams answers the next card posted or rewritten with a refusal, for the contract. */
+const refuseNext = (asked: { status: number; code?: string; retryAfter?: number }) => async () => {
+  await fetch(`${origin}${FAKE_TEAMS_PATH}/refuse`, {
+    method: "POST",
+    body: JSON.stringify(asked),
+  });
+};
 
 /** The bot endpoint behind the fake: what the adapter read, or 401. */
 async function botAnswer(at: ChatPort, request: Request): Promise<Response> {
@@ -79,7 +77,7 @@ let bot: ChatPort | undefined;
 
 /**
  * The test's own answers before the fake's: its key service, the scripted connector, the bot
- * endpoint, and the contract's refusal of the next message.
+ * endpoint.
  */
 async function ownAnswer(request: Request, path: string): Promise<Response | undefined> {
   if (path === "/keys/openid") return openId();
@@ -87,7 +85,7 @@ async function ownAnswer(request: Request, path: string): Promise<Response | und
   if (path === "/keys/jwks")
     return keySetAnswer?.() ?? Response.json({ keys: [ours.jwk, webchat.jwk] });
   if (path === "/bot" && bot) return botAnswer(bot, request);
-  return path.includes("/activities") ? refusals.shift() : undefined;
+  return undefined;
 }
 
 beforeAll(async () => {
@@ -270,9 +268,9 @@ chatContract(
     sent,
     // Microsoft's words for each (learn.microsoft.com/microsoftteams/platform/bots/build-conversational-capability#status-codes-from-bot-conversational-apis).
     refuse: {
-      gone: refuseNext(403, "MessageWritesBlocked"),
-      rate_limited: refuseNext(429, undefined, { "retry-after": "120" }),
-      provider_error: refuseNext(500, "ServiceError"),
+      gone: refuseNext({ status: 403, code: "MessageWritesBlocked" }),
+      rate_limited: refuseNext({ status: 429, retryAfter: 120 }),
+      provider_error: refuseNext({ status: 500, code: "ServiceError" }),
     },
   }),
 );

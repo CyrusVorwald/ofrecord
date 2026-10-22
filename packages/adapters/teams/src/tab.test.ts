@@ -71,6 +71,13 @@ const sso = async (asked: Json) =>
       })
     ).json()) as { token: string }
   ).token;
+/** The fake Teams answers the next feed entry with a refusal, for the contract. */
+const refuseNext = (asked: { status: number; code?: string; retryAfter?: number }) => async () => {
+  await fetch(`${origin}${FAKE_TEAMS_PATH}/refuse`, {
+    method: "POST",
+    body: JSON.stringify(asked),
+  });
+};
 const port = () =>
   teamsTab({
     cloud: fake.cloud,
@@ -114,10 +121,9 @@ chatContract(
     // Graph's answers to sendActivityNotification: the app not installed for the person, slowed
     // down, or failed.
     refuse: {
-      gone: () => script.push(Response.json({ error: { code: "Forbidden" } }, { status: 403 })),
-      rate_limited: () =>
-        script.push(new Response(null, { status: 429, headers: { "retry-after": "120" } })),
-      provider_error: () => script.push(new Response(null, { status: 500 })),
+      gone: refuseNext({ status: 403, code: "Forbidden" }),
+      rate_limited: refuseNext({ status: 429, retryAfter: 120 }),
+      provider_error: refuseNext({ status: 500 }),
     },
     tab: {
       person: { tenantId: TENANT, userId: "oid-ada", name: "Ada Approver" },
