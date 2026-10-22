@@ -18,6 +18,15 @@ const meeting = (tenantId: string, threadId: string, transcribed: boolean) => ({
   tenantId,
   organizerId: organizer,
   threadId,
+  ...(transcribed
+    ? {
+        summary: {
+          id: "summary-1",
+          notes: [{ title: "Budget", text: "A second quote is due.", points: [] }],
+          actionItems: [],
+        },
+      }
+    : {}),
   meeting: {
     title: "Risk review",
     startsAt: "2026-10-15T14:00:00Z",
@@ -37,6 +46,7 @@ const meeting = (tenantId: string, threadId: string, transcribed: boolean) => ({
 meetingPlatformContract("memory platform", () => {
   const blocked = "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928";
   const withheld = "9a1c3f2e-5b7d-4e8a-9c0b-1d2e3f4a5b6c";
+  const unconsented = "4b3a2918-0716-4554-8433-221100ffeedd";
   const f = memoryPlatformFixture({
     meetings: [
       meeting(tenant, "19:meeting_a@thread.v2", true),
@@ -46,6 +56,7 @@ meetingPlatformContract("memory platform", () => {
     ],
     blocked: [blocked],
     withheld: [withheld],
+    unconsented: [unconsented],
   });
   return {
     port: f.port,
@@ -55,6 +66,7 @@ meetingPlatformContract("memory platform", () => {
       withheld: link(withheld, "19:meeting_c@thread.v2"),
       blocked: link(blocked, "19:meeting_d@thread.v2"),
       unknown: link(tenant, "19:meeting_z@thread.v2"),
+      unconsented: link(unconsented, "19:meeting_a@thread.v2"),
     },
     deliverTo: "https://ofrecord.test/platforms/teams/notifications/o",
     challenge: () => ({
@@ -79,7 +91,18 @@ calendarContract("memory calendar", () => {
       title: "Risk review",
       startsAt: "2026-10-16T14:00:00.000Z",
       endsAt: "2026-10-16T14:30:00.000Z",
+      allDay: false,
       joinUrl: "https://teams.microsoft.com/l/meetup-join/x/0",
+      attendees: [],
+    },
+    // Outside the contract's range, so it must not be read.
+    {
+      id: "later",
+      title: "Quarterly close",
+      startsAt: "2027-03-01T15:00:00.000Z",
+      endsAt: "2027-03-01T16:00:00.000Z",
+      allDay: false,
+      joinUrl: null,
       attendees: [],
     },
   ]);

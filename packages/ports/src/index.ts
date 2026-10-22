@@ -43,6 +43,7 @@ export type {
 export type { Clock } from "./clock.ts";
 export * from "./context-search.ts";
 export * from "./context-source.ts";
+export * from "./delegated.ts";
 export {
   type DerElement,
   der,

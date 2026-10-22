@@ -22,6 +22,8 @@ import { graphMeetings, graphNotifications, graphRefusal } from "./meetings.ts";
  */
 const APP_ID = "00000000-0000-4000-8000-0000000000aa";
 const clock = { now: () => new Date() };
+/** A tenant whose administrator never consented to the app. */
+const UNCONSENTED = "4b3a2918-0716-4554-8433-221100ffeedd";
 
 let server: Server;
 let origin = "";
@@ -45,6 +47,7 @@ beforeAll(async () => {
   server = served.server;
   origin = served.origin;
   fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
+  fake.graph.withdrawConsent(UNCONSENTED);
   handle = async (request) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith("/oauth2/v2.0/token")) tokenAsks += 1;
@@ -110,6 +113,7 @@ meetingPlatformContract("graph meetings on the recording", () => ({
       ...fake.graph.joinUrl("transcribed"),
       organizerId: "0f0f0f0f-0000-4000-8000-000000000404",
     },
+    unconsented: { ...fake.graph.joinUrl("transcribed"), tenantId: UNCONSENTED },
   },
   deliverTo: `${receiver.origin}/notify`,
   // Graph's own challenge: a validationToken query, echoed as plain text.
@@ -154,6 +158,12 @@ describe("the outlook calendar", () => {
     });
     const code = new URL(signedIn.headers.get("location") ?? "").searchParams.get("code") ?? "";
     const { refreshToken } = await calendar.exchange({ code, verifier, redirectUri });
+    const grant = {
+      refreshToken,
+      rotated(next: string) {
+        grant.refreshToken = next;
+      },
+    };
     const event = (id: string, hour: number) => ({
       id,
       subject: id,
@@ -167,8 +177,8 @@ describe("the outlook calendar", () => {
     ];
     graphAsked = [];
     const range = { from: new Date("2026-10-23T00:00:00Z"), to: new Date("2026-10-24T00:00:00Z") };
-    const read = await calendar.events({ refreshToken, ...range });
-    expect(read.events.map((e) => e.id)).toEqual(["first-page", "second-page"]);
+    const events = await calendar.events({ grant, ...range });
+    expect(events.map((e) => e.id)).toEqual(["first-page", "second-page"]);
     expect(graphAsked.at(-1)).toBe(`${new URL(next).pathname}?$skiptoken=page-2`);
     graphAnswers = [
       Response.json({
@@ -176,9 +186,7 @@ describe("the outlook calendar", () => {
         "@odata.nextLink": "https://elsewhere.example/v1.0/me/calendarView",
       }),
     ];
-    await expect(
-      calendar.events({ refreshToken: read.refreshToken, ...range }),
-    ).rejects.toMatchObject({
+    await expect(calendar.events({ grant, ...range })).rejects.toMatchObject({
       code: "provider_error",
     });
   });

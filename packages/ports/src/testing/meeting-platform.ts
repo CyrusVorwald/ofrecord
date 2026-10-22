@@ -28,6 +28,8 @@ export interface MeetingPlatformFixture {
     blocked: PlatformJoinLink;
     /** A link to no meeting the platform knows. */
     unknown: PlatformJoinLink;
+    /** A meeting in a tenant that never consented to the app. */
+    unconsented: PlatformJoinLink;
   };
   /** An address that answers the platform's challenge, for a subscription to name. */
   deliverTo: string;
@@ -82,6 +84,18 @@ export function meetingPlatformContract(
         expect(m.participants[0]).toMatchObject({ platformId: link.organizerId, organizer: true });
         expect(m.participants.filter((p) => p.organizer)).toHaveLength(1);
         expect(await refusal(f.port.resolve(f.meetings.unknown))).toBe("not_found");
+        expect(await refusal(f.port.resolve(f.meetings.unconsented))).toBe("not_consented");
+      }),
+    );
+
+    it(
+      "reads the summary the platform made of a meeting, where it makes one, and none of one it did not",
+      withFixture(async (f) => {
+        if (!f.port.summary) return;
+        const made = await f.port.summary(await resolved(f, f.meetings.transcribed));
+        expect(made?.id).toBeTruthy();
+        expect(made?.notes.length).toBeGreaterThan(0);
+        expect(await f.port.summary(await resolved(f, f.meetings.untranscribed))).toBeNull();
       }),
     );
 
@@ -231,29 +245,56 @@ export function calendarContract(
     );
 
     it(
-      "reads the events in a range by start, and says when the grant ended",
+      "reads the events that overlap a range, by start, and says when the grant ended",
       withFixture(async (f) => {
-        const grant = await f.port.exchange({
+        const granted = await f.port.exchange({
           code: f.code,
           verifier: f.verifier,
           redirectUri: f.redirectUri,
         });
+        const grant = { refreshToken: granted.refreshToken };
+        // The fixture holds an event outside the range too, which must not appear.
         const from = new Date("2026-10-15T00:00:00Z");
         const to = new Date("2026-10-29T00:00:00Z");
-        const read = await f.port.events({ refreshToken: grant.refreshToken, from, to });
-        expect(read.refreshToken).not.toBe("");
-        expect(read.events.length).toBeGreaterThan(0);
-        const starts = read.events.map((e) => e.startsAt);
+        const events = await f.port.events({ grant, from, to });
+        expect(events.length).toBeGreaterThan(0);
+        const starts = events.map((e) => e.startsAt);
         expect([...starts].sort()).toEqual(starts);
-        for (const e of read.events) {
+        for (const e of events) {
+          expect(new Date(e.endsAt).getTime()).toBeGreaterThan(from.getTime());
+          expect(new Date(e.startsAt).getTime()).toBeLessThan(to.getTime());
           expect(new Date(e.endsAt).getTime()).toBeGreaterThanOrEqual(
             new Date(e.startsAt).getTime(),
           );
           expect(e.joinUrl === null || e.joinUrl.startsWith("https://")).toBe(true);
         }
-        expect(
-          await refusal(f.port.events({ refreshToken: f.revokedRefreshToken, from, to })),
-        ).toBe("access_revoked");
+        const ended = { refreshToken: f.revokedRefreshToken };
+        expect(await refusal(f.port.events({ grant: ended, from, to }))).toBe("access_revoked");
+      }),
+    );
+
+    it(
+      "tells the grant each refresh token the provider rotated to, so the next read with it works",
+      withFixture(async (f) => {
+        const granted = await f.port.exchange({
+          code: f.code,
+          verifier: f.verifier,
+          redirectUri: f.redirectUri,
+        });
+        const heard: string[] = [];
+        const grant = {
+          refreshToken: granted.refreshToken,
+          rotated(next: string) {
+            heard.push(next);
+            grant.refreshToken = next;
+          },
+        };
+        const from = new Date("2026-10-15T00:00:00Z");
+        const to = new Date("2026-10-29T00:00:00Z");
+        await f.port.events({ grant, from, to });
+        await f.port.events({ grant, from, to });
+        expect(heard.every((t) => t !== "")).toBe(true);
+        expect(grant.refreshToken).toBe(heard.at(-1) ?? granted.refreshToken);
       }),
     );
   });

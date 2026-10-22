@@ -8,9 +8,9 @@ import { fakeGoogle, googleCalendar } from "./index.ts";
 let server: Server;
 let origin = "";
 let fake: ReturnType<typeof fakeGoogle>;
+let handle: (r: Request) => Promise<Response> = async () => new Response(null, { status: 503 });
 
 beforeAll(async () => {
-  let handle: (r: Request) => Promise<Response> = async () => new Response(null, { status: 503 });
   const served = await serve((request) => handle(request));
   server = served.server;
   origin = served.origin;
@@ -24,8 +24,13 @@ const challenge = createHash("sha256").update(verifier).digest("base64url");
 const port = () =>
   googleCalendar({ clientId: "client", clientSecret: "secret", hosts: fake.hosts });
 
-async function signIn(redirectUri: string) {
-  const at = port().authorizeUrl({ state: "s", challenge, redirectUri });
+async function signIn(redirectUri: string, loginHint?: string) {
+  const at = port().authorizeUrl({
+    state: "s",
+    challenge,
+    redirectUri,
+    ...(loginHint ? { loginHint } : {}),
+  });
   const back = await fetch(at, { redirect: "manual" });
   return new URL(back.headers.get("location") ?? "").searchParams.get("code") ?? "";
 }
@@ -45,12 +50,17 @@ describe("google calendar", () => {
   it("revokes a grant at Google when the person disconnects (N-revoke)", async () => {
     const redirectUri = `${origin}/api/v1/calendar/callback`;
     const google = port();
-    const grant = await google.exchange({ code: await signIn(redirectUri), verifier, redirectUri });
+    const granted = await google.exchange({
+      code: await signIn(redirectUri),
+      verifier,
+      redirectUri,
+    });
+    const grant = { refreshToken: granted.refreshToken };
     const from = new Date("2026-01-01T00:00:00Z");
     const to = new Date("2027-01-01T00:00:00Z");
-    await google.events({ refreshToken: grant.refreshToken, from, to });
-    await google.revoke?.(grant.refreshToken);
-    await expect(google.events({ refreshToken: grant.refreshToken, from, to })).rejects.toThrow();
+    await google.events({ grant, from, to });
+    await google.revoke?.(granted.refreshToken);
+    await expect(google.events({ grant, from, to })).rejects.toThrow();
   });
 
   it("asks offline access and the read-only events scope alone", () => {
@@ -63,20 +73,78 @@ describe("google calendar", () => {
 
   it("leaves out cancelled events, reads a Teams link from the text over Meet's, and dates an all-day event", async () => {
     const redirectUri = `${origin}/cb`;
-    const grant = await port().exchange({ code: await signIn(redirectUri), verifier, redirectUri });
-    const { events } = await port().events({
-      refreshToken: grant.refreshToken,
+    const granted = await port().exchange({
+      code: await signIn(redirectUri),
+      verifier,
+      redirectUri,
+    });
+    const events = await port().events({
+      grant: { refreshToken: granted.refreshToken },
       from: new Date("2026-10-15T00:00:00Z"),
       to: new Date("2026-10-29T00:00:00Z"),
     });
-    expect(events.map((e) => [e.title, e.joinUrl?.slice(0, 30) ?? null, e.startsAt])).toEqual([
-      ["Risk review with Ferncliff", "https://teams.microsoft.com/l/", "2026-10-16T14:00:00.000Z"],
-      ["Case 35 budget follow-up", "https://meet.google.com/abc-de", "2026-10-16T16:00:00.000Z"],
-      ["Site visit", null, "2026-10-21T00:00:00.000Z"],
+    expect(
+      events.map((e) => [e.title, e.joinUrl?.slice(0, 30) ?? null, e.startsAt, e.allDay]),
+    ).toEqual([
+      [
+        "Risk review with Ferncliff",
+        "https://teams.microsoft.com/l/",
+        "2026-10-16T14:00:00.000Z",
+        false,
+      ],
+      [
+        "Case 35 budget follow-up",
+        "https://meet.google.com/abc-de",
+        "2026-10-16T16:00:00.000Z",
+        false,
+      ],
+      ["Site visit", null, "2026-10-21T00:00:00.000Z", true],
     ]);
     expect(events[1]?.attendees).toEqual([
       { name: null, email: "reviewer@example.com" },
       { name: "Ada Approver", email: "approver@example.com" },
     ]);
+  });
+
+  it("refuses a grant that leaves out the calendar, and keeps the account's own id", async () => {
+    const redirectUri = `${origin}/cb`;
+    const limited = await signIn(redirectUri, "limited@example.com");
+    await expect(port().exchange({ code: limited, verifier, redirectUri })).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+    const granted = await port().exchange({
+      code: await signIn(redirectUri),
+      verifier,
+      redirectUri,
+    });
+    expect(granted.subject).toBe("google-reviewer@example.com");
+  });
+
+  it("reads every page of the events, asking Google for a token once while it holds", async () => {
+    const asked: string[] = [];
+    const counting = googleCalendar({
+      clientId: "client",
+      clientSecret: "secret",
+      hosts: fake.hosts,
+    });
+    const redirectUri = `${origin}/cb`;
+    const granted = await counting.exchange({
+      code: await signIn(redirectUri),
+      verifier,
+      redirectUri,
+    });
+    const grant = { refreshToken: granted.refreshToken };
+    const range = { from: new Date("2026-10-15T00:00:00Z"), to: new Date("2026-10-29T00:00:00Z") };
+    handle = (request) => {
+      asked.push(new URL(request.url).pathname + new URL(request.url).search);
+      return fake.surface.fetch(request);
+    };
+    try {
+      await counting.events({ grant, ...range });
+      await counting.events({ grant, ...range });
+    } finally {
+      handle = (request) => fake.surface.fetch(request);
+    }
+    expect(asked.filter((p) => p.includes("/oauth/token"))).toHaveLength(1);
   });
 });

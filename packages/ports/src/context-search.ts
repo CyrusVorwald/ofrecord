@@ -1,10 +1,5 @@
-import type { DelegatedSignIn } from "./calendar.ts";
-import type {
-  ContextCandidate,
-  ContextCandidateKind,
-  ContextFile,
-  ContextGrant,
-} from "./context-source.ts";
+import type { ContextCandidate, ContextCandidateKind, ContextFile } from "./context-source.ts";
+import type { DelegatedSignIn, RefreshGrant } from "./delegated.ts";
 
 /**
  * Federated search over the apps people already use (ADR 0014, section 7): a query runs as the
@@ -56,7 +51,7 @@ export interface ContextSearchPort {
    * `provider_error`; an app the grant may not search is a gap, not a refusal.
    */
   search(input: {
-    grant: ContextGrant;
+    grant: RefreshGrant;
     query: string;
     sources?: readonly string[];
     limit: number;
@@ -66,11 +61,11 @@ export interface ContextSearchPort {
    * of it is, so attaching both is one item; null when it is gone or no longer theirs to read.
    */
   read(input: {
-    grant: ContextGrant;
+    grant: RefreshGrant;
     ref: string;
   }): Promise<(ContextCandidate & { source: string }) | null>;
   /** A document lead's bytes, to keep as a Document. Refuses `not_found` once it is gone. */
-  file?(input: { grant: ContextGrant; ref: string }): Promise<ContextFile>;
+  file?(input: { grant: RefreshGrant; ref: string }): Promise<ContextFile>;
 }
 
 /** The most leads one search answers. */
