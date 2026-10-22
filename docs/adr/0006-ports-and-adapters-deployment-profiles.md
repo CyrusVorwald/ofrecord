@@ -16,7 +16,8 @@ Every environment-varying dependency, such as identity, email, storage, keys, do
 
 - The core defines a **port**: an interface in `packages/ports`, written to the core's needs, not to a provider's API.
 - **Adapters** in `packages/adapters/*` implement ports for concrete providers.
-- Every external touch goes through a port, even where only one adapter exists, and a port is designed to the least capable provider it is meant to serve.
+- Every external touch goes through a port, even where only one adapter exists.
+- **A port is a required core plus optional members.** What every provider it serves can do is a required member. What only some can do is an optional member that an adapter declares by having it, such as the context source's member check (`checksMember`), email's `deliveryReports`, or chat's `tab`. The core reads the declaration, never the provider's name. A port held to the least capable provider would lose the member check or the delivery reports, which is why the ports are not written that way. This is the shape of the MCP SDK's declared server capabilities.
 
 The ports, the adapter each shape selects for each, and what selects no adapter yet are in [deployment profiles](../deployment-profiles.md), Ports and adapters. Later ports follow the same pattern, among them a port per public registry (ADR 0010) and the chat port (ADR 0014).
 
@@ -55,7 +56,13 @@ Until Phase 4 the list holds the model providers (`jev` and `claude`, and from w
 
 ### 7. Each adapter is exercised in CI
 
-Each shipped profile's adapter set is exercised in CI, adapter by adapter. Where a port has a contract suite, every adapter of that port runs it, and `pnpm adapter-contracts` checks that it does; how the ports without a suite are proven is the spec's ([deployment profiles](../deployment-profiles.md), Ports and adapters). Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
+Each shipped profile's adapter set is exercised in CI, adapter by adapter. Where a port has a contract suite, every adapter of that port runs it, and `pnpm adapter-contracts` checks that it does; how the ports without a suite are proven is the spec's ([deployment profiles](../deployment-profiles.md), Ports and adapters).
+
+A contract suite covers what the service relies on, not only the happy path:
+
+- **Optional members.** It runs each optional member's cases when the adapter has it. The adapter is registered with the members it has (`{ optional: [...] }`, or a flag such as `{ reports: true }`), and one case asserts it has exactly those. A case for a member the adapter lacks is then not registered, never passed without asserting. A member with one implementer whose own tests already prove it end to end (chat's `oauth`, Slack's) gets its cases when a second implementer arrives, since a shared suite with one implementer adds nothing.
+- **Documented refusals.** It asserts each refusal the port documents and the service branches on, through a fixture hook that makes the stand-in answer that refusal in the provider's own form. The chat fixture's `refuse` is one example. The adapter's own tests then keep only the mapping of its provider's words.
+- **No vacuous cases.** A case for something an adapter cannot show, such as the request an in-process adapter never sends, is not registered for it (`{ calls: false }`). Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
 
 ## Alternatives considered
 
