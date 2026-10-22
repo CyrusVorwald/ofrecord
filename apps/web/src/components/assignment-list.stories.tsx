@@ -1,7 +1,10 @@
+import type { AssignmentListItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { JSX } from "react";
 import { useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { byCheckGroup } from "@/lib/work";
+import { byCheckGroup, type WorkSignals } from "@/lib/work";
+import { signalKey, WorkSignalsContext } from "@/lib/work-signals";
 import { commandResult, json } from "@/testing/fixtures";
 import {
   assignmentRow,
@@ -516,14 +519,48 @@ export const ContextMenuOnARow: Story = {
   },
 };
 
+/** What each story row's case Checks found, as `list-work-signals` would answer, by row. */
+const found: Record<number, WorkSignals["checks"]> = {
+  40: { concerns: 0, unsettled: 0, clear: 2, running: 0, set_up: true },
+  41: { concerns: 1, unsettled: 0, clear: 1, running: 0, set_up: true },
+  45: { concerns: 0, unsettled: 0, clear: 1, running: 1, set_up: true },
+  46: { concerns: 0, unsettled: 0, clear: 0, running: 0, set_up: true },
+  43: { concerns: 0, unsettled: 1, clear: 0, running: 0, set_up: true },
+  44: { concerns: 2, unsettled: 0, clear: 0, running: 0, set_up: true },
+};
+const signalsOf = (
+  rows: AssignmentListItem[],
+  changed: Record<number, string> = {},
+): Record<string, WorkSignals> =>
+  Object.fromEntries(
+    rows.map((r) => [
+      signalKey(r),
+      {
+        checks: found[r.case_number] ?? {
+          concerns: 0,
+          unsettled: 0,
+          clear: 0,
+          running: 0,
+          set_up: false,
+        },
+        changed_at: changed[r.case_number] ?? r.since,
+      },
+    ]),
+  );
+const withSignals = (signals: Record<string, WorkSignals>) => (Story: () => JSX.Element) => (
+  <WorkSignalsContext value={signals}>
+    <Story />
+  </WorkSignalsContext>
+);
+
 const checked = [
-  assignmentRow(40, { checks: { concerns: 0, unsettled: 0, clear: 2, running: 0, set_up: true } }),
-  assignmentRow(41, { checks: { concerns: 1, unsettled: 0, clear: 1, running: 0, set_up: true } }),
+  assignmentRow(40),
+  assignmentRow(41),
   assignmentRow(42),
-  assignmentRow(45, { checks: { concerns: 0, unsettled: 0, clear: 1, running: 1, set_up: true } }),
-  assignmentRow(46, { checks: { concerns: 0, unsettled: 0, clear: 0, running: 0, set_up: true } }),
-  assignmentRow(43, { checks: { concerns: 0, unsettled: 1, clear: 0, running: 0, set_up: true } }),
-  assignmentRow(44, { checks: { concerns: 2, unsettled: 0, clear: 0, running: 0, set_up: true } }),
+  assignmentRow(45),
+  assignmentRow(46),
+  assignmentRow(43),
+  assignmentRow(44),
 ];
 
 /**
@@ -535,7 +572,11 @@ export const ByWhatTheChecksFound: Story = {
   name: "By what the checks found",
   globals: wide,
   // As My work orders them for this grouping (`useWorkOrder`).
-  args: { rows: byCheckGroup(checked), grouping: "checks" },
+  args: {
+    rows: byCheckGroup(checked, (r) => signalsOf(checked)[signalKey(r)]?.checks),
+    grouping: "checks",
+  },
+  decorators: [withSignals(signalsOf(checked))],
   play: async ({ canvas }) => {
     const headings = canvas.getAllByRole("heading").map((h) => h.textContent);
     await expect(headings.map((h) => h?.replace(/\d+$/, "").trim())).toEqual([
@@ -561,15 +602,26 @@ export const SinceTheLastLook: Story = {
   globals: wide,
   args: {
     rows: [
-      assignmentRow(50, {
-        since: "2026-10-21T09:00:00.000Z",
-        changed_at: "2026-10-21T09:00:00.000Z",
-      }),
-      assignmentRow(51, { changed_at: "2026-10-21T10:00:00.000Z" }),
+      assignmentRow(50, { since: "2026-10-21T09:00:00.000Z" }),
+      assignmentRow(51),
       assignmentRow(52),
     ],
     seenAt: "2026-10-20T00:00:00.000Z",
   },
+  decorators: [
+    withSignals(
+      signalsOf(
+        [
+          assignmentRow(50, { since: "2026-10-21T09:00:00.000Z" }),
+          assignmentRow(51),
+          assignmentRow(52),
+        ],
+        {
+          51: "2026-10-21T10:00:00.000Z",
+        },
+      ),
+    ),
+  ],
   play: async ({ canvas }) => {
     const [fresh, changed, same] = canvas.getAllByRole("link") as [
       HTMLElement,

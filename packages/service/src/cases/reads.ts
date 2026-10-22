@@ -22,7 +22,6 @@ import {
   type CaseRow,
   type caseStates,
   type HistoryEntryPublic,
-  inboxNoticeKinds,
   ProcessDefinition,
   type Requirement,
   type requirementKinds,
@@ -33,7 +32,7 @@ import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
-import { caseChecks, checkCountsOf } from "../checks/case-checks.ts";
+import { caseChecks } from "../checks/case-checks.ts";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
 import { checksOfType } from "../checks/sources.ts";
 import { decideNotes } from "../checks/views.ts";
@@ -57,7 +56,7 @@ import { coverageOf, queryWhere } from "../query/index.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { containing, startingWith, textArray, uuidArray } from "../sql.ts";
+import { containing, startingWith, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog, requirementNameOf } from "./catalog.ts";
 import {
@@ -773,7 +772,6 @@ type ListedAssignment = AssignmentBase & {
   since: string;
   unread_comments: number;
   on_behalf_of: string | null;
-  changed_at: Date;
 };
 
 /** An Assignment `a`, its Requirement's row `cr`, and its Case `c`. */
@@ -789,8 +787,6 @@ const assignmentRows = (ctx: OperationContext, mine: boolean, keys: SQL = sql``)
              c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
              c.process_id, pr.name AS process_name,
              ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
-             GREATEST(${assignmentOpenedAt}, (SELECT max(n.created_at) FROM notifications n
-               WHERE n.actor_id = ${ctx.actor.id} AND n.case_id = a.case_id AND n.kind = ANY(${textArray([...inboxNoticeKinds])}))) AS changed_at,
              ${mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
         FROM ${assignmentTables}
         JOIN processes pr ON pr.id = c.process_id`;
@@ -807,10 +803,6 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
   const cases = [...loaded.values()];
   // Which facts lead is later a Process's choice; for now the first two besides the title.
   const facts = await caseFactsOf(ctx.tx, cases);
-  const checks = await checkCountsOf(
-    ctx,
-    new Map(cases.map((l) => [l.row.id, l.state.definition])),
-  );
   const read = new Map(
     cases.map((l, i) => [
       l.row.id,
@@ -833,7 +825,6 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
       since,
       unread_comments,
       on_behalf_of,
-      changed_at,
       ...row
     }) => {
       const ofCase = read.get(row.case_id);
@@ -865,8 +856,6 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
         claimable: asked?.claimable ?? false,
         claimed_by: asked?.claimedBy ?? null,
         on_behalf_of,
-        checks: checks(row.case_id, row.requirement_id),
-        changed_at: new Date(changed_at).toISOString(),
       };
     },
   );

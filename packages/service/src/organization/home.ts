@@ -176,7 +176,7 @@ const markWorkSeen = implement(contracts.markWorkSeen, {
 });
 
 /** When the caller last looked at My work; null when never. */
-export async function workSeenAt(ctx: OperationContext): Promise<Date | null> {
+async function workSeenAt(ctx: OperationContext): Promise<Date | null> {
   const found = await one<{ at: Date | null }>(
     ctx.tx,
     sql`SELECT work_seen_at AS at FROM members WHERE actor_id = ${ctx.actor.id}`,

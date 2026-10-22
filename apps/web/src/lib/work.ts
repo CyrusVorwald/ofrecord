@@ -1,6 +1,6 @@
 import type { AssignmentListItem } from "@ofrecord/schemas";
 import { type AssignmentDueGroup, assignmentDueGroups } from "@ofrecord/schemas/lists";
-import type { Input } from "./api";
+import type { Input, Output } from "./api";
 
 /** My work's deadline groups, the server's (`due`), by the row's `overdue` and `due_soon`. */
 export const deadlines = assignmentDueGroups;
@@ -29,9 +29,15 @@ export const checkGroupNames: Record<CheckGroup, string> = {
   none: "No checks",
 };
 
-/** Which of the checks' groups `row` falls in. */
-export function checkGroupOf(row: Pick<AssignmentListItem, "checks">): CheckGroup {
-  const { concerns, unsettled, running, clear, set_up } = row.checks;
+/** What My work marks on a row, read beside the rows (`list-work-signals`), by the row's assignment. */
+export type WorkSignals = Output<"list-work-signals">["signals"][string];
+type Checks = WorkSignals["checks"];
+/** A row whose signals are not read yet sits with no check results, and is not marked. */
+const UNREAD: Checks = { concerns: 0, unsettled: 0, clear: 0, running: 0, set_up: false };
+
+/** Which of the checks' groups a row whose Checks found `checks` falls in. */
+export function checkGroupOf(checks: Checks = UNREAD): CheckGroup {
+  const { concerns, unsettled, running, clear, set_up } = checks;
   if (concerns > 0) return "concern";
   if (unsettled > 0) return "unsettled";
   if (running > 0) return "running";
@@ -40,18 +46,20 @@ export function checkGroupOf(row: Pick<AssignmentListItem, "checks">): CheckGrou
 }
 
 /** `rows` with the checks' groups in their order, each keeping the order it had (by deadline). */
-export const byCheckGroup = <T extends Pick<AssignmentListItem, "checks">>(rows: T[]): T[] =>
-  checkGroups.flatMap((g) => rows.filter((row) => checkGroupOf(row) === g));
+export const byCheckGroup = <T extends Pick<AssignmentListItem, "id">>(
+  rows: T[],
+  checksOf: (row: T) => Checks | undefined,
+): T[] => checkGroups.flatMap((g) => rows.filter((row) => checkGroupOf(checksOf(row)) === g));
 
 /** Whether a row was opened or changed for the reader after they last looked at My work. */
 export function sinceLastLook(
-  row: Pick<AssignmentListItem, "since" | "changed_at">,
+  row: Pick<AssignmentListItem, "since"> & { changed_at: string | undefined },
   seenAt: string | null | undefined,
 ): "new" | "changed" | undefined {
   if (!seenAt) return undefined;
   const seen = new Date(seenAt).getTime();
   if (new Date(row.since).getTime() > seen) return "new";
-  return new Date(row.changed_at).getTime() > seen ? "changed" : undefined;
+  return row.changed_at && new Date(row.changed_at).getTime() > seen ? "changed" : undefined;
 }
 
 /** My work's filters, as Filter sets them: a deadline group, a requirement by name, a Project, a process. */

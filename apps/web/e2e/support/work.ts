@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { onlyInboxOn } from "./fixtures.ts";
 
 /** A row's link on My work by its case's number, in the group the case is in. */
 const byCase = (caseNumber: number) => new RegExp(`Case ${caseNumber}(?!\\d)`);
@@ -57,3 +58,12 @@ export const chooseAndReadTop = (link: Locator, n: number) =>
       }),
     `Case ${n}`,
   );
+
+/** Opens the Inbox with only case `c`'s row, and chooses that row; its row. */
+export async function chooseInboxRow(page: Page, c: { caseId: string; caseNumber: number }) {
+  await onlyInboxOn(page, c.caseId);
+  await page.goto("/inbox");
+  const row = noticeRow(page, c.caseNumber);
+  await row.click();
+  return row;
+}

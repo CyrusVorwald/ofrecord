@@ -117,6 +117,7 @@ export async function readAfter(queryClient: QueryClient, sent: readonly Answere
     // The reader's own decision moves where their Inbox asks stand and what they returned (wave 7).
     invalidate({ queryKey: keys.lists("inbox-standings") }),
     invalidate({ queryKey: keys.lists("assignments", { returned: true }) }),
+    invalidate({ queryKey: keys.lists("work-signals") }),
   ];
   if (!(await Promise.all(sent.map((s) => s.echoed))).every(Boolean)) {
     reads.push(invalidate({ queryKey: keys.lists("assignments") }));

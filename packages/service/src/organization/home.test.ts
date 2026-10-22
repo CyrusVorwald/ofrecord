@@ -1,4 +1,4 @@
-import type { AssignmentListItem } from "@ofrecord/schemas";
+import type { AssignmentListItem, WorkSignals } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -96,13 +96,20 @@ describe.skipIf(!hasDatabase())("the home view", () => {
 
   it("marks My work's rows since the last look: a notice after it changes a row, before it not", async () => {
     const c = await h.submittedPurchase({ vendor: "Seen" });
-    const rowOf = async () =>
-      (
+    const rowOf = async () => {
+      const row = (
         await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", {
           mine: true,
           case_id: c.id,
         })
       ).items.find((r) => r.requirement_id === "budget");
+      const { signals } = await h.run<{ signals: Record<string, WorkSignals> }>(
+        "list-work-signals",
+        "reviewer",
+        { assignment_ids: row ? [row.id] : [] },
+      );
+      return row && signals[row.id];
+    };
     const first = await h.run<{ seen_at: string; previous: string | null }>(
       "mark-work-seen",
       "reviewer",
