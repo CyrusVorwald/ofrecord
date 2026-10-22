@@ -68,7 +68,7 @@ const answering = (answer: Turn) =>
 
 async function choose(canvasElement: HTMLElement, name: string) {
   const canvas = within(canvasElement);
-  await userEvent.click(await canvas.findByRole("button", { name: "Ask" }));
+  await userEvent.click(await canvas.findByRole("button", { name: "Suggest" }));
   await userEvent.click(within(await openMenu()).getByRole("menuitem", { name }));
   return canvas;
 }
@@ -76,7 +76,7 @@ async function choose(canvasElement: HTMLElement, name: string) {
 /** In a paragraph: shorten it or find what supports it; drafting a section needs a heading. */
 export const InAParagraph: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Ask" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Suggest" }));
     const items = within(await openMenu()).getAllByRole("menuitem");
     expect(items.map((i) => [i.textContent, i.getAttribute("aria-disabled") === "true"])).toEqual([
       ["Shorten this", false],
@@ -90,7 +90,7 @@ export const InAParagraph: Story = {
 export const OnAHeading: Story = {
   args: { selected: () => ({ id: "h1", heading: true }) },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Ask" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Suggest" }));
     const items = within(await openMenu()).getAllByRole("menuitem");
     expect(items.every((i) => i.getAttribute("aria-disabled") !== "true")).toBe(true);
   },
@@ -100,20 +100,23 @@ export const OnAHeading: Story = {
 export const NothingSelected: Story = {
   args: { selected: () => null },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Ask" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Suggest" }));
     const items = within(await openMenu()).getAllByRole("menuitem");
     expect(items.every((i) => i.getAttribute("aria-disabled") === "true")).toBe(true);
   },
 };
 
-/** "Asking" until the server answers; nothing changes on the page before then. */
+/** "Suggesting" until the server answers; nothing changes on the page before then. */
 export const Asking: Story = {
   beforeEach: () =>
     mockApi([[/POST \/api\/v1\/conversations\/ask/, () => new Promise<Response>(() => {})]]),
   play: async ({ canvasElement, args }) => {
     const canvas = await choose(canvasElement, "Shorten this");
     await waitFor(() =>
-      expect(canvas.getByRole("button", { name: "Asking" })).toHaveAttribute("aria-busy", "true"),
+      expect(canvas.getByRole("button", { name: "Suggesting" })).toHaveAttribute(
+        "aria-busy",
+        "true",
+      ),
     );
     expect(args.beforeAsk).toHaveBeenCalled();
     await menuClosed();
