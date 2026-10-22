@@ -151,8 +151,16 @@ export function fakeGraph(options: FakeGraphOptions) {
       appTokens.set(access, tenant);
       return json({ token_type: "Bearer", access_token: access, expires_in: 3600 });
     }
+    // A code or refresh token read against another tenant than its own, as Entra refuses it.
     if (tenant !== "organizations" && tenant !== teams.tenantId)
-      return error(400, "unsupported_grant_type");
+      return json(
+        {
+          error: "invalid_grant",
+          error_description:
+            "AADSTS700005: Provided Authorization Code is intended to use against other tenant, thus rejected.",
+        },
+        400,
+      );
     const scope = grantScope(form);
     const nonce = codes.get(form.get("code") ?? "")?.nonce;
     const account = grantAccount(form);

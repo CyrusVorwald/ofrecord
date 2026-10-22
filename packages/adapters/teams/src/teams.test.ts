@@ -81,7 +81,7 @@ let bot: ChatPort | undefined;
  * The test's own answers before the fake's: its key service, the scripted connector, the bot
  * endpoint, and the contract's refusal of the next message.
  */
-function ownAnswer(request: Request, path: string): Response | Promise<Response> | undefined {
+async function ownAnswer(request: Request, path: string): Promise<Response | undefined> {
   if (path === "/keys/openid") return openId();
   if (path.startsWith("/scripted/")) return scriptedConnector(request);
   if (path === "/keys/jwks")
@@ -108,7 +108,7 @@ beforeAll(async () => {
   let fakeSurface: ((r: Request) => Promise<Response>) | undefined;
   const served = await serve(async (request) => {
     const path = new URL(request.url).pathname;
-    const own = ownAnswer(request, path);
+    const own = await ownAnswer(request, path);
     if (own) return own;
     if (path.startsWith(FAKE_TEAMS_PATH) && fakeSurface) return fakeSurface(request);
     return new Response(null, { status: 404 });
