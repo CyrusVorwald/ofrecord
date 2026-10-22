@@ -64,7 +64,7 @@ describe("what the requester is told of a run", () => {
     );
     expect(requesterSentence(run(steered))).toBe("The check Vendor on the quote found a concern.");
     expect(requesterSentence(run({ result: "concern", advice: "Attach the signed quote" }))).toBe(
-      "Attach the signed quote",
+      "Attach the signed quote.",
     );
     expect(requesterSentence(run({ result: "concern", advice: "" }))).toBe(
       "The check Vendor on the quote found a concern.",
@@ -115,7 +115,7 @@ describe("what the reviewer sees of a run", () => {
       reviewerSentences(run({ result: "concern", advice: "Attach the signed quote" })),
     ).toEqual([
       "The check Vendor on the quote found a concern. Confidence 92%.",
-      "Attach the signed quote",
+      "Attach the signed quote.",
     ]);
   });
 
@@ -187,7 +187,7 @@ describe("a held submit", () => {
     ]);
   });
 
-  it("confirms each check it submits past, with the reason as written", () => {
+  it("confirms each check it submits past, with the reason as written and ended as a sentence", () => {
     expect(
       overrideConfirmation([
         { name: "Vendor on the quote", reasonKind: "check_wrong" },
@@ -195,7 +195,7 @@ describe("a held submit", () => {
         { name: "Signature", reasonKind: "fix_later", reason: "Monday!" },
       ]),
     ).toBe(
-      "This submits past the check Vendor on the quote. Reason: The check is wrong. This submits past the check Total. Reason: Other. Trades as Acme This submits past the check Signature. Reason: Fixing it later. Monday!",
+      "This submits past the check Vendor on the quote. Reason: The check is wrong. This submits past the check Total. Reason: Other. Trades as Acme. This submits past the check Signature. Reason: Fixing it later. Monday!",
     );
     expect(overrideConfirmation([])).toBe("");
     expect(
