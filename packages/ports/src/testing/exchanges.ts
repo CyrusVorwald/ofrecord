@@ -87,40 +87,87 @@ export function vendorExchanges(dir: URL, name: string): ExchangeFile {
   );
 }
 
-/** `value` as a URL or a body may carry it: as it is, escaped once, and escaped twice. */
-const formsOf = (value: string) => {
+/**
+ * What the recorder hides, as VCR's `filter_sensitive_data` and Polly.js do: each known value and
+ * the placeholder it becomes. A value a vendor also carries inside an id in base64 (Graph's
+ * meeting id is base64 of `1*<organizer>*0**<thread>`) is named in `base64` as the whole string
+ * the id encodes, with a placeholder of the same length modulo 3, so its padding agrees.
+ */
+export interface Hidden {
+  replace?: Record<string, string>;
+  base64?: Record<string, string>;
+}
+
+/** `value` as a URL or a body may carry it: as it is, and URL-escaped once and twice. */
+const escapedForms = (value: string) => {
   const once = encodeURIComponent(value);
-  return [...new Set([value, once, encodeURIComponent(once)])];
+  return [value, once, encodeURIComponent(once)];
 };
 
-/** `value` in base64 as an id may carry it: padded, unpadded, and URL-safe. */
-export function base64Forms(value: string): string[] {
-  const padded = Buffer.from(value, "utf8").toString("base64");
+/** `value` in each base64 alphabet and padding, each also URL-escaped. */
+const base64Forms = (value: string) => {
+  const bytes = Buffer.from(value, "utf8");
+  const padded = bytes.toString("base64");
+  const urlsafe = bytes.toString("base64url");
+  const pad = padded.slice(padded.replace(/=+$/, "").length);
+  return [padded, padded.replace(/=+$/, ""), urlsafe, urlsafe + pad].flatMap((form) => [
+    form,
+    encodeURIComponent(form),
+  ]);
+};
+
+/**
+ * Each form `real` takes paired with the same form of `placeholder`, by kind and never by
+ * position, so an unpadded or escaped id becomes an unpadded or escaped placeholder and a replay
+ * that echoes it still matches. Refuses a base64 placeholder whose padding would differ.
+ */
+function swapsOf(real: string, placeholder: string, base64: boolean): [string, string][] {
+  const from = escapedForms(real);
+  const to = escapedForms(placeholder);
+  const pairs = from.map((form, i): [string, string] => [form, to[i] as string]);
+  if (!base64) return pairs;
+  const length = (v: string) => Buffer.byteLength(v, "utf8") % 3;
+  if (length(real) !== length(placeholder))
+    throw new Error("A base64 placeholder must be as long as its value, modulo 3, to pad alike.");
+  const b64To = base64Forms(placeholder);
   return [
-    ...new Set([padded, padded.replace(/=+$/, ""), Buffer.from(value).toString("base64url")]),
+    ...pairs,
+    ...base64Forms(real).map((form, i): [string, string] => [form, b64To[i] as string]),
   ];
 }
 
-/**
- * The swaps for a value a vendor carries inside an id in base64, such as a Graph meeting id, which
- * is base64 of `1*<organizer>*0**<thread>`: each form of `real` to the same form of `placeholder`,
- * so a replay that echoes the id finds it.
- */
-export function base64Swaps(real: string, placeholder: string): Record<string, string> {
-  const to = base64Forms(placeholder);
-  return Object.fromEntries(base64Forms(real).map((form, i) => [form, to[i] ?? to[0] ?? ""]));
+/** The swaps of every hidden value, the longest first, so a value inside another is not cut. */
+function swapsFor(hidden: Hidden): [string, string][] {
+  const entries = [
+    ...Object.entries(hidden.replace ?? {}).flatMap(([real, to]) => swapsOf(real, to, false)),
+    ...Object.entries(hidden.base64 ?? {}).flatMap(([real, to]) => swapsOf(real, to, true)),
+  ];
+  return entries.filter(([real]) => real).sort(([a], [b]) => b.length - a.length);
 }
 
-/** What a run of base64 in `text` decodes to, each run on its own, so an id hiding a value is read. */
+/** `text` with `%XX` escapes undone, twice, so a value escaped once or twice reads plainly. */
+const unescaped = (text: string) => {
+  const once = (t: string) =>
+    t.replace(/%([0-9A-Fa-f]{2})/g, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+  return once(once(text));
+};
+
+/**
+ * The text each run of base64 in `text` may decode to: runs split at every character outside the
+ * URL-safe and standard alphabets but `/`, which a run inside a path never spans, each decoded at
+ * all four offsets, since an id may follow a prefix of any length.
+ */
 const decodedRuns = (text: string) =>
-  (text.match(/[A-Za-z0-9+/_-]{12,}={0,2}/g) ?? []).map((run) =>
-    Buffer.from(run, "base64").toString("latin1"),
+  (text.match(/[A-Za-z0-9+_-]{16,}/g) ?? []).flatMap((run) =>
+    [0, 1, 2, 3].map((offset) => Buffer.from(run.slice(offset), "base64").toString("latin1")),
   );
 
 /**
  * Writes the file, refusing when it still holds a credential's form (`SECRET_VALUE`) or a value of
- * `forbid` in any form, such as a live check's tenant, account, or token, plainly, escaped, or
- * inside a run of base64: a field the recorder missed fails here, loudly, before it is committed.
+ * `forbid`, such as a live check's tenant, account, or meeting id: as it is, escaped, or in base64,
+ * after undoing URL escapes. A field the recorder missed fails here, loudly, before it is committed.
  */
 export function writeExchanges(
   url: URL,
@@ -128,17 +175,18 @@ export function writeExchanges(
   forbid: Record<string, string> = {},
 ): void {
   const text = `${JSON.stringify(file, null, 2)}\n`;
-  const decoded = decodedRuns(text);
+  const plain = unescaped(text);
+  const decoded = decodedRuns(plain);
   const held = Object.entries(forbid)
     .filter(
       ([, value]) =>
         value &&
-        (formsOf(value).some((form) => text.includes(form)) ||
+        ([...escapedForms(value), ...base64Forms(value)].some((form) => plain.includes(form)) ||
           decoded.some((d) => d.includes(value))),
     )
     .map(([name]) => name);
   if (held.length) throw new Error(`The recording still holds the value of ${held.join(", ")}.`);
-  if (new RegExp(SECRET_VALUE.source).test(text))
+  if (new RegExp(SECRET_VALUE.source).test(plain))
     throw new Error("The recording still holds a token or a bearer string.");
   writeFileSync(url, text);
 }
@@ -234,18 +282,16 @@ const KEPT_HEADERS = ["content-type", "retry-after"];
  * A fetch that records each exchange it makes into `into`, for a live run: the method and URL
  * asked, never a request's headers or body, which carry the credentials; and the status, the
  * headers a replay needs, and the body answered. Credentials and people are redacted (`redacted`),
- * query parameters too, and each value in `replace`, such as the live check's tenant or account,
- * becomes its placeholder in every form, in URLs and bodies alike, so the file can be committed.
+ * query parameters too, and each value `hidden` names, such as the live check's tenant, account, or
+ * meeting id, becomes its placeholder in every form, in URLs and bodies alike, so the file can be
+ * committed and still replays.
  */
 export function recordingFetch(
   fetch: typeof globalThis.fetch,
   into: Exchange[],
-  replace: Record<string, string> = {},
+  hidden: Hidden = {},
 ): typeof fetch {
-  const swaps = Object.entries(replace)
-    .filter(([value]) => value)
-    .sort(([a], [b]) => b.length - a.length)
-    .flatMap(([value, placeholder]) => formsOf(value).map((form) => [form, placeholder] as const));
+  const swaps = swapsFor(hidden);
   const swapped = (s: string) => swaps.reduce((out, [form, to]) => out.split(form).join(to), s);
   return async (input, init) => {
     const request = new Request(input, init);

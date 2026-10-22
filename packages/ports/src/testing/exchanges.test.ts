@@ -4,11 +4,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  base64Forms,
-  base64Swaps,
   type Exchange,
   type ExchangeFile,
   exchangeFileProblems,
+  type Hidden,
   liveEnvironment,
   recordingFetch,
   replayExchanges,
@@ -81,10 +80,10 @@ describe("vendor exchanges", () => {
   const recordOf = async (
     url: string,
     answer: Response,
-    replace: Record<string, string> = {},
+    hidden: Hidden = {},
   ): Promise<Exchange> => {
     const into: Exchange[] = [];
-    await recordingFetch((async () => answer) as unknown as typeof fetch, into, replace)(url);
+    await recordingFetch((async () => answer) as unknown as typeof fetch, into, hidden)(url);
     return into[0] as Exchange;
   };
 
@@ -156,7 +155,12 @@ describe("vendor exchanges", () => {
     const { request, response } = await recordOf(
       `https://graph.microsoft.com/v1.0/${tenant}/m?$filter=${encodeURIComponent(`J eq '${encodeURIComponent(join)}'`)}`,
       Response.json({ tenantId: tenant, joinWebUrl: join }),
-      { [tenant]: "00000000-0000-4000-8000-000000000001", [join]: "https://example.com/join" },
+      {
+        replace: {
+          [tenant]: "00000000-0000-4000-8000-000000000001",
+          [join]: "https://example.com/join",
+        },
+      },
     );
     expect(JSON.stringify([request, response])).not.toContain(tenant);
     expect(JSON.stringify([request, response])).not.toContain(encodeURIComponent(join));
@@ -180,22 +184,6 @@ describe("vendor exchanges", () => {
     expect(said).toContain("Risk review");
   });
 
-  it("swaps a value hidden in a base64 id, in each form, for the same form of its placeholder", async () => {
-    const organizer = "dc17674c-81d9-4adb-bfb2-8f6a442e4622";
-    const id = (who: string) => `1*${who}*0**19:meeting_x@thread.v2`;
-    const placeholder = "00000000-0000-4000-8000-000000000002";
-    const [real] = base64Forms(id(organizer));
-    const { request, response } = await recordOf(
-      `https://graph.microsoft.com/v1.0/users/o/onlineMeetings/${real}/transcripts`,
-      Response.json({ value: [{ meetingId: real }] }),
-      base64Swaps(id(organizer), id(placeholder)),
-    );
-    const [swapped] = base64Forms(id(placeholder));
-    expect(request.url).toContain(`/onlineMeetings/${swapped}/`);
-    expect(response.body).toEqual({ value: [{ meetingId: swapped }] });
-    expect(JSON.stringify([request, response])).not.toContain(real);
-  });
-
   it("refuses to write a recording that still holds a live value or a token", () => {
     const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
     const at = pathToFileURL(join(dir, "x.recorded.json"));
@@ -215,11 +203,6 @@ describe("vendor exchanges", () => {
       writeExchanges(at, holding({ t: encodeURIComponent("a b/c") }), { JOIN: "a b/c" }),
     ).toThrow("JOIN");
     expect(() => writeExchanges(at, holding({ t: "xoxb-1-2" }))).toThrow("token");
-    // An id that hides a live value in base64 is refused all the same.
-    const [hidden] = base64Forms("1*T-live-1*0**19:meeting_x@thread.v2");
-    expect(() => writeExchanges(at, holding({ id: hidden }), { TENANT: "T-live-1" })).toThrow(
-      "TENANT",
-    );
     writeExchanges(at, holding({ t: "fine" }), { TENANT: "T-live-1" });
     expect(JSON.parse(readFileSync(at, "utf8")).exchanges).toHaveLength(1);
   });
@@ -238,5 +221,169 @@ describe("vendor exchanges", () => {
     expect(() => liveEnvironment(["A"], { CI: "true", A: "1" })).toThrow("never in CI");
     expect(() => liveEnvironment(["A", "B", "C"], { B: "2" })).toThrow("Set A, C to run");
     expect(liveEnvironment(["A"], { A: "1" })).toEqual({ A: "1" });
+  });
+});
+
+/**
+ * A Graph meeting id as Graph sends it: base64 of `1*<organizer>*0**<thread>`, unpadded, since the
+ * string is 3-aligned, with neither `+` nor `/`.
+ */
+const ORGANIZER = "dc17674c-81d9-4adb-bfb2-8f6a442e4622";
+const THREAD = "19:meeting_MGQ4MDQyNTEtNTQ2NS00YjQxLTlkM2EtZWVkODYxODYzMmY2@thread.v2";
+const idOf = (organizer: string, thread: string) => `1*${organizer}*0**${thread}`;
+const REAL = idOf(ORGANIZER, THREAD);
+const REAL_ID = Buffer.from(REAL).toString("base64");
+/** A placeholder thread exactly as long as the real one, so the id it makes has the same shape. */
+const STAND_IN = idOf(
+  "00000000-0000-4000-8000-000000000002",
+  `19:meeting_${"0".repeat(THREAD.length - "19:meeting_@thread.v2".length)}@thread.v2`,
+);
+const hidden: Hidden = {
+  base64: { [REAL]: STAND_IN },
+  replace: { [ORGANIZER]: "00000000-0000-4000-8000-000000000002" },
+};
+
+/** What `recordingFetch` records of one answer to `url`, hiding what `hidden` names. */
+const recordOne = async (url: string, answer: Response, hide: Hidden): Promise<Exchange> => {
+  const into: Exchange[] = [];
+  await recordingFetch((async () => answer) as unknown as typeof fetch, into, hide)(url);
+  return into[0] as Exchange;
+};
+type Asked = Parameters<typeof fetch>[0];
+
+describe("a meeting id the recorder hides", () => {
+  it("is real-shaped: 3-aligned, so unpadded, its placeholder alike", () => {
+    expect(REAL_ID).not.toMatch(/[=+/]/);
+    expect(Buffer.byteLength(STAND_IN) % 3).toBe(Buffer.byteLength(REAL) % 3);
+  });
+
+  it("refuses a placeholder that would pad unlike the real id, before it records anything", () => {
+    const into: Exchange[] = [];
+    expect(() =>
+      recordingFetch(globalThis.fetch, into, { base64: { [REAL]: `${STAND_IN}x` } }),
+    ).toThrow("modulo 3");
+  });
+
+  const body = {
+    id: REAL_ID,
+    transcriptContentUrl: `https://graph.microsoft.com/v1.0/$metadata#users('o')/onlineMeetings('${REAL_ID}')/transcripts`,
+    prefixed: [`a${REAL_ID}`, `ab${REAL_ID}`, `abc${REAL_ID}`],
+    escaped: encodeURIComponent(`${REAL_ID}=`),
+  };
+
+  it("is swapped wherever it stands: in a path, inside a body's URL, after a prefix of any length, escaped", async () => {
+    const recorded = await recordOne(
+      `https://graph.microsoft.com/v1.0/users/${ORGANIZER}/onlineMeetings/${encodeURIComponent(REAL_ID)}/transcripts`,
+      Response.json(body),
+      hidden,
+    );
+    const said = JSON.stringify(recorded);
+    expect(said).not.toContain(REAL_ID);
+    expect(said).not.toContain(ORGANIZER);
+    const standIn = Buffer.from(STAND_IN).toString("base64");
+    expect(recorded.request.url).toContain(`/onlineMeetings/${standIn}/transcripts`);
+    expect(recorded.response.body).toMatchObject({
+      id: standIn,
+      prefixed: [`a${standIn}`, `ab${standIn}`, `abc${standIn}`],
+    });
+    const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
+    writeExchanges(
+      pathToFileURL(join(dir, "m.recorded.json")),
+      { ...file, exchanges: [recorded] },
+      {
+        ORGANIZER,
+        MEETING_ID: REAL,
+      },
+    );
+  });
+
+  it("is refused at write wherever it is left, by the backstop that decodes each run at every offset", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
+    const at = pathToFileURL(join(dir, "m.recorded.json"));
+    const left = (url: string, held: unknown): ExchangeFile => ({
+      ...file,
+      exchanges: [{ request: { method: "GET", url }, response: { status: 200, body: held } }],
+    });
+    const plainUrl = "https://graph.microsoft.com/v1.0/x";
+    // Only the organizer is forbidden: the id hiding it is a near miss of the swap.
+    for (const [url, held] of [
+      [`https://graph.microsoft.com/v1.0/users/o/onlineMeetings/${REAL_ID}/transcripts`, {}],
+      [plainUrl, { url: body.transcriptContentUrl }],
+      [plainUrl, { v: `a${REAL_ID}` }],
+      [plainUrl, { v: `ab${REAL_ID}` }],
+      [plainUrl, { v: `abc${REAL_ID}` }],
+      [`https://graph.microsoft.com/v1.0/m/${encodeURIComponent(`${REAL_ID}=`)}/t`, {}],
+    ] as const)
+      expect(() => writeExchanges(at, left(url, held), { ORGANIZER }), url).toThrow("ORGANIZER");
+  });
+
+  it("records, then replays: the adapter echoes the placeholder it was given, and every exchange matches", async () => {
+    const vendor = async (input: Asked) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+      if (pathname.endsWith("/onlineMeetings")) return Response.json({ value: [{ id: REAL_ID }] });
+      return pathname.includes(`/${encodeURIComponent(REAL_ID)}/`)
+        ? Response.json({ value: [{ id: "t-1" }] })
+        : new Response(null, { status: 404 });
+    };
+    /** As the adapter asks: the meeting, then its transcripts by the id the meeting answered. */
+    const asks = async (fetch: typeof globalThis.fetch, base: string, organizer: string) => {
+      const found = (await (
+        await fetch(`${base}/v1.0/users/${organizer}/onlineMeetings`)
+      ).json()) as {
+        value: { id: string }[];
+      };
+      const id = found.value[0]?.id ?? "";
+      return fetch(
+        `${base}/v1.0/users/${organizer}/onlineMeetings/${encodeURIComponent(id)}/transcripts`,
+      );
+    };
+    const into: Exchange[] = [];
+    const recording = recordingFetch(vendor as typeof fetch, into, hidden);
+    await asks(recording, "https://graph.microsoft.com", ORGANIZER);
+    const replay = replayExchanges({
+      ...file,
+      hosts: { graph: "https://graph.microsoft.com" },
+      exchanges: into,
+    });
+    const replayed = (request: Asked) =>
+      replay.fetch(request instanceof Request ? request : new Request(String(request)));
+    // The replay asks as the replay test does: for the organizer the recording names.
+    const standIn = "00000000-0000-4000-8000-000000000002";
+    const answered = await asks(replayed as typeof fetch, "http://127.0.0.1/graph", standIn);
+    expect(answered.status).toBe(200);
+    expect(replay.unmatched()).toEqual([]);
+    expect(replay.unused()).toEqual([]);
+  });
+
+  it("writes ordinary content without a false refusal", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
+    const ordinary: ExchangeFile = {
+      ...file,
+      exchanges: [
+        {
+          request: {
+            method: "GET",
+            url: "https://graph.microsoft.com/v1.0/users/00000000-0000-4000-8000-000000000002/onlineMeetings/MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ/transcripts",
+          },
+          response: {
+            status: 200,
+            body: {
+              value: [
+                {
+                  id: "MSMjMCMjNzU3ODc2ZDYtOTcwMi00MDhkLWFkNDItOTE2ZDNmZjkwZGY4",
+                  createdDateTime: "2021-09-16T18:56:00Z",
+                },
+              ],
+              text: "WEBVTT\n\n00:00:16.246 --> 00:00:17.726\n<v A Person>This is a transcript test.</v>\n",
+            },
+          },
+        },
+      ],
+    };
+    writeExchanges(pathToFileURL(join(dir, "o.recorded.json")), ordinary, {
+      ORGANIZER,
+      MEETING_ID: REAL,
+      TENANT: "72f988bf-86f1-41af-91ab-2d7cd011db47",
+    });
   });
 });

@@ -25,7 +25,7 @@ it("posts a card to a real person on Slack and rewrites it, and records the exch
   const exchanges: Exchange[] = [];
   // Before the adapter is imported, so every call it makes goes through the recording.
   globalThis.fetch = recordingFetch(globalThis.fetch, exchanges, {
-    [env.OFRECORD_LIVE_SLACK_USER]: "U00000000",
+    replace: { [env.OFRECORD_LIVE_SLACK_USER]: "U00000000" },
   });
   const { slackChat } = await import("./slack.ts");
   const host = slackHost("slack.com");
