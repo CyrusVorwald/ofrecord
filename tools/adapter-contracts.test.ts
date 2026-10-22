@@ -60,4 +60,13 @@ describe("adapter-contracts", () => {
         `${name}\n${out}`,
       );
   });
+
+  it("refuses a module it cannot resolve, whose types would read as any and implement nothing", () => {
+    const { status, out } = check({
+      "packages/adapters/zz/src/lost.ts":
+        'import { make } from "./gone.ts";\n\nexport const zzLost = make();\n',
+    });
+    assert.equal(status, 1);
+    assert.match(out, /cannot resolve:[\s\S]*lost\.ts: Cannot find module '\.\/gone\.ts'/);
+  });
 });

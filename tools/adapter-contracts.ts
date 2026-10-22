@@ -137,23 +137,48 @@ function implementations(checker: ts.TypeChecker, source: ts.SourceFile, ports: 
   });
 }
 
-/** Each export that implements a port no test in its package runs the contract on. */
-export function uncovered(): { failures: string[]; covered: string[] } {
-  const all = packages();
+/** The compiler options the adapters build with (packages/typescript-config/node.json). */
+function compilerOptions(): ts.CompilerOptions {
+  const config = resolve(import.meta.dirname, "../packages/typescript-config/node.json");
+  const parsed = ts.getParsedCommandLineOfConfigFile(
+    config,
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (d) => {
+        throw new Error(ts.flattenDiagnosticMessageText(d.messageText, " "));
+      },
+    },
+  );
+  if (!parsed) throw new Error(`${config} did not parse.`);
+  return parsed.options;
+}
+
+/** The program over the ports and `modules`, refusing a module it cannot resolve. */
+function programOf(modules: string[]): ts.Program {
   const program = ts.createProgram({
-    rootNames: ["packages/ports/src/index.ts", ...all.flatMap((p) => p.modules)],
+    rootNames: ["packages/ports/src/index.ts", ...modules],
     options: {
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      target: ts.ScriptTarget.ES2023,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      allowImportingTsExtensions: true,
-      resolveJsonModule: true,
+      ...compilerOptions(),
       paths: { "@ofrecord/ports": [resolve("packages/ports/src/index.ts")] },
     },
   });
+  // A module the program cannot find types as `any`, which implements nothing: refuse it.
+  const unresolved = ts
+    .getPreEmitDiagnostics(program)
+    .filter((d) => d.code === 2307)
+    .map(
+      (d) => `${d.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`,
+    );
+  if (unresolved.length)
+    throw new Error(`adapter-contracts cannot resolve:\n  ${unresolved.join("\n  ")}`);
+  return program;
+}
+
+/** Each export that implements a port no test in its package runs the contract on. */
+export function uncovered(): { failures: string[]; covered: string[] } {
+  const all = packages();
+  const program = programOf(all.flatMap((p) => p.modules));
   const checker = program.getTypeChecker();
   const ports = portsIn(program, checker);
   const failures: string[] = [];
