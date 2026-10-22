@@ -110,8 +110,11 @@ export const ENUM_SINCE_KEY = "x-ofrecord-enum-since";
 export const since = <T extends z.ZodType>(schema: T, version: ApiVersion): T =>
   schema.meta({ [SINCE_KEY]: version }) as T;
 
-/** Marks the enum values added after the first API version, each with the API version it arrived in. */
+/**
+ * Marks the enum values added after the first API version, each with the API version it arrived
+ * in; a value the enum does not hold is refused by the compiler.
+ */
 export const enumSince = <T extends z.ZodType>(
   schema: T,
-  values: Readonly<Record<string, ApiVersion>>,
+  values: Readonly<Partial<Record<z.output<T> & string, ApiVersion>>>,
 ): T => schema.meta({ [ENUM_SINCE_KEY]: values }) as T;
