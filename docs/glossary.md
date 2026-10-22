@@ -120,7 +120,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Report template** | A versioned schema plus a mapping from Case data to fields, with the Policy it satisfies. |
 | **Filing** | A produced report sent up an edge. Itself a Case. |
 | **Schedule** | When a Report or Filing is produced and to whom. |
-| **Export** | A CSV, XLSX, or PDF of a Report, stamped with `as_of`, Actor, filters, and version. |
+| **Export** | A CSV, XLSX, or PDF of a Report, stamped with `as_of`, Actor, filters, and version. Also the audit log as CSV, and the whole Organization as one ZIP of its Projects' Audit packages and its own records, each built in the background, downloaded by whoever asked for it for 7 days, and recorded (wave 7). |
 | **`as_of`** | A timestamp parameter on every read of history. Results reflect what was true then. Default now. |
 | **Insight** | A reading of the rows a list's filter keeps: a measure (what is counted or timed), a slice (the groups), and a segment (each group's parts), shown as a graph, a table, or one number, with the rows behind each mark (wave 6). |
 | **Query run** | A stored Insight answer that left the screen: the query, its instant, who read it under what access, the rows it counted, and the numbers, each hashed so it can be replayed (wave 6). |

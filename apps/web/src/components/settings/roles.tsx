@@ -11,7 +11,7 @@ import { SettingsLayout } from "./settings-layout";
 type Role = Output<"list-roles">["items"][number];
 
 /** Who holds a role, each where: "Rowan Reviewer in Purchasing", "Avery Admin across the organization". */
-export function holdersOf(
+function holdersOf(
   role: Role,
   grants: Output<"list-role-grants">["items"],
   names: Map<string, string>,

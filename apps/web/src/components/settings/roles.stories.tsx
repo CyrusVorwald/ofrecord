@@ -27,13 +27,10 @@ const member = (n: number, name: string) => ({
   away_until: null,
   invited_at: null,
 });
+/** A grant in force: who holds which role where, null for across the organization. */
 const grant = (n: number, memberId: string, roleId: string, projectId: string | null) => ({
-  id: id(400 + n),
-  member_id: memberId,
-  role_id: roleId,
-  project_id: projectId,
-  created_at: at,
-  revoked_at: null,
+  ...{ id: id(400 + n), created_at: at, revoked_at: null },
+  ...{ member_id: memberId, role_id: roleId, project_id: projectId },
 });
 
 const meta = {

@@ -9,7 +9,6 @@ import type {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { reservePendingUpload } from "../documents/files.ts";
 import { ASSEMBLE_EXPORT_JOB, assembleKey } from "../exports/names.ts";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -42,7 +41,7 @@ import {
 } from "./manifest.ts";
 import { recordArchive } from "./renewal.ts";
 import { type ArchiveStamp, type PackageSealer, packageSealer } from "./seal.ts";
-import { storeReserved } from "./stored.ts";
+import { putZip, storeReserved } from "./stored.ts";
 import { writeZip, type ZipEntry } from "./zip.ts";
 
 /**
@@ -382,19 +381,9 @@ async function generateAuditPackageJob(
   const packageHash = assembled.manifest.package_hash;
   const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
-  // The bytes' place is reserved in a commit of its own before they are stored, so a process that
-  // dies between storing them and the last commit leaves them to the sweep of unconfirmed uploads,
-  // never orphaned in storage (wave 5 quality: a worker killed there kept the blob).
+  // The bytes' place is reserved in a commit of its own before they are stored (putZip).
   const zipType = "application/zip";
-  const reserved = await worker.transaction((ctx) =>
-    reservePendingUpload(ctx, {
-      documentId: null,
-      projectId: row.project_id,
-      contentType: zipType,
-      sizeBytes: assembled.zip.byteLength,
-    }),
-  );
-  await read.storage.put(reserved.key, assembled.zip, zipType);
+  const reserved = await putZip(worker, read.storage, assembled.zip, row.project_id);
 
   await worker.transaction(async (ctx) => {
     const again = await loadForUpdate(ctx, id);
