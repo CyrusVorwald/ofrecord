@@ -53,6 +53,9 @@ export const remind: Handler<Input<"remind">> = {
       return refusals.remindNotAllowed(actorName(ctx.state.names.actors, ctx.actor.id), name);
     const { asking, lastRemindedAt } = ctx.input;
     if (waitingOn(a).length > 0 && ctx.input.onlyYou) return refusals.remindOnlyYou(name);
+    const [unreached] = ctx.input.unreached;
+    if (unreached && asking.actorIds.length + asking.roles.length === 0)
+      return refusals.remindUnreached(name, actorName(ctx.state.names.actors, unreached));
     if (waitingOn(a).length === 0 || asking.actorIds.length + asking.roles.length === 0)
       return refusals.remindNoOne(name);
     if (lastRemindedAt && ctx.now.getTime() - lastRemindedAt.getTime() < REMIND_EVERY_MS)

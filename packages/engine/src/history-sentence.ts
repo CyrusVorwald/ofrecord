@@ -447,7 +447,10 @@ export function remindedWhom(
   actors: Record<string, string>,
   reader?: string,
 ): string {
-  const people = (reminded?.actor_ids ?? []).map((id) => actorName(actors, id, reader));
+  // In reading order, by name, whatever order their ids sort in.
+  const people = [...(reminded?.actor_ids ?? [])]
+    .sort((a, b) => byCodeUnit(actorName(actors, a), actorName(actors, b)))
+    .map((id) => actorName(actors, id, reader));
   const roles = reminded?.roles ?? [];
   const pools = roles.length
     ? [`the ${joinNames([...roles])} ${roles.length === 1 ? "role" : "roles"}`]

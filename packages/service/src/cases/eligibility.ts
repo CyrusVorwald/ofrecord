@@ -116,7 +116,7 @@ export const caseReaders = (caseId: string): SQL => {
     granted(sql`m.actor_id`, sql`c.project_id`, permits(permission));
   return sql`(SELECT m.actor_id, a.display_name FROM cases c, members m JOIN actors a ON a.id = m.actor_id
      WHERE c.id = ${caseId} AND m.status = 'active' AND a.disabled_at IS NULL AND ${may("project.read")}
-       AND (${may(readAllCases)} OR m.actor_id = c.created_by_actor_id
+       AND (${may(readAllCases)} OR m.actor_id = ${starterOf(sql`c`)}
          OR m.actor_id IN (SELECT assignee_actor_id FROM assignments WHERE case_id = c.id AND assignee_actor_id IS NOT NULL)
          OR m.actor_id IN (SELECT actor_id FROM decisions WHERE case_id = c.id))) r`;
 };

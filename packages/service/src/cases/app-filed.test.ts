@@ -1,6 +1,9 @@
 import type { AppManifest, HistoryEntryPublic } from "@ofrecord/schemas";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildBundle } from "../audit-package/bundle.ts";
+import { rows } from "../session/index.ts";
 import {
   createHarness,
   failure,
@@ -99,6 +102,29 @@ describe.skipIf(!hasDatabase())("a case an App files", () => {
       project_id: h.organization.projectId,
       case_id: started.case.id,
     });
+    // The Member reads it as its starter wherever a reader is asked: a mention reaches them,
+    // and as a follower they hear of a comment, though they hold no read_all and no pool names them.
+    const noticesTo = (caseId: string) =>
+      h.sql("system", (tx) =>
+        rows<{ kind: string; drop_reason: string | null; requirement_id: string | null }>(
+          tx,
+          sql`SELECT n.kind, n.drop_reason, cr.requirement_id FROM notifications n
+                LEFT JOIN assignments a ON a.id = n.assignment_id
+                LEFT JOIN case_requirements cr ON cr.id = a.case_requirement_id
+               WHERE n.case_id = ${caseId} AND n.actor_id = ${requester} ORDER BY n.created_at`,
+        ),
+      );
+    const comment = (body: string) =>
+      h.run("create-comment", "admin", { case_id: started.case.id, body });
+    await comment(`Over to ${mentionMarkdown("Riley Requester", requester)}.`);
+    await comment("A comment for whoever follows the case.");
+    await h.drain();
+    const heard = (await noticesTo(started.case.id)).filter((n) => n.kind !== "assigned");
+    // The comment's notice is theirs as a follower; the default preference keeps it from mail.
+    expect(heard.map((n) => [n.kind, n.drop_reason])).toEqual([
+      ["mentioned", null],
+      ["commented", "preference"],
+    ]);
     // Only an App files for someone else.
     expect(
       (
@@ -114,5 +140,25 @@ describe.skipIf(!hasDatabase())("a case an App files", () => {
     );
     expect(read.uninstalling.filed_cases).toBe(1);
     expect(read.uninstalling.confirmation).toContain("the 1 open case it filed goes on without it");
+    // Separation of duties bars the Member filed for as the case's submitter: holding Finance,
+    // Budget review still never asks or tells them, from the start on.
+    await h.grantRole("requester", "Finance");
+    const barred = await h.run<StartedCase>("start-case", app, {
+      ...filing,
+      intake_values: { ...filing.intake_values, amount: { amount: "30000", currency: "USD" } },
+      requested_for: requester,
+    });
+    await h.bindQuoteAndJustification(barred.case.id);
+    await h.decide("requester", barred.case.id, "documents", "Submit");
+    await h.drain();
+    const reviews = await h.run<{
+      evaluation: { requirements: { id: string; status: string; waitingOn: string[] }[] };
+    }>("get-case", "admin", { project_id: h.organization.projectId, case_id: barred.case.id });
+    const budget = reviews.evaluation.requirements.find((r) => r.id === "budget");
+    expect(budget?.status).toBe("open");
+    expect(budget?.waitingOn).toEqual([h.people.reviewer.id]);
+    const assigned = (await noticesTo(barred.case.id)).filter((n) => n.kind === "assigned");
+    expect(assigned.map((n) => n.requirement_id)).toEqual(["documents"]);
+    await h.revokeGrants("requester", { role: "Finance" });
   });
 });

@@ -212,6 +212,12 @@ export const refusals = {
       "remind-no-one",
       `${capitalize(requirement)} waits only on you, so there is no one else to remind.`,
     ),
+  /** It waits on an App or an Agent alone, and no one is there to be told in its place. */
+  remindUnreached: (requirement: string, actor: string) =>
+    refusal(
+      "remind-no-one",
+      `${capitalize(requirement)} waits on ${actor}, which no reminder reaches.`,
+    ),
   remindTooSoon: (requirement: string) =>
     refusal(
       "remind-too-soon",

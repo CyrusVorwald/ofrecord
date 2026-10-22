@@ -102,7 +102,7 @@ import { entryInstant } from "./instant.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
 import { repairProjections } from "./projections.ts";
-import { personsAmong, type RemindedAssignment, remindTargets } from "./remind.ts";
+import { type RemindedAssignment, readRemindTargets } from "./remind.ts";
 import { starterIdOf } from "./starter.ts";
 
 type ConfirmationVars = Record<string, string | number | undefined>;
@@ -889,12 +889,12 @@ const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loa
   const requirement = evaluate(loaded.state, ctx.now, undefined, ctx.actor.id).requirements.find(
     (r) => r.id === b.requirement_id,
   );
-  const waitingOn = requirement?.waitingOn ?? [];
-  const targets = remindTargets({
+  const targets = await readRemindTargets(ctx.tx, {
+    loaded,
     open,
-    waitingOn,
-    persons: await personsAmong(ctx.tx, waitingOn),
+    requirement,
     self: ctx.actor.id,
+    now: ctx.now,
   });
   const { asking } = targets;
   vars.recipients = remindedWhom(
@@ -909,6 +909,7 @@ const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loa
       startedByActor: starterIdOf(loaded.row) === ctx.actor.id,
       asking,
       onlyYou: targets.onlyYou,
+      unreached: targets.unreached,
       lastRemindedAt: last?.at ?? null,
     },
     async afterPersist(after, historyId) {

@@ -76,6 +76,11 @@ export const HistoryEntryPublic = z
     attribute_value_id: z.string().nullable(),
     actor_id: z.string(),
     authority: authorityEnum(),
+    /**
+     * Whom the Actor acted for, read with `command`: on `decide` and `reconfirm`, the delegator a
+     * delegate decided for (`authority` `delegation`, 2); on `start_case`, the Member an App filed
+     * the Case for (`requested_for`, wave 7), its starter. Null when they acted for themselves.
+     */
     on_behalf_of_actor_id: z.string().nullable(),
     channel: Channel,
     reason: z.string().nullable(),
