@@ -11,6 +11,7 @@ import {
   referencesOf,
   withoutCiteLinks,
 } from "@ofrecord/schemas";
+import { commentCitations } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { invalidFields } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
@@ -101,11 +102,12 @@ export const pageCitations = (doc: PageDoc): Citation[] =>
   }));
 
 /**
- * The citations written in a Comment's or a reason's Markdown, each with its quote: the cited span
- * as the writer reads it now, so its hash is the target's when written.
+ * The citations written in a Comment's Markdown or a reason, each with its quote: the cited span as
+ * the writer reads it now, so its hash is the target's when written. A Comment's are the ones its
+ * reader draws, never a link it shows as code; a reason is plain text with cite links.
  */
-async function textCitations(tx: Tx, text: string): Promise<Citation[]> {
-  const written = citationsIn(text);
+async function textCitations(tx: Tx, source: CitingSource, text: string): Promise<Citation[]> {
+  const written = source.kind === "comment_version" ? commentCitations(text) : citationsIn(text);
   if (written.length === 0) return [];
   const resolved = await resolveTargets(tx, written);
   return written.map((c) => {
@@ -128,7 +130,7 @@ export async function referencesOfText(
   text: string,
   field: string,
 ): Promise<void> {
-  const found = await textCitations(ctx.tx, text);
+  const found = await textCitations(ctx.tx, source, text);
   if (found.length === 0) return;
   await requireCitable(ctx.tx, found, field);
   await writeReferences(ctx, source, found);

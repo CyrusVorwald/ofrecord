@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { commentMarkdown, commentPlainText, commentTree, mentionIds } from "./comment-markdown.ts";
+import {
+  type CommentNode,
+  commentCitations,
+  commentMarkdown,
+  commentPlainText,
+  commentTree,
+  mentionIds,
+} from "./comment-markdown.ts";
 import { mentionMarkdown } from "./comment-text.ts";
 
 const ADA = "0190a000-0000-7000-8000-0000000000a1";
@@ -166,5 +173,36 @@ describe("the comment markdown", () => {
       "const a = 1;",
       "const b = 2;",
     ]);
+  });
+});
+
+// A Comment's citations are the ones its reader draws (schemas B-3), so Cited by and the read check
+// never disagree with the comment as shown.
+describe("a comment's citations", () => {
+  const POLICY = "0190a000-0000-7000-8000-0000000000c1";
+  const cite = `[Policy](cite:policy_version/${POLICY})`;
+  const drawn = (body: string) =>
+    commentTree(body)
+      .flatMap(function all(n): CommentNode[] {
+        return typeof n === "string" || !("children" in n) ? [n] : [n, ...n.children.flatMap(all)];
+      })
+      .filter((n) => typeof n !== "string" && "citation" in n).length;
+  it.each([
+    [`See ${cite}.`, 1],
+    [`\`${cite}\``, 0],
+    [`    ${cite}`, 0],
+    [`\\\\${cite}`, 1],
+    [`\\${cite}`, 0],
+    [`${cite} and ${cite}`, 2],
+  ])("%j: %i, as drawn", (body, count) => {
+    expect(drawn(body)).toBe(count);
+    expect(commentCitations(body)).toHaveLength(count);
+  });
+
+  it("keeps each citation's place in the text", () => {
+    const body = `\`${cite}\` then ${cite}`;
+    const [found] = commentCitations(body);
+    expect(found && body.slice(found.start, found.end)).toBe(cite);
+    expect(found?.label).toBe("Policy");
   });
 });

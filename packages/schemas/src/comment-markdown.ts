@@ -1,6 +1,6 @@
 import MarkdownIt, { type Token } from "markdown-it";
 import { MENTION_SCHEME } from "./comment-text.ts";
-import { isAllowedLink, parseCiteLink } from "./page-text.ts";
+import { citationsIn, isAllowedLink, parseCiteLink, type WrittenCitation } from "./page-text.ts";
 import { UUID } from "./uuid.ts";
 
 /**
@@ -183,6 +183,29 @@ export const mentionIds = (body: string): string[] => [
       .flatMap((t) => (t.type === "mention" ? [mentionId(t)] : [])),
   ),
 ];
+
+/** How many citations the comment reader draws in a body. */
+const drawnCitations = (body: string) =>
+  commentMarkdown
+    .parse(body, {})
+    .flatMap((block) => block.children ?? [])
+    .filter((t) => t.type === "citation").length;
+
+/**
+ * The citations a Comment's reader draws, each with its place and label in the body: the cite links
+ * the text holds (`citationsIn`) that the Markdown draws as citations, not as code or text. The
+ * reader keeps no place for an inline token, so each link is tried by breaking it alone and seeing
+ * whether one citation fewer is drawn.
+ */
+export function commentCitations(body: string): WrittenCitation[] {
+  const written = citationsIn(body);
+  if (written.length === 0) return [];
+  const all = drawnCitations(body);
+  return written.filter((c) => {
+    const at = body.indexOf("](cite:", c.start) + 2;
+    return drawnCitations(`${body.slice(0, at)}x${body.slice(at)}`) === all - 1;
+  });
+}
 
 const blockTags = new Set<CommentTag>(["p", "ul", "ol", "blockquote", "pre"]);
 

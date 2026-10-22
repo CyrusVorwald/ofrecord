@@ -282,7 +282,10 @@ export function citationsIn(text: string): WrittenCitation[] {
   const out: WrittenCitation[] = [];
   for (const m of text.matchAll(WRITTEN)) {
     const at = m.index ?? 0;
-    if (at > 0 && text[at - 1] === "\\") continue;
+    // A bracket after an odd run of backslashes is escaped; after an even one, the backslashes are.
+    let slashes = 0;
+    while (text[at - 1 - slashes] === "\\") slashes++;
+    if (slashes % 2 === 1) continue;
     const target = parseCiteLink(m[2] as string);
     if (!target) continue;
     const label = (m[1] as string).replace(/\\(.)/g, "$1");
