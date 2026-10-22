@@ -118,7 +118,7 @@ export interface Worker {
 }
 
 /** What one maintenance run did, by count. */
-export type Maintenance = Awaited<ReturnType<typeof purge>> & {
+type Maintenance = Awaited<ReturnType<typeof purge>> & {
   /** Leases that lapsed, each settled as a failed attempt (G-1). */
   lapsed: number;
   /** A person's unsent words untouched for 30 days (wave 4). */
