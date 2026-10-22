@@ -30,8 +30,7 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {",
     "packages/service/src/cases/start-case.ts: async function resolveRecord(",
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {",
-    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {",
-    "tools/banned-words.ts: const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {"
+    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {"
   ],
   "scores": {
     "apps/api/src/events.test.ts: void (async () => {": 24,
@@ -62,8 +61,7 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {": 20,
     "packages/service/src/cases/start-case.ts: async function resolveRecord(": 31,
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {": 19,
-    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27,
-    "tools/banned-words.ts: const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {": 16
+    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27
   },
   "importCycles": [
     "apps/web/src/routeTree.gen.ts",

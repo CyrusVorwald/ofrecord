@@ -1,0 +1,9 @@
+language js
+
+or {
+  JsLiteralMemberName(),
+  JsShorthandPropertyObjectMember()
+} as $n where {
+  $n <: r"(?s)(?:(?:.*_)?(?:step|STEP)|(?:.*[a-z0-9])?Step)s?(?:[_A-Z].*)?",
+  register_diagnostic(span=$n, message="The glossary bans this word in an API field.", severity="error")
+}

@@ -596,7 +596,7 @@ There is no separate operation to submit past a held Check. The reason travels o
 | A13 | Submitted text cannot become a question, and a planted instruction never lets a Check decide | A | the port contract suite's state-only assertion; service test `checks/steering.test.ts` with planted-instruction fixtures asserts `steering_suspected` and no Decision |
 | A14 | Nothing but the named inputs leaves the deployment | A | service test `checks/privacy.test.ts` with a recording adapter asserts the request holds no id, name, or email outside the named inputs |
 | A15 | A model outage never blocks an `advise` submit, and a `require` submit goes through with a reason | A | service test with an adapter that never answers; asserts the time limit and the stored run |
-| A16 | No sentence of the slice contains a banned word | A | a fixture per sentence; `pnpm banned-words`; the Audit package scan |
+| A16 | No sentence of the slice contains a banned word | A | a fixture per sentence; the banned-word plugins in `pnpm check`; the Audit package scan |
 | A17 | `check_runs` is isolated by Project and cannot be edited | A | schema suite: RLS test as each role; immutability test line |
 | A18 | Changing the model is configuration | A | `pnpm adapter-contracts` over two adapters; a service test swaps the adapter and asserts the runs name the new model and proving starts |
 
