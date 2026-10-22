@@ -147,4 +147,33 @@ describe("google calendar", () => {
     }
     expect(asked.filter((p) => p.includes("/oauth/token"))).toHaveLength(1);
   });
+
+  it("drops an access token Google answers 401 to, and reads once more with a new one", async () => {
+    const asked: string[] = [];
+    let refuseOnce = true;
+    const google = port();
+    const redirectUri = `${origin}/cb`;
+    const granted = await google.exchange({
+      code: await signIn(redirectUri),
+      verifier,
+      redirectUri,
+    });
+    const grant = { refreshToken: granted.refreshToken };
+    const range = { from: new Date("2026-10-15T00:00:00Z"), to: new Date("2026-10-29T00:00:00Z") };
+    handle = async (request) => {
+      const path = new URL(request.url).pathname;
+      asked.push(path);
+      if (path.endsWith("/events") && refuseOnce) {
+        refuseOnce = false;
+        return Response.json({ error: { code: 401 } }, { status: 401 });
+      }
+      return fake.surface.fetch(request);
+    };
+    try {
+      expect((await google.events({ grant, ...range })).length).toBeGreaterThan(0);
+    } finally {
+      handle = (request) => fake.surface.fetch(request);
+    }
+    expect(asked.filter((p) => p.endsWith("/oauth/token"))).toHaveLength(2);
+  });
 });
