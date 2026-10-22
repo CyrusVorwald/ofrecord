@@ -206,6 +206,12 @@ export const refusals = {
       "remind-no-one",
       `${capitalize(requirement)} waits on no one, so there is no one to remind.`,
     ),
+  /** A person is never reminded of their own work: it waits on the one reminding alone. */
+  remindOnlyYou: (requirement: string) =>
+    refusal(
+      "remind-no-one",
+      `${capitalize(requirement)} waits only on you, so there is no one else to remind.`,
+    ),
   remindTooSoon: (requirement: string) =>
     refusal(
       "remind-too-soon",

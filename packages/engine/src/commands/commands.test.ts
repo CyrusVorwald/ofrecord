@@ -1303,6 +1303,7 @@ describe("remind", () => {
     requirementId,
     startedByActor: false,
     asking,
+    onlyYou: false,
     lastRemindedAt: null,
     ...extra,
   });
@@ -1343,6 +1344,12 @@ describe("remind", () => {
     });
     const none = remindOf("budget", { asking: { actorIds: [], roles: [] } });
     expect(refused(s, none, actors.kim).code).toBe("remind-no-one");
+    // A person is never reminded of their own work: waiting on them alone, it says so plainly.
+    const yours = remindOf("budget", { asking: { actorIds: [], roles: [] }, onlyYou: true });
+    expect(refused(s, yours, actors.kim)).toEqual({
+      code: "remind-no-one",
+      message: "Budget review waits only on you, so there is no one else to remind.",
+    });
     const soon = remindOf("budget", { lastRemindedAt: at(9) });
     expect(refused(s, soon, actors.kim)).toEqual({
       code: "remind-too-soon",

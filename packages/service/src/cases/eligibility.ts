@@ -5,6 +5,7 @@ import { grantsInForce, readAllCases } from "../permissions.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
+import { starterOf } from "./starter.ts";
 
 /**
  * Whether the Actor holds what `what` asks of a grant in force now, or at `at`, in the Project or
@@ -51,10 +52,6 @@ export const delegationStands = (instant: Date): SQL => {
 };
 
 export const uuid = (id: string): SQL => sql`${id}::uuid`;
-
-/** Whom a Case's Role pools ask as its starter: the Member an App filed it for, else who started it. */
-export const starterOf = (c: SQL): SQL =>
-  sql`COALESCE(${c}.requested_for_actor_id, ${c}.created_by_actor_id)`;
 
 /**
  * Whether open Assignment `a` of Case `c` asks anyone: it names an Actor, or its pool asks an

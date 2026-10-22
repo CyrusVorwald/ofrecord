@@ -20,6 +20,7 @@ import { assignmentsAsOf, decisionsAsOf } from "../cases/as-of.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { evidenceColumns } from "../cases/rows.ts";
+import { starterIdOf } from "../cases/starter.ts";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import {
   hidden,
@@ -874,7 +875,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   });
 
   const named = actorIdsNamed({
-    startedBy: row.created_by_actor_id,
+    startedBy: starterIdOf(row),
     history,
     details,
     decisions,
@@ -933,7 +934,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     process,
     process_version_id: row.process_version_id,
     started_at: row.started_at,
-    started_by_actor_id: row.created_by_actor_id,
+    started_by_actor_id: starterIdOf(row),
     ended_at: row.ended_at,
     final_state: row.final_state,
     requirements_as_of: requirementsAsOf,

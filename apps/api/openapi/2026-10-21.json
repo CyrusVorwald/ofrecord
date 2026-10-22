@@ -2728,12 +2728,12 @@
           "created_at",
           "updated_at",
           "created_by_actor_id",
+          "started_by_actor_id",
           "external_ref",
           "title",
           "process_name",
           "summary",
-          "unread_comments",
-          "started_by_actor_id"
+          "unread_comments"
         ],
         "type": "object"
       },
@@ -2944,6 +2944,10 @@
           "started_at": {
             "type": "string"
           },
+          "started_by_actor_id": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "updated_at": {
             "type": "string"
           },
@@ -2966,6 +2970,7 @@
           "created_at",
           "updated_at",
           "created_by_actor_id",
+          "started_by_actor_id",
           "external_ref"
         ],
         "type": "object"
@@ -21451,7 +21456,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "Wave 7 settings-core adds to API version 2026-10-21: export-members, update-organization, delegate-across-projects, members' joined, last seen, away, and last invitation, a webhook's failing_since, a delegation's group and time zone, and a reason on grants, revokes, and delegations.",
+      "reason": "API version 2026-10-21 has not been released to any client outside OfRecord, so its snapshot takes the case lists follow-up: every Case row names its starter, and Remind never tells or names the person reminding.",
       "date": "2026-10-22"
     }
   },
@@ -56073,7 +56078,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remind": {
       "post": {
-        "description": "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members. A dry run names whom it would remind.",
+        "description": "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members, and the person reminding is never told or named. A dry run names whom it would remind.",
         "operationId": "remind",
         "parameters": [
           {

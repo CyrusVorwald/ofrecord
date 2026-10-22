@@ -5,6 +5,7 @@
 import { type SQL, sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import { one, type Tx } from "../session/index.ts";
+import { starterOf } from "./starter.ts";
 
 /** The Case a write or read names in its Project, which the session sees, or not found. */
 export async function caseIn(tx: Tx, input: { project_id: string; case_id: string }) {
@@ -18,7 +19,7 @@ export async function caseIn(tx: Tx, input: { project_id: string; case_id: strin
 
 /** The Case columns under a table alias; `version` is a bigint, cast so it arrives as a number. */
 export const caseColumnsOf = (t: SQL) =>
-  sql`${t}.id, ${t}.project_id, ${t}.process_id, ${t}.process_version_id, ${t}.record_id, ${t}.intake_form_response_id, ${t}.number, ${t}.version::int AS version, ${t}.final_state, ${t}.started_at, ${t}.ended_at, ${t}.created_at, ${t}.updated_at, ${t}.created_by_actor_id, ${t}.requested_for_actor_id,
+  sql`${t}.id, ${t}.project_id, ${t}.process_id, ${t}.process_version_id, ${t}.record_id, ${t}.intake_form_response_id, ${t}.number, ${t}.version::int AS version, ${t}.final_state, ${t}.started_at, ${t}.ended_at, ${t}.created_at, ${t}.updated_at, ${t}.created_by_actor_id, ${t}.requested_for_actor_id, ${starterOf(t)} AS started_by_actor_id,
     CASE WHEN ${t}.external_source IS NULL THEN NULL ELSE jsonb_build_object('source', ${t}.external_source, 'id', ${t}.external_id, 'url', ${t}.external_url, 'app', ${t}.external_app) END AS external_ref`;
 export const caseColumns = caseColumnsOf(sql`cases`);
 

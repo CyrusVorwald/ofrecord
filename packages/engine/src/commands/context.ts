@@ -82,6 +82,8 @@ export type CommandInput =
       requirementId: string;
       startedByActor: boolean;
       asking: { actorIds: string[]; roles: string[] };
+      /** It waits on the person reminding alone, whom a reminder never tells. */
+      onlyYou: boolean;
       /** When this person last reminded about this Requirement, from the Case's history. */
       lastRemindedAt: Date | null;
     }

@@ -9,6 +9,7 @@ import { blockTexts, type PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { type SQL, sql } from "drizzle-orm";
 import { caseTitleSearch } from "../cases/reads.ts";
+import { starterOf } from "../cases/starter.ts";
 import { notFound, refused } from "../errors.ts";
 import { resolveTargets, targetKey } from "../pages/targets.ts";
 import { runAs } from "../registry/context.ts";
@@ -219,7 +220,7 @@ function searchRecords(ctx: Ctx, q: string): Promise<Hit[]> {
         UNION ALL
         (SELECT 'case', c.id, 'Case ' || c.number || ': ' || c.title,
                c.final_state, c.project_id, c.id, c.ended_at,
-               ${outsideBy(sql`c.created_by_actor_id`)}, NULL, NULL, NULL,
+               ${outsideBy(starterOf(sql`c`))}, NULL, NULL, NULL,
                ${rank(sql`c.search_vector`)} AS rank
           FROM cases c
          WHERE c.final_state IS NOT NULL AND ${caseTitleSearch(q)}

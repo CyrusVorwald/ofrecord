@@ -13,9 +13,9 @@ import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
-import { caseReaders, starterOf } from "../cases/eligibility.ts";
+import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { causeSentence, type StoredCause } from "../cases/no-one.ts";
+import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
 import { commentNow } from "../comments/reads.ts";
@@ -395,38 +395,25 @@ export async function noticeManualReminder(
   ctx: OperationContext,
   input: {
     loaded: LoadedCase;
-    requirement: Evaluation["requirements"][number];
-    assignments: { id: string; assignee_actor_id: string | null }[];
+    /** Whom `remindTargets` gave, the same people the history entry names. */
+    recipients: readonly { actorId: string; assignmentId: string }[];
     historyId: string;
   },
-): Promise<string[]> {
-  const asking = new Map<string, string>();
-  for (const a of input.assignments)
-    for (const actorId of recipientsOf(a.assignee_actor_id, input.requirement))
-      if (!asking.has(actorId)) asking.set(actorId, a.id);
-  const recipients = await deadlineRecipientsOf(ctx, input.loaded, input.requirement.id, [
-    ...asking.keys(),
-  ]);
-  const first = input.assignments[0]?.id;
-  const notices = recipients.flatMap((actorId) => {
-    const assignmentId = asking.get(actorId) ?? first;
-    return assignmentId
-      ? [
-          {
-            kind: "reminder" as const,
-            key: `reminder:${input.historyId}:${actorId}`,
-            actorId,
-            projectId: input.loaded.projectId,
-            caseId: input.loaded.row.id,
-            assignmentId,
-            // Who reminded them, which the notice and the inbox name (wave 7).
-            detail: { by_actor_id: ctx.actor.id },
-          },
-        ]
-      : [];
-  });
-  await createNotices(ctx.tx, scopeOf(ctx), notices);
-  return recipients;
+): Promise<void> {
+  await createNotices(
+    ctx.tx,
+    scopeOf(ctx),
+    input.recipients.map(({ actorId, assignmentId }) => ({
+      kind: "reminder" as const,
+      key: noticeKey.of("reminder", input.historyId, actorId),
+      actorId,
+      projectId: input.loaded.projectId,
+      caseId: input.loaded.row.id,
+      assignmentId,
+      // Who reminded them, which the notice and the inbox name (wave 7).
+      detail: { by_actor_id: ctx.actor.id },
+    })),
+  );
 }
 
 /**
@@ -753,9 +740,9 @@ async function unattendedContent(
 ): Promise<CaseNoticeRead> {
   const caseId = notice.case_id as string;
   const requirementId = String(notice.detail.requirement_id);
-  const still = await one<{ cause: StoredCause | null; starter: string }>(
+  const still = await one<{ cause: StoredCause | null }>(
     ctx.tx,
-    sql`SELECT cr.unattended_cause AS cause, ${starterOf(sql`c`)} AS starter
+    sql`SELECT cr.unattended_cause AS cause
           FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
          WHERE cr.case_id = ${caseId} AND cr.requirement_id = ${requirementId}
            AND cr.unattended_since IS NOT NULL AND c.final_state IS NULL`,
@@ -769,7 +756,7 @@ async function unattendedContent(
       kind: "no_one_able",
       case: heading,
       requirement: String(notice.detail.requirement_name ?? requirementId),
-      cause: causeSentence(still.cause, await actorNames(ctx.tx, [still.starter])),
+      cause: causeSentence(still.cause, await actorNames(ctx.tx, causeActorIds(still.cause))),
     },
     page: `${path}?${new URLSearchParams({ requirement: requirementId })}`,
   };

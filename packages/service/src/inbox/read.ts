@@ -4,8 +4,7 @@ import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import type { InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
 import { sql } from "drizzle-orm";
 import { caseOverdue } from "../cases/case-predicates.ts";
-import { starterOf } from "../cases/eligibility.ts";
-import { causeSentence, type StoredCause } from "../cases/no-one.ts";
+import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { definitionsOf, rowCatalog } from "../cases/reads.ts";
 import { commentsNow } from "../comments/reads.ts";
 import { actorNames, labelled, type NamedActor } from "../members.ts";
@@ -103,16 +102,13 @@ async function requirementNames(tx: Tx, cases: Map<string, CaseRow>, notices: No
     spec: never;
     name: string | null;
     cause: StoredCause | null;
-    starter: string;
   }>(
     tx,
-    sql`SELECT cr.case_id, cr.requirement_id, cr.spec, cr.name, cr.unattended_cause AS cause, ${starterOf(sql`c`)} AS starter
-          FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+    sql`SELECT cr.case_id, cr.requirement_id, cr.spec, cr.name, cr.unattended_cause AS cause
+          FROM case_requirements cr
          WHERE cr.case_id = ANY(${uuidArray([...cases.keys()])})`,
   );
-  const starters = await actorNames(tx, [
-    ...new Set(named.flatMap((r) => (r.cause ? [r.starter] : []))),
-  ]);
+  const starters = await actorNames(tx, [...new Set(named.flatMap((r) => causeActorIds(r.cause)))]);
   const causes = new Map(
     named.flatMap((r) =>
       r.cause

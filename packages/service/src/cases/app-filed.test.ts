@@ -1,5 +1,6 @@
-import type { AppManifest } from "@ofrecord/schemas";
+import type { AppManifest, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildBundle } from "../audit-package/bundle.ts";
 import {
   createHarness,
   failure,
@@ -7,10 +8,12 @@ import {
   hasDatabase,
   type StartedCase,
 } from "../testing/harness.ts";
+import { readCaseHeading } from "./summary.ts";
 
 /**
  * A Case an App files (wave 5 exploratory X-S8): filed for a Member, its Role pools ask that
- * Member as its starter, so its submission waits on them, and uninstalling the App counts it.
+ * Member as its starter, so its submission waits on them, every read names them as who started it,
+ * and uninstalling the App counts it.
  */
 const manifest: AppManifest = {
   slug: "expense-filer",
@@ -65,6 +68,32 @@ describe.skipIf(!hasDatabase())("a case an App files", () => {
     expect(detail.evaluation.requirements.find((r) => r.id === "documents")?.waitingOn).toEqual([
       h.people.requester.id,
     ]);
+    // Every place that names the starter names the Member, by the one rule (`starterIdOf`), and the
+    // history says who pressed Start and for whom.
+    const requester = h.people.requester.id;
+    expect(started.case.started_by_actor_id).toBe(requester);
+    const listed = await h.run<{ items: { id: string; started_by_actor_id: string }[] }>(
+      "list-cases",
+      "admin",
+      { project_id: h.organization.projectId },
+    );
+    expect(listed.items.find((c) => c.id === started.case.id)?.started_by_actor_id).toBe(requester);
+    const history = await h.run<{ items: HistoryEntryPublic[] }>("get-case-history", "admin", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+    });
+    expect(history.items[0]?.on_behalf_of_actor_id).toBe(requester);
+    expect(history.items[0]?.sentence).toBe("Expense filer started the case for Riley Requester.");
+    const heading = await h.sql("admin", (tx) => readCaseHeading(tx, started.case.id));
+    expect(heading.started).toMatch(/^Started by Riley Requester on /);
+    const bundle = await h.sql("admin", (tx) =>
+      buildBundle(tx, {
+        caseId: started.case.id,
+        projectId: h.organization.projectId,
+        asOf: new Date(),
+      }),
+    );
+    expect(bundle.cases[0]?.started_by_actor_id).toBe(requester);
     // The Member reads the Case filed for them.
     await h.run("get-case", "requester", {
       project_id: h.organization.projectId,

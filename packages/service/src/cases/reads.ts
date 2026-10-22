@@ -86,7 +86,7 @@ import { withHistorySentences } from "./history-names.ts";
 import { columnValues } from "./list-columns.ts";
 import { caseListDisplay } from "./list-display.ts";
 import { loadCase, loadCases } from "./load-state.ts";
-import { causeSentence, type StoredCause } from "./no-one.ts";
+import { causeActorIds, causeSentence, type StoredCause } from "./no-one.ts";
 import {
   assignmentColumns,
   assignmentOpenedAt,
@@ -95,6 +95,7 @@ import {
   historyColumns,
   historyCutAt,
 } from "./rows.ts";
+import { starterOf } from "./starter.ts";
 import { caseFactsOf } from "./summary.ts";
 import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
 
@@ -225,7 +226,7 @@ const caseColumnsAt = (env: ListEnv) => {
   return sql`c.id, c.project_id, c.process_id, COALESCE(last.process_version_id, c.process_version_id) AS process_version_id, c.record_id, c.intake_form_response_id, c.number,
     (SELECT COALESCE(max(h.sequence), 0)::int FROM case_history h WHERE h.case_id = c.id AND h.occurred_at <= ${at}) AS version,
     CASE WHEN ${endedAt(env)} THEN c.final_state END AS final_state, c.started_at, CASE WHEN ${endedAt(env)} THEN c.ended_at END AS ended_at, c.created_at,
-    COALESCE((SELECT max(h.occurred_at) FROM case_history h WHERE h.case_id = c.id AND h.occurred_at <= ${at}), c.created_at) AS updated_at, c.created_by_actor_id, c.requested_for_actor_id,
+    COALESCE((SELECT max(h.occurred_at) FROM case_history h WHERE h.case_id = c.id AND h.occurred_at <= ${at}), c.created_at) AS updated_at, c.created_by_actor_id, c.requested_for_actor_id, ${starterOf(sql`c`)} AS started_by_actor_id,
     CASE WHEN c.external_source IS NULL THEN NULL ELSE jsonb_build_object('source', c.external_source, 'id', c.external_id, 'url', c.external_url, 'app', c.external_app) END AS external_ref`;
 };
 
@@ -268,10 +269,6 @@ export const caseListRows = (
                GROUP BY cr.id
             ) q
         ) o ON true`;
-
-/** Whom a Case's Role pools ask as its starter: the Member an App filed it for, else who started it. */
-const starterIdOf = (c: { created_by_actor_id: string; requested_for_actor_id: string | null }) =>
-  c.requested_for_actor_id ?? c.created_by_actor_id;
 
 /** Whether a Requirement's deadline is a day: counted from a fact or in business days. */
 const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"> | undefined) =>
@@ -340,9 +337,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
     ...new Set(
       found.flatMap((c) => [
         ...c.open_requirements.flatMap((q) => q.actor_ids),
-        ...c.open_requirements.flatMap((q) =>
-          q.cause?.kind === "starter_only" ? [q.cause.starter_actor_id] : [],
-        ),
+        ...c.open_requirements.flatMap((q) => causeActorIds(q.cause ?? null)),
       ]),
     ),
   ];
@@ -383,7 +378,6 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
       return {
         ...row,
         process_name,
-        started_by_actor_id: starterIdOf(row),
         summary: { active_stages, open_requirements: requirements, overdue, following },
       };
     },

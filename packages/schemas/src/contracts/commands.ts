@@ -364,8 +364,8 @@ export const migrateCase = commandContract({
 /**
  * Ramp's Remind (wave 7, CL-3): tells the people a requirement waits on that it still does, by a
  * notice now, recorded on the case. Whoever started the case or someone who manages assignments,
- * once a day, counted against the organization's cap on the requirement's assignments. A dry run
- * names whom it would remind.
+ * once a day, apart from the scheduled reminders and their cap (DECISIONS.md). A dry run names whom
+ * it would remind.
  */
 export const remind = commandContract({
   name: "remind",
@@ -374,7 +374,7 @@ export const remind = commandContract({
   permissions: ["project.read"],
   confirmation: "Reminding {recipients} about {requirement} sends a notice now.",
   description:
-    "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members. A dry run names whom it would remind.",
+    "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members, and the person reminding is never told or named. A dry run names whom it would remind.",
   errors: [
     "unknown-requirement",
     "requirement-removed",

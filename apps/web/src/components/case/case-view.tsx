@@ -554,7 +554,7 @@ function CaseRecord({
             <time dateTime={row.started_at}>{formatDate(row.started_at)}</time>
           </Detail>
           <Detail term="Started by">
-            <ActorName id={row.created_by_actor_id} />
+            <ActorName id={row.started_by_actor_id} />
           </Detail>
           {row.ended_at && (
             <Detail term="Ended">

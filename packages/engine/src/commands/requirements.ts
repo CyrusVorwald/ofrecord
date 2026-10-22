@@ -38,8 +38,8 @@ const REMIND_EVERY_MS = 24 * 3_600_000;
 /**
  * `remind` (wave 7, CL-3): tells the people a Requirement waits on that it still does, recorded on
  * the Case. Only while it is open and waits on someone; by whoever started the case or someone who
- * manages assignments; once a day, and never past the cap its open Assignments keep. It changes no
- * status and no deadline.
+ * manages assignments; once a day, apart from the scheduled reminders and their cap (DECISIONS.md).
+ * It changes no status and no deadline.
  */
 export const remind: Handler<Input<"remind">> = {
   check(ctx) {
@@ -52,6 +52,7 @@ export const remind: Handler<Input<"remind">> = {
     if (!mayRemind)
       return refusals.remindNotAllowed(actorName(ctx.state.names.actors, ctx.actor.id), name);
     const { asking, lastRemindedAt } = ctx.input;
+    if (waitingOn(a).length > 0 && ctx.input.onlyYou) return refusals.remindOnlyYou(name);
     if (waitingOn(a).length === 0 || asking.actorIds.length + asking.roles.length === 0)
       return refusals.remindNoOne(name);
     if (lastRemindedAt && ctx.now.getTime() - lastRemindedAt.getTime() < REMIND_EVERY_MS)

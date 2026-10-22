@@ -99,9 +99,11 @@ import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
 import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
-import { type LoadedCase, loadCase, starterIdOf, withDocumentName } from "./load-state.ts";
+import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
 import { repairProjections } from "./projections.ts";
+import { personsAmong, type RemindedAssignment, remindTargets } from "./remind.ts";
+import { starterIdOf } from "./starter.ts";
 
 type ConfirmationVars = Record<string, string | number | undefined>;
 
@@ -508,7 +510,7 @@ async function withEligibilityFor(
     ctx.tx,
     projectId,
     requirements,
-    row.created_by_actor_id,
+    starterIdOf(row),
     party,
   );
   const merge = (loaded: Record<string, string[]>, found: Record<string, string[]>) =>
@@ -859,19 +861,14 @@ function submitScope(
     : null;
 }
 
-interface RemindedAssignment {
-  id: string;
-  assignee_actor_id: string | null;
-  assignee_role: string | null;
-}
-
 /**
  * `remind` (wave 7, CL-3): the Requirement's open Assignments read under the Case lock say whom it
- * reminds, the people they name and the Roles of their pools, and the Case's history when this
- * person last reminded about it. The dry run and the entry name a pool by its Role, never its
- * members (DECISIONS.md). Once the entry is recorded, each person it waits on is told once, in a
- * notice that names who reminded them. A manual reminder is apart from the scheduled ones: it
- * counts against no Assignment's cap and moves none of their times, and the entry is its record.
+ * reminds, by `remindTargets`, the one computation that gives both the people told and what the
+ * dry run and the entry name (a pool by its Role, never its members, DECISIONS.md), and the Case's
+ * history when this person last reminded about it. Once the entry is recorded, each of those people
+ * is told once, in a notice that names who reminded them; the person reminding never is. A manual
+ * reminder is apart from the scheduled ones: it counts against no Assignment's cap and moves none
+ * of their times, and the entry is its record.
  */
 const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loaded, b, vars) => {
   vars.requirement = requirementName(loaded, b.requirement_id);
@@ -892,15 +889,16 @@ const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loa
   const requirement = evaluate(loaded.state, ctx.now, undefined, ctx.actor.id).requirements.find(
     (r) => r.id === b.requirement_id,
   );
-  const waiting = new Set(requirement?.waitingOn ?? []);
-  const asking = {
-    actorIds: open.flatMap((a) =>
-      a.assignee_actor_id && waiting.has(a.assignee_actor_id) ? [a.assignee_actor_id] : [],
-    ),
-    roles: open.flatMap((a) => (!a.assignee_actor_id && a.assignee_role ? [a.assignee_role] : [])),
-  };
+  const waitingOn = requirement?.waitingOn ?? [];
+  const targets = remindTargets({
+    open,
+    waitingOn,
+    persons: await personsAmong(ctx.tx, waitingOn),
+    self: ctx.actor.id,
+  });
+  const { asking } = targets;
   vars.recipients = remindedWhom(
-    { actor_ids: asking.actorIds, roles: [...new Set(asking.roles)] },
+    { actor_ids: asking.actorIds, roles: asking.roles },
     loaded.state.names.actors,
     ctx.actor.id,
   );
@@ -910,11 +908,15 @@ const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loa
       requirementId: b.requirement_id,
       startedByActor: starterIdOf(loaded.row) === ctx.actor.id,
       asking,
+      onlyYou: targets.onlyYou,
       lastRemindedAt: last?.at ?? null,
     },
     async afterPersist(after, historyId) {
-      if (requirement)
-        await noticeManualReminder(after, { loaded, requirement, assignments: open, historyId });
+      await noticeManualReminder(after, {
+        loaded,
+        recipients: targets.recipients,
+        historyId,
+      });
     },
   };
 };
