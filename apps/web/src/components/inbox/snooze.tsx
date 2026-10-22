@@ -77,22 +77,32 @@ const dayWords = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
+/** What the dialog says it is for: hiding a notice until then, or a reminder about a case (IW-7). */
+const purposes = {
+  snooze: { title: "Snooze until", submit: "Snooze" },
+  remind: { title: "Remind me at", submit: "Remind me" },
+} as const;
+type Purpose = keyof typeof purposes;
+
 /**
  * Snooze until a day and time the reader chooses, from tomorrow to a year on, as Linear's custom
  * snooze: shadcn's calendar and a time, 9:00 unless they say otherwise. With `presets`, Linear's
  * choices above it and the calendar in a popover from the day's control, as a phone, which has no
- * pane to hold the menu, offers them.
+ * pane to hold the menu, offers them. With `purpose` "remind", the same choices set a reminder about
+ * a case, "Remind me at", as Linear's ⇧H offers the snooze presets (wave 7, IW-7).
  */
 export function SnoozeDialog({
   open,
   onOpenChange,
   onSnooze,
   presets = false,
+  purpose = "snooze",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSnooze: (until: Date) => void;
   presets?: boolean;
+  purpose?: Purpose;
 }) {
   const choose = (until: Date) => {
     onSnooze(until);
@@ -102,14 +112,23 @@ export function SnoozeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         {/* Mounted while open, so each opening starts at tomorrow, 9:00. */}
-        {open && <SnoozeForm presets={presets} onChoose={choose} />}
+        {open && <SnoozeForm presets={presets} purpose={purpose} onChoose={choose} />}
       </DialogContent>
     </Dialog>
   );
 }
 
 /** The dialog's form, on TanStack Form: the day, the time, and Snooze while they make sense. */
-function SnoozeForm({ presets, onChoose }: { presets: boolean; onChoose: (until: Date) => void }) {
+function SnoozeForm({
+  presets,
+  purpose,
+  onChoose,
+}: {
+  presets: boolean;
+  purpose: Purpose;
+  onChoose: (until: Date) => void;
+}) {
+  const words = purposes[purpose];
   const id = useId();
   const [dayOpen, setDayOpen] = useState(false);
   const now = new Date();
@@ -135,11 +154,11 @@ function SnoozeForm({ presets, onChoose }: { presets: boolean; onChoose: (until:
       }}
     >
       <DialogHeader>
-        <DialogTitle>Snooze until</DialogTitle>
+        <DialogTitle>{words.title}</DialogTitle>
         <DialogDescription>Any day from tomorrow to a year from now.</DialogDescription>
       </DialogHeader>
       {presets && (
-        <ul aria-label="Snooze until" className="flex flex-col">
+        <ul aria-label={words.title} className="flex flex-col">
           {snoozeOptions(now).map((option) => (
             <li key={option.id}>
               <Button
@@ -244,7 +263,7 @@ function SnoozeForm({ presets, onChoose }: { presets: boolean; onChoose: (until:
         <form.Subscribe selector={(state) => state.canSubmit}>
           {(canSubmit) => (
             <Button type="submit" touch disabled={!canSubmit}>
-              Snooze
+              {words.submit}
             </Button>
           )}
         </form.Subscribe>

@@ -66,11 +66,18 @@ describe("DueCell", () => {
     }
   });
 
-  it("shows overdue once passed, whatever the day", () => {
+  it("shows overdue once passed, with the day it was due and the sentence on hover (IW-5)", () => {
     const html = renderToStaticMarkup(
-      <DueCell overdue dueAt="2026-10-20T00:00:00.000Z" dueOn="2026-10-19" sentence={null} />,
+      <DueCell
+        overdue
+        dueAt="2026-10-20T00:00:00.000Z"
+        dueOn="2026-10-19"
+        sentence="It was due on 19 October 2026."
+      />,
     );
-    expect(html).not.toContain("19 Oct");
+    expect(html).toContain("Overdue");
+    expect(html).toContain("· 19 Oct");
     expect(html).not.toContain("20 Oct");
+    expect(html).toContain('title="It was due on 19 October 2026.');
   });
 });

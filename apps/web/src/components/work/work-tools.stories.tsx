@@ -74,8 +74,8 @@ export const AtRest: Story = {
 };
 
 /**
- * Filter offers the deadline groups, the requirements the server names, the Projects, and the
- * processes of every Project; a choice sets it and shows a chip that clears it.
+ * Filter offers the deadline groups, whose (mine or shared), the requirements the server names, the
+ * Projects, and the processes of every Project; a choice sets it and shows a chip that clears it.
  */
 export const FilterAndChip: Story = {
   name: "Filter and chip",
@@ -83,8 +83,9 @@ export const FilterAndChip: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Filter" }));
     const menu = within(await screen.findByRole("menu"));
     // The menu's labels are hidden while it opens.
-    for (const name of ["Deadline", "Requirement", "Project", "Process"])
+    for (const name of ["Deadline", "Whose", "Requirement", "Project", "Process"])
       await waitFor(() => expect(menu.getByText(name)).toBeVisible());
+    await expect(menu.getByRole("menuitemradio", { name: "Shared" })).toBeVisible();
     await userEvent.click(menu.getByRole("menuitemradio", { name: "Overdue" }));
     await waitFor(() => expect(search(canvas)).toHaveTextContent('{"due":"overdue"}'));
     await userEvent.keyboard("{Escape}");
@@ -130,5 +131,20 @@ export const DisplayOrdering: Story = {
     await waitFor(() => expect(search(canvas)).toHaveTextContent('{"order":"newest"}'));
     await userEvent.click(menu.getByRole("menuitemradio", { name: "Deadline" }));
     await waitFor(() => expect(search(canvas)).toHaveTextContent("{}"));
+  },
+};
+
+/** Whose: Shared keeps the rows waiting on a role's pool no one took (IW-4), and its chip clears it. */
+export const WhoseShared: Story = {
+  name: "Whose: shared",
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Filter" }));
+    const menu = within(await screen.findByRole("menu"));
+    await waitFor(() => expect(menu.getByText("Whose")).toBeVisible());
+    await userEvent.click(menu.getByRole("menuitemradio", { name: "Shared" }));
+    await waitFor(() => expect(search(canvas)).toHaveTextContent('{"whose":"shared"}'));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: "Clear whose" }));
+    await expect(search(canvas)).toHaveTextContent("{}");
   },
 };

@@ -1,10 +1,18 @@
 import type { AssignmentListItem } from "@ofrecord/schemas";
-import { type AssignmentDueGroup, assignmentDueGroups } from "@ofrecord/schemas/lists";
+import {
+  type AssignmentDueGroup,
+  type AssignmentWhose,
+  assignmentDueGroups,
+  assignmentWhose,
+} from "@ofrecord/schemas/lists";
 import type { Input, Output } from "./api";
 
 /** My work's deadline groups, the server's (`due`), by the row's `overdue` and `due_soon`. */
 export const deadlines = assignmentDueGroups;
 export type Deadline = AssignmentDueGroup;
+/** Whose a row is, the server's (`whose`): naming the reader, or shared in a pool no one took (IW-4). */
+export const whoseValues = assignmentWhose;
+export type Whose = AssignmentWhose;
 /** How My work orders its rows: by deadline, grouped (the server's), or by how long each has waited. */
 export const workOrders = ["deadline", "waiting", "newest"] as const;
 export type WorkOrder = (typeof workOrders)[number];
@@ -51,6 +59,32 @@ export const byCheckGroup = <T extends Pick<AssignmentListItem, "id">>(
   checksOf: (row: T) => Checks | undefined,
 ): T[] => checkGroups.flatMap((g) => rows.filter((row) => checkGroupOf(checksOf(row)) === g));
 
+/**
+ * `rows` with each case's rows together inside each group (IW-6): a case's later rows move up under
+ * its first in that group, which keeps its place, so two requirements of one case never sit apart
+ * with another case between them. Groups are runs of `groupOf`, as the list draws them.
+ */
+export function caseTogether<T extends Pick<AssignmentListItem, "case_id">>(
+  rows: T[],
+  groupOf: (row: T) => string = () => "",
+): T[] {
+  const out: T[] = [];
+  let run: T[] = [];
+  const flush = () => {
+    const cases = new Map<string, T[]>();
+    for (const row of run) cases.set(row.case_id, [...(cases.get(row.case_id) ?? []), row]);
+    for (const together of cases.values()) out.push(...together);
+    run = [];
+  };
+  for (const row of rows) {
+    const last = run.at(-1);
+    if (last && groupOf(last) !== groupOf(row)) flush();
+    run.push(row);
+  }
+  flush();
+  return out;
+}
+
 /** Whether a row was opened or changed for the reader after they last looked at My work. */
 export function sinceLastLook(
   row: Pick<AssignmentListItem, "since"> & { changed_at: string | undefined },
@@ -62,9 +96,10 @@ export function sinceLastLook(
   return row.changed_at && new Date(row.changed_at).getTime() > seen ? "changed" : undefined;
 }
 
-/** My work's filters, as Filter sets them: a deadline group, a requirement by name, a Project, a process. */
+/** My work's filters, as Filter sets them: a deadline group, whose, a requirement by name, a Project, a process. */
 export interface WorkFilters {
   due?: Deadline;
+  whose?: Whose;
   ask?: string;
   project?: string;
   /** Optional as other pages' searches name it, so a search reducer reads either. */
@@ -96,9 +131,10 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown): value is
 function validateList(
   search: Record<string, unknown>,
 ): WorkFilters & Pick<WorkSearch, "order" | "grouping"> {
-  const { due, ask, project, process, order, grouping } = search;
+  const { due, whose, ask, project, process, order, grouping } = search;
   return {
     ...(oneOf(deadlines, due) ? { due } : {}),
+    ...(oneOf(whoseValues, whose) ? { whose } : {}),
     ...(named(ask) ? { ask } : {}),
     ...(named(project) ? { project } : {}),
     ...(named(process) ? { process } : {}),
@@ -124,9 +160,14 @@ export const deadlineOf = (row: Pick<AssignmentListItem, "overdue" | "due_soon">
   return row.due_soon ? "due_soon" : "later";
 };
 
+/** Whose a row is, as the server's `whose` judges it: shared while it names no person. */
+export const whoseOf = (row: Pick<AssignmentListItem, "assignee_actor_id">): Whose =>
+  row.assignee_actor_id === null ? "shared" : "mine";
+
 /** Whether any filter is set. */
 export const filtered = (search: WorkPatch) =>
   search.due !== undefined ||
+  search.whose !== undefined ||
   search.ask !== undefined ||
   search.project !== undefined ||
   search.process !== undefined;
@@ -149,6 +190,7 @@ export const workParams = (search: WorkFilters & Pick<WorkSearch, "order">): Wor
   mine: true,
   ...sorts[search.order ?? "deadline"],
   ...(search.due ? { due: search.due } : {}),
+  ...(search.whose ? { whose: search.whose } : {}),
   ...(search.ask ? { requirement_name: search.ask } : {}),
   ...(search.project ? { project_id: search.project } : {}),
   ...(search.process ? { process_id: search.process } : {}),
@@ -157,13 +199,14 @@ export const workParams = (search: WorkFilters & Pick<WorkSearch, "order">): Wor
 
 /**
  * Whether a row the store holds meets the filters of a list read with `params`, as the server
- * judges them: open, in the deadline group, of the requirement, Project, and process named. A row
- * carries all four, so the client judges each change to a row it holds without asking the server.
+ * judges them: open, in the deadline group, whose, of the requirement, Project, and process named. A
+ * row carries all five, so the client judges each change to a row it holds without asking the server.
  */
 export function assignmentMeets(params: Partial<WorkParams>, row: AssignmentListItem): boolean {
   return (
     row.status === "open" &&
     (params.due === undefined || deadlineOf(row) === params.due) &&
+    (params.whose === undefined || whoseOf(row) === params.whose) &&
     (params.requirement_name === undefined || row.requirement_name === params.requirement_name) &&
     (params.project_id === undefined || row.project_id === params.project_id) &&
     (params.process_id === undefined || row.process_id === params.process_id)

@@ -76,6 +76,9 @@ const emitsNothing: Record<string, string> = {
   "job:send-notification": "A notice goes by email; it changes no row a client holds.",
   "operation:update-my-preferences":
     "A home view is the caller's own, and the answer carries it and where they land; whoami reads it again, and no client holds it as a row (wave 7).",
+  "operation:remind-me":
+    "A reminder about a case is the caller's own, and the answer carries it; no client holds it as a row, and the notice it brings at its time emits its own (wave 7, IW-7).",
+  "operation:cancel-reminder": "As remind-me.",
   "operation:mark-work-seen":
     "When the caller last looked at My work is their own, read with My work's first page; no client holds it as a row (wave 7).",
   "operation:update-notification-preferences":

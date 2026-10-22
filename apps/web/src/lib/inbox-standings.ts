@@ -2,7 +2,15 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 import { apiFetch } from "./api";
-import { type InboxRow, type InboxStandings, noticesOf, owedOf } from "./inbox";
+import {
+  type InboxRow,
+  type InboxStandings,
+  isReminders,
+  noticesOf,
+  owedOf,
+  remindersSummary,
+  remindersWords,
+} from "./inbox";
 import { keys } from "./keys";
 
 /**
@@ -35,22 +43,39 @@ export function useInboxStandings(rows: InboxRow[]): InboxStandings {
   return useQuery(standingsQuery(ids)).data?.standings ?? {};
 }
 
+/**
+ * The reader's folded reminders, each as My work lists its ask and where it stands (wave 7, IW-2;
+ * `list-inbox-reminders`), which the Reminders row's pane lists. Read again on every change to a
+ * case and every notice, as the standings are.
+ */
+export const inboxRemindersQuery = queryOptions({
+  queryKey: keys.lists("inbox-reminders"),
+  queryFn: ({ signal }) => apiFetch("list-inbox-reminders", {}, { signal }),
+  staleTime: 0,
+});
+
 export const StandingsContext = createContext<InboxStandings>({});
 
 export const useStandings = () => useContext(StandingsContext);
 
 /**
- * The ask a row told of that still waits on the reader, by its requirement's name: as its standing
- * says, unless the case as the client holds it already says otherwise, as after the reader's own
- * decision in the pane.
+ * What a row told of that still waits on the reader, "Approval still waits on you": its ask, as its
+ * standing says, unless the case as the client holds it already says otherwise, as after the
+ * reader's own decision in the pane; for the folded reminders, how many still wait (IW-2).
  */
 export function useStillOwed(): (row: InboxRow) => string | undefined {
   const standings = useStandings();
   const queryClient = useQueryClient();
   return (row) => {
+    if (isReminders(row)) {
+      const summary = remindersSummary(row, standings);
+      return summary.still ? remindersWords(summary).still : undefined;
+    }
     const owed = owedOf(row, standings)?.requirement;
     if (!owed || !row.case) return undefined;
     const detail = queryClient.getQueryData<CaseDetail>(keys.caseDetail(row.case.id));
-    return detail && !detail.evaluation.waitingOnYou.includes(owed.id) ? undefined : owed.name;
+    return detail && !detail.evaluation.waitingOnYou.includes(owed.id)
+      ? undefined
+      : `${owed.name} still waits on you`;
   };
 }

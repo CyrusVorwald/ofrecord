@@ -138,6 +138,42 @@ export const stableRows = (
 export const newestOf = (row: InboxRow): string =>
   noticesOf(row).reduce((a, n) => (n.created_at > a ? n.created_at : a), row.main.created_at);
 
+/**
+ * Whether a row is the reader's automatic reminders folded together (wave 7, IW-2; ADR 0012): each
+ * repeats an ask My work lists, so they share one row, "6 reminders · 4 still wait on you". It is
+ * a group of no case whose notices are reminders, since every other reminder is about a case.
+ */
+export const isReminders = (row: Pick<InboxRow, "case" | "main">) =>
+  row.case === null && row.main.kind === "reminder";
+
+/**
+ * What a folded Reminders row says: how many asks it reminds of, one per assignment, and, once the
+ * standings are read, how many still wait on the reader.
+ */
+export function remindersSummary(row: InboxRow, standings: InboxStandings) {
+  const asks = new Map<string, InboxNotice>();
+  for (const n of noticesOf(row)) {
+    const ask = n.assignment_id ?? n.id;
+    if (!asks.has(ask)) asks.set(ask, n);
+  }
+  const read = [...asks.values()].filter((n) => standings[n.id]);
+  const still = read.filter((n) => standings[n.id]?.state === "waiting_on_you").length;
+  return { count: asks.size, still: read.length > 0 ? still : undefined };
+}
+
+/** "6 reminders", and "4 still wait on you" once known. */
+export function remindersWords(summary: { count: number; still: number | undefined }) {
+  const count = summary.count === 1 ? "1 reminder" : `${summary.count} reminders`;
+  if (summary.still === undefined) return { count, still: undefined };
+  const still =
+    summary.still === 0
+      ? "None still waits on you"
+      : summary.still === 1
+        ? "1 still waits on you"
+        : `${summary.still} still wait on you`;
+  return { count, still };
+}
+
 /** The comment a row is about, which the pane scrolls to and outlines; none for a decision's. */
 /** Where an ask a notice told of stands now, by the notice's id, as `list-inbox` reads it with a page. */
 export type InboxStandings = Output<"list-inbox-standings">["standings"];

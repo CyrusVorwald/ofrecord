@@ -70,3 +70,20 @@ export const WithPresets: Story = {
     await expect(args.onSnooze).toHaveBeenCalledOnce();
   },
 };
+
+/**
+ * The same choices set a reminder about a case, as Linear's ⇧H "Remind me at…" (wave 7, IW-7):
+ * the dialog and its list are named for it, and its button says Remind me.
+ */
+export const RemindMe: Story = {
+  name: "Remind me",
+  args: { presets: true, purpose: "remind" },
+  play: async ({ args, userEvent }) => {
+    const shown = within(screen.getByRole("dialog", { name: "Remind me at" }));
+    const choices = within(shown.getByRole("list", { name: "Remind me at" }));
+    await waitFor(() => expect(choices.getByRole("button", { name: /^Tomorrow/ })).toBeVisible());
+    await expect(shown.getByRole("button", { name: "Remind me" })).toBeVisible();
+    await userEvent.click(choices.getByRole("button", { name: /^Tomorrow/ }));
+    await expect(args.onSnooze).toHaveBeenCalledOnce();
+  },
+};

@@ -4,12 +4,36 @@ import { textArray } from "../sql.ts";
 
 /**
  * The inbox's groups (ADR 0012): the caller's notices of the kinds it lists, one group per case,
- * and their own state of each. Every fragment reads as the session's Actor, whose own notices and
- * state row-level security shows, and only on a case they still read.
+ * the automatic reminders together, and their own state of each. Every fragment reads as the
+ * session's Actor, whose own notices and state row-level security shows, and only on a case they
+ * still read.
  */
 
-/** A notice's group: its case's, or its own when it names none. */
-const groupKeyOf = sql`CASE WHEN n.case_id IS NOT NULL THEN 'case:' || n.case_id ELSE 'notice:' || n.id END`;
+/**
+ * A notice's group (ADR 0012, amended wave 7, IW-2): every automatic reminder of the person's in
+ * one, since each repeats what My work already lists, keyed by the person as a group of no case,
+ * `notice:<actor id>`, which no notice's id can be, so the key keeps the shape the change feed's
+ * row has had since 2026-10-11; else its case's, or its own when it names none. A reminder a
+ * person sent by hand names them, as a mention does, and stays with its case.
+ */
+export const groupKeyOf = sql`CASE WHEN n.kind = 'reminder' AND NOT (n.detail ? 'by_actor_id') THEN 'notice:' || n.actor_id
+  WHEN n.case_id IS NOT NULL THEN 'case:' || n.case_id ELSE 'notice:' || n.id END`;
+
+/** The automatic reminders' group of a person. */
+export const remindersKey = (actorId: string) => `notice:${actorId}`;
+
+/** `groupKeyOf` for a notice in hand, as the event announcing it names its group. */
+export const groupKeyOfNotice = (n: {
+  id: string;
+  kind: string;
+  actor_id: string;
+  case_id: string | null;
+  detail?: Record<string, unknown> | null;
+}): string => {
+  if (n.kind === "reminder" && !(n.detail && "by_actor_id" in n.detail))
+    return remindersKey(n.actor_id);
+  return n.case_id ? `case:${n.case_id}` : `notice:${n.id}`;
+};
 
 /** The caller's notices the inbox lists, as a table: each with who caused it and its group. */
 export const mine = (me: string): SQL =>
@@ -30,7 +54,9 @@ export const inboxGroups = (me: string, now: Date): SQL =>
               COALESCE(s.snoozed_until > ${now} AND g.newest <= s.snoozed_at, false) AS snoozed,
               GREATEST(g.newest, COALESCE(s.unsnoozed_at, CASE WHEN s.snoozed_until <= ${now} AND g.newest <= s.snoozed_at THEN s.snoozed_until END)) AS moved
          FROM (
-           SELECT m.group_key, (array_agg(m.case_id))[1] AS case_id, (array_agg(m.project_id))[1] AS project_id,
+           SELECT m.group_key,
+                  CASE WHEN m.group_key LIKE 'case:%' THEN (array_agg(m.case_id))[1] END AS case_id,
+                  CASE WHEN m.group_key LIKE 'case:%' THEN (array_agg(m.project_id))[1] END AS project_id,
                   max(m.created_at) AS newest,
                   bool_and(m.created_at <= COALESCE(t.done_through, '-infinity')) AS done,
                   COALESCE(bool_or(m.created_at > COALESCE(t.done_through, '-infinity') AND m.created_at > COALESCE(t.read_through, '-infinity')), false) AS unread,

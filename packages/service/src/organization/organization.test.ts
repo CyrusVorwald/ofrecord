@@ -86,6 +86,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     ).toEqual(
       [
         "apply-import",
+        "cancel-reminder",
         "create-import",
         "delegate-across-projects",
         "download-export",
@@ -98,7 +99,9 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "get-start-checklist",
         "list-exports",
         "list-hold-choices",
+        "list-inbox-reminders",
         "list-inbox-standings",
+        "list-my-reminders",
         "list-organization-processes",
         "list-returned",
         "list-version-drafts",
@@ -107,6 +110,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "mark-case-unread",
         "mark-work-seen",
         "remind",
+        "remind-me",
         "review-import",
         "search-cases",
         "search-records",

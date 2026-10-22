@@ -14,6 +14,7 @@ import {
 import {
   assignmentDueGroups,
   assignmentSorts,
+  assignmentWhose,
   delegableKinds,
   delegationStandings,
   sortDirections,
@@ -75,6 +76,8 @@ export const listAssignments = contract({
     due: z.enum(assignmentDueGroups).optional(),
     /** The requirement by its name as the row says it (`requirement_name`). */
     requirement_name: z.string().min(1).max(200).optional(),
+    /** Whose: one naming a person (`mine`), or one waiting on a role's pool no one took (`shared`). */
+    whose: since(z.enum(assignmentWhose).optional(), "2026-10-21"),
     project_id: rowId.optional(),
     process_id: rowId.optional(),
     sort: z.enum(assignmentSorts).default("created"),
@@ -93,7 +96,7 @@ export const listAssignments = contract({
   }),
   permissions: [],
   description:
-    "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+    "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, whose (naming a person, or shared in a pool no one took), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
 });
 
 /**

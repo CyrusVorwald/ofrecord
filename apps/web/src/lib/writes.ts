@@ -257,7 +257,7 @@ export async function sendWrite<N extends OperationName>(
 }
 
 /** A soft write an undo sends: its operation and input, read again as the write it undoes. */
-type Send = <M extends OperationName>(operation: M, input: Input<M>) => Promise<Output<M>>;
+export type Send = <M extends OperationName>(operation: M, input: Input<M>) => Promise<Output<M>>;
 
 /** What a toast says once a write is applied, and how to undo it, when it can be. */
 export interface Undo {

@@ -23,6 +23,7 @@ import {
   type InboxPatch,
   type InboxRow,
   type InboxSearch,
+  isReminders,
   listKeyOf,
   nextRow,
   orderInbox,
@@ -283,20 +284,22 @@ export function InboxView({
 
   const slugOf = (row: InboxRow) => projects.find((p) => p.id === row.case?.project_id)?.slug ?? "";
   const linkOf = (row: InboxRow): InboxRowLink =>
-    wide || !row.case
-      ? {
-          to: ".",
-          search: (prev) => patched(prev, { group: row.id }),
-          replace: true,
-          resetScroll: false,
-        }
-      : {
-          to: "/projects/$projectSlug/cases/$caseId",
-          params: { projectSlug: slugOf(row), caseId: row.case.id },
-          search: caseSearchOf(row),
-          ...(anchorOf(row) ? { hash: `comment-${anchorOf(row)}` } : {}),
-          onClick: () => writes.read([row]),
-        };
+    !wide && isReminders(row)
+      ? { to: "/work", onClick: () => writes.read([row]) }
+      : wide || !row.case
+        ? {
+            to: ".",
+            search: (prev) => patched(prev, { group: row.id }),
+            replace: true,
+            resetScroll: false,
+          }
+        : {
+            to: "/projects/$projectSlug/cases/$caseId",
+            params: { projectSlug: slugOf(row), caseId: row.case.id },
+            search: { ...caseSearchOf(row), opened: "inbox" },
+            ...(anchorOf(row) ? { hash: `comment-${anchorOf(row)}` } : {}),
+            onClick: () => writes.read([row]),
+          };
   const rowsFor = (row: InboxRow) =>
     picked.ids.has(row.id) ? shown.filter((r) => picked.ids.has(r.id)) : [row];
   const actionsOf = (row: InboxRow): Action[] => {

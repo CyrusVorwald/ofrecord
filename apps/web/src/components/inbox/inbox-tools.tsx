@@ -54,6 +54,7 @@ const kindWords: Record<InboxNoticeKind, string> = {
   checks_ceiling_raised: "Check ceiling",
   view_matched: "Subscribed views",
   no_one_able: "No one can act",
+  self_reminder: "Your reminders",
 };
 
 const FILTER = "inbox-filter";

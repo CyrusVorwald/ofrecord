@@ -447,6 +447,13 @@ async function seedLimitedMember(
       following: true,
       ...asLee.base,
     });
+    await s.insert("case_reminders", {
+      id: uuidv7(),
+      case_id: byAdmin.asked.caseId,
+      actor_id: lee.actorId,
+      remind_at: new Date(Date.now() + 3_600_000),
+      ...asLee.base,
+    });
   });
   // A notice to them and the inbox events that announce it and their state, written by the System
   // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0012).
@@ -1574,6 +1581,13 @@ async function seedProject(
     case_id: caseId,
     actor_id: adminActorId,
     following: false,
+    ...base,
+  });
+  await s.insert("case_reminders", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    remind_at: new Date(Date.now() + 3_600_000),
     ...base,
   });
   const notificationId = await s.notice({

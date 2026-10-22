@@ -9,7 +9,7 @@ import {
 import { Tip } from "@ofrecord/ui/components/tip";
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BellIcon, BellOffIcon, CheckIcon, ClockIcon, InboxIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -18,6 +18,15 @@ import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requir
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
+import {
+  DueCell,
+  ListGroup,
+  ListRow,
+  RowContent,
+  RowEnds,
+  RowReason,
+  RowTitle,
+} from "@/components/list-rows";
 import { headerToggle } from "@/components/list-tools";
 import { type PaneCrumb, PaneHeader } from "@/components/pane-header";
 import { textLink } from "@/components/tab-link";
@@ -29,9 +38,18 @@ import {
   useSettledCase,
 } from "@/components/work/work-pane";
 import type { ActionKey } from "@/lib/actions";
+import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
-import { anchorOf, type InboxRow, owedOf, requirementOf } from "@/lib/inbox";
-import { useStandings } from "@/lib/inbox-standings";
+import {
+  anchorOf,
+  type InboxRow,
+  isReminders,
+  owedOf,
+  remindersSummary,
+  remindersWords,
+  requirementOf,
+} from "@/lib/inbox";
+import { inboxRemindersQuery, useStandings } from "@/lib/inbox-standings";
 import { keys } from "@/lib/keys";
 import type { ProjectKey } from "@/lib/project-key";
 import { useSeenIdle } from "@/lib/read-marker";
@@ -40,6 +58,8 @@ import { useUndoableWrite } from "@/lib/writes";
 import { SnoozeItems } from "./snooze";
 
 /** The pane header's controls and what they do, which the Inbox's keys also do. */
+type InboxReminder = Output<"list-inbox-reminders">["items"][number];
+
 export interface PaneControls {
   onDone: () => void;
   onSnooze: (until: Date) => void;
@@ -92,7 +112,12 @@ export function InboxPane({
       />
     );
   const theCase = row.case;
-  if (!theCase) return <NoticePane row={row} controls={controls} />;
+  if (!theCase)
+    return isReminders(row) ? (
+      <RemindersPane row={row} controls={controls} projectKeyMap={projectKeyMap} />
+    ) : (
+      <NoticePane row={row} controls={controls} />
+    );
   const slug = projects.find((p) => p.id === theCase.project_id)?.slug ?? "";
   return (
     <PaneCase
@@ -121,6 +146,89 @@ function NoticePane({ row, controls }: { row: InboxRow; controls: PaneControls }
           <Link to="/settings/organization" className={textLink}>
             Organization settings
           </Link>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** What a reminder's ask is now, after it: still on the reader, or the standing's own sentence. */
+const standingOf = (standing: InboxReminder["standing"]) =>
+  standing?.state === "waiting_on_you" ? "Still waiting on you." : (standing?.sentence ?? null);
+
+/**
+ * The reader's automatic reminders folded into one row (wave 7, IW-2): how many, how many still
+ * wait on them, and each ask as My work lists it, its case, what it asks and where it stands, and
+ * its deadline, each a link to its row in My work, where the work is done. Done and Snooze act on
+ * them all.
+ */
+function RemindersPane({
+  row,
+  controls,
+  projectKeyMap,
+}: {
+  row: InboxRow;
+  controls: PaneControls;
+  projectKeyMap: ReadonlyMap<string, ProjectKey>;
+}) {
+  const items = useQuery(inboxRemindersQuery).data?.items;
+  const said = remindersWords(remindersSummary(row, useStandings()));
+  return (
+    <section aria-label="Reminders" className="flex flex-col">
+      <InboxPaneHeader row={row} controls={controls} crumbs={[{ label: "Reminders" }]} />
+      <div className="flex max-w-2xl flex-col gap-4 px-6 py-6">
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="text-sm text-muted-foreground">
+            {said.count}
+            {said.still && `. ${said.still}.`}
+          </p>
+          <Link to="/work" className={cn(textLink, "shrink-0 text-sm")}>
+            Open My work
+          </Link>
+        </div>
+        {items && items.length > 0 && (
+          <ListGroup name="What the reminders are about" titled={false} layout="inset">
+            {items.map(({ notice_id, assignment: a, standing }) => (
+              <li key={notice_id} className="flex flex-col">
+                <ListRow
+                  render={
+                    <Link to="/work" search={{ case: a.case_id, requirement: a.requirement_id }} />
+                  }
+                >
+                  <RowContent>
+                    <RowTitle>
+                      <CaseNumber
+                        number={a.case_number}
+                        project={projectKeyMap.get(a.project_id)}
+                        className="text-muted-foreground"
+                      />
+                      <span className="min-w-0 truncate font-medium">{a.case_title}</span>
+                    </RowTitle>
+                    <RowReason>
+                      {a.ask ?? a.requirement_name}
+                      {standingOf(standing) && (
+                        <>
+                          <span aria-hidden> · </span>
+                          {standingOf(standing)}
+                        </>
+                      )}
+                    </RowReason>
+                  </RowContent>
+                  <RowEnds>
+                    {(a.overdue || a.due_at) && (
+                      <DueCell
+                        overdue={a.overdue}
+                        dueAt={a.due_at}
+                        dueOn={a.due_on}
+                        sentence={a.due_sentence}
+                        className="mt-auto"
+                      />
+                    )}
+                  </RowEnds>
+                </ListRow>
+              </li>
+            ))}
+          </ListGroup>
         )}
       </div>
     </section>

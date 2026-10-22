@@ -5,7 +5,7 @@ import { writeEvents } from "../registry/context.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, lockTxShared, textArray } from "../sql.ts";
-import { type GroupRow, inboxGroups } from "./groups.ts";
+import { type GroupRow, groupKeyOf, inboxGroups } from "./groups.ts";
 import { urgent } from "./rank.ts";
 
 /**
@@ -150,7 +150,7 @@ export async function writeStates(
 }
 
 /** The kinds a viewing of the case does not read: what asks the reader to act, and the System's. */
-const important = [...urgent, "reminder", "job_failed", "checks_ceiling_raised"];
+const important = [...urgent, "reminder", "self_reminder", "job_failed", "checks_ceiling_raised"];
 
 /**
  * Marks the Member's group of a case read through `through`, now unless a viewing names an earlier
@@ -171,6 +171,7 @@ export async function readCaseGroup(
       sql`SELECT n.id FROM notifications n
             LEFT JOIN inbox_states s ON s.actor_id = n.actor_id AND s.group_key = ${key}
            WHERE n.actor_id = ${scope.actorId} AND n.case_id = ${caseId} AND n.kind = ANY(${textArray(important)})
+             AND ${groupKeyOf} = ${key}
              AND n.created_at > COALESCE(s.read_through, '-infinity') AND n.created_at > COALESCE(s.done_through, '-infinity')
            LIMIT 1`,
     );

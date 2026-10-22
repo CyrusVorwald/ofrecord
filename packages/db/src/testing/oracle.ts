@@ -185,6 +185,7 @@ export function expectedVisible(
       case "case_reads":
       case "inbox_states":
       case "case_follows":
+      case "case_reminders":
       case "notification_preferences":
       case "case_participants":
         return home(r) && (value(r, "actor_id") === me || me === systemActorId);

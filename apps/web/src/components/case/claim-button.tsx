@@ -124,13 +124,14 @@ function useOwnerName(owner: Owner | null) {
 
 /**
  * Whose a row of My work is, once someone took it (2): the taker's initials, the reader's in the
- * accent, named for a screen reader; nothing on a pool no one took, which every such row would
- * repeat, nor on an assignment that names its person.
+ * accent, named for a screen reader; nothing on an assignment that names its person. A pool no one
+ * took is drawn only with `pools`, when the list mixes shared rows with the reader's own (IW-4):
+ * where every row is shared the mark would repeat on each and say nothing.
  */
-export function OwnerMark({ owner }: { owner: Owner | null }) {
+export function OwnerMark({ owner, pools = false }: { owner: Owner | null; pools?: boolean }) {
   const label = ownerLabel(owner ?? { kind: "mine", action: undefined }, useActorNames());
   const name = useOwnerName(owner);
-  if (!owner || owner.kind === "pool") return null;
+  if (!owner || (owner.kind === "pool" && !pools)) return null;
   return (
     <span role="img" aria-label={label} className="flex shrink-0">
       <OwnerGlyph owner={owner} name={name} />

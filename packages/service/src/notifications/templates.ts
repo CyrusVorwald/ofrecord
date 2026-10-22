@@ -56,6 +56,8 @@ export interface AssignmentNotice extends Addressed {
     | "view_matched"
     | "no_one_able"
     | "export_ready"
+    // Told in the Inbox alone, never emailed (wave 7, IW-7).
+    | "self_reminder"
   >;
   case: NoticeCase;
   requirement: {

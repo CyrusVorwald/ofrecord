@@ -66,6 +66,7 @@ const caseChanged = [
   projectProcesses,
   unfilteredCounts,
   keys.lists("inbox-standings"),
+  keys.lists("inbox-reminders"),
   keys.lists("assignments", { returned: true }),
   keys.lists("work-signals"),
 ];
@@ -135,7 +136,7 @@ const expected: Record<
   "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
   "installation.changed": [keys.lists("installations")],
   "webhook.changed": [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
-  "notification.created": [keys.inboxCount(), unfilteredCounts],
+  "notification.created": [keys.inboxCount(), unfilteredCounts, keys.lists("inbox-reminders")],
   "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
   // A Draft a client made reaches My work and the palette at once (parity P-A1).
@@ -450,6 +451,7 @@ describe("subscribeToEvents", () => {
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
       [{ queryKey: unfilteredCounts }, { cancelRefetch: false }],
       [{ queryKey: keys.lists("inbox-standings") }, { cancelRefetch: false }],
+      [{ queryKey: keys.lists("inbox-reminders") }, { cancelRefetch: false }],
       [{ queryKey: keys.lists("assignments", { returned: true }) }, { cancelRefetch: false }],
       [{ queryKey: keys.lists("work-signals") }, { cancelRefetch: false }],
     ]);

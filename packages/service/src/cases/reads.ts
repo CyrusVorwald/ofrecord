@@ -96,7 +96,7 @@ import {
   historyCutAt,
 } from "./rows.ts";
 import { starterOf } from "./starter.ts";
-import { caseFactsOf } from "./summary.ts";
+import { caseFactsOf, keyFactsOf } from "./summary.ts";
 import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
 
 /**
@@ -758,6 +758,11 @@ function assignmentWhere(ctx: OperationContext, input: AssignmentFilters, facet 
       input.requirement_name && !facet
         ? sql`${requirementName} = ${input.requirement_name}`
         : sql`true`,
+      input.whose
+        ? input.whose === "shared"
+          ? sql`a.assignee_actor_id IS NULL`
+          : sql`a.assignee_actor_id IS NOT NULL`
+        : sql`true`,
       input.mine ? inMyWork(ctx.actor.id, ctx.now) : sql`true`,
     ],
     sql` AND `,
@@ -805,14 +810,17 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
     found.map((a) => a.case_id),
   );
   const cases = [...loaded.values()];
-  // Which facts lead is later a Process's choice; for now the first two besides the title.
+  // The Process's key facts lead, as its notices and emailed pages show them (INB-X2); without
+  // them the first facts besides the title. A row shows two.
   const facts = await caseFactsOf(ctx.tx, cases);
   const read = new Map(
     cases.map((l, i) => [
       l.row.id,
       {
         asks: asks(l.state, ctx.now, actorFor(ctx, l.projectId)),
-        facts: (facts[i] ?? []).slice(0, 2).map((f) => ({ label: f.label, text: f.value })),
+        facts: keyFactsOf(facts[i] ?? [], l.definition.keyFacts)
+          .key.slice(0, 2)
+          .map((f) => ({ label: f.label, text: f.value })),
       },
     ]),
   );

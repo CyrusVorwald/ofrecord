@@ -280,6 +280,8 @@ export const tableGrants = {
   },
   /** `following`: a Member follows or unfollows a Case (docs/data-model.md, Collaboration). */
   case_follows: { policy: "home", update: ["following"], delete: false },
+  /** `remind_at`: a Member moves their reminder about a Case; removing it, or its time coming, deletes it (wave 7, IW-7). */
+  case_reminders: { policy: "home", update: ["remind_at"], delete: true },
   /** `mode`: a Member changes how they hear of one kind of notice (docs/data-model.md, Collaboration). */
   notification_preferences: { policy: "home", update: ["mode"], delete: false },
   /** `display`, `insight`: a reader changes their own display of a list; Reset deletes it (wave 6). */

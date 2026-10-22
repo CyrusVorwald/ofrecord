@@ -118,7 +118,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "installation.changed": () => [keys.lists("installations")],
   "webhook.changed": () => [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
   // The reader's own inbox (ADR 0012): the store holds its rows; the badge is read again.
-  "notification.created": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
+  "notification.created": () => [
+    keys.inboxCount(),
+    keys.everyUnfilteredCount(),
+    keys.lists("inbox-reminders"),
+  ],
   "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
   // The owner's own Draft (ADR 0013, section 5): every list of their Drafts, My work's, the
   // palette's, and a case's "Your draft", and the Draft's page, as Claude's realtime dismissal
@@ -187,6 +191,7 @@ function caseChanged(event: Event): QueryKey[] {
     keys.everyUnfilteredCount(),
     // Where an Inbox ask stands, and what the reader returned, change with any case (wave 7).
     keys.lists("inbox-standings"),
+    keys.lists("inbox-reminders"),
     keys.lists("assignments", { returned: true }),
     keys.lists("work-signals"),
   ];

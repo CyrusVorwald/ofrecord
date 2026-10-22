@@ -53,6 +53,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     "Open",
     ...(phone(page) ? [] : ["Open in the case page"]),
     /^Decide on Approval/,
+    /^Remind me…/,
     /^Select/,
     /^Take/,
     "Copy link",

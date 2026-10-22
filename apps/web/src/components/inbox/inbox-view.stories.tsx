@@ -7,6 +7,7 @@ import { keys } from "@/lib/keys";
 import { commentList } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import {
+  assignmentRow,
   CASE_ID,
   caseQueries,
   comment,
@@ -353,5 +354,103 @@ export const NoMatching: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "No matching notices" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Clear filters" })).toBeVisible();
+  },
+};
+
+/** Three automatic reminders on three cases, folded into one row (wave 7, IW-2). */
+const REMINDERS = `notice:${people.ada.id}`;
+const remindedOf = (n: number, id: string) => {
+  const a = assignmentRow(n, {
+    due_at: n === 4 ? "2026-04-01T04:00:00.000Z" : null,
+    due_on: n === 4 ? "2026-03-31" : null,
+    overdue: n === 4,
+    due_sentence: n === 4 ? "Sentinel it was due on 31 March 2026." : null,
+  });
+  return {
+    notice: notice({
+      id,
+      kind: "reminder",
+      actor: null,
+      reason: `Reminder: Sentinel approval ${n} was waiting on you.`,
+      requirement: { id: "approval", name: `Sentinel approval ${n}` },
+      assignment_id: a.id,
+    }),
+    assignment: a,
+  };
+};
+const reminded = [
+  remindedOf(4, "0190a000-0000-7000-8000-0000000f0031"),
+  remindedOf(5, "0190a000-0000-7000-8000-0000000f0032"),
+  remindedOf(6, "0190a000-0000-7000-8000-0000000f0033"),
+];
+const remindersRow = row({
+  id: REMINDERS,
+  case: null,
+  main: reminded[0]?.notice as InboxNotice,
+  others: reminded.slice(1).map((r) => r.notice),
+  moved_to_inbox_at: "2026-09-27T09:00:00.000Z",
+});
+const remindedStandings = {
+  [reminded[0]?.notice.id as string]: { state: "waiting_on_you" as const, sentence: null },
+  [reminded[1]?.notice.id as string]: { state: "waiting_on_you" as const, sentence: null },
+  [reminded[2]?.notice.id as string]: {
+    state: "done" as const,
+    sentence: "No longer waiting on you.",
+  },
+};
+
+/**
+ * The reader's automatic reminders are one row, "Reminders", saying how many and how many still
+ * wait on them; chosen, its pane lists each ask as My work does, with its deadline and where it
+ * stands, each a link to its row in My work, and Done and Snooze act on them all (IW-2).
+ */
+export const RemindersFolded: Story = {
+  name: "Reminders folded into one row",
+  args: { rows: [remindersRow, mention], search: { group: REMINDERS } },
+  parameters: {
+    url: `/?group=${encodeURIComponent(REMINDERS)}`,
+    queries: [
+      projectsQuery(),
+      ...caseQueries(),
+      [keys.inboxCount(), 2],
+      [
+        keys.lists("inbox-reminders"),
+        {
+          items: reminded.map((r) => ({
+            notice_id: r.notice.id,
+            created_at: r.notice.created_at,
+            assignment: r.assignment,
+            standing: remindedStandings[r.notice.id],
+          })),
+        },
+      ],
+    ],
+  },
+  decorators: [
+    (Story) => (
+      <StandingsContext value={remindedStandings}>
+        <Story />
+      </StandingsContext>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const [folded] = links(canvas) as HTMLElement[];
+    await expect(folded).toHaveTextContent("Reminders");
+    await expect(folded).toHaveTextContent("3 reminders · Now: 2 still wait on you");
+    const pane = within(await canvas.findByRole("region", { name: "Reminders" }));
+    await expect(pane.getByText("3 reminders. 2 still wait on you.")).toBeVisible();
+    await expect(pane.getByRole("link", { name: "Open My work" })).toHaveAttribute("href", "/work");
+    const asks = within(pane.getByRole("list", { name: "What the reminders are about" }));
+    const [first, , third] = asks.getAllByRole("link") as HTMLElement[];
+    await expect(first).toHaveTextContent("Sentinel case title 4");
+    await expect(first).toHaveTextContent("Still waiting on you.");
+    await expect(first).toHaveTextContent("· 31 Mar");
+    await expect(first).toHaveAttribute(
+      "href",
+      `/work?case=${reminded[0]?.assignment.case_id}&requirement=approval`,
+    );
+    await expect(third).toHaveTextContent("No longer waiting on you.");
+    for (const name of ["Snooze", "Done"])
+      await expect(pane.getByRole("button", { name })).toBeVisible();
   },
 };
