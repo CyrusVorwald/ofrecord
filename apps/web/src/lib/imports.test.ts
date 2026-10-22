@@ -5,6 +5,7 @@ import {
   type ImportJob,
   matchSentence,
   mayUndo,
+  missingRequired,
   planSentence,
 } from "./imports";
 
@@ -76,6 +77,15 @@ describe("an import's sentences", () => {
       "Every row makes a new vendor. Choose a column for Code to update vendors that have it.",
     );
     expect(matchSentence(job({ attributes: [] }), names)).toBe("Every row makes a new vendor.");
+  });
+
+  it("name a required attribute no column fills", () => {
+    const columns = [{ name: "Code", samples: [], attribute: "code" }];
+    expect(missingRequired(job({ columns }), names)).toBe(
+      "Choose a column for Name. Every new vendor needs one.",
+    );
+    const named = [...columns, { name: "Name", samples: [], attribute: "name" }];
+    expect(missingRequired(job({ columns: named }), names)).toBeNull();
   });
 
   it("offer Undo only while the window is open", () => {
