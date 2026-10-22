@@ -1,5 +1,5 @@
 /**
- * The environment a ci:local step runs with, and the part of it that points turbo at its cache.
+ * The part of a ci:local step's environment that points turbo at its cache.
  * The gate's clean checkout reads and writes one folder outside every checkout; `--here` leaves
  * `TURBO_CACHE_DIR` unset, so a working copy, whose `node_modules` and ignored files turbo does
  * not hash, never writes into the cache the gate replays, and uses turbo's default instead.
@@ -23,8 +23,3 @@ export function turboEnv(options: {
     ...(options.noCache ? { TURBO_FORCE: "true" } : {}),
   };
 }
-
-/** A step's environment: the process's, the slot's, what the run adds, then the workflow's own. */
-export const stepEnv = (
-  ...layers: Record<string, string | undefined>[]
-): Record<string, string | undefined> => Object.assign({}, ...layers);
