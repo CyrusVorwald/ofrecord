@@ -6,6 +6,7 @@ import {
   type PlacedReference,
   type SpanAuthor,
 } from "@ofrecord/schemas";
+import { keptSpans } from "@ofrecord/schemas/provenance";
 import { quoteHolds, type Resolution } from "./references.ts";
 import { canonical } from "./text.ts";
 
@@ -18,16 +19,6 @@ import { canonical } from "./text.ts";
 export interface Author {
   by: SpanAuthor;
   actor_id: string;
-}
-
-/** The common prefix and suffix of two strings, the suffix never overlapping the prefix. */
-function sharedEnds(a: string, b: string): { prefix: number; suffix: number } {
-  const most = Math.min(a.length, b.length);
-  let prefix = 0;
-  while (prefix < most && a[prefix] === b[prefix]) prefix++;
-  let suffix = 0;
-  while (suffix < most - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix++;
-  return { prefix, suffix };
 }
 
 /** Joins neighbouring spans of the same author, dropping empty ones. */
@@ -52,17 +43,8 @@ function blockSpans(
   author: Author,
 ): AuthorSpan[] {
   if (before === after) return old;
-  const { prefix, suffix } = sharedEnds(before, after);
-  const shift = after.length - before.length;
-  const kept: AuthorSpan[] = [];
-  for (const span of old) {
-    // The part of an old span in the unchanged head stays; the part in the unchanged tail moves.
-    if (span.start < prefix) kept.push({ ...span, end: Math.min(span.end, prefix) });
-    const tail = before.length - suffix;
-    if (span.end > tail)
-      kept.push({ ...span, start: Math.max(span.start, tail) + shift, end: span.end + shift });
-  }
-  const written = { block_id: blockId, start: prefix, end: after.length - suffix, ...author };
+  const { kept, edited } = keptSpans(old, before, after);
+  const written = { block_id: blockId, ...edited, ...author };
   return joined([...kept, written].sort((x, y) => x.start - y.start));
 }
 
