@@ -10,17 +10,14 @@ import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
 // project of its own, so the shared Purchasing process never changes under parallel workers.
 
 test.describe("a process's lifecycle", () => {
-  test.beforeEach(({}, testInfo) => {
+  test("an earlier version is compared with the current one and restored as a new version", async ({
+    page,
+    signedIn,
+  }, testInfo) => {
     test.skip(
       testInfo.project.name !== "desktop",
       "The authoring pages are walked on the desktop.",
     );
-  });
-
-  test("an earlier version is compared with the current one and restored as a new version", async ({
-    page,
-    signedIn,
-  }) => {
     const admin = await signedIn("admin");
     const { slug } = await projectWithTemplate(admin.ctx, `Restore ${marker()}`);
     try {
@@ -63,7 +60,11 @@ test.describe("a process's lifecycle", () => {
   test("a process is renamed, archived and brought back with Undo, archived again and restored, and duplicated", async ({
     page,
     signedIn,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop",
+      "The authoring pages are walked on the desktop.",
+    );
     const admin = await signedIn("admin");
     const run = marker();
     const { slug } = await projectWithTemplate(admin.ctx, `Lifecycle ${run}`);
@@ -115,7 +116,11 @@ test.describe("a process's lifecycle", () => {
   test("who is asked counts each role's people, and Try it runs the draft on sample facts without saving", async ({
     page,
     signedIn,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop",
+      "The authoring pages are walked on the desktop.",
+    );
     const admin = await signedIn("admin");
     const { slug } = await projectWithTemplate(admin.ctx, `Try ${marker()}`);
     try {
