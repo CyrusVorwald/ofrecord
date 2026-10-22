@@ -92,6 +92,14 @@ export function transcriptionContract(
 
   describe(`${name}: transcription contract`, () => {
     it(
+      "gives a resumed script exactly when run with resumes, and a stalled provider exactly when run with stalls",
+      withFixture(async (f) => {
+        expect(f.resume !== undefined, "resume").toBe(resumes);
+        expect(f.stalled !== undefined, "stalled").toBe(stalls);
+      }),
+    );
+
+    it(
       "describes what it takes and the model it writes with",
       withFixture(async (f) => {
         expect(transcriptionDescriptionProblems(f.port.describe())).toEqual([]);
