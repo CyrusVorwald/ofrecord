@@ -12,7 +12,7 @@
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run",
-    "operations:write": "vitest run src/operations.test.ts --update"
+    "operations:write": "node src/operations-write.ts"
   },
   "dependencies": {
     "markdown-it": "catalog:",
