@@ -180,7 +180,10 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
     </Button>
   );
   return bar ? (
-    <div className="sticky bottom-0 z-10 border-t bg-background px-4 pt-2 pb-safe md:hidden">
+    <div
+      data-sticky-bar
+      className="sticky bottom-0 z-10 border-t bg-background px-4 pt-2 pb-safe md:hidden"
+    >
       {button}
     </div>
   ) : (

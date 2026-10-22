@@ -11,7 +11,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
@@ -28,6 +28,7 @@ import { contextList } from "@/lib/context";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
+import { useOverflowEdges } from "@/lib/overflow-edges";
 import { pageList } from "@/lib/pages";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
@@ -751,13 +752,27 @@ function CaseTabs({
   onAnnounce: (lines: string[]) => void;
 }) {
   const navigate = useNavigate();
+  const strip = useRef<HTMLDivElement>(null);
+  const edges = useOverflowEdges(strip);
+  // The selected tab is in view on a phone, the strip scrolled to it, never cut at an edge (CP-8).
+  useEffect(() => {
+    strip.current
+      ?.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`)
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [tab]);
   return (
     <Tabs
       value={tab}
       onValueChange={(value: string) => void showTab(navigate, value)}
       className="gap-4"
     >
-      <TabsList variant="line" className="-ml-1.5 max-w-full overflow-x-auto">
+      <TabsList
+        ref={strip}
+        variant="line"
+        data-more-before={edges.start || undefined}
+        data-more-after={edges.end || undefined}
+        className="max-w-full justify-start scroll-px-4 overflow-x-auto data-more-after:mask-r-from-[calc(100%-2rem)] data-more-before:mask-l-from-[calc(100%-2rem)] md:-ml-1.5"
+      >
         <TabsTrigger value="requirements" className="max-md:h-11">
           Requirements
         </TabsTrigger>
