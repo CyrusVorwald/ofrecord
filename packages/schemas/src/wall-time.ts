@@ -1,5 +1,36 @@
-// Wall-clock time in a time zone, without zod, so the engine and the browser read one rule: the
-// engine's working calendar and the Delegate form's days at local midnight (wave 7, SA-6).
+// Days, instants, and wall-clock time in a time zone, without zod, so the engine, the browser and
+// the contracts read one rule: the engine's working calendar, the Delegate form's days at local
+// midnight (wave 7, SA-6), the case query's days, and which days and instants Postgres holds.
+
+const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Whether a day or an instant falls in a year Postgres holds: from year 1, since ISO 8601's year 0
+ * is refused ("date/time field value out of range").
+ */
+export const fromYearOne = (s: string): boolean => !s.startsWith("0000");
+
+/**
+ * Whether an RFC 3339 instant's offset is one Postgres reads: at most fifteen hours and fifty-nine
+ * minutes either side of UTC, past which it refuses the value ("time zone displacement out of
+ * range"). Every zone in use lies between -12:00 and +14:00.
+ */
+export const heldOffset = (s: string): boolean => {
+  const hours = /[+-](\d{2}):\d{2}$/.exec(s)?.[1];
+  return hours === undefined || Number(hours) <= 15;
+};
+
+/**
+ * A calendar day `YYYY-MM-DD` that exists, from year 1: 2026-02-31 is no date, though JavaScript
+ * rolls it on to 3 March.
+ */
+export const isDayText = (v: string): boolean =>
+  ISO_DATE.test(v) && fromYearOne(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
+/** An RFC 3339 instant with its offset that Postgres holds as a timestamptz: its day exists too. */
+export const isInstantText = (v: string): boolean =>
+  INSTANT.test(v) && isDayText(v.slice(0, 10)) && heldOffset(v) && !Number.isNaN(Date.parse(v));
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** A formatter of wall-clock parts in `timeZone`, or in UTC for a zone this runtime does not know. */

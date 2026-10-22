@@ -5,6 +5,8 @@ import {
   allOf,
   attributeKind,
   builtInField,
+  dayIn,
+  dayStart,
   type QueryFilter as Filter,
   legacyCaseFilter,
   operatorsOf,
@@ -83,6 +85,27 @@ describe("the case query refuses an illegal filter with a sentence", () => {
       or: Array.from({ length: 51 }, () => ({ field: "overdue", op: "is", value: true })),
     };
     expect(refusal(many)).toBe("A filter holds at most 50 conditions.");
+  });
+
+  // Postgres refuses each of these as a timestamptz, so the check must, with its own sentence.
+  it("refuses an instant Postgres cannot hold: a day that does not exist, year 0, an offset past 15:59", () => {
+    const started = (value: string): Filter => ({ field: "started", op: "before", value });
+    for (const value of [
+      "2026-02-31T00:00:00Z",
+      "0000-01-01T00:00:00Z",
+      "2026-01-01T00:00:00+23:00",
+      "2026-01-01T00:00:00+16:00",
+    ])
+      expect(refusal(started(value)), value).toMatch(/^Started before needs a time/);
+    for (const value of [
+      "2028-02-29T00:00:00Z",
+      "2026-01-01T00:00:00+15:59",
+      "0001-01-01T00:00:00Z",
+    ])
+      expect(refusal(started(value)), value).toBeUndefined();
+    expect(refusal({ field: "attribute:due", op: "before", value: "0000-01-01" })).toMatch(
+      /^Due before needs a date/,
+    );
   });
 
   it("checks a Requirement's case filter as a case filter", () => {
@@ -213,6 +236,14 @@ describe("Attribute types as query fields", () => {
     );
   });
 
+  // The words read the grammar the evaluator reads, so they never word a value it refuses.
+  it("words a relative value past the grammar's four digits as written, and does not throw", () => {
+    const when = { at: new Date("2026-10-15T12:00:00Z"), timeZone: "UTC" };
+    const span = { field: "attribute:due", op: "between", value: ["-P12345D", "P0D"] } as const;
+    expect(conditionWords(span, due).value).toBe("-P12345D and today");
+    expect(conditionWords(span, due, undefined, when).value).toBe("-P12345D and today · 15 Oct");
+  });
+
   it("names a relative date with the days it covers in the Organization's zone", () => {
     const when = { at: new Date("2026-10-15T12:00:00Z"), timeZone: "America/New_York" };
     expect(
@@ -243,6 +274,27 @@ describe("Attribute types as query fields", () => {
     expect(resolveRelative("-P30D", at)).toBe("2026-09-15");
     expect(resolveRelative("P1W", at)).toBe("2026-10-22");
     expect(resolveRelative("-P1M", at)).toBe("2026-09-15");
+  });
+
+  // In Santiago and Havana the spring clock change skips midnight itself, so a day begins at 01:00,
+  // the first instant of the new offset, as the engine's working calendar reads it (wall-time.ts).
+  it("begins a day whose midnight a clock change skips at the first instant after the gap", () => {
+    expect(dayStart("2026-09-06", "America/Santiago").toISOString()).toBe(
+      "2026-09-06T04:00:00.000Z",
+    );
+    expect(dayStart("2026-03-08", "America/Havana").toISOString()).toBe("2026-03-08T05:00:00.000Z");
+    expect(dayIn(new Date("2026-09-06T03:59:59Z"), "America/Santiago")).toBe("2026-09-05");
+    expect(dayIn(new Date("2026-09-06T04:00:00Z"), "America/Santiago")).toBe("2026-09-06");
+  });
+
+  // As Postgres's `date - interval '1 month'` and Temporal's constrain do: past the target month's
+  // last day, the month's last day.
+  it("moves a month to the target month's last day when the day is past it", () => {
+    expect(resolveRelative("-P1M", new Date("2026-03-31T12:00:00Z"))).toBe("2026-02-28");
+    expect(resolveRelative("P1M", new Date("2026-01-31T12:00:00Z"))).toBe("2026-02-28");
+    expect(resolveRelative("-P12M", new Date("2028-02-29T12:00:00Z"))).toBe("2027-02-28");
+    expect(resolveRelative("P1M", new Date("2028-01-30T12:00:00Z"))).toBe("2028-02-29");
+    expect(resolveRelative("-P2M", new Date("2026-12-31T12:00:00Z"))).toBe("2026-10-31");
   });
 });
 
