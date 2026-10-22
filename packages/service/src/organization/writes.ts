@@ -153,8 +153,9 @@ export async function addGrants(
   for (const g of grants) {
     const inserted = await one<{ id: string }>(
       tx,
-      sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id)
-          VALUES (${uuidv7()}, ${scope.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${scope.actorId})
+      // Stamped with the operation's clock, as the revoke's `revoked_at` is, so as-of reads compare one clock.
+      sql`INSERT INTO role_grants (id, organization_id, member_id, role_id, project_id, created_by_actor_id, created_at)
+          VALUES (${uuidv7()}, ${scope.organizationId}, ${memberId}, ${g.roleId}, ${g.projectId}, ${scope.actorId}, ${scope.now})
           ON CONFLICT DO NOTHING RETURNING id`,
     );
     if (inserted) added.push(g);

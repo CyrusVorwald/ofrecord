@@ -38,11 +38,8 @@ const emitsNothing: Record<string, string> = {
   "operation:export-organization": "As export-audit-log (wave 7, SET-X6).",
   "operation:download-export":
     "A download records itself in the audit log and changes no row a client holds.",
-  "job:assemble-export":
-    "As export-audit-log: the exports page reads the export again while it is built, and its requester is emailed when it is ready.",
-  "job:expire-export": "As assemble-export: the list reads the expired export again when shown.",
-  "job:export-deadline":
-    "As assemble-export: the list reads the failed export again when shown, and its requester is told.",
+  "job:expire-export":
+    "The exports page reads the expired export again when shown; no client store holds an export.",
   "operation:audit-draft":
     "It records an opening in the audit log and changes no row a client holds.",
   "operation:save-permission-rule":
