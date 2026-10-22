@@ -9,10 +9,11 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/holds";
 import { type SQL, sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { storeReserved } from "../audit-package/stored.ts";
+import { reserveStored, storeReserved } from "../audit-package/stored.ts";
 import { writeZip } from "../audit-package/zip.ts";
-import { reservePendingUpload, signedFile } from "../documents/files.ts";
+import { signedFile } from "../documents/files.ts";
 import { databaseCode, invalid, notFound, refused } from "../errors.ts";
+import { runAs } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -346,7 +347,8 @@ const endHoldProtection = implement(contracts.endHoldProtection, {
 interface HeldItem {
   kind: HeldMaterialKind;
   id: string;
-  content: unknown;
+  /** The item as the database hashed it: its jsonb's own text, never reparsed (B-1). */
+  content_text: string;
   sha256: string;
 }
 
@@ -358,7 +360,7 @@ async function readHeld(ctx: OperationContext, holdId: string, exportId: string)
   try {
     return await rows<HeldItem>(
       ctx.tx,
-      sql`SELECT kind, id, content, sha256 FROM read_held_material(${holdId}, ${exportId})`,
+      sql`SELECT kind, id, content::text AS content_text, sha256 FROM read_held_material(${holdId}, ${exportId})`,
     );
   } catch (error) {
     if (databaseCode(error) === "OFRHR")
@@ -374,11 +376,24 @@ async function readHeld(ctx: OperationContext, holdId: string, exportId: string)
 /**
  * Exports what a hold covers, private notes included: the owner's function records every item's
  * kind, id, and SHA-256 before it answers any, and the ZIP (a manifest, then each item) is stored
- * as a File only the exporting records officer can download.
+ * as a File only the exporting records officer can download. Each item's file is the exact text
+ * the database hashed, so its SHA-256 is the manifest's, as a production's load file hashes each
+ * file as produced. The ZIP's place is reserved in a commit of its own before the request's
+ * transaction stores it, so bytes stored by a request that then dies are swept, never orphaned.
  */
 const exportHeldMaterial = implement(contracts.exportHeldMaterial, {
   scope: "organization",
-  async handler(ctx, input) {
+  prepare: (deps, caller) =>
+    reserveStored(
+      (fn) =>
+        runAs(deps, caller, contracts.exportHeldMaterial.name, (ctx) => {
+          ctx.require("org.records.manage", null);
+          return fn(ctx);
+        }),
+      // Its size is known only once the items are read, in the transaction that records them.
+      { projectId: null, contentType: "application/zip", sizeBytes: 0 },
+    ),
+  async handler(ctx, input, reserved) {
     const hold = await holdOf(ctx, input.legal_hold_id);
     const exportId = uuidv7();
     const items = await readHeld(ctx, hold.id, exportId);
@@ -397,19 +412,15 @@ const exportHeldMaterial = implement(contracts.exportHeldMaterial, {
             items: items.map(({ kind, id, sha256 }) => ({ kind, id, sha256 })),
           }),
         },
-        ...items.map((i) => ({ path: `items/${i.kind}/${i.id}.json`, data: json(i.content) })),
+        ...items.map((i) => ({
+          path: `items/${i.kind}/${i.id}.json`,
+          data: encoder.encode(i.content_text),
+        })),
       ],
       { modifiedAt: ctx.now },
     );
-    const reserved = await reservePendingUpload(ctx, {
-      documentId: null,
-      projectId: null,
-      contentType: "application/zip",
-      sizeBytes: zip.byteLength,
-    });
-    await ctx.ports.storage.put(reserved.key, zip, "application/zip");
+    await ctx.ports.storage.put(reserved.key, zip, reserved.contentType);
     const stored = await storeReserved(ctx, reserved, zip, {
-      contentType: "application/zip",
       originalName: `legal-hold-${ctx.now.toISOString().slice(0, 10)}.zip`,
     });
     await ctx.tx.execute(

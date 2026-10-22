@@ -9,7 +9,7 @@ import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import type { AuditFilter } from "../audit/read.ts";
 import { readAll } from "../audit-package/files.ts";
-import { putZip, storeReserved } from "../audit-package/stored.ts";
+import { putReserved, storeReserved } from "../audit-package/stored.ts";
 import { writeZip, type ZipEntry } from "../audit-package/zip.ts";
 import { sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -346,8 +346,10 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     await worker.transaction((ctx) => markFailed(ctx, id, tooLarge));
     return;
   }
-  const zipType = "application/zip";
-  const reserved = await putZip(worker, read.storage, assembled.zip, null);
+  const reserved = await putReserved(worker.transaction, read.storage, assembled.zip, {
+    projectId: null,
+    contentType: "application/zip",
+  });
   await worker.transaction(async (ctx) => {
     const again = await one<{ status: string }>(
       ctx.tx,
@@ -357,7 +359,6 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     if (again?.status !== "queued" && again?.status !== "building") return;
     const stamp = row.as_of.toISOString().slice(0, 10);
     const stored = await storeReserved(ctx, reserved, assembled.zip, {
-      contentType: zipType,
       originalName: `${read.organization.slug}-${row.kind === "organization" ? "export" : "audit-log"}-${stamp}.zip`,
     });
     const expiresAt = new Date(ctx.now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000);
