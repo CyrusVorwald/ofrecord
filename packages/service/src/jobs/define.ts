@@ -80,6 +80,7 @@ export function defineJobKind<S extends z.ZodType>(
     name: spec.name,
     maxAttempts: spec.maxAttempts,
     leaseSeconds: spec.leaseSeconds,
+    ...(spec.timeoutSeconds !== undefined ? { timeoutSeconds: spec.timeoutSeconds } : {}),
     ...(failure
       ? {
           failure: async (ctx: OperationContext, job: ClaimedJob) => {
