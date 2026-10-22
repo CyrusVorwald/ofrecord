@@ -1312,7 +1312,6 @@ describe("remind", () => {
   ): CommandInput => ({
     command: "remind",
     requirementId,
-    startedByActor: false,
     asking,
     onlyYou: false,
     unreached: [],
@@ -1334,8 +1333,33 @@ describe("remind", () => {
     expect(r.entry.requirementStatusesAfter).toEqual(r.entry.requirementStatusesBefore);
     expect(r.difference.sentences).toEqual(["Nothing about this case changes."]);
     // Whoever started the case may remind, under the read the operation asks of them.
-    const byStarter = ok(s, remindOf("budget", { startedByActor: true }), actors.ana);
+    const byStarter = ok({ ...s, submitterId: "ana" }, remindOf("budget"), actors.ana);
     expect(byStarter.entry.authority).toBe("project.read");
+  });
+
+  it("tells each person and pool once, in order, and never the person reminding", () => {
+    const s = caseWith({
+      ...submitted(),
+      eligibility: { ...submitted().eligibility, budget: ["sam", "kim"] },
+    });
+    const many = { actorIds: ["sam", "kim", "sam"], roles: ["Finance", "Approver", "Finance"] };
+    const r = ok(s, remindOf("budget", { asking: many }), actors.kim);
+    expect(r.entry.detail.reminded).toEqual({
+      actor_ids: ["sam"],
+      roles: ["Approver", "Finance"],
+    });
+    // Asked alone, the person reminding has no one else to remind.
+    const alone = remindOf("budget", { asking: { actorIds: ["kim"], roles: [] } });
+    expect(refused(s, alone, actors.kim).code).toBe("remind-no-one");
+  });
+
+  it("allows a second reminder a day after the first, and not a moment before", () => {
+    const s = submitted();
+    const day = 24 * 3_600_000;
+    const since = (ms: number) =>
+      remindOf("budget", { lastRemindedAt: new Date(now.getTime() - ms) });
+    expect(ok(s, since(day), actors.kim)).toBeTruthy();
+    expect(refused(s, since(day - 1), actors.kim).code).toBe("remind-too-soon");
   });
 
   it("is refused while closed, by someone else, waiting on no one, and by one who reminded within a day", () => {
