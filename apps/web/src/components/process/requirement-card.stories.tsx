@@ -708,6 +708,7 @@ export const AccessCodeForAParty: Story = {
             findings: [],
             blocking: false,
             sentences: sentinelSentences(byParty),
+            outcomes: sentinelOutcomes(byParty),
             changes: [],
             checks_unavailable: null,
           });
