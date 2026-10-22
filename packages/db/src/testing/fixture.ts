@@ -2167,6 +2167,15 @@ async function seedProject(
       created_by_actor_id: system,
     });
   });
+  // An export of the audit log the Admin asked for, still queued (wave 7, SA-3).
+  await s.insert("exports", {
+    id: uuidv7(),
+    kind: "audit_log",
+    filters: JSON.stringify({}),
+    as_of: new Date(),
+    ...orgBase,
+    created_by_actor_id: adminActorId,
+  });
   // A legal hold over the Case, placed by the Admin, a records officer, and what the owner's
   // records functions write under it: an export, a removal, and earlier words kept (slice F).
   const legalHoldId = await s.insert("legal_holds", {

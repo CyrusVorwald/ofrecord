@@ -616,6 +616,26 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
+  /**
+   * An export of the organization or its audit log (wave 7): asked for under the requester's
+   * session, then built, readied, failed, or expired by the worker; never deleted.
+   */
+  exports: {
+    policy: "home",
+    update: [
+      "status",
+      "failure_reason",
+      "counts",
+      "left_out",
+      "file_id",
+      "sha256",
+      "size_bytes",
+      "ready_at",
+      "expires_at",
+    ],
+    delete: false,
+    freeze: [],
+  },
   /** An export under a hold, written by the owner's function; its file set once after. */
   hold_exports: { policy: "home", update: ["file_id"], delete: false, freeze: [] },
   /** What the disposal job removed; append-only, written by the owner's function. */

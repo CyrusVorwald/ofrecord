@@ -432,6 +432,8 @@ export const notificationKinds = [
   "view_matched",
   /** An open requirement no one is able to act on, told to who manages assignments (wave 7). */
   "no_one_able",
+  /** An export its requester asked for is ready to download (wave 7, SET-X6). */
+  "export_ready",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -546,7 +548,7 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready')) = (${t.assignmentId} is null)`,
       ),
       c.check(
         "held",
@@ -788,6 +790,8 @@ export const auditEvents = pgTable(
     channel: text("channel").notNull(),
     subjectKind: text("subject_kind"),
     subjectId: uuid("subject_id"),
+    /** The person the act was done to, where there is one (wave 7, SA-3). */
+    affectedActorId: uuid("affected_actor_id"),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
     occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
     createdAt: createdAt(),
@@ -798,7 +802,11 @@ export const auditEvents = pgTable(
     return [
       ...c.scoped(),
       c.actor(t.actorId),
+      c.actor(t.affectedActorId, "affected"),
       c.index(t.organizationId, t.occurredAt),
+      // Who acted, and on whom, for the audit log's filters (wave 7, SA-3).
+      c.index(t.organizationId, t.actorId, t.occurredAt),
+      c.index(t.affectedActorId),
       // A member's sign-ins, for when they joined and were last seen (wave 7, SA-2).
       index("audit_events_sign_ins_idx")
         .on(t.actorId, t.occurredAt)

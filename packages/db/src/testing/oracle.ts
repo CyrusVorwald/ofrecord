@@ -238,6 +238,9 @@ export function expectedVisible(
       case "account_connections":
       case "platform_subscriptions":
         return ownMeetingMaterial(r);
+      // An export is read by its requester and by the Organization's auditors (wave 7).
+      case "exports":
+        return exportRow(r);
       case "legal_holds":
       case "hold_exports":
       case "disposals":
@@ -318,6 +321,17 @@ export function expectedVisible(
    * Legal holds are records officers'; exports and disposals theirs and auditors'; held copies no
    * session's, only the owner's records functions read them (wave 6, slice F).
    */
+  const exportRow = (r: SeededRow) =>
+    home(r) && (created(r) || holdsOrganization("org.audit.read"));
+  const fileRow = (r: SeededRow) =>
+    home(r) && (created(r) || fileReferences.some((t) => namesFile(t, r.id)));
+
+  /** Whether a visible row of `t` names the File; an export's, only its requester's (fileReaders). */
+  function namesFile(t: TableName, fileId: string): boolean {
+    if (t !== "exports") return named(t, "file_id", fileId);
+    return of(t).some((x) => value(x, "file_id") === fileId && created(x) && visible(x));
+  }
+
   function recordsRow(r: SeededRow): boolean {
     if (!home(r) || r.table === "held_copies") return false;
     const officer = holdsOrganization("org.records.manage");
@@ -368,7 +382,7 @@ export function expectedVisible(
       case "views":
         return inProject(r) && (r.isShared === true || r.ownerActorId === me);
       case "files":
-        return home(r) && (created(r) || fileReferences.some((t) => named(t, "file_id", r.id)));
+        return fileRow(r);
       case "creator_or_worker":
         return home(r) && (created(r) || me === systemActorId);
       default:
