@@ -29,6 +29,8 @@ const asked = new Map<string, number>();
 const server = createServer((req, res) => {
   const path = req.url ?? "/";
   asked.set(path, (asked.get(path) ?? 0) + 1);
+  // Busy at every ask, naming a one-second wait.
+  if (path === "/always-busy") return void res.writeHead(429, { "Retry-After": "1" }).end();
   // Busy at the first ask, naming a wait or none, then answering.
   const busy = /^\/busy\/(\d+)\/(\w+)(\?\w+)?$/.exec(path);
   if (busy) {
@@ -241,6 +243,16 @@ describe("vendorClient's one wait in place", () => {
   ])("leaves %s to the job, a refusal %s", async (path) => {
     expect(await waiting.ok(`${base}${path}`).catch((e) => e)).toBeInstanceOf(PortError);
     expect(timesAsked(path)).toBe(1);
+  });
+
+  it("marks the refusal of the try after its wait as tried again, and no other", async () => {
+    const after = await waiting.ok(`${base}/always-busy`).catch((e) => e);
+    expect(after).toMatchObject({ code: "rate_limited", status: 429, triedAgain: true });
+    expect(timesAsked("/always-busy")).toBe(2);
+    const first = await client.ok(`${base}/always-busy`).catch((e) => e);
+    expect(first.triedAgain).toBeUndefined();
+    const answered = await waiting.answer(`${base}/always-busy`);
+    expect(waiting.refused(answered).triedAgain).toBeUndefined();
   });
 
   it("never waits in place on a call that is already a second try", async () => {
