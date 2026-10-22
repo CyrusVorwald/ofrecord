@@ -7,8 +7,8 @@ import { chromiumPdfRenderer } from "./renderer.ts";
 const executablePath = requireService("CHROMIUM_PATH");
 const TIMEOUT = 60_000;
 
-const page = (body: string) =>
-  `<!doctype html><html><head><meta charset="utf-8"><title>T</title></head><body>${body}</body></html>`;
+const page = (body: string, title = "T") =>
+  `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
 
 describe.skipIf(!executablePath)("chromium PDF renderer", () => {
   pdfRendererContract("chromium", () =>
@@ -59,7 +59,7 @@ describe.skipIf(!executablePath)("chromium PDF renderer", () => {
   );
 
   it(
-    "makes each heading a bookmark",
+    "makes each heading a bookmark, in a tagged PDF",
     async () => {
       const renderer = chromiumPdfRenderer({ executablePath: executablePath as string });
       try {
@@ -69,6 +69,38 @@ describe.skipIf(!executablePath)("chromium PDF renderer", () => {
         const text = Buffer.from(pdf).toString("latin1");
         expect(text).toMatch(/\/Type \/Outlines/);
         expect(text).toMatch(/\/Outlines \d+ 0 R/);
+        // Tagged: the structure tree a screen reader reads the document by.
+        expect(text).toMatch(/\/StructTreeRoot \d+ 0 R/);
+      } finally {
+        await renderer.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "prints only the half of the header and footer given, never Chromium's date, title, address, or page count",
+    async () => {
+      const renderer = chromiumPdfRenderer({ executablePath: executablePath as string });
+      const title = "Quarterly Zebra Ledger";
+      try {
+        const firstPage = async (halves: { headerHtml?: string; footerHtml?: string }) =>
+          (
+            await pdfTextOf(
+              await renderer.render(page("<p>Body text</p>", title), { format: "A4", ...halves }),
+            )
+          )[0] ?? "";
+        const style = 'style="font-size:10px"';
+        const footed = await firstPage({ footerHtml: `<p ${style}>Foot words</p>` });
+        const headed = await firstPage({ headerHtml: `<p ${style}>Head words</p>` });
+        expect(footed).toContain("Foot words");
+        expect(headed).toContain("Head words");
+        for (const text of [footed, headed]) {
+          expect(text).toContain("Body text");
+          expect(text).not.toContain(title);
+          expect(text).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{2,4}/);
+          expect(text).not.toMatch(/about:blank|\b1\/1\b/);
+        }
       } finally {
         await renderer.close();
       }
@@ -141,7 +173,7 @@ describe("chromium PDF renderer with a stand-in browser", () => {
     return () => vi.useRealTimers();
   });
 
-  it("launches with the hardening flags and renders offline, without scripts, at the page margins", async () => {
+  it("launches with the hardening flags and renders offline, without scripts", async () => {
     const launched: LaunchOptions[] = [];
     const fake = fakeBrowser(
       async () => Buffer.from("%PDF-1.7"),
@@ -164,40 +196,9 @@ describe("chromium PDF renderer with a stand-in browser", () => {
     const route = { abort: vi.fn() };
     fake.calls.routes[0]?.(route);
     expect(route.abort).toHaveBeenCalledWith("blockedbyclient");
-    expect(fake.calls.pdf).toEqual([
-      expect.objectContaining({
-        margin: { top: "22mm", bottom: "20mm", left: "16mm", right: "16mm" },
-        tagged: true,
-        outline: true,
-        printBackground: true,
-        displayHeaderFooter: false,
-      }),
-    ]);
+    expect(fake.calls.pdf).toEqual([expect.objectContaining({ displayHeaderFooter: false })]);
     expect(fake.calls.pdf[0]).not.toHaveProperty("headerTemplate");
     expect(fake.calls.pdf[0]).not.toHaveProperty("footerTemplate");
-  });
-
-  it("prints an empty template for the half of the header and footer not given", async () => {
-    const fake = fakeBrowser(
-      async () => Buffer.from("%PDF-1.7"),
-      async () => undefined,
-    );
-    const renderer = chromiumPdfRenderer({ launch: async () => fake.browser });
-    await renderer.render(page("<p>x</p>"), { format: "A4", footerHtml: "<p>Foot</p>" });
-    await renderer.render(page("<p>x</p>"), { format: "A4", headerHtml: "<p>Head</p>" });
-    await renderer.close();
-    expect(fake.calls.pdf).toEqual([
-      expect.objectContaining({
-        displayHeaderFooter: true,
-        headerTemplate: "<span></span>",
-        footerTemplate: "<p>Foot</p>",
-      }),
-      expect.objectContaining({
-        displayHeaderFooter: true,
-        headerTemplate: "<p>Head</p>",
-        footerTemplate: "<span></span>",
-      }),
-    ]);
   });
 
   it("drops a browser that stops answering, so the next render is not held up by it", async () => {

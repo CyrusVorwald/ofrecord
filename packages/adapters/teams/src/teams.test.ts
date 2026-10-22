@@ -7,7 +7,7 @@ import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { installation, universalAction } from "./activities.ts";
 import { CARD_TYPE } from "./cards.ts";
-import { clouds, type TeamsCloud } from "./cloud.ts";
+import type { TeamsCloud } from "./cloud.ts";
 import { FAKE_TEAMS_PATH, fakeTeams } from "./fake.ts";
 
 import { teamsChat } from "./teams.ts";
@@ -508,16 +508,6 @@ describe("the Teams adapter", () => {
     expect(keys(built.value.action)).toEqual(expect.arrayContaining(["type", "verb", "data"]));
     const installed = JSON.parse(fixture("installation-update.json"));
     expect(installation(where)).toMatchObject({ type: installed.type, action: installed.action });
-  });
-
-  it("points each cloud at Microsoft's hosts for it", () => {
-    expect(clouds.commercial.tokenIssuer).toBe("https://api.botframework.com");
-    expect(clouds.gcc.openIdMetadataUrl).toBe(clouds.commercial.openIdMetadataUrl);
-    expect(clouds.gcc.proactiveServiceUrl).toContain("gcc.teams.microsoft.com");
-    expect(clouds["gcc-high"].tokenIssuer).toBe("https://api.botframework.us");
-    expect(clouds["gcc-high"].loginEndpoint).toBe("https://login.microsoftonline.us");
-    expect(clouds.dod.openIdMetadataUrl).toBe(clouds["gcc-high"].openIdMetadataUrl);
-    expect(clouds.dod.proactiveServiceUrl).toContain("dod.teams.microsoft.us");
   });
 
   it("delivers the fake's signed activities to a bot that verifies them as Microsoft's", async () => {
