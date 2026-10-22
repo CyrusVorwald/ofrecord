@@ -265,7 +265,7 @@ describe("graph meetings", () => {
 
 /**
  * The adapter on Graph's own exchanges (`exchanges/graph-meetings.*.json`): recorded by
- * `pnpm adapter-contracts:live` once it has run, Microsoft's published examples until then.
+ * `pnpm --filter @ofrecord/adapter-teams test:live` once it has run, Microsoft's published examples until then.
  */
 describe("graph meetings on Graph's own exchanges", () => {
   it("finds the meeting a join link names, lists its transcripts oldest first, and reads the oldest as WebVTT, asking only what the exchanges answer", async () => {

@@ -19,4 +19,4 @@ guest of another tenant) and a chat message as chatmessage-get and chatmessage-l
 record them, and a team that never consented, which Graph answers 403. Bodies are `uniqueBody` as
 text, the way `Prefer: outlook.body-content-type="text"` returns them.
 
-What Graph really answers is kept apart, in `../exchanges/`. That is `graph-meetings.documentation.json`, Microsoft's published examples, until the live check (`pnpm adapter-contracts:live`) writes `graph-meetings.recorded.json` from a real tenant. A recorded answer that disagrees with a drafted one here is a bug in the draft.
+What Graph really answers is kept apart, in `../exchanges/`. That is `graph-meetings.documentation.json`, Microsoft's published examples, until the live check (`pnpm --filter @ofrecord/adapter-teams test:live`) writes `graph-meetings.recorded.json` from a real tenant. A recorded answer that disagrees with a drafted one here is a bug in the draft.

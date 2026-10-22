@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 /**
  * Vendor exchanges kept as fixtures (ADR 0006, section 7): what an adapter asked a vendor and what
  * the vendor answered, so a test can replay them. Each file says where its exchanges came from:
- * `recorded`, from a live run of the adapter (`pnpm adapter-contracts:live`), with the date and the
+ * `recorded`, from a live run of the adapter (its `test:live` script), with the date and the
  * adapter; or `documentation`, written from the vendor's published examples, with the pages. A
  * documentation file is a stand-in until the first live run replaces it with a recorded one, and
  * says so, so no reader trusts it more than it deserves.

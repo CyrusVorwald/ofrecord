@@ -1,6 +1,6 @@
 /**
  * The hand-run live check of the Slack adapter (ADR 0006, section 7): run before a profile selects
- * it and when its version is raised, never in CI, by `pnpm adapter-contracts:live`. With a test
+ * it and when its version is raised, never in CI, by `pnpm --filter @ofrecord/adapter-slack test:live`. With a test
  * workspace's bot token it opens a conversation with one person, posts a card there, and rewrites
  * it. It writes every exchange it made to `exchanges/chat.recorded.json`, with credentials and
  * people redacted and the person's id swapped for a placeholder, and refuses a file that still

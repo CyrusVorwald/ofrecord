@@ -5,4 +5,4 @@ Drafted, not recorded: no live tenant was used. Each activity is shaped from Mic
 - `message.json`: a `message` activity.
 - `webchat-action.json`: the same press as Web Chat's client sends it.
 
-These are posts the platform sends to OfRecord. The live check (`pnpm adapter-contracts:live`) records only what the adapter asks, so it cannot record them. Recording one needs a deployment the platform can reach. Until then they stay drafted.
+These are posts the platform sends to OfRecord. The live check (`pnpm --filter @ofrecord/adapter-teams test:live`) records only what the adapter asks, so it cannot record them. Recording one needs a deployment the platform can reach. Until then they stay drafted.
