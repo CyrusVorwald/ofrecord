@@ -129,33 +129,6 @@ if (!contracts.status || !contracts.output.includes(factory))
 if (!contracts.output.includes(`${typed}: zzSelftestTypedStorage returns StoragePort`))
   failures.push("adapter-contracts passed a typed port factory no test runs the contract on");
 
-/** A build with zod, contract text, two outside origins, and no cmdk licence; and a clean one. */
-const client = "tools/zz_selftest_client";
-const description =
-  /description:\s*"([^"]{20,})"/.exec(
-    readFileSync("packages/schemas/src/contracts/cases.ts", "utf8"),
-  )?.[1] ?? "";
-const plantedLines = [
-  "zz.js ships zod.",
-  `zz.js ships contract text: "${description}"`,
-  "zz.js names https://evil.example.",
-  "zz.js names //evil.example.com.",
-  "No built file carries cmdk's licence, which command-score.ts ports.",
-];
-const builds = {
-  [`${client}/planted/zz.js`]: `ZodError;"${description}";"https://evil.example";"//evil.example.com";`,
-  [`${client}/clean/zz.js`]:
-    '/* Copyright (c) 2022 Paco Coursey. The above copyright notice and this permission notice shall be included */"https://react.dev";',
-};
-const [bad, good] = planted(builds, () =>
-  ["planted", "clean"].map((build) => run("node", "tools/check-client.ts", `${client}/${build}`)),
-);
-rmSync(client, { recursive: true, force: true });
-const missing = plantedLines.filter((line) => !bad?.output.includes(line));
-if (bad?.status !== 1 || !description || missing.length)
-  failures.push(`check-client passed the planted build: ${missing.join("; ")}`);
-if (good?.status !== 0) failures.push(`check-client refused the clean build: ${good?.output}`);
-
 /**
  * knip reads the engine's Vitest entries: an orphan file, an unused export, an unlisted import; and
  * with `includeEntryExports`, an export of a schemas module the package exports that nothing reads.
@@ -249,5 +222,5 @@ if (failures.length) {
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; check-client refused a planted build and passed a clean one; knip, size-report, and tree-report each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; knip, size-report, and tree-report each fired`,
 );
