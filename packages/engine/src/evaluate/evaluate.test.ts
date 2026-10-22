@@ -1219,11 +1219,12 @@ describe("evaluate", () => {
       requires: { documents: [{ type: "budget" }] },
     });
     const refused = caseWith({ definition: budgetOnly, names });
-    expect(slugs.map((t) => fileTarget(refused, "documents", t) as Refusal)).toEqual([
-      refusals.typeNotNeeded("Quote and justification", "NDA"),
-      refusals.typeNotNeeded("Quote and justification", "SOW"),
-      refusals.typeNotNeeded("Quote and justification", "user guide"),
-      refusals.typeNotNeeded("Quote and justification", "quote"),
+    // The type's name as running text lowers it, so these stay literal (the lowering is the subject).
+    expect(slugs.map((t) => (fileTarget(refused, "documents", t) as Refusal).message)).toEqual([
+      "Quote and justification asks for no NDA.",
+      "Quote and justification asks for no SOW.",
+      "Quote and justification asks for no user guide.",
+      "Quote and justification asks for no quote.",
     ]);
   });
 
