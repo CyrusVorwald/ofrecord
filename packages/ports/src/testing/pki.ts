@@ -133,7 +133,6 @@ export function issue(options: IssueOptions): TestCertificate {
   };
 }
 
-
 /** A root, a timestamping CA under it, and a timestamp signer under that, as DigiCert's chain is. */
 export function timestampPki(
   options: { signer?: Partial<IssueOptions>; signerKind?: "ec" | "rsa" } = {},

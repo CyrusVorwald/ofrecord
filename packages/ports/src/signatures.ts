@@ -1,5 +1,5 @@
 import { constants, createHash, type KeyObject, verify } from "node:crypto";
-import { type DerElement, derChildren, derContents, readDer, readOid } from "./der.ts";
+import { type DerElement, derChildren, derContents, readDer, readOid, SHA1_OID } from "./der.ts";
 
 /**
  * Checking a signature by its AlgorithmIdentifier (RFC 5754, RFC 4055, RFC 5758, RFC 8410), for
@@ -27,12 +27,11 @@ const RSA_ENCRYPTION = "1.2.840.113549.1.1.1";
 const RSASSA_PSS = "1.2.840.113549.1.1.10";
 const ED25519 = "1.3.101.112";
 /** SHA-1, which ESSCertID (version 1) still names a certificate by; never a signature's digest. */
-const SHA1 = "1.3.14.3.2.26";
 
 /** The digest an AlgorithmIdentifier names, as `node:crypto` calls it; SHA-1 only where `sha1` is allowed. */
 export function digestOf(bytes: Uint8Array, algorithm: DerElement, sha1 = false): string {
   const oid = readOid(bytes, readDer(bytes, algorithm.contentStart));
-  if (sha1 && oid === SHA1) return "sha1";
+  if (sha1 && oid === SHA1_OID) return "sha1";
   const name = DIGESTS[oid];
   if (!name) throw new RangeError(`The digest algorithm ${oid} is not one OfRecord checks.`);
   return name;

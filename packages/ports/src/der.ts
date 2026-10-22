@@ -1,3 +1,5 @@
+import { PortError } from "./errors.ts";
+
 /**
  * The few ASN.1 DER shapes a signing key's certificate and a PDF's CMS signature need (X.690),
  * written and read in-house (ADR 0007), shared here because adapters and the service both build
@@ -200,4 +202,37 @@ export function fromPem(label: string, text: string): Uint8Array[] {
   return [...text.matchAll(pattern)].map(
     (m) => new Uint8Array(Buffer.from((m[1] ?? "").replace(/\s+/g, ""), "base64")),
   );
+}
+
+/** SHA-1's OBJECT IDENTIFIER, which an OCSP CertID names an issuer by and an old signer digests with. */
+export const SHA1_OID = "1.3.14.3.2.26";
+
+/**
+ * The instant a UTCTime (`YYMMDDhhmmssZ`, its years 1950 to 2049, RFC 5280, 4.1.2.5.1) or a
+ * GeneralizedTime (`YYYYMMDDhhmmssZ`, with fractions) element states; a RangeError for any other.
+ */
+export function readTime(bytes: Uint8Array, e: DerElement | undefined): Date {
+  const utc = e?.tag === 0x17;
+  const text = new TextDecoder().decode(
+    derContents(bytes, derTagged(e, utc ? 0x17 : 0x18, "time")),
+  );
+  const m = (
+    utc
+      ? /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})()Z$/
+      : /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\.\d+)?Z$/
+  ).exec(text);
+  if (!m) throw new RangeError("A time does not parse.");
+  const [, y = "", mo, d, h, mi, s, f = ""] = m;
+  const year = utc ? `${Number(y) >= 50 ? "19" : "20"}${y}` : y;
+  return new Date(`${year}-${mo}-${d}T${h}:${mi}:${s}${f}Z`);
+}
+
+/** `read`, a parse that throws on malformed DER, answering `refusal()` for any error but a port's. */
+export function parsedOr<T>(refusal: () => PortError, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof PortError) throw error;
+    throw refusal();
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { der, derChildren, readDer, readOid } from "./der.ts";
+import { der, derChildren, readDer, readOid, readTime } from "./der.ts";
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
@@ -33,5 +33,23 @@ describe("DER", () => {
     const lying = Uint8Array.of(0x30, 0x03, 0x04, 0x05, 0x00, 0x00, 0x00, 0x00);
     expect(() => derChildren(lying, readDer(lying))).toThrow(RangeError);
     expect(() => readDer(Uint8Array.of(0x1f, 0x01, 0x00))).toThrow(RangeError);
+  });
+});
+
+describe("readTime", () => {
+  const raw = (tag: number, text: string) =>
+    Uint8Array.of(tag, text.length, ...new TextEncoder().encode(text));
+  const at = (bytes: Uint8Array) => readTime(bytes, readDer(bytes)).toISOString();
+
+  it("reads a UTCTime by RFC 5280's century rule and a GeneralizedTime with its fraction", () => {
+    expect(at(raw(0x17, "491231235959Z"))).toBe("2049-12-31T23:59:59.000Z");
+    expect(at(raw(0x17, "500101000000Z"))).toBe("1950-01-01T00:00:00.000Z");
+    expect(at(raw(0x18, "20261014170927.5Z"))).toBe("2026-10-14T17:09:27.500Z");
+    expect(at(der.time(new Date("2026-10-14T17:09:27Z")))).toBe("2026-10-14T17:09:27.000Z");
+  });
+
+  it("refuses a time in another form, or another element", () => {
+    for (const bytes of [raw(0x18, "2026101417Z"), raw(0x17, "2610141709+0100"), raw(0x04, "x")])
+      expect(() => at(bytes)).toThrow(RangeError);
   });
 });
