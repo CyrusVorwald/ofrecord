@@ -653,6 +653,19 @@ describe.skipIf(!hasDatabase())("pages", () => {
           }),
         }),
       ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
+      // A cite link the comment shows as code is no citation: nothing to refuse, nothing cited.
+      const private_ = writeCitation("Private", {
+        ...target,
+        target_kind: "document_version",
+        target_id: hidden.versionIds[0] as string,
+        target_start: null,
+        target_end: null,
+      });
+      await h.run("create-comment", "requester", {
+        id: uuidv7(),
+        case_id: at.case_id,
+        body: `Written as \`${private_}\` in the template.`,
+      });
     });
 
     it("finds unlinked mentions of what the reader may read, whole names only, outside linked spans", async () => {
