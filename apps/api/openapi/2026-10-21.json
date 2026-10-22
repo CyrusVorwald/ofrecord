@@ -1368,6 +1368,13 @@
               "null"
             ]
           },
+          "affected_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "channel": {
             "type": "string"
           },
@@ -1395,6 +1402,10 @@
               "string",
               "null"
             ]
+          },
+          "text": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -1404,8 +1415,25 @@
           "channel",
           "subject_kind",
           "subject_id",
+          "affected_actor_id",
           "detail",
+          "text",
           "occurred_at"
+        ],
+        "type": "object"
+      },
+      "AuditLogExport": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "export_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "export_id",
+          "count"
         ],
         "type": "object"
       },
@@ -7466,6 +7494,133 @@
         ],
         "type": "object"
       },
+      "ExportDownload": {
+        "properties": {
+          "download_url": {
+            "type": "string"
+          },
+          "download_url_expires_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "download_url",
+          "download_url_expires_at"
+        ],
+        "type": "object"
+      },
+      "ExportRow": {
+        "properties": {
+          "as_of": {
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filters": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "organization",
+              "audit_log",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "left_out": {
+            "items": {
+              "properties": {
+                "what": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "what",
+                "why"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "ready_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by_actor_id": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "building",
+              "ready",
+              "failed",
+              "expired",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "filters",
+          "status",
+          "failure_reason",
+          "as_of",
+          "counts",
+          "left_out",
+          "size_bytes",
+          "sha256",
+          "ready_at",
+          "expires_at",
+          "requested_by_actor_id",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "Fact": {
         "properties": {
           "label": {
@@ -11504,6 +11659,13 @@
               "native_meetings": {
                 "type": "boolean"
               },
+              "teams_app_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-ofrecord-since": "2026-10-21"
+              },
               "webhooks": {
                 "type": "boolean"
               }
@@ -11517,7 +11679,8 @@
               "mcp_tier4_enabled",
               "chat_teams",
               "chat_slack",
-              "native_meetings"
+              "native_meetings",
+              "teams_app_url"
             ],
             "type": "object"
           },
@@ -11953,10 +12116,12 @@
                 "job_failed",
                 "meeting_invited",
                 "no_one_able",
+                "export_ready",
                 "unknown"
               ],
               "type": "string",
               "x-ofrecord-enum-since": {
+                "export_ready": "2026-10-21",
                 "no_one_able": "2026-10-21"
               },
               "x-ofrecord-open-enum": true
@@ -17091,6 +17256,9 @@
               "evidence-replaced",
               "evidence-target-closed",
               "evidence-unknown",
+              "export-in-progress",
+              "export-not-ready",
+              "export-too-large",
               "form-changed",
               "hold-in-force",
               "hold-released",
@@ -19226,6 +19394,59 @@
           "notification_id",
           "address",
           "address_changed"
+        ],
+        "type": "object"
+      },
+      "SignInSettings": {
+        "properties": {
+          "decisions_need_sign_in": {
+            "type": "boolean"
+          },
+          "invitation_only": {
+            "type": "boolean"
+          },
+          "issuer_host": {
+            "type": "string"
+          },
+          "outside_participant_links": {
+            "type": "boolean"
+          },
+          "provider": {
+            "enum": [
+              "oidc",
+              "workos",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "recent_sign_ins": {
+            "properties": {
+              "multi_factor": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "multi_factor"
+            ],
+            "type": "object"
+          },
+          "session_hours": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "issuer_host",
+          "invitation_only",
+          "session_hours",
+          "recent_sign_ins",
+          "decisions_need_sign_in",
+          "outside_participant_links"
         ],
         "type": "object"
       },
@@ -21795,7 +22016,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 inbox-work on main's 2026-10-21: list-returned, list-inbox-standings, list-work-signals, update-my-preferences, mark-work-seen, get-start-checklist, and the fields a paused deadline and the home view add",
+      "reason": "Wave 7 settings-admin on main after inbox-work: the audit log's filters and sentences, export-audit-log, the organization export, get-sign-in-settings, the Teams app link, and the export_ready notice",
       "date": "2026-10-22"
     }
   },
@@ -23223,7 +23444,7 @@
     },
     "/api/v1/audit-events": {
       "get": {
-        "description": "The organization's audit log: sign-ins, refused commands, process saves, and more.",
+        "description": "The organization's audit log: sign-ins, refused commands, process saves, and more, filtered by kind, time, who acted, whom it was done to, acts on one's own item, and words. Reading it is recorded, once per reader in ten minutes.",
         "operationId": "list-audit-events",
         "parameters": [
           {
@@ -23250,6 +23471,67 @@
             "schema": {
               "format": "date-time",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "affected_actor_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "own",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -23396,6 +23678,332 @@
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/audit-events/export": {
+      "post": {
+        "description": "Asks for the audit log as CSV, filtered as list-audit-events filters it, at most 100,000 events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Refused past the limit once the events are counted; then recorded in the audit log with the filters and the count before the events themselves are read.",
+        "operationId": "export-audit-log",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "actor_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "affected_actor_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "from": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "own": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "q": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "until": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/AuditLogExport"
+                        },
+                        {
+                          "properties": {
+                            "meta": {
+                              "$ref": "#/components/schemas/Meta"
+                            }
+                          },
+                          "required": [
+                            "meta"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "draft": {
+                          "properties": {
+                            "changes": {
+                              "description": "What sending it would change, in the engine's sentences.",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "confirmation": {
+                              "description": "The registry's confirmation text, the words the person confirms.",
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "The Draft's id.",
+                              "type": "string"
+                            },
+                            "operation": {
+                              "description": "The registry operation the Draft would run.",
+                              "type": "string"
+                            },
+                            "reason": {
+                              "description": "Why the person discarded it, when they said; null otherwise.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "result": {
+                              "description": "What sending it answered, once the person sent it."
+                            },
+                            "status": {
+                              "description": "Where the Draft stands: a retry of the same call answers the same Draft, sent, still open, stale, or discarded.",
+                              "enum": [
+                                "open",
+                                "stale",
+                                "sent",
+                                "discarded",
+                                "superseded",
+                                "unknown"
+                              ],
+                              "type": "string",
+                              "x-ofrecord-open-enum": true
+                            },
+                            "url": {
+                              "description": "Where the person reviews and sends it in OfRecord.",
+                              "type": "string"
+                            },
+                            "why": {
+                              "description": "Why it was held for a person rather than run.",
+                              "items": {
+                                "enum": [
+                                  "outside",
+                                  "access",
+                                  "removes",
+                                  "text",
+                                  "irreversible",
+                                  "command",
+                                  "judgement",
+                                  "outside_text_read",
+                                  "envelope",
+                                  "permission",
+                                  "held_outcome",
+                                  "agent_value",
+                                  "pre_act_check",
+                                  "judge_escalated",
+                                  "judge_unavailable",
+                                  "suggestion",
+                                  "lead",
+                                  "follow_up",
+                                  "unknown"
+                                ],
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "operation",
+                            "confirmation",
+                            "changes",
+                            "why",
+                            "url",
+                            "status",
+                            "reason"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "draft"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context. Or the write held as a Draft for a person to confirm.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Export the audit log as CSV.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "export-too-large"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/calendar/connect": {
@@ -32303,6 +32911,754 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/exports": {
+      "get": {
+        "description": "The organization's exports, newest first: who asked for each and when, how it stands, and its file's size and SHA-256.",
+        "operationId": "list-exports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/ExportRow"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/exports/organization": {
+      "post": {
+        "description": "Asks for the whole organization as a ZIP: every project's cases as audit packages, the members, roles, definitions, records, legal holds, and audit log, each only where the requester reads it. Built in the background; the requester is emailed when it is ready, and it can be downloaded for 7 days. One at a time.",
+        "operationId": "export-organization",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "include_file_content": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ExportRow"
+                        },
+                        {
+                          "properties": {
+                            "meta": {
+                              "$ref": "#/components/schemas/Meta"
+                            }
+                          },
+                          "required": [
+                            "meta"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "draft": {
+                          "properties": {
+                            "changes": {
+                              "description": "What sending it would change, in the engine's sentences.",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "confirmation": {
+                              "description": "The registry's confirmation text, the words the person confirms.",
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "The Draft's id.",
+                              "type": "string"
+                            },
+                            "operation": {
+                              "description": "The registry operation the Draft would run.",
+                              "type": "string"
+                            },
+                            "reason": {
+                              "description": "Why the person discarded it, when they said; null otherwise.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "result": {
+                              "description": "What sending it answered, once the person sent it."
+                            },
+                            "status": {
+                              "description": "Where the Draft stands: a retry of the same call answers the same Draft, sent, still open, stale, or discarded.",
+                              "enum": [
+                                "open",
+                                "stale",
+                                "sent",
+                                "discarded",
+                                "superseded",
+                                "unknown"
+                              ],
+                              "type": "string",
+                              "x-ofrecord-open-enum": true
+                            },
+                            "url": {
+                              "description": "Where the person reviews and sends it in OfRecord.",
+                              "type": "string"
+                            },
+                            "why": {
+                              "description": "Why it was held for a person rather than run.",
+                              "items": {
+                                "enum": [
+                                  "outside",
+                                  "access",
+                                  "removes",
+                                  "text",
+                                  "irreversible",
+                                  "command",
+                                  "judgement",
+                                  "outside_text_read",
+                                  "envelope",
+                                  "permission",
+                                  "held_outcome",
+                                  "agent_value",
+                                  "pre_act_check",
+                                  "judge_escalated",
+                                  "judge_unavailable",
+                                  "suggestion",
+                                  "lead",
+                                  "follow_up",
+                                  "unknown"
+                                ],
+                                "type": "string",
+                                "x-ofrecord-open-enum": true
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "operation",
+                            "confirmation",
+                            "changes",
+                            "why",
+                            "url",
+                            "status",
+                            "reason"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "draft"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context. Or the write held as a Draft for a person to confirm.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Export everything the organization holds. It is built in the background, you are emailed a link, and the export is recorded.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "export-in-progress"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/exports/{export_id}": {
+      "get": {
+        "description": "One export: who asked for it and when, how it stands, and its file's size and SHA-256.",
+        "operationId": "get-export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ExportRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/exports/{export_id}/download": {
+      "post": {
+        "description": "A link to an export's file, valid five minutes, for the person who asked for it while it is ready. Each download is recorded in the audit log.",
+        "operationId": "download-export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ExportDownload"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "export-not-ready"
+        ],
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },
@@ -76314,6 +77670,119 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/sign-in-settings": {
+      "get": {
+        "description": "How members and outside participants sign in, from the deployment profile: the identity provider, invitation-only membership, session length, recent sign-ins with more than one factor, and whether decisions need signing in. Nothing in it is set here.",
+        "operationId": "get-sign-in-settings",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SignInSettings"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },

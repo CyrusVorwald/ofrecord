@@ -20,15 +20,20 @@ import { Route as AppDraftsDraftIdRouteImport } from './routes/_app.drafts.$draf
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppSettingsAccountsRouteImport } from './routes/_app.settings.accounts'
+import { Route as AppSettingsAuditLogRouteImport } from './routes/_app.settings.audit-log'
 import { Route as AppSettingsCalendarRouteImport } from './routes/_app.settings.calendar'
 import { Route as AppSettingsConnectionsRouteImport } from './routes/_app.settings.connections'
 import { Route as AppSettingsDelegationsRouteImport } from './routes/_app.settings.delegations'
+import { Route as AppSettingsExportsRouteImport } from './routes/_app.settings.exports'
 import { Route as AppSettingsHoldsRouteImport } from './routes/_app.settings.holds'
+import { Route as AppSettingsIntegrationsRouteImport } from './routes/_app.settings.integrations'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.members'
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app.settings.permissions'
 import { Route as AppSettingsPreferencesRouteImport } from './routes/_app.settings.preferences'
+import { Route as AppSettingsRolesRouteImport } from './routes/_app.settings.roles'
+import { Route as AppSettingsSignInRouteImport } from './routes/_app.settings.sign-in'
 import { Route as AppProjectsProjectSlugDecisionsRouteImport } from './routes/_app.projects.$projectSlug.decisions'
 import { Route as AppProjectsProjectSlugRequirementsRouteImport } from './routes/_app.projects.$projectSlug.requirements'
 import { Route as AppSettingsAppsIndexRouteImport } from './routes/_app.settings.apps.index'
@@ -109,6 +114,11 @@ const AppSettingsAccountsRoute = AppSettingsAccountsRouteImport.update({
   path: '/accounts',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsAuditLogRoute = AppSettingsAuditLogRouteImport.update({
+  id: '/audit-log',
+  path: '/audit-log',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsCalendarRoute = AppSettingsCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
@@ -124,9 +134,19 @@ const AppSettingsDelegationsRoute = AppSettingsDelegationsRouteImport.update({
   path: '/delegations',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsExportsRoute = AppSettingsExportsRouteImport.update({
+  id: '/exports',
+  path: '/exports',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsHoldsRoute = AppSettingsHoldsRouteImport.update({
   id: '/holds',
   path: '/holds',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsIntegrationsRoute = AppSettingsIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
@@ -153,6 +173,16 @@ const AppSettingsPermissionsRoute = AppSettingsPermissionsRouteImport.update({
 const AppSettingsPreferencesRoute = AppSettingsPreferencesRouteImport.update({
   id: '/preferences',
   path: '/preferences',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsRolesRoute = AppSettingsRolesRouteImport.update({
+  id: '/roles',
+  path: '/roles',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsSignInRoute = AppSettingsSignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppProjectsProjectSlugDecisionsRoute =
@@ -314,15 +344,20 @@ export interface FileRoutesByFullPath {
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/accounts': typeof AppSettingsAccountsRoute
+  '/settings/audit-log': typeof AppSettingsAuditLogRoute
   '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
+  '/settings/exports': typeof AppSettingsExportsRoute
   '/settings/holds': typeof AppSettingsHoldsRoute
+  '/settings/integrations': typeof AppSettingsIntegrationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/roles': typeof AppSettingsRolesRoute
+  '/settings/sign-in': typeof AppSettingsSignInRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
@@ -359,15 +394,20 @@ export interface FileRoutesByTo {
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/accounts': typeof AppSettingsAccountsRoute
+  '/settings/audit-log': typeof AppSettingsAuditLogRoute
   '/settings/calendar': typeof AppSettingsCalendarRoute
   '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
+  '/settings/exports': typeof AppSettingsExportsRoute
   '/settings/holds': typeof AppSettingsHoldsRoute
+  '/settings/integrations': typeof AppSettingsIntegrationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/roles': typeof AppSettingsRolesRoute
+  '/settings/sign-in': typeof AppSettingsSignInRoute
   '/settings': typeof AppSettingsIndexRoute
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
@@ -407,15 +447,20 @@ export interface FileRoutesById {
   '/_app/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/_app/settings/accounts': typeof AppSettingsAccountsRoute
+  '/_app/settings/audit-log': typeof AppSettingsAuditLogRoute
   '/_app/settings/calendar': typeof AppSettingsCalendarRoute
   '/_app/settings/connections': typeof AppSettingsConnectionsRoute
   '/_app/settings/delegations': typeof AppSettingsDelegationsRoute
+  '/_app/settings/exports': typeof AppSettingsExportsRoute
   '/_app/settings/holds': typeof AppSettingsHoldsRoute
+  '/_app/settings/integrations': typeof AppSettingsIntegrationsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
   '/_app/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/_app/settings/roles': typeof AppSettingsRolesRoute
+  '/_app/settings/sign-in': typeof AppSettingsSignInRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/_app/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
@@ -455,15 +500,20 @@ export interface FileRouteTypes {
     | '/drafts/$draftId'
     | '/projects/$projectSlug'
     | '/settings/accounts'
+    | '/settings/audit-log'
     | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
+    | '/settings/exports'
     | '/settings/holds'
+    | '/settings/integrations'
     | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/permissions'
     | '/settings/preferences'
+    | '/settings/roles'
+    | '/settings/sign-in'
     | '/settings/'
     | '/projects/$projectSlug/decisions'
     | '/projects/$projectSlug/requirements'
@@ -500,15 +550,20 @@ export interface FileRouteTypes {
     | '/drafts/$draftId'
     | '/projects/$projectSlug'
     | '/settings/accounts'
+    | '/settings/audit-log'
     | '/settings/calendar'
     | '/settings/connections'
     | '/settings/delegations'
+    | '/settings/exports'
     | '/settings/holds'
+    | '/settings/integrations'
     | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/permissions'
     | '/settings/preferences'
+    | '/settings/roles'
+    | '/settings/sign-in'
     | '/settings'
     | '/projects/$projectSlug/decisions'
     | '/projects/$projectSlug/requirements'
@@ -547,15 +602,20 @@ export interface FileRouteTypes {
     | '/_app/drafts/$draftId'
     | '/_app/projects/$projectSlug'
     | '/_app/settings/accounts'
+    | '/_app/settings/audit-log'
     | '/_app/settings/calendar'
     | '/_app/settings/connections'
     | '/_app/settings/delegations'
+    | '/_app/settings/exports'
     | '/_app/settings/holds'
+    | '/_app/settings/integrations'
     | '/_app/settings/members'
     | '/_app/settings/notifications'
     | '/_app/settings/organization'
     | '/_app/settings/permissions'
     | '/_app/settings/preferences'
+    | '/_app/settings/roles'
+    | '/_app/settings/sign-in'
     | '/_app/settings/'
     | '/_app/projects/$projectSlug/decisions'
     | '/_app/projects/$projectSlug/requirements'
@@ -668,6 +728,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsAccountsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/audit-log': {
+      id: '/_app/settings/audit-log'
+      path: '/audit-log'
+      fullPath: '/settings/audit-log'
+      preLoaderRoute: typeof AppSettingsAuditLogRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/calendar': {
       id: '/_app/settings/calendar'
       path: '/calendar'
@@ -689,11 +756,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsDelegationsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/exports': {
+      id: '/_app/settings/exports'
+      path: '/exports'
+      fullPath: '/settings/exports'
+      preLoaderRoute: typeof AppSettingsExportsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/holds': {
       id: '/_app/settings/holds'
       path: '/holds'
       fullPath: '/settings/holds'
       preLoaderRoute: typeof AppSettingsHoldsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/integrations': {
+      id: '/_app/settings/integrations'
+      path: '/integrations'
+      fullPath: '/settings/integrations'
+      preLoaderRoute: typeof AppSettingsIntegrationsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/members': {
@@ -729,6 +810,20 @@ declare module '@tanstack/react-router' {
       path: '/preferences'
       fullPath: '/settings/preferences'
       preLoaderRoute: typeof AppSettingsPreferencesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/roles': {
+      id: '/_app/settings/roles'
+      path: '/roles'
+      fullPath: '/settings/roles'
+      preLoaderRoute: typeof AppSettingsRolesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/sign-in': {
+      id: '/_app/settings/sign-in'
+      path: '/sign-in'
+      fullPath: '/settings/sign-in'
+      preLoaderRoute: typeof AppSettingsSignInRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/projects/$projectSlug/decisions': {
@@ -911,15 +1006,20 @@ declare module '@tanstack/react-router' {
 
 interface AppSettingsRouteChildren {
   AppSettingsAccountsRoute: typeof AppSettingsAccountsRoute
+  AppSettingsAuditLogRoute: typeof AppSettingsAuditLogRoute
   AppSettingsCalendarRoute: typeof AppSettingsCalendarRoute
   AppSettingsConnectionsRoute: typeof AppSettingsConnectionsRoute
   AppSettingsDelegationsRoute: typeof AppSettingsDelegationsRoute
+  AppSettingsExportsRoute: typeof AppSettingsExportsRoute
   AppSettingsHoldsRoute: typeof AppSettingsHoldsRoute
+  AppSettingsIntegrationsRoute: typeof AppSettingsIntegrationsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsPermissionsRoute: typeof AppSettingsPermissionsRoute
   AppSettingsPreferencesRoute: typeof AppSettingsPreferencesRoute
+  AppSettingsRolesRoute: typeof AppSettingsRolesRoute
+  AppSettingsSignInRoute: typeof AppSettingsSignInRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsAppsInstallationIdRoute: typeof AppSettingsAppsInstallationIdRoute
   AppSettingsProjectsSlugRoute: typeof AppSettingsProjectsSlugRoute
@@ -931,15 +1031,20 @@ interface AppSettingsRouteChildren {
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAccountsRoute: AppSettingsAccountsRoute,
+  AppSettingsAuditLogRoute: AppSettingsAuditLogRoute,
   AppSettingsCalendarRoute: AppSettingsCalendarRoute,
   AppSettingsConnectionsRoute: AppSettingsConnectionsRoute,
   AppSettingsDelegationsRoute: AppSettingsDelegationsRoute,
+  AppSettingsExportsRoute: AppSettingsExportsRoute,
   AppSettingsHoldsRoute: AppSettingsHoldsRoute,
+  AppSettingsIntegrationsRoute: AppSettingsIntegrationsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsPermissionsRoute: AppSettingsPermissionsRoute,
   AppSettingsPreferencesRoute: AppSettingsPreferencesRoute,
+  AppSettingsRolesRoute: AppSettingsRolesRoute,
+  AppSettingsSignInRoute: AppSettingsSignInRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsAppsInstallationIdRoute: AppSettingsAppsInstallationIdRoute,
   AppSettingsProjectsSlugRoute: AppSettingsProjectsSlugRoute,
