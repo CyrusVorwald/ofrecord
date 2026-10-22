@@ -355,6 +355,7 @@ function settingsItems(
  */
 function createItems({
   project,
+  projects,
   session,
   place,
   startable,
@@ -362,6 +363,7 @@ function createItems({
   go,
 }: {
   project: Project | undefined;
+  projects: Project[];
   session: Session;
   place: Place;
   startable: StartableGroup[];
@@ -383,7 +385,7 @@ function createItems({
             { detail: here.name, keywords: ["new", "start", "create"], ...keyHint },
           ),
         ]
-      : startable.length
+      : projects.some((p) => mayStartCase(session, p))
         ? [
             goes("new-case", "New case", go({ to: "/new" }), {
               keywords: ["new", "start", "create"],
@@ -452,7 +454,7 @@ function builtInGroups({
     ...builtIn,
     ...saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row) })),
   ];
-  const create = createItems({ project, session, place, startable, typed, go });
+  const create = createItems({ project, projects, session, place, startable, typed, go });
   return [
     ...(create.length ? [{ value: "Create", icon: PlusIcon, items: create }] : []),
     {

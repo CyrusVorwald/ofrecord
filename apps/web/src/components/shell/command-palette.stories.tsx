@@ -489,6 +489,9 @@ export const FocusAfterAnItem: Story = {
  * above an order or a view that holds the word; it goes to the form and sends nothing, and is not
  * offered on the form's page.
  */
+/** New case's option off a project's page, which names no project. */
+const NEW_CASE = "New case";
+
 export const NewCase: Story = {
   name: "New case",
   parameters: {
@@ -508,22 +511,21 @@ export const NewCase: Story = {
     for (const typed of ["new", "start"]) {
       await opened(userEvent);
       await userEvent.keyboard(typed);
-      await waitFor(() => expect(options()[0]).toBe("New casePurchasing"));
-      await expect(highlighted()).toBe("New casePurchasing");
+      await waitFor(() => expect(options()[0]).toBe(NEW_CASE));
+      await expect(highlighted()).toBe(NEW_CASE);
       await userEvent.keyboard("{Escape}");
       await closed();
     }
     await opened(userEvent);
     await userEvent.keyboard("new{Enter}");
     await closed();
-    await expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
-      "/projects/purchasing/cases/new",
-    );
+    // Off a project's page, New case goes across the projects (CMP-8).
+    await expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("/new");
     // Not on the new case page itself.
     await opened(userEvent);
     await userEvent.keyboard("new");
     await waitFor(() => expect(options()).toContain("Order: Started, newest first"));
-    await expect(options()).not.toContain("New casePurchasing");
+    await expect(options()).not.toContain(NEW_CASE);
   },
 };
 
