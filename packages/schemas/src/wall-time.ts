@@ -5,8 +5,8 @@
 const DAY_MS = 86_400_000;
 
 const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const INSTANT =
-  /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}:[0-5]\d)$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]\d{2}:[0-5]\d)$/;
+/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}:[0-5]\d)$/;
 
 /**
  * Whether a day or an instant falls in a year Postgres holds: from year 1, since ISO 8601's year 0
@@ -32,10 +32,10 @@ export const isDayText = (v: string): boolean =>
   ISO_DATE.test(v) && fromYearOne(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
 /**
- * An RFC 3339 instant with its offset that Postgres holds as a timestamptz: hours 00 to 23, any
- * fraction, a day that exists. The one rule for an instant: the case query checks with it, and
- * `instantOf` refines with it. The case query still takes a time without its seconds, which RFC
- * 3339 and `instantOf` refuse, until its pinned table (query-tables.test.ts) is free to change.
+ * An RFC 3339 instant with its offset that Postgres holds as a timestamptz: hours 00 to 23, its
+ * seconds, any fraction, a day that exists. The one rule for an instant: the case query checks with
+ * it, and `instantOf` refines with it. Both refuse a leap second (`23:59:60`), which RFC 3339 and
+ * Postgres take; no clock OfRecord reads writes one, so that is consistent and harmless.
  */
 export const isInstantText = (v: string): boolean =>
   INSTANT.test(v) && isDayText(v.slice(0, 10)) && heldOffset(v) && !Number.isNaN(Date.parse(v));
