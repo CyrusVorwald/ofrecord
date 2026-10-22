@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { WorkingCalendar } from "./calendar.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
+import { newYork } from "./fixtures/state.ts";
 import { DEFAULT_REMINDERS, reminderTimes } from "./reminders.ts";
 import { verify } from "./verify.ts";
 
@@ -9,11 +9,6 @@ import { verify } from "./verify.ts";
 // Organization's working calendar: Legal review opens on Friday 9 October 2026 at 10:00 in New
 // York, Monday the 12th is Columbus Day, and it is due at the end of Monday the 19th.
 
-const newYork: WorkingCalendar = {
-  timeZone: "America/New_York",
-  workingDays: [1, 2, 3, 4, 5],
-  holidays: "us_federal",
-};
 const openedAt = new Date("2026-10-09T14:00:00Z");
 const dueAt = new Date("2026-10-20T04:00:00Z");
 const shown = (list: { at: Date; warning: boolean }[]) =>

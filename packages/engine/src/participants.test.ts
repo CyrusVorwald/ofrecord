@@ -4,30 +4,21 @@ import { preview, run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { participantLabel } from "./evaluate/names.ts";
 import { added, participants, partyCase } from "./fixtures/participants.ts";
+import { upload } from "./fixtures/state.ts";
 import { decisionEvidenceIds, fileTarget } from "./index.ts";
 
 /** External Participants (2; docs/external-participants-plan.md, EP1). */
 describe("an External Participant", () => {
   const now = new Date(Date.UTC(2026, 8, 2, 10));
   const { dana, rowan } = participants;
-  const upload = (evidenceId: string, type: string, requirementId?: string) => ({
-    command: "add-evidence" as const,
-    evidenceId,
-    kind: "document" as const,
-    ...(requirementId ? { requirementId } : {}),
-    documentId: `doc-${evidenceId}`,
-    documentVersionId: `ver-${evidenceId}`,
-    documentCurrentVersionId: `ver-${evidenceId}`,
-    documentTypeSlug: type,
-  });
 
   it("adds evidence toward what they are asked, without project.write, under eligibility", () => {
-    const r = run(partyCase(), upload("e1", "financial-report", "q2-reports"), dana, now);
+    const r = run(partyCase(), upload("q2-reports", "financial-report", "e1"), dana, now);
     if (!r.ok) throw new Error(r.refusal.message);
     expect(r.entry.authority).toBe("eligibility");
     expect(r.state.evidence.at(-1)).toMatchObject({ id: "e1", addedBy: "dana" });
     // A Member's add rests on project.write as before.
-    const byRowan = run(partyCase(), upload("e2", "financial-report", "q2-reports"), rowan, now);
+    const byRowan = run(partyCase(), upload("q2-reports", "financial-report", "e2"), rowan, now);
     expect(byRowan.ok && byRowan.entry.authority).toBe("project.write");
     // Their page offers it from the actions, as the command allows it, and nothing toward the case.
     expect(
@@ -37,7 +28,7 @@ describe("an External Participant", () => {
 
   it("adds nothing toward a Requirement they are not asked on, nor toward the case", () => {
     const toward = (requirementId?: string) =>
-      preview(partyCase(), upload("e3", "financial-report", requirementId), dana, now);
+      preview(partyCase(), upload(requirementId, "financial-report", "e3"), dana, now);
     const refused = (requirementId?: string) => {
       const p = toward(requirementId);
       return p.ok ? null : p.refusal.message;
@@ -49,7 +40,7 @@ describe("an External Participant", () => {
       "Dana Reyes of Ferncliff Housing Alliance does not have permission to add evidence.",
     );
     const disabled = partyCase({ eligibility: { "q2-reports": [], "q2-review": ["rowan"] } });
-    const p = preview(disabled, upload("e4", "financial-report", "q2-reports"), dana, now);
+    const p = preview(disabled, upload("q2-reports", "financial-report", "e4"), dana, now);
     expect(p.ok ? null : p.refusal.code).toBe("not-eligible");
   });
 

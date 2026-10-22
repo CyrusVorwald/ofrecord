@@ -13,7 +13,7 @@ import {
   references,
   withRequirement,
 } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, decision, document, okAt } from "./fixtures/state.ts";
+import { actors, at, caseWith, decision, document, newYork, okAt } from "./fixtures/state.ts";
 import { type HistorySentenceEntry, historySentence } from "./history-sentence.ts";
 import { assignments } from "./index.ts";
 import type { Actor, CaseState, References } from "./state.ts";
@@ -315,11 +315,6 @@ describe("deadlines from a fact", () => {
 });
 
 describe("a recount onto another working calendar", () => {
-  const newYork: WorkingCalendar = {
-    timeZone: "America/New_York",
-    workingDays: [1, 2, 3, 4, 5],
-    holidays: "us_federal",
-  };
   const recount = (state: CaseState, calendar: WorkingCalendar | null) =>
     run(
       state,
