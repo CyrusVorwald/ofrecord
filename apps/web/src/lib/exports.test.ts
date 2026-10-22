@@ -30,8 +30,21 @@ describe("an export's row (SET-X6)", () => {
   it("names what it holds and where it stands", () => {
     expect(exportTitle(row({}))).toBe("Everything the organization holds");
     expect(
-      exportTitle(row({ kind: "audit_log", filters: { kind: "role.granted", own: true } })),
-    ).toBe("Audit log: role.granted, acts on their own item");
+      exportTitle(
+        row({
+          kind: "audit_log",
+          filters: {
+            kind: "role.granted",
+            own: true,
+            actor_id: "a1",
+            from: "2026-10-14T00:00:00Z",
+          },
+        }),
+        () => "Ada Approver",
+      ),
+    ).toBe(
+      "Audit log: Roles granted, by Ada Approver, acts on their own item, from 14 October 2026",
+    );
     expect(exportStanding(row({}))).toBe("Ready, 4.2 MB. Available until 28 October 2026.");
     expect(exportStanding(row({ status: "building" }))).toBe(
       "Being built. You are emailed when it is ready.",

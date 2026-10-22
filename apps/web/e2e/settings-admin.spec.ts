@@ -82,14 +82,25 @@ test("roles, integrations, and sign-in read for an administrator", async ({ page
 });
 
 /**
- * Wave 7, SET-X6: Export organization asks first, then is built in the background; a second while
- * one is built is refused with why.
+ * Wave 7, SET-X6: Export organization asks first, then is built in the background and listed
+ * ready to download. One at a time: an export another run left building is waited out first, so
+ * this test always asks for its own.
  */
 test("the organization export asks first and is built in the background", async ({
   page,
+  person,
   signedIn,
 }) => {
   test.skip(phone(page), "One export at a time: the desktop run asks for it.");
+  test.setTimeout(240_000);
+  const admin = await person("admin");
+  const building = async () =>
+    (
+      await api(admin.ctx).get<{ items: { kind: string; status: string }[] }>("/api/v1/exports")
+    ).items.some(
+      (e) => e.kind === "organization" && (e.status === "queued" || e.status === "building"),
+    );
+  await expect.poll(building, { timeout: 120_000, intervals: [2_000] }).toBe(false);
   await signedIn("admin");
   await page.goto("/settings/exports");
   await page.getByRole("button", { name: "Export organization" }).click();
@@ -97,18 +108,12 @@ test("the organization export asks first and is built in the background", async 
   expect(await axe(page)).toEqual([]);
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await expect(
-    page
-      .getByText("Exporting the organization. You are emailed when it is ready.")
-      .or(
-        page.getByText(
-          "An organization export is already being built. You are emailed when it is ready.",
-        ),
-      ),
+    page.getByText("Exporting the organization. You are emailed when it is ready."),
   ).toBeVisible();
-  await expect(
-    page
-      .getByRole("list", { name: "Exports" })
-      .getByText("Everything the organization holds")
-      .first(),
-  ).toBeVisible();
+  const mine = page
+    .getByRole("list", { name: "Exports" })
+    .getByRole("listitem")
+    .filter({ hasText: "Everything the organization holds" })
+    .first();
+  await expect(mine.getByRole("button", { name: "Download" })).toBeVisible({ timeout: 120_000 });
 });

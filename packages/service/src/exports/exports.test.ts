@@ -1,6 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { MAX_EXPORT_BYTES } from "@ofrecord/schemas/contracts/exports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { EffectivePermissions } from "../permissions.ts";
 import { rows } from "../session/index.ts";
 import { readZip } from "../testing/audit-scenario.ts";
 import {
@@ -12,6 +14,8 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 import { assembleZip } from "./assemble.ts";
+import { organizationFiles } from "./contents.ts";
+import { exportLimits } from "./limits.ts";
 
 type Export = {
   id: string;
@@ -89,11 +93,11 @@ describe.skipIf(!hasDatabase())("organization export", () => {
 
   it("records the request, makes each project's packages, waits for them, and assembles one ZIP", async () => {
     const asked = await h.run<Export>("export-organization", "admin", {
-      include_file_content: false,
+      include_file_content: true,
     });
     expect(asked).toMatchObject({ kind: "organization", status: "building", left_out: [] });
     expect(await h.auditDetails("organization.exported", asked.id)).toEqual([
-      { export_id: asked.id, include_file_content: false },
+      { export_id: asked.id, include_file_content: true },
     ]);
     // One at a time.
     await expect(h.run("export-organization", "admin", {})).rejects.toSatisfy(
@@ -145,8 +149,11 @@ describe.skipIf(!hasDatabase())("organization export", () => {
       expect.objectContaining({ case_numbers: [1, 2], package_hash: expect.any(String) }),
     ]);
     expect(manifest.never_exported.length).toBeGreaterThan(0);
-    // Nothing anyone typed and has not sent, in any file.
-    expect(entries.every((e) => !text(e.data).includes(PRIVATE_WORDS))).toBe(true);
+    // Nothing anyone typed and has not sent, in any file, the packages' own files included.
+    const nested = entries.flatMap((e) => (e.path.endsWith(".zip") ? readZip(e.data) : [e]));
+    expect(nested.length).toBeGreaterThan(entries.length);
+    expect(nested.some((e) => e.path === "package.json")).toBe(true);
+    expect(nested.every((e) => !text(e.data).includes(PRIVATE_WORDS))).toBe(true);
     // The emailed link opens the exports page through sign-in, never the file.
     const [mail] = await h
       .mailTo("admin")
@@ -192,7 +199,18 @@ describe.skipIf(!hasDatabase())("organization export", () => {
     );
     await expect(h.run("list-exports", "requester", {})).rejects.toSatisfy(isNotPermitted);
     const key = await fileOf(mine.id);
+    // A delete that fails leaves the export ready, and the expiry tries again.
+    const storage = h.ports.storage;
+    const remove = storage.delete;
+    storage.delete = async () => {
+      throw new Error("Storage is away.");
+    };
     h.clock.advance(8 * DAY);
+    await h.drain();
+    expect((await get(mine.id)).status).toBe("ready");
+    expect(storage.objects.has(key)).toBe(true);
+    storage.delete = remove;
+    h.clock.advance(2 * 60 * 60 * 1000);
     await h.drain();
     expect((await get(mine.id)).status).toBe("expired");
     expect(h.ports.storage.objects.has(key)).toBe(false);
@@ -202,23 +220,103 @@ describe.skipIf(!hasDatabase())("organization export", () => {
     );
   });
 
-  it("gives the same bytes for the same records at the same instant", () => {
-    const input = {
-      exportId: "0190a000-0000-7000-8000-000000000001",
-      kind: "organization" as const,
-      asOf: new Date("2026-10-21T12:00:00Z"),
-      organization: { id: "o", name: "Example", slug: "example" },
-      requestedBy: { actor_id: "a", display_name: "Avery Admin" },
-      filters: {},
-      counts: { members: 1 },
-      leftOut: [],
-    };
-    const entries = () => [
-      { path: "members.csv", data: new TextEncoder().encode("Name\r\n") },
-      { path: "audit-log.csv", data: new TextEncoder().encode("when\r\n") },
-    ];
-    const first = assembleZip({ ...input, entries: entries() });
-    const second = assembleZip({ ...input, entries: entries().reverse() });
-    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
+  it("gives the same bytes for the same records at the same instant, whatever came after it", async () => {
+    // The instant by the database's clock, which stamps each row as it is made.
+    const [{ at }] = (await h.sql("system", (tx) =>
+      rows<{ at: Date }>(tx, sql`SELECT clock_timestamp() AS at`),
+    )) as [{ at: Date }];
+    const asOf = new Date(at);
+    // A project made after the instant is left out of what is as of it.
+    await h.run("create-project", "admin", { name: "Made later" });
+    const files = () =>
+      h.sql("admin", (tx) =>
+        organizationFiles(tx, {
+          asOf,
+          permissions: {
+            organization: new Set(["org.records.manage"]),
+          } as unknown as EffectivePermissions,
+          everyProject: true,
+          budget: 1e9,
+        }),
+      );
+    const zip = async () =>
+      assembleZip({
+        exportId: "0190a000-0000-7000-8000-000000000001",
+        kind: "organization",
+        asOf,
+        organization: { id: "o", name: "Example", slug: "example" },
+        requestedBy: { actor_id: "a", display_name: "Avery Admin" },
+        filters: {},
+        counts: {},
+        leftOut: [],
+        entries: (await files()).entries,
+      }).zip;
+    const first = await zip();
+    h.clock.advance(60_000);
+    await h.run("create-project", "admin", { name: "Made later still" });
+    const second = await zip();
+    const differ = readZip(first)
+      .filter((e, i) => !Buffer.from(e.data).equals(Buffer.from(readZip(second)[i]?.data ?? [])))
+      .map((e) => e.path);
+    expect(differ).toEqual([]);
+    expect(Buffer.from(second).equals(Buffer.from(first))).toBe(true);
+    const projects = text(readZip(first).find((e) => e.path === "projects.csv")?.data);
+    expect(projects).not.toContain("Made later");
+  });
+
+  it("fails an export over the limit before reading its packages, and tells whoever asked", async () => {
+    exportLimits.bytes = 10;
+    try {
+      const asked = await h.run<Export>("export-organization", "admin", {});
+      await h.drain();
+      const failed = await get(asked.id);
+      expect(failed).toMatchObject({
+        status: "failed",
+        failure_reason:
+          "The export is larger than 1 GB. Export again without the files cited as evidence.",
+      });
+      const told = (await h.mailTo("admin")).filter((m) =>
+        m.text.includes("Your export could not be built."),
+      );
+      expect(told.length).toBeGreaterThan(0);
+    } finally {
+      exportLimits.bytes = MAX_EXPORT_BYTES;
+    }
+  });
+
+  it("refuses the second of two organization exports asked for at once", async () => {
+    const results = await Promise.allSettled([
+      h.run<Export>("export-organization", "admin", {}),
+      h.run<Export>("export-organization", "admin", {}),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(refusedWith("export-in-progress")(refused.reason)).toBe(true);
+    await h.drain();
+  });
+
+  it("fails an export whose packages are not ready within a day, and tells whoever asked", async () => {
+    const asked = await h.run<Export>("export-organization", "admin", {});
+    // The worker never builds its packages: they stay queued past the day.
+    await h.sql("system", (tx) =>
+      tx.execute(sql`UPDATE jobs SET run_at = now() + interval '30 days'
+                      WHERE kind = 'generate-audit-package' AND completed_at IS NULL`),
+    );
+    h.clock.advance(DAY + 60_000);
+    await h.drain();
+    expect(await get(asked.id)).toMatchObject({
+      status: "failed",
+      failure_reason: "Its audit packages were not all ready within a day. Ask for a new one.",
+    });
+  });
+
+  it("records the System, not whoever asked, as who built an export", async () => {
+    const [built] = await h.sql("system", (tx) =>
+      rows<{ actor_id: string | null; affected_actor_id: string | null }>(
+        tx,
+        sql`SELECT actor_id, affected_actor_id FROM audit_events WHERE kind = 'export.ready' ORDER BY id LIMIT 1`,
+      ),
+    );
+    expect(built).toEqual({ actor_id: null, affected_actor_id: h.people.admin.id });
   });
 });

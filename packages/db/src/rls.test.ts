@@ -1691,6 +1691,50 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
   });
 
+  describe("exports (wave 7)", () => {
+    it("shows a ready export's file to its requester alone, and lets no other auditor change it", async () => {
+      // Its requester, and A's Admin, who holds org.audit.read across A but did not ask for it.
+      const requester = await memberWith(["org.audit.read"], fx.A);
+      const auditor = fx.A.admin;
+      const fileId = uuidv7();
+      const exportId = uuidv7();
+      expect(
+        await as(fx.A.system).insert("files", {
+          id: fileId,
+          organization_id: fx.A.id,
+          storage_key: `files/${fileId}`,
+          sha256: "a".repeat(64),
+          size_bytes: 10,
+          content_type: "application/zip",
+          original_name: "export.zip",
+          channel: "system",
+          created_by_actor_id: fx.A.systemActorId,
+        }),
+      ).toBeNull();
+      await ownerWrite(
+        "exports",
+        `INSERT INTO exports (id, organization_id, kind, filters, as_of, status, file_id, sha256, size_bytes, ready_at, expires_at, created_by_actor_id)
+         VALUES ($1, $2, 'organization', '{}', now(), 'ready', $3, $4, 10, now(), now() + interval '7 days', $5)`,
+        [exportId, fx.A.id, fileId, "a".repeat(64), requester.actorId],
+      );
+      // Both read the export; only its requester reads its file.
+      expect(await as(requester).ids("exports")).toContain(exportId);
+      expect(await as(auditor).ids("exports")).toContain(exportId);
+      expect(await as(requester).ids("files")).toContain(fileId);
+      expect(await as(auditor).ids("files")).not.toContain(fileId);
+      // Another auditor cannot move someone's export on; the System can.
+      const moved = await as(auditor).query("UPDATE exports SET status = 'expired' WHERE id = $1", [
+        exportId,
+      ]);
+      expect(moved.rowCount).toBe(0);
+      const bySystem = await as(fx.A.system).query(
+        "UPDATE exports SET status = 'expired' WHERE id = $1",
+        [exportId],
+      );
+      expect(bySystem.rowCount).toBe(1);
+    });
+  });
+
   describe("pending uploads", () => {
     const upload = async (s: Session, row: Record<string, unknown>) => {
       const state = await as(s).insert("pending_uploads", row);

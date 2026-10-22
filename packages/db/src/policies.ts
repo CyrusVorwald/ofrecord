@@ -845,12 +845,14 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * An export of the organization or its audit log (wave 7): read by its requester and by auditors
-   * of the Organization, asked for by an auditor in their own name, and moved on by the System.
+   * of the Organization, asked for by an auditor in their own name, and moved on by the System or
+   * its requester, never another auditor (wave 7 review S7).
    */
   exports: {
     select: read(`(${CREATED} OR ${holds("org.audit.read")}) AND (${HOME})`),
     insert: write(`${holds("org.audit.read")} AND ${CREATED} AND (${HOME})`),
-    update: both(`${holds("org.audit.read")} AND (${HOME})`),
+    // Moved on by the System alone, or by its requester's own request; no other auditor's session.
+    update: both(`(${CREATED} OR ${SYSTEM_ACTOR}) AND ${holds("org.audit.read")} AND (${HOME})`),
   },
   /** An export: written by the records functions alone, read by records officers and auditors. */
   hold_exports: {
