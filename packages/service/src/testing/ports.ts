@@ -37,8 +37,8 @@ const whole = (bytes: Uint8Array) => streamOf(bytes, bytes.byteLength);
 
 /**
  * An in-memory store that refuses keys and content types as every adapter does. `fetch` takes a
- * browser's PUT to a signed upload URL as an adapter's own surface would; its download URLs are
- * never fetched.
+ * browser's PUT to a signed upload URL and its GET of a signed download URL, as an adapter's own
+ * surface would.
  */
 export function memoryStorage(clock: Clock): StoragePort & {
   objects: Map<string, { bytes: Uint8Array; contentType: string }>;
@@ -74,7 +74,19 @@ export function memoryStorage(clock: Clock): StoragePort & {
       return { url, method: "PUT", headers: { "Content-Type": contentType }, expiresAt };
     },
     async fetch(request) {
-      const { pathname, searchParams: signed } = new URL(request.url);
+      const { host, pathname, searchParams: signed } = new URL(request.url);
+      if (request.method === "GET" && host === "download") {
+        const o = objects.get(pathname.slice(1));
+        if (!o || Number(signed.get("exp")) * 1000 < clock.now().getTime())
+          return new Response(null, { status: 403 });
+        const name = signed.get("name") ?? pathname.split("/").at(-1);
+        return new Response(o.bytes, {
+          headers: {
+            "content-type": o.contentType,
+            "content-disposition": `attachment; filename="${name}"`,
+          },
+        });
+      }
       const bytes = new Uint8Array(await request.arrayBuffer());
       const contentType = request.headers.get("content-type") ?? "";
       const taken =
@@ -86,9 +98,10 @@ export function memoryStorage(clock: Clock): StoragePort & {
       return new Response(null, { status: taken ? 204 : 403 });
     },
     // Expires as the local adapter's links do: `exp` is the clock's second plus the time to live.
-    async signedDownloadUrl({ key, ttlSeconds }) {
+    async signedDownloadUrl({ key, ttlSeconds, filename }) {
       const exp = Math.floor(clock.now().getTime() / 1000) + ttlSeconds;
-      return `memory://download/${checked(key)}?exp=${exp}`;
+      const name = filename ? `&name=${encodeURIComponent(filename)}` : "";
+      return `memory://download/${checked(key)}?exp=${exp}${name}`;
     },
   };
 }

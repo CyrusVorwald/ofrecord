@@ -6,7 +6,7 @@ import type { FakeClock } from "./clock.ts";
 
 /**
  * A fresh, empty store, the clock it reads, and `fetch`, which sends a request to a URL the store
- * signed as a browser would.
+ * signed, an upload or a download, as a browser would.
  */
 export interface StorageFixture {
   storage: StoragePort;
@@ -79,7 +79,7 @@ export function storageContract(name: string, make: () => Promise<StorageFixture
       }
     });
 
-    it("signs upload and download URLs that parse and carry the expiry", async () => {
+    it("signs an upload URL that parses and carries the expiry", async () => {
       const { storage, clock } = await make();
       const now = clock.now().getTime();
       const upload = await storage.signedUploadUrl({
@@ -93,13 +93,22 @@ export function storageContract(name: string, make: () => Promise<StorageFixture
       expect(upload.headers["Content-Type"]).toBe("application/pdf");
       expect(upload.expiresAt.getTime()).toBeGreaterThanOrEqual(now + 60_000 - 1000);
       expect(upload.expiresAt.getTime()).toBeLessThanOrEqual(now + 60_000 + 1000);
+    });
+
+    it("signs a download that serves the object under the name asked, until it expires", async () => {
+      const { storage, clock, fetch } = await make();
       await storage.put("org/file-3", utf8("pdf"), "application/pdf");
       const download = await storage.signedDownloadUrl({
         key: "org/file-3",
         ttlSeconds: 60,
         filename: "quote.pdf",
       });
-      expect(() => new URL(download)).not.toThrow();
+      const got = await fetch(new Request(download));
+      expect(got.status).toBe(200);
+      expect(await got.text()).toBe("pdf");
+      expect(got.headers.get("content-disposition")).toContain('filename="quote.pdf"');
+      clock.advance(61_000);
+      expect((await fetch(new Request(download))).ok).toBe(false);
     });
 
     it("takes one signed upload, of its content type and size, until it expires", async () => {
