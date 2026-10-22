@@ -229,11 +229,15 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       );
       expect([template, report.blocking]).toEqual([template, false]);
       // The deployment's warnings, none but a fallback the setup's role cannot give a review that
-      // role decides itself: every Check runs and nothing is unreachable.
+      // role decides itself, and that no one holds a role yet in the new project (AU-8): every
+      // Check runs and nothing is unreachable.
       expect([
         template,
         report.findings.filter(
-          (f) => f.level !== "ok" && !f.message.endsWith("Name who decides then."),
+          (f) =>
+            f.level !== "ok" &&
+            !f.message.endsWith("Name who decides then.") &&
+            !/^As of .*, no one holds /.test(f.message),
         ),
       ]).toEqual([template, []]);
     }
