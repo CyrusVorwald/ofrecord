@@ -1,5 +1,5 @@
-import * as contracts from "@ofrecord/schemas";
 import { inboxNoticeKinds } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/assignments";
 import { sql } from "drizzle-orm";
 import { checkCountsOf } from "../checks/case-checks.ts";
 import { implement } from "../registry/definition.ts";

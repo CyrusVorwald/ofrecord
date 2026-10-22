@@ -32,9 +32,14 @@ const plain: Record<string, readonly string[]> = {
   "wall-time": [],
 };
 
-/** What a module imports at run time: every `import ... from` but `import type`, and `import()`. */
+/**
+ * What a module imports at run time: every `import ... from` and `export ... from` but a type's,
+ * a bare `import "..."`, and `import()`.
+ */
 const runtimeImports = (source: string) => [
-  ...[...source.matchAll(/^import\s+(?!type\s)[^;]*?from\s+"([^"]+)"/gms)].map((m) => m[1]),
+  ...[...source.matchAll(/^(?:import|export)\s+(?!type\s)[^;]*?from\s+"([^"]+)"/gms)].map(
+    (m) => m[1],
+  ),
   ...[...source.matchAll(/^import\s+"([^"]+)"/gm)].map((m) => m[1]),
   ...[...source.matchAll(/\bimport\(\s*"([^"]+)"/g)].map((m) => m[1]),
 ];
@@ -54,8 +59,8 @@ describe("the modules a browser reads as plain data", () => {
   it("finds a run-time import, and lets a type alone through", () => {
     expect(
       runtimeImports(
-        'import { z } from "zod";\nimport type { X } from "./x.ts";\nimport {\n  a,\n} from "./lists.ts";\n',
+        'import { z } from "zod";\nimport type { X } from "./x.ts";\nimport {\n  a,\n} from "./lists.ts";\nexport * from "./contracts/index.ts";\nexport type { Y } from "./y.ts";\n',
       ),
-    ).toEqual(["zod", "./lists.ts"]);
+    ).toEqual(["zod", "./lists.ts", "./contracts/index.ts"]);
   });
 });
