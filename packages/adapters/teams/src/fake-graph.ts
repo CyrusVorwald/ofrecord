@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
+/** Outlook on the web as the fake writes its links; `.test` is reserved, so nothing calls it. */
+export const FAKE_OUTLOOK_WEB = "https://outlook.ofrecord.test";
+
 /**
  * Microsoft Graph's side of Teams meetings and Outlook calendars for development and tests, served
  * by the fake Teams (`fake.ts`) under its `graph` and `login` paths. It answers from responses
@@ -387,9 +390,8 @@ export function fakeGraph(options: FakeGraphOptions) {
     return error(404, "NotFound");
   }
 
-  const outlookBase = "https://outlook.ofrecord.test";
   const shown = ({ attachments: _, ...m }: Json) =>
-    JSON.parse(JSON.stringify(m).replaceAll("{outlook}", outlookBase)) as Json;
+    JSON.parse(JSON.stringify(m).replaceAll("{outlook}", FAKE_OUTLOOK_WEB)) as Json;
   const mailOf = (mailbox: string) => mail.mailboxes[mailbox.toLowerCase()]?.messages ?? [];
 
   /** `$filter=<field> eq '<value>'` or `receivedDateTime ge <instant>`, as Graph reads them. */
@@ -412,7 +414,14 @@ export function fakeGraph(options: FakeGraphOptions) {
     const messages = mailOf(mailbox);
     if (path[0] === "mailFolders") return inboxDelta(mailbox, messages, request);
     const [, id, child, attachmentId] = path;
-    if (!id) return json({ value: filtered(messages, request).map(shown) });
+    if (!id) {
+      // `$expand=attachments(...)` lists each message's attachments, without their bytes.
+      const expand = new URL(request.url).searchParams.get("$expand")?.startsWith("attachments");
+      const listed = filtered(messages, request).map((m) =>
+        expand ? { ...shown(m), attachments: withoutBytes(m) } : shown(m),
+      );
+      return json({ value: listed });
+    }
     const m = messages.find((x) => x.id === decodeURIComponent(id));
     if (!m) return error(404, "ErrorItemNotFound");
     return child === "attachments" ? attachmentRoute(m, attachmentId) : json(shown(m));
@@ -431,10 +440,13 @@ export function fakeGraph(options: FakeGraphOptions) {
     });
   }
 
+  const withoutBytes = (m: Json) =>
+    ((m.attachments as Json[] | undefined) ?? []).map(({ contentBytes: _, ...a }) => a);
+
   /** A message's attachments without their bytes, or one with them. */
   function attachmentRoute(m: Json, attachmentId: string | undefined): Response {
     const attachments = (m.attachments as Json[] | undefined) ?? [];
-    if (!attachmentId) return json({ value: attachments.map(({ contentBytes: _, ...a }) => a) });
+    if (!attachmentId) return json({ value: withoutBytes(m) });
     const a = attachments.find((x) => x.id === decodeURIComponent(attachmentId));
     return a ? json(a) : error(404, "ErrorItemNotFound");
   }
@@ -748,7 +760,7 @@ export function fakeGraph(options: FakeGraphOptions) {
     teamsLink,
     teamsTenantId: teams.tenantId,
     oidOf,
-    outlookLink: (id: string) => `${outlookBase}/mail/inbox/id/${encodeURIComponent(id)}`,
+    outlookLink: (id: string) => `${FAKE_OUTLOOK_WEB}/mail/inbox/id/${encodeURIComponent(id)}`,
   };
 }
 

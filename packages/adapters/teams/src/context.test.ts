@@ -21,13 +21,18 @@ const ROOT = "<CAJ7cedar-coi-1@mail.cedarpike.example>";
 let server: Server;
 let origin = "";
 let fake: ReturnType<typeof fakeTeams>;
+/** Each path the adapters asked, in order. */
+const asked: string[] = [];
 
 beforeAll(async () => {
   let handle: (r: Request) => Promise<Response> = async () => new Response(null, { status: 503 });
   const served = await serve((request) => handle(request));
   server = served.server;
   origin = served.origin;
-  handle = (request) => fakeOf().surface.fetch(request);
+  handle = (request) => {
+    asked.push(new URL(request.url).pathname);
+    return fakeOf().surface.fetch(request);
+  };
 });
 afterAll(() => new Promise<void>((done) => server.close(() => done())));
 
@@ -200,6 +205,15 @@ describe("outlook mail", () => {
     expect(thread?.occurredAt.toISOString()).toBe("2026-10-02T16:30:00.000Z");
     // The inline logo is the signature's, not a file anyone sent.
     expect(thread?.attachments?.map((a) => a.name)).toEqual(["Cedar & Pike COI.pdf"]);
+  });
+
+  it("lists a thread's attachments in the thread's own read, never one read per message", async () => {
+    fresh();
+    const { outlook, grant } = await grantFor("reviewer@example.com");
+    asked.length = 0;
+    const thread = await outlook.fetch({ externalId: ROOT, access: { grant } });
+    expect(thread?.attachments?.length).toBeGreaterThan(0);
+    expect(asked.filter((p) => p.endsWith("/attachments"))).toEqual([]);
   });
 
   it("keeps the newest refresh token Entra rotated to", async () => {

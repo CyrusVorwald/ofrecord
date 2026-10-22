@@ -3,7 +3,7 @@ import type { HttpSurface } from "@ofrecord/ports";
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { type FakeUser, installation, universalAction } from "./activities.ts";
 import type { TeamsCloud } from "./cloud.ts";
-import { type FakeGraph, fakeGraph } from "./fake-graph.ts";
+import { FAKE_OUTLOOK_WEB, type FakeGraph, fakeGraph } from "./fake-graph.ts";
 import { TAB_SCOPE } from "./tab.ts";
 
 /**
@@ -39,9 +39,6 @@ export interface FakeTeams {
 }
 
 type Json = Record<string, unknown>;
-/** Outlook on the web as the fake writes its links; `.test` is reserved, so nothing calls it. */
-const FAKE_OUTLOOK_WEB = "https://outlook.ofrecord.test";
-
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const notFound = () => json({ error: { code: "NotFound" } }, 404);
