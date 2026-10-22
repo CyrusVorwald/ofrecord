@@ -81,7 +81,7 @@ export const addEvidence: Handler<Input<"add-evidence">> = {
 
 export const setFact: Handler<Input<"set-fact">> = {
   check(ctx) {
-    if (!(ctx.input.attribute in ctx.state.names.attributes))
+    if (!Object.hasOwn(ctx.state.names.attributes, ctx.input.attribute))
       return refusals.unknownAttribute(ctx.input.attribute);
     return null;
   },

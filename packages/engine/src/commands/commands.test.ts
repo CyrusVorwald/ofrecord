@@ -814,6 +814,11 @@ describe("add-evidence and facts", () => {
       refused(caseWith(), { command: "set-fact", attribute: "colour", value: "red" }, actors.ana)
         .message,
     ).toBe("There is no attribute colour on this case.");
+    // An object's own keys only: a name every plain object inherits is no attribute either.
+    for (const attribute of ["constructor", "toString", "hasOwnProperty", "__proto__"])
+      expect(
+        refused(caseWith(), { command: "set-fact", attribute, value: null }, actors.ana).code,
+      ).toBe("unknown-attribute");
   });
 
   it("re-evaluates only when a Record change matters", () => {
