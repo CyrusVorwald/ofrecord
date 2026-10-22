@@ -79,7 +79,7 @@ export function microsoftTenantConsent(options: MicrosoftTenantConsentOptions): 
       // Entra gives the app a token of its own in a tenant only once it is consented there; the
       // token endpoint's refusal says which refusals are about consent (`appToken`). Any other
       // failure, an outage, a timeout, or a wrong scope, says nothing of consent and keeps its code.
-      await appToken({ ...options, tenantId, scope: `${cloud.graph}/.default` })
+      await appToken({ ...options, tenantId, scope: `${cloud.graph}/.default`, consent: true })
         .get()
         .catch((error: unknown) => {
           if (!isPortError(error, "not_consented")) throw error;
