@@ -184,6 +184,31 @@ export const caseFollows = pgTable(
   },
 );
 
+/**
+ * A Member's reminder about a Case, "Remind me" (wave 7, IW-7): one row per Case and Actor, its own
+ * alone, as Linear keeps one reminder per issue and person. At `remind_at` the self-reminder job, as
+ * the System Actor, deletes it and writes a `self_reminder` notice; setting another moves it, and
+ * removing it deletes it.
+ */
+export const caseReminders = pgTable(
+  "case_reminders",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    remindAt: timestamptz("remind_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("case_reminders", t);
+    return [...c.scoped(), ...caseActorKeys(c, t)];
+  },
+);
+
 export const views = pgTable(
   "views",
   {
@@ -436,6 +461,8 @@ export const notificationKinds = [
   "no_one_able",
   /** An export its requester asked for is ready to download (wave 7, SET-X6). */
   "export_ready",
+  /** A reminder a Member set about a Case came due, in their Inbox alone (wave 7, IW-7). */
+  "self_reminder",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -461,6 +488,8 @@ export const notificationDropReasons = [
    * no link is minted, and setting the code sends the ask again (wave 7).
    */
   "access_code_unset",
+  /** A notice told in the Inbox alone, never by email: a reminder a Member set themselves (wave 7, IW-7). */
+  "inbox_only",
 ] as const;
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;
@@ -560,7 +589,7 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready', 'self_reminder')) = (${t.assignmentId} is null)`,
       ),
       c.check(
         "held",

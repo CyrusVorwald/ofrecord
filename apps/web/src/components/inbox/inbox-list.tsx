@@ -8,6 +8,7 @@ import {
   ArrowRightLeftIcon,
   AtSignIcon,
   BellRingIcon,
+  CalendarClockIcon,
   CircleCheckIcon,
   CircleDotIcon,
   ClockIcon,
@@ -39,7 +40,15 @@ import { CaseStateGlyph } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
-import { formatSnooze, type InboxNotice, type InboxRow, standingWords } from "@/lib/inbox";
+import {
+  formatSnooze,
+  type InboxNotice,
+  type InboxRow,
+  isReminders,
+  remindersSummary,
+  remindersWords,
+  standingWords,
+} from "@/lib/inbox";
 import { useStandings } from "@/lib/inbox-standings";
 import { initialsOf } from "@/lib/owner";
 import type { ProjectKey } from "@/lib/project-key";
@@ -63,6 +72,7 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
   checks_ceiling_raised: ShieldCheckIcon,
   view_matched: LayersIcon,
   no_one_able: UserRoundXIcon,
+  self_reminder: CalendarClockIcon,
 };
 
 /**
@@ -113,7 +123,9 @@ export type InboxRowLink =
       search: CaseSearch;
       hash?: string;
       onClick: () => void;
-    };
+    }
+  /** Narrower, the folded reminders open My work, which lists what they remind of. */
+  | { to: "/work"; onClick: () => void };
 
 /**
  * The Inbox's rows in the order shown, as Linear's Inbox lists them: each two lines, 55 px, with
@@ -157,7 +169,13 @@ export function InboxList({
           return (
             <RowMenu
               key={row.id}
-              label={row.case ? caseLabel(row.case.number, project) : "Notice"}
+              label={
+                row.case
+                  ? caseLabel(row.case.number, project)
+                  : isReminders(row)
+                    ? "Reminders"
+                    : "Notice"
+              }
               actions={actionsOf(row)}
               render={<li data-active={props["data-active"]} className="flex flex-col" />}
             >
@@ -194,7 +212,10 @@ export function InboxList({
  */
 function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | undefined }) {
   const read = !row.unread;
-  const now = standingWords(row.main, useStandings());
+  const standings = useStandings();
+  const folded = isReminders(row);
+  const said = folded ? remindersWords(remindersSummary(row, standings)) : undefined;
+  const now = said ? said.still : standingWords(row.main, standings);
   return (
     <>
       <RowContent>
@@ -212,12 +233,14 @@ function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | 
                 <span className="min-w-0 truncate">{row.case.title}</span>
               </>
             ) : (
-              <span className="min-w-0 truncate">{noticeTitle(row.main)}</span>
+              <span className="min-w-0 truncate">
+                {folded ? "Reminders" : noticeTitle(row.main)}
+              </span>
             )}
           </span>
         </RowTitle>
         <RowReason>
-          {row.main.reason}
+          {said ? said.count : row.main.reason}
           {now && (
             <>
               <span aria-hidden> · </span>

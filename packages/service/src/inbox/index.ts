@@ -12,7 +12,8 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, rows } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { type GroupRow, inboxGroups, mine } from "./groups.ts";
-import { inboxRows, noticeStandings } from "./read.ts";
+import { inboxReminders, inboxRows, noticeStandings } from "./read.ts";
+import { cancelReminder, listMyReminders, remindMe } from "./remind-me.ts";
 import { type Group, inboxChanged, later, type Marks, writeStates } from "./state.ts";
 
 /**
@@ -85,6 +86,11 @@ const listInbox = implement(contracts.listInbox, {
 const listInboxStandings = implement(contracts.listInboxStandings, {
   scope: "handler",
   handler: async (ctx, input) => ({ standings: await noticeStandings(ctx, input.notice_ids) }),
+});
+
+const listInboxReminders = implement(contracts.listInboxReminders, {
+  scope: "handler",
+  handler: async (ctx) => ({ items: await inboxReminders(ctx) }),
 });
 
 const getInboxCount = implement(contracts.getInboxCount, {
@@ -264,6 +270,7 @@ const unfollowCase = implement(contracts.unfollowCase, {
 export const inboxOperations = [
   listInbox,
   listInboxStandings,
+  listInboxReminders,
   getInboxCount,
   markInboxRead,
   markInboxUnread,
@@ -275,4 +282,7 @@ export const inboxOperations = [
   unsnoozeInbox,
   followCase,
   unfollowCase,
+  remindMe,
+  cancelReminder,
+  listMyReminders,
 ];

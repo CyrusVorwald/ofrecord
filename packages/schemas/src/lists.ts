@@ -307,6 +307,8 @@ export const inboxNoticeKinds = [
   "checks_ceiling_raised",
   "view_matched",
   "no_one_able",
+  /** A reminder the reader set about a case came due (wave 7, IW-7). */
+  "self_reminder",
 ] as const;
 export type InboxNoticeKind = (typeof inboxNoticeKinds)[number];
 /**
@@ -320,6 +322,12 @@ export const assignmentSorts = ["created", "due", "opened"] as const;
  */
 export const assignmentDueGroups = ["overdue", "due_soon", "later"] as const;
 export type AssignmentDueGroup = (typeof assignmentDueGroups)[number];
+/**
+ * Whose an assignment is, which `list-assignments` filters by (wave 7, IW-4): one that names a
+ * person, or one waiting on a role's pool that no one took.
+ */
+export const assignmentWhose = ["mine", "shared"] as const;
+export type AssignmentWhose = (typeof assignmentWhose)[number];
 
 /**
  * A Check's setting as the ceiling caps it, lowest first (docs/assisted-submission.md, The dial and

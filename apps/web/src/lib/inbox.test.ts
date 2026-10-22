@@ -7,11 +7,14 @@ import {
   type InboxRow,
   inboxKeeps,
   inboxParams,
+  isReminders,
   listKeyOf,
   newestOf,
   nextRow,
   orderInbox,
   owedOf,
+  remindersSummary,
+  remindersWords,
   requirementOf,
   snapshotRead,
   snoozeOptions,
@@ -242,5 +245,46 @@ describe("where an ask stands (wave 7, IW-1, OWN-1)", () => {
       approval,
     );
     expect(owedOf(row(GROUP, { main: asked("gone") }), standings)).toBeUndefined();
+  });
+});
+
+describe("the folded reminders (IW-2)", () => {
+  const reminder = (id: string, assignment: string) =>
+    notice({ id, kind: "reminder", assignment_id: assignment });
+  const folded = row("notice:0190a000-0000-7000-8000-000000000001", {
+    case: null,
+    main: reminder("n1", "a1"),
+    // The same ask reminded twice counts once.
+    others: [reminder("n2", "a2"), reminder("n3", "a3"), reminder("n4", "a1")],
+  });
+
+  it("knows the folded row by its group", () => {
+    expect(isReminders(folded)).toBe(true);
+    expect(isReminders(row("case:0190a000-0000-7000-8000-000000000001"))).toBe(false);
+    expect(isReminders({ ...folded, main: notice({ kind: "job_failed" }) })).toBe(false);
+    expect(validateInboxSearch({ group: folded.id })).toEqual({ group: folded.id });
+  });
+
+  it("counts each ask once and, once read, how many still wait on the reader", () => {
+    expect(remindersSummary(folded, {})).toEqual({ count: 3, still: undefined });
+    const standings = {
+      n1: { state: "waiting_on_you" as const, sentence: null },
+      n2: { state: "done" as const, sentence: "No longer waiting on you." },
+      n3: { state: "waiting_on_you" as const, sentence: null },
+    };
+    expect(remindersSummary(folded, standings)).toEqual({ count: 3, still: 2 });
+  });
+
+  it("words the count and what still waits", () => {
+    expect(remindersWords({ count: 3, still: 2 })).toEqual({
+      count: "3 reminders",
+      still: "2 still wait on you",
+    });
+    expect(remindersWords({ count: 1, still: 1 })).toEqual({
+      count: "1 reminder",
+      still: "1 still waits on you",
+    });
+    expect(remindersWords({ count: 2, still: 0 }).still).toBe("None still waits on you");
+    expect(remindersWords({ count: 2, still: undefined }).still).toBeUndefined();
   });
 });

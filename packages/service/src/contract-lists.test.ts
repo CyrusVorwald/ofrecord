@@ -103,12 +103,13 @@ const bindings: Record<string, () => void> = {
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
   notificationModes: same(schemas.notificationModes, stored.notificationModes),
   heldNoticeKinds: same(schemas.heldNoticeKinds, stored.heldNoticeKinds),
-  // Every kind but the summary itself is held or sent at once, never both.
+  // Every kind but the summary itself, and a reminder a person set, told in the Inbox alone
+  // (`inbox_only`, wave 7), is held or sent at once, never both.
   atOnceNoticeKinds: () => {
     within(schemas.atOnceNoticeKinds, stored.notificationKinds)();
-    expect([...schemas.atOnceNoticeKinds, ...schemas.heldNoticeKinds, "digest"].sort()).toEqual(
-      [...stored.notificationKinds].sort(),
-    );
+    expect(
+      [...schemas.atOnceNoticeKinds, ...schemas.heldNoticeKinds, "digest", "self_reminder"].sort(),
+    ).toEqual([...stored.notificationKinds].sort());
   },
   outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
@@ -171,6 +172,8 @@ const schemasOwned: Record<string, string> = {
     "The API versions this deployment serves (ADR 0015); the API resolves a request's against it, and nothing stores them yet.",
   assignmentDueGroups:
     "The deadline groups list-assignments filters by, derived from a deadline on read; nothing stores them.",
+  assignmentWhose:
+    "Whose an assignment is, which list-assignments filters by, derived from assignee_actor_id on read; nothing stores it.",
   inboxNoticeKinds:
     "The notice kinds list-inbox lists and filters by; a subset of the stored kinds, which heldNoticeKinds and atOnceNoticeKinds bind.",
   caseGroups: "How list-cases groups its rows; a View stores it as JSON under its own schema.",

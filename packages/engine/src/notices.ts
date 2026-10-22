@@ -378,7 +378,8 @@ export type InboxReasonKind =
   | "job_failed"
   | "checks_ceiling_raised"
   | "view_matched"
-  | "no_one_able";
+  | "no_one_able"
+  | "self_reminder";
 
 /**
  * An inbox row's reason line (ADR 0012): one sentence saying why the notice reached the reader,
@@ -442,6 +443,8 @@ export function inboxReason(
     // why as `what`: "No one can act on Site visit. No one holds the Program officer role."
     no_one_able: () =>
       `No one can act on ${input.requirement ?? "a requirement"}${input.what ? `. ${input.what.replace(/\.$/, "")}` : ""}`,
+    // A reminder the reader set about a case came due (wave 7, IW-7), as Linear's issueReminder.
+    self_reminder: () => "You asked to be reminded about this case",
   };
   return line(reasons[kind]());
 }

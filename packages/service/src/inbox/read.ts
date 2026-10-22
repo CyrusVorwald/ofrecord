@@ -9,14 +9,14 @@ import { caseOverdue } from "../cases/case-predicates.ts";
 import { inMyWork } from "../cases/eligibility.ts";
 import { loadCases } from "../cases/load-state.ts";
 import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
-import { definitionsOf, rowCatalog } from "../cases/reads.ts";
+import { assignmentsByIds, definitionsOf, rowCatalog } from "../cases/reads.ts";
 import { commentsNow } from "../comments/reads.ts";
 import { actorNames, labelled, type NamedActor } from "../members.ts";
 import { firstWords } from "../notifications/follow.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
-import { type GroupRow, inboxGroups, mine } from "./groups.ts";
+import { type GroupRow, inboxGroups, mine, remindersKey } from "./groups.ts";
 import { mainFirst } from "./rank.ts";
 import { iso, later } from "./state.ts";
 
@@ -352,4 +352,55 @@ export async function inboxRowsByKeys(
     sql`SELECT g.* FROM ${inboxGroups(ctx.actor.id, ctx.now)} g WHERE g.group_key = ANY(${textArray([...keys])}) ORDER BY g.group_key`,
   );
   return inboxRows(ctx, groups);
+}
+
+/** The most reminders `list-inbox-reminders` answers, one per assignment. */
+const REMINDERS_SHOWN = 50;
+
+/**
+ * The caller's automatic reminders the Inbox folds into one row (wave 7, IW-2), as
+ * `list-inbox-reminders` answers them: those since the group's Done mark, else, once every one is
+ * Done, all of them, as the row the pane keeps showing; newest first, one per assignment, each with
+ * its assignment as My work lists it and where its ask stands now.
+ */
+export async function inboxReminders(ctx: OperationContext) {
+  const me = ctx.actor.id;
+  const notices = await rows<NoticeRow & { after_done: boolean }>(
+    ctx.tx,
+    sql`SELECT m.*, m.created_at > COALESCE(s.done_through, '-infinity') AS after_done
+          FROM ${mine(me)} m
+          LEFT JOIN inbox_states s ON s.actor_id = ${me} AND s.group_key = m.group_key
+         WHERE m.group_key = ${remindersKey(me)}
+         ORDER BY m.created_at DESC, m.id`,
+  );
+  const open = notices.some((n) => n.after_done) ? notices.filter((n) => n.after_done) : notices;
+  const seen = new Set<string>();
+  const kept = open
+    .filter((n) => n.assignment_id && !seen.has(n.assignment_id) && seen.add(n.assignment_id))
+    .slice(0, REMINDERS_SHOWN);
+  const assignments = new Map(
+    (
+      await assignmentsByIds(
+        ctx,
+        kept.flatMap((n) => n.assignment_id ?? []),
+      )
+    ).map((a) => [a.id, a]),
+  );
+  const standings = await noticeStandings(
+    ctx,
+    kept.map((n) => n.id),
+  );
+  return kept.flatMap((n) => {
+    const assignment = n.assignment_id ? assignments.get(n.assignment_id) : undefined;
+    return assignment
+      ? [
+          {
+            notice_id: n.id,
+            created_at: n.created_at.toISOString(),
+            assignment,
+            standing: standings[n.id] ?? null,
+          },
+        ]
+      : [];
+  });
 }

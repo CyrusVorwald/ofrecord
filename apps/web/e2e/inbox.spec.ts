@@ -34,7 +34,8 @@ test("the Inbox is the first page and opens what a notice is about", async ({
   await row.click();
   if (phone(page)) {
     await expect(page).toHaveURL(
-      `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
+      // Opened from the Inbox, so the case offers Done and Snooze (IW-8).
+      `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval&opened=inbox`,
     );
     return;
   }
@@ -241,7 +242,7 @@ test("a followed case's comments reach the Inbox, and open at the reply", async 
   await row.press("Enter");
   if (phone(page)) {
     await expect(page).toHaveURL(
-      new RegExp(`/projects/purchasing/cases/${driven.caseId}\\?tab=history#comment-`),
+      new RegExp(`/projects/purchasing/cases/${driven.caseId}\\?tab=history&opened=inbox#comment-`),
     );
     await expect(page.getByText(answer)).toBeVisible();
     return;

@@ -73,6 +73,8 @@ describe.skipIf(!hasDatabase())("list-assignments filters and orders", () => {
       definition: {
         ...definition,
         name: "Small purchase",
+        // Its rows lead with the amount alone (INB-X2).
+        keyFacts: ["amount"],
         requirements: definition.requirements.map((r) =>
           r.id === "budget" ? { ...r, name: "Budget check" } : r,
         ),
@@ -100,6 +102,13 @@ describe.skipIf(!hasDatabase())("list-assignments filters and orders", () => {
     expect(c).toMatchObject({ process_id: copyProcess, process_name: "Small purchase" });
     expect(c?.requirement_name).toBe("Budget check");
     expect(all.items.find((r) => r.id === at.aBudget)?.process_id).toBe(purchaseProcess);
+  });
+
+  it("leads each row with its process's key facts, else the first two (INB-X2)", async () => {
+    const all = await list();
+    const labels = (id: string) => all.items.find((r) => r.id === id)?.facts.map((f) => f.label);
+    expect(labels(at.cBudget)).toEqual(["Amount"]);
+    expect(labels(at.aBudget)).toHaveLength(2);
   });
 
   it("filters by deadline group as the rows' overdue and due soon say, and counts what it keeps", async () => {
@@ -194,6 +203,32 @@ describe.skipIf(!hasDatabase())("list-assignments filters and orders", () => {
       cursor: first.next_cursor,
     });
     expect([next.items.length, next.total]).toEqual([1, null]);
+  });
+
+  it("filters by whose: one naming a person, or a pool no one took (IW-4)", async () => {
+    const all = await list();
+    const a = all.items.find((r) => r.id === at.aBudget);
+    if (!a) throw new Error("no budget review on A");
+    const reassign = (ids: string[] | null) =>
+      h.run("reassign", "admin", {
+        project_id: a.project_id,
+        case_id: a.case_id,
+        requirement_id: "budget",
+        assignee_actor_ids: ids,
+      });
+    expect((await list({ whose: "mine" })).total).toBe(0);
+    await reassign([h.people.reviewer.id]);
+    try {
+      const mine = await list({ whose: "mine" });
+      expect(mine.items.map((r) => [r.case_id, r.assignee_actor_id])).toEqual([
+        [a.case_id, h.people.reviewer.id],
+      ]);
+      const shared = await list({ whose: "shared" });
+      expect(ids(shared).sort()).toEqual([at.bBudget, at.bLegal, at.cBudget].sort());
+      expect(shared.items.every((r) => r.assignee_actor_id === null)).toBe(true);
+    } finally {
+      await reassign(null);
+    }
   });
 
   it("refuses a cursor from another order or direction", async () => {

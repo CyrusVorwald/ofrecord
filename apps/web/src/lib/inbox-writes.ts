@@ -1,7 +1,14 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import type { Input, Output } from "./api";
-import { formatSnooze, type InboxNotice, type InboxRow, newestOf, unreadIn } from "./inbox";
+import {
+  formatSnooze,
+  type InboxNotice,
+  type InboxRow,
+  isReminders,
+  newestOf,
+  unreadIn,
+} from "./inbox";
 import { keys } from "./keys";
 import type { StoreEdits } from "./writes";
 import { useUndoableWrite, useWrite } from "./writes";
@@ -71,13 +78,14 @@ function doneTitle(
     keys.length === 1 ? (before.get(keys[0] as string) as InboxRow | undefined) : undefined;
   const owed = one && stillOwed(one);
   const done = `Done for ${subjectOf(before, keys)}`;
-  return owed ? `${done}. ${owed} still waits on you in My work` : done;
+  return owed ? `${done}. ${owed} in My work` : done;
 }
 
 function subjectOf(before: Map<string, unknown>, keys: readonly string[]): string {
   const one =
     keys.length === 1 ? (before.get(keys[0] as string) as InboxRow | undefined) : undefined;
   if (one?.case) return `Case ${one.case.number}`;
+  if (one && isReminders(one)) return "Reminders";
   return plural(keys.length, "1 notice", `${keys.length} notices`);
 }
 
@@ -91,7 +99,7 @@ export function useInboxWrites({
   stillOwed = () => undefined,
 }: {
   onUndone?: (keys: string[]) => void;
-  /** The ask a row told of that still waits on the reader, by name, so Done says it is still owed. */
+  /** What a row told of still waits on the reader ("Approval still waits on you"), so Done says it is still owed. */
   stillOwed?: (row: InboxRow) => string | undefined;
 } = {}) {
   const queryClient = useQueryClient();

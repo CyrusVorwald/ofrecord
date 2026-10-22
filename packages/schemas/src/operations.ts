@@ -1050,6 +1050,12 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "list-inbox-reminders": {
+    method: "GET",
+    path: "/inbox/reminders",
+    pathFields: [],
+    permissions: [],
+  },
   "get-inbox-count": {
     method: "GET",
     path: "/inbox/count",
@@ -1115,6 +1121,24 @@ export const operations = {
     path: "/projects/{project_id}/cases/{case_id}/unfollow",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
+  },
+  "remind-me": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/remind-me",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
+  "cancel-reminder": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/cancel-reminder",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
+  "list-my-reminders": {
+    method: "GET",
+    path: "/reminders",
+    pathFields: [],
+    permissions: [],
   },
   "list-unsent-texts": {
     method: "GET",

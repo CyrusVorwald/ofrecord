@@ -5,6 +5,7 @@ import {
   assignmentMeets,
   byCheckGroup,
   byRequirement,
+  caseTogether,
   checkGroupNames,
   checkGroupOf,
   deadlineOf,
@@ -145,6 +146,7 @@ describe("My work's filters and order", () => {
     ({
       id,
       status: "open",
+      assignee_actor_id: null,
       project_id: "p1",
       process_id: "pr1",
       requirement_name: "Approval",
@@ -153,7 +155,7 @@ describe("My work's filters and order", () => {
       since: "2026-10-01T00:00:00.000Z",
       ...more,
     }) as AssignmentListItem;
-  const late = row("late", { overdue: true });
+  const late = row("late", { overdue: true, assignee_actor_id: "me" });
   const soon = row("soon", { due_soon: true, requirement_name: "Review" });
   const later = row("later", { project_id: "p2", process_id: "pr2" });
   const all = [late, soon, later];
@@ -188,6 +190,8 @@ describe("My work's filters and order", () => {
     expect(kept({ requirement_name: "Approval", project_id: "p2" })).toEqual(["later"]);
     expect(kept({ process_id: "pr2" })).toEqual(["later"]);
     expect(kept({ due: "overdue", process_id: "pr2" })).toEqual([]);
+    expect(kept({ whose: "mine" })).toEqual(["late"]);
+    expect(kept({ whose: "shared" })).toEqual(["soon", "later"]);
     expect(assignmentMeets({}, row("done", { status: "completed" }))).toBe(false);
   });
 
@@ -196,6 +200,10 @@ describe("My work's filters and order", () => {
     expect(filtered({ due: undefined, order: "newest" })).toBe(false);
     expect(filtered({ project: "p1" })).toBe(true);
     expect(filtered({ process: "pr1" })).toBe(true);
+    expect(filtered({ whose: "shared" })).toBe(true);
+    expect(validateWorkSearch({ whose: "shared" })).toEqual({ whose: "shared" });
+    expect(validateWorkSearch({ whose: "theirs" })).toEqual({});
+    expect(workParams({ whose: "mine" })).toMatchObject({ whose: "mine" });
   });
 });
 
@@ -267,5 +275,24 @@ describe("new or changed since the last look (wave 7, OWN-1)", () => {
     expect(sinceLastLook(row, "2026-10-20T12:00:00.000Z")).toBe("changed");
     expect(sinceLastLook(row, "2026-10-21T12:00:00.000Z")).toBeUndefined();
     expect(sinceLastLook(row, null)).toBeUndefined();
+  });
+});
+
+describe("a case's rows together (IW-6)", () => {
+  const r = (id: string, case_id: string, group = "overdue") => ({ id, case_id, group });
+  const order = (list: { id: string }[]) => list.map((row) => row.id);
+
+  it("moves a case's later rows up under its first, inside its group", () => {
+    const rows = [r("8a", "c8"), r("10", "c10"), r("8b", "c8"), r("3a", "c3"), r("3b", "c3")];
+    expect(order(caseTogether(rows, (row) => row.group))).toEqual(["8a", "8b", "10", "3a", "3b"]);
+  });
+
+  it("never moves a row across a group", () => {
+    const rows = [r("8a", "c8"), r("10", "c10"), r("8b", "c8", "later")];
+    expect(order(caseTogether(rows, (row) => row.group))).toEqual(["8a", "10", "8b"]);
+  });
+
+  it("treats a list without groups as one", () => {
+    expect(order(caseTogether([r("a", "x"), r("b", "y"), r("c", "x")]))).toEqual(["a", "c", "b"]);
   });
 });

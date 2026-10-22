@@ -9,6 +9,7 @@ import { decideChecks } from "../../checks/decide.ts";
 import { versionChecks } from "../../checks/upload-job.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
+import { selfReminder } from "../../inbox/remind-me.ts";
 import {
   CHECK_NOTICE_OPENED_JOB,
   RECORD_DELIVERY_FAILURE_JOB,
@@ -51,6 +52,9 @@ describe("job kinds", () => {
       RECORD_DELIVERY_FAILURE_JOB,
       CHECK_NOTICE_OPENED_JOB,
       resurfaceInbox.name,
+      // A reminder a person set is theirs alone, as a snooze is; its failure would be one more
+      // notice to them about their own reminder (wave 7, IW-7).
+      selfReminder.name,
       SEND_DIGESTS_JOB,
       RECORD_JOB_FAILURE_JOB,
       versionChecks.name,

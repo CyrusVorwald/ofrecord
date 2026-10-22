@@ -1,13 +1,15 @@
 import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { CaseActions } from "@/components/case/case-actions";
 import { CaseNotFound } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
 import { DecideControl } from "@/components/case/decide-control";
+import { RemindMe } from "@/components/case/remind-me";
 import { closedSearch, closeRequirement } from "@/components/case/requirement-detail";
 import { RouteLoadError } from "@/components/error-message";
+import { InboxBar } from "@/components/inbox/inbox-bar";
 import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
@@ -63,6 +65,7 @@ function CasePage() {
   useRecordOpen(project.id, caseId, search.file, search.via);
   // Held by the page, so the assistant stays open as the reader moves within the case.
   const assistant = useAssistantOpen(true, caseId);
+  const [reminding, setReminding] = useState(false);
   return (
     <Page
       number={detail.case.number}
@@ -70,12 +73,18 @@ function CasePage() {
       requirement={search.tab ? undefined : requirement}
       actions={
         <>
+          <RemindMe
+            where={{ projectId: project.id, caseId }}
+            open={reminding}
+            onOpenChange={setReminding}
+          />
           <AskButton open={assistant.open} onClick={() => assistant.setOpen(!assistant.open)} />
           <DecideControl detail={detail} />
-          <CaseActions detail={detail} />
+          <CaseActions detail={detail} onRemind={() => setReminding(true)} />
         </>
       }
     >
+      {search.opened === "inbox" && <InboxBar detail={detail} />}
       <WithAssistant
         scope={{ kind: "case", project_id: project.id, case_id: caseId }}
         title={`Case ${detail.case.number}`}

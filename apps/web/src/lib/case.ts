@@ -121,6 +121,8 @@ export interface CaseSearch {
   draft?: string;
   /** The Teams or Slack card, or Teams tab, whose link opened the case, which its first open records. */
   via?: "teams" | "slack";
+  /** Opened from an Inbox row narrower than the split, so the page offers Done and Snooze (IW-8). */
+  opened?: "inbox";
 }
 
 /** The tabs besides the requirements, which `tab` absent shows. */
@@ -134,7 +136,7 @@ export const isCaseTab = (value: unknown): value is NonNullable<CaseSearch["tab"
  * case's form.
  */
 export function validateCaseSearch(search: Record<string, unknown>): CaseSearch {
-  const { tab, requirement, file, act, via, draft } = search;
+  const { tab, requirement, file, act, via, draft, opened } = search;
   const named = typeof requirement === "string" && requirement !== "";
   const caseAct = isAct(act) && !isRequirementAct(act);
   return {
@@ -144,6 +146,7 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
     ...(typeof file === "string" && file ? { file } : {}),
     ...(isAct(act) && (named || caseAct) ? { act } : {}),
     ...(via === "teams" || via === "slack" ? { via } : {}),
+    ...(opened === "inbox" ? { opened } : {}),
   };
 }
 

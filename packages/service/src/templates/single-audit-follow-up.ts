@@ -171,6 +171,8 @@ const definition: ProcessDefinition = {
   description,
   intake: "audit-year",
   requirements: [...audit, ...resolution],
+  // What a reader chooses by first: the year under review and what the subrecipient spent in it.
+  keyFacts: ["fiscal_year_end", "federal_expenditures", "entity_type"],
   stages: [
     { id: "audit", name: "Audit", requirements: ids(audit), completesAt: "reviewed" },
     {

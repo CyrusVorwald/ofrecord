@@ -22,6 +22,7 @@ import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../c
 import { queueCardPost } from "../chat/queue.ts";
 import { commentNow } from "../comments/reads.ts";
 import type { OutboundEvent } from "../events.ts";
+import { groupKeyOfNotice } from "../inbox/groups.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import {
   activeMembers,
@@ -111,6 +112,8 @@ export interface NoticeInput {
   assignmentId: string | null;
   sendAfter?: Date;
   detail?: Record<string, unknown>;
+  /** Told in the Inbox alone: recorded dropped (`inbox_only`), so no email is sent (wave 7, IW-7). */
+  inboxOnly?: boolean;
 }
 
 /**
@@ -132,9 +135,9 @@ export async function createNotices(
       ...n,
       id: uuidv7(),
       sendAfter: n.sendAfter ?? scope.now,
-      held: mode === "daily",
-      droppedAt: mode === "off" ? scope.now : null,
-      dropReason: mode === "off" ? "preference" : null,
+      held: !n.inboxOnly && mode === "daily",
+      droppedAt: n.inboxOnly || mode === "off" ? scope.now : null,
+      dropReason: n.inboxOnly ? "inbox_only" : mode === "off" ? "preference" : null,
     };
   });
   // As the System Actor: a notice is its recipient's alone (ADR 0012), so its writer cannot read it
@@ -149,13 +152,14 @@ export async function createNotices(
       actor_id: string;
       project_id: string | null;
       case_id: string | null;
+      detail: Record<string, unknown> | null;
     }>(
       inner,
       sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, held, dropped_at, drop_reason, detail, created_at, created_by_actor_id)
         SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", n.held, n."droppedAt", n."dropReason", coalesce(n.detail, '{}'), ${scope.now}, ${scope.actorId}::uuid
           FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, held boolean, "droppedAt" timestamptz, "dropReason" text, detail jsonb)
         ON CONFLICT (organization_id, key) DO NOTHING
-        RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped, kind, actor_id, project_id, case_id`,
+        RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped, kind, actor_id, project_id, case_id, detail`,
     ),
   );
   const sent = inserted.filter((n) => !n.held && !n.dropped);
@@ -188,6 +192,7 @@ async function announce(
     actor_id: string;
     project_id: string | null;
     case_id: string | null;
+    detail: Record<string, unknown> | null;
   }[],
 ): Promise<void> {
   const events: OutboundEvent[] = notices
@@ -201,7 +206,7 @@ async function announce(
         actor_id: n.actor_id,
         notification_id: n.id,
         kind: n.kind,
-        group_key: n.case_id ? `case:${n.case_id}` : `notice:${n.id}`,
+        group_key: groupKeyOfNotice(n),
       },
       system: true,
     }));

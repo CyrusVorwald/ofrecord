@@ -17,6 +17,7 @@ import {
   type WorkOrder,
   type WorkPatch,
   type WorkSearch,
+  whoseValues,
   workGroupings,
   workOrders,
 } from "@/lib/work";
@@ -30,6 +31,10 @@ const orderWords: Record<WorkOrder, string> = {
   deadline: "Deadline",
   waiting: "Longest waiting",
   newest: "Newest",
+};
+const whoseWords: Record<(typeof whoseValues)[number], string> = {
+  mine: "Mine",
+  shared: "Shared",
 };
 const groupingWords: Record<WorkGrouping, string> = {
   deadline: "Deadline",
@@ -48,7 +53,8 @@ const withChosen = (values: Values, chosen: string | undefined): Values =>
     : [...values, { value: chosen, label: chosen }];
 
 /**
- * The filters My work offers: the deadline group; the requirement, by the names the server says
+ * The filters My work offers: the deadline group; whose, one naming the reader or shared in a
+ * role's pool (IW-4); the requirement, by the names the server says
  * the other filters keep (`requirement_names`), when more than one or one is chosen; the Project,
  * when the reader sees several; and the process, from the processes of the Projects they see.
  */
@@ -63,6 +69,11 @@ function useFilters(requirements: string[], projects: Project[], search: WorkSea
       key: "due",
       name: "Deadline",
       values: deadlines.map((due) => ({ value: due, label: deadlineWords[due] })),
+    },
+    {
+      key: "whose",
+      name: "Whose",
+      values: whoseValues.map((whose) => ({ value: whose, label: whoseWords[whose] })),
     },
     ...(names.length > 1 || search.ask
       ? [{ key: "ask" as const, name: "Requirement", values: names }]
@@ -84,7 +95,7 @@ function useFilters(requirements: string[], projects: Project[], search: WorkSea
 
 /**
  * My work's list tools, as Linear's list header has them: Filter and Display, a round icon each,
- * then each filter set as a chip that clears it. Filter sets the deadline group, the requirement,
+ * then each filter set as a chip that clears it. Filter sets the deadline group, whose, the requirement,
  * the Project, or the process; f opens it. The server filters and orders, so each choice reaches
  * every row, not only those read. Display orders the rows by deadline, in its groups, or by how long
  * each has waited; by deadline, it groups them by the deadline or by what the checks found. Each choice is in the palette too, and each is a new address, so Back undoes it.
@@ -146,7 +157,15 @@ export function WorkTools({
         filters={filters}
         chosenOf={chosenOf}
         set={set}
-        clear={() => go({ due: undefined, ask: undefined, project: undefined, process: undefined })}
+        clear={() =>
+          go({
+            due: undefined,
+            ask: undefined,
+            whose: undefined,
+            project: undefined,
+            process: undefined,
+          })
+        }
         any={filtered(search)}
       />
       <DisplayMenu

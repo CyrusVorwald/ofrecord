@@ -137,6 +137,11 @@ const register: Record<string, Path> = {
     verdict: "not material",
     why: "Bytes stored by an emailed upload that rolled back.",
   },
+  "inbox/remind-me.ts": {
+    sites: 2,
+    verdict: "not material",
+    why: "A person's own reminder about a case, removed when they cancel it or when it comes: personal state, never a record of the case.",
+  },
   "retention/disposal.ts": {
     sites: 2,
     verdict: "skipped",

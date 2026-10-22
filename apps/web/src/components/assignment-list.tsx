@@ -9,6 +9,7 @@ import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import { ErrorMessage } from "@/components/error-message";
+import { SnoozeDialog } from "@/components/inbox/snooze";
 import {
   DueCell,
   groupRuns,
@@ -22,6 +23,7 @@ import {
   type SelectionRun,
   selectionRun,
   shiftExtends,
+  UnreadDot,
 } from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { selectAction } from "@/components/selection/row-checkbox";
@@ -35,11 +37,13 @@ import { focusShown, useFocusKept } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
+import { REMIND_KEY, useRemindMe } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
 import {
   byCheckGroup,
   type CheckGroup,
+  caseTogether,
   checkGroupNames,
   checkGroupOf,
   type Deadline,
@@ -49,6 +53,7 @@ import {
   type WorkGrouping,
   type WorkOrder,
   type WorkSearch,
+  whoseOf,
 } from "@/lib/work";
 import { signalKey, useSignals } from "@/lib/work-signals";
 import { WorkSelection } from "./work/work-selection";
@@ -72,15 +77,17 @@ export function useWorkOrder(
   const signals = useSignals();
   const checksOf = (row: AssignmentListItem) => signals[signalKey(row)]?.checks;
   const checks = order === "deadline" && grouping === "checks";
-  return useSteadyOrder(checks ? byCheckGroup(rows, checksOf) : rows, `work:${order}:${grouping}`, {
-    groupOf:
-      order === "deadline"
-        ? checks
-          ? (row: AssignmentListItem) => checkGroupOf(checksOf(row))
-          : deadlineOf
-        : undefined,
-    memory: `work@${entry}`,
-  });
+  const groupOf =
+    order === "deadline"
+      ? checks
+        ? (row: AssignmentListItem) => checkGroupOf(checksOf(row))
+        : deadlineOf
+      : undefined;
+  return useSteadyOrder(
+    caseTogether(checks ? byCheckGroup(rows, checksOf) : rows, groupOf),
+    `work:${order}:${grouping}`,
+    { groupOf, memory: `work@${entry}` },
+  );
 }
 
 /** The id of My work's row for an assignment. */
@@ -135,6 +142,9 @@ export function AssignmentList({
   const projects = useSuspenseQuery(projectList).data.items;
   const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
   const [announcement, setAnnouncement] = useState("");
+  // The row whose case "Remind me" is choosing a time for (wave 7, IW-7).
+  const [reminding, setReminding] = useState<AssignmentListItem>();
+  const remind = useRemindMe();
   // Where focus returns once a take or a release is applied, as the store may draw the row anew.
   const keepFocus = useFocusKept();
   const target = (row: AssignmentListItem): RowTarget =>
@@ -212,12 +222,24 @@ export function AssignmentList({
       element: () => document.getElementById(workRowId(row.id)),
       run: () => (selection ? selection.onOpen(row.id) : openCase(row).then(focusDecision)),
     },
+    {
+      id: "remind",
+      label: "Remind me…",
+      key: { ...REMIND_KEY, local: true },
+      scope: "row",
+      kind: "focus",
+      opens: true,
+      run: () => setReminding(row),
+    },
     selectAction(row.id, picked),
     copyLinkAction(
       router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href,
     ),
   ];
   const byChecks = grouping === "checks";
+  // The pool's mark only where shared rows sit among the reader's own (IW-4).
+  const pools =
+    shown.some((row) => whoseOf(row) === "shared") && shown.some((row) => whoseOf(row) === "mine");
   const signals = useSignals();
   const groups = grouped
     ? groupRuns(shown, (row) =>
@@ -239,10 +261,11 @@ export function AssignmentList({
               titled={groups.length > 1 || byChecks}
               layout="inset"
             >
-              {group.rows.map((row) => (
+              {group.rows.map((row, i) => (
                 <AssignmentRow
                   key={row.id}
                   row={row}
+                  also={group.rows[i - 1]?.case_id === row.case_id}
                   actions={rowActions(row)}
                   link={{ ...target(row), ...itemProps(row.id) }}
                   run={selectionRun(picked.ids, order, row.id)}
@@ -254,6 +277,7 @@ export function AssignmentList({
                     seenAt,
                   )}
                   concerns={signals[signalKey(row)]?.checks.concerns ?? 0}
+                  pools={pools}
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(workRowId(row.id));
@@ -268,6 +292,18 @@ export function AssignmentList({
       <p role="status" className="sr-only">
         {announcement}
       </p>
+      <SnoozeDialog
+        open={reminding !== undefined}
+        presets
+        purpose="remind"
+        onOpenChange={(open) => {
+          if (!open) setReminding(undefined);
+        }}
+        onSnooze={(until) =>
+          reminding &&
+          remind.set({ projectId: reminding.project_id, caseId: reminding.case_id }, until)
+        }
+      />
       <WorkSelection
         rows={shown}
         selection={picked}
@@ -328,8 +364,14 @@ function AssignmentRow({
   left = false,
   mark,
   concerns = 0,
+  pools = false,
+  also = false,
   onClaimed,
 }: {
+  /** Another requirement of the case of the row above it, which its second line says. */
+  also?: boolean;
+  /** Draw the pool's mark on a shared row, as the list mixes them with the reader's own. */
+  pools?: boolean;
   /** How many concerns its case's Checks found (wave 7, IW-3). */
   concerns?: number;
   row: AssignmentListItem;
@@ -376,6 +418,7 @@ function AssignmentRow({
       >
         <RowContent>
           <RowTitle>
+            <UnreadDot unread={row.unread_comments > 0} label="Unread comments" />
             <CaseNumber
               number={row.case_number}
               project={project}
@@ -392,6 +435,7 @@ function AssignmentRow({
           {/* Positioned, so the fact's words to a screen reader are clipped with the line. */}
           <RowReason className="relative">
             {concerns > 0 && <ConcernMark count={concerns} />}
+            {also && !left && "Also: "}
             {left ? "No longer waiting on you" : (row.ask ?? row.requirement_name)}
             {fact && (
               <>
@@ -404,8 +448,8 @@ function AssignmentRow({
         </RowContent>
         <RowEnds>
           <span className="flex items-center gap-2">
-            <OwnerMark owner={owner} />
-            <RowAge at={row.since} label="Waiting since" />
+            <OwnerMark owner={owner} pools={pools} />
+            <RowAge at={row.since} label="Waiting since" labelled />
           </span>
           <Due row={row} />
         </RowEnds>

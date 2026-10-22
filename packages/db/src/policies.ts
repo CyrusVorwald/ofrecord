@@ -597,6 +597,16 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     update: both(OWN_IN_PROJECT),
   },
   /**
+   * A reminder about a Case is its Member's alone, on a Case they read; the self-reminder job, as
+   * the System Actor, reads it and deletes it when its time comes (wave 7, IW-7).
+   */
+  case_reminders: {
+    select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
+    insert: write(OWN_IN_PROJECT),
+    update: both(OWN_IN_PROJECT),
+    delete: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
+  },
+  /**
    * A query run is read by its runner, and by whoever reads every Case of its Project, in the home
    * Organization; each person keeps only their own (wave 6, slice V2).
    */
@@ -1102,6 +1112,7 @@ export const ownerScopes: Partial<
   case_reads: [["case_id", "cases", "case"]],
   inbox_states: [["case_id", "cases", "case"]],
   case_follows: [["case_id", "cases", "case"]],
+  case_reminders: [["case_id", "cases", "case"]],
   notifications: [
     ["assignment_id", "assignments", "assignment"],
     ["case_id", "cases", "case"],

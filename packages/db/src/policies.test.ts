@@ -244,6 +244,8 @@ const reviewedWidenings: Record<string, string> = {
     "The home class deletes nothing; a person deletes their own unsent words, as sending or clearing them does (wave 4).",
   "view_preferences.delete":
     "The home class deletes nothing; a reader resets their own display of a list by deleting its row, under the condition they read it by (wave 6).",
+  "case_reminders.delete":
+    "The home class deletes nothing; a Member removes their own reminder about a Case by deleting its row, and the System Actor deletes it when its time comes (wave 7, IW-7).",
   "view_favourites.delete":
     "The home class deletes nothing; a reader removes their own favourite View by deleting its row, and the System Actor removes every reader's of a View deleted or made private (wave 6).",
   "view_subscriptions.delete":

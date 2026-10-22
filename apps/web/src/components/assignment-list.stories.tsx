@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { JSX } from "react";
 import { useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { byCheckGroup, type WorkSignals } from "@/lib/work";
+import { byCheckGroup, caseTogether, type WorkSignals } from "@/lib/work";
 import { signalKey, WorkSignalsContext } from "@/lib/work-signals";
 import { commandResult, json } from "@/testing/fixtures";
 import {
@@ -187,9 +187,10 @@ const answered = commandApi(never, () => json(200, commandResult(storyCase())));
 const headline = storyCase().evaluation.headline as string;
 
 /**
- * Whose a row is shows only once someone took it, as Linear shows an assignee: the reader's initials
- * in the accent, another's initials; a pool no one took and an assignment that names its person
- * show nothing. No row holds a control, so its age stays in view wherever the pointer is.
+ * Whose a row is, as Linear shows an assignee: the reader's initials in the accent, another's
+ * initials once they took it; a pool no one took, among rows of the reader's own, the pool's dashed
+ * circle named by its role (IW-4); an assignment that names its person nothing. No row holds a
+ * control, so its age stays in view wherever the pointer is.
  */
 export const OwnerMarks: Story = {
   name: "Owner marks",
@@ -199,7 +200,9 @@ export const OwnerMarks: Story = {
     await userEvent.unhover(canvas.getAllByRole("link")[0] as HTMLElement);
     const items = canvas.getAllByRole("listitem") as HTMLElement[];
     const [poolRow, mine, theirs, direct] = items.map((item) => within(item));
-    await expect(poolRow?.queryByRole("img", { name: /^(Anyone|Taken)/ })).toBeNull();
+    await expect(
+      poolRow?.getByRole("img", { name: "Anyone with the Approver role" }),
+    ).toBeVisible();
     const yours = mine?.getByRole("img", { name: "Taken by you" }) as HTMLElement;
     await expect(yours).toHaveTextContent("AA");
     await expect(yours.querySelector(".bg-brand")).not.toBeNull();
@@ -360,13 +363,103 @@ export const GroupedByDeadline: Story = {
   },
 };
 
-/** Unread comments are the Inbox's: My work marks no row for them and lists no Comments. */
-export const NoUnreadMarks: Story = {
-  name: "No unread marks",
-  args: { rows: [assignmentRow(35, { unread_comments: 2 })] },
+/**
+ * Where every row is shared in a pool, none carries the pool's mark, which would repeat on each and
+ * say nothing (IW-4).
+ */
+export const AllShared: Story = {
+  name: "All shared, no pool marks",
+  globals: wide,
+  args: { rows: [assignmentRow(34, { claimable: true }), assignmentRow(35, { claimable: true })] },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("img", { name: /unread/ })).toBeNull();
+    await expect(canvas.queryByRole("img", { name: /^Anyone/ })).toBeNull();
+  },
+};
+
+/**
+ * A row whose case has comments the reader has not read carries the unread dot before its number,
+ * as Linear's rows do (IW-6); the comments themselves stay on the case.
+ */
+export const UnreadComments: Story = {
+  name: "Unread comments",
+  args: { rows: [assignmentRow(35, { unread_comments: 2 }), assignmentRow(36)] },
+  play: async ({ canvas }) => {
+    const [first, second] = canvas.getAllByRole("listitem") as HTMLElement[];
+    await expect(
+      within(first as HTMLElement).getByRole("img", { name: "Unread comments" }),
+    ).toBeVisible();
+    await expect(
+      within(second as HTMLElement).queryByRole("img", { name: "Unread comments" }),
+    ).toBeNull();
     await expect(canvas.queryByRole("list", { name: "Comments" })).toBeNull();
+  },
+};
+
+/**
+ * Two requirements of one case sit together in their group, the second under the first saying
+ * "Also:", though the server ordered another case between them (IW-6): My work's order
+ * (`useWorkOrder`, by `caseTogether`) moves it up.
+ */
+export const OneCaseTogether: Story = {
+  name: "One case's requirements together",
+  args: {
+    rows: caseTogether([
+      assignmentRow(8, { requirement_id: "approval", ask: "Decide on Approval." }),
+      assignmentRow(10),
+      assignmentRow(8, {
+        id: "0190a000-0000-7000-8000-0000000a0108",
+        requirement_id: "expedited",
+        ask: "Decide on Expedited sign-off.",
+      }),
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const items = canvas.getAllByRole("listitem") as HTMLElement[];
+    await expect(items.map((item) => item.textContent?.match(/Case (\d+)/)?.[1])).toEqual([
+      "8",
+      "8",
+      "10",
+    ]);
+    await expect(items[1]).toHaveTextContent("Also: Decide on Expedited sign-off.");
+    await expect(items[0]).not.toHaveTextContent("Also:");
+  },
+};
+
+/**
+ * An overdue row says the day it was due beside the mark, so seven months late does not read as a
+ * day late; the engine's sentence is its tooltip, and the age's tooltip says it is waiting time
+ * (IW-5).
+ */
+export const OverdueSaysSinceWhen: Story = {
+  name: "Overdue says since when",
+  globals: wide,
+  args: {
+    rows: [
+      assignmentRow(4, {
+        overdue: true,
+        due_at: "2026-04-01T04:00:00.000Z",
+        due_on: "2026-03-31",
+        due_sentence: "Sentinel it was due on 31 March 2026.",
+      }),
+      assignmentRow(2, {
+        overdue: true,
+        due_at: "2026-10-19T09:00:00.000Z",
+        due_sentence: "Sentinel it was due on 19 October 2026.",
+      }),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const [long, just] = canvas.getAllByRole("listitem") as HTMLElement[];
+    await expect(long).toHaveTextContent("Overdue· 31 Mar");
+    await expect(just).toHaveTextContent("Overdue· 19 Oct");
+    const tip = () => document.querySelector('[data-slot="tooltip-content"]');
+    const day = within(long as HTMLElement).getByText("· 31 Mar");
+    await userEvent.hover(day);
+    await waitFor(() => expect(tip()).toHaveTextContent("Sentinel it was due on 31 March 2026."));
+    await userEvent.unhover(day);
+    const age = within(just as HTMLElement).getByText(/^Waiting since/).parentElement;
+    await userEvent.hover(age as HTMLElement);
+    await waitFor(() => expect(tip()).toHaveTextContent("Waiting since 20 September 2026"));
   },
 };
 
@@ -496,6 +589,7 @@ export const ContextMenuOnARow: Story = {
       expect(await menuItems()).toEqual([
         "Open",
         "Decide on Sentinel approval 34D",
+        "Remind me…⇧H",
         "SelectX",
         "TakeT",
         "Copy link",

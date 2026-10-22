@@ -71,3 +71,39 @@ await client.end();`;
   });
   return stdout.trim() === "1";
 }
+
+/**
+ * Writes now an automatic reminder to Ada Approver on each open assignment of the cases, as the
+ * reminder job would once its days had passed (wave 7, IW-2): recorded as the System, its email
+ * already dropped, so only the Inbox shows it. Run as the database's owner, as above.
+ */
+export async function remindApproverNow(databaseUrl: string, caseIds: string[]): Promise<void> {
+  const script = `import pg from "pg";
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await client.connect();
+await client.query("INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, dropped_at, drop_reason, detail, created_by_actor_id) SELECT gen_random_uuid(), a.organization_id, a.project_id, a.case_id, a.id, p.id, 'reminder', 'reminder:' || a.id || ':' || p.id || ':e2e:' || gen_random_uuid(), now(), now(), 'read', '{\\"number\\": 1, \\"max\\": 3}', o.system_actor_id FROM assignments a JOIN organizations o ON o.id = a.organization_id JOIN actors p ON p.organization_id = a.organization_id AND p.display_name = 'Ada Approver' WHERE a.case_id = ANY($1::uuid[]) AND a.status = 'open'", [JSON.parse(process.env.CASE_IDS)]);
+await client.end();`;
+  await run(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: dbPackage,
+    env: { ...process.env, DATABASE_URL: databaseUrl, CASE_IDS: JSON.stringify(caseIds) },
+  });
+}
+
+/**
+ * Brings a person's reminder about a case to now (wave 7, IW-7), as its hour passing would: the
+ * reminder is moved to a second ago and a job for that time queued now, as setting it then would
+ * have; the job for its old time finds it moved and does nothing. Run as the database's owner.
+ */
+export async function reminderDueNow(databaseUrl: string, caseId: string): Promise<void> {
+  const script = `import pg from "pg";
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await client.connect();
+const at = new Date(Math.floor(Date.now() / 1000) * 1000 - 1000).toISOString();
+await client.query("UPDATE case_reminders SET remind_at = $2 WHERE case_id = $1", [process.env.CASE_ID, at]);
+await client.query("INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id) SELECT gen_random_uuid(), r.organization_id, 'self-reminder', jsonb_build_object('actor_id', r.actor_id, 'case_id', r.case_id, 'at', $2::text), 'self-reminder:' || r.actor_id || ':' || r.case_id || ':' || $2, now(), o.system_actor_id FROM case_reminders r JOIN organizations o ON o.id = r.organization_id WHERE r.case_id = $1", [process.env.CASE_ID, at]);
+await client.end();`;
+  await run(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: dbPackage,
+    env: { ...process.env, DATABASE_URL: databaseUrl, CASE_ID: caseId },
+  });
+}

@@ -144,7 +144,8 @@ export function WorkView({
   const clearFilters = () =>
     void navigate({
       to: ".",
-      search: ({ due: _d, ask: _a, project: _p, process: _pr, ...rest }: WorkSearch) => rest,
+      search: ({ due: _d, ask: _a, whose: _w, project: _p, process: _pr, ...rest }: WorkSearch) =>
+        rest,
     });
   const slugOf = (row: AssignmentListItem) =>
     projects.find((p) => p.id === row.project_id)?.slug ?? "";

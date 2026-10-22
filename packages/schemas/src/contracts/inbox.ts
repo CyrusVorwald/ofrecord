@@ -5,6 +5,7 @@ import { instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { AssignmentListItem } from "./assignments.ts";
 
 /**
  * The inbox (ADR 0012; docs/api-surface.md, Inbox): what happened that involves the caller, as
@@ -14,7 +15,11 @@ import { contract } from "../registry.ts";
  * soft write of the caller's own, which an Undo reverses.
  */
 
-/** A group of the caller's notices: `case:<case id>`, or `notice:<notice id>` for one with no case. */
+/**
+ * A group of the caller's notices: `case:<case id>`, `notice:<notice id>` for one with no case, or
+ * `notice:<their actor id>` for their automatic reminders together (wave 7, IW-2), the shape the
+ * change feed's row has had since 2026-10-11.
+ */
 const inboxGroupKey = z
   .string()
   .regex(
@@ -41,7 +46,10 @@ export const InboxAskStanding = z
 export const InboxNotice = z
   .object({
     id: z.string(),
-    kind: enumSince(z.enum(inboxNoticeKinds), { no_one_able: "2026-10-21" }),
+    kind: enumSince(z.enum(inboxNoticeKinds), {
+      no_one_able: "2026-10-21",
+      self_reminder: "2026-10-21",
+    }),
     created_at: z.string(),
     /** Newer than the caller's read mark of its group. */
     unread: z.boolean(),
@@ -126,7 +134,14 @@ export const listInbox = contract({
     /** The caller's snoozed groups: left out unless named. */
     snoozed: z.enum(snoozedFilters).default("exclude"),
     /** Only groups whose notices include one of these kinds. */
-    kinds: z.array(enumSince(z.enum(inboxNoticeKinds), { no_one_able: "2026-10-21" })).optional(),
+    kinds: z
+      .array(
+        enumSince(z.enum(inboxNoticeKinds), {
+          no_one_able: "2026-10-21",
+          self_reminder: "2026-10-21",
+        }),
+      )
+      .optional(),
     /** Only groups with a notice caused by this member. */
     from_actor_id: rowId.optional(),
     /** Only groups about a case of this process. */
@@ -164,6 +179,35 @@ export const listInboxStandings = contract({
   permissions: [],
   description:
     "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
+});
+
+/**
+ * One automatic reminder of the caller's folded Reminders row (wave 7, IW-2): the ask it reminded
+ * them of, as My work lists it, and where that ask stands now.
+ */
+export const InboxReminder = z
+  .object({
+    notice_id: z.string(),
+    created_at: z.string(),
+    assignment: AssignmentListItem,
+    /** Where the ask stands now; null when the caller can no longer read what it was about. */
+    standing: InboxAskStanding.nullable(),
+  })
+  .meta({ id: "InboxReminder" });
+
+export const listInboxReminders = contract({
+  name: "list-inbox-reminders",
+  group: "inbox",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/inbox/reminders",
+  input: z.strictObject({}),
+  output: z.object({ items: z.array(InboxReminder) }),
+  permissions: [],
+  description:
+    "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), newest first and one per assignment, at most 50: each with its assignment as My work lists it and where its ask stands now.",
 });
 
 export const getInboxCount = contract({
@@ -348,9 +392,72 @@ export const unfollowCase = contract({
     "Stops following a case, even one the caller takes part in: its decisions and comments no longer reach their inbox. What asks them to act, and a mention or reply, still does.",
 });
 
+/**
+ * The caller's reminder about a case, "Remind me" (wave 7, IW-7), as Linear's issue reminder: one
+ * per case and person, which lands in their Inbox at its time as "You asked to be reminded about
+ * this case."; `previous`, the time it had before this write, or null, for an Undo.
+ */
+export const CaseReminder = z
+  .object({
+    case_id: z.string(),
+    project_id: z.string(),
+    /** When it comes; null once removed. */
+    remind_at: z.string().nullable(),
+    previous: z.string().nullable(),
+  })
+  .meta({ id: "CaseReminder" });
+
+export const remindMe = contract({
+  ...soft,
+  name: "remind-me",
+  idempotent: true,
+  group: "inbox",
+  since: "2026-10-21",
+  path: "/projects/{project_id}/cases/{case_id}/remind-me",
+  input: z.strictObject({ project_id: rowId, case_id: rowId, at: instant }),
+  output: CaseReminder,
+  permissions: ["project.read"],
+  description:
+    "Sets the caller's reminder about a case they read, replacing any they had: at that time a notice in their Inbox says they asked to be reminded about it. Theirs alone; it changes nothing about the case. The answer carries the time it had before, for an Undo.",
+});
+
+export const cancelReminder = contract({
+  ...soft,
+  name: "cancel-reminder",
+  idempotent: true,
+  group: "inbox",
+  since: "2026-10-21",
+  path: "/projects/{project_id}/cases/{case_id}/cancel-reminder",
+  input: z.strictObject({ project_id: rowId, case_id: rowId }),
+  output: CaseReminder,
+  permissions: ["project.read"],
+  description:
+    "Removes the caller's reminder about a case, if they have one. The answer carries the time it had, for an Undo.",
+});
+
+export const listMyReminders = contract({
+  name: "list-my-reminders",
+  group: "inbox",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/reminders",
+  input: z.strictObject({}),
+  output: z.object({
+    items: z.array(
+      z.object({ case_id: z.string(), project_id: z.string(), remind_at: z.string() }),
+    ),
+  }),
+  permissions: [],
+  description:
+    "The caller's reminders about cases still to come, soonest first, at most 200, on cases they still read.",
+});
+
 export const inboxContracts = [
   listInbox,
   listInboxStandings,
+  listInboxReminders,
   getInboxCount,
   markInboxRead,
   markInboxUnread,
@@ -362,4 +469,7 @@ export const inboxContracts = [
   unsnoozeInbox,
   followCase,
   unfollowCase,
+  remindMe,
+  cancelReminder,
+  listMyReminders,
 ];

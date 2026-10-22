@@ -43,16 +43,24 @@ export function offeredCaseActs(
 }
 
 /**
- * The case's commands behind one control in the page's header, and after them the audit package,
+ * The case's commands behind one control in the page's header, then Remind me, and the audit package,
  * which opens History at its section with focus on Generate (product principle 9: one press away
  * from every case, and never in the way).
  */
-export function CaseActions({ detail }: { detail: CaseDetail }) {
+export function CaseActions({
+  detail,
+  onRemind,
+}: {
+  detail: CaseDetail;
+  /** Opens "Remind me at" (wave 7, IW-7), the reader's own, offered on every case they read. */
+  onRemind?: () => void;
+}) {
   const navigate = useNavigate();
   const audit = mayRun(useSession(), "generate-audit-package", detail.case.project_id);
   const acts = useActActions(offeredCaseActs(detail, useNewerVersion(detail)));
   const actions = [
     ...acts.filter((a) => !a.destructive),
+    ...(onRemind ? [{ label: "Remind me…", opens: true, run: onRemind }] : []),
     ...(audit
       ? [
           {

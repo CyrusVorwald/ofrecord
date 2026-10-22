@@ -258,22 +258,25 @@ export function UnreadDot({
 
 /**
  * How long ago `at` was, short, and the day in words to a screen reader after `label`; the exact
- * time in the reader's zone on hover, as GitHub's relative-time element titles it.
+ * time in the reader's zone on hover, as GitHub's relative-time element titles it, led by `label`
+ * with `labelled` ("Waiting since 4 Sept 2026, 09:00"), so an age is never read as lateness (IW-5).
  */
 export function RowAge({
   at,
   label,
   className,
+  labelled = false,
 }: {
   at: string;
   label: "Waiting since" | "Last changed" | "Started" | "Returned on" | "on";
   className?: string;
+  labelled?: boolean;
 }) {
   const now = useNow();
   return (
     <time
       dateTime={at}
-      title={formatDateTime(at)}
+      title={labelled ? `${label} ${formatDateTime(at)}` : formatDateTime(at)}
       className={cn(
         "shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums",
         className,
@@ -328,7 +331,7 @@ export function TimeTip({ at, children }: { at: string; children: ReactElement }
 }
 
 /**
- * A deadline as a column: the overdue mark once passed, else its day; the engine's sentence to a
+ * A deadline as a column: its day, after the overdue mark once passed ("Overdue · 31 Mar"); the engine's sentence to a
  * screen reader. A deadline that is a day names it in `dueOn`, since its instant is the midnight
  * that ends the day in the calendar's zone; one that is an instant names its day in the
  * Organization calendar's zone, as its sentence does, and says the zone on hover.
@@ -347,13 +350,21 @@ export function DueCell({
   className?: string;
 }) {
   const zone = useCalendarZone();
-  let shown: ReactNode = null;
-  if (overdue) shown = <Overdue />;
-  else if (dueOn) shown = formatShortDate(dueOn);
-  else if (dueAt) shown = formatShortDate(dueAt, zone);
+  const day = dueOn ? formatShortDate(dueOn) : dueAt ? formatShortDate(dueAt, zone) : null;
+  let shown: ReactNode = day;
+  // Once passed, the day it was due beside the mark, so seven months late does not read as a day
+  // late (IW-5), and the engine's sentence on hover.
+  if (overdue)
+    shown = (
+      <span className="inline-flex items-baseline gap-1">
+        <Overdue />
+        {day && <span>· {day}</span>}
+      </span>
+    );
+  const zoneSaid = day ? `Deadlines count in ${zone}` : undefined;
   return (
     <span
-      title={!overdue && (dueOn || dueAt) ? `Deadlines count in ${zone}` : undefined}
+      title={overdue && sentence ? `${sentence} ${zoneSaid ?? ""}`.trim() : zoneSaid}
       className={cn("shrink-0 whitespace-nowrap text-muted-foreground tabular-nums", className)}
     >
       {shown && <span aria-hidden={sentence ? true : undefined}>{shown}</span>}
