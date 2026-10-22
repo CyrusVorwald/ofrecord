@@ -280,9 +280,11 @@ function VersionChanges({
   return (
     <Section
       title={
-        older && newer
-          ? `Changes from version ${older.version_number} to version ${newer.version_number}`
-          : "Changes"
+        !(older && newer)
+          ? "Changes"
+          : older.version_number === newer.version_number - 1 && newer.id === version.id
+            ? `Changes from version ${older.version_number}`
+            : `Changes from version ${older.version_number} to version ${newer.version_number}`
       }
     >
       {others.length > 0 && (
