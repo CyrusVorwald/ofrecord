@@ -98,6 +98,11 @@ export interface Hidden {
   base64?: Record<string, string>;
 }
 
+const GUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const GUID_ONLY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** `value` with each GUID in it in lower case, as Microsoft writes ids. */
+const guidsLowered = (value: string) => value.replace(GUID, (g) => g.toLowerCase());
+
 /** `value` as a URL or a body may carry it: as it is, and URL-escaped once and twice. */
 const escapedForms = (value: string) => {
   const once = encodeURIComponent(value);
@@ -121,10 +126,21 @@ const base64Forms = (value: string) => {
  * position, so an unpadded or escaped id becomes an unpadded or escaped placeholder and a replay
  * that echoes it still matches. Refuses a base64 placeholder whose padding would differ.
  */
-function swapsOf(real: string, placeholder: string, base64: boolean): [string, string][] {
-  const from = escapedForms(real);
-  const to = escapedForms(placeholder);
-  const pairs = from.map((form, i): [string, string] => [form, to[i] as string]);
+function swapsOf(given: string, standIn: string, base64: boolean): [string, string][] {
+  // Graph writes an object id in lower case, whatever case the person running the check pasted.
+  const real = guidsLowered(given);
+  const placeholder = guidsLowered(standIn);
+  const spellings = (v: string) =>
+    GUID_ONLY.test(v)
+      ? [v, v.toUpperCase(), v.replaceAll("-", ""), v.replaceAll("-", "").toUpperCase()]
+      : [v];
+  const to = spellings(placeholder);
+  const pairs = [...new Set([given, ...spellings(real)])].flatMap((spelled) => {
+    const i = Math.max(0, spellings(real).indexOf(spelled));
+    const from = escapedForms(spelled);
+    const into = escapedForms(to[i] ?? placeholder);
+    return from.map((form, k): [string, string] => [form, into[k] as string]);
+  });
   if (!base64) return pairs;
   const length = (v: string) => Buffer.byteLength(v, "utf8") % 3;
   if (length(real) !== length(placeholder))
@@ -176,14 +192,20 @@ export function writeExchanges(
 ): void {
   const text = `${JSON.stringify(file, null, 2)}\n`;
   const plain = unescaped(text);
-  const decoded = decodedRuns(plain);
+  const lower = plain.toLowerCase();
+  const decoded = decodedRuns(plain).map((d) => d.toLowerCase());
+  // A value is held whatever its case and with or without hyphens, as an id may be pasted or
+  // written either way; base64 is compared exactly, in each case its GUIDs may take.
   const held = Object.entries(forbid)
-    .filter(
-      ([, value]) =>
-        value &&
-        ([...escapedForms(value), ...base64Forms(value)].some((form) => plain.includes(form)) ||
-          decoded.some((d) => d.includes(value))),
-    )
+    .filter(([, value]) => {
+      if (!value) return false;
+      const plainly = [value.toLowerCase(), value.toLowerCase().replaceAll("-", "")];
+      const encoded = [...base64Forms(value), ...base64Forms(guidsLowered(value))];
+      return (
+        plainly.some((v) => lower.includes(v) || decoded.some((d) => d.includes(v))) ||
+        encoded.some((form) => plain.includes(form))
+      );
+    })
     .map(([name]) => name);
   if (held.length) throw new Error(`The recording still holds the value of ${held.join(", ")}.`);
   if (new RegExp(SECRET_VALUE.source).test(plain))
