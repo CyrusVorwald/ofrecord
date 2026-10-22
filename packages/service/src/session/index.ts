@@ -1,5 +1,5 @@
 import type { Tx } from "@ofrecord/db";
-import type { BoundSession, Session } from "@ofrecord/db/session";
+import type { BoundSession } from "@ofrecord/db/session";
 import type { sql } from "drizzle-orm";
 import { types } from "pg";
 
@@ -11,7 +11,7 @@ export { withSession } from "@ofrecord/db";
  * The settings and the transaction that binds them are defined once in the db package, which the
  * schema suite shares.
  */
-export type { BoundSession, Session, Tx };
+export type { BoundSession, Tx };
 
 /**
  * Rows of a query, typed by the caller. `tx.execute` returns snake_case columns, which is the wire
