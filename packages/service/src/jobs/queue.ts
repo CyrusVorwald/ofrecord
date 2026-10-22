@@ -147,8 +147,10 @@ export async function complete(
 
 /**
  * Records a failure. Below the attempt limit the job is released to run again after a jittered
- * backoff (pg-boss's formula from 5 seconds: half fixed, half random, capped at an hour); at the limit it is completed with
- * its error and the caller records the failure in the audit log.
+ * backoff (pg-boss's formula from 5 seconds: half fixed, half random, capped at an hour), and never
+ * before `notBefore`, the wait a provider named; at the limit, or when the failure is `final` (one
+ * trying again will not change, `retryOf`), it is completed with its error and the caller records
+ * the failure in the audit log.
  */
 export async function fail(
   tx: Tx,
@@ -158,17 +160,22 @@ export async function fail(
     now: Date;
     error: string;
     maxAttempts: number;
+    final?: boolean;
+    notBefore?: Date;
   },
 ): Promise<"retried" | "failed" | "ignored"> {
+  const ends = sql`(${input.final ?? false} OR attempts >= ${input.maxAttempts})`;
   const settled = await rows<{ completed_at: Date | null }>(
     tx,
     sql`UPDATE jobs SET
           last_error = ${input.error},
           locked_at = NULL,
           locked_by = NULL,
-          completed_at = CASE WHEN attempts >= ${input.maxAttempts} THEN ${input.now}::timestamptz ELSE NULL END,
-          run_at = CASE WHEN attempts >= ${input.maxAttempts} THEN run_at
-                        ELSE ${input.now}::timestamptz + LEAST(3600, 5 * (2 ^ LEAST(16, attempts) / 2 + 2 ^ LEAST(16, attempts) / 2 * random())) * interval '1 second' END
+          completed_at = CASE WHEN ${ends} THEN ${input.now}::timestamptz ELSE NULL END,
+          run_at = CASE WHEN ${ends} THEN run_at
+                        ELSE GREATEST(
+                          ${input.now}::timestamptz + LEAST(3600, 5 * (2 ^ LEAST(16, attempts) / 2 + 2 ^ LEAST(16, attempts) / 2 * random())) * interval '1 second',
+                          ${input.notBefore ?? null}::timestamptz) END
          WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL
          RETURNING completed_at`,
   );

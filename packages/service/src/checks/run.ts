@@ -208,8 +208,14 @@ const inSample = (planned: Planned, setting: Check["setting"], asking: Asking) =
     asking.sampleRate(planned.check),
   );
 
-/** The run of one planned Check: asked of the model, or stored as could not run without a call. */
-export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
+/**
+ * The run of one planned Check: asked of the model, or stored as could not run without a call, with
+ * the port's refusal when the model did not answer, which a job reads its wait from.
+ */
+export async function ask(
+  planned: Planned,
+  asking: Asking,
+): Promise<{ run: NewRun; refusal?: PortError }> {
   const { check } = planned;
   const threshold = check.threshold ?? DEFAULT_THRESHOLD;
   const setting = settingInForce(planned, asking.ceiling);
@@ -247,10 +253,11 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
     latency_ms: null,
   };
   // The test in code decided it (a Return's ask), so no model is asked.
-  if (planned.decided) return { ...run, result: planned.decided, unavailable_reason: null };
-  if (planned.unavailable) return run;
+  if (planned.decided)
+    return { run: { ...run, result: planned.decided, unavailable_reason: null } };
+  if (planned.unavailable) return { run };
   if (!asking.description.answerTypes.includes(check.answer.type))
-    return { ...run, unavailable_reason: "unsupported" };
+    return { run: { ...run, unavailable_reason: "unsupported" } };
   const { state, inputs } = cutState(planned, asking.description.maxStateCharacters);
   // An adapter without yes or no cannot be probed, which its questions show by the probe's absence.
   const probing =
@@ -271,18 +278,21 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
       timeoutMs,
     );
     return {
-      ...asked,
-      answers: output.answers,
-      unavailable_reason: null,
-      ...mapped(planned, output.answers, threshold, asking),
-      model_name: output.model.name,
-      model_version: output.model.version,
-      input_units: output.usage.inputUnits,
-      output_units: output.usage.outputUnits,
-      latency_ms: output.latencyMs,
+      run: {
+        ...asked,
+        answers: output.answers,
+        unavailable_reason: null,
+        ...mapped(planned, output.answers, threshold, asking),
+        model_name: output.model.name,
+        model_version: output.model.version,
+        input_units: output.usage.inputUnits,
+        output_units: output.usage.outputUnits,
+        latency_ms: output.latencyMs,
+      },
     };
   } catch (error) {
-    return { ...asked, ...couldNotRun(error, timeoutMs, started) };
+    const run = { ...asked, ...couldNotRun(error, timeoutMs, started) };
+    return { run, ...(isPortError(error) && { refusal: error }) };
   }
 }
 

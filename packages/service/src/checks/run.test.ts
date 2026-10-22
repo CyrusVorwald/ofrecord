@@ -58,7 +58,7 @@ async function asked(
     timeoutMs: 1000,
     sampleRate: () => 0,
   };
-  const run = await ask(planned, asking);
+  const { run } = await ask(planned, asking);
   return { ...run, sent: model.calls[0]?.questions.map((q) => q.id) };
 }
 

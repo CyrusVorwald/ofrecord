@@ -1,7 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { PortError, ProviderRefusal } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { notFound, ServiceError } from "../errors.ts";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { enqueue, jobById } from "../testing/jobs.ts";
@@ -333,6 +335,121 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         sql`SELECT id, completed_at, last_error FROM jobs WHERE kind = ${kind}`,
       ),
     );
+
+  it("completes at once with its error on a failure trying again will not change, and waits as long as a provider asked", async () => {
+    const at = h.clock.now();
+    const settle = async (extra: { final?: boolean; notBefore?: Date }) => {
+      const id = (await add("test-fail")) as string;
+      await withSession(h.db, workerSession, (tx) =>
+        claim(tx, { workerId: "w", now: at, limit: 50 }),
+      );
+      const outcome = await withSession(h.db, workerSession, (tx) =>
+        fail(tx, { jobId: id, workerId: "w", now: at, error: "x", maxAttempts: 5, ...extra }),
+      );
+      return { outcome, row: await h.sql("admin", (tx) => jobById(tx, id)) };
+    };
+    const final = await settle({ final: true });
+    expect(final.outcome).toBe("failed");
+    expect(final.row?.completed_at).not.toBeNull();
+    const asked = new Date(at.getTime() + 30 * 60_000);
+    const waited = await settle({ notBefore: asked });
+    expect(waited.outcome).toBe("retried");
+    expect(waited.row?.run_at).toEqual(asked);
+    // A wait shorter than the backoff leaves the backoff's.
+    const short = await settle({ notBefore: new Date(at.getTime() + 1) });
+    expect(new Date(short.row?.run_at as Date).getTime()).toBeGreaterThanOrEqual(
+      at.getTime() + 5000,
+    );
+  });
+
+  it("asks a job again for a failure a later try can clear, and never for one it cannot", async () => {
+    const thrown: Record<string, () => Error> = {
+      "access-revoked": () => new PortError("access_revoked", "The key no longer works."),
+      "not-consented": () => new PortError("not_consented", "The tenant has not consented."),
+      "invalid-request": () =>
+        new ProviderRefusal("invalid_request", "The API answered 400.", { status: 400 }),
+      gone: () => new PortError("gone", "The conversation is gone."),
+      "not-found": () => notFound(),
+      "plain-error": () => new Error("The network dropped."),
+      "retired-key": () => new PortError("retired_key", "The key was retired mid-package."),
+      conflict: () => new ServiceError("conflict", "Another write won."),
+      "rate-limited": () =>
+        new ProviderRefusal("rate_limited", "The API answered 429.", {
+          status: 429,
+          retryAfterMs: 20 * 60_000,
+        }),
+      "checks-wait": () =>
+        new Error("The model did not answer. The job tries again.", {
+          cause: new ProviderRefusal("rate_limited", "The API answered 429.", {
+            status: 429,
+            retryAfterMs: 2 * 3_600_000,
+          }),
+        }),
+    };
+    const kinds = Object.fromEntries(
+      Object.entries(thrown).map(([name, error]) => [
+        `test-thrown-${name}`,
+        {
+          maxAttempts: 5,
+          leaseSeconds: 60,
+          async handler() {
+            throw error();
+          },
+        } satisfies JobKind,
+      ]),
+    );
+    const worker = workerFor("thrown", kinds);
+    for (const name of Object.keys(thrown)) await add(`test-thrown-${name}`);
+    const started = h.clock.now().getTime();
+    const drain = async () => {
+      while ((await worker.runOnce()) > 0);
+    };
+    await drain();
+    const state = async (name: string) => (await jobsOfKind(`test-thrown-${name}`))[0];
+    for (const name of [
+      "access-revoked",
+      "not-consented",
+      "invalid-request",
+      "gone",
+      "not-found",
+    ]) {
+      const job = await state(name);
+      expect(job?.completed_at, name).toBeTruthy();
+    }
+    for (const name of ["plain-error", "retired-key", "conflict", "rate-limited", "checks-wait"])
+      expect((await state(name))?.completed_at, name).toBeNull();
+    const runAt = async (name: string) =>
+      new Date(
+        (
+          await h.sql("admin", (tx) =>
+            rows<{ run_at: Date }>(
+              tx,
+              sql`SELECT run_at FROM jobs WHERE kind = ${`test-thrown-${name}`}`,
+            ),
+          )
+        )[0]?.run_at as Date,
+      ).getTime() - started;
+    expect(await runAt("rate-limited")).toBe(20 * 60_000);
+    // A wait past an hour is held to the hour.
+    expect(await runAt("checks-wait")).toBe(3_600_000);
+    // The failures trying again will not change are recorded once, as when attempts run out.
+    h.clock.advance(60_000);
+    await drain();
+    const recorded = await h.sql("admin", (tx) =>
+      rows<{ kind: string }>(
+        tx,
+        sql`SELECT detail->>'kind' AS kind FROM audit_events WHERE kind = 'job_failed' AND detail->>'kind' LIKE 'test-thrown-%'`,
+      ),
+    );
+    expect(recorded.map((r) => r.kind).sort()).toEqual(
+      ["access-revoked", "gone", "invalid-request", "not-consented", "not-found"].map(
+        (n) => `test-thrown-${n}`,
+      ),
+    );
+    await withSession(h.db, workerSession, (tx) =>
+      tx.execute(sql`DELETE FROM jobs WHERE kind LIKE 'test-thrown-%'`),
+    );
+  });
 
   it("stores an error with a NUL character without it, completes the job, and records it once", async () => {
     const worker = workerFor("nul", {
