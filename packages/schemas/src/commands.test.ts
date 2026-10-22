@@ -7,6 +7,7 @@ import {
   startCase,
   waiveRequirement,
 } from "./contracts/commands.ts";
+import { documentName } from "./inputs.ts";
 import { ASK_TEXT_MAX, ASKS_MAX, COMMENT_MAX } from "./limits.ts";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "./lists.ts";
 import { personOnly, personOnlyMessage } from "./registry.ts";
@@ -127,17 +128,17 @@ describe("a command's body", () => {
   });
 
   it("names a document trimmed, on one line, and at most 255 characters", () => {
-    const named = (name: string) =>
+    const parse = (name: string) =>
       AddEvidence.safeParse({ kind: "document", document_version_id: id, name });
-    expect(named("  Quote  ").data?.name).toBe("Quote");
-    expect(problems(named(" "))).toEqual([["name", "Enter a name."]]);
-    expect(named("q".repeat(255)).success).toBe(true);
-    expect(problems(named("q".repeat(256)))).toEqual([
-      ["name", "A name is at most 255 characters."],
-    ]);
-    expect(problems(named("Quote\tv2"))).toEqual([
-      ["name", "A name cannot hold tabs or line breaks."],
-    ]);
+    // documentName's sentences, pinned where they are made (inputs.test.ts).
+    const says = (name: string) => [
+      ["name", documentName.safeParse(name).error?.issues[0]?.message],
+    ];
+    expect(parse("  Quote  ").data?.name).toBe("Quote");
+    expect(problems(parse(" "))).toEqual(says(" "));
+    expect(parse("q".repeat(255)).success).toBe(true);
+    expect(problems(parse("q".repeat(256)))).toEqual(says("q".repeat(256)));
+    expect(problems(parse("Quote\tv2"))).toEqual(says("Quote\tv2"));
   });
 
   it("takes reasons past held checks, a kind of three, and text needed with Other", () => {
