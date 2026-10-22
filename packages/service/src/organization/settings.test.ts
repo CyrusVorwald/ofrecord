@@ -1,3 +1,4 @@
+import { DAY_MS, usFederalHolidays } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildBundle } from "../audit-package/bundle.ts";
@@ -258,10 +259,20 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       // Opened on a Wednesday at 12:30 UTC, a week or more on: whether the recount moves a due date
       // from one calendar day to another depends on the hour the case opens (opened at 04:30 UTC,
       // New York and Auckland count Legal review to the same day, and the entry names no due date),
-      // so the clock is pinned and the test reads the same at any hour it runs.
+      // so the clock is pinned and the test reads the same at any hour it runs. Nor may a US
+      // federal holiday fall in the next three weeks: New York passes over it and Auckland, a
+      // day ahead, does not, so the two counts land on the same day (opened 4 November 2026,
+      // both reach 12 November past Veterans Day) and the entry names no due date. So the test
+      // reads the same on any day it runs too.
       const opening = new Date(h.clock.now());
       opening.setUTCDate(opening.getUTCDate() + 7 + ((3 - opening.getUTCDay() + 7) % 7));
       opening.setUTCHours(12, 30, 0, 0);
+      const holidayWithin = (from: Date) =>
+        [from.getUTCFullYear(), from.getUTCFullYear() + 1]
+          .flatMap(usFederalHolidays)
+          .map((day) => Date.parse(`${day}T00:00:00Z`))
+          .some((at) => at >= from.getTime() - DAY_MS && at <= from.getTime() + 21 * DAY_MS);
+      while (holidayWithin(opening)) opening.setUTCDate(opening.getUTCDate() + 7);
       h.clock.set(opening);
       const c = await h.submittedPurchase();
       const legal = async () =>
