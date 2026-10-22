@@ -453,9 +453,13 @@ export const OverdueSaysSinceWhen: Story = {
     await expect(long).toHaveTextContent("Overdue· 31 Mar");
     await expect(just).toHaveTextContent("Overdue· 19 Oct");
     // The sentence and the waiting time on hover, as the lists' titles say them.
-    const day = within(long as HTMLElement).getByText("· 31 Mar").closest("[title]");
+    const day = within(long as HTMLElement)
+      .getByText("· 31 Mar")
+      .closest("[title]");
     await expect(day?.getAttribute("title")).toMatch(/^Sentinel it was due on 31 March 2026\./);
-    const age = within(just as HTMLElement).getByText(/^Waiting since/).closest("time");
+    const age = within(just as HTMLElement)
+      .getByText(/^Waiting since/)
+      .closest("time");
     await expect(age?.getAttribute("title")).toMatch(/^Waiting since 20 Sept?/);
   },
 };
