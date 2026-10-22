@@ -1,4 +1,5 @@
 import type { CaptureRule, CaptureRuleAction } from "@ofrecord/schemas";
+import { count } from "./text.ts";
 
 /**
  * The consent gate before capture (ADR 0018, section 6, layer 2), as Granola's transcription
@@ -12,8 +13,10 @@ export interface GateInput {
     kind: "member" | "external_participant" | "outside";
     email: string | null;
   }[];
-  /** The slug of the Case's Process. */
+  /** The slug of the Case's Process, which a rule matches. */
   process: string;
+  /** Its name as authored, which a finding says. */
+  processName: string;
   title: string;
 }
 
@@ -24,16 +27,14 @@ export interface Matched {
   finding: string;
 }
 
-export type GateVerdict =
-  | { verdict: "allow"; matched: Matched[] }
-  | { verdict: "block" | CaptureRuleAction; matched: Matched[] };
+export type GateVerdict = { verdict: "allow" | CaptureRuleAction; matched: Matched[] };
 
 /**
  * The rule no setting removes: capture of anyone outside the Organization waits for the attorney's
  * review of the consent design (OPEN_QUESTIONS.md, question 41; DECISIONS.md, the entry on The Case
  * as a workspace). When the review is done, this becomes false in the release that says so.
  */
-export const OUTSIDE_CAPTURE_REVIEW_PENDING = true;
+const OUTSIDE_CAPTURE_REVIEW_PENDING = true;
 const OUTSIDE_REVIEW_RULE: CaptureRule = {
   id: "ofrecord-outside-review",
   version: 1,
@@ -44,7 +45,6 @@ const OUTSIDE_REVIEW_RULE: CaptureRule = {
 
 const strictness: Record<CaptureRuleAction, number> = { confirm: 1, override: 2, block: 3 };
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const outside = (a: GateInput["attendees"][number]) => a.kind !== "member";
 const domainOf = (email: string | null) => email?.split("@")[1]?.toLowerCase() ?? null;
 
@@ -60,7 +60,7 @@ function finding(rule: CaptureRule, input: GateInput): string | null {
     return n ? `${count(n, "person", "people")} from ${when.domain} invited.` : null;
   }
   if ("process" in when)
-    return input.process === when.process ? `The case's process is ${when.process}.` : null;
+    return input.process === when.process ? `The case's process is ${input.processName}.` : null;
   const lower = when.title_contains.toLowerCase();
   return input.title.toLowerCase().includes(lower)
     ? `The meeting's title has ${when.title_contains} in it.`

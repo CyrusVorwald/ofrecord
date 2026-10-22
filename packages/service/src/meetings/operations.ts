@@ -78,9 +78,9 @@ const attendeesOf = (ctx: Ctx, meetingId: string) =>
 
 /** The Cases a Meeting is about, with each one's Process slug and meeting settings. */
 async function casesOf(ctx: Pick<Ctx, "tx">, meetingId: string) {
-  const found = await rows<{ case_id: string; slug: string; definition: unknown }>(
+  const found = await rows<{ case_id: string; slug: string; name: string; definition: unknown }>(
     ctx.tx,
-    sql`SELECT mc.case_id, p.slug, pv.definition FROM meeting_cases mc
+    sql`SELECT mc.case_id, p.slug, p.name, pv.definition FROM meeting_cases mc
           JOIN cases c ON c.id = mc.case_id
           JOIN process_versions pv ON pv.id = c.process_version_id
           JOIN processes p ON p.id = pv.process_id
@@ -89,6 +89,7 @@ async function casesOf(ctx: Pick<Ctx, "tx">, meetingId: string) {
   return found.map((c) => ({
     caseId: c.case_id,
     process: c.slug,
+    processName: c.name,
     meetings: ProcessDefinition.safeParse(c.definition).data?.meetings as
       | ProcessMeetingSettings
       | undefined,
@@ -520,6 +521,7 @@ async function askToCapture(
     rules: inForce.capture_rules,
     attendees,
     process: cases[0]?.process ?? "",
+    processName: cases[0]?.processName ?? "",
     title: row.title,
   });
   const asked = gateAnswer(ctx, row, verdict, input.confirmed === true);
