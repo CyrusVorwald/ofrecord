@@ -561,6 +561,8 @@ export const notifications = pgTable(
       c.index(t.assignmentId),
       c.index(t.actorId),
       c.index(t.caseId),
+      // My work's "changed since the last look" reads the newest notice per reader and case (wave 7).
+      c.index(t.actorId, t.caseId, t.createdAt),
       // The summary job reads the notices still held, by recipient.
       index("notifications_held_idx")
         .on(t.organizationId, t.actorId)
