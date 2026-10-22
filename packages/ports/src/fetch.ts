@@ -20,13 +20,18 @@ export interface Answered {
   json(): JsonObject;
 }
 
-/** The port's code for a status other than 2xx; the message names the status, never the body. */
-type Refusal = (answered: Answered) => PortErrorCode;
+/**
+ * The port's code for a status other than 2xx, and the provider's own error code when the refusal
+ * reads one (`MessageWritesBlocked`), which the message names after the status; never its message.
+ */
+type Refusal = (answered: Answered) => PortErrorCode | { code: PortErrorCode; vendorCode?: string };
 
 /** The limits one call may set in place of its client's: a transcript may hold five megabytes. */
 interface CallLimits {
   timeoutMs?: number;
   maxBytes?: number;
+  /** `false` when the call is already a second try, so it never waits in place on top of it. */
+  waitOnce?: false;
 }
 
 interface VendorClientOptions {
@@ -40,6 +45,13 @@ interface VendorClientOptions {
   fetch?: typeof fetch;
   /** The code a status other than 2xx is; `codeOfStatus` when absent. */
   refusal?: Refusal;
+  /**
+   * Tries once more in place after a `rate_limited` refusal or a 503 whose `Retry-After` names a
+   * wait of at most `maxWaitMs` (ADR 0006, section 1, Retries): the request was certainly not
+   * processed and the wait fits the caller's deadline. A refusal naming no wait, or a longer one,
+   * goes to the job. The second try has its own time limit.
+   */
+  waitOnce?: { maxWaitMs: number };
 }
 
 /**
@@ -139,8 +151,9 @@ const succeeded = (answered: Answered) => answered.status >= 200 && answered.sta
  * The one way an adapter calls a service outside the process (ADR 0006, section 1, Retries): a
  * client per service, its time limit per request and its body cap, either of which one call may
  * set again. `answer` answers any status; `ok` refuses a status other than 2xx as `refused` does,
- * the code from `refusal`, carrying the status and the wait `Retry-After` names. The client never
- * tries again; that is the job's. No message carries the body, a key, or a token.
+ * the code from `refusal`, carrying the status and the wait `Retry-After` names. The client tries
+ * again only as `waitOnce` allows; anything else is the job's. No message carries the body, a key,
+ * or a token.
  */
 export function vendorClient(options: VendorClientOptions) {
   const { who, refusal = (a: Answered) => codeOfStatus(a.status) } = options;
@@ -151,17 +164,31 @@ export function vendorClient(options: VendorClientOptions) {
       maxBytes: call.maxBytes ?? options.maxBytes ?? MAX_BODY_BYTES,
       fetch: options.fetch ?? fetch,
     });
-  const refused = (answered: Answered) =>
-    statusRefusal(refusal(answered), `The ${who} answered ${answered.status}.`, answered);
-  return {
-    answer,
-    async ok(url: string | URL, init: RequestInit = {}, call: CallLimits = {}) {
-      const answered = await answer(url, init, call);
-      if (!succeeded(answered)) throw refused(answered);
-      return answered;
-    },
-    refused,
+  const refused = (answered: Answered) => {
+    const read = refusal(answered);
+    const { code, vendorCode } = typeof read === "string" ? { code: read } : read;
+    const said = `The ${who} answered ${answered.status}${vendorCode ? ` ${vendorCode}` : ""}.`;
+    return statusRefusal(code, said, answered);
   };
+  /** Whether a refusal is one to wait out here: certainly not processed, and a short wait named. */
+  const waitable = (error: ProviderRefusal) =>
+    options.waitOnce !== undefined &&
+    (error.code === "rate_limited" || error.status === 503) &&
+    error.retryAfterMs !== undefined &&
+    error.retryAfterMs <= options.waitOnce.maxWaitMs;
+  const ok = async (
+    url: string | URL,
+    init: RequestInit = {},
+    call: CallLimits = {},
+  ): Promise<Answered> => {
+    const answered = await answer(url, init, call);
+    if (succeeded(answered)) return answered;
+    const error = refused(answered);
+    if (call.waitOnce === false || !waitable(error)) throw error;
+    await new Promise((done) => setTimeout(done, error.retryAfterMs));
+    return ok(url, init, { ...call, waitOnce: false });
+  };
+  return { answer, ok, refused };
 }
 
 /** The refusal of an answer with a status other than 2xx, with the wait its `Retry-After` names. */

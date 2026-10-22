@@ -23,8 +23,22 @@ const routes: Record<string, [number, string[], Record<string, string>?]> = {
   "/big": [200, Array.from({ length: 40 }, () => " ".repeat(64 * 1024))],
 };
 
+/** How often each path was asked, for the wait-once tests. */
+const asked = new Map<string, number>();
+
 const server = createServer((req, res) => {
   const path = req.url ?? "/";
+  asked.set(path, (asked.get(path) ?? 0) + 1);
+  // Busy at the first ask, naming a wait or none, then answering.
+  const busy = /^\/busy\/(\d+)\/(\w+)(\?\w+)?$/.exec(path);
+  if (busy) {
+    const [, status, wait] = busy;
+    if (asked.get(path) === 1)
+      return void res
+        .writeHead(Number(status), wait === "none" ? {} : { "Retry-After": wait as string })
+        .end();
+    return void res.writeHead(200).end('{"answered":true}');
+  }
   if (path === "/stall") return;
   if (path === "/drip") {
     res.writeHead(200).write("{");
@@ -202,6 +216,61 @@ describe("vendorClient", () => {
   });
 });
 
+describe("vendorClient's one wait in place", () => {
+  const waiting = vendorClient({
+    who: "test service",
+    timeoutMs: 2000,
+    waitOnce: { maxWaitMs: 1500 },
+  });
+  const timesAsked = (path: string) => asked.get(path) ?? 0;
+
+  it.each([
+    ["/busy/429/1", "a 429"],
+    ["/busy/503/1", "a 503"],
+  ])("tries %s once more after the short wait it names (%s)", async (path) => {
+    const started = performance.now();
+    expect((await waiting.ok(`${base}${path}`)).json()).toEqual({ answered: true });
+    expect(timesAsked(path)).toBe(2);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(900);
+  });
+
+  it.each([
+    ["/busy/429/none", "naming no wait"],
+    ["/busy/429/5", "naming a wait past the most it waits"],
+    ["/busy/500/1", "that is not one to wait out"],
+  ])("leaves %s to the job, a refusal %s", async (path) => {
+    expect(await waiting.ok(`${base}${path}`).catch((e) => e)).toBeInstanceOf(PortError);
+    expect(timesAsked(path)).toBe(1);
+  });
+
+  it("never waits in place on a call that is already a second try", async () => {
+    const path = "/busy/429/1?again";
+    const error = await waiting.ok(`${base}${path}`, {}, { waitOnce: false }).catch((e) => e);
+    expect(error).toMatchObject({ code: "rate_limited", retryAfterMs: 1000 });
+    expect(timesAsked(path)).toBe(1);
+  });
+
+  it("does not wait at all on a client that does not ask it to", async () => {
+    const path = "/busy/429/1?plain";
+    expect(await client.ok(`${base}${path}`).catch((e) => e)).toMatchObject({
+      code: "rate_limited",
+    });
+    expect(timesAsked(path)).toBe(1);
+  });
+
+  it("names the provider's own error code after the status when the refusal reads one", async () => {
+    const coded = vendorClient({
+      who: "test service",
+      timeoutMs: 2000,
+      refusal: () => ({ code: "gone", vendorCode: "MessageWritesBlocked" }),
+    });
+    expect(await refusalOf("/failing", coded)).toMatchObject({
+      code: "gone",
+      message: "The test service answered 500 MessageWritesBlocked.",
+    });
+  });
+});
+
 describe("retryAfterMs", () => {
   const now = new Date("2026-10-21T12:00:00Z");
   it.each([
@@ -231,10 +300,7 @@ describe("isFinal", () => {
     "retired_key",
     "unavailable",
     "render_failed",
-  ] as const)(
-    "asks again for %s",
-    (code) => expect(isFinal(new PortError(code, "x"))).toBe(false),
-  );
+  ] as const)("asks again for %s", (code) => expect(isFinal(new PortError(code, "x"))).toBe(false));
   it("asks again for an error that is not a port's", () => {
     expect(isFinal(new Error("x"))).toBe(false);
   });
