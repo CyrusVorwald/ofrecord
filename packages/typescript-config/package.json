@@ -5,6 +5,11 @@
   "license": "UNLICENSED",
   "type": "module",
   "files": [
-    "*.json"
-  ]
+    "*.json",
+    "test-workers.ts"
+  ],
+  "description": "Compiler settings, and the test-worker cap every test runner's config reads",
+  "scripts": {
+    "test": "node --test test-workers.test.ts"
+  }
 }
