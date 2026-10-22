@@ -7,6 +7,9 @@ import { documentSourceContract, utf8 } from "@ofrecord/ports/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { contentTypeFor, localFolderSource } from "./folder-source.ts";
 
+/** The upload maximum, 64 MiB, as the profile passes it. */
+const MAX_BYTES = 64 * 1024 * 1024;
+
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "ofrecord-source-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
@@ -20,7 +23,7 @@ async function fixture() {
 documentSourceContract("local folder", async () => {
   const root = await fixture();
   return {
-    source: localFolderSource({ root }),
+    source: localFolderSource({ root, maxBytes: MAX_BYTES }),
     account: "local",
     folder: { id: "budget", name: "budget" },
     nested: {
@@ -51,7 +54,7 @@ describe("local folder source", () => {
     await writeFile(join(outside, "secret.txt"), "no");
     await symlink(join(outside, "secret.txt"), join(root, "link.txt"));
     await symlink(outside, join(root, "linkdir"));
-    const source = localFolderSource({ root });
+    const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     await expect(source.head({ account: "local", itemId: "link.txt" })).rejects.toSatisfy((e) =>
       isPortError(e, "invalid_item"),
     );
@@ -65,7 +68,7 @@ describe("local folder source", () => {
 
   it("refuses a bad page size or cursor and reports a missing root", async () => {
     const root = await fixture();
-    const source = localFolderSource({ root });
+    const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     for (const page of [
       { limit: 0 },
       { limit: 1.5 },
@@ -77,7 +80,7 @@ describe("local folder source", () => {
     }
     // A cursor past the end of the folder is a valid, empty page.
     expect(await source.list({ account: "local", cursor: "1:zzz" })).toEqual({ items: [] });
-    const missing = localFolderSource({ root: join(root, "nope") });
+    const missing = localFolderSource({ root: join(root, "nope"), maxBytes: MAX_BYTES });
     await expect(missing.list({ account: "local" })).rejects.toSatisfy((e) =>
       isPortError(e, "provider_error"),
     );
@@ -88,7 +91,7 @@ describe("local folder source", () => {
 
   it("pages on the last name read, in code-unit order, so a change between pages skips and repeats nothing", async () => {
     const root = await fixture();
-    const source = localFolderSource({ root });
+    const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     await writeFile(join(root, "B.txt"), "b");
     await writeFile(join(root, "a.txt"), "a");
     const ids = async (cursor?: string) => {
@@ -105,7 +108,7 @@ describe("local folder source", () => {
 
   it("does not list hidden files and does not open a folder as a file", async () => {
     const root = await fixture();
-    const source = localFolderSource({ root });
+    const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     const ids = (await source.list({ account: "local" })).items.map((i) => i.id);
     expect(ids).not.toContain(".hidden.txt");
     for (const itemId of [".hidden.txt", "budget/.x", "budget\\fy26.csv", "a\0b"]) {
@@ -121,7 +124,7 @@ describe("local folder source", () => {
   });
 
   it("answers a name longer than the filesystem allows as not in the folder", async () => {
-    const source = localFolderSource({ root: await fixture() });
+    const source = localFolderSource({ root: await fixture(), maxBytes: MAX_BYTES });
     const long = "a".repeat(256);
     await expect(source.list({ account: "local", parentId: long })).rejects.toSatisfy((e) =>
       isPortError(e, "not_found"),
@@ -134,7 +137,7 @@ describe("local folder source", () => {
 
   it("gives each file one id, refusing another spelling of its path", async () => {
     const root = await fixture();
-    const source = localFolderSource({ root });
+    const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     const page = await source.list({ account: "local", parentId: "budget" });
     expect(page.items.map((i) => i.id)).toEqual(["budget/fy26.csv"]);
     await expect(source.list({ account: "local", parentId: "BUDGET" })).rejects.toSatisfy((e) =>
@@ -146,11 +149,11 @@ describe("local folder source", () => {
     ).rejects.toSatisfy((e) => isPortError(e, "not_found"));
   });
 
-  it("refuses to fetch a file over 256 MB without reading it", async () => {
+  it("refuses to fetch a file over the upload maximum without reading it", async () => {
     const root = await fixture();
     // Sparse, so it takes no space on disk.
-    await truncate(join(root, "quote.pdf"), 256 * 1024 * 1024 + 1);
-    const source = localFolderSource({ root });
+    await truncate(join(root, "quote.pdf"), MAX_BYTES + 1);
+    const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     await expect(
       source.fetch({ account: "local", itemId: "quote.pdf", version: "v" }),
     ).rejects.toSatisfy((e) => isPortError(e, "invalid_item"));
@@ -158,7 +161,7 @@ describe("local folder source", () => {
 
   it("returns the bytes of the version it checked, though the file changes before they are read", async () => {
     const root = await fixture();
-    const source = localFolderSource({ root });
+    const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     const head = await source.head({ account: "local", itemId: "quote.pdf" });
     const got = await source.fetch({
       account: "local",
