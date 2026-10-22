@@ -74,6 +74,10 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "conversation_id",
   // A legal hold, the Organization's and no Project's (wave 6, slice F).
   "legal_hold_id",
+  // An export, the Organization's, and the person an audit event names, filters of the audit
+  // log's export, not its subject (wave 7).
+  "export_id",
+  "affected_actor_id",
   // A page, its revisions, and one of its blocks, each placed by the `case_id` every page write
   // names (ADR 0016).
   "page_id",
