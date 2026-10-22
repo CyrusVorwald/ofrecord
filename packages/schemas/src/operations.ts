@@ -267,6 +267,12 @@ export const operations = {
     confirmation: "Archive the attribute. Its values stay readable.",
     sensitive: true,
   },
+  "list-attribute-uses": {
+    method: "GET",
+    path: "/attribute-uses",
+    pathFields: [],
+    permissions: ["project.definitions.manage"],
+  },
   "list-records": {
     method: "GET",
     path: "/records",

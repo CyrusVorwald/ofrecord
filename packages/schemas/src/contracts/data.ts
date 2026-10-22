@@ -306,6 +306,52 @@ export const archiveAttribute = contract({
 });
 
 /**
+ * What uses an Attribute (wave 7, OR-10): each Process whose current version names it, by the parts
+ * that do, and each intake Form whose current version sets it, as `archive-attribute` counts them.
+ * For an Organization's Object, each names its Project, since its Processes may be in any.
+ */
+export const AttributeUses = z
+  .object({
+    attribute_id: z.string(),
+    processes: z.array(
+      z.object({
+        name: z.string(),
+        project_name: z.string().nullable(),
+        /** The parts that name it: "Legal review", "the rule table Vendor risk", "the check Within budget". */
+        parts: z.array(z.string()),
+      }),
+    ),
+    forms: z.array(z.object({ name: z.string(), project_name: z.string().nullable() })),
+    /** Why archiving it is refused while these use it, as `archive-attribute` says it. */
+    archive_refusal: z.string(),
+  })
+  .meta({ id: "AttributeUses" });
+
+export const listAttributeUses = contract({
+  name: "list-attribute-uses",
+  group: "data",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/attribute-uses",
+  input: oneFieldSet(
+    z
+      .strictObject({ object_id: rowId.optional(), process_id: rowId.optional() })
+      .refine(
+        (v) => (v.object_id === undefined) !== (v.process_id === undefined),
+        "Name an object or a process.",
+      ),
+    ["object_id"],
+    ["process_id"],
+  ),
+  output: z.object({ items: z.array(AttributeUses) }),
+  permissions: ["project.definitions.manage"],
+  description:
+    "What uses each attribute of an object or a process: the processes whose current version names it, by the parts that do, and the intake forms that set it, in every project, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
+});
+
+/**
  * The link of each reference value on a page of Records (wave 7): the Record holding it, the
  * Attribute's key, and the Record it names, one the caller can read. Beside the rows, which the
  * change feed replicates unchanged.
@@ -538,6 +584,7 @@ export const dataContracts = [
   createAttribute,
   updateAttribute,
   archiveAttribute,
+  listAttributeUses,
   listRecords,
   searchRecords,
   getRecordsByIds,
