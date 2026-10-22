@@ -16,7 +16,6 @@ import { fileTarget } from "../index.ts";
 import { storedStatus } from "../projections.ts";
 import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, Change } from "../state.ts";
-import { matchesTests } from "./applicability.ts";
 import { explanationWithDue } from "./explain.ts";
 import { asks, evaluate } from "./index.ts";
 import { policiesInForce } from "./policies.ts";
@@ -1576,46 +1575,5 @@ describe("what the case stores and keeps", () => {
       ],
     });
     expect(status(replaced, "budget")).toBe("satisfied");
-  });
-});
-
-describe("matchesTests", () => {
-  it("matches a fact against unary tests", () => {
-    const cases: [
-      Parameters<typeof matchesTests>[0],
-      Parameters<typeof matchesTests>[1],
-      boolean,
-    ][] = [
-      [null, "-", false],
-      [[], "-", false],
-      ["a", "-", true],
-      [null, [null], true],
-      [[], [null], true],
-      ["a", [null], false],
-      ["b", ["a", "b"], true],
-      [["x", "a"], ["a"], true],
-      ["a", { not: ["a"] }, false],
-      ["b", { not: ["a"] }, true],
-      [5, [{ op: "<=", value: 5 }], true],
-      [6, [{ op: "<=", value: 5 }], false],
-      [[0, 2], [{ op: ">", value: 1 }], true],
-      [null, ["a"], false],
-      // Each comparison at its boundary, and only a number compared with a number.
-      [4, [{ op: "<", value: 5 }], true],
-      [5, [{ op: "<", value: 5 }], false],
-      [6, [{ op: ">", value: 5 }], true],
-      [5, [{ op: ">", value: 5 }], false],
-      [4, [{ op: ">", value: 5 }], false],
-      [5, [{ op: ">=", value: 5 }], true],
-      [4, [{ op: ">=", value: 5 }], false],
-      ["4", [{ op: "<", value: 5 }], false],
-      ["a", ["a"], true],
-      [["a"], ["b"], false],
-      [["x"], [null], false],
-      [["x"], "-", true],
-      ["a", ["b"], false],
-      ["a", { not: ["a", "b"] }, false],
-    ];
-    expect(cases.map(([fact, tests]) => matchesTests(fact, tests))).toEqual(cases.map((c) => c[2]));
   });
 });

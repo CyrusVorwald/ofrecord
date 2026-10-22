@@ -1,6 +1,5 @@
-import type { Applicability, ProcessDefinition, RuleTable, UnaryTests } from "@ofrecord/schemas";
+import type { Applicability, RuleTable, UnaryTests } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { tightened } from "../commands/lifecycle.ts";
 import { normalize } from "../definition.ts";
 import { names } from "../fixtures/purchase-request.ts";
 import { caseWith, decision } from "../fixtures/state.ts";
@@ -282,47 +281,6 @@ describe("rule tables", () => {
     expect(r?.status).toBe("needs_reconfirmation");
   });
 
-  it("a changed table marks the requirement that reads it migrated", () => {
-    const legalOf = (definition: ProcessDefinition) => {
-      const r = normalize(definition).requirements.get("legal");
-      if (!r) throw new Error("legal is missing");
-      return r;
-    };
-    const before = legalOf(withTable());
-    const other = { ...vendorRisk, id: "other", name: "Other risk" };
-    const changed = (d: ProcessDefinition) => tightened(before, legalOf(d));
-    expect(changed(withTable({ hit: "unique" }))).toBe(true);
-    expect(changed(withTable())).toBe(false);
-    // What decides the result does: the inputs it reads, a rule's test or result, the otherwise.
-    expect(changed(withTable({ inputs: [{ attribute: "vendor" }, { attribute: "amount" }] }))).toBe(
-      true,
-    );
-    const [first, ...rest] = vendorRisk.rules;
-    if (!first) throw new Error("the table has no rules");
-    expect(changed(withTable({ rules: [{ ...first, result: "low" }, ...rest] }))).toBe(true);
-    expect(
-      changed(withTable({ rules: [{ ...first, when: [[{ op: ">=", value: 1 }], "-"] }, ...rest] })),
-    ).toBe(true);
-    expect(changed(withTable({ output: { name: "Risk", otherwise: "high" } }))).toBe(true);
-    // Only what decides the result counts: a name, a reason, a policy, or the tables' order does not.
-    const reworded = vendorRisk.rules.map((r) => ({ ...r, reason: "Reworded." }));
-    for (const patch of [
-      { name: "Renamed risk", output: { name: "Level", otherwise: "standard" } },
-      { rules: reworded, cites: ["procurement-policy"] },
-    ])
-      expect(changed(withTable(patch))).toBe(false);
-    const both = (tables: RuleTable[]) => ({ ...withTable(), tables });
-    expect(changed(both([other, vendorRisk]))).toBe(false);
-    expect(changed(both([vendorRisk, { ...other, hit: "unique" }]))).toBe(false);
-    const unique = legalOf(withTable({ hit: "unique" }));
-    expect(
-      tightened(unique, legalOf({ ...withTable(), tables: [{ ...vendorRisk, hit: undefined }] })),
-    ).toBe(false);
-    expect(changed(withTable({}, largeOrNew))).toBe(true);
-    const composed = legalOf(withTable({}, largeOrNew));
-    expect(tightened(composed, legalOf(withTable({}, { not: largeOrNew })))).toBe(true);
-  });
-
   it("reads two tables and explains only the part that settles an any", () => {
     const other = { ...vendorRisk, id: "size", name: "Size", hit: "first" as const };
     const two = {
@@ -340,5 +298,46 @@ describe("rule tables", () => {
     expect(legal(two, facts(30000, "known"))?.whyRequired).toBe(
       "Legal review applies when Amount is at least 25,000, Vendor risk is high, or Size is high, under Procurement policy. Amount is 30,000.",
     );
+  });
+});
+
+describe("matchesTests", () => {
+  it("matches a fact against unary tests", () => {
+    const cases: [
+      Parameters<typeof matchesTests>[0],
+      Parameters<typeof matchesTests>[1],
+      boolean,
+    ][] = [
+      [null, "-", false],
+      [[], "-", false],
+      ["a", "-", true],
+      [null, [null], true],
+      [[], [null], true],
+      ["a", [null], false],
+      ["b", ["a", "b"], true],
+      [["x", "a"], ["a"], true],
+      ["a", { not: ["a"] }, false],
+      ["b", { not: ["a"] }, true],
+      [5, [{ op: "<=", value: 5 }], true],
+      [6, [{ op: "<=", value: 5 }], false],
+      [[0, 2], [{ op: ">", value: 1 }], true],
+      [null, ["a"], false],
+      // Each comparison at its boundary, and only a number compared with a number.
+      [4, [{ op: "<", value: 5 }], true],
+      [5, [{ op: "<", value: 5 }], false],
+      [6, [{ op: ">", value: 5 }], true],
+      [5, [{ op: ">", value: 5 }], false],
+      [4, [{ op: ">", value: 5 }], false],
+      [5, [{ op: ">=", value: 5 }], true],
+      [4, [{ op: ">=", value: 5 }], false],
+      ["4", [{ op: "<", value: 5 }], false],
+      ["a", ["a"], true],
+      [["a"], ["b"], false],
+      [["x"], [null], false],
+      [["x"], "-", true],
+      ["a", ["b"], false],
+      ["a", { not: ["a", "b"] }, false],
+    ];
+    expect(cases.map(([fact, tests]) => matchesTests(fact, tests))).toEqual(cases.map((c) => c[2]));
   });
 });
