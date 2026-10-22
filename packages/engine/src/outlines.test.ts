@@ -1,6 +1,7 @@
 import type { Outline, ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { purchaseRequest, references } from "./fixtures/purchase-request.ts";
+import { byCodeUnit } from "./text.ts";
 import { verify } from "./verify.ts";
 
 /** Verification of a Process version's Outlines (docs/process-definition.md, Outlines). */
@@ -19,11 +20,14 @@ const withOutlines = (...outlines: Outline[]): ProcessDefinition => ({
   ...purchaseRequest,
   outlines,
 });
-const outlineFindings = (d: ProcessDefinition) =>
-  verify(d, references)
-    .findings.filter((f) => f.code.startsWith("outline") || f.message.includes("outline"))
+/** What a definition's outlines add to the findings of the definition without them. */
+const outlineFindings = (d: ProcessDefinition) => {
+  const base = new Set(verify(purchaseRequest, references).findings.map((f) => f.message));
+  return verify(d, references)
+    .findings.filter((f) => !base.has(f.message))
     .map((f) => [f.code, f.level, f.message])
-    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    .sort((a, b) => byCodeUnit(String(a[0]), String(b[0])));
+};
 
 describe("outlines", () => {
   it("passes a sound outline with nothing to say", () => {
@@ -36,8 +40,14 @@ describe("outlines", () => {
     ]);
   });
 
-  it("refuses two sections with one heading, ignoring case", () => {
-    const sections = [...memo.sections, { heading: "finding", instruction: "Again." }];
+  it("refuses two sections with one heading, ignoring case and the spaces around it", () => {
+    const [background] = memo.sections;
+    if (!background) throw new Error("the memo has no section");
+    const sections = [
+      background,
+      { heading: " Finding ", instruction: "Whether the budget covers it." },
+      { heading: "finding", instruction: "Again." },
+    ];
     expect(outlineFindings(withOutlines({ ...memo, sections }))).toEqual([
       [
         "outline-duplicate-heading",
