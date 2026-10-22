@@ -13,6 +13,12 @@ import type { WebhookDestinations } from "../registry/definition.ts";
  * rebinding) is refused at the address actually used.
  */
 
+/**
+ * A URL's host as the address checks compare it: without an IPv6 address's brackets. The URL
+ * parser already lowercases an http or https host, so nothing else is needed.
+ */
+export const hostOf = (url: URL): string => url.hostname.replace(/^\[|\]$/g, "");
+
 /** Why an address may not be sent to, or null: its scheme, its credentials, or its host. */
 export function addressRefusal(raw: string, rules: WebhookDestinations): string | null {
   let url: URL;
@@ -24,7 +30,7 @@ export function addressRefusal(raw: string, rules: WebhookDestinations): string 
   if (url.protocol !== "https:" && !(rules.http && url.protocol === "http:"))
     return "The address must start with https://.";
   if (url.username || url.password) return "The address cannot carry a user name or password.";
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const host = hostOf(url);
   if (rules.hosts && !rules.hosts.includes(host))
     return `This deployment sends only to the hosts its profile lists, and ${host} is not one.`;
   if (!rules.private_addresses && isIP(host) !== 0 && isReservedAddress(host))
@@ -54,7 +60,7 @@ export async function destinationRefusal(
 ): Promise<string | null> {
   const refused = addressRefusal(raw, rules);
   if (refused || rules.private_addresses) return refused;
-  const host = new URL(raw).hostname.replace(/^\[|\]$/g, "");
+  const host = hostOf(new URL(raw));
   if (isIP(host) !== 0) return null;
   try {
     const addresses = await resolveAll(host);

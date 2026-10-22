@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { isReservedAddress, reservedRefusingLookup } from "@ofrecord/ports";
 import { z } from "zod";
 import { invalid, ServiceError } from "../errors.ts";
+import { hostOf } from "../webhooks/destination.ts";
 
 /**
  * How an MCP or OAuth client names itself (ADR 0013, section 9, Clients; docs/api-surface.md, MCP).
@@ -163,7 +164,7 @@ const unreadable = "That client's metadata document could not be read. Try again
 const fetchMetadataDocument: MetadataFetcher = (address) =>
   new Promise((resolve, reject) => {
     const url = new URL(address);
-    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const host = hostOf(url);
     if (isIP(host) !== 0 && isReservedAddress(host)) return reject(invalid(privateDocument));
     const failed = () => reject(new ServiceError("unavailable", unreadable));
     const req = request(

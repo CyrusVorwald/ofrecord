@@ -2,6 +2,7 @@ import type { AppManifest } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { invalid } from "../errors.ts";
 import { one, type Tx } from "../session/index.ts";
+import { hostOf } from "./destination.ts";
 
 /**
  * Where an App may send (ADR 0014, section 1; static review B2): only to the hosts its approved
@@ -37,7 +38,7 @@ const listed = (hosts: readonly string[]) =>
 
 /** Why an App may not send to `url`, or null: its host is not among those it was approved for. */
 export function hostRefusal(app: AppHosts, url: string): string | null {
-  const host = URL.canParse(url) ? new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase() : "";
+  const host = URL.canParse(url) ? hostOf(new URL(url)) : "";
   if (app.hosts.some((h) => covers(h.toLowerCase(), host))) return null;
   return `${app.name} was approved to send to ${listed(app.hosts)}, and ${host} is not one of them.`;
 }
