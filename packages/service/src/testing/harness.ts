@@ -21,7 +21,7 @@ import type { CreatedOrganization } from "../bootstrap.ts";
 import type { ProjectionReport } from "../cases/projections.ts";
 import { isServiceError, type ServiceError } from "../errors.ts";
 import { createService, type Service, type Worker } from "../index.ts";
-import { ensureRole } from "../organization/writes.ts";
+import { ensureRole, REVOKE_HOLD_MS } from "../organization/writes.ts";
 import { asSystem } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type {
@@ -667,6 +667,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       if (filter.projectId === null && g.project_id !== null) continue;
       await runFull("revoke-role", "admin", { role_grant_id: g.id });
     }
+    // A revoke's re-routing waits out the Undo window (wave 7, SA-1): past it, the repair runs.
+    clock.advance(REVOKE_HOLD_MS);
     await drain();
   };
   const drain: Harness["drain"] = async (other = worker) => {
