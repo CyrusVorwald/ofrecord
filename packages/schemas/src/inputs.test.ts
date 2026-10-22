@@ -9,6 +9,7 @@ import {
   rowId,
   slug,
 } from "./inputs.ts";
+import { isInstantText } from "./wall-time.ts";
 
 describe("a date and an instant", () => {
   it("is a day the calendar has", () => {
@@ -152,5 +153,35 @@ describe("an id", () => {
 
   it("reads an instant as a date", () => {
     expect(optionalInstant.parse("2026-05-01T09:00:00Z")).toEqual(new Date("2026-05-01T09:00:00Z"));
+  });
+});
+
+// One rule for an instant (schemas B-1): the case query's zod-free check and the contracts' agree.
+describe("an instant, as the case query and the contracts read it", () => {
+  it.each([
+    "2026-01-01T00:00:00Z",
+    "2026-01-01T23:59:59.123456789012Z",
+    "2026-01-01T12:00:00+15:59",
+    "2026-01-01T12:00:00-05:00",
+    "2028-02-29T00:00:00Z",
+    "2026-02-31T00:00:00Z",
+    "0000-01-01T00:00:00Z",
+    "2026-01-01T00:00:00+23:00",
+    "2026-01-01T00:00:00+16:00",
+    "2026-01-01T24:00:00Z",
+    "2026-01-01T23:59:60Z",
+    "2026-01-01T00:60:00Z",
+    "2026-01-01 00:00:00Z",
+    "2026-01-01T00:00:00",
+    "2026-01-01t00:00:00z",
+  ])("%s", (value) => {
+    expect(isInstantText(value)).toBe(instant.safeParse(value).success);
+  });
+
+  it("differs only on a time without its seconds, which the case query still takes", () => {
+    expect([
+      isInstantText("2026-01-01T00:00Z"),
+      instant.safeParse("2026-01-01T00:00Z").success,
+    ]).toEqual([true, false]);
   });
 });

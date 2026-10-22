@@ -316,13 +316,18 @@ describe("Attribute types as query fields", () => {
     expect(resolveRelative("-P1M", at)).toBe("2026-09-15");
   });
 
-  // In Santiago and Havana the spring clock change skips midnight itself, so a day begins at 01:00,
+  // In Santiago, Havana, Cairo and Beirut the spring change skips midnight itself, so a day begins at 01:00,
   // the first instant of the new offset, as the engine's working calendar reads it (wall-time.ts).
   it("begins a day whose midnight a clock change skips at the first instant after the gap", () => {
     expect(dayStart("2026-09-06", "America/Santiago").toISOString()).toBe(
       "2026-09-06T04:00:00.000Z",
     );
     expect(dayStart("2026-03-08", "America/Havana").toISOString()).toBe("2026-03-08T05:00:00.000Z");
+    expect(dayStart("2026-04-24", "Africa/Cairo").toISOString()).toBe("2026-04-23T22:00:00.000Z");
+    expect(dayStart("2026-03-29", "Asia/Beirut").toISOString()).toBe("2026-03-28T22:00:00.000Z");
+    expect(dayIn(dayStart("2026-04-24", "Africa/Cairo"), "Africa/Cairo")).toBe("2026-04-24");
+    // A midnight the autumn change repeats begins the day at its first.
+    expect(dayStart("2026-11-01", "America/Havana").toISOString()).toBe("2026-11-01T04:00:00.000Z");
     expect(dayIn(new Date("2026-09-06T03:59:59Z"), "America/Santiago")).toBe("2026-09-05");
     expect(dayIn(new Date("2026-09-06T04:00:00Z"), "America/Santiago")).toBe("2026-09-06");
   });
