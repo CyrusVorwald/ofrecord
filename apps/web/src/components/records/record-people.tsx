@@ -2,7 +2,7 @@ import { emailStateText } from "@ofrecord/schemas/email-addresses";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -57,16 +57,13 @@ export function RecordPeople({
   const [inviting, setInviting] = useState(invitingAtFirst && mayInvite);
   const focusOn = useFocusOn();
   const open = () => setInviting(true);
+  // useActions keeps whatever it is given each render, so the list needs no memo (web.md).
   useActions(
-    useMemo(
-      () =>
-        mayInvite && !inviting
-          ? inGroup("Record", [
-              { id: INVITE, label: "Invite someone", key: INVITE_KEY, kind: "focus", run: open },
-            ])
-          : [],
-      [mayInvite, inviting],
-    ),
+    mayInvite && !inviting
+      ? inGroup("Record", [
+          { id: INVITE, label: "Invite someone", key: INVITE_KEY, kind: "focus", run: open },
+        ])
+      : [],
   );
   const close = (focus: string) => {
     setInviting(false);

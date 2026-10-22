@@ -103,7 +103,7 @@ export function RecordForm({
   const folded = more.some((f) => problemOf(f.slug));
   const first = `${id}-${round}-${lead[0]?.slug}`;
   // Focus goes to the first field as the form opens and as each Create more starts it again.
-  useEffect(() => focusShown(document.getElementById(first)), [round]);
+  useEffect(() => focusShown(document.getElementById(first)), [first]);
   const close = () => {
     keepDraft(object.id, read());
     onDone();
