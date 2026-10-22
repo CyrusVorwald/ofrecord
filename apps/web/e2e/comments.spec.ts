@@ -443,9 +443,13 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   const { page } = await signedIn("admin");
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=history`);
   const thread = rowBy(page, "Riley Requester");
-  await thread.hover();
-  await thread.getByRole("button", { name: /^Actions for the comment/ }).click();
-  await page.getByRole("menuitem", { name: "Resolve thread" }).click();
+  await expect(thread).toBeVisible({ timeout: 15_000 });
+  const resolveFromMenu = async () => {
+    if (test.info().project.name === "desktop") await thread.hover();
+    await thread.getByRole("button", { name: /^Actions for the comment/ }).click();
+    await page.getByRole("menuitem", { name: "Resolve thread" }).click();
+  };
+  await resolveFromMenu();
   // Folded at once to who resolved it and how many comments it holds.
   const line = page.getByRole("button", { name: "Resolved by Avery Admin · 1 comment" });
   await expect(line).toBeVisible();
@@ -454,9 +458,7 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   await toast(page, "Resolved the thread").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText(`Is this the only quote? ${run}`)).toBeVisible();
   // Resolved again, it stays resolved on a fresh read, and opens in place.
-  await thread.hover();
-  await thread.getByRole("button", { name: /^Actions for the comment/ }).click();
-  await page.getByRole("menuitem", { name: "Resolve thread" }).click();
+  await resolveFromMenu();
   await expect(line).toBeVisible();
   await expect(async () => {
     await page.reload();
