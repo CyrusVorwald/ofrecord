@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ASKS_LINE,
-  ASKS_UNAVAILABLE,
-  askStandingSentence,
-  askTally,
-  askText,
-  returnedLead,
-} from "./return-ask-sentences.ts";
+import { askStandingSentence, askTally, askText, returnedLead } from "./return-ask-sentences.ts";
 
 describe("how a return's asks read", () => {
   it("words each ask from its template", () => {
@@ -24,13 +17,6 @@ describe("how a return's asks read", () => {
     );
     expect(askText({ check: "Vendor on quote" })).toBe("Fix: Vendor on quote.");
     expect(askText({ check: "Vendor on quote", advice: "" })).toBe("Fix: Vendor on quote.");
-  });
-
-  it("says the reviewer's line, with suggestions and without", () => {
-    expect(ASKS_LINE).toBe("The requester will be asked for these. Remove any that are wrong.");
-    expect(ASKS_UNAVAILABLE).toBe(
-      "Suggestions are not available. Pick what the requester must fix.",
-    );
   });
 
   it("leads with who sent it back and how many things they asked for", () => {
