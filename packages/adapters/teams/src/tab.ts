@@ -9,8 +9,9 @@ import {
   type PortErrorCode,
   vendorClient,
 } from "@ofrecord/ports";
-import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from "jose";
+import { type JSONWebKeySet, jwtVerify } from "jose";
 import type { TeamsCloud } from "./cloud.ts";
+import { heldKeys } from "./keys.ts";
 import { appToken, withToken } from "./token.ts";
 
 /**
@@ -32,10 +33,11 @@ export interface TeamsTabOptions {
   /** The deployment's public origin, whose application ID URI the SSO token is for. */
   publicUrl: string;
   clock: Clock;
+  /** Where a failed read of the tenant's keys goes while the held ones serve. */
+  log?: (message: string) => void;
 }
 
 const TIMEOUT_MS = 5000;
-const KEYS_TTL_MS = 24 * 60 * 60 * 1000;
 /** The tenant's published keys; a refusal of them is `provider_error`, never a sign-in that does not hold. */
 const signInKeys = vendorClient({
   who: "Microsoft sign-in service",
@@ -77,40 +79,35 @@ export function tabSignIn(options: Omit<TeamsTabOptions, "appSecret">): ChatTab 
   const { cloud, tenantId, clock } = options;
   const issuer = `${cloud.loginEndpoint}/${tenantId}/v2.0`;
   const audience = [applicationIdUri(options.publicUrl, options.appId), options.appId];
-  let held: { set: ReturnType<typeof createLocalJWKSet>; at: number } | undefined;
-  async function keys() {
-    const now = clock.now().getTime();
-    if (held && now - held.at < KEYS_TTL_MS) return held.set;
-    const url = `${cloud.loginEndpoint}/${encodeURIComponent(tenantId)}/discovery/v2.0/keys`;
-    const read = (await signInKeys.ok(url)).json() as unknown as JSONWebKeySet;
-    try {
-      held = { set: createLocalJWKSet(read), at: now };
-    } catch (cause) {
-      throw new PortError("provider_error", "The Microsoft sign-in service answered no key set.", {
-        cause,
-      });
-    }
-    return held.set;
-  }
+  const withKeys = heldKeys({
+    who: "Microsoft sign-in service",
+    clock,
+    ...(options.log ? { log: options.log } : {}),
+    read: async () => {
+      const url = `${cloud.loginEndpoint}/${encodeURIComponent(tenantId)}/discovery/v2.0/keys`;
+      return (await signInKeys.ok(url)).json() as unknown as JSONWebKeySet;
+    },
+  });
   return {
     async signIn(token) {
       const refused = (why: string, cause?: unknown) =>
         new PortError("invalid_token", `The Teams sign-in was refused: ${why}.`, { cause });
       if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) throw refused("it is not a signed token");
-      // The keys first, outside the refusal below, so a key service that is away is never a bad sign-in.
-      const set = await keys();
-      let payload: Record<string, unknown>;
-      try {
-        ({ payload } = await jwtVerify(token, set, {
-          algorithms: ["RS256"],
-          issuer,
-          audience,
-          clockTolerance: 300,
-          currentDate: clock.now(),
-        }));
-      } catch (error) {
-        throw refused("its token does not hold", error);
-      }
+      // The keys are read outside the refusal below, so a key service that is away is never a bad
+      // sign-in, and a key Entra rotated in is read once more before the token is refused.
+      const { payload } = await withKeys(async ({ set }) => {
+        try {
+          return await jwtVerify(token, set, {
+            algorithms: ["RS256"],
+            issuer,
+            audience,
+            clockTolerance: 300,
+            currentDate: clock.now(),
+          });
+        } catch (error) {
+          throw refused("its token does not hold", error);
+        }
+      });
       const why = claimsRefusal(payload, tenantId);
       if (why) throw refused(why);
       const name = typeof payload.name === "string" ? payload.name : undefined;
@@ -152,14 +149,20 @@ const feed = vendorClient({
   refusal: refusalOf,
 });
 
-/** The activity feed entry a card becomes: what it asks, and the tab at its page. */
+/**
+ * The activity feed entry a card becomes: what it asks, and the tab at its page. A card with no
+ * page to open is `invalid_input`, since the tab decides nothing in place and an entry must open
+ * somewhere.
+ */
 function notificationOf(cloud: TeamsCloud, appId: string, card: ChatCard) {
   const open = card.actions.find((a) => a.kind === "open");
+  if (!open)
+    throw new PortError("invalid_input", "A Teams activity feed entry needs a page to open.");
   return {
     topic: {
       source: "text",
       value: card.title.slice(0, 200),
-      webUrl: tabLink(cloud, appId, open?.url ?? "https://invalid.invalid/"),
+      webUrl: tabLink(cloud, appId, open.url),
     },
     activityType: "systemDefault",
     previewText: { content: card.summary.slice(0, 150) },

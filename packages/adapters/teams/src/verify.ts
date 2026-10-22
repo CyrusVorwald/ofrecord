@@ -1,13 +1,7 @@
 import { type Clock, PortError, textOf, vendorClient } from "@ofrecord/ports";
-import {
-  createLocalJWKSet,
-  decodeProtectedHeader,
-  errors,
-  type JSONWebKeySet,
-  type JWK,
-  jwtVerify,
-} from "jose";
+import { decodeProtectedHeader, errors, type JSONWebKeySet, type JWK, jwtVerify } from "jose";
 import type { TeamsCloud } from "./cloud.ts";
+import { type HeldKeys, heldKeys } from "./keys.ts";
 
 /**
  * The check of every inbound request (ADR 0014, section 3, "Every call into OfRecord is
@@ -19,10 +13,6 @@ import type { TeamsCloud } from "./cloud.ts";
  * records as such.
  */
 
-/** Keys are read again after a day, as Microsoft asks, or when a token names one not yet known. */
-const KEYS_TTL_MS = 24 * 60 * 60 * 1000;
-/** A token naming an unknown key reads the keys again at most this often. */
-const REFETCH_MS = 5 * 60 * 1000;
 const SKEW_SECONDS = 5 * 60;
 const TIMEOUT_MS = 5000;
 
@@ -68,15 +58,9 @@ export const TEAMS_CHANNEL = "msteams";
 /** A published key with the channels Microsoft endorses it for, which `createLocalJWKSet` drops. */
 type EndorsedKey = JWK & { endorsements?: unknown };
 
-interface Keys {
-  set: ReturnType<typeof createLocalJWKSet>;
-  raw: EndorsedKey[];
-  at: number;
-}
-
 /** Whether the key that signed a token may sign for Teams: no endorsements, or `msteams` among them. */
-function endorsedForTeams(raw: EndorsedKey[], kid: string | undefined): boolean {
-  const endorsements = raw.find((k) => k.kid === kid)?.endorsements;
+function endorsedForTeams(raw: HeldKeys["raw"], kid: string | undefined): boolean {
+  const endorsements = (raw as EndorsedKey[]).find((k) => k.kid === kid)?.endorsements;
   if (!Array.isArray(endorsements) || endorsements.length === 0) return true;
   return endorsements.includes(TEAMS_CHANNEL);
 }
@@ -88,53 +72,20 @@ export function verifier(options: {
   log: (message: string) => void;
 }): Verifier {
   const { cloud, appId, clock, log } = options;
-  let keys: Keys | undefined;
-  /** One read of the keys at a time, shared by every request waiting on it. */
-  let reading: Promise<Keys> | undefined;
-
-  async function fetchKeys(now: number): Promise<Keys> {
-    const jwksUri = textOf((await keyService.ok(cloud.openIdMetadataUrl)).json().jwks_uri);
-    if (!jwksUri) throw new PortError("provider_error", "The Teams key service named no keys.");
-    const set = (await keyService.ok(jwksUri)).json() as unknown as JSONWebKeySet;
-    try {
-      return { set: createLocalJWKSet(set), raw: set.keys as EndorsedKey[], at: now };
-    } catch (cause) {
-      throw new PortError("provider_error", "The Teams key service answered no key set.", {
-        cause,
-      });
-    }
-  }
-
-  /**
-   * The keys read again. When the key service cannot be read and keys are already held, they are
-   * used as they are, as Bot Framework does (`openIdMetadata.js`), rather than failing every
-   * request while Microsoft's key service is away.
-   */
-  function readKeys(now: number): Promise<Keys> {
-    reading ??= fetchKeys(now)
-      .then(
-        (read) => {
-          keys = read;
-          return read;
-        },
-        (error: unknown) => {
-          if (!keys) throw error;
-          // Tried again in five minutes, not on every request while the service is away.
-          keys = { ...keys, at: now - KEYS_TTL_MS + REFETCH_MS };
-          log(
-            `Teams keys could not be read again; the held keys are used. ${(error as Error).message}`,
-          );
-          return keys;
-        },
-      )
-      .finally(() => {
-        reading = undefined;
-      });
-    return reading;
-  }
+  /** Microsoft's keys for the cloud, by its OpenID metadata. */
+  const withKeys = heldKeys({
+    who: "Teams key service",
+    clock,
+    log,
+    async read() {
+      const jwksUri = textOf((await keyService.ok(cloud.openIdMetadataUrl)).json().jwks_uri);
+      if (!jwksUri) throw new PortError("provider_error", "The Teams key service named no keys.");
+      return (await keyService.ok(jwksUri)).json() as unknown as JSONWebKeySet;
+    },
+  });
 
   /** The token's claims once it verifies against `held`; refused with jose's reason as the cause. */
-  const check = async (token: string, held: Keys) => {
+  const check = async (token: string, held: HeldKeys) => {
     let verified: Awaited<ReturnType<typeof jwtVerify>>;
     try {
       verified = await jwtVerify(token, held.set, {
@@ -152,22 +103,10 @@ export function verifier(options: {
     return verified.payload;
   };
 
-  /** The token, once its key set holds it; a key rotated in since the keys were read is read once more. */
-  async function payloadOf(token: string): Promise<Record<string, unknown>> {
-    const now = clock.now().getTime();
-    const held = keys && now - keys.at < KEYS_TTL_MS ? keys : await readKeys(now);
-    try {
-      return await check(token, held);
-    } catch (error) {
-      const unknownKey = (error as Error).cause instanceof errors.JWKSNoMatchingKey;
-      if (!unknownKey || !keys || now - keys.at < REFETCH_MS) throw error;
-    }
-    return check(token, await readKeys(now));
-  }
-
   return {
     async verify(authorization) {
-      const named = (await payloadOf(bearerOf(authorization))).serviceurl;
+      const token = bearerOf(authorization);
+      const named = (await withKeys((held) => check(token, held))).serviceurl;
       if (typeof named !== "string") throw refused("its token names no endpoint");
       return named;
     },
