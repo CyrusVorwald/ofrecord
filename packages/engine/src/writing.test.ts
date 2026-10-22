@@ -284,6 +284,15 @@ describe("how the engine writes", () => {
       findings.fallbackUnderAll(r.name, "r"),
       findings.fallbackToSame(r.name, "r"),
       findings.fallbackMissing(r.name, "r"),
+      findings.fewEligible({
+        requirement: r,
+        asOf: new Date("2026-10-22T12:00:00Z"),
+        people: 1,
+        role: "Legal",
+        needed: 1,
+        submitter: true,
+        partners: [{ name: "Budget review", needed: 1 }],
+      }),
       findings.fallbackWithoutSeparation(r.name, "r"),
       findings.mandatoryHolds(r.name, "r"),
       findings.applicabilityExplained(
@@ -386,6 +395,7 @@ describe("how the engine writes", () => {
       ["fallback-under-all", "blocking", ["r"], [], []],
       ["fallback-to-same", "warning", ["r"], [], []],
       ["fallback-missing", "warning", ["r"], [], []],
+      ["few-eligible", "warning", ["r"], [], []],
       ["fallback-without-separation", "warning", ["r"], [], []],
       ["mandatory-holds", "ok", ["r"], [], []],
       ["applicability-explained", "ok", ["r"], [], []],

@@ -28,6 +28,7 @@ import {
 import { literalsOf } from "./evaluate/applicability.ts";
 import { isConditionPart } from "./evaluate/conditions.ts";
 import { findings } from "./findings.ts";
+import { separated, sodPartners, staffing, staffingFindings } from "./staffing.ts";
 import type { References } from "./state.ts";
 import {
   byCodeUnit,
@@ -163,7 +164,7 @@ function requirementFindings(
     ...partyFindings(r, n, references),
     ...deadlineFindings(r, references),
     ...escalationFindings(r, references),
-    ...fallbackFindings(r, references),
+    ...fallbackFindings(r, n, references),
     ...conditionFindings(r, n, references),
     ...((r.distinctFrom ?? []).includes(r.id) ? [findings.sodSelfReference(r.name, r.id)] : []),
     ...(isJudgement(r) && !r.distinctFromSubmitter ? [findings.sodSubmitter(r.name, r.id)] : []),
@@ -391,11 +392,19 @@ function addedPolicyFindings(
  * What a fallback needs (docs/process-definition.md, Separation of duties): a rule of separation it
  * can follow, a rule anyone it adds can decide under, and new people who exist in the organization.
  */
-function fallbackFindings(r: NormalizedRequirement, references: References): Finding[] {
+function fallbackFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+): Finding[] {
   const to = r.fallback;
-  const separated = r.distinctFromSubmitter === true || (r.distinctFrom?.length ?? 0) > 0;
-  // No silent default: a review or approval separation of duties could leave unstaffed says so.
-  if (!to) return isJudgement(r) && separated ? [findings.fallbackMissing(r.name, r.id)] : [];
+  // No silent default: a review or approval separation of duties could leave unstaffed says so,
+  // counted against today's membership where it was read (wave 7, AU-8).
+  if (!to)
+    return (
+      staffingFindings(r, n, references) ??
+      (isJudgement(r) && separated(r, n) ? [findings.fallbackMissing(r.name, r.id)] : [])
+    );
   const out: Finding[] = [];
   if (!r.distinctFromSubmitter && !r.distinctFrom?.length)
     out.push(findings.fallbackWithoutSeparation(r.name, r.id));
@@ -465,13 +474,6 @@ function unknownNamed(policy: NormalizedRequirement["assignment"], references: R
   return (policy.members ?? []).filter((m) => !known.has(memberKey(m)));
 }
 
-/** The other Requirements a separation-of-duties rule names, leaving out itself and unknown ids. */
-const sodPartners = (r: NormalizedRequirement, n: Normalized): NormalizedRequirement[] =>
-  (r.distinctFrom ?? []).flatMap((otherId) => {
-    const other = otherId === r.id ? undefined : n.requirements.get(otherId);
-    return other ? [other] : [];
-  });
-
 /** Each separation-of-duties partner that the dependencies do not order before `r`. */
 function sodOrderFindings(
   r: NormalizedRequirement,
@@ -539,7 +541,8 @@ function structureFindings(n: Normalized, references: References): Finding[] {
   return [
     ...(cycle ? [cycleFinding(cycle, n)] : []),
     ...requirements.flatMap((r) => sodOrderFindings(r, n, edges)),
-    ...(requirements.some((r) => r.distinctFromSubmitter || sodPartners(r, n).length > 0)
+    // Said once while some separated review or approval is not counted against membership (AU-8).
+    ...(requirements.some((r) => separated(r, n) && !staffing(r, n, references))
       ? [findings.sodUnverified()]
       : []),
     ...reminderFindings(n, requirements),

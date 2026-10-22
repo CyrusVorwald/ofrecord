@@ -30,7 +30,11 @@ export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export * from "./context.ts";
 export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize, offeredOutcomes } from "./definition.ts";
-export { definitionChanges, separationTurnedOff } from "./definition-changes.ts";
+export {
+  definitionChanges,
+  restoredSentence,
+  separationTurnedOff,
+} from "./definition-changes.ts";
 export { definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
 export { checkOutcome, commandAuthority, isPerson, permissions } from "./evaluate/actions.ts";
@@ -106,6 +110,7 @@ export {
   joinNames,
   stop,
 } from "./text.ts";
+export { tryOut } from "./try-out.ts";
 export { memberKey, verify } from "./verify.ts";
 export { PROVEN_AT, raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };

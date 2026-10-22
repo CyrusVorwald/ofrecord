@@ -72,6 +72,63 @@ describe("verify", () => {
     ]);
   });
 
+  describe("who could decide, counted against membership (wave 7, AU-8)", () => {
+    const asOf = new Date("2026-10-22T12:00:00Z");
+    const counted = (byRole: Record<string, number>, definition = purchaseRequest) =>
+      verify(definition, { ...references, roleHolders: { asOf, byRole } }).findings;
+    const codes = (found: { code: string }[]) => found.map((f) => f.code).sort();
+
+    it("warns, dated and saying may, where too few people could decide after separation", () => {
+      const found = counted({ Requester: 3, Finance: 2, Legal: 1, Approver: 2 });
+      expect(found.filter((f) => f.code === "few-eligible").map((f) => f.message)).toEqual([
+        "As of 22 October 2026, 1 person holds Legal in this project, and Legal review needs 1 decision by someone other than the person who submitted the case, so it may be left with no one to decide it. Name who decides then.",
+        "As of 22 October 2026, 2 people hold Approver in this project, and Approval needs 1 decision by someone other than the person who submitted the case and the decider of Quote and justification, so it may be left with no one to decide it. Name who decides then.",
+      ]);
+      // In place of the not verified line and of each fallback-missing.
+      expect(codes(found)).toEqual([
+        "applicability-explained",
+        "few-eligible",
+        "few-eligible",
+        "mandatory-holds",
+      ]);
+    });
+
+    it("says nothing where enough people could decide today", () => {
+      expect(codes(counted({ Requester: 3, Finance: 2, Legal: 2, Approver: 3 }))).toEqual([
+        "applicability-explained",
+        "mandatory-holds",
+      ]);
+    });
+
+    it("warns of a role no one holds, with no separation", () => {
+      const open = withRequirement("budget", { distinctFromSubmitter: false });
+      const found = counted({ Requester: 1, Legal: 2, Approver: 3 }, open);
+      expect(found.filter((f) => f.code === "few-eligible").map((f) => f.message)).toEqual([
+        "As of 22 October 2026, no one holds Finance in this project, and Budget review needs 1 decision, so it may be left with no one to decide it.",
+      ]);
+    });
+
+    it("counts named people, and leaves a requirement with a fallback to its fallback", () => {
+      const named = withRequirement("legal", {
+        assignment: { members: ["lee@example.com"] },
+        satisfiedBy: { atLeast: 1 },
+      });
+      expect(
+        counted({ Requester: 3, Finance: 2, Approver: 3 }, named).find(
+          (f) => f.code === "few-eligible",
+        )?.message,
+      ).toBe(
+        "As of 22 October 2026, Legal review asks 1 person and needs 1 decision by someone other than the person who submitted the case, so it may be left with no one to decide it. Name who decides then.",
+      );
+      const fallback = withRequirement("legal", { fallback: { role: "Approver" } });
+      expect(
+        counted({ Requester: 3, Finance: 2, Legal: 1, Approver: 3 }, fallback).some(
+          (f) => f.code === "few-eligible" && f.requirementIds?.includes("legal"),
+        ),
+      ).toBe(false);
+    });
+  });
+
   it("dependency-cycle", () => {
     const cycle = withRequirement("documents", { dependsOn: ["budget"] });
     expect(messages(cycle, "dependency-cycle")).toEqual([

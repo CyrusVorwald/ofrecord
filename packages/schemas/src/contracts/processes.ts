@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { requirementStatuses } from "../evaluation.ts";
 import { FormSchema } from "../form.ts";
 import { named, optionalInstant, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
@@ -33,6 +34,8 @@ export const ProcessVersionRow = z
     /** What it changed from the version it replaced, a sentence each, as rendered when it was saved. */
     changes: z.array(z.string()),
     source: z.record(z.string(), z.unknown()).nullable(),
+    /** The earlier version it was restored from, whose definition it copied (wave 7, AU-3); null otherwise. */
+    restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
     saved_by_actor_id: z.string(),
     created_at: z.string(),
   })
@@ -180,6 +183,11 @@ export const checkProcess = contract({
       ),
       "2026-10-21",
     ),
+    /**
+     * Each role of the organization, by name, with the people a role pool on it asks in the project
+     * now, by actor id (wave 7, AU-8): who "Who is asked" would reach today.
+     */
+    role_holders: since(z.record(z.string(), z.array(z.string())), "2026-10-21"),
   }),
   permissions: ["project.definitions.manage"],
   description:
@@ -222,15 +230,171 @@ export const saveProcessVersion = contract({
     source: z.record(z.string(), z.unknown()).nullable().optional(),
     /** The version the definition was edited from; null for a process with no version. A save after another version is refused. */
     base_version_id: rowId.nullable().optional(),
+    /** The earlier version of this process the definition was restored from (wave 7, AU-3). */
+    restored_from_version_id: since(rowId.optional(), "2026-10-21"),
   }),
   output: ProcessVersionRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation:
     "Save a new version of the process. Cases in progress stay on their version until migrated.",
-  errors: ["blocking-findings", "process-changed", "project-archived", "separation-owner-only"],
+  errors: [
+    "blocking-findings",
+    "process-archived",
+    "process-changed",
+    "project-archived",
+    "separation-owner-only",
+  ],
   description:
     "Verifies and saves a new process version and makes it current; refused while blocking findings remain, and, unless the caller is an organization owner, when it lets the person who submitted a case decide a review or approval.",
+});
+
+/** A process's path, by its project and id. */
+const processPath = "/projects/{project_id}/processes/{process_id}";
+const processInput = { project_id: rowId, process_id: rowId };
+
+export const renameProcess = contract({
+  name: "rename-process",
+  group: "processes",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "PATCH",
+  path: processPath,
+  input: z.strictObject({ ...processInput, name: named() }),
+  output: ProcessRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Rename the process to {name}.",
+  errors: ["project-archived"],
+  idempotent: true,
+  description: "Renames a process. Its slug, its address, and its saved versions stay as they are.",
+});
+
+export const archiveProcess = contract({
+  name: "archive-process",
+  group: "processes",
+  kind: "write",
+  tier: 2,
+  sensitive: ["removes"],
+  since: "2026-10-21",
+  method: "POST",
+  path: `${processPath}/archive`,
+  input: z.strictObject(processInput),
+  output: ProcessRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Archive the process. No new case starts under it; open cases run on.",
+  errors: ["project-archived"],
+  destructive: true,
+  idempotent: true,
+  description:
+    "Archives a process: no case starts under it and no version is saved, while its open cases run on their versions and stay readable. restore-process brings it back.",
+});
+
+export const restoreProcess = contract({
+  name: "restore-process",
+  group: "processes",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: `${processPath}/restore`,
+  input: z.strictObject(processInput),
+  output: ProcessRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Bring the process back. Cases can start under it again.",
+  errors: ["project-archived"],
+  idempotent: true,
+  description: "Brings an archived process back, so cases start under it again.",
+});
+
+export const duplicateProcess = contract({
+  name: "duplicate-process",
+  group: "processes",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: `${processPath}/duplicate`,
+  input: z.strictObject({ ...processInput, name: named(), slug }),
+  output: ProcessRow,
+  status: 201,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Make a copy of the process named {name}.",
+  errors: ["blocking-findings", "project-archived"],
+  description:
+    "Makes a new process for the same object whose first version is a copy of the current version of the process, with copies of the process's own attributes. No case moves to it.",
+});
+
+export const compareProcessVersions = contract({
+  name: "compare-process-versions",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: `${processPath}/compare`,
+  input: z.strictObject({ ...processInput, from_version_id: rowId, to_version_id: rowId }),
+  output: z.object({
+    /** What going from the one version to the other changes, a sentence each, named as now. */
+    changes: z.array(z.string()),
+  }),
+  permissions: ["project.read"],
+  description:
+    "What one version of a process changes from another, a sentence each, as the What changed of a version reads.",
+});
+
+/** What a try-out of a definition finds (wave 7, AU-1): the engine's sentences, nothing saved. */
+const TryOut = z
+  .object({
+    requirements: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        status: z.enum(requirementStatuses),
+        /** Whether it applies to the case tried. */
+        applies: z.boolean(),
+        /** Why it applies or does not: "Legal review applies because Amount 30,000 is at least 25,000." */
+        why: z.string(),
+        /** Where it stands and whom it waits on, while it applies; null otherwise. */
+        explanation: z.string().nullable(),
+        /** Its deadline, as its own sentence, while it is to be worked; null otherwise. */
+        due: z.string().nullable(),
+        /** The people it asks now, by actor id. */
+        asked: z.array(z.string()),
+      }),
+    ),
+    milestones: z.array(
+      z.object({ id: z.string(), name: z.string(), reached: z.boolean(), explanation: z.string() }),
+    ),
+    /** Each check the draft holds, said as one that would run: never run, so no model is called. */
+    checks: z.array(z.string()),
+    /** "3 of 5 requirements apply. Nothing was saved or sent." */
+    summary: z.string(),
+  })
+  .meta({ id: "TryOut" });
+
+export const tryProcess = contract({
+  name: "try-process",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/projects/{project_id}/process-try",
+  input: z.strictObject({
+    project_id: rowId,
+    object_id: rowId,
+    process_id: rowId.optional(),
+    definition: NewProcessDefinition,
+    /** An open or closed case of the process, whose facts, decisions, and changes the draft is tried on. */
+    case_id: rowId.optional(),
+    /** Sample facts by attribute slug, as a new case would hold them; used when no case is named. */
+    values: z.record(z.string(), z.unknown()).optional(),
+  }),
+  output: TryOut,
+  permissions: ["project.definitions.manage"],
+  description:
+    "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each requirement whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run. Nothing is saved, no check runs, and no one is told.",
 });
 
 /** A template `enable-template` can install, with what it installs, each part by name. */
@@ -431,4 +595,10 @@ export const processContracts = [
   listTemplates,
   enableTemplate,
   getProcessHealth,
+  renameProcess,
+  archiveProcess,
+  restoreProcess,
+  duplicateProcess,
+  compareProcessVersions,
+  tryProcess,
 ];

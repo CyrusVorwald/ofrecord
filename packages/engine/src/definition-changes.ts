@@ -60,6 +60,10 @@ function formerDeadline(p: Requirement, q: Requirement, words: string): string |
   return words;
 }
 
+/** The first of a restored version's changes (wave 7, AU-3): "Restored from version 2." */
+export const restoredSentence = (versionNumber: number) =>
+  `Restored from version ${versionNumber}.`;
+
 /**
  * What `after` changes from `before`, one sentence each: the requirements, the stages, the
  * milestones, and the rule tables, each in `after`'s order with those removed last, then the checks, then the process. Against no version

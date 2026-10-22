@@ -193,6 +193,12 @@ export interface References {
    * edited from does not have, oldest first; a part of that kind takes the id again only as one of
    * them, exactly (docs/process-definition.md, Versioning). Absent for a new Process.
    */
+  /**
+   * How many people a Role pool on each Role asks in the Project, read on `asOf` (wave 7, AU-8):
+   * with it, verification counts who could decide each review and approval today, in place of
+   * saying that it is not verified. Absent, nothing is counted.
+   */
+  roleHolders?: { asOf: Date; byRole: Record<string, number> };
   retiredParts?: Partial<
     Record<"requirements" | "stages" | "milestones", Record<string, { name: string }[]>>
   >;
