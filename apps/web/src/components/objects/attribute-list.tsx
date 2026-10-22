@@ -105,11 +105,13 @@ const rowGrid =
 const rowPad = "px-3 py-2 max-md:min-h-11";
 
 /** What uses an attribute, in a few words: "Purchase approval, the form Purchase request". */
-export const usedByWords = (uses: AttributeUses) =>
-  [
+const usedByWords = (uses: AttributeUses) => {
+  const words = [
     ...uses.processes.map((p) => (p.project_name ? `${p.name} in ${p.project_name}` : p.name)),
     ...uses.forms.map((f) => `the form ${f.name}${f.project_name ? ` in ${f.project_name}` : ""}`),
   ].join(", ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 /** A row's cells: its name, with its type's icon; its type; its flags; and what uses it. */
 function Summary({
@@ -151,7 +153,11 @@ function Summary({
           words={(Object.keys(flags) as (keyof typeof flags)[]).map((key) => a[key] && flags[key])}
         />
       </span>
-      <span className="min-w-0 text-muted-foreground max-md:pl-5.5">
+      {/* One line from 768 px, as the table's rows are; the whole of it in its title. */}
+      <span
+        className="min-w-0 text-muted-foreground max-md:pl-5.5 md:truncate"
+        title={uses && usedByWords(uses)}
+      >
         {uses && (
           <>
             <span className="md:sr-only">Used by </span>
