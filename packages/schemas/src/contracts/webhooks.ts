@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { enumSince } from "../api-versions.ts";
+import { enumSince, since } from "../api-versions.ts";
 import { eventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { pageInput } from "../pagination.ts";
@@ -69,6 +69,11 @@ export const WebhookRow = z
     last_delivery: z
       .object({ status: z.string(), at: z.string(), status_code: z.int().nullable() })
       .nullable(),
+    /**
+     * While a delivery is still being tried after failing, when the oldest such was made (wave 7,
+     * SA-7): it turns the webhook off once it has failed for about three days. Null otherwise.
+     */
+    failing_since: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "Webhook" });
 export type WebhookRow = z.infer<typeof WebhookRow>;
