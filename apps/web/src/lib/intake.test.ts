@@ -286,6 +286,18 @@ describe("what the reader may start across the projects (CMP-8)", () => {
     expect(matchingProcesses(groups, "nothing")).toEqual([]);
   });
 
+  it("carries each process's one line, and finds a process by it", () => {
+    const described = [
+      { ...process("a", "p1", "Purchase request"), description: "Buy what the team needs." },
+    ];
+    const groups = startableAcross([purchasing], described, mayStart);
+    expect(groups[0]?.processes[0]?.description).toBe("Buy what the team needs.");
+    expect(matchingProcesses(groups, "team NEEDS")).toEqual(groups);
+    expect(
+      startableAcross([purchasing], processes, mayStart)[0]?.processes[0]?.description,
+    ).toBeUndefined();
+  });
+
   it("opens the one process at once only when there is exactly one", () => {
     const one = startableAcross([purchasing], processes, mayStart);
     expect(onlyProcess(one)).toEqual({

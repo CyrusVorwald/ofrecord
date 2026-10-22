@@ -1,9 +1,9 @@
-Northwind Traders, 30,000.00 USD
+Designer laptops, 30,000.00 USD
 Rowan Reviewer commented on Case 12.
 
 > The vendor confirmed the delivery date for 12 June.
 
-Northwind Traders
+Designer laptops
 Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
 
 Open the comment

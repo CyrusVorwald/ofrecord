@@ -18,6 +18,7 @@ export function SearchField({
   onChange,
   label = "Search cases",
   placeholder = label,
+  open: always = false,
 }: {
   value: string | undefined;
   onChange: (q: string | undefined, replace: boolean) => void;
@@ -25,6 +26,8 @@ export function SearchField({
   label?: string;
   /** What the empty field says, where it searches more than its name says. */
   placeholder?: string;
+  /** Shown on a phone too, not behind its icon, where the search is the page's first control. */
+  open?: boolean;
 }) {
   const [text, setText] = useState(value ?? "");
   const [open, setOpen] = useState(false);
@@ -62,7 +65,7 @@ export function SearchField({
       run: reach,
     },
   ]);
-  const shown = open || text !== "";
+  const shown = always || open || text !== "";
   return (
     <>
       {!shown && (

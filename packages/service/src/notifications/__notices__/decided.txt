@@ -1,7 +1,7 @@
-Northwind Traders, 30,000.00 USD
+Designer laptops, 30,000.00 USD
 Rowan Reviewer chose Approve on Legal review.
 
-Northwind Traders
+Designer laptops
 Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
 
 Open Legal review

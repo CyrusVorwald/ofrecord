@@ -607,9 +607,17 @@ describe("profile loader", () => {
       MAILPIT_URL: "https://mail.example",
       EMAIL_FROM: "no-reply@reviews.example",
     };
+    // A SaaS profile offering sign-up must say how many entries its proxies append (wave 7, S1).
     await expect(loadProfile({ name: "staging", env: staging, profilesDir: dir })).rejects.toThrow(
-      /oidc-client-secret/,
+      /needs OFRECORD_PROXY_HOPS/,
     );
+    await expect(
+      loadProfile({
+        name: "staging",
+        env: { ...staging, OFRECORD_PROXY_HOPS: "2" },
+        profilesDir: dir,
+      }),
+    ).rejects.toThrow(/oidc-client-secret/);
   });
 
   it("builds the Chromium PDF renderer without starting it, at the path the environment names", async () => {
@@ -811,6 +819,8 @@ describe("typed decisions per shape (A)", () => {
       EMAIL_FROM: "no-reply@reviews.example",
       OFRECORD_SECRET_OIDC_CLIENT_SECRET: "s",
       OFRECORD_SECRET_STORAGE_SIGNING: "s",
+      // A SaaS profile offering sign-up names its proxies (S1); every other shape ignores it.
+      OFRECORD_PROXY_HOPS: "2",
     };
   };
   const load = async (profile: string, spec: object, extra: Record<string, string> = {}) => {

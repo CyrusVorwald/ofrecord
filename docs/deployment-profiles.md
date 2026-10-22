@@ -118,7 +118,8 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OFRECORD_DOCUMENTS_DIR` | `dev/documents` | the local folder document source |
 | `OFRECORD_AUDIT_FILINGS_FILE` | `dev/audit-filings.json`, the sample's UEIs with no filings; `pnpm dev:demo` writes `.data/audit-filings.json`, which a server started for the demo names here; required when `audit_filings` is `file`, and refused at startup when no file is there | the `file` adapter for audit filings, read on each lookup |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
-| `OFRECORD_PROXY_HOPS` (wave 7) | 0: the socket's own peer | how many proxies in front append to `X-Forwarded-For`, so a request's client address is that many from the right; self-serve sign-up's limit per address reads it (Self-serve sign-up per shape) |
+| `OFRECORD_PROXY_HOPS` (wave 7) | unset: the socket's own peer | how many entries the trusted proxies append to `X-Forwarded-For`, counted from the right, so a request's client address is the one they wrote and never one a client sent; self-serve sign-up's limit per address reads it, and a SaaS profile that offers sign-up refuses to start without it (Self-serve sign-up per shape) |
+| `OFRECORD_BLOCKED_SIGNUP_DOMAINS` (wave 7) | unset | a deployment's own throwaway mail domains, comma separated, refused at sign-up beside the vendored list |
 | `OFRECORD_ASSISTED_INSTALL_EMAIL` (wave 7) | unset: the page names no address | where a .gov or .mil sign-up is told to write for an assisted install |
 | `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
 | `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter; `EMAIL_FROM` is the SES adapter's sender too |
@@ -286,6 +287,12 @@ A profile that selects an adapter its shape does not allow refuses to start.
 ### Self-serve sign-up per shape (wave 7)
 
 `/auth/sign-up` makes an Organization for a person the identity provider verified (DECISIONS.md, Self-serve sign-up; [Security](security.md)). It is offered where the shape is dev or SaaS and the profile's `organization_mode` is `multi-tree`, and nowhere else: a single tree has its one Organization, and a boundary install keeps the operator's `create-organization`. The identity provider is the one sign-in screen for both: in SaaS its realm or tenant lets a person create an account there and verifies the address by an emailed code or link before the ID token says `email_verified`; the dev realm, shared by every checkout, keeps registration off, so its four users, whose addresses are verified, are the ones who sign up in development.
+
+**The client address.** Behind Google's external Application Load Balancer, which appends two entries, the client's address and its own (`<client>, <load balancer>`), set `OFRECORD_PROXY_HOPS=2`; a proxy that appends one entry takes 1. A value higher than the entries the trusted proxies append reads one a client wrote, so count them exactly, and let the service take traffic only from the proxy (Cloud Run's ingress set to internal and Cloud Load Balancing). Once deployed, sign in from a known address and check that the access log's client address is it.
+
+**Bots.** A bot check belongs on the identity provider's registration screen, where accounts are made: Keycloak's registration has reCAPTCHA built in and Turnstile by an extension. OfRecord's own form needs none, since it sits behind an address the provider verified and the limits above; a widget there would add a script and a frame from another origin to a page that runs none.
+
+**What the provider says.** Keycloak's registration page answers "Email already exists" for a taken address; that is the provider's own screen, and the realm decides it. Nothing OfRecord shows differs by address.
 
 | Shape | Self-serve sign-up |
 |---|---|

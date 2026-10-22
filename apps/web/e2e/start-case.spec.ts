@@ -94,12 +94,21 @@ test("New case across the projects lists what the reader may start, and opens a 
     await expect(page.getByRole("heading", { level: 2, name: `Catalog ${run}` })).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
-    // A search keeps the project it names, kept in the address.
-    if (phone(page)) await page.getByRole("button", { name: "Search", exact: true }).click();
+    // Each process says what it is for, its description, under its name (CMP-8).
+    await expect(
+      page
+        .locator("#main")
+        .getByText(/^A purchase with its quote and justification/)
+        .first(),
+    ).toBeVisible();
+    // A search, open on a phone too, keeps the project it names, kept in the address.
     await page.getByRole("searchbox", { name: "Search processes" }).fill(run);
     await expect(page).toHaveURL(new RegExp(`/new\\?q=${run}$`));
     await expect(page.getByRole("heading", { level: 2, name: "Purchasing" })).toHaveCount(0);
-    await page.getByRole("link", { name: "Purchase request", exact: true }).click();
+    await page
+      .locator("#main")
+      .getByRole("link", { name: /^Purchase request/ })
+      .click();
     await expect(page).toHaveURL(
       `/projects/${project.slug}/cases/new?process=purchase-request&from=new`,
     );

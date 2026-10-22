@@ -648,7 +648,7 @@ app.get("/participant/acknowledged", (c) =>
 // Self-serve sign-up (wave 7, OWN-2): the form, empty, with its problems, and the refusals.
 const signUpView = {
   email: "ana@ferncliff.org",
-  typed: { organization_name: "", display_name: "Ana Ruiz" },
+  typed: { organization_name: "", organization_slug: "", display_name: "Ana Ruiz" },
   issues: [],
   memberOf: [{ slug: "kettle", name: "Kettle Basin" }],
 };
@@ -667,7 +667,12 @@ app.get("/sign-up/problems", (c) =>
 );
 const ana = { issuer: "https://idp.test", subject: "ana", email: "ana@county.gov" };
 const assisted = {
-  signUp: { offered: true, proxyHops: 0, assistedInstallEmail: "sales@ofrecord.example" },
+  signUp: {
+    offered: true,
+    proxyHops: 0,
+    assistedInstallEmail: "sales@ofrecord.example",
+    blockedDomains: [],
+  },
 };
 app.get("/sign-up/government", (c) => refusedPage(c, "government", ana, assisted));
 app.get("/sign-up/throwaway", (c) => refusedPage(c, "throwaway", ana, assisted));
@@ -1477,5 +1482,30 @@ describe("an External Participant's page", () => {
       ">Acknowledged</h1>",
       `${org} has your acknowledgement.`,
     ]);
+  });
+});
+
+describe("the sign-up form", () => {
+  it("asks for the name, an optional address with its help, and the person's name", async () => {
+    const page = await text("/sign-up");
+    inOrder(page, [
+      "Organization name",
+      "Address (optional)",
+      "Used in your sign-in link.",
+      "Your name",
+    ]);
+    expect(page).toContain("<title>Create your organization</title>");
+    expect(page).not.toContain("autofocus");
+    expect(page).not.toContain('role="alert"');
+  });
+
+  it("refused, is titled Error: first, sums up each problem as a link to its field, and focuses the first", async () => {
+    const page = await text("/sign-up/problems");
+    expect(page).toContain("<title>Error: Create your organization</title>");
+    expect(page).toMatch(
+      /role="alert"[^>]*>.*Fix this to create the organization\..*<a href="#organization_name"[^>]*>Enter a name for the organization\.<\/a>/s,
+    );
+    expect(page).toMatch(/<input id="organization_name"[^>]*aria-invalid="true"[^>]* autofocus/);
+    expect(page).not.toMatch(/<input id="display_name"[^>]*autofocus/);
   });
 });

@@ -405,7 +405,7 @@ function createItems({
               search: { process: p.slug },
             }),
             {
-              detail: g.project.name,
+              detail: p.description ? `${g.project.name} · ${p.description}` : g.project.name,
               keywords: ["new", "start", "create", "case", g.project.name],
             },
           ),

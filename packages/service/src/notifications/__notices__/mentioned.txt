@@ -1,11 +1,11 @@
-Northwind Traders, 30,000.00 USD
+Designer laptops, 30,000.00 USD
 Rowan Reviewer mentioned you on Case 12.
 
 > @Ada Approver can you check the quote (https://example.com/q) before Friday?
 > - the total
 > - the delivery date
 
-Northwind Traders
+Designer laptops
 Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
 
 Open the comment

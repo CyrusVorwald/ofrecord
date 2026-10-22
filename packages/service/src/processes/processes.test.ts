@@ -27,10 +27,21 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 
+it("names each template's records only by an attribute its seed has", () => {
+  for (const t of Object.values(templates))
+    if (t.object.namedBy)
+      expect(
+        t.object.attributes.map((a) => a.slug),
+        t.name,
+      ).toContain(t.object.namedBy);
+});
+
 it("the template's definition is the engine fixture with three Checks and asks, none blocking", () => {
   const { definition } = purchaseRequestTemplate.process;
-  const { forms, documentTypes, returnAsks, outlines, ...rest } = definition;
+  const { forms, documentTypes, returnAsks, outlines, description, ...rest } = definition;
   expect(rest).toEqual(purchaseRequest);
+  // Its one line, which New case shows under its name, is the template's own (CMP-8).
+  expect(description).toBe(purchaseRequestTemplate.description);
   expect(outlines?.map((o) => o.kind)).toEqual(["memo", "minutes"]);
   expect(returnAsks).toEqual({ setting: "advise" });
   expect(

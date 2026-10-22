@@ -60,6 +60,7 @@ function NewCasePage() {
     <Page>
       <ProcessCatalog
         groups={startable(session, projects, processes)}
+        mayStart={projects.some((p) => mayStartCase(session, p))}
         q={q}
         onSearch={(next, replace) => void navigate({ search: next ? { q: next } : {}, replace })}
       />

@@ -107,7 +107,12 @@ export interface Profile {
    * Organization trees, never in a boundary install or a single tree; with how many proxies append
    * to `X-Forwarded-For` and where a government sign-up writes for an assisted install.
    */
-  signUp: { offered: boolean; proxyHops: number; assistedInstallEmail: string | null };
+  signUp: {
+    offered: boolean;
+    proxyHops: number | undefined;
+    assistedInstallEmail: string | null;
+    blockedDomains: readonly string[];
+  };
 }
 
 /** What the Teams app package and the tab's page need to know of the profile's Teams. */
@@ -736,11 +741,29 @@ function checkSettings(l: Loading): void {
     if (url && ((!l.dev && !secure) || url.username || url.password))
       throw new Error(`${name} must be https outside dev, with no user name or password.`);
   }
+  // Behind a proxy every socket peer is the proxy, so sign-up's limit per address would be one for
+  // everyone; SaaS runs behind one, so it must say how many entries its proxies append.
+  if (
+    l.spec.shape === "saas" &&
+    signUpOffered(l.spec) &&
+    l.settings.OFRECORD_PROXY_HOPS === undefined
+  )
+    throw new Error(
+      "A SaaS profile that offers sign-up needs OFRECORD_PROXY_HOPS, how many X-Forwarded-For entries its proxies append (2 behind Google's external Application Load Balancer).",
+    );
 }
 
 /** Self-serve sign-up is offered in the dev and SaaS shapes of many trees, nowhere else (DECISIONS.md). */
 const signUpOffered = (spec: Pick<ProfileFile, "shape" | "organization_mode">) =>
   (spec.shape === "dev" || spec.shape === "saas") && spec.organization_mode === "multi-tree";
+
+/** What sign-up reads of the profile and the environment. */
+const signUpOf = (l: Loading): Profile["signUp"] => ({
+  offered: signUpOffered(l.spec),
+  proxyHops: l.settings.OFRECORD_PROXY_HOPS,
+  assistedInstallEmail: l.settings.OFRECORD_ASSISTED_INSTALL_EMAIL ?? null,
+  blockedDomains: l.settings.OFRECORD_BLOCKED_SIGNUP_DOMAINS ?? [],
+});
 
 export async function loadProfile({
   name = process.env.OFRECORD_PROFILE ?? "dev",
@@ -837,11 +860,7 @@ export async function loadProfile({
       (s): s is HttpSurface => s !== undefined,
     ),
     ...(chat.teamsApp ? { teamsApp: chat.teamsApp } : {}),
-    signUp: {
-      offered: signUpOffered(spec),
-      proxyHops: l.settings.OFRECORD_PROXY_HOPS,
-      assistedInstallEmail: l.settings.OFRECORD_ASSISTED_INSTALL_EMAIL ?? null,
-    },
+    signUp: signUpOf(l),
   };
 }
 

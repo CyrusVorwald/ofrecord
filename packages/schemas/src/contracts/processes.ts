@@ -73,6 +73,12 @@ export const listProcesses = contract({
     "The processes of a project, or only those a case can start under: those with a current version.",
 });
 
+/** A process as `list-organization-processes` lists it: what New case shows of it (wave 7, CMP-8). */
+export const OrganizationProcessItem = ProcessRow.extend({
+  /** Its current version's one line, which New case shows under its name; null without one. */
+  description: since(z.string().nullable(), "2026-10-21"),
+}).meta({ id: "OrganizationProcessItem" });
+
 /**
  * The processes of every project the caller can read, in one read, as a list across projects
  * offers them in its Process filter (My work), where a read per project would queue the page's own
@@ -87,10 +93,10 @@ export const listOrganizationProcesses = contract({
   method: "GET",
   path: "/processes",
   input: z.strictObject({ ...pageInput }),
-  output: page(ProcessRow),
+  output: page(OrganizationProcessItem),
   permissions: [],
   description:
-    "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project.",
+    "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project and its current version's one-line description.",
 });
 
 export const getProcess = contract({

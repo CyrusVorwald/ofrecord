@@ -44,11 +44,23 @@ export const envSchema = z.object({
   OIDC_ISSUER: z.url(),
   OIDC_CLIENT_ID: z.string().min(1),
   /**
-   * How many proxies in front of this process append to `X-Forwarded-For`, so a request's client
-   * address is that many from the right (a load balancer and Cloud Run's front end, 1 each); unset,
-   * the socket's own peer. A sign-up's limit per address reads it (wave 7, OWN-2).
+   * How many entries the trusted proxies in front of this process append to `X-Forwarded-For`,
+   * counted from the right, so a request's client address is the one they wrote and never one a
+   * client sent (wave 7, OWN-2): 2 behind Google's external Application Load Balancer, which
+   * appends the client's address and its own. Unset, the socket's own peer; a SaaS profile that
+   * offers sign-up refuses to start without it (docs/deployment-profiles.md, Self-serve sign-up).
    */
-  OFRECORD_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  OFRECORD_PROXY_HOPS: z.coerce.number().int().min(0).max(5).optional(),
+  /** A deployment's own throwaway mail domains, comma separated, refused beside the vendored list. */
+  OFRECORD_BLOCKED_SIGNUP_DOMAINS: z
+    .string()
+    .transform((v) =>
+      v
+        .split(",")
+        .map((d) => d.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .optional(),
   /** Where a .gov or .mil sign-up is told to write for an assisted install; unset, the page names none. */
   OFRECORD_ASSISTED_INSTALL_EMAIL: z.email().optional(),
   MAILPIT_URL: z.url(),

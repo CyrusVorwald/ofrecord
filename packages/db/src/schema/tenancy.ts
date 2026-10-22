@@ -245,6 +245,17 @@ export const organizationSettings = pgTable(
     /** Where a Member who chose none lands (wave 7), as `members.home_view`; null, the Inbox. */
     defaultHomeView: text("default_home_view", { enum: homeViews }),
     defaultHomeViewTargetId: uuid("default_home_view_target_id"),
+    /**
+     * Self-serve sign-up (wave 7, OWN-2; docs/security.md, Self-serve sign-up): the sealed sign-up
+     * that made the Organization, once only, and the keys its limits count, the identity
+     * (issuer and subject), the mailbox (lowercased, a `+tag` and a Gmail address's dots removed),
+     * and the email domain, the last null for a public mailbox service. Null for an operator's.
+     * Written once, never updated, and read across Organizations only by the worker's setting.
+     */
+    signUpId: uuid("sign_up_id"),
+    signUpIdentity: text("sign_up_identity"),
+    signUpMailbox: text("sign_up_mailbox"),
+    signUpDomain: text("sign_up_domain"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -254,6 +265,11 @@ export const organizationSettings = pgTable(
     return [
       ...c.scoped(),
       c.unique(t.organizationId),
+      c.unique(t.signUpId),
+      c.check(
+        "sign_up",
+        sql`(${t.signUpId} IS NULL) = (${t.signUpIdentity} IS NULL) AND (${t.signUpId} IS NULL) = (${t.signUpMailbox} IS NULL)`,
+      ),
       c.oneOf(t.checksCeiling, checksCeilings),
       c.oneOf(t.profileCeilingSeen, checksCeilings),
       c.oneOf(t.calendarHolidays, holidaySets),

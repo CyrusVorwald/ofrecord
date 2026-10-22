@@ -1,7 +1,12 @@
-import { emailDomain, isPublicMailbox } from "@ofrecord/engine";
+import { uuidv7 } from "@ofrecord/db/ids";
 import type { Clock, IdentityClaims, Ports } from "@ofrecord/ports";
 import type { Issue } from "@ofrecord/schemas";
-import { type Service, type SignUpRefusal, windowLimiter } from "@ofrecord/service";
+import {
+  type Service,
+  type SignUpOutcome,
+  type SignUpRefusal,
+  windowLimiter,
+} from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
@@ -35,16 +40,13 @@ const SIGN_UP_COOKIE = "ofrecord_signup";
 /** How long a verified sign-in may wait for the form, as long as a code's mail may take to read. */
 const SIGN_UP_TTL_SECONDS = 30 * 60;
 
-const HOUR = 60 * 60 * 1000;
 /**
- * The limits on Organizations made (owner, 21 October): per client address, per email domain but
- * at a public mailbox service, where everyone shares one, and per identity.
+ * Organizations made from one client address in an hour, counted in the process before the one
+ * transaction that counts the identity's, mailbox's, and domain's own rows (owner, 21 October;
+ * `SIGN_UP_LIMITS` in the service): a first layer, which a process restart or a second instance
+ * resets, so it is never the only one.
  */
-const limits = {
-  address: { limit: 10, windowMs: HOUR },
-  domain: { limit: 5, windowMs: 24 * HOUR },
-  identity: { limit: 3, windowMs: 24 * HOUR },
-};
+const ADDRESS_LIMIT = { most: 10, windowMs: 60 * 60 * 1000 };
 
 /** A verified sign-in as the sign-up cookie holds it: the claims a sign-up and its session read. */
 const Verified = z.object({
@@ -58,11 +60,18 @@ const Verified = z.object({
   authContextClass: z.string().optional(),
   authTime: z.number().optional(),
   verifiedAt: z.number(),
+  /** This sign-up's own id, spent by the organization it makes, so a second post makes none. */
+  signUpId: z.uuid(),
 });
 type Verified = z.infer<typeof Verified>;
 
 /** The claims the cookie holds, each optional one only where the provider gave it. */
-const claimsOf = ({ verifiedAt: _at, authTime, ...rest }: Verified): IdentityClaims => {
+const claimsOf = ({
+  verifiedAt: _at,
+  signUpId: _id,
+  authTime,
+  ...rest
+}: Verified): IdentityClaims => {
   const given = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
   return {
     ...(given as unknown as Omit<IdentityClaims, "authTime">),
@@ -78,26 +87,40 @@ const heldOf = (
   ...rest,
   ...(authTime ? { authTime: authTime.getTime() } : {}),
   verifiedAt,
+  signUpId: uuidv7(),
 });
 
 /** What the form posted, as text, so a page with its problems keeps what was typed. */
-const typedOf = (body: Record<string, unknown>): Typed => ({
-  organization_name: typeof body.organization_name === "string" ? body.organization_name : "",
-  display_name: typeof body.display_name === "string" ? body.display_name : "",
-});
+const typedOf = (body: Record<string, unknown>): Typed => {
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return {
+    organization_name: text(body.organization_name),
+    organization_slug: text(body.organization_slug),
+    display_name: text(body.display_name),
+  };
+};
 
 export interface SignUpDeps {
   service: Pick<Service, "signUp" | "sessions">;
   clock: Clock;
   ports: Ports;
   publicUrl: string;
-  /** The profile's: whether sign-up is offered, the proxies in front, the assisted install's address. */
-  signUp: { offered: boolean; proxyHops: number; assistedInstallEmail: string | null };
+  /**
+   * The profile's: whether sign-up is offered, how many entries the trusted proxies append to
+   * `X-Forwarded-For`, the assisted install's address, and the deployment's own throwaway domains.
+   */
+  signUp: {
+    offered: boolean;
+    proxyHops: number | undefined;
+    assistedInstallEmail: string | null;
+    blockedDomains: readonly string[];
+  };
 }
 
 /** What the form holds as posted, so a page with its problems keeps what was typed. */
 interface Typed {
   organization_name: string;
+  organization_slug: string;
   display_name: string;
 }
 
@@ -109,21 +132,8 @@ export function bindSignUp(
   app: Hono<Env>,
   deps: SignUpDeps,
 ): (c: Context, claims: IdentityClaims) => Promise<Response> {
-  const made = {
-    address: windowLimiter(limits.address.limit, limits.address.windowMs),
-    domain: windowLimiter(limits.domain.limit, limits.domain.windowMs),
-    identity: windowLimiter(limits.identity.limit, limits.identity.windowMs),
-  };
-  /** The keys a sign-up is counted under: its address, its email's domain unless public, its identity. */
-  const keysOf = (c: Context, claims: IdentityClaims) => {
-    const email = claims.email ?? "";
-    const domain = isPublicMailbox(email) ? null : emailDomain(email);
-    return [
-      [made.address, clientAddress(c, deps.signUp.proxyHops)],
-      ...(domain ? [[made.domain, domain] as const] : []),
-      [made.identity, `${claims.issuer} ${claims.subject}`],
-    ] as const;
-  };
+  const fromAddress = windowLimiter(ADDRESS_LIMIT.most, ADDRESS_LIMIT.windowMs);
+  const addressOf = (c: Context) => limitKey(clientAddress(c, deps.signUp.proxyHops ?? 0));
 
   const verified = async (c: Context): Promise<Verified | null> => {
     const sealed = getCookie(c, SIGN_UP_COOKIE);
@@ -145,15 +155,32 @@ export function bindSignUp(
         tryAgain: SIGN_UP_PATH,
       });
     const claims = claimsOf(held);
-    const address = deps.service.signUp.address(claims);
+    const address = deps.service.signUp.address(claims, deps.signUp.blockedDomains);
     if ("refused" in address) return refusedPage(c, address.refused, claims, deps);
     return formPage(c, 200, {
       email: address.email,
-      typed: { organization_name: "", display_name: claims.name ?? "" },
+      typed: { organization_name: "", organization_slug: "", display_name: claims.name ?? "" },
       issues: [],
       memberOf: await deps.service.signUp.organizationsOf(claims),
     });
   });
+
+  /** A post that made nothing: refused, limited, or with problems at its fields. */
+  const notMade = async (
+    c: Context,
+    outcome: Exclude<SignUpOutcome, { signedIn: unknown }>,
+    claims: IdentityClaims,
+    typed: Typed,
+  ) => {
+    if ("refused" in outcome) return refusedPage(c, outcome.refused, claims, deps);
+    if ("limited" in outcome) return limitedPage(c);
+    return formPage(c, 422, {
+      email: claims.email ?? "",
+      typed: outcome.suggestedSlug ? { ...typed, organization_slug: outcome.suggestedSlug } : typed,
+      issues: outcome.issues,
+      memberOf: await deps.service.signUp.organizationsOf(claims),
+    });
+  };
 
   app.post(SIGN_UP_PATH, async (c) => {
     if (!deps.signUp.offered) return notOffered(c);
@@ -167,28 +194,20 @@ export function bindSignUp(
         html`<a href="${SIGN_UP_PATH}" class="${textLink}">Start again</a>`,
       );
     const claims = claimsOf(held);
-    const keys = keysOf(c, claims);
+    const address = addressOf(c);
     const now = deps.clock.now();
-    if (keys.some(([limit, key]) => limit.slowed(key, now))) {
-      c.set("accessNote", "sign_up.limited");
-      return notice(
-        c,
-        429,
-        "Too many organizations were made from here",
-        "Try again tomorrow, or ask an administrator of an organization you work with to invite you.",
-      );
-    }
+    if (fromAddress.slowed(address, now)) return limitedPage(c);
     const typed = typedOf(await c.req.parseBody());
-    const outcome = await deps.service.signUp.create({ claims, form: typed, channel: WEB_CHANNEL });
-    if ("refused" in outcome) return refusedPage(c, outcome.refused, claims, deps);
-    if ("issues" in outcome)
-      return formPage(c, 422, {
-        email: claims.email ?? "",
-        typed,
-        issues: outcome.issues,
-        memberOf: await deps.service.signUp.organizationsOf(claims),
-      });
-    for (const [limit, key] of keys) limit.count(key, now);
+    const outcome = await deps.service.signUp.create({
+      claims,
+      form: typed,
+      signUpId: held.signUpId,
+      channel: WEB_CHANNEL,
+      blocked: deps.signUp.blockedDomains,
+    });
+    if (!("signedIn" in outcome)) return notMade(c, outcome, claims, typed);
+    // A second post of the same sign-up signs in to what the first made, and counts nothing.
+    if (!outcome.again) fromAddress.count(address, now);
     const session = await deps.service.sessions.create({
       signedIn: outcome.signedIn,
       idToken: claims.idToken,
@@ -212,6 +231,35 @@ export function bindSignUp(
     });
     return c.redirect(SIGN_UP_PATH, 302);
   };
+}
+
+/** Too many organizations from here, by address, identity, mailbox, or domain: said alike for each. */
+const limitedPage = (c: Context) => {
+  c.set("accessNote", "sign_up.limited");
+  return notice(
+    c,
+    429,
+    "Too many organizations were made from here",
+    "Try again tomorrow, or ask an administrator of an organization you work with to invite you.",
+  );
+};
+
+/**
+ * The key a client address is limited under: an IPv4 address whole, an IPv6 address by its /64,
+ * since one host holds a whole /64 and would otherwise rotate past the limit for free.
+ */
+export function limitKey(address: string): string {
+  if (!address.includes(":")) return address;
+  const [head = "", tail = ""] = address.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = address.includes("::")
+    ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right]
+    : left;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toLowerCase().replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
 }
 
 export const notOffered = (c: Context) =>
@@ -263,23 +311,46 @@ export function refusedPage(
   );
 }
 
-/** One field of the form: its label, its problem between the label and the field, and the field. */
+/** One field of the form: its label, its help, its problem between them and the field, and the field. */
 const field = (
   name: keyof Typed,
   label: string,
   autocomplete: string,
-  typed: Typed,
-  problem: string | undefined,
+  view: { typed: Typed; problem: string | undefined; first: boolean; help?: string },
 ) => {
   const error = `${name}-error`;
+  const help = view.help ? `${name}-help` : "";
   return html`<div class="flex flex-col gap-2"><label for="${name}" class="${ui.label}">${label}</label>
-${fieldProblem(error, problem)}<input id="${name}" type="text" name="${name}" value="${typed[name]}" autocomplete="${autocomplete}"${describedBy(error, problem)} data-size="touch" class="${ui.input}"></div>`;
+${view.help ? html`<p id="${help}" class="text-sm text-pretty text-muted-foreground">${view.help}</p>` : ""}${fieldProblem(error, view.problem)}<input id="${name}" type="text" name="${name}" value="${view.typed[name]}" autocomplete="${autocomplete}"${describedBy(error, view.problem, help)}${view.first ? html` autofocus` : ""} data-size="touch" class="${ui.input}"></div>`;
 };
 
+/** The form's fields, in order: the summary and the first problem's focus follow it. */
+const fields: { name: keyof Typed; label: string; autocomplete: string; help?: string }[] = [
+  { name: "organization_name", label: "Organization name", autocomplete: "organization" },
+  {
+    name: "organization_slug",
+    label: "Address (optional)",
+    autocomplete: "off",
+    help: "Used in your sign-in link. Made from the name unless you type one.",
+  },
+  { name: "display_name", label: "Your name", autocomplete: "name" },
+];
+
 /**
- * The form: whose address it is, with the way to use another; the organization's name and the
- * person's; and the organizations the identity is already in, each a sign-in, as Linear offers
- * "Join existing workspace instead".
+ * What was refused, above the form, each problem a link to its field, as GOV.UK's error summary is
+ * (quality BRIEF, Forms on server pages); the first field with a problem takes focus.
+ */
+const summary = (problems: { name: keyof Typed; message: string }[]) =>
+  problems.length
+    ? html`<div role="alert" class="${ui.alertDestructive}"><p class="${ui.alertTitle}">${problems.length === 1 ? "Fix this to create the organization." : `Fix these ${problems.length} to create the organization.`}</p>
+<ul class="${ui.alertDescription}">${problems.map((p) => html`<li><a href="#${p.name}" class="underline underline-offset-4">${p.message}</a></li>`)}</ul></div>`
+    : "";
+
+/**
+ * The form: whose address it is, with the way to use another; the organization's name, its
+ * address if the person types one, and the person's own; and the organizations the identity is
+ * already in, each a sign-in, as Linear offers "Join existing workspace instead". Refused, the page
+ * is titled "Error:" first, as GOV.UK's are, and says what to fix above the form.
  */
 export function formPage(
   c: Context,
@@ -291,20 +362,29 @@ export function formPage(
     memberOf: { slug: string; name: string }[];
   },
 ) {
-  const problem = (name: keyof Typed) =>
-    view.issues.find((i) => i.path[0] === name)?.message ?? undefined;
-  const title = "Create your organization";
+  const problems = fields.flatMap((f) => {
+    const message = view.issues.find((i) => i.path[0] === f.name)?.message;
+    return message ? [{ name: f.name, message }] : [];
+  });
+  const heading = "Create your organization";
   return page(
     c,
     status,
-    title,
+    problems.length ? `Error: ${heading}` : heading,
     lead(
-      title,
+      heading,
       html`<p class="text-pretty">Signed in as ${view.email}. You will be its administrator.</p>
 ${anotherAddress}
+${summary(problems)}
 <form method="post" action="${SIGN_UP_PATH}" novalidate class="flex flex-col gap-4">
-${field("organization_name", "Organization name", "organization", view.typed, problem("organization_name"))}
-${field("display_name", "Your name", "name", view.typed, problem("display_name"))}
+${fields.map((f) =>
+  field(f.name, f.label, f.autocomplete, {
+    typed: view.typed,
+    problem: problems.find((p) => p.name === f.name)?.message,
+    first: problems[0]?.name === f.name,
+    ...(f.help ? { help: f.help } : {}),
+  }),
+)}
 <button type="submit" class="${ui.button}">Create organization</button>
 </form>
 ${

@@ -1,7 +1,7 @@
 Your OfRecord summary: 1 case with new view matches
 Here is what happened in Example since your last summary.
 
-Northwind Traders
+Designer laptops
 Purchase request, Case 12
 Now matches Large purchases.
 Open Case 12

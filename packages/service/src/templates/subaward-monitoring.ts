@@ -344,9 +344,15 @@ const discretionary: Requirement[] = [
   }),
 ];
 
+/** The process's one line, in the template list and on New case. */
+const description =
+  "A subaward under 2 CFR 200.332, from the subrecipient determination to closeout, monitored as its risk calls for.";
+
 const definition: ProcessDefinition = {
   schemaVersion: 2,
   name: "Subaward monitoring",
+  // What New case shows under the process's name (wave 7, CMP-8), the template's own line.
+  description,
   intake: "subaward",
   requirements: [...beforeAward, ...monitoring, ...closeout, ...discretionary],
   stages: [
@@ -582,8 +588,7 @@ export const subawardMonitoringTemplate = {
   title: "Subaward monitoring",
   whoReviews:
     "Whoever starts a case cannot review it, so give the Grants manager role to a second person before the first case. An office of one turns this off as an organization owner, on the record.",
-  description:
-    "A subaward under 2 CFR 200.332, from the subrecipient determination to closeout, monitored as its risk calls for.",
+  description,
   object: objectOf("Subaward", "Subawards", "subaward", facts),
   ...installs(definition, ["Grants manager", "Program officer", "Finance director"]),
   form: formOf("subaward", "Subaward", facts),
