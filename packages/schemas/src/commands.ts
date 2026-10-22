@@ -5,7 +5,8 @@ import { checkOverrideReasonKinds } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
 import { NewReturnAsk } from "./return-asks.ts";
 
-/** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
+// Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names.
+
 export const evidenceKinds = ["document", "form_response"] as const;
 export type EvidenceKind = (typeof evidenceKinds)[number];
 
@@ -33,7 +34,6 @@ const CheckOverride = z
     message: "Enter a reason.",
   });
 const checkOverrides = z.array(CheckOverride, { error: giveReasons }).min(1).max(100).optional();
-/** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 /** A request's reference in the system that sent it: the system, its id there, and a link back. */
 const ExternalRef = z.strictObject(
   {
@@ -66,6 +66,7 @@ const CaseCallback = z.strictObject(
   { error: "Give the address to call back." },
 );
 
+/** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z
   .strictObject({
     process_id: rowId,

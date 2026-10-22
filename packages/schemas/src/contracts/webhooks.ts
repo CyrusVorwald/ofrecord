@@ -23,7 +23,10 @@ const webhookUrl = z
     "Enter a full address, such as https://hooks.example.com/ofrecord.",
   );
 
-/** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
+/**
+ * Every event but those about a Draft, a Meeting, a transcript, or a context item, which reach only
+ * their own readers in OfRecord (docs/api-surface.md, Events).
+ */
 const webhookEvent = enumSince(
   z
     .enum(eventTypes)
@@ -37,7 +40,6 @@ const events = z
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 
 const webhookStatuses = ["active", "disabled"] as const;
-/** Why a webhook stopped: its owner turned it off, or its deliveries failed for three days. */
 /**
  * Why a webhook is off: its owner turned it off, its deliveries failed for three days, its receiver
  * answered 410 Gone (Standard Webhooks), or its owner was removed from the Organization. An open
