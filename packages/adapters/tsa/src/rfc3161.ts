@@ -62,14 +62,14 @@ export function rfc3161Timestamps(options: Rfc3161Options): TimestampPort {
 
   /** The first address at a host the profile lists; a refusal naming the certificate otherwise. */
   const listed = (addresses: string[], subject: string): URL | null => {
-    for (const address of addresses) {
-      const target = new URL(address);
-      if (hosts.has(target.hostname.toLowerCase())) return target;
-    }
-    if (addresses.length === 0) return null;
+    // An address the certificate holds that is no URL is none to ask.
+    const usable = addresses.flatMap((address) => URL.parse(address) ?? []);
+    const target = usable.find((u) => hosts.has(u.hostname.toLowerCase()));
+    if (target) return target;
+    if (!usable[0]) return null;
     throw new PortError(
       "provider_error",
-      `The revocation address of ${subject} is at a host the profile does not list: ${new URL(addresses[0] as string).hostname}.`,
+      `The revocation address of ${subject} is at a host the profile does not list: ${usable[0].hostname}.`,
     );
   };
 

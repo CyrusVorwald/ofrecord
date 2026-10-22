@@ -151,4 +151,17 @@ describe("rfc3161 validation data (PAdES B-LT)", () => {
     const listedChain = (await listed.port.timestamp(new Uint8Array(32).fill(4))).chain;
     await expect(listed.port.validationData(listedChain)).rejects.toSatisfy(refusedWith(/revoked/));
   });
+
+  it("passes over a revocation address that is no URL, and refuses a certificate with none usable", async () => {
+    const broken = await served({ authority: { signer: { ocsp: "http://a b/x" } } });
+    const chain = (await broken.port.timestamp(new Uint8Array(32).fill(5))).chain;
+    expect((await broken.port.validationData(chain)).crls).toHaveLength(1);
+    const none = await served({
+      authority: { signer: { ocsp: "http://a b/x", crl: "https://[bad/x" } },
+    });
+    const bare = (await none.port.timestamp(new Uint8Array(32).fill(5))).chain;
+    await expect(none.port.validationData(bare)).rejects.toSatisfy(
+      refusedWith(/names no OCSP responder or CRL/),
+    );
+  });
 });
