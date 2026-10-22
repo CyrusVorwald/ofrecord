@@ -1,8 +1,10 @@
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
+import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
+import { CheckCircle2Icon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { ActorName } from "@/components/actor-name";
@@ -10,6 +12,8 @@ import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { RelativeTime, TimeTip } from "@/components/list-rows";
+import { caseOptions } from "@/lib/case";
+import { earlierVersionOf, resolvedLine } from "@/lib/comment-threads";
 import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
@@ -90,6 +94,17 @@ export function CommentFeed({
   const mayComment = useMayComment(place.projectId) && !readOnly;
   const { actor } = useSession();
   const deletes = useDeleteComment(place);
+  const resolve = useResolveThread(place);
+  // The resolved threads the reader opened in place, as Linear's folded thread opens.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const open = (id: string, on: boolean) =>
+    setOpened((was) => {
+      const next = new Set(was);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const earlier = useEarlierVersions(place);
   // A delete held under its toast shows at once, as the server will show it, also where the store
   // does not hold the comment.
   const comments = listed.map((comment) =>
@@ -117,6 +132,10 @@ export function CommentFeed({
       key={comment.id}
       place={place}
       comment={comment}
+      earlier={earlier(comment.body)}
+      {...(mayComment && comment.parent_comment_id === null && !comment.pending
+        ? { onResolve: (resolved: boolean) => resolve(comment, resolved) }
+        : {})}
       mayComment={mayComment}
       highlighted={anchor.highlighted === comment.id}
       outlined={outlined === comment.id}
@@ -149,50 +168,67 @@ export function CommentFeed({
   const [since, setSince] = useState(readThrough);
   if (since === undefined && readThrough !== undefined) setSince(readThrough);
   const fresh = firstNew(shown, actor.id, since);
+  type Thread = Extract<FeedItem, { kind: "comment" }>;
+  /** A resolved thread folded to its line. */
+  const foldedRow = (item: Thread) => (
+    <li key={item.comment.id} className="py-2">
+      <ResolvedThread
+        id={item.comment.id}
+        resolver={item.comment.resolved_by_actor_id ?? null}
+        comments={1 + item.replies.length}
+        onOpen={() => open(item.comment.id, true)}
+      />
+    </li>
+  );
+  /** A thread open: its first comment, its replies, and the field to reply. */
+  const threadRow = (item: Thread) => (
+    <li key={item.comment.id} className="flex flex-col gap-3 py-3">
+      {item.comment.resolved_at && (
+        <CollapseThread id={item.comment.id} onCollapse={() => open(item.comment.id, false)} />
+      )}
+      {fresh === item.comment.id && newRule}
+      {row(
+        item.comment,
+        mayComment && !item.comment.pending ? () => setReplying(item.comment.id) : undefined,
+      )}
+      {(item.replies.length > 0 || replying === item.comment.id) && (
+        <div className="ml-6 flex flex-col gap-3 border-l pl-4">
+          {item.replies.map((reply) => (
+            <Fragment key={reply.id}>
+              {fresh === reply.id && newRule}
+              {row(reply)}
+            </Fragment>
+          ))}
+          {mayComment && (
+            <CommentComposer
+              key={`${item.comment.id}-${replying === item.comment.id}`}
+              place={place}
+              parentId={item.comment.id}
+              standing={replying !== item.comment.id}
+              onEditLast={editLast([item.comment, ...item.replies])}
+              {...(replying === item.comment.id
+                ? {
+                    onClose: () => {
+                      setReplying(null);
+                      focusShown(document.getElementById(rowId(item.comment.id)));
+                    },
+                  }
+                : {})}
+            />
+          )}
+        </div>
+      )}
+    </li>
+  );
   return (
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col divide-y">
         {folded(items).map((item) =>
-          item.kind !== "comment" ? (
-            entryRow(item, reasonOf)
-          ) : (
-            <li key={item.comment.id} className="flex flex-col gap-3 py-3">
-              {fresh === item.comment.id && newRule}
-              {row(
-                item.comment,
-                mayComment && !item.comment.pending
-                  ? () => setReplying(item.comment.id)
-                  : undefined,
-              )}
-              {(item.replies.length > 0 || replying === item.comment.id) && (
-                <div className="ml-6 flex flex-col gap-3 border-l pl-4">
-                  {item.replies.map((reply) => (
-                    <Fragment key={reply.id}>
-                      {fresh === reply.id && newRule}
-                      {row(reply)}
-                    </Fragment>
-                  ))}
-                  {mayComment && (
-                    <CommentComposer
-                      key={`${item.comment.id}-${replying === item.comment.id}`}
-                      place={place}
-                      parentId={item.comment.id}
-                      standing={replying !== item.comment.id}
-                      onEditLast={editLast([item.comment, ...item.replies])}
-                      {...(replying === item.comment.id
-                        ? {
-                            onClose: () => {
-                              setReplying(null);
-                              focusShown(document.getElementById(rowId(item.comment.id)));
-                            },
-                          }
-                        : {})}
-                    />
-                  )}
-                </div>
-              )}
-            </li>
-          ),
+          item.kind !== "comment"
+            ? entryRow(item, reasonOf)
+            : item.comment.resolved_at && !opened.has(item.comment.id)
+              ? foldedRow(item)
+              : threadRow(item),
         )}
       </ol>
       {more}
@@ -299,9 +335,15 @@ function CommentRow({
   onReply,
   onDelete,
   deleteError,
+  earlier,
+  onResolve,
 }: {
   place: CommentPlace;
   comment: Comment;
+  /** Why its citation is of an earlier version, which its mark's tooltip says; null when it is not. */
+  earlier: string | null;
+  /** Resolves or reopens its thread, on a thread's first comment. */
+  onResolve?: (resolved: boolean) => void;
   mayComment: boolean;
   highlighted: boolean;
   /** Outlined in the accent: the comment a notice is about. */
@@ -378,6 +420,7 @@ function CommentRow({
               <RelativeTime at={comment.created_at} inside />
             </a>
           </TimeTip>
+          <EarlierVersion earlier={earlier} />
           {editedAt && (
             <DisclosureTrigger title={formatDateTime(editedAt)}>Edited</DisclosureTrigger>
           )}
@@ -391,6 +434,7 @@ function CommentRow({
             actions={[
               ...(onReply ? [{ label: "Reply", run: onReply, opens: true }] : []),
               ...(editable ? [{ label: "Edit", run: onEdit, opens: true }] : []),
+              ...resolveActions(comment, onResolve),
               { label: "Copy link", run: copy },
               ...(deletable
                 ? [
@@ -426,6 +470,117 @@ function CommentRow({
       {deleteError && <ErrorMessage error={deleteError} />}
     </Collapsible>
   );
+}
+
+/**
+ * "On an earlier version" beside a comment whose citation the case has moved past, as GitHub's
+ * "Outdated", with why in its tooltip and to a screen reader (wave 7, CMP-6).
+ */
+function EarlierVersion({ earlier }: { earlier: string | null }) {
+  if (!earlier) return null;
+  return (
+    <Tip label={earlier}>
+      <span className="text-xs text-warning">
+        On an earlier version
+        <span className="sr-only">. {earlier}</span>
+      </span>
+    </Tip>
+  );
+}
+
+/** Resolve thread, or Reopen thread once resolved, on a thread's first comment (Linear's words). */
+const resolveActions = (comment: Comment, onResolve?: (resolved: boolean) => void) =>
+  !onResolve
+    ? []
+    : [
+        comment.resolved_at
+          ? { label: "Reopen thread", run: () => onResolve(false) }
+          : { label: "Resolve thread", run: () => onResolve(true) },
+      ];
+
+/**
+ * A resolved thread folded to one line (wave 7, CMP-6), as Linear folds one: who resolved it and how
+ * many comments it holds, which opens the thread in place.
+ */
+function ResolvedThread({
+  id,
+  resolver,
+  comments,
+  onOpen,
+}: {
+  id: string;
+  resolver: string | null;
+  comments: number;
+  onOpen: () => void;
+}) {
+  const nameOf = useActorNames();
+  return (
+    <button
+      type="button"
+      id={rowId(id)}
+      aria-expanded={false}
+      onClick={onOpen}
+      className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
+    >
+      <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
+      {resolvedLine((resolver && nameOf(resolver)) || "someone", comments)}
+    </button>
+  );
+}
+
+/** A resolved thread opened in place, folded again by Collapse. */
+function CollapseThread({ id, onCollapse }: { id: string; onCollapse: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded
+      onClick={() => {
+        onCollapse();
+        requestAnimationFrame(() => focusShown(document.getElementById(rowId(id))));
+      }}
+      className="flex w-fit items-center gap-2 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
+    >
+      <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
+      Resolved · Collapse
+    </button>
+  );
+}
+
+/**
+ * Resolving a thread, a soft write shown at once in the store, with Undo in its toast, as Linear's
+ * Resolve thread is undone (wave 7, CMP-6).
+ */
+function useResolveThread(place: CommentPlace) {
+  const { actor } = useSession();
+  const write = useWrite("resolve-comment", {
+    invalidates: [commentList(place.subject).queryKey],
+    store: {
+      model: "comment",
+      edit: (store, { comment_id, resolved }) =>
+        store.update(comment_id, (c) => ({
+          ...(c as Comment),
+          resolved_at: resolved ? new Date().toISOString() : null,
+          resolved_by_actor_id: resolved ? actor.id : null,
+        })),
+    },
+  });
+  return (comment: Comment, resolved: boolean) => {
+    write.mutate({ comment_id: comment.id, resolved });
+    say(resolved ? "Resolved the thread" : "Reopened the thread", {
+      undo: () => write.mutate({ comment_id: comment.id, resolved: !resolved }),
+    });
+  };
+}
+
+/** Why a comment's citation is of an earlier version, from the case's evidence; none off a case. */
+function useEarlierVersions(place: CommentPlace) {
+  const caseId = "case_id" in place.subject ? place.subject.case_id : "";
+  const evidence = useQuery({
+    ...caseOptions(place.projectId ?? "", caseId),
+    enabled: caseId !== "" && place.projectId !== undefined,
+    select: (detail) => detail.evidence,
+  }).data;
+  return (body: string | null) => (evidence ? earlierVersionOf(body, evidence) : null);
 }
 
 /**

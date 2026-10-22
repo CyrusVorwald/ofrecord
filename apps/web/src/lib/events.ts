@@ -91,6 +91,8 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
+  "comment.resolved": commentChanged,
+  "comment.unresolved": commentChanged,
   // A view's events reach its owner, and the Project while it is or was shared; the store holds the
   // Views.
   "view.created": () => [],

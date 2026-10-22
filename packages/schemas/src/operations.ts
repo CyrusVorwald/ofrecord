@@ -973,6 +973,12 @@ export const operations = {
     confirmation: "Delete the comment.",
     sensitive: true,
   },
+  "resolve-comment": {
+    method: "POST",
+    path: "/comments/{comment_id}/resolve",
+    pathFields: ["comment_id"],
+    permissions: ["project.write"],
+  },
   "mark-case-read": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/read",

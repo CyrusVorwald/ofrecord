@@ -94,6 +94,40 @@ export const commentVersions = pgTable(
 );
 
 /**
+ * Each time a thread was resolved or reopened (wave 7, CMP-6), append-only, as Linear's and GitHub's
+ * resolve a conversation: the thread's state as of an instant is its newest row by then, so a read
+ * as of then and the Audit package see it as it stood. The Case or Record is copied from the
+ * Comment, so a row is read as its Comment is.
+ */
+export const commentResolutions = pgTable(
+  "comment_resolutions",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id"),
+    caseId: uuid("case_id"),
+    recordId: uuid("record_id"),
+    /** The thread's first comment. */
+    commentId: uuid("comment_id").notNull(),
+    /** Resolved, or reopened. */
+    resolved: boolean("resolved").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("comment_resolutions", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.commentId, (): Scoped => comments),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.recordId, (): Scoped => records),
+      c.check("subject", sql`(${t.caseId} is not null) <> (${t.recordId} is not null)`),
+      c.index(t.commentId, t.createdAt),
+    ];
+  },
+);
+
+/**
  * How far a Member has read a Case's comments (docs/data-model.md, Collaboration): one row per
  * Case and Actor, whose `read_through` only moves forward and is the only column that changes.
  */

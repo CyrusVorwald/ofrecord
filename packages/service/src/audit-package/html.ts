@@ -888,7 +888,12 @@ function commentRow(x: PrintedComment, actorName: (id: string) => string): strin
     x.body === null
       ? deletedText(x, reply, actorName)
       : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${html(x.body)}${editedHtml(x, html)}`;
-  return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), text]);
+  // A thread resolved by the instant says so under its first comment (wave 7, CMP-6).
+  const resolved =
+    x.resolved_at && x.resolved_by_actor_id
+      ? `<p class="muted">${e(`${actorName(x.resolved_by_actor_id)} resolved the thread at ${when(x.resolved_at)}.`)}</p>`
+      : "";
+  return row([e(when(x.created_at)), e(actorName(x.author_actor_id)), `${text}${resolved}`]);
 }
 
 function collaborationSection({ c, actorName, asOf }: CaseView): string {

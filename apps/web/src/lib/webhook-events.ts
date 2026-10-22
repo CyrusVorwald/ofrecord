@@ -61,6 +61,8 @@ const labels: Labelled = {
   "comment.created": "A comment was written",
   "comment.updated": "A comment was edited",
   "comment.deleted": "A comment was deleted",
+  "comment.resolved": "A comment thread was resolved",
+  "comment.unresolved": "A comment thread was reopened",
   "view.created": "A view was made",
   "view.updated": "A view was edited",
   "view.deleted": "A view was deleted",
@@ -120,7 +122,16 @@ const groups: [string, WebhookEvent[]][] = [
     ],
   ],
   ["Records", ["record.created", "record.updated", "record.archived"]],
-  ["Comments", ["comment.created", "comment.updated", "comment.deleted"]],
+  [
+    "Comments",
+    [
+      "comment.created",
+      "comment.updated",
+      "comment.deleted",
+      "comment.resolved",
+      "comment.unresolved",
+    ],
+  ],
   ["Pages", ["page.changed"]],
   ["Views", ["view.created", "view.updated", "view.deleted"]],
   [

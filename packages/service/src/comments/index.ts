@@ -136,7 +136,12 @@ async function insertVersion(ctx: OperationContext, c: Commented, id: string, bo
 }
 
 const commentEvent = (
-  type: "comment.created" | "comment.updated" | "comment.deleted",
+  type:
+    | "comment.created"
+    | "comment.updated"
+    | "comment.deleted"
+    | "comment.resolved"
+    | "comment.unresolved",
   c: Commented,
 ): OutboundEvent => ({
   type,
@@ -375,6 +380,35 @@ const deleteComment = implement(contracts.deleteComment, {
   },
 });
 
+/**
+ * A thread resolved or reopened (wave 7, CMP-6), by anyone who may write on its subject, as Linear's
+ * Resolve thread is anyone's: on its first comment, under the Comment's row lock, appended with who
+ * and when so the thread reads as it stood at any instant. A thread already in that state writes
+ * nothing.
+ */
+const resolveComment = implement(contracts.resolveComment, {
+  scope: "handler",
+  async handler(ctx, input) {
+    await ctx.tx.execute(sql`SELECT 1 FROM comments WHERE id = ${input.comment_id} FOR UPDATE`);
+    const found = await loadComment(ctx, input.comment_id);
+    ctx.require("project.write", found.project_id);
+    if (found.parent_comment_id)
+      throw invalidFields([
+        { path: ["comment_id"], message: "Resolve the first comment of the thread." },
+      ]);
+    await refuseArchived(ctx.tx, found.project_id);
+    if ((found.resolved_at != null) === input.resolved) return found;
+    const c = commented(found.id, found);
+    await ctx.tx.execute(
+      sql`INSERT INTO comment_resolutions (id, organization_id, project_id, case_id, record_id, comment_id, resolved, created_at, created_by_actor_id)
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${c.projectId}, ${c.caseId}, ${c.recordId}, ${c.id}, ${input.resolved},
+                  GREATEST(${ctx.now}::timestamptz, (SELECT max(created_at) FROM comment_resolutions WHERE comment_id = ${c.id}) + interval '1 microsecond'), ${ctx.actor.id})`,
+    );
+    ctx.emit([commentEvent(input.resolved ? "comment.resolved" : "comment.unresolved", c)]);
+    return loadComment(ctx, c.id);
+  },
+});
+
 export const commentOperations = [
   createComment,
   listComments,
@@ -382,4 +416,5 @@ export const commentOperations = [
   updateComment,
   listCommentVersions,
   deleteComment,
+  resolveComment,
 ];

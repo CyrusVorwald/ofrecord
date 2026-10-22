@@ -65,6 +65,71 @@ describe.skipIf(!hasDatabase())("comments", () => {
     );
   });
 
+  it("resolves and reopens a thread on its first comment, kept so it reads as it stood (CMP-6)", async () => {
+    type Row = {
+      id: string;
+      resolved_at: string | null;
+      resolved_by_actor_id: string | null;
+    };
+    const started = await h.startPurchase({ amount: "500", vendor: "Resolve" });
+    const caseId = started.case.id;
+    const first = await h.run<Row>("create-comment", "requester", {
+      id: uuidv7(),
+      case_id: caseId,
+      body: "Is this the only quote?",
+    });
+    const reply = await h.run<Row>("create-comment", "admin", {
+      id: uuidv7(),
+      case_id: caseId,
+      parent_comment_id: first.id,
+      body: "Yes.",
+    });
+    expect(first.resolved_at).toBeNull();
+    const before = h.clock.now();
+    h.clock.advance(60_000);
+    // Anyone who writes on the case resolves it, not only its author.
+    const resolved = await h.run<Row>("resolve-comment", "admin", {
+      comment_id: first.id,
+      resolved: true,
+    });
+    expect(resolved.resolved_at).not.toBeNull();
+    expect(resolved.resolved_by_actor_id).toBe(h.people.admin.id);
+    // Again changes nothing; a reply is no thread's first comment.
+    const again = await h.run<Row>("resolve-comment", "admin", {
+      comment_id: first.id,
+      resolved: true,
+    });
+    expect(again.resolved_at).toBe(resolved.resolved_at);
+    await expect(
+      h.run("resolve-comment", "admin", { comment_id: reply.id, resolved: true }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    const listed = await h.run<{ items: Row[] }>("list-comments", "requester", { case_id: caseId });
+    expect(listed.items.find((c) => c.id === first.id)?.resolved_by_actor_id).toBe(
+      h.people.admin.id,
+    );
+    // As of before, it was open; reopened, it is open now, and both acts are in the audit log.
+    const then = await h.run<{ items: Row[] }>("list-comments", "requester", {
+      case_id: caseId,
+      as_of: before.toISOString(),
+    });
+    expect(then.items.find((c) => c.id === first.id)?.resolved_at).toBeNull();
+    h.clock.advance(60_000);
+    const reopened = await h.run<Row>("resolve-comment", "requester", {
+      comment_id: first.id,
+      resolved: false,
+    });
+    expect(reopened.resolved_at).toBeNull();
+    const types = await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`SELECT type FROM events WHERE subject_id = ${first.id} AND type LIKE 'comment.%resolved' ORDER BY sequence`,
+      ),
+    );
+    expect(types.rows.map((r) => (r as { type: string }).type)).toEqual([
+      "comment.resolved",
+      "comment.unresolved",
+    ]);
+  });
+
   it("keeps a comment id the client minted, and refuses one already taken", async () => {
     const object = await h.run<{ id: string }>("create-object", "admin", {
       project_id: h.organization.projectId,

@@ -35,6 +35,7 @@ it("keeps every reviewed append-only table append-only", () => {
     "audit_package_cases",
     "audit_package_renewals",
     "comment_versions",
+    "comment_resolutions",
     "audit_events",
     "events",
     "chat_interactions",
@@ -471,6 +472,12 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     const id = project().commentVersionId;
     expect(await admin().updater("comment_versions", id)("body = 'x'")).toBe(DENIED);
     expect(await admin().state("DELETE FROM comment_versions WHERE id = $1", [id])).toBe(DENIED);
+  });
+
+  it("keeps every resolve and reopen of a thread as written", async () => {
+    const id = project().commentResolutionId;
+    expect(await admin().updater("comment_resolutions", id)("resolved = false")).toBe(DENIED);
+    expect(await admin().state("DELETE FROM comment_resolutions WHERE id = $1", [id])).toBe(DENIED);
   });
 
   it("revokes a role grant once and changes nothing else", async () => {

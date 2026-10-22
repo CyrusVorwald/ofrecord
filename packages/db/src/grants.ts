@@ -273,6 +273,8 @@ export const tableGrants = {
     freeze: [],
   },
   comment_versions: { policy: "nullable_project", update: [], delete: false, freeze: [] },
+  /** Append-only: a thread's state is its newest row (wave 7, CMP-6). */
+  comment_resolutions: { policy: "nullable_project", update: [], delete: false, freeze: [] },
   /** `read_through`, forward only by trigger: how far a Member has read a Case's comments. */
   case_reads: { policy: "home", update: ["read_through"], delete: false },
   /**

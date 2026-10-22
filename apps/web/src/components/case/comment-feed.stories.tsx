@@ -11,6 +11,7 @@ import {
   caseQueries,
   comment,
   commenter,
+  evidence,
   historyEntry,
   mockApi,
   offline,
@@ -19,8 +20,11 @@ import {
   projectAdministrator,
   sent,
   session,
+  storyCase,
 } from "@/testing/stories";
 import { CommentFeed } from "./comment-feed";
+
+const DOC = "0190a000-0000-7000-8000-0000000d0c01";
 
 const started = historyEntry({
   id: "0190a000-0000-7000-8000-000000000f01",
@@ -229,7 +233,10 @@ export const NewSinceRead: Story = {
   },
 };
 
-/** The actions: Reply on the first comment of a thread, Copy link, and Delete for its author. */
+/**
+ * The actions: Reply and Resolve thread on the first comment of a thread, Copy link, and Delete for
+ * its author.
+ */
 export const ActionsOpen: Story = {
   name: "Actions open",
   args: { comments: [mine] },
@@ -244,7 +251,7 @@ export const ActionsOpen: Story = {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Reply", "Edit", "Copy link", "Delete"]);
+    ).toEqual(["Reply", "Edit", "Resolve thread", "Copy link", "Delete"]);
   },
 };
 
@@ -625,5 +632,125 @@ export const Saving: Story = {
     ).toContain("Saving");
     await expect(article).toHaveTextContent("Sentinel the new body.");
     await expect(within(article).queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  },
+};
+
+const resolvedRoot = comment(3, {
+  body: "Sentinel is this the only quote?",
+  resolved_at: "2026-09-27T09:00:00.000Z",
+  resolved_by_actor_id: people.ada.id,
+});
+const resolvedReply = comment(4, {
+  author_actor_id: people.ada.id,
+  parent_comment_id: resolvedRoot.id,
+  body: "Sentinel yes, the lowest of three.",
+});
+
+/**
+ * A resolved thread folds to one line, who resolved it and how many comments it holds, as Linear's
+ * does; it opens in place and folds again with Collapse, and its menu offers Reopen thread (CMP-6).
+ */
+export const ResolvedThread: Story = {
+  name: "Resolved thread",
+  args: { comments: [resolvedRoot, resolvedReply] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(canvas.queryByText("Sentinel is this the only quote?")).toBeNull();
+    const line = canvas.getByRole("button", { name: /^Resolved by Ada Approver · 2 comments$/ });
+    await expect(line).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(line);
+    await expect(canvas.getByText("Sentinel is this the only quote?")).toBeVisible();
+    await expect(canvas.getByText("Sentinel yes, the lowest of three.")).toBeVisible();
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Rowan Reviewer",
+      }),
+    );
+    const menu = await within(document.body).findByRole("menu");
+    await expect(
+      await within(menu).findByRole("menuitem", { name: "Reopen thread" }),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: "Resolved · Collapse" }));
+    await expect(canvas.queryByText("Sentinel is this the only quote?")).toBeNull();
+  },
+};
+
+const resolves: unknown[] = [];
+
+/** Resolve thread sends the soft write, folds the thread at once, and its toast offers Undo. */
+export const ResolveAThread: Story = {
+  name: "Resolve a thread",
+  args: { comments: [comment(5)] },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/comments\/.*\/resolve$/,
+        (request, body) => {
+          resolves.push({ path: new URL(request.url).pathname, body });
+          return json(200, {
+            ...comment(5),
+            resolved_at: body.resolved ? "2026-09-27T09:00:00.000Z" : null,
+            resolved_by_actor_id: people.ada.id,
+          });
+        },
+      ],
+    ]),
+  play: async ({ canvasElement, userEvent }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: "Actions for the comment by Rowan Reviewer",
+      }),
+    );
+    const menu = await within(document.body).findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Resolve thread" }));
+    await waitFor(() =>
+      expect(resolves.at(-1)).toEqual({
+        path: `/api/v1/comments/${comment(5).id}/resolve`,
+        body: { resolved: true },
+      }),
+    );
+    await expect(await within(document.body).findByRole("button", { name: "Undo" })).toBeVisible();
+  },
+};
+
+/**
+ * A comment citing a version the case has moved past says "On an earlier version", as GitHub's
+ * "Outdated", why in its tooltip (CMP-6).
+ */
+export const OnAnEarlierVersion: Story = {
+  name: "On an earlier version",
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      [listKey, { items: [], next_cursor: null }],
+      [
+        keys.caseDetail(CASE_ID),
+        storyCase({
+          evidence: [
+            evidence(7, {
+              document_version_id: DOC,
+              document_name: "Quote",
+              superseded_by_evidence_id: "0190a000-0000-7000-8000-0000000e0008",
+              superseded_sentence: "Sentinel the quote was replaced by a newer version.",
+            }),
+          ],
+        }),
+      ],
+    ],
+  },
+  args: {
+    comments: [
+      comment(6, { body: `See [the quote, version 1](cite:document_version/${DOC}).` }),
+      comment(7, { author_actor_id: people.ada.id }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const cited = row(canvasElement, "Rowan Reviewer");
+    await expect(await within(cited).findByText("On an earlier version")).toBeVisible();
+    await expect(
+      within(cited).getByText(/Sentinel the quote was replaced by a newer version\./),
+    ).toBeInTheDocument();
+    await expect(within(canvasElement).getAllByText("On an earlier version")).toHaveLength(1);
   },
 };

@@ -28,6 +28,8 @@ const SyncEvent = z
     type: enumSince(z.enum(eventTypes), {
       "case.requirement_unattended": "2026-10-21",
       "record.archived": "2026-10-21",
+      "comment.resolved": "2026-10-21",
+      "comment.unresolved": "2026-10-21",
     }),
     subject_id: z.string(),
     project_id: z.string().nullable(),

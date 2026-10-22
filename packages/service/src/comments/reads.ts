@@ -9,13 +9,19 @@ import { uuidArray } from "../sql.ts";
 
 /**
  * The Comments with their body as of an instant (now when null): the newest version by then, as
- * `body_at` and `current_body`, beside the Comment's own columns.
+ * `body_at` and `current_body`, and its thread's newest resolve or reopen by then (`res`, wave 7
+ * CMP-6), beside the Comment's own columns.
  */
 export const commentsAt = (at: Date | null) =>
   sql`comments LEFT JOIN LATERAL (
         SELECT v.body AS current_body, v.created_at AS body_at FROM comment_versions v
          WHERE v.comment_id = comments.id AND (${at}::timestamptz IS NULL OR v.created_at <= ${at}::timestamptz)
-         ORDER BY v.created_at DESC, v.id DESC LIMIT 1) v ON true`;
+         ORDER BY v.created_at DESC, v.id DESC LIMIT 1) v ON true
+      LEFT JOIN LATERAL (
+        SELECT r.resolved, r.created_at AS resolution_at, r.created_by_actor_id AS resolution_by
+          FROM comment_resolutions r
+         WHERE r.comment_id = comments.id AND (${at}::timestamptz IS NULL OR r.created_at <= ${at}::timestamptz)
+         ORDER BY r.created_at DESC, r.id DESC LIMIT 1) res ON true`;
 
 /**
  * The columns as of an instant (docs/api-surface.md, `as_of`), now when null: a Comment deleted
@@ -29,7 +35,9 @@ export const columnsAsOf = (at: Date | null) => {
       CASE WHEN ${deletedBy} THEN NULL ELSE current_body END AS body, author_actor_id, channel,
       CASE WHEN ${deletedBy} THEN deleted_at END AS deleted_at,
       CASE WHEN ${deletedBy} THEN deleted_by_actor_id END AS deleted_by_actor_id,
-      CASE WHEN NOT ${deletedBy} AND body_at > created_at THEN body_at END AS edited_at, created_at`;
+      CASE WHEN NOT ${deletedBy} AND body_at > created_at THEN body_at END AS edited_at, created_at,
+      CASE WHEN res.resolved THEN res.resolution_at END AS resolved_at,
+      CASE WHEN res.resolved THEN res.resolution_by END AS resolved_by_actor_id`;
 };
 export const createdBy = (at: Date | null) =>
   sql`(${at}::timestamptz IS NULL OR created_at <= ${at}::timestamptz)`;
