@@ -19,8 +19,8 @@ import type { PdfTextAnswer, PdfTextJob } from "./pdf-text.worker.ts";
  * unread.
  */
 export interface LocalDocumentProcessingOptions {
-  /** A larger PDF answers unsupported without being parsed. Default 64 MiB. */
-  maxPdfBytes?: number;
+  /** A larger PDF answers unsupported without being parsed: the product's limit, which the profile passes. */
+  maxPdfBytes: number;
   /** How long one PDF may take. Default 30 seconds. */
   timeoutMs?: number;
   /** A PDF with more pages answers unsupported. Default 2000. */
@@ -35,9 +35,9 @@ const UNSUPPORTED = { unsupported: true } as const;
 const workerUrl = new URL("./pdf-text.worker.ts", import.meta.url);
 
 export function localDocumentProcessing(
-  options: LocalDocumentProcessingOptions = {},
+  options: LocalDocumentProcessingOptions,
 ): DocumentProcessingPort {
-  const maxPdfBytes = options.maxPdfBytes ?? 64 * 1024 * 1024;
+  const { maxPdfBytes } = options;
   const timeoutMs = options.timeoutMs ?? 30_000;
   const maxPages = options.maxPages ?? 2000;
   const maxHeapMb = options.maxHeapMb ?? 512;

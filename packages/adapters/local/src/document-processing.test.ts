@@ -35,9 +35,12 @@ vi.mock("node:worker_threads", async (importOriginal) => {
  */
 vi.setConfig({ testTimeout: 30_000 });
 
+/** The byte limit the profile passes, as the product's PDF read limit sets it. */
+const maxPdfBytes = 64 * 1024 * 1024;
+
 documentProcessingContract(
   "local",
-  async () => localDocumentProcessing(),
+  async () => localDocumentProcessing({ maxPdfBytes }),
   async (limits) => localDocumentProcessing(limits),
 );
 
@@ -50,7 +53,7 @@ describe("local document processing", () => {
   it("reads a PDF's text under node --watch, whose threads post messages of their own", async () => {
     threads.watchMode = true;
     try {
-      const answer = await localDocumentProcessing().extractText(pdf([["Under watch"]]));
+      const answer = await localDocumentProcessing({ maxPdfBytes }).extractText(pdf([["Under watch"]]));
       expect(answer).toEqual({ text: "Under watch" });
     } finally {
       threads.watchMode = false;
@@ -58,7 +61,7 @@ describe("local document processing", () => {
   });
 
   it("answers unsupported for a PDF over the page limit and reads one at the limit", async () => {
-    const processing = localDocumentProcessing({ maxPages: 2 });
+    const processing = localDocumentProcessing({ maxPdfBytes, maxPages: 2 });
     expect(await processing.extractText(pdf([["One"], ["Two"], ["Three"]]))).toEqual({
       unsupported: true,
     });
@@ -68,7 +71,7 @@ describe("local document processing", () => {
   });
 
   it("answers unsupported for bytes that are not a PDF at all", async () => {
-    const processing = localDocumentProcessing();
+    const processing = localDocumentProcessing({ maxPdfBytes });
     expect(
       await processing.extractText({
         body: streamOf(new TextEncoder().encode("hello")),
@@ -78,7 +81,7 @@ describe("local document processing", () => {
   });
 
   it("parses at most two PDFs at once and answers every one", async () => {
-    const processing = localDocumentProcessing();
+    const processing = localDocumentProcessing({ maxPdfBytes });
     threads.peak = 0;
     const before = threads.started;
     const answers = await Promise.all(
@@ -91,7 +94,7 @@ describe("local document processing", () => {
   });
 
   it("reads a waiting PDF only in its turn, so at most two are held at once", async () => {
-    const processing = localDocumentProcessing();
+    const processing = localDocumentProcessing({ maxPdfBytes });
     let read = 0;
     let peak = 0;
     const before = threads.ended;
@@ -123,7 +126,7 @@ describe("local document processing", () => {
   });
 
   it("takes the limit as an option, and a body that fails gives its turn back", async () => {
-    const processing = localDocumentProcessing({ maxConcurrentPdfs: 1 });
+    const processing = localDocumentProcessing({ maxPdfBytes, maxConcurrentPdfs: 1 });
     threads.peak = 0;
     await Promise.all([1, 2].map((i) => processing.extractText(pdf([[`One ${i}`]]))));
     expect(threads.peak).toBe(1);
