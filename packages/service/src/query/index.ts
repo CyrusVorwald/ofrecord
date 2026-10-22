@@ -210,7 +210,9 @@ export async function checkedFilter(
     filters: [{ filter: query.filter, path: query.path }],
     asOf: null,
   });
-  return { filter: filters[0] ?? query.filter, catalog };
+  // One filter in, one out.
+  const [filter] = filters as [QueryFilter];
+  return { filter, catalog };
 }
 
 /**
