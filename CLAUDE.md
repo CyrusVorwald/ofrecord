@@ -56,6 +56,7 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 - Client: the web build fails if the built client ships zod, contract text, or an address of another origin it does not name, or is over its load budget (`tools/check-client.ts`).
 - Determinism: Audit package and `as_of` reads generated twice and diffed.
 - Tools: each script in `tools` has its own test under `pnpm test:tools`, run against fixtures in a temporary repository. A third-party tool is tested only where this repository's configuration decides the outcome: Biome's overrides and plugins, knip's `includeEntryExports`, and jscpd's ignore list.
+- Model adapters: what an adapter sends but the submitted state (its system text, schema, limits, or a vendor's translation) is held per adapter version by a SHA-256 in its `src/fingerprints.json`, which a test compares with what it sends. A change fails until the version is raised and its digest added, since each version is what DECISIONS.md measured (ADR 0009, section 3). No snapshot holds it: `vitest -u` would rewrite one with the version unchanged.
 - Test helpers and vitest are imported by tests only, enforced by Biome.
 - `OFRECORD_TEST_WORKERS` caps the workers of every test runner when several worktrees test at once (`testWorkers()` in `packages/typescript-config/test-workers.ts`; each config's comment says how it splits the cap). Unset, each runner keeps its own default, so CI does not set it; `pnpm test` reads it from the shell, not `.env`.
 
