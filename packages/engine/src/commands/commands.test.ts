@@ -4,9 +4,10 @@ import {
   historyCommands,
   type ProcessDefinition,
   type Requirement,
+  type RuleTable,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { normalizeRequirement } from "../definition.ts";
+import { normalize, normalizeRequirement } from "../definition.ts";
 import { definitionSentences } from "../definition-sentences.ts";
 import { consequence, difference } from "../difference.ts";
 import { commandPermissions } from "../evaluate/actions.ts";
@@ -29,6 +30,7 @@ import {
   okAt,
   reassignment,
 } from "../fixtures/state.ts";
+import { largeOrNew, vendorRisk, withTable } from "../fixtures/tables.ts";
 import { closedReason, reassignedRequirements } from "../projections.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState, Delegation } from "../state.ts";
@@ -1691,6 +1693,47 @@ describe("tightened", () => {
     expect(cases.map(([prior, next]) => tightened(spec(prior), spec(next)))).toEqual(
       cases.map((c) => c[2]),
     );
+  });
+
+  it("marks a requirement whose rule table changes what it decides", () => {
+    const legalOf = (definition: ProcessDefinition) => {
+      const r = normalize(definition).requirements.get("legal");
+      if (!r) throw new Error("legal is missing");
+      return r;
+    };
+    const before = legalOf(withTable());
+    const other = { ...vendorRisk, id: "other", name: "Other risk" };
+    const changed = (d: ProcessDefinition) => tightened(before, legalOf(d));
+    expect(changed(withTable({ hit: "unique" }))).toBe(true);
+    expect(changed(withTable())).toBe(false);
+    // What decides the result does: the inputs it reads, a rule's test or result, the otherwise.
+    expect(changed(withTable({ inputs: [{ attribute: "vendor" }, { attribute: "amount" }] }))).toBe(
+      true,
+    );
+    const [first, ...rest] = vendorRisk.rules;
+    if (!first) throw new Error("the table has no rules");
+    expect(changed(withTable({ rules: [{ ...first, result: "low" }, ...rest] }))).toBe(true);
+    expect(
+      changed(withTable({ rules: [{ ...first, when: [[{ op: ">=", value: 1 }], "-"] }, ...rest] })),
+    ).toBe(true);
+    expect(changed(withTable({ output: { name: "Risk", otherwise: "high" } }))).toBe(true);
+    // Only what decides the result counts: a name, a reason, a policy, or the tables' order does not.
+    const reworded = vendorRisk.rules.map((r) => ({ ...r, reason: "Reworded." }));
+    for (const patch of [
+      { name: "Renamed risk", output: { name: "Level", otherwise: "standard" } },
+      { rules: reworded, cites: ["procurement-policy"] },
+    ])
+      expect(changed(withTable(patch))).toBe(false);
+    const both = (tables: RuleTable[]) => ({ ...withTable(), tables });
+    expect(changed(both([other, vendorRisk]))).toBe(false);
+    expect(changed(both([vendorRisk, { ...other, hit: "unique" }]))).toBe(false);
+    const unique = legalOf(withTable({ hit: "unique" }));
+    expect(
+      tightened(unique, legalOf({ ...withTable(), tables: [{ ...vendorRisk, hit: undefined }] })),
+    ).toBe(false);
+    expect(changed(withTable({}, largeOrNew))).toBe(true);
+    const composed = legalOf(withTable({}, largeOrNew));
+    expect(tightened(composed, legalOf(withTable({}, { not: largeOrNew })))).toBe(true);
   });
 });
 
