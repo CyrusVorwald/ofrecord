@@ -1,3 +1,7 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   type Exchange,
@@ -6,6 +10,7 @@ import {
   liveEnvironment,
   recordingFetch,
   replayExchanges,
+  writeExchanges,
 } from "./exchanges.ts";
 
 const file: ExchangeFile = {
@@ -68,6 +73,118 @@ describe("vendor exchanges", () => {
       },
     ]);
     expect(JSON.stringify(into)).not.toMatch(/secret/);
+  });
+
+  /** What `recordingFetch` records of one answer to `url`. */
+  const recordOf = async (
+    url: string,
+    answer: Response,
+    replace: Record<string, string> = {},
+  ): Promise<Exchange> => {
+    const into: Exchange[] = [];
+    await recordingFetch((async () => answer) as unknown as typeof fetch, into, replace)(url);
+    return into[0] as Exchange;
+  };
+
+  it("redacts a query parameter that is a credential by its name or its value", async () => {
+    const { request } = await recordOf(
+      "https://slack.com/api/oauth.v2.access?code=c-1&client_secret=s-1&team=T1&hint=xoxb-1-2",
+      Response.json({ ok: true }),
+    );
+    const asked = new URL(request.url).searchParams;
+    expect(Object.fromEntries(asked)).toEqual({
+      code: "(redacted)",
+      client_secret: "(redacted)",
+      team: "T1",
+      hint: "(redacted)",
+    });
+  });
+
+  it("redacts Graph's clientState, a signature, and Slack's webhook address, which the name of a token misses", async () => {
+    const { response } = await recordOf(
+      "https://graph.microsoft.com/v1.0/subscriptions",
+      Response.json({
+        id: "sub-1",
+        clientState: "s3cret-state",
+        sig: "abc",
+        incoming_webhook: { channel: "#general", url: "https://hooks.slack.com/services/T/B/x" },
+      }),
+    );
+    expect(response.body).toEqual({
+      id: "sub-1",
+      clientState: "(redacted)",
+      sig: "(redacted)",
+      incoming_webhook: { channel: "#general", url: "(redacted)" },
+    });
+  });
+
+  it("redacts a JWT, a Slack token, and a bearer string under any name, and in text", async () => {
+    const jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln";
+    const { response } = await recordOf(
+      "https://api.example.com/x",
+      Response.json({ note: `use ${jwt}`, other: "xoxp-1-2-3", said: "Bearer abc.def" }),
+    );
+    expect(response.body).toEqual({
+      note: "use (redacted)",
+      other: "(redacted)",
+      said: "(redacted)",
+    });
+  });
+
+  it("replaces the people a body names: their addresses, their names, and a transcript's speakers", async () => {
+    const json = await recordOf(
+      "https://graph.microsoft.com/v1.0/users/x",
+      Response.json({ displayName: "Rowan Reviewer", mail: "rowan@contoso.com", id: "1" }),
+    );
+    expect(json.response.body).toEqual({
+      displayName: "A Person",
+      mail: "person@example.com",
+      id: "1",
+    });
+    const vtt = await recordOf(
+      "https://graph.microsoft.com/v1.0/content",
+      new Response("WEBVTT\n\n00:00.000 --> 00:01.000\n<v Rowan Reviewer>Hello.</v>\n"),
+    );
+    expect(vtt.response.body).toBe("WEBVTT\n\n00:00.000 --> 00:01.000\n<v A Person>Hello.</v>\n");
+  });
+
+  it("swaps the live check's own values for placeholders, in URLs and bodies, in every escaped form", async () => {
+    const tenant = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+    const join = "https://teams.microsoft.com/l/meetup-join/19:m@thread.v2/0";
+    const { request, response } = await recordOf(
+      `https://graph.microsoft.com/v1.0/${tenant}/m?$filter=${encodeURIComponent(`J eq '${encodeURIComponent(join)}'`)}`,
+      Response.json({ tenantId: tenant, joinWebUrl: join }),
+      { [tenant]: "00000000-0000-4000-8000-000000000001", [join]: "https://example.com/join" },
+    );
+    expect(JSON.stringify([request, response])).not.toContain(tenant);
+    expect(JSON.stringify([request, response])).not.toContain(encodeURIComponent(join));
+    expect(response.body).toEqual({
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      joinWebUrl: "https://example.com/join",
+    });
+  });
+
+  it("refuses to write a recording that still holds a live value or a token", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
+    const at = pathToFileURL(join(dir, "x.recorded.json"));
+    const holding = (body: unknown): ExchangeFile => ({
+      ...file,
+      exchanges: [
+        {
+          request: { method: "GET", url: "https://api.example.com/" },
+          response: { status: 200, body },
+        },
+      ],
+    });
+    expect(() => writeExchanges(at, holding({ t: "T-live-1" }), { TENANT: "T-live-1" })).toThrow(
+      "still holds the value of TENANT",
+    );
+    expect(() =>
+      writeExchanges(at, holding({ t: encodeURIComponent("a b/c") }), { JOIN: "a b/c" }),
+    ).toThrow("JOIN");
+    expect(() => writeExchanges(at, holding({ t: "xoxb-1-2" }))).toThrow("token");
+    writeExchanges(at, holding({ t: "fine" }), { TENANT: "T-live-1" });
+    expect(JSON.parse(readFileSync(at, "utf8")).exchanges).toHaveLength(1);
   });
 
   it("refuses a file that does not say where its exchanges came from", () => {

@@ -87,8 +87,30 @@ export function vendorExchanges(dir: URL, name: string): ExchangeFile {
   );
 }
 
-export function writeExchanges(url: URL, file: ExchangeFile): void {
-  writeFileSync(url, `${JSON.stringify(file, null, 2)}\n`);
+/** `value` as a URL or a body may carry it: as it is, escaped once, and escaped twice. */
+const formsOf = (value: string) => {
+  const once = encodeURIComponent(value);
+  return [...new Set([value, once, encodeURIComponent(once)])];
+};
+
+/**
+ * Writes the file, refusing when it still holds a credential's form (`SECRET_VALUE`) or a value of
+ * `forbid` in any form, such as a live check's tenant, account, or token: a field the recorder
+ * missed fails here, loudly, before the file is committed.
+ */
+export function writeExchanges(
+  url: URL,
+  file: ExchangeFile,
+  forbid: Record<string, string> = {},
+): void {
+  const text = `${JSON.stringify(file, null, 2)}\n`;
+  const held = Object.entries(forbid)
+    .filter(([, value]) => value && formsOf(value).some((form) => text.includes(form)))
+    .map(([name]) => name);
+  if (held.length) throw new Error(`The recording still holds the value of ${held.join(", ")}.`);
+  if (new RegExp(SECRET_VALUE.source).test(text))
+    throw new Error("The recording still holds a token or a bearer string.");
+  writeFileSync(url, text);
 }
 
 const pathOf = (url: string) => new URL(url).pathname;
@@ -125,16 +147,54 @@ export function replayExchanges(file: ExchangeFile) {
   };
 }
 
-/** Field names whose values are credentials, never kept in a recording. */
-const SECRET = /token|secret|password|assertion|code_verifier|^code$/i;
+/** Names whose values are credentials or signatures, never kept in a recording. */
+const SECRET_NAME =
+  /token|secret|password|assertion|code_verifier|^code$|state|key|^sig$|signature|cookie|authorization/i;
+/** Fields that are credentials though their names say nothing: Slack's webhook address. */
+const SECRET_FIELDS: Record<string, string> = { incoming_webhook: "url" };
+/** Values that are credentials whatever their field: a JWT, a Slack token, a bearer string. */
+const SECRET_VALUE = /eyJ[\w-]+\.[\w-]+\.[\w-]*|xox[abpre]-[\w-]+|Bearer\s+[\w.~+/-]+=*/g;
+/** Names whose values name a person. */
+const PERSON_NAME =
+  /^(displayName|display_name|name|real_name|givenName|surname|userPrincipalName|upn)$/i;
+const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+/** A WebVTT voice tag, which names its speaker. */
+const VOICE = /<v [^>]*>/g;
 
-/** `body` with every credential's value replaced, at any depth. */
-export function redacted(body: unknown): unknown {
-  if (Array.isArray(body)) return body.map(redacted);
+const REDACTED = "(redacted)";
+const PERSON = "A Person";
+
+/** A string with every credential and every person in it replaced. */
+const scrubbed = (s: string) =>
+  s
+    .replace(SECRET_VALUE, REDACTED)
+    .replace(EMAIL, "person@example.com")
+    .replace(VOICE, `<v ${PERSON}>`);
+
+/**
+ * `body` with every credential and every person replaced, at any depth: a field by its name, a
+ * field Slack makes a credential, and a value by its form wherever it is.
+ */
+export function redacted(body: unknown, parent = ""): unknown {
+  if (typeof body === "string") return scrubbed(body);
+  if (Array.isArray(body)) return body.map((v) => redacted(v, parent));
   if (!isObject(body)) return body;
   return Object.fromEntries(
-    Object.entries(body).map(([k, v]) => [k, SECRET.test(k) ? "(redacted)" : redacted(v)]),
+    Object.entries(body).map(([k, v]) => {
+      if (SECRET_NAME.test(k) || SECRET_FIELDS[parent] === k) return [k, REDACTED];
+      if (PERSON_NAME.test(k) && typeof v === "string") return [k, PERSON];
+      return [k, redacted(v, k)];
+    }),
   );
+}
+
+/** `url` with each query parameter a credential by its name or its value redacted. */
+function redactedUrl(url: string): string {
+  const out = new URL(url);
+  for (const [k, v] of [...out.searchParams])
+    if (SECRET_NAME.test(k) || new RegExp(SECRET_VALUE.source).test(v))
+      out.searchParams.set(k, REDACTED);
+  return out.toString();
 }
 
 /** The headers a replay needs: the body's type and a named wait. */
@@ -143,18 +203,30 @@ const KEPT_HEADERS = ["content-type", "retry-after"];
 /**
  * A fetch that records each exchange it makes into `into`, for a live run: the method and URL
  * asked, never a request's headers or body, which carry the credentials; and the status, the
- * headers a replay needs, and the body answered, its credentials redacted.
+ * headers a replay needs, and the body answered. Credentials and people are redacted (`redacted`),
+ * query parameters too, and each value in `replace`, such as the live check's tenant or account,
+ * becomes its placeholder in every form, in URLs and bodies alike, so the file can be committed.
  */
-export function recordingFetch(fetch: typeof globalThis.fetch, into: Exchange[]): typeof fetch {
+export function recordingFetch(
+  fetch: typeof globalThis.fetch,
+  into: Exchange[],
+  replace: Record<string, string> = {},
+): typeof fetch {
+  const swaps = Object.entries(replace)
+    .filter(([value]) => value)
+    .sort(([a], [b]) => b.length - a.length)
+    .flatMap(([value, placeholder]) => formsOf(value).map((form) => [form, placeholder] as const));
+  const swapped = (s: string) => swaps.reduce((out, [form, to]) => out.split(form).join(to), s);
   return async (input, init) => {
     const request = new Request(input, init);
     const response = await fetch(request);
-    const text = await response.clone().text();
-    let body: unknown = text;
+    const text = swapped(await response.clone().text());
+    let body: unknown;
     try {
       body = redacted(JSON.parse(text));
     } catch {
-      // Not JSON: kept as text, such as a WebVTT transcript.
+      // Not JSON: kept as text, such as a WebVTT transcript, its speakers and credentials replaced.
+      body = scrubbed(text);
     }
     const headers = Object.fromEntries(
       KEPT_HEADERS.flatMap((h) => {
@@ -163,7 +235,7 @@ export function recordingFetch(fetch: typeof globalThis.fetch, into: Exchange[])
       }),
     );
     into.push({
-      request: { method: request.method, url: request.url },
+      request: { method: request.method, url: redactedUrl(swapped(request.url)) },
       response: { status: response.status, headers, body },
     });
     return response;
