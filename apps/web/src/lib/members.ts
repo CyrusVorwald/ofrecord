@@ -59,10 +59,10 @@ const localDay = new Intl.DateTimeFormat("en-GB", {
   month: "long",
   year: "numeric",
 });
-export const formatLocalDay = (instant: string): string => localDay.format(new Date(instant));
+const formatLocalDay = (instant: string): string => localDay.format(new Date(instant));
 
 /** The last day a delegation holds, ending at the next midnight: the instant just before its end. */
-export const lastDayOf = (endsAt: string) => new Date(Date.parse(endsAt) - 1).toISOString();
+const lastDayOf = (endsAt: string) => new Date(Date.parse(endsAt) - 1).toISOString();
 
 /**
  * A member's standing beyond their group, in words: "Invited 3 days ago" (their latest invitation),

@@ -95,6 +95,13 @@ const roleGrants = [PROJECT_ID, grants.id].map((projectId, n) => ({
   created_at: at,
   revoked_at: null,
 }));
+const both = session(people.ada, {
+  organization: [],
+  projects: {
+    [PROJECT_ID]: ["project.read", "project.assignments.complete"],
+    [grants.id]: ["project.read", "project.assignments.complete"],
+  },
+});
 const queries = (rows: Delegation[], reader = decider, projects = [purchasing()]) => [
   [grantList.queryKey, page(roleGrants)],
   [roleList.queryKey, page(roles)],
@@ -137,6 +144,21 @@ const meta = {
 } satisfies Meta<typeof DelegationsPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** Opens the Delegate form and chooses whom to. */
+async function delegateTo(
+  canvas: ReturnType<typeof within>,
+  userEvent: {
+    click: (e: Element) => Promise<void>;
+    selectOptions: (e: Element, v: string) => Promise<void>;
+  },
+  actorId: string,
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
+  const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+  await userEvent.selectOptions(form.getByRole("combobox", { name: "To" }), actorId);
+  return form;
+}
 
 const rows = (canvas: HTMLElement) =>
   within(canvas)
@@ -295,9 +317,7 @@ export const Refused: Story = {
     ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "To" }), people.sam.id);
+    const form = await delegateTo(canvas, userEvent, people.sam.id);
     await userEvent.click(form.getByRole("button", { name: "Delegate" }));
     await expect(await form.findByText("Sentinel cannot decide for others.")).toBeVisible();
   },
@@ -341,17 +361,7 @@ export const Revoke: Story = {
 export const SetAway: Story = {
   parameters: {
     url: "/?open=true&away=true",
-    queries: queries(
-      delegations,
-      session(people.ada, {
-        organization: [],
-        projects: {
-          [PROJECT_ID]: ["project.read", "project.assignments.complete"],
-          [grants.id]: ["project.read", "project.assignments.complete"],
-        },
-      }),
-      [purchasing(), grants],
-    ),
+    queries: queries(delegations, both, [purchasing(), grants]),
   },
   play: async ({ canvas, userEvent }) => {
     const form = within(await canvas.findByRole("form", { name: "Delegate decisions" }));
@@ -430,13 +440,6 @@ export const Loading: StoryObj = {
   render: () => <SettingsLoading section="Delegations" />,
 };
 
-const both = session(people.ada, {
-  organization: [],
-  projects: {
-    [PROJECT_ID]: ["project.read", "project.assignments.complete"],
-    [grants.id]: ["project.read", "project.assignments.complete"],
-  },
-});
 /** Two projects ticked are one group, sent together with the projects chosen (wave 7, SA-6). */
 export const AcrossChosenProjects: Story = {
   parameters: { queries: queries(delegations, both, [purchasing(), grants]) },
@@ -450,9 +453,7 @@ export const AcrossChosenProjects: Story = {
     ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "To" }), people.rowan.id);
+    const form = await delegateTo(canvas, userEvent, people.rowan.id);
     await userEvent.click(form.getByRole("checkbox", { name: /Sentinel grants/ }));
     await userEvent.click(form.getByRole("checkbox", { name: "Approvals" }));
     await userEvent.type(form.getByLabelText("Until"), "2026-10-20");
