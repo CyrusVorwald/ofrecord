@@ -30,10 +30,12 @@ const partyAttributes: {
   slug: string;
   name: string;
   type: string;
+  is_required?: true;
   is_multi_value?: true;
   config?: Record<string, unknown>;
 }[] = [
-  { slug: "name", name: "Name", type: "text" },
+  // A Party is named, so none reads as "Party" and no Case about one is titled by nothing (OR-9).
+  { slug: "name", name: "Name", type: "text", is_required: true },
   {
     slug: "kind",
     name: "Kind",

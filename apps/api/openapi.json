@@ -1408,6 +1408,72 @@
         ],
         "type": "object"
       },
+      "AttributeUses": {
+        "properties": {
+          "archive_refusal": {
+            "type": "string"
+          },
+          "attribute_id": {
+            "type": "string"
+          },
+          "forms": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "project_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "project_name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "processes": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "parts": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "project_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "project_name",
+                "parts"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "attribute_id",
+          "processes",
+          "forms",
+          "archive_refusal"
+        ],
+        "type": "object"
+      },
       "AuditEventRow": {
         "properties": {
           "actor_id": {
@@ -23576,6 +23642,156 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/attribute-uses": {
+      "get": {
+        "description": "What uses each attribute of an object or a process: the processes whose current version names it, by the parts that do, and the intake forms that set it, in every project, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
+        "operationId": "list-attribute-uses",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/AttributeUses"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "data"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "object_id"
+          ],
+          [
+            "process_id"
+          ]
+        ],
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },

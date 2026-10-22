@@ -1,11 +1,10 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { attributeUses, canonical, type Fact, refusals } from "@ofrecord/engine";
+import { canonical, type Fact } from "@ofrecord/engine";
 import {
   type AttributeRow,
   type Issue,
   isRowId,
   type ObjectRow,
-  ProcessDefinition,
   type RecordRow,
   type ValueRow,
 } from "@ofrecord/schemas";
@@ -25,7 +24,6 @@ import {
   slugTaken,
 } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
-import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import {
   rebuildCasesReferencing,
   rebuildProjections,
@@ -42,6 +40,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from "../sql.ts";
+import { archiveRefusal, listAttributeUses } from "./attribute-uses.ts";
 import { displayNameOf, recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
@@ -630,9 +629,9 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     const row = await loadAttributeRow(ctx, input.attribute_id, sql`FOR UPDATE`);
     await mayDefine(ctx, row.project_id);
     if (row.is_builtin) throw invalid("A built-in attribute cannot be archived.");
-    const uses = await usesOf(ctx, row);
-    if (uses.processes.length || uses.forms.length)
-      throw refused(refusals.attributeInUse(row.name, uses.processes, uses.forms));
+    // Counted in every Project, as the System, so a use where the caller cannot read still holds it.
+    const inUse = await archiveRefusal(ctx, row);
+    if (inUse) throw refused(inUse);
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = ${ctx.clock.now()} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
@@ -661,38 +660,6 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });
-
-/**
- * Where the current versions name an Attribute: each process of its Object, or the process it
- * belongs to, by each part that names it wherever verification looks one up (`attributeUses`), and
- * each such process's intake form by a field that sets it, each held against a save until the
- * archive commits. Archiving it then would leave the next save naming nothing.
- */
-async function usesOf(
-  ctx: OperationContext,
-  a: { slug: string; object_id: string | null; process_id: string | null },
-) {
-  const found = await rows<{ name: string; project_id: string; definition: unknown }>(
-    ctx.tx,
-    sql`SELECT p.name, p.project_id, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-         WHERE ${a.object_id ? sql`p.object_id = ${a.object_id}` : sql`p.id = ${a.process_id}`}
-         ORDER BY p.name, p.id FOR SHARE OF p`,
-  );
-  const processes: { process: string; parts: string[] }[] = [];
-  const forms = new Set<string>();
-  for (const p of found) {
-    const definition = ProcessDefinition.parse(p.definition);
-    const parts = attributeUses(definition, a.slug);
-    if (parts.length) processes.push({ process: p.name, parts });
-    const form = a.object_id
-      ? await findIntakeForm(ctx.tx, p.project_id, definition.intake, sql`FOR SHARE`)
-      : undefined;
-    if (!form?.current_version_id) continue;
-    const version = await loadFormVersion(ctx.tx, form.current_version_id);
-    if (version.schema.fields.some((f) => f.attribute === a.slug)) forms.add(form.name);
-  }
-  return { processes, forms: [...forms] };
-}
 
 /**
  * How a search ranks a Record by its display name `title` against `q`, as Linear's pickers do: the
@@ -1183,6 +1150,7 @@ export const dataOperations = [
   createAttribute,
   updateAttribute,
   archiveAttribute,
+  listAttributeUses,
   listRecords,
   searchRecords,
   getRecordsByIds,
