@@ -126,7 +126,7 @@ const counts = (planned: readonly { outcome: PlannedRow["outcome"] }[]) => ({
 
 /** The first rows, then every skipped row after them, in the file's order. */
 const shown = <T extends { row: number; outcome: string }>(planned: readonly T[]) =>
-  planned.filter((r) => r.row <= PREVIEW_ROWS || r.outcome === "skip");
+  planned.filter((r) => r.row <= PREVIEW_ROWS + 1 || r.outcome === "skip");
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -145,7 +145,7 @@ async function jobOut(
   } else {
     const outcome = job.outcome as Outcome;
     match = outcome.match;
-    planned = outcome.rows.map((r) => ({ ...r, cells: job.rows[r.row - 1] ?? [] }));
+    planned = outcome.rows.map((r) => ({ ...r, cells: job.rows[r.row - 2] ?? [] }));
   }
   const kept = job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null;
   return {

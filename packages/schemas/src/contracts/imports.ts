@@ -47,7 +47,7 @@ const ImportAttribute = z
 /** A row of the file and what the import does or did with it. */
 const ImportRow = z
   .object({
-    /** Its number among the rows after the header, from 1, as a spreadsheet shows it less one. */
+    /** Its row in the spreadsheet: the header is row 1, so the first row imported is row 2. */
     row: z.int(),
     outcome: z.enum(rowOutcomes),
     /** The Record it updates, or, once applied, the Record it created; null otherwise. */

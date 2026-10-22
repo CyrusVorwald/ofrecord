@@ -1,0 +1,66 @@
+import { queryOptions } from "@tanstack/react-query";
+import { apiFetch, type Output } from "./api";
+import { keys } from "./keys";
+
+/** An import of a spreadsheet into an Object's records, as `get-import` answers it (wave 7, OR-7). */
+export type ImportJob = Output<"get-import">;
+type Names = { one: string; many: string };
+
+/** One import, read again after each write to it. */
+export const importOptions = (id: string) =>
+  queryOptions({
+    queryKey: keys.lists("imports", { import_id: id }),
+    queryFn: ({ signal }) => apiFetch("get-import", { import_id: id }, { signal }),
+  });
+
+const n = (count: number) => count.toLocaleString("en-GB");
+/** "1 vendor", "196 vendors": a count with the object's name, lowercase as the glossary writes it. */
+export const countOf = (count: number, { one, many }: Names) =>
+  `${n(count)} ${(count === 1 ? one : many).toLowerCase()}`;
+
+/**
+ * What the plan will do, as Attio's preview counts it: "196 vendors will be created · 3 will be
+ * updated · 1 will be skipped", each part only where it counts something, nothing said as "0".
+ */
+export function planSentence({ create, update, skip }: ImportJob["counts"], names: Names) {
+  const first = create || (!update && !skip) ? "create" : update ? "update" : "skip";
+  const parts: string[] = [];
+  const say = (count: number, what: string, kind: string) => {
+    if (count || kind === first)
+      parts.push(kind === first ? `${countOf(count, names)} ${what}` : `${n(count)} ${what}`);
+  };
+  say(create, "will be created", "create");
+  say(update, "will be updated", "update");
+  say(skip, "will be skipped", "skip");
+  return parts.join(" · ");
+}
+
+/** What the import did, in the past: "196 created · 3 updated · 1 skipped". */
+export const doneSentence = ({ create, update, skip }: ImportJob["counts"]) =>
+  [
+    [create, "created"],
+    [update, "updated"],
+    [skip, "skipped"],
+  ]
+    .filter(([count]) => count)
+    .map(([count, what]) => `${n(count as number)} ${what}`)
+    .join(" · ");
+
+/** How rows find the records they update, or that every row makes a new one. */
+export function matchSentence(job: ImportJob, names: Names) {
+  const match = job.attributes.find((a) => a.slug === job.match_attribute);
+  const many = names.many.toLowerCase();
+  if (match) return `A row updates the ${names.one.toLowerCase()} with the same ${match.name}.`;
+  const unique = job.attributes.filter((a) => a.is_unique);
+  return unique.length
+    ? `Every row makes a new ${names.one.toLowerCase()}. Choose a column for ${unique.map((a) => a.name).join(" or ")} to update ${many} that have it.`
+    : `Every row makes a new ${names.one.toLowerCase()}.`;
+}
+
+/** The button that applies the plan: "Import 196 vendors", counting the rows that write. */
+export const applyLabel = (counts: ImportJob["counts"], names: Names) =>
+  `Import ${countOf(counts.create + counts.update, names)}`;
+
+/** Whether an applied import may still be undone at `now`. */
+export const mayUndo = (job: ImportJob, now: Date) =>
+  job.status === "applied" && !!job.undo_until && new Date(job.undo_until) > now;
