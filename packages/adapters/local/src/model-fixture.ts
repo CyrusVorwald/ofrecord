@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { setTimeout as wait } from "node:timers/promises";
 import {
   type Answer,
   type AnswerBody,
@@ -104,24 +105,22 @@ export interface FixtureModelOptions {
   latencyMs?: number;
 }
 
+/** The signal one call ends at: its time limit, or the caller's stop when it gives one. */
+export const deadlineOf = (timeoutMs: number, stop?: AbortSignal): AbortSignal => {
+  const own = AbortSignal.timeout(timeoutMs);
+  return stop ? AbortSignal.any([own, stop]) : own;
+};
+
 /**
- * Waits `latencyMs`, or refuses with `timeout` once the time limit passes first or the caller stops
- * following, as a provider that answers late would.
+ * Waits `latencyMs`, or refuses with `timeout` as soon as `deadline` ends, at once when it already
+ * has, as a provider that answers late would. The wait leaves no listener on the signal behind it.
  */
-export async function answerAfter(
-  latencyMs: number,
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<void> {
-  const late = () => new PortError("timeout", "The model did not answer in time.");
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, Math.min(latencyMs, timeoutMs));
-    signal?.addEventListener("abort", () => {
-      clearTimeout(timer);
-      reject(late());
-    });
-  });
-  if (latencyMs >= timeoutMs) throw late();
+export async function answerAfter(latencyMs: number, deadline: AbortSignal): Promise<void> {
+  try {
+    await wait(latencyMs, undefined, { signal: deadline });
+  } catch {
+    throw new PortError("timeout", "The model did not answer in time.");
+  }
 }
 
 /**
@@ -140,7 +139,7 @@ export async function fixtureModel(options: FixtureModelOptions): Promise<ModelP
     describe: () => description,
     async answer(input) {
       refuseInput(answerInputProblems(input));
-      await answerAfter(latencyMs, input.timeoutMs);
+      await answerAfter(latencyMs, deadlineOf(input.timeoutMs));
       const answers = input.questions.map((q): Answer => {
         if (!description.answerTypes.includes(q.type)) return { id: q.id, type: "unsupported" };
         const body = lookup(file, q, input.state);

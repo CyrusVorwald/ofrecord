@@ -13,7 +13,7 @@ import {
   refuseInput,
   type TextCompletionPort,
 } from "@ofrecord/ports";
-import { answerAfter } from "./model-fixture.ts";
+import { answerAfter, deadlineOf } from "./model-fixture.ts";
 
 /**
  * The committed replies the `fixture` text adapter plays (ADR 0009, section 2), so the assistant is
@@ -173,7 +173,9 @@ export async function fixtureText(options: TextFixtureOptions): Promise<TextComp
     describe: () => description,
     async complete(input, follow = {}): Promise<CompletionOutput> {
       refuseInput(completionInputProblems(input, MAX_INPUT_CHARACTERS));
-      await answerAfter(latencyMs, input.timeoutMs, follow.signal);
+      // One deadline for the whole reply, its words included, as a provider's stream has.
+      const deadline = deadlineOf(input.timeoutMs, follow.signal);
+      await answerAfter(latencyMs, deadline);
       const output: CompletionOutput = {
         ...turnOf(file, input),
         model: file.model,
@@ -189,7 +191,7 @@ export async function fixtureText(options: TextFixtureOptions): Promise<TextComp
         );
       // The text arrives a word at a time, as a provider streams it.
       for (const word of output.text.match(/\S+\s*|\s+/g) ?? []) {
-        if (wordMs) await answerAfter(wordMs, input.timeoutMs, follow.signal);
+        if (wordMs) await answerAfter(wordMs, deadline);
         follow.onText?.(word);
       }
       return output;
