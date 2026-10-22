@@ -7,22 +7,20 @@
  * limits, is held per version by a digest in `fingerprints.json`: a change to it fails until the
  * adapter's version is raised and the new version's digest is added (ADR 0009, section 3).
  */
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
 import { type AnswerInput, isPortError, type ModelPort, type Question } from "@ofrecord/ports";
-import { modelDecisionsContract, type SentRequest } from "@ofrecord/ports/testing";
+import {
+  expectFingerprint,
+  modelDecisionsContract,
+  type SentRequest,
+} from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { errorBody, replies, token } from "./fixtures/replies.ts";
 import { claudeModel } from "./index.ts";
 
 const KEY = "fake-anthropic-key-7d1f";
-/** Each version's digest of what it sends but the state, as it was measured (ADR 0009, section 3). */
-const fingerprints: Record<string, string> = JSON.parse(
-  readFileSync(new URL("./fingerprints.json", import.meta.url), "utf8"),
-);
 const TOKEN = "fake-access-token-9a2c";
 /** The metadata server's identity token, made up and in no token's shape. */
 const JWT = "fake-identity-token-3e8b";
@@ -184,8 +182,12 @@ describe("claude model", () => {
     const model = await keyed();
     await model.answer(input);
     const { messages: _m, ...asked } = sentBody();
-    const digest = createHash("sha256").update(JSON.stringify(asked)).digest("hex");
-    expect(fingerprints[model.describe().model.version]).toBe(digest);
+    expectFingerprint({
+      file: new URL("./fingerprints.json", import.meta.url),
+      adapter: "claude",
+      version: model.describe().model.version,
+      sent: asked,
+    });
   });
 
   it("sends thinking disabled, inference_geo us, and no temperature", async () => {

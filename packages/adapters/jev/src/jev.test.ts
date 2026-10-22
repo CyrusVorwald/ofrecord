@@ -3,25 +3,20 @@
  * from TypeSafe's documentation of 2026-10-09, not recorded, since no key is held; they are to be
  * replaced from the first live call.
  */
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
 import { type AnswerInput, isPortError, type Question } from "@ofrecord/ports";
-import { modelDecisionsContract, type SentRequest } from "@ofrecord/ports/testing";
+import {
+  expectFingerprint,
+  modelDecisionsContract,
+  type SentRequest,
+} from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { replies } from "./fixtures/replies.ts";
 import { jevModel } from "./index.ts";
 
 const KEY = "jev-key-5b0d";
-/**
- * Each version's digest of what it sends but the state, as it was measured (ADR 0009, section 3):
- * a change to the translation fails until the version is raised and its digest added.
- */
-const fingerprints: Record<string, string> = JSON.parse(
-  readFileSync(new URL("./fingerprints.json", import.meta.url), "utf8"),
-);
 const requests: SentRequest[] = [];
 
 const server = createServer(async (req, res) => {
@@ -105,8 +100,12 @@ describe("jev model", () => {
     const model = build("/clear");
     await model.answer(input);
     const { state: _s, ...asked } = sentBody();
-    const digest = createHash("sha256").update(JSON.stringify(asked)).digest("hex");
-    expect(fingerprints[model.describe().model.version]).toBe(digest);
+    expectFingerprint({
+      file: new URL("./fingerprints.json", import.meta.url),
+      adapter: "jev",
+      version: model.describe().model.version,
+      sent: asked,
+    });
   });
 
   it("maps yes_no to a noul, choice one to one, and score to its levels, pinned to jev-1.13.0", async () => {

@@ -8,6 +8,7 @@ export * from "./document-processing.ts";
 export * from "./document-source.ts";
 export * from "./email.ts";
 export * from "./exchanges.ts";
+export * from "./fingerprints.ts";
 export * from "./kms.ts";
 export * from "./meeting-platform.ts";
 export * from "./meeting-platform-memory.ts";
