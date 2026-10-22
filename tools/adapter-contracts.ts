@@ -1,6 +1,7 @@
 /**
- * Every adapter that implements a port with a contract suite runs that suite (ADR 0006: ports are
- * designed to the least-capable provider, and the suite is what says an adapter meets the port).
+ * Every adapter that implements a port with a contract suite runs that suite (ADR 0006, section 7:
+ * the suite is what says an adapter meets the port, its required core and each optional member it
+ * declares).
  * The type checker decides what implements a port, not a name or an annotation: every export of a
  * module under `packages/adapters/<name>/src`, or of a fake under `packages/<name>/src/testing`,
  * whose value, instance, or call's awaited return, null aside, is assignable to a port in `contracts` must run
@@ -29,6 +30,7 @@ export const contracts: Record<string, string> = {
   ContextSearchPort: "contextSearchContract",
   MeetingPlatformPort: "meetingPlatformContract",
   CalendarPort: "calendarContract",
+  TenantConsentPort: "tenantConsentContract",
 };
 
 /**
