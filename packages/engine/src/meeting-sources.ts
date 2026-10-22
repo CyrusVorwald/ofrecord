@@ -12,12 +12,12 @@ export type TeamsLinkCloud = "commercial" | "gcc-high" | "dod";
  * GCC High's on `gov.teams.microsoft.us` and DoD's on `dod.teams.microsoft.us`
  * (https://learn.microsoft.com/en-us/graph/deployments).
  */
-const teamsHosts: Record<string, TeamsLinkCloud> = {
-  "teams.microsoft.com": "commercial",
-  "teams.cloud.microsoft": "commercial",
-  "gov.teams.microsoft.us": "gcc-high",
-  "dod.teams.microsoft.us": "dod",
-};
+const teamsHosts = new Map<string, TeamsLinkCloud>([
+  ["teams.microsoft.com", "commercial"],
+  ["teams.cloud.microsoft", "commercial"],
+  ["gov.teams.microsoft.us", "gcc-high"],
+  ["dod.teams.microsoft.us", "dod"],
+]);
 
 export interface TeamsJoinLink {
   cloud: TeamsLinkCloud;
@@ -89,7 +89,7 @@ export function teamsJoinLink(text: string): TeamsJoinLink | { problem: string }
     return { problem: "Paste a Teams meeting link, which starts with https://." };
   if (url.hostname === "teams.live.com")
     return { problem: "Teams for personal accounts keeps no transcript OfRecord can read." };
-  const cloud = teamsHosts[url.hostname.toLowerCase()];
+  const cloud = teamsHosts.get(url.hostname);
   if (!cloud) return { problem: "That is not a Microsoft Teams meeting link." };
   if (url.pathname.startsWith("/meet/")) return { problem: SHORT_LINK };
   const threadId = threadOf(url);
@@ -97,7 +97,7 @@ export function teamsJoinLink(text: string): TeamsJoinLink | { problem: string }
   if (!(threadId && context))
     return { problem: "That Teams link names no meeting. Copy it again from the invitation." };
   const canonical = JSON.stringify({ Tid: context.tenantId, Oid: context.organizerId });
-  const joinUrl = `https://${url.hostname.toLowerCase()}/l/meetup-join/${encodeURIComponent(threadId)}/0?context=${encodeURIComponent(canonical)}`;
+  const joinUrl = `https://${url.hostname}/l/meetup-join/${encodeURIComponent(threadId)}/0?context=${encodeURIComponent(canonical)}`;
   return { cloud, ...context, threadId, joinUrl, pasted: text.trim() };
 }
 
@@ -141,7 +141,7 @@ export function platformStateAfter(o: FetchOutcome): { state: PlatformState; ask
  * The longest a Graph subscription to a Teams resource is granted: 4,320 minutes (three days,
  * https://learn.microsoft.com/en-us/graph/change-notifications-overview), less an hour's margin.
  */
-export const SUBSCRIPTION_LIFE_MS = (4320 - 60) * 60_000;
+const SUBSCRIPTION_LIFE_MS = (4320 - 60) * 60_000;
 const RENEW_BEFORE_MS = 24 * 3_600_000;
 
 /** When a subscription ending at `expiresAt` is renewed: a day before, never before `now`. */
@@ -193,12 +193,17 @@ export function eventsForCase<E extends CalendarEventIn>(
   events: readonly E[],
   names: CaseNames,
 ): (E & { match: EventMatch })[] {
-  const rank: Record<string, number> = { linked: 0, case_number: 1, record_name: 2, none: 3 };
+  const rank: Record<NonNullable<EventMatch> | "none", number> = {
+    linked: 0,
+    case_number: 1,
+    record_name: 2,
+    none: 3,
+  };
   return events
     .map((e) => ({ ...e, match: eventMatch(e, names) }))
     .sort(
       (a, b) =>
-        (rank[a.match ?? "none"] ?? 3) - (rank[b.match ?? "none"] ?? 3) ||
+        rank[a.match ?? "none"] - rank[b.match ?? "none"] ||
         a.startsAt.localeCompare(b.startsAt) ||
         a.id.localeCompare(b.id),
     );
