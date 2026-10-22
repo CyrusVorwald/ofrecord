@@ -378,6 +378,11 @@ describe.skipIf(!hasDatabase())("job queue", () => {
           status: 429,
           retryAfterMs: 20 * 60_000,
         }),
+      // An adapter's own refusal class that names a wait, as Slack's does.
+      "own-refusal": () =>
+        Object.assign(new PortError("rate_limited", "Slack answered 429."), {
+          retryAfterMs: 10 * 60_000,
+        }),
       "checks-wait": () =>
         new Error("The model did not answer. The job tries again.", {
           cause: new ProviderRefusal("rate_limited", "The API answered 429.", {
@@ -416,7 +421,14 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       const job = await state(name);
       expect(job?.completed_at, name).toBeTruthy();
     }
-    for (const name of ["plain-error", "retired-key", "conflict", "rate-limited", "checks-wait"])
+    for (const name of [
+      "plain-error",
+      "retired-key",
+      "conflict",
+      "rate-limited",
+      "own-refusal",
+      "checks-wait",
+    ])
       expect((await state(name))?.completed_at, name).toBeNull();
     const runAt = async (name: string) =>
       new Date(
@@ -430,6 +442,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         )[0]?.run_at as Date,
       ).getTime() - started;
     expect(await runAt("rate-limited")).toBe(20 * 60_000);
+    expect(await runAt("own-refusal")).toBe(10 * 60_000);
     // A wait past an hour is held to the hour.
     expect(await runAt("checks-wait")).toBe(3_600_000);
     // The failures trying again will not change are recorded once, as when attempts run out.

@@ -112,7 +112,10 @@ export interface ReadBack {
   extracted?: ExtractedText | undefined;
 }
 
-/** Refuses an upload that is not there to add. */
+/**
+ * Refuses an upload that is not there to add: a 422, so a job must not throw it for an upload that
+ * may still arrive, since the worker ends a job at its first try on a refusal below 500 (`retryOf`).
+ */
 export const uploadMissing = (message = "That upload was not found. Start the upload again.") =>
   refused({ code: "upload-missing", message });
 
