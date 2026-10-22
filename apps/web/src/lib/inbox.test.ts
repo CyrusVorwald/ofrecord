@@ -11,12 +11,15 @@ import {
   newestOf,
   nextRow,
   orderInbox,
+  owedOf,
   requirementOf,
   snapshotRead,
   snoozeOptions,
   snoozeProblem,
   snoozeUntil,
   stableRows,
+  standingsOf,
+  standingWords,
   unreadIn,
   validateInboxSearch,
 } from "./inbox";
@@ -207,5 +210,43 @@ describe("snooze choices", () => {
     const now = new Date(2026, 9, 8, 10, 0);
     expect(formatSnooze(new Date(2026, 9, 8, 18, 0), now)).toBe("18:00");
     expect(formatSnooze(new Date(2026, 9, 9, 9, 0), now)).toBe("Fri 9 Oct, 09:00");
+  });
+});
+
+describe("where an ask stands (wave 7, IW-1, OWN-1)", () => {
+  const approval = { id: "approval", name: "Approval" };
+  const asked = (id: string) =>
+    notice({
+      id,
+      kind: "assigned",
+      requirement: approval,
+      reason: "Approval was assigned to you.",
+    });
+  const standings = {
+    mine: { state: "waiting_on_you" as const, sentence: null },
+    held: {
+      state: "waiting" as const,
+      sentence: "Waiting for Quote and justification to be resubmitted.",
+    },
+    gone: { state: "done" as const, sentence: "No longer waiting on you." },
+  };
+  it("adds what the ask waits for, or that it no longer waits, never while it still waits on the reader", () => {
+    expect(standingWords(asked("mine"), standings)).toBeUndefined();
+    expect(standingWords(asked("held"), standings)).toBe(
+      "Waiting for Quote and justification to be resubmitted.",
+    );
+    expect(standingWords(asked("gone"), standings)).toBe("No longer waiting on you.");
+    expect(standingWords(notice(), standings)).toBeUndefined();
+  });
+  it("finds the ask a row told of that is still owed, so Done says it is", () => {
+    expect(owedOf(row(GROUP, { others: [asked("mine")] }), standings)?.requirement).toEqual(
+      approval,
+    );
+    expect(owedOf(row(GROUP, { main: asked("gone") }), standings)).toBeUndefined();
+  });
+  it("reads every page's standings together", () => {
+    expect(
+      standingsOf([{ standings: { a: standings.mine } }, { standings: { b: standings.gone } }]),
+    ).toEqual({ a: standings.mine, b: standings.gone });
   });
 });

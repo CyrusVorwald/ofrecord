@@ -6,8 +6,11 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@ofrecord/ui/components/empty";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { mayStartCase, useSession } from "@/lib/session";
+import { projectList } from "@/lib/tables";
 
 /** The way to a project's templates, for a reader who may enable one where no process starts cases. */
 export function EnableTemplateLink({ projectSlug }: { projectSlug: string }) {
@@ -45,5 +48,35 @@ export function NotHere({
       </EmptyHeader>
       {action && <EmptyContent>{action}</EmptyContent>}
     </Empty>
+  );
+}
+
+/**
+ * The ways on from an empty Inbox or My work for a member with nothing yet (CMP-5): the first open
+ * project's cases, and New case there when they may start one. Nothing without an open project.
+ */
+export function FirstSteps() {
+  const session = useSession();
+  const project = useQuery(projectList).data?.items.find((p) => !p.archived_at);
+  if (!project) return null;
+  return (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Link
+        to="/projects/$projectSlug/cases"
+        params={{ projectSlug: project.slug }}
+        className={buttonVariants({ variant: "outline", size: "sm" })}
+      >
+        {project.name} cases
+      </Link>
+      {mayStartCase(session, project) && (
+        <Link
+          to="/projects/$projectSlug/cases/new"
+          params={{ projectSlug: project.slug }}
+          className={buttonVariants({ size: "sm" })}
+        >
+          New case
+        </Link>
+      )}
+    </div>
   );
 }

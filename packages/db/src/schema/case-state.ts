@@ -105,6 +105,11 @@ export const caseRequirements = pgTable(
     unattendedSince: timestamptz("unattended_since"),
     /** Why, as the service found it when it began or last changed (`StoredCause` in the service). */
     unattendedCause: jsonb("unattended_cause").$type<Record<string, unknown>>(),
+    /**
+     * Since when its deadline is paused while a Return it made waits (owner decision 2026-10-21);
+     * null while it runs. Paused, it is neither overdue nor due soon.
+     */
+    pausedAt: timestamptz("paused_at"),
     createdByHistoryId: uuid("created_by_history_id").notNull(),
     closedByHistoryId: uuid("closed_by_history_id"),
     createdAt: createdAt(),

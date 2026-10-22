@@ -9,7 +9,7 @@ import {
   useWorkOrder,
   workRowId,
 } from "@/components/assignment-list";
-import { NotHere } from "@/components/empty-states";
+import { FirstSteps, NotHere } from "@/components/empty-states";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
 import type { Pages } from "@/components/show-more";
 import { clearChoice, SplitView, useChoice, usePrefetch } from "@/components/split-view";
@@ -63,6 +63,8 @@ export function WorkView({
   more,
   hiddenByFilters = 0,
   above,
+  below,
+  seenAt,
 }: {
   rows: AssignmentListItem[];
   /** How many wait on the reader, as the empty pane says. */
@@ -72,17 +74,22 @@ export function WorkView({
   hiddenByFilters?: number;
   /** What the list shows first: the reader's Drafts (wave 5). */
   above?: ReactNode;
+  /** What the list shows last, while no filter is set: what the reader returned (wave 7). */
+  below?: ReactNode;
+  /** When the reader last looked at My work, before this visit (wave 7). */
+  seenAt?: string | null | undefined;
 }) {
   const wide = useWide();
   const navigate = useNavigate();
   const projects = useSuspenseQuery(projectList).data.items;
   const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
   const search = useSearch({ strict: false, select: validateWorkSearch });
-  const { order } = search;
+  const { order, grouping } = search;
   // The server filtered and ordered the rows; the order is held steady as they are read again.
   const shown = useWorkOrder(
     useMemo(() => byRequirement(rows), [rows]),
     order,
+    grouping,
   );
   const { selected, chosen, before } = useChoice(shown, !!search.case, (row) =>
     isSelected(row, search),
@@ -165,7 +172,8 @@ export function WorkView({
               ) : (
                 <NotHere
                   title="Nothing is waiting on you"
-                  description="When a case needs you to decide or add something, it appears here."
+                  description="When a case needs you to decide or add something, it appears here, with its deadline."
+                  action={<FirstSteps />}
                   level={2}
                 />
               )}
@@ -176,6 +184,8 @@ export function WorkView({
             held={held?.id}
             more={more}
             grouped={!order}
+            grouping={grouping}
+            seenAt={seenAt}
             selection={wide ? selection : undefined}
           />
           <HiddenByFilters
@@ -184,6 +194,7 @@ export function WorkView({
             noun={["assignment", "assignments"]}
             onClear={clearFilters}
           />
+          {!filtered(search) && below}
         </div>
       }
       pane={

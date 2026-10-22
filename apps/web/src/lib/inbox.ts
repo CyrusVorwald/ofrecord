@@ -139,6 +139,33 @@ export const newestOf = (row: InboxRow): string =>
   noticesOf(row).reduce((a, n) => (n.created_at > a ? n.created_at : a), row.main.created_at);
 
 /** The comment a row is about, which the pane scrolls to and outlines; none for a decision's. */
+/** Where an ask a notice told of stands now, by the notice's id, as `list-inbox` reads it with a page. */
+export type InboxStandings = Output<"list-inbox">["standings"];
+
+/** Every page's standings of a list, a later page's over an earlier one's. */
+export const standingsOf = (pages: readonly { standings?: InboxStandings }[]): InboxStandings =>
+  Object.assign({}, ...pages.map((p) => p.standings ?? {}));
+
+/**
+ * The ask a row told of that still waits on the reader, which the pane links to in My work and
+ * Done says is still owed (wave 7, OWN-1): clearing a notice never makes the obligation look done,
+ * as GitHub's Done leaves a review request owed.
+ */
+export const owedOf = (row: InboxRow, standings: InboxStandings): InboxNotice | undefined =>
+  noticesOf(row).find((n) => standings[n.id]?.state === "waiting_on_you" && n.requirement);
+
+/**
+ * Where an ask's standing differs from the event the reason names, the words the row adds:
+ * "Waiting for Quote and justification to be resubmitted.", "No longer waiting on you."; nothing
+ * while it still waits on the reader, as the reason already says.
+ */
+export function standingWords(notice: InboxNotice, standings: InboxStandings): string | undefined {
+  const standing = standings[notice.id];
+  return standing && standing.state !== "waiting_on_you"
+    ? (standing.sentence ?? undefined)
+    : undefined;
+}
+
 export const anchorOf = (row: InboxRow): string | undefined => row.main.comment_id ?? undefined;
 
 /** The requirement a row is about: its main notice's, else another's; none for a comment's. */

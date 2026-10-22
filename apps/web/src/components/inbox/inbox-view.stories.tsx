@@ -2,6 +2,7 @@ import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { InboxNotice, InboxRow } from "@/lib/inbox";
+import { StandingsContext } from "@/lib/inbox-standings";
 import { keys } from "@/lib/keys";
 import { commentList } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
@@ -246,6 +247,88 @@ export const NoNotices: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "No notices" })).toBeVisible();
     await expect(canvas.getByText("No unread notices")).toBeVisible();
+    // A new member is told what arrives here and given a way on (CMP-5).
+    await expect(
+      canvas.getByText(
+        "When someone asks you to decide, mentions you, replies, or returns a case to you, it arrives here.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Purchasing cases" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/cases",
+    );
+  },
+};
+
+const approval = { id: "approval", name: "Approval" };
+const returnedAsk = row({
+  id: `case:${CASE_ID}`,
+  main: notice({
+    kind: "assigned",
+    reason: "Approval was assigned to you.",
+    requirement: approval,
+    id: "0190a000-0000-7000-8000-0000000f0021",
+  }),
+});
+const decidedAsk = row({
+  id: `case:${OTHER}`,
+  case: { ...(mention.case as NonNullable<InboxRow["case"]>), id: OTHER, number: 13 },
+  main: notice({
+    kind: "reminder",
+    reason: "Reminder: Approval was waiting on you.",
+    requirement: approval,
+    id: "0190a000-0000-7000-8000-0000000f0022",
+  }),
+});
+const owedAsk = row({
+  id: "case:0190a000-0000-7000-8000-000000000003",
+  case: {
+    ...(mention.case as NonNullable<InboxRow["case"]>),
+    id: "0190a000-0000-7000-8000-000000000003",
+    number: 14,
+  },
+  main: notice({
+    kind: "assigned",
+    reason: "Approval was assigned to you.",
+    requirement: approval,
+    id: "0190a000-0000-7000-8000-0000000f0023",
+  }),
+});
+
+/**
+ * Each asking row names the event, past tense, and where the ask stands now when that differs
+ * (wave 7, IW-1): waiting for a resubmission, no longer waiting on the reader; nothing more while
+ * it still waits on them.
+ */
+export const WhereAnAskStands: Story = {
+  name: "Where an ask stands",
+  args: { rows: [returnedAsk, decidedAsk, owedAsk] },
+  decorators: [
+    (Story) => (
+      <StandingsContext
+        value={{
+          [returnedAsk.main.id]: {
+            state: "waiting",
+            sentence: "Waiting for Quote and justification to be resubmitted.",
+          },
+          [decidedAsk.main.id]: { state: "done", sentence: "No longer waiting on you." },
+          [owedAsk.main.id]: { state: "waiting_on_you", sentence: null },
+        }}
+      >
+        <Story />
+      </StandingsContext>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const [returned, done, owed] = links(canvas) as HTMLElement[];
+    await expect(returned).toHaveTextContent(
+      "Approval was assigned to you. · Now: Waiting for Quote and justification to be resubmitted.",
+    );
+    await expect(done).toHaveTextContent(
+      "Reminder: Approval was waiting on you. · Now: No longer waiting on you.",
+    );
+    await expect(owed).toHaveTextContent("Approval was assigned to you.");
+    await expect(owed).not.toHaveTextContent("Now:");
   },
 };
 

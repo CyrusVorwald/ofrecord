@@ -57,6 +57,19 @@ export const AssignmentListItem = AssignmentRow.extend({
    * delegation in force (2); null on the caller's own.
    */
   on_behalf_of: z.string().nullable(),
+  /**
+   * What the case's Checks found, from their stored results alone (wave 7, IW-3): of the newest
+   * shown result of each Check on the case's current files and on this requirement, how many found
+   * a concern, how many were not sure or could not run, and how many found nothing. A result the
+   * sample hides is left out, and a deadline is never counted. All zero when no Check ran.
+   */
+  checks: since(z.object({ concerns: z.int(), unsettled: z.int(), clear: z.int() }), "2026-10-21"),
+  /**
+   * When it last changed for the caller: when it opened, or the newest notice about its case that
+   * reached them, whichever is later (wave 7, OWN-1). My work marks it new or changed when this is
+   * after `seen_at`.
+   */
+  changed_at: since(z.string(), "2026-10-21"),
 }).meta({ id: "AssignmentListItem" });
 export type AssignmentListItem = z.infer<typeof AssignmentListItem>;
 
@@ -85,6 +98,11 @@ export const listAssignments = contract({
   }),
   output: countedPage(AssignmentListItem).extend({
     /**
+     * With `mine`, when the caller last looked at My work, before this read; null when they never
+     * have, or without `mine` (wave 7, OWN-1).
+     */
+    seen_at: since(z.string().nullable(), "2026-10-21"),
+    /**
      * On the first page, the requirement names of the assignments every filter but the
      * requirement's own keeps, by code unit, which a requirement filter chooses from; null on a page
      * read by cursor.
@@ -94,6 +112,47 @@ export const listAssignments = contract({
   permissions: [],
   description:
     "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+});
+
+/**
+ * A requirement the caller returned that still waits for what it sent back (owner decision
+ * 2026-10-21): its deadline is paused, and My work lists it under "Waiting on the requester", or
+ * "Waiting on others" when what it returned is not a submission.
+ */
+export const ReturnedItem = z
+  .object({
+    case_id: z.string(),
+    project_id: z.string(),
+    case_number: z.int(),
+    case_title: z.string(),
+    process_name: z.string(),
+    requirement_id: z.string(),
+    requirement_name: z.string(),
+    /** When it was returned, from when its deadline is paused. */
+    returned_at: z.string(),
+    /** The engine's sentence: "Waiting for Quote and justification to be resubmitted." */
+    waiting: z.string(),
+    /** Whom it waits on: the requester, for a submission returned, else others. */
+    waiting_on: z.enum(["requester", "others"]),
+    /** "Its deadline is paused until Quote and justification is resubmitted."; null without a deadline. */
+    due_sentence: z.string().nullable(),
+  })
+  .meta({ id: "ReturnedItem" });
+export type ReturnedItem = z.infer<typeof ReturnedItem>;
+
+export const listReturned = contract({
+  name: "list-returned",
+  group: "assignments",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/returned",
+  input: z.strictObject({}),
+  output: z.object({ items: z.array(ReturnedItem) }),
+  permissions: [],
+  description:
+    "The requirements the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
 });
 
 export const getAssignment = contract({
@@ -314,6 +373,7 @@ export const sendNoticeAgain = contract({
 export const assignmentContracts = [
   listAssignments,
   getAssignment,
+  listReturned,
   listDelegations,
   delegate,
   delegateAcrossProjects,

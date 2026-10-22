@@ -10,8 +10,8 @@ export const caseDeliveryFailed = sql`(c.final_state IS NULL AND EXISTS (SELECT 
 /**
  * Whether Case `c` is overdue: it has not ended and a Requirement still to be worked is past its
  * deadline, as the evaluation reads one: open (blocked is stored as open) or awaiting
- * reconfirmation (stored as satisfied, with the flag beside it). One fragment for the row's summary
- * and the `overdue` filter.
+ * reconfirmation (stored as satisfied, with the flag beside it), and its deadline not paused by a
+ * Return it made. One fragment for the row's summary and the `overdue` filter.
  */
 export const caseOverdue = (now: Date): SQL =>
-  sql`(c.final_state IS NULL AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (r.status = 'open' OR r.awaiting_reconfirmation) AND r.due_at < ${now}))`;
+  sql`(c.final_state IS NULL AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (r.status = 'open' OR r.awaiting_reconfirmation) AND r.paused_at IS NULL AND r.due_at < ${now}))`;

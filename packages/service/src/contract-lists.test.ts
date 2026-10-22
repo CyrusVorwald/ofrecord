@@ -53,6 +53,7 @@ const bindings: Record<string, () => void> = {
   checkUnavailableReasons: same(schemas.checkUnavailableReasons, stored.checkUnavailableReasons),
   checksCeilings: same(schemas.checksCeilings, stored.checksCeilings),
   holidaySets: same(schemas.holidaySets, stored.holidaySets),
+  homeViews: same(schemas.homeViews, stored.homeViews),
   meetingSources: same(schemas.meetingSources, stored.meetingSources),
   platformStates: same(schemas.platformStates, stored.platformStates),
   calendarProviders: same(schemas.calendarProviders, stored.calendarProviders),

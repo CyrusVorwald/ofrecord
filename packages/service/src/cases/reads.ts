@@ -22,6 +22,7 @@ import {
   type CaseRow,
   type caseStates,
   type HistoryEntryPublic,
+  inboxNoticeKinds,
   ProcessDefinition,
   type Requirement,
   type requirementKinds,
@@ -32,7 +33,7 @@ import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
-import { caseChecks } from "../checks/case-checks.ts";
+import { caseChecks, checkCountsOf } from "../checks/case-checks.ts";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
 import { checksOfType } from "../checks/sources.ts";
 import { decideNotes } from "../checks/views.ts";
@@ -41,6 +42,7 @@ import { notFound } from "../errors.ts";
 import { actorNames, participantParties } from "../members.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { calendarOf } from "../organization/calendar.ts";
+import { workSeenAt } from "../organization/home.ts";
 import {
   idKey,
   idPage,
@@ -56,7 +58,7 @@ import { coverageOf, queryWhere } from "../query/index.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { containing, startingWith, uuidArray } from "../sql.ts";
+import { containing, startingWith, textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog, requirementNameOf } from "./catalog.ts";
 import {
@@ -730,11 +732,13 @@ const requirementName = sql`COALESCE(cr.spec->>'name',
 /** Hours before a deadline an open Assignment is due soon, as `dueSoon` counts them. */
 const dueSoonEnd = (now: Date) => new Date(now.getTime() + DUE_SOON_HOURS * 3_600_000);
 
-/** The deadline group, as the row's `overdue` and `due_soon` read it at `now`. */
+/** The deadline group, as the row's `overdue` and `due_soon` read it at `now`; a paused deadline is later. */
 const dueGroup = (group: (typeof assignmentDueGroups)[number], now: Date): SQL => {
-  if (group === "overdue") return sql`cr.due_at < ${now}`;
-  if (group === "due_soon") return sql`cr.due_at >= ${now} AND cr.due_at <= ${dueSoonEnd(now)}`;
-  return sql`(cr.due_at IS NULL OR cr.due_at > ${dueSoonEnd(now)})`;
+  const running = sql`cr.paused_at IS NULL AND`;
+  if (group === "overdue") return sql`(${running} cr.due_at < ${now})`;
+  if (group === "due_soon")
+    return sql`(${running} cr.due_at >= ${now} AND cr.due_at <= ${dueSoonEnd(now)})`;
+  return sql`(cr.paused_at IS NOT NULL OR cr.due_at IS NULL OR cr.due_at > ${dueSoonEnd(now)})`;
 };
 
 type AssignmentFilters = z.output<(typeof contracts.listAssignments)["input"]>;
@@ -770,6 +774,7 @@ type ListedAssignment = AssignmentBase & {
   since: string;
   unread_comments: number;
   on_behalf_of: string | null;
+  changed_at: Date;
 };
 
 /** An Assignment `a`, its Requirement's row `cr`, and its Case `c`. */
@@ -785,6 +790,8 @@ const assignmentRows = (ctx: OperationContext, mine: boolean, keys: SQL = sql``)
              c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
              c.process_id, pr.name AS process_name,
              ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
+             GREATEST(${assignmentOpenedAt}, (SELECT max(n.created_at) FROM notifications n
+               WHERE n.actor_id = ${ctx.actor.id} AND n.case_id = a.case_id AND n.kind = ANY(${textArray([...inboxNoticeKinds])}))) AS changed_at,
              ${mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
         FROM ${assignmentTables}
         JOIN processes pr ON pr.id = c.process_id`;
@@ -801,6 +808,10 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
   const cases = [...loaded.values()];
   // Which facts lead is later a Process's choice; for now the first two besides the title.
   const facts = await caseFactsOf(ctx.tx, cases);
+  const checks = await checkCountsOf(
+    ctx,
+    found.map((a) => a.case_id),
+  );
   const read = new Map(
     cases.map((l, i) => [
       l.row.id,
@@ -823,6 +834,7 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
       since,
       unread_comments,
       on_behalf_of,
+      changed_at,
       ...row
     }) => {
       const ofCase = read.get(row.case_id);
@@ -854,6 +866,8 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
         claimable: asked?.claimable ?? false,
         claimed_by: asked?.claimedBy ?? null,
         on_behalf_of,
+        checks: checks(row.case_id, row.requirement_id),
+        changed_at: new Date(changed_at).toISOString(),
       };
     },
   );
@@ -898,8 +912,10 @@ export const listAssignments = implement(contracts.listAssignments, {
         sql`${assignmentRows(ctx, input.mine === true, p.keys)} WHERE ${where} AND ${p.after} ${p.tail}`,
     );
     const first = input.cursor === undefined;
+    const seen = input.mine ? await workSeenAt(ctx) : null;
     return {
       ...found,
+      seen_at: seen ? seen.toISOString() : null,
       total: first ? await assignmentCount(ctx, where) : null,
       requirement_names: first ? await requirementNames(ctx, input) : null,
       items: await assignmentItems(ctx, found.items),

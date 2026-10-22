@@ -203,6 +203,7 @@ export const InTheSettings: Story = {
   play: async ({ canvas }) => {
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
     await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Preferences",
       "Notifications",
       "Webhooks",
       "Connected accounts",

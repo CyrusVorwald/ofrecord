@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { authorityEnum } from "./actors.ts";
+import { since } from "./api-versions.ts";
 import { finalStates } from "./lists.ts";
 import {
   ConditionSpec,
@@ -133,6 +134,11 @@ export const RequirementEvaluation = z
     /** The deadline of a Requirement still to be worked, as its own sentence: "It is due on 30 September 2026." */
     dueSentence: z.string().nullable(),
     overdue: z.boolean(),
+    /**
+     * Since when its deadline is paused, while a Return it made waits for what it returned to come
+     * back (owner decision 2026-10-21); absent otherwise. Paused, it is neither overdue nor escalated.
+     */
+    pausedSince: since(z.string().optional(), "2026-10-21"),
     waitingOn: z.array(z.string()),
     eligible: z.array(z.string()),
     barred: z.array(z.object({ actorId: z.string(), reason: z.string() })),

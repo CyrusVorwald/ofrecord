@@ -4,7 +4,7 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
-import { NotHere } from "@/components/empty-states";
+import { FirstSteps, NotHere } from "@/components/empty-states";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
 import { selectionRun } from "@/components/list-rows";
 import { copyLinkAction } from "@/components/row-menu";
@@ -30,6 +30,7 @@ import {
   snapshotRead,
   stableRows,
 } from "@/lib/inbox";
+import { useStandings } from "@/lib/inbox-standings";
 import { useInboxWrites } from "@/lib/inbox-writes";
 import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
@@ -136,6 +137,7 @@ export function InboxView({
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [snoozeDialog, setSnoozeDialog] = useState<{ rows: InboxRow[]; presets: boolean }>();
   const writes = useInboxWrites({
+    standings: useStandings(),
     onUndone: (keys) => {
       if (wide && keys[0])
         void navigate({
@@ -443,15 +445,15 @@ function EmptyList({
       ]
     : search.unread
       ? ["No unread notices", action("Show all", { unread: undefined })]
-      : ["No notices", null];
+      : ["No notices", <FirstSteps key="first" />];
   return (
     <div className="flex flex-1 p-6">
       <NotHere
         title={title}
         description={
-          button
+          filtered(search) || search.unread
             ? undefined
-            : "When something happens on a case that involves you, it appears here."
+            : "When someone asks you to decide, mentions you, replies, or returns a case to you, it arrives here."
         }
         action={button}
         level={2}

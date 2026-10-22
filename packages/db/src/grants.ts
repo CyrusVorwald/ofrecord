@@ -52,6 +52,8 @@ export const tableGrants = {
       "teams_tenant_claimed_by_actor_id",
       "teams_tenant_state_nonce",
       "case_mailbox",
+      "default_home_view",
+      "default_home_view_target_id",
     ],
     delete: false,
   },
@@ -64,7 +66,15 @@ export const tableGrants = {
   actors: { policy: "actors", update: ["disabled_at"], delete: false },
   members: {
     policy: "home",
-    update: ["idp_issuer", "idp_subject", "status", "time_zone"],
+    update: [
+      "idp_issuer",
+      "idp_subject",
+      "status",
+      "time_zone",
+      "home_view",
+      "home_view_target_id",
+      "work_seen_at",
+    ],
     delete: false,
   },
   /**
@@ -123,6 +133,7 @@ export const tableGrants = {
       "spec",
       "opened_at",
       "due_at",
+      "paused_at",
       "closed_by_history_id",
       // Its name and whether no one can act on it, as the evaluation reads them (wave 7, 0126).
       "name",

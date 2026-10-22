@@ -8,7 +8,14 @@ import { PageHeader } from "@/components/shell/page-header";
 import { useSame } from "@/hooks/use-same";
 import { caseOptions } from "@/lib/case";
 import { useHiddenByFilters } from "@/lib/hidden";
-import { filtered, type InboxSearch, inboxParams, validateInboxSearch } from "@/lib/inbox";
+import {
+  filtered,
+  type InboxSearch,
+  inboxParams,
+  standingsOf,
+  validateInboxSearch,
+} from "@/lib/inbox";
+import { StandingsContext } from "@/lib/inbox-standings";
 import { useStoredRows } from "@/lib/replica";
 import { inboxGroups } from "@/lib/tables";
 
@@ -65,10 +72,11 @@ function InboxPage() {
     filtered(list) ? inboxParams(unfiltered(list)) : undefined,
     typeof total === "number" ? total - hidden : undefined,
   );
+  const standings = useMemo(() => standingsOf(read.data.pages), [read.data]);
   return (
-    <>
+    <StandingsContext value={standings}>
       <h1 className="sr-only">Inbox</h1>
       <InboxView rows={rows} search={search} more={read} hiddenByFilters={hiddenByFilters} />
-    </>
+    </StandingsContext>
   );
 }

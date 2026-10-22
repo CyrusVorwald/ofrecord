@@ -47,6 +47,7 @@ export const refusalCodes = [
   "form-changed",
   "hold-in-force",
   "hold-released",
+  "home-view-unavailable",
   "intake-check-required",
   "invalid-requirement",
   "last-administrator",

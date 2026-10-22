@@ -95,7 +95,7 @@ describe("the session", () => {
     expect([mayDelegate(viewer), seesSettings(viewer)]).toEqual([false, false]);
     expect(seesSettings(reader(["org.manage"], {}))).toBe(true);
     // A Member who may do neither still sees their own notification settings.
-    const member = { id: "m", email: "v@example.com", time_zone: null };
+    const member = { id: "m", email: "v@example.com", time_zone: null, home_view: null };
     expect([
       isMember(viewer),
       isMember({ ...viewer, member }),

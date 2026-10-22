@@ -219,12 +219,21 @@ export function DisplayMenu<O extends string>({
   order,
   onOrder,
   options = [],
+  grouping,
 }: {
   label: string;
   orders: { value: O; label: string }[];
   order: O;
   onOrder: (order: O) => void;
   options?: DisplayOption[];
+  /** How the rows group, when the list offers a choice: My work by deadline or by what the checks found. */
+  grouping?:
+    | {
+        values: { value: string; label: string }[];
+        value: string;
+        onGroup: (value: string) => void;
+      }
+    | undefined;
 }) {
   return (
     <DropdownMenu>
@@ -252,6 +261,22 @@ export function DisplayMenu<O extends string>({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {grouping && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              value={grouping.value}
+              onValueChange={(next: string) => grouping.onGroup(next)}
+            >
+              <DropdownMenuLabel>Grouping</DropdownMenuLabel>
+              {grouping.values.map((g) => (
+                <DropdownMenuRadioItem key={g.value} value={g.value}>
+                  {g.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </>
+        )}
         {options.length > 0 && (
           <>
             <DropdownMenuSeparator />

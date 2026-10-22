@@ -152,6 +152,15 @@ export function GlobalKeys({
           run: () => {},
         },
         {
+          id: "go-home",
+          label: "Go home",
+          key: GO_KEYS.home,
+          scope: "global",
+          kind: "navigate",
+          keywords: ["home", "start page"],
+          run: () => navigate({ to: "/" }).then(arrive),
+        },
+        {
           id: "go-inbox",
           label: "Go to Inbox",
           key: GO_KEYS.inbox,

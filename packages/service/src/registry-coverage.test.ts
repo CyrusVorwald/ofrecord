@@ -67,6 +67,10 @@ const emitsNothing: Record<string, string> = {
   "job:reproject-open-cases":
     "It queues a `reevaluate-case` job for each open case, and each emits what it changed.",
   "job:send-notification": "A notice goes by email; it changes no row a client holds.",
+  "operation:update-my-preferences":
+    "A home view is the caller's own, and the answer carries it and where they land; whoami reads it again, and no client holds it as a row (wave 7).",
+  "operation:mark-work-seen":
+    "When the caller last looked at My work is their own, read with My work's first page; no client holds it as a row (wave 7).",
   "operation:update-notification-preferences":
     "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
   "operation:set-view-preference":

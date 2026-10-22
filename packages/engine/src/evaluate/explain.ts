@@ -51,6 +51,7 @@ import {
   uninvitedPartyOf,
   waitsFor,
 } from "./names.ts";
+import type { Pause } from "./pauses.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
@@ -634,6 +635,11 @@ export const statusExplanation = (
  */
 export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Date): string | null {
   if (!isWorkable(a.status)) return null;
+  return a.paused ? pausedSentence(a.paused) : runningDueSentence(a, state, now);
+}
+
+/** The deadline of a Requirement still to be worked whose deadline runs, as `dueSentenceOf` says it. */
+function runningDueSentence(a: RequirementAnalysis, state: CaseState, now: Date): string | null {
   const from = a.spec.deadlineFrom;
   if (!a.dueAt)
     return from && state.openedAt[a.id]
@@ -656,6 +662,25 @@ export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Dat
   const days = Math.floor((now.getTime() - a.dueAt.getTime()) / DAY_MS);
   return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
 }
+
+/**
+ * A deadline paused while a Return waits (owner decision 2026-10-21): "Its deadline is paused until
+ * Quote and justification is resubmitted.", or for a Return to a review, "until Final review is
+ * decided again."
+ */
+function pausedSentence(p: Pause): string {
+  const names = p.waitingFor.map((w) => w.name);
+  const verb = names.length === 1 ? "is" : "are";
+  return `Its deadline is paused until ${joinNames(names)} ${verb} ${comesBack(p)}.`;
+}
+
+/** How what a Return named comes back: a submission is resubmitted, anything else decided again. */
+const comesBack = (p: Pause) =>
+  p.waitingFor.every((w) => w.kind === "submission") ? "resubmitted" : "decided again";
+
+/** What a paused Requirement waits for, as a row says it: "Waiting for Quote and justification to be resubmitted." */
+export const pausedWaiting = (p: Pause): string =>
+  `Waiting for ${joinNames(p.waitingFor.map((w) => w.name))} to be ${comesBack(p)}.`;
 
 /**
  * A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". One that is a

@@ -30,7 +30,8 @@ import {
 } from "@/components/work/work-pane";
 import type { ActionKey } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
-import { anchorOf, type InboxRow, requirementOf } from "@/lib/inbox";
+import { anchorOf, type InboxRow, owedOf, requirementOf } from "@/lib/inbox";
+import { useStandings } from "@/lib/inbox-standings";
 import { keys } from "@/lib/keys";
 import type { ProjectKey } from "@/lib/project-key";
 import { useSeenIdle } from "@/lib/read-marker";
@@ -197,6 +198,7 @@ function PaneCase({
       ) : (
         <div className="flex max-w-2xl flex-col gap-6 px-6 py-6">
           <PaneHeading title={detail?.title ?? row.case.title} detail={detail} />
+          <OwedLink row={row} />
           {detail && settled && requirement && (
             <div className="border-t pt-6">
               <RequirementDetail
@@ -228,6 +230,24 @@ function PaneCase({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Where an ask the row told of still waits on the reader, the way to it in My work, which holds
+ * what is owed while the Inbox holds what happened (DECISIONS.md, Inbox and My work stay separate
+ * places); nothing once it no longer waits on them.
+ */
+function OwedLink({ row }: { row: CaseRow }) {
+  const owed = owedOf(row, useStandings())?.requirement;
+  if (!owed) return null;
+  return (
+    <p className="-mt-3 text-sm text-muted-foreground">
+      {owed.name} waits on you.{" "}
+      <Link to="/work" search={{ case: row.case.id, requirement: owed.id }} className={textLink}>
+        Open in My work
+      </Link>
+    </p>
   );
 }
 

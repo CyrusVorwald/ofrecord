@@ -1,7 +1,15 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import type { Input, Output } from "./api";
-import { formatSnooze, type InboxNotice, type InboxRow, newestOf, unreadIn } from "./inbox";
+import {
+  formatSnooze,
+  type InboxNotice,
+  type InboxRow,
+  type InboxStandings,
+  newestOf,
+  owedOf,
+  unreadIn,
+} from "./inbox";
 import { keys } from "./keys";
 import type { StoreEdits } from "./writes";
 import { useUndoableWrite, useWrite } from "./writes";
@@ -61,6 +69,19 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
  * DX-44"): "Case 8" for one group about a case, else how many notices, from the rows the store held
  * as the write was sent.
  */
+/** Done's toast: what it cleared, and for one case an ask still owed, so clearing never reads as done. */
+function doneTitle(
+  before: Map<string, unknown>,
+  keys: readonly string[],
+  standings: InboxStandings,
+): string {
+  const one =
+    keys.length === 1 ? (before.get(keys[0] as string) as InboxRow | undefined) : undefined;
+  const owed = one && owedOf(one, standings)?.requirement;
+  const done = `Done for ${subjectOf(before, keys)}`;
+  return owed ? `${done}. ${owed.name} still waits on you in My work` : done;
+}
+
 function subjectOf(before: Map<string, unknown>, keys: readonly string[]): string {
   const one =
     keys.length === 1 ? (before.get(keys[0] as string) as InboxRow | undefined) : undefined;
@@ -73,7 +94,14 @@ function subjectOf(before: Map<string, unknown>, keys: readonly string[]): strin
  * row read, and every read row Done. Done and snooze say so in a toast with Undo, which `onUndone`
  * hears with the groups it brought back, so the page can choose them again.
  */
-export function useInboxWrites({ onUndone }: { onUndone?: (keys: string[]) => void } = {}) {
+export function useInboxWrites({
+  onUndone,
+  standings = {},
+}: {
+  onUndone?: (keys: string[]) => void;
+  /** Where each asking notice stands, so Done says an ask is still owed. */
+  standings?: InboxStandings;
+} = {}) {
   const queryClient = useQueryClient();
   // The rows a write over the whole inbox changes, as the store held them when it was sent.
   const sweep = useRef<string[]>([]);
@@ -100,7 +128,7 @@ export function useInboxWrites({ onUndone }: { onUndone?: (keys: string[]) => vo
     ...reads,
     store: { model: "inbox", edit: each(groupsOf, () => doneRow) },
     undo: (input, output, { before }) => ({
-      title: `Done for ${subjectOf(before, input.group_keys)}`,
+      title: doneTitle(before, input.group_keys, standings),
       revert: async (send) => {
         await send("undo-inbox-done", restoreDone(output.groups));
         undone(output.groups)();

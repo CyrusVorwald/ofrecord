@@ -21,6 +21,7 @@ import {
   dueSentenceOf,
   headline,
   milestoneExplanation,
+  pausedWaiting,
   reasonHelp,
   remaining,
   stageExplanation,
@@ -64,6 +65,8 @@ export function asks(
   string,
   {
     ask: string | null;
+    /** While a Return it made waits, what it waits for: "Waiting for Quote and justification to be resubmitted." */
+    waiting: string | null;
     dueSentence: string | null;
     dueOn: string | null;
     claimable: boolean;
@@ -79,6 +82,7 @@ export function asks(
         id,
         {
           ask: askSentence(a, analysis, state, actions, actor.id),
+          waiting: a.paused ? pausedWaiting(a.paused) : null,
           dueSentence: dueSentenceOf(a, state, now),
           dueOn: (isWorkable(a.status) && a.dueAt && a.dueOn) || null,
           claimable: actions.some(
@@ -90,6 +94,10 @@ export function asks(
     }),
   );
 }
+
+/** Since when a Requirement's deadline is paused, while a Return it made waits (owner decision 2026-10-21). */
+const pausedSinceOf = (a: RequirementAnalysis) =>
+  a.paused ? { pausedSince: a.paused.since.toISOString() } : {};
 
 export function render(
   analysis: CaseAnalysis,
@@ -185,6 +193,7 @@ export function render(
       ...(a.dueOn ? { dueOn: a.dueOn } : {}),
       dueSentence: dueSentenceOf(a, state, now),
       overdue: a.overdue,
+      ...pausedSinceOf(a),
       waitingOn: waiting,
       eligible: a.eligible.filter((x) => !barredIds.has(x)),
       barred,

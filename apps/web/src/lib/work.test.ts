@@ -3,13 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   around,
   assignmentMeets,
+  byCheckGroup,
   byRequirement,
+  checkGroupNames,
+  checkGroupOf,
   deadlineOf,
   filtered,
   heldInPlace,
   isSelected,
   nextAfter,
   selectionOf,
+  sinceLastLook,
   validateWorkSearch,
   workParams,
 } from "./work";
@@ -211,5 +215,47 @@ describe("a row the reader is reading, held in place", () => {
   it("leaves the rows as they are when the row is still listed", () => {
     const now = [r("a"), r("b")];
     expect(heldInPlace(now, r("b"), now)).toBe(now);
+  });
+});
+
+describe("what the checks found (wave 7, IW-3)", () => {
+  const checks = (concerns: number, unsettled: number, clear: number) => ({
+    checks: { concerns, unsettled, clear },
+  });
+  it("puts a row in the worst group its checks found, a concern before not sure, and none ran last", () => {
+    expect(checkGroupOf(checks(1, 1, 1))).toBe("concern");
+    expect(checkGroupOf(checks(0, 2, 1))).toBe("unsettled");
+    expect(checkGroupOf(checks(0, 0, 3))).toBe("clear");
+    expect(checkGroupOf(checks(0, 0, 0))).toBe("none");
+  });
+  it("keeps the deadline order inside each group", () => {
+    const rows = [
+      { id: "a", ...checks(0, 0, 0) },
+      { id: "b", ...checks(1, 0, 0) },
+      { id: "c", ...checks(0, 0, 1) },
+      { id: "d", ...checks(2, 0, 0) },
+    ];
+    expect(ids(byCheckGroup(rows))).toEqual(["b", "d", "c", "a"]);
+  });
+  it("never names a group as ready or approved", () => {
+    for (const name of Object.values(checkGroupNames))
+      expect(name).not.toMatch(/ready|approv|safe|pass/i);
+  });
+  it("reads the grouping only while ordered by deadline", () => {
+    expect(validateWorkSearch({ grouping: "checks" })).toEqual({ grouping: "checks" });
+    expect(validateWorkSearch({ grouping: "checks", order: "newest" })).toEqual({
+      order: "newest",
+    });
+    expect(validateWorkSearch({ grouping: "other" })).toEqual({});
+  });
+});
+
+describe("new or changed since the last look (wave 7, OWN-1)", () => {
+  const row = { since: "2026-10-20T09:00:00.000Z", changed_at: "2026-10-21T09:00:00.000Z" };
+  it("marks a row opened after the last look new, one changed after it changed, and nothing on a first visit", () => {
+    expect(sinceLastLook(row, "2026-10-19T00:00:00.000Z")).toBe("new");
+    expect(sinceLastLook(row, "2026-10-20T12:00:00.000Z")).toBe("changed");
+    expect(sinceLastLook(row, "2026-10-21T12:00:00.000Z")).toBeUndefined();
+    expect(sinceLastLook(row, null)).toBeUndefined();
   });
 });

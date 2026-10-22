@@ -65,8 +65,11 @@ test("an operator creates an organization, whose administrator starts with no pr
     .toBeGreaterThan(0);
   const admin = await signedInPage({ playwright, page, baseURL: origin }, "admin", slug);
   try {
+    // A new organization opens on Getting started, ticked from what it has (wave 7, CMP-5).
     await page.goto("/");
-    await expect(page.getByText("No open projects")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Getting started" })).toBeVisible();
+    await expect(page.getByText("0 of 4 done.", { exact: false })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
     await page.getByRole("link", { name: "New project" }).click();
     await expect(page).toHaveURL("/settings/projects");
   } finally {
@@ -247,9 +250,11 @@ test("a member who administers nothing has only their own account's settings", a
   await signedIn("requester");
   await page.goto("/work");
   await openSettings(page);
-  await expect(page).toHaveURL(/\/settings\/notifications$/);
+  // The account's sections open on Preferences, as Linear's do (wave 7, OWN-1).
+  await expect(page).toHaveURL(/\/settings\/preferences$/);
   const sections = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
   await expect(sections).toHaveText([
+    "Preferences",
     "Notifications",
     "Delegations",
     "Webhooks",
@@ -284,8 +289,9 @@ test("a viewer, who may neither administer nor delegate, has their notifications
   });
   await page.goto("/work");
   await openSettings(page);
-  await expect(page).toHaveURL(/\/settings\/notifications$/);
+  await expect(page).toHaveURL(/\/settings\/preferences$/);
   await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText([
+    "Preferences",
     "Notifications",
     "Webhooks",
     "Connected accounts",

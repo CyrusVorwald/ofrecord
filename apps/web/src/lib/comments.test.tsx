@@ -22,6 +22,7 @@ const session = (projects: Record<string, string[]>): Session => ({
   actor: { id: reader, kind: "member", display_name: "Ada Approver" },
   organization: { id: "o", name: "Example", slug: "example" },
   member: null,
+  home: { kind: "inbox", project_slug: null, view_id: null, from: "default" },
   channel: "web",
   permissions: { organization: [], projects },
 });

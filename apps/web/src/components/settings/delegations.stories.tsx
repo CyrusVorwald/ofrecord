@@ -189,6 +189,7 @@ export const List: Story = {
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
     await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Preferences",
       "Notifications",
       "Delegations",
       "Webhooks",

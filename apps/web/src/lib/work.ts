@@ -8,6 +8,46 @@ export type Deadline = AssignmentDueGroup;
 /** How My work orders its rows: by deadline, grouped (the server's), or by how long each has waited. */
 export const workOrders = ["deadline", "waiting", "newest"] as const;
 export type WorkOrder = (typeof workOrders)[number];
+/** How My work groups its rows by deadline: by the deadline itself, or by what the checks found (wave 7, IW-3). */
+export const workGroupings = ["deadline", "checks"] as const;
+export type WorkGrouping = (typeof workGroupings)[number];
+
+/**
+ * What a row's Checks found, the group "What the checks found" puts it in, worst first: a concern;
+ * not sure or could not run; nothing; or no Check ran. Only the Checks count, never a deadline,
+ * and no group says a row is ready: a check is advice, and the decision is a person's.
+ */
+const checkGroups = ["concern", "unsettled", "clear", "none"] as const;
+export type CheckGroup = (typeof checkGroups)[number];
+export const checkGroupNames: Record<CheckGroup, string> = {
+  concern: "A check found a concern",
+  unsettled: "A check could not answer",
+  clear: "Checks found nothing",
+  none: "No checks",
+};
+
+/** Which of the checks' groups `row` falls in. */
+export function checkGroupOf(row: Pick<AssignmentListItem, "checks">): CheckGroup {
+  const { concerns, unsettled, clear } = row.checks;
+  if (concerns > 0) return "concern";
+  if (unsettled > 0) return "unsettled";
+  return clear > 0 ? "clear" : "none";
+}
+
+/** `rows` with the checks' groups in their order, each keeping the order it had (by deadline). */
+export const byCheckGroup = <T extends Pick<AssignmentListItem, "checks">>(rows: T[]): T[] =>
+  checkGroups.flatMap((g) => rows.filter((row) => checkGroupOf(row) === g));
+
+/** Whether a row was opened or changed for the reader after they last looked at My work. */
+export function sinceLastLook(
+  row: Pick<AssignmentListItem, "since" | "changed_at">,
+  seenAt: string | null | undefined,
+): "new" | "changed" | undefined {
+  if (!seenAt) return undefined;
+  const seen = new Date(seenAt).getTime();
+  if (new Date(row.since).getTime() > seen) return "new";
+  return new Date(row.changed_at).getTime() > seen ? "changed" : undefined;
+}
 
 /** My work's filters, as Filter sets them: a deadline group, a requirement by name, a Project, a process. */
 export interface WorkFilters {
@@ -28,6 +68,8 @@ export interface WorkSearch extends WorkFilters {
   requirement?: string;
   file?: string;
   order?: Exclude<WorkOrder, "deadline">;
+  /** By deadline unless it names what the checks found; only while ordered by deadline. */
+  grouping?: Exclude<WorkGrouping, "deadline">;
 }
 
 /** A change to My work's search: what it names set, what it names undefined unset. */
@@ -38,14 +80,17 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown): value is
   values.includes(value as T);
 
 /** Reads My work's filters and order, each left out when it names nothing it may be. */
-function validateList(search: Record<string, unknown>): WorkFilters & Pick<WorkSearch, "order"> {
-  const { due, ask, project, process, order } = search;
+function validateList(
+  search: Record<string, unknown>,
+): WorkFilters & Pick<WorkSearch, "order" | "grouping"> {
+  const { due, ask, project, process, order, grouping } = search;
   return {
     ...(oneOf(deadlines, due) ? { due } : {}),
     ...(named(ask) ? { ask } : {}),
     ...(named(project) ? { project } : {}),
     ...(named(process) ? { process } : {}),
     ...(order === "waiting" || order === "newest" ? { order } : {}),
+    ...(grouping === "checks" && order !== "waiting" && order !== "newest" ? { grouping } : {}),
   };
 }
 

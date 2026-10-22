@@ -63,7 +63,7 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     expect(all.map((n) => n?.kind).sort()).toEqual(["assigned", "assigned", "decided"]);
     const budget = all.find((n) => n?.requirement?.id === "budget");
     expect(budget).toMatchObject({
-      reason: "Budget review is waiting on you.",
+      reason: "Budget review was assigned to you.",
       requirement: { id: "budget", name: "Budget review" },
       actor: { id: h.people.requester.id, kind: "member" },
       unread: true,

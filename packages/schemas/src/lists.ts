@@ -321,6 +321,13 @@ export type AssignmentDueGroup = (typeof assignmentDueGroups)[number];
 export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 export type ChecksCeiling = (typeof checksCeilings)[number];
 
+/**
+ * Where a Member lands on opening OfRecord (wave 7, OWN-1): the Inbox, My work, a Project's cases,
+ * or a saved case View, the last two naming which.
+ */
+export const homeViews = ["inbox", "work", "project", "view"] as const;
+export type HomeViewKind = (typeof homeViews)[number];
+
 /** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
 export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
 export type HolidaySet = (typeof holidaySets)[number];

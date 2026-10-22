@@ -9,6 +9,7 @@ import { type Evaluation, EvidenceCheck } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { trackRecords } from "./accuracy.ts";
 import { checksOfType } from "./sources.ts";
 import { versionChecks } from "./upload-job.ts";
@@ -152,5 +153,83 @@ export function withChecks(
             ),
           },
     ),
+  };
+}
+
+/** What a case's Checks found for one requirement's row (wave 7, IW-3): concerns, not sure or could not run, and nothing. */
+export interface CheckCounts {
+  concerns: number;
+  unsettled: number;
+  clear: number;
+}
+
+const NO_CHECKS: CheckCounts = { concerns: 0, unsettled: 0, clear: 0 };
+
+type CountedRun = {
+  case_id: string;
+  check_id: string;
+  name: string;
+  result: string;
+  attached_to: string;
+  requirement_id: string | null;
+  versions: string[];
+  form_response: string | null;
+  hidden: boolean;
+};
+
+/**
+ * What the Checks found on each of `caseIds`, by case and requirement, as a list counts them: of
+ * the newest result of each Check on each current file and on the intake Form's response, and of
+ * each of the requirement's own Checks that read no file, by Check name, the categories the
+ * decision's Checks' line names (`withChecks`): found a concern; was not sure or could not run;
+ * found nothing. A hidden sampled result is left out. One read for the page, of the stored results
+ * alone: no model and no evaluation.
+ */
+export async function checkCountsOf(
+  ctx: Pick<OperationContext, "tx">,
+  caseIds: readonly string[],
+): Promise<(caseId: string, requirementId: string) => CheckCounts> {
+  if (caseIds.length === 0) return () => NO_CHECKS;
+  const ids = uuidArray([...new Set(caseIds)]);
+  const runs = await rows<CountedRun>(
+    ctx.tx,
+    sql`SELECT r.case_id, r.check_id, r.check_snapshot->>'name' AS name, r.result, r.attached_to, cr.requirement_id,
+               COALESCE((SELECT array_agg(DISTINCT v) FROM jsonb_array_elements(r.inputs) i,
+                           jsonb_array_elements_text(COALESCE(i->'ref'->'document_version_ids', '[]'::jsonb)) v), '{}') AS versions,
+               c.intake_form_response_id AS form_response, ${hidden()} AS hidden
+          FROM check_runs r JOIN cases c ON c.id = r.case_id LEFT JOIN case_requirements cr ON cr.id = r.case_requirement_id
+         WHERE r.case_id = ANY(${ids}) AND r.attached_to <> 'return_ask' AND r.moment <> 'return'
+         ORDER BY r.id`,
+  );
+  const current = await rows<{ case_id: string; version: string | null; response: string | null }>(
+    ctx.tx,
+    sql`SELECT e.case_id, e.document_version_id::text AS version, e.form_response_id::text AS response FROM evidence e
+         WHERE e.case_id = ANY(${ids}) AND NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)`,
+  );
+  const byCase = Map.groupBy(runs, (r) => r.case_id);
+  const files = Map.groupBy(current, (e) => e.case_id);
+  /** The newest run of each Check among `list`, as `caseChecks` shows one. */
+  const newest = (list: CountedRun[]) => [...new Map(list.map((r) => [r.check_id, r])).values()];
+  return (caseId, requirementId) => {
+    const found = byCase.get(caseId) ?? [];
+    const evidence = files.get(caseId) ?? [];
+    const onFiles = evidence.flatMap((e) =>
+      e.version
+        ? newest(found.filter((r) => r.versions.includes(e.version as string)))
+        : e.response
+          ? newest(found.filter((r) => r.attached_to === "form" && r.form_response === e.response))
+          : [],
+    );
+    const own = newest(
+      found.filter((r) => r.requirement_id === requirementId && r.versions.length === 0),
+    );
+    const shown = [...onFiles, ...own].filter((r) => !r.hidden);
+    const named = (results: string[]) =>
+      new Set(shown.filter((r) => results.includes(r.result)).map((r) => r.name)).size;
+    return {
+      concerns: named(["concern"]),
+      unsettled: named(["unsure", "unavailable"]),
+      clear: named(["clear"]),
+    };
   };
 }

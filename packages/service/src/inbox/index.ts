@@ -12,7 +12,7 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, rows } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { type GroupRow, inboxGroups, mine } from "./groups.ts";
-import { inboxRows } from "./read.ts";
+import { inboxPage } from "./read.ts";
 import { type Group, inboxChanged, later, type Marks, writeStates } from "./state.ts";
 
 /**
@@ -78,7 +78,8 @@ const listInbox = implement(contracts.listInbox, {
             )
           ).total
         : null;
-    return { items: await inboxRows(ctx, found.items), next_cursor: found.next_cursor, total };
+    const { rows, standings } = await inboxPage(ctx, found.items);
+    return { items: rows, next_cursor: found.next_cursor, total, standings };
   },
 });
 

@@ -2,7 +2,8 @@ import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { claimAction, OwnerMark, useClaim } from "@/components/case/claim-button";
 import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
@@ -37,9 +38,15 @@ import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { useSession } from "@/lib/session";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
 import {
+  byCheckGroup,
+  type CheckGroup,
+  checkGroupNames,
+  checkGroupOf,
   type Deadline,
   deadlineOf,
   selectionOf,
+  sinceLastLook,
+  type WorkGrouping,
   type WorkOrder,
   type WorkSearch,
 } from "@/lib/work";
@@ -55,10 +62,15 @@ const deadlineNames: Record<Deadline, string> = {
  * My work's assignments in the order shown, kept as they are read again: by deadline in its groups,
  * or in `order` without them.
  */
-export function useWorkOrder(rows: AssignmentListItem[], order: WorkOrder = "deadline") {
+export function useWorkOrder(
+  rows: AssignmentListItem[],
+  order: WorkOrder = "deadline",
+  grouping: WorkGrouping = "deadline",
+) {
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
-  return useSteadyOrder(rows, `work:${order}`, {
-    groupOf: order === "deadline" ? deadlineOf : undefined,
+  const checks = order === "deadline" && grouping === "checks";
+  return useSteadyOrder(checks ? byCheckGroup(rows) : rows, `work:${order}:${grouping}`, {
+    groupOf: order === "deadline" ? (checks ? checkGroupOf : deadlineOf) : undefined,
     memory: `work@${entry}`,
   });
 }
@@ -95,6 +107,8 @@ export function AssignmentList({
   rows: shown,
   more,
   grouped = true,
+  grouping = "deadline",
+  seenAt,
   selection,
   held,
 }: {
@@ -104,6 +118,10 @@ export function AssignmentList({
   more?: Pages | undefined;
   /** Under the deadline headings, as the rows are ordered by deadline. */
   grouped?: boolean;
+  /** Under the deadline's headings, or those of what the checks found (wave 7, IW-3). */
+  grouping?: WorkGrouping | undefined;
+  /** When the reader last looked at My work, before this visit; rows after it are marked. */
+  seenAt?: string | null | undefined;
   selection?: Selection | undefined;
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
@@ -127,10 +145,13 @@ export function AssignmentList({
     at: selection?.selected,
     selectable: true,
   });
-  const openCase = async (row: AssignmentListItem) => {
-    await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
-    focusShown(document.getElementById(REQUIREMENT_HEADING));
-  };
+  const openCase = useCallback(
+    async (row: AssignmentListItem) => {
+      await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
+      focusShown(document.getElementById(REQUIREMENT_HEADING));
+    },
+    [navigate, projects],
+  );
   useActions(
     useMemo(
       () =>
@@ -149,7 +170,7 @@ export function AssignmentList({
             run: () => openCase(row),
           })),
         ),
-      [shown, projects, navigate],
+      [shown, openCase],
     ),
   );
   const router = useRouter();
@@ -188,9 +209,13 @@ export function AssignmentList({
       router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href,
     ),
   ];
+  const byChecks = grouping === "checks";
   const groups = grouped
-    ? groupRuns(shown, deadlineOf)
+    ? groupRuns(shown, byChecks ? checkGroupOf : deadlineOf)
     : [{ key: "all", rows: shown }].filter((group) => group.rows.length > 0);
+  const nameOf = (key: string) =>
+    (byChecks ? checkGroupNames[key as CheckGroup] : deadlineNames[key as Deadline]) ??
+    "Waiting on you";
 
   return (
     <>
@@ -199,8 +224,8 @@ export function AssignmentList({
           {groups.map((group) => (
             <ListGroup
               key={group.key}
-              name={deadlineNames[group.key as Deadline] ?? "Waiting on you"}
-              titled={groups.length > 1}
+              name={nameOf(group.key)}
+              titled={groups.length > 1 || byChecks}
               layout="inset"
             >
               {group.rows.map((row) => (
@@ -213,6 +238,7 @@ export function AssignmentList({
                   picked={picked}
                   project={projectKeyMap.get(row.project_id)}
                   left={row.id === held}
+                  mark={sinceLastLook(row, seenAt)}
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(workRowId(row.id));
@@ -285,9 +311,12 @@ function AssignmentRow({
   picked,
   project,
   left = false,
+  mark,
   onClaimed,
 }: {
   row: AssignmentListItem;
+  /** New or changed since the reader last looked at My work. */
+  mark?: "new" | "changed" | undefined;
   /** No longer waiting on the reader, held in place while they read it. */
   left?: boolean;
   actions: Action[];
@@ -336,6 +365,7 @@ function AssignmentRow({
             />
             <span className="flex min-w-0 flex-1 items-baseline gap-2">
               <span className="min-w-0 truncate font-medium">{row.case_title}</span>
+              {mark && <SinceMark mark={mark} />}
               {onBehalfOf && (
                 <span className="max-w-1/2 shrink-0 truncate font-medium">{onBehalfOf}</span>
               )}
@@ -343,6 +373,7 @@ function AssignmentRow({
           </RowTitle>
           {/* Positioned, so the fact's words to a screen reader are clipped with the line. */}
           <RowReason className="relative">
+            {row.checks.concerns > 0 && <ConcernMark count={row.checks.concerns} />}
             {left ? "No longer waiting on you" : (row.ask ?? row.requirement_name)}
             {fact && (
               <>
@@ -367,6 +398,31 @@ function AssignmentRow({
         </div>
       )}
     </RowMenu>
+  );
+}
+
+/**
+ * A quiet mark before the ask when a check found a concern, "1 concern", as Ramp's queue flags a
+ * request: advice to look at, never a verdict, so no colour beyond the warning glyph's.
+ */
+function ConcernMark({ count }: { count: number }) {
+  return (
+    <span className="mr-1.5 inline-flex items-center gap-1 align-baseline">
+      <TriangleAlertIcon aria-hidden className="size-3 self-center text-warning" />
+      {count === 1 ? "1 concern" : `${count} concerns`}
+      <span aria-hidden> · </span>
+      <span className="sr-only">. </span>
+    </span>
+  );
+}
+
+/** "New" or "Changed" beside the title, since the reader last looked at My work (wave 7, OWN-1). */
+function SinceMark({ mark }: { mark: "new" | "changed" }) {
+  return (
+    <span className="shrink-0 rounded-sm bg-muted px-1.5 text-xs font-medium text-foreground">
+      {mark === "new" ? "New" : "Changed"}
+      <span className="sr-only"> since you last looked</span>
+    </span>
   );
 }
 

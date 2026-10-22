@@ -117,6 +117,8 @@ export const GO_KEYS = {
   work: bind("w", { sequence: ["g"] }),
   settings: bind("s", { sequence: ["g"] }),
   cases: bind("c", { sequence: ["g"] }),
+  /** Home: the reader's home view, as their preference, the organization's, or the Inbox has it (wave 7). */
+  home: bind("h", { sequence: ["g"] }),
 };
 
 /** C on a Project's case list opens New case, as Linear's C opens a new issue (CL-7). */

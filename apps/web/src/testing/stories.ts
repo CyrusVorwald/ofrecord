@@ -118,7 +118,9 @@ export function session(
       id: "0190a000-0000-7000-8000-0000000000dd",
       email: "approver@example.com",
       time_zone: "Europe/London",
+      home_view: null,
     },
+    home: { kind: "inbox", project_slug: null, view_id: null, from: "default" },
     channel: "web",
     permissions,
   };
@@ -867,6 +869,8 @@ export function assignmentRow(
     unread_comments: 0,
     claimable: false,
     claimed_by: null,
+    checks: { concerns: 0, unsettled: 0, clear: 0 },
+    changed_at: "2026-09-20T09:00:00.000Z",
     on_behalf_of: null,
     ...fields,
   };

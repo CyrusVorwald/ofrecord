@@ -16,6 +16,7 @@ import { organizationSettingsOptions } from "@/lib/tables";
 import { useUndoableWrite } from "@/lib/writes";
 import { AssistantRow } from "./assistant-setting";
 import { CalendarSection } from "./calendar";
+import { DefaultHomeViewSection } from "./home-view";
 import { MeetingPlatformSection } from "./meeting-platform-settings";
 import { RemindersSection } from "./reminders";
 import { SettingRow } from "./setting-row";
@@ -55,6 +56,7 @@ export function OrganizationPage() {
           <AssistantRow settings={settings} manages={manages} />
         </div>
       </Section>
+      <DefaultHomeViewSection stored={settings.default_home_view} manages={manages} />
       <MeetingPlatformSection settings={settings} manages={manages} />
       <SlackWorkspacesSection />
     </SettingsLayout>

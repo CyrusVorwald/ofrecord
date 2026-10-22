@@ -38,6 +38,7 @@ import {
 import { commandOperations } from "./cases/command.ts";
 import { openOperations } from "./cases/opens.ts";
 import { caseReadOperations, caseRowReadOperations } from "./cases/reads.ts";
+import { listReturned } from "./cases/returned.ts";
 import { startCase } from "./cases/start-case.ts";
 import { caseValueCountOperations } from "./cases/value-counts.ts";
 import { confirmConnect, connecting } from "./chat/connect.ts";
@@ -173,6 +174,7 @@ export const operations = [
   ...caseReadOperations,
   ...caseValueCountOperations,
   ...caseRowReadOperations,
+  listReturned,
   ...delegationOperations,
   ...sendAgainOperations,
   ...formOperations,

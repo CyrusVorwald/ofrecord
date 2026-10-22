@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { enumSince } from "../api-versions.ts";
+import { enumSince, since } from "../api-versions.ts";
 import { instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
@@ -23,6 +23,20 @@ const inboxGroupKey = z
   )
   .meta({ id: "InboxGroupKey" });
 
+/**
+ * Where an ask a notice told of stands now, beside the event its reason names (wave 7, IW-1), for a
+ * notice that asked the caller to act on a requirement (assigned, reassigned, returned, a reminder,
+ * due soon, overdue): `waiting_on_you` while it still waits on them; `waiting` with the engine's
+ * sentence while it waits on something else, "Waiting for Quote and justification to be
+ * resubmitted."; `done`, "No longer waiting on you.", once it no longer asks them.
+ */
+export const InboxAskStanding = z
+  .object({
+    state: z.enum(["waiting_on_you", "waiting", "done"]),
+    sentence: z.string().nullable(),
+  })
+  .meta({ id: "InboxAskStanding" });
+
 /** One notice in a group, with what its reason line says and what the pane opens at. */
 export const InboxNotice = z
   .object({
@@ -35,7 +49,7 @@ export const InboxNotice = z
     actor: z.object({ id: z.string(), name: z.string(), kind: z.enum(actorKinds) }).nullable(),
     /**
      * The engine's reason line, one sentence: "Ana Ruiz mentioned you: can you check the quote?",
-     * "Budget review is overdue.", "Rowan Reviewer chose Approve on Legal review.".
+     * "Budget review passed its deadline.", "Rowan Reviewer chose Approve on Legal review.".
      */
     reason: z.string(),
     /** The words the reason quotes, as plain text: a comment's first words or a Return's reason; else null. */
@@ -123,7 +137,14 @@ export const listInbox = contract({
     ...pageInput,
     limit: limitUpTo(100, 50),
   }),
-  output: countedPage(InboxRow),
+  output: countedPage(InboxRow).extend({
+    /**
+     * Where each asking notice of the page stands now, by the notice's id; a notice that asks
+     * nothing is not named (wave 7, IW-1). Read with the page, not carried by a row the change feed
+     * sends, since it changes with the case, not the notice.
+     */
+    standings: since(z.record(z.string(), InboxAskStanding), "2026-10-21"),
+  }),
   permissions: [],
   description:
     "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise. Each row names its case and the case's state, the notice it shows and the others, whether something is unread, and until when it is snoozed. Groups marked Done are left out until a newer notice arrives, snoozed ones unless asked for. Filters: unread only, kinds, who caused a notice, and process. The first page says how many rows match.",
