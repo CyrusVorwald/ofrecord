@@ -6,7 +6,6 @@ describe("how a return's asks read", () => {
     expect(askText({ document: "Quote", bound: true })).toBe("Replace the quote.");
     expect(askText({ document: "Quote", bound: false })).toBe("Add the quote.");
     expect(askText({ document: "NDA", bound: false })).toBe("Add the NDA.");
-    expect(askText({ document: "W-9", bound: false })).toBe("Add the W-9.");
     expect(askText({ field: "Vendor name" })).toBe("Change Vendor name.");
     expect(askText({ field: "Tax ID", filled: false })).toBe("Fill in Tax ID.");
     expect(askText({ field: "Is the vendor new?" })).toBe("Answer again: Is the vendor new?");

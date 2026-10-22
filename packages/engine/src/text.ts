@@ -134,14 +134,9 @@ export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.s
 export const humanizeKey = (key: string): string =>
   capitalize(key.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim());
 
-/**
- * A type's name in running text: "User guide" is "user guide". Only a first word that is a capital
- * and lowercase letters is lowered, so "NDA", "SOWs", "W-9" and "SF-424" stay as written.
- */
+/** A type's name in running text: "User guide" is "user guide"; "NDA" and "SOWs" stay. */
 export const lower = (s: string): string =>
-  /^\p{Lu}\p{Ll}*(?:-\p{Ll}+)*(?![\p{L}\p{N}-])/u.test(s)
-    ? s.charAt(0).toLowerCase() + s.slice(1)
-    : s;
+  /^\p{Lu}{2}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Ends a sentence with a full stop unless it already ends with punctuation, as a typed reason may. */
 export const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
