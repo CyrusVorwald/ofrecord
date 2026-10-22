@@ -260,7 +260,11 @@ async function postRefused(
     ...(input.conversation ? { conversation: input.conversation } : {}),
     said: error.message,
   });
-  if (next === "again") throw error;
+  // Not the port's `gone`, which trying again would not change: the job tries again on purpose.
+  if (next === "again")
+    throw new Error("The conversation is gone and forgotten. The job tries again with a new one.", {
+      cause: error,
+    });
 }
 
 const PostPayload = z.object({
