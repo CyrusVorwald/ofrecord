@@ -6,8 +6,10 @@ import {
   applicabilityOf,
   conditionsOf,
   decisionsOf,
+  impactTriggers,
   kindPatch,
   mintId,
+  movedAt,
   movePart,
   moveRequirement,
   patched,
@@ -19,6 +21,8 @@ import {
   sameDefinition,
   satisfactionOf,
   setDescription,
+  setImpact,
+  setRequirementImpact,
   setStageOf,
   stackOf,
   uniqueId,
@@ -424,5 +428,60 @@ describe("the process draft", () => {
     ).toEqual({
       all: [{ attribute: "", is: [""] }],
     });
+  });
+});
+
+describe("the settings every requirement now edits (AUT-X2)", () => {
+  const def = {
+    schemaVersion: 2,
+    name: "P",
+    intake: "f",
+    requirements: [
+      {
+        id: "a",
+        name: "A",
+        kind: "submission",
+        satisfiedBy: { any: true },
+        assignment: { role: "R" },
+      },
+      {
+        id: "b",
+        name: "B",
+        kind: "approval",
+        dependsOn: ["a"],
+        satisfiedBy: { any: true },
+        assignment: { role: "R" },
+      },
+    ],
+    milestones: [],
+  } satisfies ProcessDefinition;
+
+  it("keep the process's impact policy only where it keeps a decision, beside each requirement's own", () => {
+    const kept = setImpact(def, { onFactChange: "keep", onDependencyReopen: "reconfirm" });
+    expect(kept.impact).toEqual({ onFactChange: "keep" });
+    const own = setRequirementImpact(kept, "b", { onEvidenceSuperseded: "keep" });
+    expect(own.impact).toEqual({
+      onFactChange: "keep",
+      perRequirement: { b: { onEvidenceSuperseded: "keep" } },
+    });
+    expect(setRequirementImpact(own, "b", {}).impact).toEqual({ onFactChange: "keep" });
+    expect(setImpact(def, { onFactChange: "reconfirm" }).impact).toBeUndefined();
+    expect(impactTriggers(own.impact)).toEqual({
+      onEvidenceSuperseded: "reconfirm",
+      onFactChange: "keep",
+      onDependencyReopen: "reconfirm",
+    });
+  });
+
+  it("move an outcome one place, and leave the list as it is at either end", () => {
+    const list = ["Approve", "Return", "Reject"];
+    expect(movedAt(list, 1, -1)).toEqual(["Return", "Approve", "Reject"]);
+    expect(movedAt(list, 2, 1)).toBe(list);
+    expect(movedAt(list, 0, -1)).toBe(list);
+  });
+
+  it("keep a requirement's hand-off turned off, which its default would turn on", () => {
+    const off = updateRequirement(def, "a", { reassignableByAssignee: false });
+    expect(off.requirements[0]?.reassignableByAssignee).toBe(false);
   });
 });

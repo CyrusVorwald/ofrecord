@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import {
-  formDraftKey,
+  FORM_ID,
   formQueries,
   formVersion,
+  keepDraft,
+  mockApi,
   purchasing,
   session,
   withShell,
@@ -15,8 +17,8 @@ const meta = {
   component: FormPage,
   args: { project: purchasing(), slug: "purchase-request" },
   parameters: { layout: "fullscreen", queries: formQueries() },
-  // A draft an editor story kept is none of these stories'.
-  beforeEach: () => localStorage.removeItem(formDraftKey()),
+  // The reader's own draft is read through the API: none unless a story keeps one.
+  beforeEach: () => mockApi([]),
   decorators: [withShell],
 } satisfies Meta<typeof FormPage>;
 export default meta;
@@ -67,17 +69,14 @@ export const NoVersion: Story = {
   },
 };
 
-/** With a draft kept in this browser, Edit reads Continue editing. */
+/** With a draft kept on the server for the reader, Edit reads Continue editing (AU-11). */
 export const ContinueEditing: Story = {
   beforeEach: () => {
-    localStorage.setItem(
-      formDraftKey(),
-      JSON.stringify({ base_version_id: formVersion(2).id, value: { fields: [] } }),
-    );
-    return () => localStorage.removeItem(formDraftKey());
+    mockApi([]);
+    keepDraft({ form_id: FORM_ID }, { schemaVersion: 1, fields: [] }, formVersion(2).id);
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("link", { name: "Continue editing" })).toBeVisible();
+    await expect(await canvas.findByRole("link", { name: "Continue editing" })).toBeVisible();
   },
 };
 

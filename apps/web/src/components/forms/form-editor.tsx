@@ -2,7 +2,7 @@ import type { FormSchema } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { AddButton, useCardStack } from "@/components/card-stack";
+import { AddButton, cardFocus, useCardStack } from "@/components/card-stack";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
 import { useSaveRefusal, useVersionDraft, VersionEditor } from "@/components/version-editor";
 import { focusShown, useFocusOn } from "@/lib/focus";
@@ -54,7 +54,7 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
   };
   const add = () => {
     const id = standIn(schema, saved);
-    change((s) => addField(s, id));
+    change((s) => addField(s, id), { said: "Added a field", redoFocus: cardFocus(id) });
     open(id);
   };
   const send = () => {

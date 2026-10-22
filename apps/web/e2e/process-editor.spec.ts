@@ -1,5 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { api } from "./support/api.ts";
+import { processIdOf, untilKept } from "./support/drafts.ts";
 import { add, addRequirement, choose, closed, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette } from "./support/page.ts";
@@ -142,7 +143,10 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(report).toContainText(bypass);
     await expect(save).toHaveAttribute("aria-disabled", "true");
 
-    // The draft is kept in the browser.
+    // The draft is kept on the server for its writer (AU-11), not in this browser: once kept, a
+    // cleared browser reloads it.
+    await untilKept(admin.ctx, `process_id=${await processIdOf(admin.ctx, slug)}`);
+    await page.evaluate(() => localStorage.clear());
     await page.reload();
     await expect(report).toContainText(bypass);
     await expect(page.getByRole("button", { name: "Discard changes" })).toBeVisible();
@@ -168,11 +172,16 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
 
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    const current = page.getByRole("region", { name: "Version 2" });
-    await expect(current.getByRole("region", { name: "What changed" })).toContainText(
-      "Budget review is now due within 48 hours, not 72.",
-    );
-    const versions = page.getByRole("list", { name: "Versions" }).getByRole("listitem");
+    // The page opens on the process (AU-6); what each version changed is under Versions.
+    await expect(page.getByRole("region", { name: "Version 2" })).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "Process" })
+      .getByRole("link", { name: "Versions" })
+      .click();
+    await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/versions`);
+    const list = page.getByRole("list", { name: "Versions" });
+    await expect(list).toContainText("Budget review is now due within 48 hours, not 72.");
+    const versions = list.locator(":scope > li");
     await expect(versions).toHaveCount(2);
     await expect(versions.nth(0)).toContainText("Version 2");
     await expect(versions.nth(0)).toContainText("Current");
@@ -185,7 +194,7 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
 
     // The palette's Edit process lands on the editor's name, as the link does.
     await page.goBack();
-    await expect(page.getByRole("region", { name: "Version 2" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Versions" })).toBeVisible();
     await openPalette(page);
     await page.getByRole("option", { name: "Edit process" }).click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
@@ -289,12 +298,13 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
   }
 });
 
-test("the process page ends with each check's figures and the process's health once a case has run", async ({
+test("the process page's Health tab shows each check's figures and the process's health once a case has run", async ({
   page,
   atApproval,
 }) => {
   expect(atApproval.caseId).toBeTruthy();
-  await page.goto("/projects/purchasing/processes/purchase-request");
+  // The figures are the Health tab's (AU-6).
+  await page.goto("/projects/purchasing/processes/purchase-request/health");
   // The reviews reached Reviewed, which accepts the quote's submission, so its checks are scored.
   const checks = page.getByRole("region", { name: "Check accuracy" }).getByRole("list", {
     name: "Checks",
@@ -316,4 +326,47 @@ test("the process page ends with each check's figures and the process's health o
       .getByRole("heading", { name: "Quote and justification" }),
   ).toBeVisible();
   expect(await axe(page)).toEqual([]);
+});
+
+test("the editor's Remove is said with Undo, which brings the requirement back so nothing is left to save, Cmd or Ctrl with Z and Shift undo and redo, and \"?\" lists the stack's keys", async ({
+  page,
+  signedIn,
+}) => {
+  const admin = await signedIn("admin");
+  const { slug } = await projectWithTemplate(admin.ctx, `Undo ${marker()}`);
+  try {
+    await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    await expect(page.locator("#editor-heading")).toBeVisible();
+    const save = page.getByRole("button", { name: "Save as version 2" });
+    const legal = page.getByRole("button", { name: /^Legal review: / });
+    await legal.click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(legal).toHaveCount(0);
+    const toast = page.getByRole("dialog", { name: "Removed Legal review" });
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("dialog", { name: "Undone: Removed Legal review" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Legal review" })).toBeVisible();
+    await expect(save).toHaveAccessibleDescription(/No changes to save\.$/);
+    // The keys: undo and redo outside a field, as Linear's are.
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Legal review" })).toHaveCount(0);
+    await page.locator("#editor-heading").focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.getByRole("group", { name: "Legal review" })).toBeVisible();
+    await page.locator("#editor-heading").focus();
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(page.getByRole("group", { name: "Legal review" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Redone: Removed Legal review" })).toBeVisible();
+    // The help lists the stack's own keys and the draft's undo under On this page; nothing is
+    // left to redo, so Redo is not listed, as the help lists the keys that work now.
+    await page.locator("#editor-heading").focus();
+    await page.keyboard.press("?");
+    const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(help.getByText("Redo", { exact: true })).toHaveCount(0);
+    for (const line of ["Open card", "Close card", "Move up", "Move down", "Undo"])
+      await expect(help.getByText(line, { exact: true }).first()).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
 });

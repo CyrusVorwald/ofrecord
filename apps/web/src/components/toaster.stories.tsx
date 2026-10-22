@@ -1,8 +1,7 @@
-import { toast } from "@ofrecord/ui/components/toast";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { say } from "@/lib/toasts";
+import { closeEveryToast, say } from "@/lib/toasts";
 import { Toaster } from "./toaster";
 
 /** Says each line once the story shows, the newest last. */
@@ -15,8 +14,8 @@ function Saying({ lines }: { lines: { title: string; undo?: () => void }[] }) {
 
 const meta = {
   title: "Toasts",
-  // Each story closes what it said, so the next starts empty: no id closes every toast.
-  beforeEach: () => () => toast.close(undefined as unknown as string),
+  // Each story closes what it said, so the next starts empty.
+  beforeEach: () => () => closeEveryToast(),
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;

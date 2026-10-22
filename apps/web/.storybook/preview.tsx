@@ -12,6 +12,7 @@ import { configure } from "storybook/test";
 import { forgetRecents } from "../src/components/shell/command-palette";
 import { retryTransient } from "../src/lib/api";
 import { hold } from "../src/lib/replica";
+import { takeSeeds } from "../src/testing/stories";
 
 // A story's waits allow 5 s, as its file runs in Chromium beside the other test projects' workers.
 configure({ asyncUtilTimeout: 5000 });
@@ -51,6 +52,8 @@ const withApp: Decorator = (Story, { parameters }) => {
           { scope: stored.scope },
         );
     }
+    // What a story's `beforeEach` kept for its reader, as a draft on the server (AU-11).
+    for (const [key, data] of takeSeeds()) client.setQueryData(key, data);
     return client;
   });
   const [router] = useState(() =>

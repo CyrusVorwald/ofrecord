@@ -87,6 +87,11 @@ describe("an action's key", () => {
     expect(answers(bind("t"), chord("T", true))).toBe(false);
     expect(answers(bind("T", { shift: true }), chord("T"))).toBe(false);
     expect(answers(bind("T", { shift: true }), chord("T", true))).toBe(true);
+    // Redo's Shift, Cmd, Z, whichever case the platform reports the letter in.
+    const redo = bind("z", { mod: true, shift: true });
+    for (const key of ["z", "Z"])
+      expect(answers(redo, { key, shift: true, mod: true, noControl: true })).toBe(true);
+    expect(answers(redo, { key: "z", shift: false, mod: true, noControl: true })).toBe(false);
     expect(answers(bind("ArrowDown"), chord("ArrowDown", true))).toBe(false);
     expect(answers(bind("?"), chord("?", true))).toBe(true);
     expect(answers(bind("?"), chord("?"))).toBe(true);

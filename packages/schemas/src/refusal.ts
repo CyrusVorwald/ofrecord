@@ -74,6 +74,7 @@ export const refusalCodes = [
   "page-no-writer",
   "page-writer-held",
   "platform-unavailable",
+  "policy-changed",
   "process-changed",
   "project-archived",
   "project-has-open-cases",

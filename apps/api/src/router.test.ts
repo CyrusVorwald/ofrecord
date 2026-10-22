@@ -174,7 +174,36 @@ describe("registry binding", async () => {
       { required: ["record_id"], not: { anyOf: [{ required: ["case_id"] }] } },
       {
         required: ["process_id"],
-        not: { anyOf: [{ required: ["case_id"] }, { required: ["record_id"] }] },
+        not: {
+          anyOf: [
+            { required: ["case_id"] },
+            { required: ["record_id"] },
+            { required: ["form_id"] },
+            { required: ["policy_id"] },
+          ],
+        },
+      },
+      {
+        required: ["form_id"],
+        not: {
+          anyOf: [
+            { required: ["case_id"] },
+            { required: ["record_id"] },
+            { required: ["process_id"] },
+            { required: ["policy_id"] },
+          ],
+        },
+      },
+      {
+        required: ["policy_id"],
+        not: {
+          anyOf: [
+            { required: ["case_id"] },
+            { required: ["record_id"] },
+            { required: ["process_id"] },
+            { required: ["form_id"] },
+          ],
+        },
       },
     ]);
   });

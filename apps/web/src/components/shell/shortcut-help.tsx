@@ -50,11 +50,23 @@ interface HelpLine {
  * Every key the page and the app answer now, under where it applies, each action once with all
  * its keys, in the order they were registered, the innermost first.
  */
-function helpSections(actions: Action[]): { heading: string; lines: HelpLine[] }[] {
+export function helpSections(actions: Action[]): { heading: string; lines: HelpLine[] }[] {
   const sections = new Map<ActionScope, Map<string, HelpLine>>(
     (Object.keys(headings) as ActionScope[]).map((scope) => [scope, new Map()]),
   );
-  for (const action of actions) {
+  // Of two actions of one name on one key, only the one the key presses is listed: the editor's
+  // Undo, not the toasts' it outranks (S3).
+  const pressed = (a: Action) =>
+    !actions.some(
+      (b) =>
+        b !== a &&
+        b.label === a.label &&
+        b.key &&
+        a.key &&
+        keyParts(b.key).join(" ") === keyParts(a.key).join(" ") &&
+        (b.rank ?? 0) > (a.rank ?? 0),
+    );
+  for (const action of actions.filter(pressed)) {
     const { key } = action;
     const lines = sections.get(action.scope);
     if (!(key && lines && ofCurrentRow(action))) continue;

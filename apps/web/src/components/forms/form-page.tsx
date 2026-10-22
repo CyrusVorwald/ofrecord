@@ -3,13 +3,14 @@ import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstac
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
-import { columns, useEditEntry, useSaveRefusal } from "@/components/version-editor";
+import { columns, OtherDrafts, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import {
   CurrentVersionLink,
   savedFacts,
   VersionSection,
   VersionsList,
 } from "@/components/versions-list";
+import type { Session } from "@/lib/session";
 import {
   type Attribute,
   attributeList,
@@ -22,6 +23,7 @@ import {
   type Project,
   processList,
 } from "@/lib/tables";
+import { loadKeptDraft } from "@/lib/version-drafts";
 import { FieldSummary } from "./field-card";
 import { FormPreview } from "./form-preview";
 
@@ -49,6 +51,18 @@ export async function loadFormPage(queryClient: QueryClient, projectId: string, 
   ]);
   return { form, versions: versions.items };
 }
+
+/** A form's page's and its editor's loader: the form, and the reader's own draft of it. */
+export const formLoader = ({
+  context: { queryClient, project, session },
+  params,
+}: {
+  context: { queryClient: QueryClient; project: Project; session: Session };
+  params: { formSlug: string };
+}) =>
+  loadFormPage(queryClient, project.id, params.formSlug).then(({ form }) =>
+    loadKeptDraft(queryClient, session, "form", form),
+  );
 
 /**
  * Found by the loader: the form, its versions newest first, the processes that take it in, and
@@ -112,6 +126,7 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
       crumbs={useDefinitionCrumbs(project, crumb)}
       heading={form.name}
       headingId="form-heading"
+      subtitle={<OtherDrafts kind="form" id={form.id} enabled={editable} />}
       actions={edit}
     >
       {current ? (

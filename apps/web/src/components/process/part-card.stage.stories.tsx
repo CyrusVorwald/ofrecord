@@ -8,6 +8,7 @@ import {
   opened,
   purchaseDefinition,
   purchaseSentences,
+  sentinelOutcomes,
   sentinelSentences,
 } from "@/testing/stories";
 
@@ -116,6 +117,7 @@ export const AddStage: Story = {
                 findings: [],
                 blocking: false,
                 sentences: sentinelSentences(staged),
+                outcomes: sentinelOutcomes(staged),
                 changes: [],
                 checks_unavailable: null,
               }),

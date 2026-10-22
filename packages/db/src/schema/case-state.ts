@@ -279,6 +279,8 @@ export const decisions = pgTable(
       c.index(t.caseRequirementId),
       c.index(t.reconfirmsDecisionId),
       index("decisions_project_search_idx").using("gin", t.projectId, t.searchVector),
+      // The decisions made under a policy version, which its page lists (wave 7, AU-9).
+      index("decisions_policy_version_ids_idx").using("gin", t.policyVersionIds),
       c.index(t.caseId),
       c.unique(t.historyId),
       c.index(t.actorId),

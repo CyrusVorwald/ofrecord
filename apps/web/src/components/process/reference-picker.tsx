@@ -34,6 +34,7 @@ export function ReferencePicker({
   problem,
   className,
   labelHidden,
+  placeholder,
 }: {
   id: string;
   label: string;
@@ -44,6 +45,8 @@ export function ReferencePicker({
   onChange: (value: string[]) => void;
   problem?: string | undefined;
   className?: string;
+  /** Shown while nothing is chosen: what nothing chosen means. */
+  placeholder?: string;
 }) {
   const anchor = useComboboxAnchor();
   const chosen = value.map((v) => options.find((o) => o.value === v) ?? { value: v, label: v });
@@ -85,6 +88,7 @@ export function ReferencePicker({
                       event.preventBaseUIHandler();
                   }}
                   id={id}
+                  placeholder={value.length ? undefined : placeholder}
                   aria-label={label}
                   aria-invalid={problem ? true : undefined}
                   aria-describedby={problem ? `${id}-error` : undefined}

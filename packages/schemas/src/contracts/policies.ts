@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { isoDate, named, nullableProject, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -95,6 +96,12 @@ export const savePolicyVersion = contract({
       effective_from: isoDate,
       effective_until: isoDate.nullable().optional(),
       source_url: z.httpUrl("Enter a web address, such as https://example.gov/policy.").optional(),
+      /**
+       * The latest version of this Policy when the editor opened (null for none): a save after
+       * another was saved since is refused, so two editors never save over each other unseen (wave
+       * 7, AUT-X3). Absent, nothing is refused.
+       */
+      base_version_id: since(rowId.nullable().optional(), "2026-10-21"),
     })
     .refine((v) => !v.effective_until || v.effective_until > v.effective_from, {
       path: ["effective_until"],
@@ -107,8 +114,9 @@ export const savePolicyVersion = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the policy, in force from {effective_from}.",
-  errors: ["project-archived"],
-  description: "Saves a new policy version with the dates it is in force and makes it current.",
+  errors: ["policy-changed", "project-archived"],
+  description:
+    "Saves a new policy version with the dates it is in force and makes it current; with `base_version_id`, refuses the save when another version was saved since.",
 });
 
 export const policyContracts = [listPolicies, getPolicy, createPolicy, savePolicyVersion];

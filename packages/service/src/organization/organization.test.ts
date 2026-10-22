@@ -98,6 +98,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "list-inbox-standings",
         "list-organization-processes",
         "list-returned",
+        "list-version-drafts",
         "list-work-signals",
         "mark-case-unread",
         "mark-work-seen",

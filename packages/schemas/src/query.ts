@@ -235,6 +235,11 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("channel", "Channel", "choice", { values: channels }),
     field("authority", "Authority", "choice"),
     field("evidence", "Evidence", "choice", { values: evidenceStates }),
+    // The Policy versions in force when it was decided, which its Requirement cites (wave 7, AU-9).
+    field("policy_version", "Policy version", "choice", {
+      many: true,
+      operators: ["any_of", "none_of", "includes_all"],
+    }),
     field("case", "Case", "case"),
   ],
   records: [

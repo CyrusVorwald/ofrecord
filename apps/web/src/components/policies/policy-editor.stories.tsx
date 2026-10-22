@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fireEvent, userEvent, waitFor, type within } from "storybook/test";
+import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
 import { formatDate, utcDay } from "@/lib/format";
 import { failure, json } from "@/testing/fixtures";
 import {
+  keepDraft,
   mockApi,
   never,
   offline,
@@ -51,9 +52,17 @@ const save = (canvas: ReturnType<typeof within>) =>
   canvas.getByRole("button", { name: "Save as version 3" });
 const confirmation = `Save a new version of the policy, in force from ${formatDate(utcDay())}.`;
 
+/** Changes the text, so there is something to save. */
+const edit = async (canvas: ReturnType<typeof within>, text = "Sentinel a new line.") => {
+  const field = canvas.getByRole("textbox", { name: "Text" });
+  await userEvent.click(field);
+  await userEvent.keyboard(`{Control>}{End}{/Control}\n${text}`);
+};
+
 /**
  * The next version, prefilled with the one in force: its text and its source, in force from today,
  * which the registry's confirmation names; until is left empty, and an empty one is not sent.
+ * With nothing changed, Save says so (AUT-X3).
  */
 export const Prefilled: Story = {
   play: async ({ canvas }) => {
@@ -68,11 +77,99 @@ export const Prefilled: Story = {
     await expect(canvas.getByRole("textbox", { name: "Source" })).toHaveValue(
       "https://example.gov/p",
     );
-    await expect(save(canvas)).toHaveAccessibleDescription(confirmation);
+    await expect(save(canvas)).toHaveAccessibleDescription(`${confirmation} No changes to save.`);
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
     fireEvent.change(canvas.getByLabelText("In force from"), { target: { value: "2099-01-01" } });
     await expect(
       canvas.getByText("Save a new version of the policy, in force from 1 January 2099."),
     ).toBeVisible();
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      "Save a new version of the policy, in force from 1 January 2099.",
+    );
+  },
+};
+
+/**
+ * Once the text changes, "What changes" shows its lines against the version it started from and
+ * the requirements whose decisions it will apply to; Discard changes offers the way back.
+ */
+export const WhatChanges: Story = {
+  play: async ({ canvas }) => {
+    await edit(canvas);
+    const changes = within(await canvas.findByRole("region", { name: "What changes" }));
+    await expect(changes.getByText("1 line added.")).toBeVisible();
+    await expect(changes.getByText(/Sentinel a new line\./)).toBeVisible();
+    await expect(changes.getByText(/^Applies to decisions from .+ on .+\.$/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeVisible();
+  },
+};
+
+/** A draft kept on the server for the reader opens as they left it (AU-11). */
+export const KeptDraft: Story = {
+  beforeEach: () => {
+    api(never)();
+    keepDraft(
+      { policy_id: POLICY_ID },
+      {
+        text: "Sentinel kept text.",
+        effective_from: "2099-01-01",
+        effective_until: "",
+        source_url: "",
+      },
+      policyVersion(2).id,
+    );
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("textbox", { name: "Text" })).toHaveValue("Sentinel kept text.");
+    await expect(canvas.getByLabelText("In force from")).toHaveValue("2099-01-01");
+  },
+};
+
+/**
+ * A draft kept from an earlier day whose In force from is still the day it was last changed moves
+ * to today, so it never backs a version onto days already decided (S2).
+ */
+export const KeptFromAnEarlierDay: Story = {
+  beforeEach: () => {
+    api(never)();
+    keepDraft(
+      { policy_id: POLICY_ID },
+      {
+        text: "Sentinel kept text.",
+        effective_from: "2026-10-11",
+        effective_until: "",
+        source_url: "",
+      },
+      policyVersion(2).id,
+    );
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByLabelText("In force from")).toHaveValue(utcDay()));
+    await expect(canvas.getByRole("textbox", { name: "Text" })).toHaveValue("Sentinel kept text.");
+  },
+};
+
+/** A draft based on version 1 while version 2 is current says so, with Keep my changes. */
+export const NewerVersion: Story = {
+  beforeEach: () => {
+    api(never)();
+    keepDraft(
+      { policy_id: POLICY_ID },
+      {
+        text: "Sentinel kept text.",
+        effective_from: utcDay(),
+        effective_until: "",
+        source_url: "",
+      },
+      policyVersion(1).id,
+    );
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Your changes are based on version 1; version 2 is now current."),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Keep my changes" }));
+    await expect(save(canvas)).toHaveAccessibleDescription(confirmation);
   },
 };
 
@@ -89,6 +186,7 @@ export const DateProblem: Story = {
   play: async ({ canvas }) => {
     fireEvent.change(canvas.getByLabelText("In force until"), { target: { value: "2020-01-01" } });
     await userEvent.click(save(canvas));
+    await waitFor(() => expect(sent).toBeDefined());
     const until = canvas.getByLabelText("In force until");
     await waitFor(() =>
       expect(until).toHaveAccessibleDescription(
@@ -120,6 +218,7 @@ export const FieldProblems: Story = {
     ),
   ),
   play: async ({ canvas }) => {
+    await edit(canvas);
     await userEvent.click(save(canvas));
     const text = canvas.getByRole("textbox", { name: "Text" });
     await waitFor(() => expect(text).toHaveAccessibleDescription("Sentinel enter the text."));
@@ -133,6 +232,7 @@ export const FieldProblems: Story = {
 /** The save on its way: the button says so and cannot be pressed again. */
 export const Pending: Story = {
   play: async ({ canvas }) => {
+    await edit(canvas);
     await userEvent.click(save(canvas));
     await expect(canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
       "aria-busy",
@@ -143,8 +243,12 @@ export const Pending: Story = {
 
 /** Offline, Save is disabled and says why. */
 export const Offline: Story = {
-  beforeEach: offline,
+  beforeEach: () => {
+    api(never)();
+    return offline();
+  },
   play: async ({ canvas }) => {
+    await edit(canvas);
     await expect(save(canvas)).toHaveAccessibleDescription(
       `${confirmation} You are offline. Saving needs a connection.`,
     );

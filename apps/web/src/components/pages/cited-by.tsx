@@ -89,14 +89,26 @@ export function CitedByCount({ id }: { id: string }) {
 /**
  * Cited by (ADR 0016, section 2), as Obsidian's backlinks show the linking line: the count always
  * shown, then each citing sentence with where it stands, who wrote it, and when. Counted over what
- * the reader may read; the server leaves out the rest.
+ * the reader may read; the server leaves out the rest. A policy version's is "Cited in pages and
+ * comments", shown only once something cites it, since its decisions are listed apart (AU-9).
  */
-export function CitedBy({ kind, id }: { kind: ReferenceTargetKind; id: string }) {
+export function CitedBy({
+  kind,
+  id,
+  title = "Cited by",
+  quietWhenNone = false,
+}: {
+  kind: ReferenceTargetKind;
+  id: string;
+  title?: string;
+  quietWhenNone?: boolean;
+}) {
   const read = useQuery(citedByOptions(kind, id));
   const total = read.data?.total ?? read.data?.items.length;
+  if (quietWhenNone && !total) return null;
   return (
     <Section
-      title="Cited by"
+      title={title}
       actions={
         total === undefined ? null : (
           <span className="text-xs text-muted-foreground tabular-nums">{total}</span>

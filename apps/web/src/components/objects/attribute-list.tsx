@@ -140,7 +140,8 @@ export function AttributeList({
   const namingId = owned ? namingAttribute(owned, rows)?.id : undefined;
   const changes = (a: Attribute) => editable && !a.is_builtin;
   const order = active.filter(changes).map((a) => a.id);
-  const stack = useCardStack(order, useFocusOn());
+  // An attribute's row does not move: the list keeps the order they were made in.
+  const stack = useCardStack(order, useFocusOn(), undefined, false);
   const { open } = stack;
   useActions(
     useMemo(

@@ -7,6 +7,7 @@ import {
   editorMeta,
   opened,
   purchaseDefinition,
+  sentinelOutcomes,
   sentinelSentences,
   vendorNamed,
 } from "@/testing/stories";
@@ -56,6 +57,7 @@ export const Unavailable: Story = {
             findings: [],
             blocking: false,
             sentences: sentinelSentences(withCheck),
+            outcomes: sentinelOutcomes(withCheck),
             changes: [],
             checks_unavailable: unavailable,
           }),

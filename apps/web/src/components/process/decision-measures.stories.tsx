@@ -103,7 +103,10 @@ export const Figures: Story = {
   },
 };
 
-/** The first weeks of a process: the weeks before say they had nothing, and the change is empty. */
+/**
+ * The first weeks of a process: the weeks before had nothing, so the table says so once in its
+ * caption and leaves out their column and the change (AU-6).
+ */
 export const FirstWeeks: Story = {
   name: "First weeks",
   parameters: {
@@ -117,10 +120,14 @@ export const FirstWeeks: Story = {
   play: async ({ canvasElement }) => {
     await expect(valuesOf(canvasElement, "Hours to decide, median")).toEqual([
       "Hours to decide, median",
-      "4 h4 weeks before: No decisions in this window",
-      "No decisions in this window",
-      "Nothing to compare",
+      "4 h",
     ]);
+    await expect(canvasElement.querySelector("caption")).toHaveTextContent(
+      /^Nothing to compare: the 4 weeks before, .+, had no decisions\.$/,
+    );
+    await expect(
+      within(canvasElement).queryByRole("columnheader", { name: /4 weeks before/ }),
+    ).toBeNull();
   },
 };
 

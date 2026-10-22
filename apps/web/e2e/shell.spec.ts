@@ -203,12 +203,12 @@ test("a navigation from the sidebar leaves focus on the page, not its body", asy
   await expect(page.locator("body")).not.toBeFocused();
 });
 
-test("offline, Sign out is held with its reason and the drafts stay", async ({
+test("offline, Sign out is held with its reason and what this browser keeps stays", async ({
   page,
   signedIn,
 }) => {
   const requester = await signedIn("requester");
-  const key = `ofrecord:draft:process:org:actor:${marker()}`;
+  const key = `ofrecord.shell.folded:org:${marker()}`;
   try {
     await page.goto("/work");
     await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();

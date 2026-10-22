@@ -1,7 +1,10 @@
 import type { Finding, VerificationReport } from "@ofrecord/schemas";
 import type { Ref } from "react";
 
-/** Each finding's message as the server wrote it, in its order: only `message` is shown. */
+/**
+ * A saved report: its findings by level, what blocks saving first, then the warnings, then the ok
+ * ones muted, as an open card shows them (AU-6).
+ */
 export function ProcessReport({
   report,
   heading,
@@ -17,7 +20,10 @@ export function ProcessReport({
       <Heading ref={heading} tabIndex={-1} className="font-medium outline-none">
         Verification report
       </Heading>
-      <Findings findings={report.findings} />
+      <FindingsByLevel
+        findings={report.findings}
+        heading={headingLevel === 4 ? "p" : `h${(headingLevel + 1) as 3 | 4}`}
+      />
     </div>
   );
 }
@@ -71,7 +77,7 @@ export function FindingsByLevel({
   findings: Finding[];
   actionOf?: (finding: Finding) => (() => void) | undefined;
   /** A card's label is no heading, since the card has none to rank under. */
-  heading?: "h3" | "p";
+  heading?: "h3" | "h4" | "p";
 }) {
   const of = (level: Finding["level"]) => findings.filter((f) => f.level === level);
   const [blocking, warnings, ok] = [of("blocking"), of("warning"), of("ok")];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bind } from "@/lib/actions";
-import { matchingLines } from "./shortcut-help";
+import { helpSections, matchingLines } from "./shortcut-help";
 
 describe("matchingLines", () => {
   const sections = [
@@ -26,5 +26,27 @@ describe("matchingLines", () => {
       ["Go to My work"],
     ]);
     expect(matchingLines(sections, "nothing like it")).toEqual([]);
+  });
+});
+
+describe("helpSections", () => {
+  it("lists one action of a name on a key, the one the key presses (S3)", () => {
+    const run = () => {};
+    const undo = bind("z", { mod: true });
+    const sections = helpSections([
+      { id: "undo", label: "Undo", key: undo, scope: "global", kind: "soft", run },
+      { id: "draft-undo", label: "Undo", key: undo, scope: "page", kind: "soft", rank: 1, run },
+      {
+        id: "card-close",
+        label: "Close card",
+        key: bind("Escape"),
+        scope: "page",
+        kind: "focus",
+        run,
+      },
+    ]);
+    expect(sections.map((s) => [s.heading, s.lines.map((l) => l.label)])).toEqual([
+      ["On this page", ["Undo", "Close card"]],
+    ]);
   });
 });

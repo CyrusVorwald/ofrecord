@@ -1078,6 +1078,12 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "list-version-drafts": {
+    method: "GET",
+    path: "/version-drafts",
+    pathFields: [],
+    permissions: ["project.definitions.manage"],
+  },
   "list-audit-events": {
     method: "GET",
     path: "/audit-events",

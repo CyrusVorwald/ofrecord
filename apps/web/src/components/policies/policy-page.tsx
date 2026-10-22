@@ -8,11 +8,13 @@ import { CitedBy } from "@/components/pages/cited-by";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
-import { useEditEntry, useSaveRefusal } from "@/components/version-editor";
+import { TextDiff } from "@/components/text-diff";
+import { OtherDrafts, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import { VersionSection, VersionsList } from "@/components/versions-list";
 import { formatDate, utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { citingRequirements } from "@/lib/policies";
+import type { Session } from "@/lib/session";
 import {
   bySlugProjectFirst,
   type PolicyRow,
@@ -23,6 +25,8 @@ import {
   policyOptions,
   processList,
 } from "@/lib/tables";
+import { loadKeptDraft } from "@/lib/version-drafts";
+import { PolicyDecisions } from "./policy-decisions";
 
 /** What a policy's pages read: the policy by its slug, with its versions; not found for none. */
 export async function loadPolicyPage(queryClient: QueryClient, projectId: string, slug: string) {
@@ -37,7 +41,29 @@ export async function loadPolicyPage(queryClient: QueryClient, projectId: string
 const citers = (processes: ProcessListItem[]) =>
   processes.filter((p) => !p.archived_at && p.current_version_id);
 
-export async function loadCitations(queryClient: QueryClient, projectId: string) {
+/** A policy's page and its editor: the policy, and the requirements that cite it. */
+export const policyLoader = ({
+  context: { queryClient, project, session },
+  params,
+}: {
+  context: { queryClient: QueryClient; project: Project; session: Session };
+  params: { policySlug: string };
+}) => loadPolicyWithCitations(queryClient, session, project.id, params.policySlug);
+
+const loadPolicyWithCitations = (
+  queryClient: QueryClient,
+  session: Session,
+  projectId: string,
+  slug: string,
+) =>
+  Promise.all([
+    loadPolicyPage(queryClient, projectId, slug).then(({ policy }) =>
+      loadKeptDraft(queryClient, session, "policy", policy),
+    ),
+    loadCitations(queryClient, projectId),
+  ]);
+
+async function loadCitations(queryClient: QueryClient, projectId: string) {
   const { items } = await queryClient.ensureQueryData(processList(projectId));
   await Promise.all(
     citers(items).map((p) => queryClient.ensureQueryData(processOptions(projectId, p.id))),
@@ -97,8 +123,10 @@ const PolicyVersionSection = ({ version: v }: { version: PolicyVersion }) => {
 export function PolicyPage({ project, slug }: { project: Project; slug: string }) {
   const navigate = useNavigate();
   const { policy, version, versions, params, crumb } = usePolicy(project, slug);
+  const editable = useSaveRefusal(project, policy, "policy") === null;
   const edit = useEditEntry({
-    editable: useSaveRefusal(project, policy, "policy") === null,
+    editable,
+    kind: "policy",
     id: policy.id,
     group: "Policy",
     label: "New version",
@@ -112,7 +140,12 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
       crumbs={useDefinitionCrumbs(project, crumb)}
       heading={policy.name}
       headingId="policy-heading"
-      subtitle={policy.citation && <p className="text-muted-foreground">{policy.citation}</p>}
+      subtitle={
+        <>
+          {policy.citation && <p className="text-muted-foreground">{policy.citation}</p>}
+          <OtherDrafts kind="policy" id={policy.id} enabled={editable} />
+        </>
+      }
       actions={edit}
     >
       {version ? (
@@ -138,9 +171,27 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
           facts={versionFacts}
         />
       )}
+      {version && <PolicyDecisions project={project} versionId={version.id} />}
       <CitingRequirements project={project} slug={policy.slug} />
-      {version && <CitedBy kind="policy_version" id={version.id} />}
+      {version && <CitedByWords versionId={version.id} />}
     </ProjectPage>
+  );
+}
+
+/**
+ * Each requirement of the project's open processes' current versions that cites the policy with
+ * `slug`, with its process, read by `loadCitations`.
+ */
+export function useCitingRequirements(project: Project, slug: string) {
+  const processes = citers(useSuspenseQuery(processList(project.id)).data.items);
+  const reads = useSuspenseQueries({
+    queries: processes.map((p) => processOptions(project.id, p.id)),
+  });
+  return processes.flatMap((process, i) =>
+    citingRequirements(reads[i]?.data.current_version ?? null, slug).map((r) => ({
+      ...r,
+      process,
+    })),
   );
 }
 
@@ -149,16 +200,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
  * in the engine's sentence, with its process's name linking to the process.
  */
 function CitingRequirements({ project, slug }: { project: Project; slug: string }) {
-  const processes = citers(useSuspenseQuery(processList(project.id)).data.items);
-  const reads = useSuspenseQueries({
-    queries: processes.map((p) => processOptions(project.id, p.id)),
-  });
-  const cited = processes.flatMap((process, i) =>
-    citingRequirements(reads[i]?.data.current_version ?? null, slug).map((r) => ({
-      ...r,
-      process,
-    })),
-  );
+  const cited = useCitingRequirements(project, slug);
   return (
     <Section title="Cited in this project">
       {cited.length ? (
@@ -188,7 +230,35 @@ function CitingRequirements({ project, slug }: { project: Project; slug: string 
   );
 }
 
-/** A version by its number, read-only, with the way to the one in force today when it is another. */
+/** Where pages and comments cite the version, once anything does (AU-9). */
+const CitedByWords = ({ versionId }: { versionId: string }) => (
+  <CitedBy kind="policy_version" id={versionId} title="Cited in pages and comments" quietWhenNone />
+);
+
+/** What a version changed in the text of the one numbered before it, line by line (AU-9). */
+function VersionChanges({
+  version,
+  versions,
+}: {
+  version: PolicyVersion;
+  versions: PolicyVersion[];
+}) {
+  const before = versions.find((v) => v.version_number === version.version_number - 1);
+  return (
+    <Section title={before ? `Changes from version ${before.version_number}` : "Changes"}>
+      {before ? (
+        <TextDiff before={before.text} after={version.text} />
+      ) : (
+        <p className="text-muted-foreground">The first version.</p>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * A version by its number, read-only, with what it changed from the version before it, the
+ * decisions made under it, and the way to the one in force today when it is another.
+ */
 export function PolicyVersionPage({
   project,
   slug,
@@ -207,7 +277,9 @@ export function PolicyVersionPage({
       headingId="policy-heading"
     >
       <PolicyVersionSection version={version} />
-      <CitedBy kind="policy_version" id={version.id} />
+      <VersionChanges version={version} versions={versions} />
+      <PolicyDecisions project={project} versionId={version.id} />
+      <CitedByWords versionId={version.id} />
       {inForce && inForce.id !== version.id && (
         <Link
           to="/projects/$projectSlug/policies/$policySlug"

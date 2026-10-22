@@ -12,7 +12,8 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { orgOrProject } from "../sql.ts";
 import type { Template } from "../templates/index.ts";
-import { nextVersionNumber } from "../versions.ts";
+import { clearVersionDraft } from "../unsent/index.ts";
+import { refuseStaleBase } from "../versions.ts";
 import { policyVersionColumns } from "./cited.ts";
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
@@ -80,6 +81,8 @@ const savePolicyVersion = implement(contracts.savePolicyVersion, {
     const policy = await loadPolicy(ctx.tx, input.policy_id);
     await mayDefine(ctx, policy.project_id);
     const id = await insertPolicyVersion(ctx, policy, input);
+    // The saver's draft of this version is saved, so it is no longer kept (AU-11).
+    await clearVersionDraft(ctx, { policy_id: policy.id });
     return exactlyOne<z.input<typeof PolicyVersionRow>>(
       ctx.tx,
       sql`SELECT ${policyVersionColumns} FROM policy_versions v WHERE v.id = ${id}`,
@@ -106,19 +109,24 @@ async function insertPolicy(
 /** Saves the next version of a Policy and makes it current; answers its id. */
 async function insertPolicyVersion(
   ctx: OperationContext,
-  policy: { id: string; project_id: string | null },
+  policy: { id: string; project_id: string | null; name: string },
   input: {
     text: string;
     effective_from: string;
     effective_until?: string | null | undefined;
     source_url?: string | undefined;
+    base_version_id?: string | null | undefined;
   },
 ): Promise<string> {
-  const parent = { table: sql`policies`, id: policy.id };
-  const { next: versionNumber } = await nextVersionNumber(ctx.tx, parent, {
-    table: sql`policy_versions`,
-    parentColumn: sql`policy_id`,
-  });
+  const parent = { table: sql`policies`, id: policy.id, name: policy.name };
+  // Named, the latest version when the editor opened: one saved since refuses this (AUT-X3).
+  const { next: versionNumber } = await refuseStaleBase(
+    ctx.tx,
+    parent,
+    { table: sql`policy_versions`, parentColumn: sql`policy_id` },
+    input.base_version_id,
+    { code: "policy-changed", missing: "That policy version was not found." },
+  );
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, created_by_actor_id)
@@ -145,7 +153,7 @@ export async function ensurePolicy(
   const id = await insertPolicy(ctx, { projectId: null, ...input });
   await insertPolicyVersion(
     ctx,
-    { id, project_id: null },
+    { id, project_id: null, name: input.name },
     {
       text: input.text,
       effective_from: input.effectiveFrom,

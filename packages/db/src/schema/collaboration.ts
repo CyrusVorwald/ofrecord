@@ -15,7 +15,9 @@ import {
 import { assignments } from "./case-state.ts";
 import { caseActorKeys, cases } from "./cases.ts";
 import { createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
+import { forms } from "./forms.ts";
 import { objects, records } from "./objects.ts";
+import { policies } from "./policies.ts";
 import { processes } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -591,11 +593,19 @@ export const unsentTexts = pgTable(
     projectId: uuid("project_id"),
     caseId: uuid("case_id"),
     recordId: uuid("record_id"),
-    /** The Process whose intake form was being filled, before any case exists (wave 7, CP-5). */
+    /**
+     * The Process whose intake form was being filled, before any case exists (wave 7, CP-5), or
+     * whose next version is being edited (wave 7, AU-11).
+     */
     processId: uuid("process_id"),
+    /** The Form whose next version is being edited (wave 7, AU-11). */
+    formId: uuid("form_id"),
+    /** The Policy whose next version is being edited (wave 7, AU-11). */
+    policyId: uuid("policy_id"),
     /**
      * `comment`, `reply:<comment id>`, `reason:<requirement id>`, or `asks:<requirement id>` on a
-     * case or Record; `intake` on a Process, the form's values as JSON.
+     * case or Record; `intake` on a Process, the form's values as JSON; `version` on a Process, a
+     * Form, or a Policy, the editor's unsaved draft of its next version as JSON.
      */
     place: text("place").notNull(),
     /** What was typed; empty once sent or cleared, kept so a save older than the send is refused. */
@@ -617,14 +627,32 @@ export const unsentTexts = pgTable(
       c.ref(t.recordId, (): Scoped => records),
       c.actor(t.actorId),
       c.ref(t.processId, (): Scoped => processes),
-      c.check("subject", sql`num_nonnulls(${t.caseId}, ${t.recordId}, ${t.processId}) = 1`),
+      c.ref(t.formId, (): Scoped => forms),
+      c.ref(t.policyId, (): Scoped => policies),
+      c.check(
+        "subject",
+        sql`num_nonnulls(${t.caseId}, ${t.recordId}, ${t.processId}, ${t.formId}, ${t.policyId}) = 1`,
+      ),
       c.check(
         "place",
-        sql`(${t.processId} is null and ${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$') or (${t.processId} is not null and ${t.place} = 'intake')`,
+        sql`((${t.caseId} is not null or ${t.recordId} is not null) and ${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$') or (${t.processId} is not null and ${t.place} in ('intake', 'version')) or ((${t.formId} is not null or ${t.policyId} is not null) and ${t.place} = 'version')`,
       ),
-      c.check("body", sql`length(${t.body}) between 0 and 20000`),
+      // A definition's draft is JSON, so it may be longer than words typed.
+      c.check(
+        "body",
+        sql`length(${t.body}) between 0 and 20000 or (${t.place} = 'version' and length(${t.body}) <= 200000)`,
+      ),
       unique("unsent_texts_place_unique")
-        .on(t.organizationId, t.actorId, t.caseId, t.recordId, t.processId, t.place)
+        .on(
+          t.organizationId,
+          t.actorId,
+          t.caseId,
+          t.recordId,
+          t.processId,
+          t.formId,
+          t.policyId,
+          t.place,
+        )
         .nullsNotDistinct(),
       index("unsent_texts_updated_at_idx").on(t.updatedAt),
     ];

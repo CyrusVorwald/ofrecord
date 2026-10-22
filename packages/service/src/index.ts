@@ -69,7 +69,7 @@ import {
   emailUsedLink,
   participantView,
 } from "./email/landing.ts";
-import { eventsAfter, newestEventSequence, resumable } from "./events.ts";
+import { definesOn, eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { exportOperations } from "./exports/operations.ts";
 import { formOperations } from "./forms/index.ts";
 import { inboxOperations } from "./inbox/index.ts";
@@ -149,7 +149,12 @@ export {
   UNKNOWN_FIELD,
   unknownSummary,
 } from "./errors.ts";
-export { EVENTS_CHANNEL, EventNotification, type OwnNotice } from "./events.ts";
+export {
+  EVENTS_CHANNEL,
+  EventNotification,
+  type OwnNotice,
+  type VersionDraftNotice,
+} from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export {
   type CaptureConnection,
@@ -344,6 +349,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       newestInOrganization: (session: BoundSession) => newestEventSequence(db, session),
       after: (session: BoundSession, after: number | null, limit?: number) =>
         eventsAfter(db, session, after, limit),
+      /** Whether the session hears a notice of a draft of a definition where `projectId` says (AU-11). */
+      definesOn: (session: BoundSession, projectId: string | null) =>
+        definesOn(db, session, projectId),
       /** Whether a stream may replay what follows `after`, within the bound (ADR 0011). */
       resumable: (session: BoundSession, input: { after: number; events: number; since: Date }) =>
         resumable(db, session, input),

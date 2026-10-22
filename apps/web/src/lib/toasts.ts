@@ -8,6 +8,14 @@ import { useSyncExternalStore } from "react";
 /** How long a toast stays, and so how long its Undo is offered: Linear's, about 8.5 s as measured. */
 export const UNDO_MS = 8_000;
 
+/** Every toast `say` has open, by id. */
+const open = new Set<string>();
+
+/** Closes every toast `say` has open, as a story does before it starts. */
+export const closeEveryToast = () => {
+  for (const id of [...open]) toast.close(id);
+};
+
 /** The toasts open with an Undo, the newest last, each with the press that undoes it. */
 let undoable: { id: string; undo: () => void }[] = [];
 const listeners = new Set<() => void>();
@@ -45,12 +53,14 @@ export function say(
     timeout: UNDO_MS,
     ...(undo ? { actionProps: { children: "Undo", onClick: () => void press() } } : {}),
     onClose: () => {
+      open.delete(id);
       stop();
       undoable = undoable.filter((entry) => entry.id !== id);
       changed();
       if (!undone) onClose?.();
     },
   });
+  open.add(id);
   if (undo) {
     undoable = [...undoable, { id, undo: () => void press() }];
     changed();

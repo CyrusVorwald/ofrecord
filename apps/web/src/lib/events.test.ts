@@ -321,6 +321,28 @@ describe("invalidationsFor", () => {
     expect(invalidationsFor(unknown)).toEqual([]);
   });
 
+  it("reads again who else keeps a draft of a definition when one starts or ends (AU-11)", () => {
+    expect(
+      invalidationsFor({
+        type: "version_draft.changed",
+        kind: "form",
+        definition_id: "f1",
+        actor_id: "a1",
+        occurred_at: "2026-10-12T10:00:00.000Z",
+      }),
+    ).toEqual([keys.lists("version-drafts", { form_id: "f1" })]);
+    expect(
+      invalidationsFor({
+        type: "unsent_text.changed",
+        case_id: null,
+        record_id: null,
+        policy_id: "y1",
+        place: "version",
+        occurred_at: "2026-10-12T10:00:00.000Z",
+      }),
+    ).toEqual([keys.lists("unsent", { policy_id: "y1" })]);
+  });
+
   it("reads again the place of the reader's own unsent words another device changed", () => {
     const changed = (subject: { case_id: string | null; record_id: string | null }) =>
       invalidationsFor({

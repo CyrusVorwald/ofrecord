@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { sql } from "@ofrecord/service/testing";
+import { ensureRole, sql } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -156,6 +156,58 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     ]);
     await mine.close();
     await theirs.close();
+  });
+
+  it("tells those who may save a definition's versions that another started or ended a draft of it, with no words (AU-11)", async () => {
+    const { processId } = await t.harness.installPurchaseRequest();
+    await t.harness.sql("admin", (tx) =>
+      ensureRole(
+        tx,
+        {
+          organizationId: t.harness.organization.organizationId,
+          actorId: t.harness.people.admin.id,
+        },
+        "Stream definer",
+        ["project.read", "project.definitions.manage"],
+      ),
+    );
+    await t.harness.grantRole("reviewer", "Stream definer");
+    const open = async (person: "reviewer" | "requester") =>
+      frames(
+        await t.app.request("/api/v1/events/stream", {
+          headers: { cookie: await t.cookieFor(person) },
+        }),
+      );
+    const definer = await open("reviewer");
+    const requester = await open("requester");
+    await definer.until((e) => e.type === "heartbeat");
+    await requester.until((e) => e.type === "heartbeat");
+    const save = (body: string) =>
+      t.harness.run("save-unsent-text", "admin", { process_id: processId, place: "version", body });
+    await save(JSON.stringify({ value: "Sentinel draft words" }));
+    const told = (await definer.until((e) => e.type === "version_draft.changed")).at(-1);
+    expect(told).toMatchObject({
+      kind: "process",
+      definition_id: processId,
+      actor_id: t.harness.people.admin.id,
+    });
+    expect(told?.sse_id).toBeUndefined();
+    expect(JSON.stringify(told)).not.toContain("Sentinel");
+    // Typing on within the minute tells no one again; ending the draft does.
+    await save(JSON.stringify({ value: "Sentinel more words" }));
+    await save("");
+    const ended = await definer.until((e) => e.type === "version_draft.changed");
+    expect(ended.filter((e) => e.type === "version_draft.changed")).toHaveLength(1);
+    // The requester, who may not save its versions, heard none of it.
+    await t.harness.run("save-unsent-text", "requester", {
+      process_id: processId,
+      place: "intake",
+      body: "{}",
+    });
+    const heard = await requester.until((e) => e.type === "unsent_text.changed");
+    expect(heard.some((e) => e.type === "version_draft.changed")).toBe(false);
+    await definer.close();
+    await requester.close();
   });
 
   it("tells a Member's own streams alone that their display of a list changed, so another page follows", async () => {

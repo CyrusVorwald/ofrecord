@@ -11,10 +11,11 @@ import {
   roleList,
   useProject,
 } from "@/lib/tables";
+import { loadKeptDraft } from "@/lib/version-drafts";
 
 /** A process's editor: its draft, checked as it changes, and saved as its next version. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/edit")({
-  loader: async ({ context: { queryClient, project }, params }) => {
+  loader: async ({ context: { queryClient, project, session }, params }) => {
     const [{ process }, , , , forms] = await Promise.all([
       loadProcessPage(queryClient, project.id, params.processSlug),
       queryClient.ensureQueryData(roleList),
@@ -28,6 +29,8 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$pro
       ),
       // A check reads the fields of the form it is on, or of the intake form, whichever it is.
       ...forms.items.map((f) => queryClient.ensureQueryData(formVersionList(f.id))),
+      // The reader's own draft, which the editor opens with (AU-11).
+      loadKeptDraft(queryClient, session, "process", process),
     ]);
   },
   ...projectPageStates(useDefinitionCrumbs, "This process does not exist"),

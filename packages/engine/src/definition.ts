@@ -71,6 +71,26 @@ function impactFor(policy: ImpactPolicy | undefined, requirementId: string): Imp
   };
 }
 
+/**
+ * Each requirement's outcomes as a decider is offered them, by its id: its own, else the kind's
+ * default, each `returns` what it sends back, its default too (AUT-X2), so an editor shows the
+ * engine's rule and keeps none of its own.
+ */
+export function offeredOutcomes(
+  definition: ProcessDefinition,
+): Record<string, { name: string; effect: Outcome["effect"]; returns: string[] }[]> {
+  return Object.fromEntries(
+    definition.requirements.map((r) => [
+      r.id,
+      normalizeRequirement(r, definition).outcomes.map((o) => ({
+        name: o.name,
+        effect: o.effect,
+        returns: o.returns,
+      })),
+    ]),
+  );
+}
+
 /** Normalizes one Requirement against the definition it lives in (also used for inline additions). */
 export function normalizeRequirement(
   requirement: Requirement,

@@ -37,6 +37,8 @@ const reviewedDefiners: Record<string, string> = {
     "The export under a hold: a records officer's alone, of a hold in force, recording every item before it answers any.",
   case_retention:
     "What the Audit package prints of a Case's holds and removed transcripts, for whoever row security shows the Case.",
+  version_draft_authors:
+    "Who else keeps an unsaved draft of a definition and when they last changed it, never its words, asked once row security shows the caller the definition.",
 };
 
 /** What `ofrecord_records` owns: the one hold check and every function a deletion path goes through. */

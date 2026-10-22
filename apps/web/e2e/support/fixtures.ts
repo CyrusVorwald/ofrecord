@@ -78,18 +78,26 @@ async function forgetFilters(page: Page) {
 /**
  * Keeps nothing a test types on an intake form: the people every worker signs in as are shared, so
  * an intake form one test filled and left would open filled on another's new case (wave 7, CP-5).
- * Its read answers nothing kept; a save is answered as cleared and never sent.
+ * Its read answers no intake kept, an editor's draft of the process (the place `version`, AU-11)
+ * read and kept as the server keeps it; an intake's save is answered as cleared and never sent.
  */
 async function forgetIntake(page: Page) {
   await page.route(/\/api\/v1\/unsent-texts(\?|$)/, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    if (request.method() === "GET")
-      return url.searchParams.has("process_id")
-        ? route.fulfill({ json: { items: [] } })
-        : route.continue();
+    if (request.method() === "GET") {
+      if (!url.searchParams.has("process_id")) return route.continue();
+      const answer = await route.fetch();
+      // A refused read passes as it came, so the page shows its problem rather than hanging.
+      if (!answer.ok()) return route.fulfill({ response: answer });
+      const read = (await answer.json()) as { items: { place: string }[] };
+      return route.fulfill({
+        response: answer,
+        json: { ...read, items: read.items.filter((u) => u.place !== "intake") },
+      });
+    }
     const body = request.postDataJSON() as { process_id?: string; place: string };
-    if (!body.process_id) return route.continue();
+    if (!body.process_id || body.place !== "intake") return route.continue();
     return route.fulfill({
       json: {
         case_id: null,

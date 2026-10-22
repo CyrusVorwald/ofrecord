@@ -1,32 +1,92 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { type Crumb, PageHeader, PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
-import { type Action, inGroup, useActions } from "@/lib/actions";
+import { type Action, bind, inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
-import { clearDraft, hasDraft, type Kind, type Kinds, loadDraft, storeDraft } from "@/lib/drafts";
+import {
+  type Act,
+  arrivalOf,
+  emptyHistory,
+  type History,
+  recorded,
+  redone,
+  undone,
+} from "@/lib/draft-history";
 import { focusShown, useFocusOn } from "@/lib/focus";
+import { formatAgo } from "@/lib/format";
 import { useOnline } from "@/lib/online";
 import { sameDefinition } from "@/lib/process-draft";
 import { mayRun, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
+import { say } from "@/lib/toasts";
+import { useUnsentText } from "@/lib/unsent";
+import {
+  type Draft,
+  draftIn,
+  draftSubject,
+  draftText,
+  draftTooLong,
+  type Kind,
+  type Kinds,
+  keepsDraft,
+  keptDraftList,
+  otherDrafts,
+  VERSION_PLACE,
+} from "@/lib/version-drafts";
 
 /** A link the caller draws, given its classes and its text. */
 export type LinkRender = (props: { className: string; children: string }) => ReactNode;
 
+/** Ctrl or Cmd with Z undoes the draft's newest change, and with Shift too does it again (AU-2). */
+const UNDO_KEY = bind("z", { mod: true });
+const REDO_KEY = bind("z", { mod: true, shift: true });
+
 /** The editor's columns: the stack, and beside it from 1280 px its rail. */
 export const columns = "flex flex-col gap-6 xl:flex-row xl:items-start";
 
+/** What a change to a draft is: an edit of its value, and, for Remove, Move, and Add, its act. */
+type DraftChange<T> = (edit: (value: T) => T, act?: Act) => void;
+
+/** The visible label of the control a typed change came from, as its undo names it. */
+const labelOf = (element: Element | null) =>
+  (element instanceof HTMLInputElement ||
+  element instanceof HTMLTextAreaElement ||
+  element instanceof HTMLSelectElement
+    ? element.labels?.[0]?.textContent
+    : undefined) ??
+  element?.getAttribute("aria-label") ??
+  undefined;
+
 /**
- * The draft of what `id` names, kept as `kind`, edited from `base`, one of `versions`, whose value
- * `read` reads (null for none). `newer` is the number of the current version when it is not the
- * base and no save is under way; with nothing changed the draft simply moves onto it, and `keep`
- * bases the draft on it.
+ * Focuses the first of the ids given that the page shows, once it shows one: the card an undo
+ * brought back, open or closed.
+ */
+function useFocusFirst() {
+  const [ids, setIds] = useState<readonly string[] | null>(null);
+  useEffect(() => {
+    const target = ids?.map((id) => document.getElementById(id)).find(Boolean);
+    if (!target) return;
+    setIds(null);
+    focusShown(target);
+  });
+  return setIds;
+}
+
+/**
+ * The draft of what `id` names, kept as `kind` on the server for its writer (AU-11), edited from
+ * `base`, one of `versions`, whose value `read` reads (null for none). `newer` is the number of the
+ * current version when it is not the base and no save is under way; with nothing changed the draft
+ * simply moves onto it, and `keep` bases the draft on it. Each change is kept a second after the
+ * last; its history (AU-2), local to this editing, undoes and redoes it, and Remove, Move, and Add
+ * say their act in a toast whose Undo is that step's.
  */
 export function useVersionDraft<K extends Kind>(
   kind: K,
@@ -36,17 +96,140 @@ export function useVersionDraft<K extends Kind>(
   read: (versionId: string | null) => Kinds[K],
   save: { isPending: boolean; isSuccess: boolean; reset: () => void },
 ) {
-  const session = useSession();
-  const [stored] = useState(() => loadDraft(session, kind, id));
+  // The kept draft is read before the editor shows, by its route's loader or here, once even offline.
+  useSuspenseQuery({ ...keptDraftList(kind, id), networkMode: "offlineFirst" });
+  const [arrived, setArrived] = useState<Draft<Kinds[K]> | null>(null);
+  // A draft changed on another device (AU-11): read when its notice arrives, adopted or asked about.
+  const arrive = useRef<(body: string) => void>(() => {});
+  const kept = useUnsentText(draftSubject(kind, id), VERSION_PLACE, (body) => arrive.current(body));
+  const [stored] = useState(() => draftIn(kind, kept.text));
   const [base, setBase] = useState(stored ? stored.base_version_id : current);
-  const [value, setValue] = useState(() => stored?.value ?? structuredClone(read(current)));
+  const [state, setState] = useState(() => ({
+    value: stored?.value ?? structuredClone(read(current)),
+    history: emptyHistory<Kinds[K]>(),
+  }));
+  const [tooLong, setTooLong] = useState(false);
+  const focusFirst = useFocusFirst();
+  // Read as they are now by a toast's Undo, pressed after this render.
+  const latest = useRef({ ...state, base });
+  latest.current = { ...state, base };
+  const watchers = useRef(new Set<() => void>());
+  // Every open toast of this editor, closed once its Undo could no longer apply (B2).
+  const closers = useRef(new Set<() => void>());
+  const closeAll = () => {
+    for (const close of [...closers.current]) close();
+    closers.current.clear();
+  };
+  // Whether this tab changed the draft since it opened or last took one from another device.
+  const changedHere = useRef(false);
+  // Once the draft is saved, discarded, or left, nothing undoes or redoes it again (B2).
+  const ended = useRef(false);
+  useEffect(() => {
+    const open = closers.current;
+    return () => {
+      ended.current = true;
+      for (const close of [...open]) close();
+      open.clear();
+    };
+  }, []);
+  const { value, history } = state;
   const changed = !sameDefinition(value, read(base));
-  const keepOn = (next: Kinds[K], on: string | null) =>
-    storeDraft(session, kind, id, { base_version_id: on, value: next }, read(on));
-  const change = (edit: (value: Kinds[K]) => Kinds[K]) => {
-    const next = edit(value);
-    keepOn(next, base);
-    setValue(next);
+
+  const keepOn = (next: Kinds[K], on: string | null) => {
+    const text = draftText({ base_version_id: on, value: next }, read(on));
+    setTooLong(draftTooLong(text));
+    if (draftTooLong(text)) return;
+    if (text) kept.keep(text);
+    else kept.clear();
+  };
+  const apply = (next: Kinds[K], after: History<Kinds[K]>) => {
+    latest.current = { value: next, history: after, base: latest.current.base };
+    setState({ value: next, history: after });
+    keepOn(next, latest.current.base);
+    for (const watch of watchers.current) watch();
+  };
+  /** Undoes the newest step, said in a toast unless the toast's own Undo pressed it. */
+  const undo = (aloud = true) => {
+    if (ended.current) return;
+    const back = undone(latest.current.history, latest.current.value);
+    if (!back) return;
+    apply(back.value, back.history);
+    focusFirst([back.step.act.undoFocus ?? [], "editor-heading"].flat());
+    if (aloud) say(`Undone: ${back.step.act.said}`);
+  };
+  const redo = () => {
+    if (ended.current) return;
+    const again = redone(latest.current.history, latest.current.value);
+    if (!again) return;
+    apply(again.value, again.history);
+    focusFirst([again.step.act.redoFocus ?? [], "editor-heading"].flat());
+    say(`Redone: ${again.step.act.said}`);
+  };
+  /** Says an act with Undo, which undoes its step while it is the newest, and closes once it is not. */
+  const sayAct = (stepId: number, act: Act) =>
+    say(act.said, {
+      undo: () => {
+        if (ended.current) {
+          say("Not undone: the draft was already saved or discarded.");
+          return false;
+        }
+        if (latest.current.history.past.at(-1)?.id !== stepId) {
+          // Said, as the toast's contract asks of an undo that cannot be done.
+          say(`Not undone: a later change to the draft came after ${act.said.toLowerCase()}.`);
+          return false;
+        }
+        undo(false);
+      },
+      until: (gone) => {
+        const watch = () => {
+          if (latest.current.history.past.at(-1)?.id !== stepId) gone();
+        };
+        watchers.current.add(watch);
+        closers.current.add(gone);
+        return () => {
+          watchers.current.delete(watch);
+          closers.current.delete(gone);
+        };
+      },
+    });
+  const change: DraftChange<Kinds[K]> = (edit, act) => {
+    const before = latest.current.value;
+    const next = edit(before);
+    const control = document.activeElement;
+    changedHere.current = true;
+    // An act's undo returns focus to what made it, where it names nowhere else: an Add button.
+    const named = act && { ...act, undoFocus: act.undoFocus ?? (control?.id || undefined) };
+    const after = recorded(latest.current.history, before, {
+      act: named,
+      from: act ? undefined : control?.id || undefined,
+      label: act ? undefined : labelOf(control),
+    });
+    apply(next, after);
+    const step = after.past.at(-1);
+    if (named && step) sayAct(step.id, named);
+  };
+  /** Takes a draft from another device: its value and base, the one replaced left to Undo. */
+  const take = (draft: Draft<Kinds[K]>, said: string) => {
+    const before = latest.current.value;
+    const after = recorded(latest.current.history, before, { act: { said } });
+    setBase(draft.base_version_id);
+    latest.current = { ...latest.current, base: draft.base_version_id };
+    latest.current = { value: draft.value, history: after, base: draft.base_version_id };
+    setState({ value: draft.value, history: after });
+    for (const watch of watchers.current) watch();
+    changedHere.current = false;
+    setArrived(null);
+  };
+  arrive.current = (body) => {
+    const draft = draftIn(kind, body) ?? {
+      base_version_id: current,
+      value: structuredClone(read(current)),
+    };
+    const what = arrivalOf(draft.value, latest.current.value, changedHere.current, sameDefinition);
+    if (what === "adopt") {
+      take(draft, "Brought in your changes from another device");
+      say("Brought in your changes from another device.");
+    } else if (what === "ask") setArrived(draft);
   };
   const newer =
     base !== current && !save.isPending && !save.isSuccess
@@ -54,16 +237,20 @@ export function useVersionDraft<K extends Kind>(
       : undefined;
   if (newer && !changed) {
     setBase(newer.id);
-    setValue(structuredClone(read(newer.id)));
+    // Ids go on from the last, and any open act's toast closes, so no Undo meets a later step (S4).
+    setState({ value: structuredClone(read(newer.id)), history: emptyHistory(history.next) });
+    queueMicrotask(closeAll);
   }
   const keep = () => {
     if (!newer) return;
     setBase(newer.id);
+    latest.current = { ...latest.current, base: newer.id };
     keepOn(value, newer.id);
     save.reset();
   };
   return {
     kind,
+    id,
     value,
     base,
     baseNumber: versions.find((v) => v.id === base)?.version_number,
@@ -71,7 +258,26 @@ export function useVersionDraft<K extends Kind>(
     changed,
     change,
     keep,
-    clear: () => clearDraft(session, kind, id),
+    /** Whether the draft is past what the server keeps, so it lives only in this tab. */
+    tooLong,
+    undo: history.past.length ? () => undo() : undefined,
+    redo: history.future.length ? redo : undefined,
+    /** A draft changed on another device while this tab changed it too, to use or set aside. */
+    arrived: arrived
+      ? {
+          use: () => arrived && take(arrived, "Used the draft from another device"),
+          keepThis: () => {
+            setArrived(null);
+            keepOn(latest.current.value, latest.current.base);
+          },
+        }
+      : undefined,
+    /** Forgets the draft on the server, and closes every toast whose Undo would bring it back. */
+    clear: () => {
+      ended.current = true;
+      closeAll();
+      kept.clear();
+    },
   };
 }
 
@@ -110,7 +316,7 @@ export function VersionEditor<K extends Kind>(props: EditorProps<K>) {
 }
 
 /** An editor's page to a reader who may not save: the `refusal`, with the way `back` to `name`. */
-export const EditRefusal = (props: {
+const EditRefusal = (props: {
   crumbs: Crumb[];
   name: string;
   refusal: string;
@@ -149,13 +355,13 @@ export function useSaveRefusal(
 }
 
 /** Why Save is disabled: `reason`, else offline. */
-export const useSaveReason = (reason: string | null) => {
+const useSaveReason = (reason: string | null) => {
   const online = useOnline();
   return reason ?? (online ? null : "You are offline. Saving needs a connection.");
 };
 
 /** "Save as version N", on a phone "Save", described by the confirmation and, while it may not save, `why`. */
-export const SaveButton = ({
+const SaveButton = ({
   next,
   why,
   disabled,
@@ -175,7 +381,7 @@ export const SaveButton = ({
 );
 
 /** Under an editor's heading, the registry's `confirmation` and, while Save is disabled, `why`. */
-export const SaveNotes = ({ confirmation, why }: { confirmation: string; why: string | null }) => (
+const SaveNotes = ({ confirmation, why }: { confirmation: string; why: string | null }) => (
   <>
     <p id="save-confirmation" className="text-xs text-muted-foreground">
       {confirmation}
@@ -229,6 +435,33 @@ function Editor<K extends Kind>({
       "Edit",
       (draft.changed ? [...adds, discard] : adds).map((a) => ({ ...a, kind: "focus" })),
     ),
+    // The draft's own undo and redo, over the toasts' Undo, which on this page is the same (AU-2).
+    ...inGroup("Edit", [
+      ...(draft.undo
+        ? [
+            {
+              id: "draft-undo",
+              label: "Undo",
+              key: UNDO_KEY,
+              rank: 1,
+              kind: "soft" as const,
+              run: draft.undo,
+            },
+          ]
+        : []),
+      ...(draft.redo
+        ? [
+            {
+              id: "draft-redo",
+              label: "Redo",
+              key: REDO_KEY,
+              rank: 1,
+              kind: "soft" as const,
+              run: draft.redo,
+            },
+          ]
+        : []),
+    ]),
     ...inGroup(
       "Go to",
       cards.map((c) => ({
@@ -278,6 +511,13 @@ function Editor<K extends Kind>({
             <div className="flex flex-col gap-1">
               <PageHeading id="editor-heading">{name}</PageHeading>
               <SaveNotes confirmation={confirmation} why={why} />
+              <OtherDrafts kind={draft.kind} id={draft.id} />
+              {draft.arrived && <ArrivedNotice arrived={draft.arrived} />}
+              {draft.tooLong && (
+                <p className="text-xs text-muted-foreground">
+                  This draft is too long to keep. Save it, or it is lost when you leave.
+                </p>
+              )}
             </div>
             {discarding && !save.isPending && (
               <InlineConfirm
@@ -315,6 +555,19 @@ function Editor<K extends Kind>({
   );
 }
 
+/** A draft changed on another device while this one changed too: use that one, or keep this one. */
+const ArrivedNotice = ({ arrived }: { arrived: { use: () => void; keepThis: () => void } }) => (
+  <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+    <p>This draft changed on another device.</p>
+    <Button variant="outline" size="sm" touch onClick={arrived.use}>
+      Use that one
+    </Button>
+    <Button variant="ghost" size="sm" touch onClick={arrived.keepThis}>
+      Keep this one
+    </Button>
+  </div>
+);
+
 /** Says the draft's version is no longer current, with Keep my changes and See version N. */
 const NewerNotice = ({
   base,
@@ -345,9 +598,36 @@ const NewerNotice = ({
 );
 
 /**
+ * Who else keeps an unsaved draft of the definition (AU-11), each "Avery Admin has an unsaved
+ * draft, changed 2 hours ago.", as Linear and Notion say who else is editing, so no one edits over
+ * it unknowing; read by a reader who may save its versions. Nothing while no one does.
+ */
+export function OtherDrafts({
+  kind,
+  id,
+  enabled = true,
+}: {
+  kind: Kind;
+  id: string;
+  enabled?: boolean;
+}) {
+  const others = useQuery({ ...otherDrafts(kind, id), enabled }).data?.items ?? [];
+  if (!others.length) return null;
+  return (
+    <ul className="flex flex-col text-xs text-muted-foreground">
+      {others.map((d) => (
+        <li key={d.actor_id}>
+          <ActorName id={d.actor_id} /> has an unsaved draft, changed {formatAgo(d.updated_at)}.
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * The page's way into its editor, for a reader who may edit: the palette's `label` in `group`, and
- * a link in the header, which reads Edit, or Continue editing while a draft of `kind` is kept, or
- * for a definition with no draft, `label`.
+ * a link in the header, which reads Continue editing while the reader keeps a draft of `kind` on
+ * the server, else Edit, or for a policy, whose editor makes its next version, `label`.
  */
 export function useEditEntry({
   editable,
@@ -366,7 +646,7 @@ export function useEditEntry({
   link: LinkRender;
   open: () => Promise<unknown>;
 }) {
-  const session = useSession();
+  const kept = useQuery({ ...keptDraftList(kind ?? "process", id), enabled: editable && !!kind });
   // The palette keeps its groups past a render; the open it runs is the latest.
   const opening = useRef(open);
   opening.current = open;
@@ -392,7 +672,11 @@ export function useEditEntry({
     editable &&
     link({
       className: buttonVariants({ variant: "outline", touch: true }),
-      children: !kind ? label : hasDraft(session, kind, id) ? "Continue editing" : "Edit",
+      children: keepsDraft(kept.data?.items)
+        ? "Continue editing"
+        : kind && kind !== "policy"
+          ? "Edit"
+          : label,
     })
   );
 }

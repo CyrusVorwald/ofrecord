@@ -1,7 +1,13 @@
 import { type Listener, listen } from "@ofrecord/db/notify";
 import type { Clock } from "@ofrecord/ports";
 import type { EventMessage } from "@ofrecord/schemas";
-import { EVENTS_CHANNEL, EventNotification, type OwnNotice, type Service } from "@ofrecord/service";
+import {
+  EVENTS_CHANNEL,
+  EventNotification,
+  type OwnNotice,
+  type Service,
+  type VersionDraftNotice,
+} from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
 import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./caller.ts";
@@ -60,6 +66,15 @@ export interface EventHub {
    */
   tellWriter(notice: OwnNotice): void;
   subscribeWriter(actorId: string, listener: (notice: OwnNotice) => void): () => void;
+  /**
+   * Tells an Organization's streams that a draft of a definition changed (AU-11); each stream
+   * passes it on only to a reader who may save that definition's versions.
+   */
+  tellDefiners(organizationId: string, notice: VersionDraftNotice): void;
+  subscribeDefiners(
+    organizationId: string,
+    listener: (notice: VersionDraftNotice) => void,
+  ): () => void;
   /** Aborted by `close`, which ends every open stream. */
   closing: AbortSignal;
   close(): Promise<void>;
@@ -75,6 +90,10 @@ export function createEventHub(input: {
 }): EventHub {
   const subscribers = new Map<string, Set<(lastSequence?: number) => void>>();
   const writers = new Map<string, Set<(notice: OwnNotice) => void>>();
+  const definers = new Map<string, Set<(notice: VersionDraftNotice) => void>>();
+  const tellDefiners = (organizationId: string, notice: VersionDraftNotice) => {
+    for (const fn of definers.get(organizationId) ?? []) fn(notice);
+  };
   const tellWriter = (notice: OwnNotice) => {
     const actorId = "unsent" in notice ? notice.unsent.actor_id : notice.view_preference.actor_id;
     for (const fn of writers.get(actorId) ?? []) fn(notice);
@@ -97,6 +116,8 @@ export function createEventHub(input: {
         if ("unsent" in notice) tellWriter({ unsent: notice.unsent });
         else if ("view_preference" in notice)
           tellWriter({ view_preference: notice.view_preference });
+        else if ("version_draft" in notice)
+          tellDefiners(notice.organization_id, notice.version_draft);
         else wake(notice.organization_id, notice.last_sequence);
       },
       onError: input.onError,
@@ -112,6 +133,11 @@ export function createEventHub(input: {
     subscribeWriter(actorId, fn) {
       ensureListening();
       return joined(writers, actorId, fn);
+    },
+    tellDefiners,
+    subscribeDefiners(organizationId, fn) {
+      ensureListening();
+      return joined(definers, organizationId, fn);
     },
     closing: closing.signal,
     close: async () => {
@@ -216,18 +242,42 @@ type BoundSession = { organizationId: string; actorId: string };
 /** The message one of the Member's own notices sends. */
 function ownMessage(notice: OwnNotice, occurredAt: string): EventMessage {
   if ("unsent" in notice) {
-    const { case_id, record_id, process_id = null, place } = notice.unsent;
+    const {
+      case_id,
+      record_id,
+      process_id = null,
+      form_id = null,
+      policy_id = null,
+      place,
+    } = notice.unsent;
     return {
       type: "unsent_text.changed",
       case_id,
       record_id,
       process_id,
+      form_id,
+      policy_id,
       place,
       occurred_at: occurredAt,
     };
   }
   const { project_id, view_key } = notice.view_preference;
   return { type: "view_preference.changed", project_id, view_key, occurred_at: occurredAt };
+}
+
+/** Sends each change to another's draft of a definition, with no id; answers how many it sent. */
+async function tellDrafts(stream: SSEStreamingApi, notices: VersionDraftNotice[], clock: Clock) {
+  for (const { kind, definition_id, actor_id } of notices) {
+    const message: EventMessage = {
+      type: "version_draft.changed",
+      kind,
+      definition_id,
+      actor_id,
+      occurred_at: clock.now().toISOString(),
+    };
+    await stream.writeSSE({ data: JSON.stringify(message) });
+  }
+  return notices.length;
 }
 
 /**
@@ -274,6 +324,17 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
       told.push(notice);
       wake?.();
     });
+    // Someone else's draft of a definition this reader may save versions of (AU-11): told with no
+    // id, never the words, once the reader's permission there is read.
+    const drafts: VersionDraftNotice[] = [];
+    const unsubscribeDefiners = deps.hub.subscribeDefiners(session.organizationId, (notice) => {
+      if (notice.actor_id === session.actorId) return;
+      void deps.service.events.definesOn(session, notice.project_id).then((may) => {
+        if (!may) return;
+        drafts.push(notice);
+        wake?.();
+      });
+    });
     const stop = () => {
       alive = false;
       wake?.();
@@ -286,6 +347,7 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
       let checked = performance.now();
       while (alive) {
         let sent = await tellOwn(stream, told.splice(0), deps.clock);
+        sent += await tellDrafts(stream, drafts.splice(0), deps.clock);
         const polling = ticks % deps.timing.pollEveryTicks === 0;
         // Sign-out or removal ends an open stream within a poll's time, woken or not.
         if (performance.now() - checked >= recheckMs) {
@@ -335,6 +397,7 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
     } finally {
       unsubscribe();
       unsubscribeWriter();
+      unsubscribeDefiners();
       deps.hub.closing.removeEventListener("abort", stop);
     }
   });

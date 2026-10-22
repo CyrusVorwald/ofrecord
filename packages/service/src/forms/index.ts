@@ -18,6 +18,7 @@ import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { jsonb, orgOrProject } from "../sql.ts";
+import { clearVersionDraft } from "../unsent/index.ts";
 import { refuseStaleBase } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
@@ -267,7 +268,10 @@ const saveFormVersion = implement(contracts.saveFormVersion, {
     const form = await loadForm(ctx.tx, input.form_id);
     await mayDefine(ctx, form.project_id);
     await refuseMissingAttributes(ctx.tx, form, input.schema);
-    return insertVersion(ctx, form, input.schema, input.base_version_id);
+    const saved = await insertVersion(ctx, form, input.schema, input.base_version_id);
+    // The saver's draft of this version is saved, so it is no longer kept (AU-11).
+    await clearVersionDraft(ctx, { form_id: form.id });
+    return saved;
   },
 });
 

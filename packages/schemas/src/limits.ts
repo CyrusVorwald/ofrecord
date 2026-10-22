@@ -11,6 +11,11 @@ export const ASK_TEXT_MAX = 300;
 export const ASKS_MAX = 50;
 /** An unsent comment, reason, or list of asks kept for its writer; room for the longest of them. */
 export const UNSENT_TEXT_MAX = 20_000;
+/**
+ * An editor's unsaved draft of a definition's next version, kept for its writer as unsent words are
+ * (wave 7, AU-11): JSON, so room for ten times the largest definition the demo holds.
+ */
+export const VERSION_DRAFT_MAX = 200_000;
 
 /**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never

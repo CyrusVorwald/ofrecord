@@ -40,7 +40,13 @@ test("an administrator creates a policy, saves a version in force today and one 
     await expect(page.getByRole("textbox", { name: "Text" })).toHaveValue(
       "Book travel through the desk.",
     );
+    // Nothing changed, nothing to save (AUT-X3); a change shows its lines before Save.
+    const next = page.getByRole("button", { name: "Save as version 2" });
+    await expect(next).toHaveAccessibleDescription(/No changes to save\.$/);
     await page.getByRole("textbox", { name: "Text" }).fill("Each team books its own travel.");
+    await expect(page.getByRole("region", { name: "What changes" })).toContainText(
+      "1 line added, 1 line removed.",
+    );
     await page.getByLabel("In force from").fill("2099-01-01");
     await expect(
       page.getByText("Save a new version of the policy, in force from 1 January 2099."),
@@ -86,9 +92,29 @@ test("an administrator creates a policy, saves a version in force today and one 
 
     await page.goto(`${policyPage}/versions/2`);
     await expect(page.getByRole("heading", { level: 2, name: "Version 2" })).toBeVisible();
-    await expect(page.getByText("Each team books its own travel.")).toBeVisible();
+    // What it changed from version 1, line by line (AU-9).
+    const changes = page.getByRole("region", { name: "Changes from version 1" });
+    await expect(changes).toContainText("1 line added, 1 line removed.");
+    await expect(page.getByText("Each team books its own travel.").first()).toBeVisible();
     await expect(page.getByRole("link", { name: "In force today: version 1" })).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }
+});
+
+test("a policy's page lists the decisions made under the version in force, each opening its case, and All opens the Decisions list filtered to the version", async ({
+  page,
+  atApproval,
+}) => {
+  expect(atApproval.caseId).toBeTruthy();
+  await page.goto("/projects/purchasing/policies/procurement-policy");
+  const decisions = page.getByRole("list", { name: "Decisions under this version" });
+  await expect(decisions.getByRole("link").first()).toBeVisible();
+  const all = page.getByRole("link", { name: /^All \d+ decisions$|^Open in Decisions$/ });
+  await all.click();
+  await expect(page).toHaveURL(/\/projects\/purchasing\/decisions\?filter=/);
+  await expect(
+    page.getByText(/Policy version includes any of Procurement policy, version \d+/),
+  ).toBeVisible();
+  expect(await axe(page)).toEqual([]);
 });
