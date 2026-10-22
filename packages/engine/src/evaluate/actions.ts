@@ -1,4 +1,4 @@
-import type { Action, Authority, Refusal } from "@ofrecord/schemas";
+import type { Action, Authority, PermissionName, Refusal } from "@ofrecord/schemas";
 import type { CommandInput } from "../commands/context.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
@@ -20,7 +20,7 @@ export const permissions = {
   route: "project.route",
   waive: "project.waive",
   write: "project.write",
-} as const;
+} as const satisfies Record<string, PermissionName>;
 type Permission = (typeof permissions)[keyof typeof permissions];
 
 /**
@@ -29,7 +29,7 @@ type Permission = (typeof permissions)[keyof typeof permissions];
  * on managing assignments or being asked, a claim on being in the pool, and adding a Requirement
  * on `route` or the Requirement's `plannableBy`, so their handlers check those, a non-person first.
  */
-const commandPermissions: Partial<
+export const commandPermissions: Partial<
   Record<CommandInput["command"] | "claim-assignment", readonly [Permission, string]>
 > = {
   "add-evidence": [permissions.write, "add evidence"],
@@ -397,7 +397,7 @@ function requirementActions(
   now: Date,
 ): Action[] {
   const { id } = a;
-  const has = (p: string) => actor.permissions.includes(p);
+  const has = (p: Permission) => actor.permissions.includes(p);
   const out = decideActions(a, actor, state, analysis, now);
   if (has(permissions.waive) && !waiveRefusal(a, analysis, actor, state))
     out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
@@ -426,7 +426,7 @@ export function actionsFor(
   actor: Actor,
   now: Date,
 ): Action[] {
-  const has = (p: string) => actor.permissions.includes(p);
+  const has = (p: Permission) => actor.permissions.includes(p);
   if (analysis.ended)
     return has(permissions.route) ? [{ command: "reopen-case", authority: "route" }] : [];
   const out: Action[] = [];

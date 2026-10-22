@@ -101,7 +101,7 @@ describe("subaward monitoring", () => {
   });
 
   it("an excluded party ends the case as rejected and exclusion cannot be waived", () => {
-    const waiver = { ...rowan, permissions: [...rowan.permissions, "project.waive"] };
+    const waiver: Actor = { ...rowan, permissions: [...rowan.permissions, "project.waive"] };
     const waive: CommandInput = {
       command: "waive-requirement",
       requirementId: "exclusion",
