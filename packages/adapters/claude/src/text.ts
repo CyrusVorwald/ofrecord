@@ -139,8 +139,12 @@ function read(raw: Anthropic.Message, latencyMs: number): CompletionOutput & { o
     ...contentOf(raw.content),
     stop,
     model: description.model,
+    // The whole prompt: what the cache neither wrote nor read, what it wrote, and what it read.
     usage: {
-      inputUnits: usage.input_tokens,
+      inputUnits:
+        usage.input_tokens +
+        (usage.cache_creation_input_tokens ?? 0) +
+        (usage.cache_read_input_tokens ?? 0),
       outputUnits: usage.output_tokens,
       cachedInputUnits: usage.cache_read_input_tokens ?? 0,
     },
