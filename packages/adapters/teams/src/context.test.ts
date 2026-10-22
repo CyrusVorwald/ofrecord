@@ -5,6 +5,7 @@ import { contextSourceContract, serve } from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clouds } from "./cloud.ts";
 import { fakeTeams } from "./fake.ts";
+import { graphInstant } from "./graph.ts";
 import { graphOutlook, outlookItemId, subjectOf, threadKey } from "./outlook.ts";
 import { graphTeamsMessages, plainText, teamsKeyPlace, teamsLinkPlace } from "./teams-messages.ts";
 
@@ -497,5 +498,18 @@ describe("teams messages", () => {
     });
     expect(teamsKeyPlace("thread/chat/19%3Ac/5")).toBeNull();
     expect(plainText("<p>A &amp; B<br>C</p>")).toBe("A & B\nC");
+    // Numeric references, decimal and hex, read as their characters; an escaped one stays escaped.
+    expect(plainText("It&#8217;s Dana&#x27;s &amp;#39;")).toBe("It\u2019s Dana's &#39;");
+  });
+});
+
+describe("graphInstant", () => {
+  it("reads a Graph dateTimeTimeZone in UTC, a zone it names kept, and none without a dateTime", () => {
+    const at = (dateTime?: string) => graphInstant({ dateTime, timeZone: "UTC" })?.toISOString();
+    expect(at("2026-10-21T15:00:00.0000000")).toBe("2026-10-21T15:00:00.000Z");
+    expect(at("2026-10-21T15:00:00Z")).toBe("2026-10-21T15:00:00.000Z");
+    expect(at("2026-10-21T15:00:00.5+02:00")).toBe("2026-10-21T13:00:00.500Z");
+    expect(at()).toBeUndefined();
+    expect(at("not a time")).toBeUndefined();
   });
 });

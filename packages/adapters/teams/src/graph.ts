@@ -5,7 +5,9 @@ import {
   heldToken,
   isJsonObject,
   type JsonObject,
+  jsonAt,
   PortError,
+  textOf,
   vendorClient,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
@@ -96,6 +98,18 @@ export function graphReader(options: GraphReaderOptions) {
 
 export const listOf = (v: unknown): JsonObject[] =>
   Array.isArray(v) ? v.filter(isJsonObject) : [];
+
+/**
+ * A Graph `dateTimeTimeZone` as its instant: `dateTime` in UTC, as `Prefer: outlook.timezone="UTC"`
+ * asks and Graph answers by default, with a `Z` added only where it names no zone; null when there
+ * is no `dateTime` or it does not parse.
+ */
+export function graphInstant(v: unknown): Date | null {
+  const at = textOf(jsonAt(v, "dateTime"));
+  if (!at) return null;
+  const instant = new Date(/(Z|[+-]\d\d:\d\d)$/i.test(at) ? at : `${at}Z`);
+  return Number.isNaN(instant.getTime()) ? null : instant;
+}
 
 /**
  * The delegated scopes OfRecord reads as a person from Microsoft 365, read only, each asked only when
