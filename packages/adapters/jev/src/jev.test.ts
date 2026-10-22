@@ -3,6 +3,8 @@
  * from TypeSafe's documentation of 2026-10-09, not recorded, since no key is held; they are to be
  * replaced from the first live call.
  */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
@@ -13,6 +15,13 @@ import { replies } from "./fixtures/replies.ts";
 import { jevModel } from "./index.ts";
 
 const KEY = "jev-key-5b0d";
+/**
+ * Each version's digest of what it sends but the state, as it was measured (ADR 0009, section 3):
+ * a change to the translation fails until the version is raised and its digest added.
+ */
+const fingerprints: Record<string, string> = JSON.parse(
+  readFileSync(new URL("./fingerprints.json", import.meta.url), "utf8"),
+);
 const requests: SentRequest[] = [];
 
 const server = createServer(async (req, res) => {
@@ -96,6 +105,14 @@ const probe: Question = {
 };
 
 describe("jev model", () => {
+  it("sends, under its version, the translation that version was measured with", async () => {
+    const model = build("/clear");
+    await model.answer(input);
+    const { state: _s, ...asked } = sentBody();
+    const digest = createHash("sha256").update(JSON.stringify(asked)).digest("hex");
+    expect(fingerprints[model.describe().model.version]).toBe(digest);
+  });
+
   it("maps yes_no to a noul, choice one to one, and score to its levels, pinned to jev-1.13.0", async () => {
     const out = await build("/clear").answer(input);
     const sent = sentBody();
@@ -135,7 +152,7 @@ describe("jev model", () => {
         { id: "amount", type: "unsupported" },
         { id: "signed", type: "yes_no", yes: 0.08, confidence: null },
       ],
-      model: { name: "jev-1.13.0", version: "a1" },
+      model: build().describe().model,
       usage: { inputUnits: 412, outputUnits: 16 },
       latencyMs: out.latencyMs,
     });
@@ -277,10 +294,10 @@ describe("jev model", () => {
     expect(error.message).toBe("The Jev API did not answer within 300 ms.");
   });
 
-  it("describes jev-1.13.0 at a1 without confidence", () => {
+  it("describes jev-1.13.0 without confidence, its answer types those it was measured on", () => {
     expect(build().describe()).toEqual({
       adapter: "jev",
-      model: { name: "jev-1.13.0", version: "a1" },
+      model: { name: "jev-1.13.0", version: expect.any(String) },
       answerTypes: ["yes_no", "choice", "score"],
       reportsConfidence: false,
       maxStateCharacters: 20_000,

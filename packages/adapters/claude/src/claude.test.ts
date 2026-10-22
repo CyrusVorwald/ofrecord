@@ -3,10 +3,12 @@
  * metadata server. Its replies (fixtures/replies.ts) take the envelope of calls recorded on
  * 2026-10-09; the stops, model, region, and errors no key produces on demand are drafted from
  * Anthropic's documentation. The stub serves a scenario by the first path segment:
- * `/<scenario>/v1/messages`. The system text and the schema are held by a snapshot, which `pnpm
- * --filter @ofrecord/adapter-claude exec vitest run -u` rewrites; a change to either raises the
- * adapter's version.
+ * `/<scenario>/v1/messages`. What the adapter sends but the state, its system text, schema, and
+ * limits, is held per version by a digest in `fingerprints.json`: a change to it fails until the
+ * adapter's version is raised and the new version's digest is added (ADR 0009, section 3).
  */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
@@ -17,6 +19,10 @@ import { errorBody, replies, token } from "./fixtures/replies.ts";
 import { claudeModel } from "./index.ts";
 
 const KEY = "fake-anthropic-key-7d1f";
+/** Each version's digest of what it sends but the state, as it was measured (ADR 0009, section 3). */
+const fingerprints: Record<string, string> = JSON.parse(
+  readFileSync(new URL("./fingerprints.json", import.meta.url), "utf8"),
+);
 const TOKEN = "fake-access-token-9a2c";
 /** The metadata server's identity token, made up and in no token's shape. */
 const JWT = "fake-identity-token-3e8b";
@@ -174,10 +180,17 @@ const failure = (scenario: string, asked = input) =>
 const tokenRequests = () => requests.filter((r) => r.url === "/v1/oauth/token");
 
 describe("claude model", () => {
-  it("sends the system text and schema of its snapshot, thinking disabled, inference_geo us, and no temperature", async () => {
+  it("sends, under its version, the system text, schema, and limits that version was measured with", async () => {
+    const model = await keyed();
+    await model.answer(input);
+    const { messages: _m, ...asked } = sentBody();
+    const digest = createHash("sha256").update(JSON.stringify(asked)).digest("hex");
+    expect(fingerprints[model.describe().model.version]).toBe(digest);
+  });
+
+  it("sends thinking disabled, inference_geo us, and no temperature", async () => {
     await (await keyed()).answer(input);
-    const { messages: _m, system, output_config, ...rest } = sentBody();
-    expect({ system, output_config }).toMatchSnapshot();
+    const { messages: _m, system: _s, output_config: _o, ...rest } = sentBody();
     expect(rest).toEqual({
       model: "claude-haiku-5-5",
       max_tokens: 1024 + 5 * 64 + 3 * 16,
@@ -261,7 +274,7 @@ describe("claude model", () => {
         { id: "amount", type: "value", found: "$1,200", confidence: null },
         { id: "signed", type: "yes_no", yes: 0.08, confidence: null },
       ],
-      model: { name: "claude-haiku-5-5", version: "a3" },
+      model: (await keyed()).describe().model,
       usage: { inputUnits: 1328, outputUnits: 51 },
       latencyMs: out.latencyMs,
     });
@@ -463,10 +476,10 @@ describe("claude model", () => {
     expect(drip.message).toBe("The Claude API did not answer within 300 ms.");
   });
 
-  it("describes claude-haiku-5-5 at a1 without confidence", async () => {
+  it("describes claude-haiku-5-5 without confidence, its answer types those it was measured on", async () => {
     expect((await keyed()).describe()).toEqual({
       adapter: "claude",
-      model: { name: "claude-haiku-5-5", version: "a3" },
+      model: { name: "claude-haiku-5-5", version: expect.any(String) },
       answerTypes: ["yes_no", "choice", "score", "value"],
       reportsConfidence: false,
       maxStateCharacters: 20_000,
