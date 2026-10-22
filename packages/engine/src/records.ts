@@ -1,13 +1,11 @@
 import { HOLD_RELEASE_DELAY_DAYS } from "@ofrecord/schemas";
-import { DAY_MS } from "./dates.ts";
+import { plusDays } from "./dates.ts";
 
 /**
  * Retention and legal holds, the pure rules (ADR 0018, section 8). Whether a hold covers some
  * material is the database's one check (`hold_ids_covering`), which every deletion path calls;
  * these say only when material falls due and where a hold stands.
  */
-
-const after = (from: Date, days: number) => new Date(from.getTime() + days * DAY_MS);
 
 /**
  * When an unadded transcript may go: once the minutes are sent, or `days` after the meeting with
@@ -18,7 +16,7 @@ export function transcriptDisposalAt(input: {
   meetingAt: Date;
   days: number;
 }): Date {
-  return input.minutesSentAt ?? after(input.meetingAt, input.days);
+  return input.minutesSentAt ?? plusDays(input.meetingAt, input.days);
 }
 
 /**
@@ -36,7 +34,7 @@ export function holdStanding(input: {
   protects: boolean;
 } {
   if (!input.releasedAt) return { state: "in_force", deletionResumesAt: null, protects: true };
-  const resumes = input.protectionEndedAt ?? after(input.releasedAt, HOLD_RELEASE_DELAY_DAYS);
+  const resumes = input.protectionEndedAt ?? plusDays(input.releasedAt, HOLD_RELEASE_DELAY_DAYS);
   return { state: "released", deletionResumesAt: resumes, protects: input.now < resumes };
 }
 

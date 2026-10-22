@@ -7,7 +7,7 @@ import {
   nextWorkingDay,
   workingDaysHeld,
 } from "../calendar.ts";
-import { addCalendar, parseDay } from "../dates.ts";
+import { addCalendar, HOUR_MS, parseDay } from "../dates.ts";
 import {
   type Normalized,
   type NormalizedRequirement,
@@ -227,8 +227,6 @@ function baseStatusOf(
   if (a.decisions.affected.size > 0) return "needs_reconfirmation";
   return "open";
 }
-
-const HOUR_MS = 3_600_000;
 
 /** When a Requirement opened at `openedAt` falls due under `deadlineHours` (docs/process-definition.md, Deadlines). */
 export const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>

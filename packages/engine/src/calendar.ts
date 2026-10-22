@@ -3,7 +3,7 @@ import { localTime, wallTime } from "@ofrecord/schemas/wall-time";
 export { localTime };
 
 import type { CaseCalendar, HolidaySet } from "@ofrecord/schemas";
-import { DAY_MS } from "./dates.ts";
+import { DAY_MS, plusDays } from "./dates.ts";
 
 /**
  * An Organization's working calendar (docs/process-definition.md, Deadlines), the schemas'
@@ -36,7 +36,6 @@ export function sameCalendar(a: WorkingCalendar | null, b: WorkingCalendar | nul
 /** A day as the engine holds one: midnight UTC of its date. */
 const utcDay = (year: number, month: number, date: number) => new Date(Date.UTC(year, month, date));
 const key = (day: Date) => day.toISOString().slice(0, 10);
-const plusDays = (day: Date, n: number) => new Date(day.getTime() + n * DAY_MS);
 
 /** The `nth` `weekday` (0 Sunday) of a month, or with `nth` -1 its last. */
 function nthWeekday(year: number, month: number, weekday: number, nth: number): Date {
