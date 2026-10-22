@@ -201,12 +201,14 @@ export function fakeTeams(options: {
    * an optional `retryAfter` in seconds): the Bot Connector's refusal, or Graph's for the feed.
    */
   const refusals: Response[] = [];
+  const answerable = (status: unknown): status is number =>
+    Number.isInteger(status) && (status as number) >= 200 && (status as number) <= 599;
   const refusalOf = (asked: Json) =>
     new Response(
       JSON.stringify(asked.code ? { error: { code: asked.code, message: asked.code } } : {}),
       {
-        // A refusal asked for with no status is a bad request of its own.
-        status: Number.isInteger(asked.status) ? Number(asked.status) : 400,
+        // A refusal asked for with no status, or one no HTTP answer has, is a bad request.
+        status: answerable(asked.status) ? asked.status : 400,
         headers: {
           "content-type": "application/json",
           ...(asked.retryAfter === undefined ? {} : { "retry-after": String(asked.retryAfter) }),
