@@ -1,7 +1,15 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
+import {
+  archivedAt,
+  createdAt,
+  emptyObject,
+  id,
+  searchVector,
+  timestamptz,
+  updatedAt,
+} from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 /** The lists equal `@ofrecord/schemas`' (meetings.ts). */
@@ -55,7 +63,7 @@ export const meetings = pgTable(
     /** Since when audio has arrived with nothing transcribed; null while transcription keeps up. */
     captureDegradedAt: timestamptz("capture_degraded_at"),
     minutesSentAt: timestamptz("minutes_sent_at"),
-    archivedAt: timestamptz("archived_at"),
+    archivedAt: archivedAt(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -157,7 +165,7 @@ export const meetingConsentEvents = pgTable(
     actorId: uuid("actor_id").notNull(),
     ruleIds: jsonb("rule_ids").notNull().default(sql`'[]'::jsonb`),
     segmentId: uuid("segment_id"),
-    detail: jsonb("detail").notNull().default(sql`'{}'::jsonb`),
+    detail: jsonb("detail").notNull().default(emptyObject),
     occurredAt: timestamptz("occurred_at").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),

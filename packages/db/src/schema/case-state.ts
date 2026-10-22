@@ -131,7 +131,7 @@ export const caseRequirements = pgTable(
       c.unique(t.caseId, t.requirementId),
       c.index(t.createdByHistoryId),
       c.index(t.closedByHistoryId),
-      // The case search's open requirement names (wave 7), Project first as the title's is.
+      // The case search's open requirement names (wave 7), project_id in the index as in the title's.
       index("case_requirements_open_name_trgm_idx")
         .using("gin", t.projectId, t.name.op("gin_trgm_ops"))
         .where(sql`${t.status} = 'open'`),

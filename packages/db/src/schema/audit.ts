@@ -10,7 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { createdAt, id, nonEmptySubsetOf, timestamptz, updatedAt } from "./columns.ts";
+import { createdAt, emptyObject, id, nonEmptySubsetOf, timestamptz, updatedAt } from "./columns.ts";
 import { files } from "./documents.ts";
 import { constraints, createdByActorId, organizationId } from "./tenancy.ts";
 
@@ -35,7 +35,7 @@ export const exportsTable = pgTable(
     asOf: timestamptz("as_of").notNull(),
     status: text("status", { enum: exportStatuses }).notNull().default("queued"),
     failureReason: text("failure_reason"),
-    counts: jsonb("counts").notNull().default(sql`'{}'::jsonb`),
+    counts: jsonb("counts").notNull().default(emptyObject),
     /** What it left out, each `{ what, why }`. */
     leftOut: jsonb("left_out").notNull().default(sql`'[]'::jsonb`),
     fileId: uuid("file_id"),
