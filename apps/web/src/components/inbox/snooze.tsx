@@ -23,6 +23,7 @@ import {
   snoozeProblem,
   snoozeUntil,
 } from "@/lib/inbox";
+import { parseWhen } from "@/lib/when";
 
 /**
  * Linear's snooze choices, each with when it ends at its right, then Custom; for a row already
@@ -79,8 +80,8 @@ const dayWords = new Intl.DateTimeFormat("en-GB", {
 
 /** What the dialog says it is for: hiding a notice until then, or a reminder about a case (IW-7). */
 const purposes = {
-  snooze: { title: "Snooze until", submit: "Snooze" },
-  remind: { title: "Remind me at", submit: "Remind me" },
+  snooze: { title: "Snooze until", submit: "Snooze", typed: "Snooze until…" },
+  remind: { title: "Remind me at", submit: "Remind me", typed: "Remind me at…" },
 } as const;
 type Purpose = keyof typeof purposes;
 
@@ -130,8 +131,14 @@ function SnoozeForm({
 }) {
   const words = purposes[purpose];
   const id = useId();
+  // A time typed, as Linear's command input reads "in 2 minutes" (review: typed times).
+  const [typed, setTyped] = useState("");
   const [dayOpen, setDayOpen] = useState(false);
   const now = new Date();
+  const typedWhen = parseWhen(typed, now);
+  const shownPresets = snoozeOptions(now).filter((option) =>
+    option.label.toLowerCase().includes(typed.trim().toLowerCase()),
+  );
   const first = firstSnoozeDay(now);
   const latest = latestSnooze(now);
   const form = useForm({
@@ -155,11 +162,43 @@ function SnoozeForm({
     >
       <DialogHeader>
         <DialogTitle>{words.title}</DialogTitle>
-        <DialogDescription>Any day from tomorrow to a year from now.</DialogDescription>
+        <DialogDescription>
+          Type a time, such as in 2 hours or Friday 14:00, or choose a day. Any time from now to a
+          year from now.
+        </DialogDescription>
       </DialogHeader>
-      {presets && (
+      <Input
+        aria-label={words.typed}
+        placeholder={words.typed}
+        value={typed}
+        autoFocus
+        autoComplete="off"
+        data-touch
+        onChange={(event) => setTyped(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          const pick = typedWhen?.until ?? (presets ? shownPresets[0]?.until : undefined);
+          if (pick) onChoose(pick);
+        }}
+      />
+      {typedWhen && (
+        <Button
+          type="button"
+          variant="ghost"
+          touch
+          className="w-full justify-between"
+          onClick={() => onChoose(typedWhen.until)}
+        >
+          {typedWhen.label}
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {formatSnooze(typedWhen.until, now)}
+          </span>
+        </Button>
+      )}
+      {presets && shownPresets.length > 0 && (
         <ul aria-label={words.title} className="flex flex-col">
-          {snoozeOptions(now).map((option) => (
+          {shownPresets.map((option) => (
             <li key={option.id}>
               <Button
                 type="button"

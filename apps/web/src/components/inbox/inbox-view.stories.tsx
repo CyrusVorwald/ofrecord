@@ -358,7 +358,7 @@ export const NoMatching: Story = {
 };
 
 /** Three automatic reminders on three cases, folded into one row (wave 7, IW-2). */
-const REMINDERS = `notice:${people.ada.id}`;
+const REMINDERS = `reminders:${people.ada.id}`;
 const remindedOf = (n: number, id: string) => {
   const a = assignmentRow(n, {
     due_at: n === 4 ? "2026-04-01T04:00:00.000Z" : null,

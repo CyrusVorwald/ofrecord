@@ -9829,7 +9829,7 @@
         ]
       },
       "InboxGroupKey": {
-        "pattern": "^(case|notice):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "pattern": "^(case|notice|reminders):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
         "type": "string"
       },
       "InboxGroupState": {
@@ -22635,7 +22635,7 @@
         "version": "2026-10-11"
       },
       {
-        "breaking": false,
+        "breaking": true,
         "version": "2026-10-21"
       }
     ]
@@ -22836,7 +22836,7 @@
             "required": false,
             "schema": {
               "enum": [
-                "mine",
+                "named",
                 "shared"
               ],
               "type": "string",
@@ -36956,7 +36956,7 @@
     },
     "/api/v1/inbox/count": {
       "get": {
-        "description": "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox.",
+        "description": "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox. The automatic reminders' row is not counted, since My work counts every ask it repeats.",
         "operationId": "get-inbox-count",
         "parameters": [
           {

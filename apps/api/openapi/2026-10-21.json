@@ -2941,6 +2941,35 @@
         ],
         "type": "object"
       },
+      "CaseReminder": {
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "remind_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "case_id",
+          "project_id",
+          "remind_at",
+          "previous"
+        ],
+        "type": "object"
+      },
       "CaseRow": {
         "properties": {
           "created_at": {
@@ -9800,7 +9829,7 @@
         ]
       },
       "InboxGroupKey": {
-        "pattern": "^(case|notice):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "pattern": "^(case|notice|reminders):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
         "type": "string"
       },
       "InboxGroupState": {
@@ -9940,11 +9969,13 @@
               "checks_ceiling_raised",
               "view_matched",
               "no_one_able",
+              "self_reminder",
               "unknown"
             ],
             "type": "string",
             "x-ofrecord-enum-since": {
-              "no_one_able": "2026-10-21"
+              "no_one_able": "2026-10-21",
+              "self_reminder": "2026-10-21"
             },
             "x-ofrecord-open-enum": true
           },
@@ -9991,6 +10022,36 @@
           "requirement",
           "assignment_id",
           "outcome"
+        ],
+        "type": "object"
+      },
+      "InboxReminder": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/AssignmentListItem"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "notice_id": {
+            "type": "string"
+          },
+          "standing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InboxAskStanding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "notice_id",
+          "created_at",
+          "assignment",
+          "standing"
         ],
         "type": "object"
       },
@@ -22574,12 +22635,12 @@
         "version": "2026-10-11"
       },
       {
-        "breaking": false,
+        "breaking": true,
         "version": "2026-10-21"
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 time-import after review: the import operations, review-import, apply's expected counts, the record.archived event, and whoami's calendar zone, additions to the unreleased 2026-10-21",
+      "reason": "wave 7 p2-inbox: whose on list-assignments, self_reminder, list-inbox-reminders, remind-me, cancel-reminder, list-my-reminders, and the reminders' group key",
       "date": "2026-10-22"
     }
   },
@@ -22730,7 +22791,7 @@
     },
     "/api/v1/assignments": {
       "get": {
-        "description": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+        "description": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, whose (naming a person, or shared in a pool no one took), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
         "operationId": "list-assignments",
         "parameters": [
           {
@@ -22771,6 +22832,19 @@
               "maxLength": 200,
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "whose",
+            "required": false,
+            "schema": {
+              "enum": [
+                "named",
+                "shared"
+              ],
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -36701,11 +36775,13 @@
                   "job_failed",
                   "checks_ceiling_raised",
                   "view_matched",
-                  "no_one_able"
+                  "no_one_able",
+                  "self_reminder"
                 ],
                 "type": "string",
                 "x-ofrecord-enum-since": {
-                  "no_one_able": "2026-10-21"
+                  "no_one_able": "2026-10-21",
+                  "self_reminder": "2026-10-21"
                 }
               },
               "type": "array"
@@ -36884,7 +36960,7 @@
     },
     "/api/v1/inbox/count": {
       "get": {
-        "description": "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox.",
+        "description": "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox. The automatic reminders' row is not counted, since My work counts every ask it repeats.",
         "operationId": "get-inbox-count",
         "parameters": [
           {
@@ -37788,6 +37864,109 @@
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/inbox/reminders": {
+      "get": {
+        "description": "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), newest first and one per assignment, at most 50: each with its assignment as My work lists it and where its ask stands now.",
+        "operationId": "list-inbox-reminders",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/InboxReminder"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "inbox"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },
@@ -52935,6 +53114,197 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/projects/{project_id}/cases/{case_id}/cancel-reminder": {
+      "post": {
+        "description": "Removes the caller's reminder about a case, if they have one. The answer carries the time it had, for an Undo.",
+        "operationId": "cancel-reminder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CaseReminder"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "inbox"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
+      }
+    },
     "/api/v1/projects/{project_id}/cases/{case_id}/claim-assignment": {
       "post": {
         "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back one the caller took. Recorded as a reassignment.",
@@ -60641,6 +61011,217 @@
         ],
         "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/remind-me": {
+      "post": {
+        "description": "Sets the caller's reminder about a case they read, replacing any they had: at that time a notice in their Inbox says they asked to be reminded about it. Theirs alone; it changes nothing about the case. The answer carries the time it had before, for an Undo.",
+        "operationId": "remind-me",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "at"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CaseReminder"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "inbox"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remove-requirement": {
@@ -78879,6 +79460,125 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/reminders": {
+      "get": {
+        "description": "The caller's reminders about cases still to come, soonest first, at most 200, on cases they still read.",
+        "operationId": "list-my-reminders",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "case_id": {
+                                "type": "string"
+                              },
+                              "project_id": {
+                                "type": "string"
+                              },
+                              "remind_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "case_id",
+                              "project_id",
+                              "remind_at"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "inbox"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/returned": {

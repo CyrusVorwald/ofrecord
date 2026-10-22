@@ -324,9 +324,10 @@ export const assignmentDueGroups = ["overdue", "due_soon", "later"] as const;
 export type AssignmentDueGroup = (typeof assignmentDueGroups)[number];
 /**
  * Whose an assignment is, which `list-assignments` filters by (wave 7, IW-4): one that names a
- * person, or one waiting on a role's pool that no one took.
+ * person, the reader or someone whose delegation to them is in force (`named`), or one waiting on a
+ * role's pool that no one took (`shared`).
  */
-export const assignmentWhose = ["mine", "shared"] as const;
+export const assignmentWhose = ["named", "shared"] as const;
 export type AssignmentWhose = (typeof assignmentWhose)[number];
 
 /**

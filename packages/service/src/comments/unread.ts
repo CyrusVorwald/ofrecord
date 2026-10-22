@@ -5,10 +5,11 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { inMyWork } from "../cases/eligibility.ts";
 import { caseIn } from "../cases/rows.ts";
-import { readCaseGroup, writeStates } from "../inbox/state.ts";
+import { inboxChanged, readCaseGroup, writeStates } from "../inbox/state.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
-import { implement } from "../registry/definition.ts";
+import { writeEvents } from "../registry/context.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 
@@ -37,6 +38,18 @@ const instantOrNull = (at: unknown): string | null =>
  * client names an instant to the millisecond, as a JavaScript Date holds it, so the marker covers
  * the whole millisecond it names.
  */
+/**
+ * The reader's own streams hear their read marker of the case moved, as an inbox event only they
+ * read, so the case's row and My work's rows of it read their unread count again in every tab
+ * (review S5); the delta names the case's row for a case's group.
+ */
+async function announceRead(ctx: OperationContext, caseId: string) {
+  const scope = scopeOf(ctx);
+  const event = inboxChanged(ctx.actor.id, [`case:${caseId}`]);
+  if (scope.emit) scope.emit([event]);
+  else await writeEvents(ctx.tx, scope, [event]);
+}
+
 const markCaseRead = implement(contracts.markCaseRead, {
   scope: "project",
   async handler(ctx, input) {
@@ -60,6 +73,7 @@ const markCaseRead = implement(contracts.markCaseRead, {
     );
     // Viewing the case reads its inbox group, but what asks the reader to act (ADR 0012).
     await readCaseGroup(ctx.tx, scopeOf(ctx), found.id, { sparing: true, through: read_through });
+    await announceRead(ctx, found.id);
     return {
       read_through: read_through.toISOString(),
       was_read_through: instantOrNull(was?.read_through),
@@ -104,6 +118,7 @@ const markCaseUnread = implement(contracts.markCaseUnread, {
               ? g.marks.read_through
               : new Date(inbox),
       }));
+    await announceRead(ctx, found.id);
     return {
       read_through: input.read_through === null ? null : instantOrNull(moved?.read_through),
     };

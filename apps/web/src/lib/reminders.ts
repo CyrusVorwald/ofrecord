@@ -1,4 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useNow } from "@/hooks/use-now";
 import { bind } from "./actions";
 import { apiFetch } from "./api";
 import { formatSnooze } from "./inbox";
@@ -6,7 +7,8 @@ import { keys } from "./keys";
 import { type Send, useUndoableWrite } from "./writes";
 
 // "Remind me" about a case (wave 7, IW-7), as Linear's ⇧H: the reader's own reminder, one per case,
-// which lands in their Inbox at its time. A soft write of their own; Undo puts back the time it had.
+// which lands in their Inbox at its time. A soft write of their own; Undo puts back the time it had,
+// or now when that has passed, so a reminder moved away from a time that came is never lost.
 
 /** The reader's reminders still to come (`list-my-reminders`), few, read once for every page. */
 const myRemindersQuery = queryOptions({
@@ -15,10 +17,22 @@ const myRemindersQuery = queryOptions({
   staleTime: 60_000,
 });
 
-/** When the reader's reminder about the case comes; undefined when they set none. */
+/**
+ * When the reader's reminder about the case comes; undefined when they set none, or once its time
+ * has passed, before the read of the list answers again (review S8).
+ */
 export function useReminderOf(caseId: string): string | undefined {
-  return useQuery(myRemindersQuery).data?.items.find((r) => r.case_id === caseId)?.remind_at;
+  const now = useNow();
+  const at = useQuery(myRemindersQuery).data?.items.find((r) => r.case_id === caseId)?.remind_at;
+  return at && new Date(at).getTime() > now.getTime() ? at : undefined;
 }
+
+/** How soon a reminder put back at a time already past comes: as good as now (review S8). */
+const SOON_MS = 5_000;
+
+/** The time an Undo puts a reminder back at: the one it had, or now when that has passed. */
+export const restoredAt = (previous: string, now = Date.now()): string =>
+  new Date(Math.max(new Date(previous).getTime(), now + SOON_MS)).toISOString();
 
 /** "Reminder set for Tue 23 Oct, 09:00", the toast's and the chip's words. */
 export const reminderWords = (at: string, now = new Date()) => formatSnooze(new Date(at), now);
@@ -42,7 +56,7 @@ export const REMIND_KEY = bind("H", { shift: true });
 export function useRemindMe() {
   const back = (where: CaseRef, previous: string | null) => (send: Send) =>
     previous
-      ? send("remind-me", { ...bodyOf(where), at: previous })
+      ? send("remind-me", { ...bodyOf(where), at: restoredAt(previous) })
       : send("cancel-reminder", bodyOf(where));
   const whereOf = (output: { project_id: string; case_id: string }): CaseRef => ({
     projectId: output.project_id,

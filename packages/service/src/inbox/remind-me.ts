@@ -5,7 +5,7 @@ import { z } from "zod";
 import { caseIn } from "../cases/rows.ts";
 import { invalidFields } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { createNotice } from "../notifications/index.ts";
+import { createNotice, mayRead } from "../notifications/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -23,7 +23,8 @@ const YEAR_MS = 366 * 24 * 3_600_000;
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
 
 /**
- * At the reminder's time, its notice in the person's Inbox, unless it was moved or removed since:
+ * At the reminder's time, its notice in the person's Inbox, unless it was moved or removed since or
+ * they can no longer read the case:
  * the row is deleted and the notice written once, by its case, person, and time. Run as the
  * System Actor, which reads and deletes every Member's reminders.
  */
@@ -42,6 +43,9 @@ export const selfReminder = defineJobKind({
            RETURNING project_id`,
     );
     if (!came) return;
+    // Someone who can no longer read the case is told nothing, now or should their access come
+    // back; a case that ended still reminds, as Linear's reminder on a closed issue does (review S7).
+    if (!(await mayRead(ctx.tx, caseId, actorId))) return;
     await createNotice(ctx.tx, scopeOf(ctx), {
       kind: "self_reminder",
       key: `self_reminder:${caseId}:${actorId}:${at}`,

@@ -818,8 +818,11 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
       l.row.id,
       {
         asks: asks(l.state, ctx.now, actorFor(ctx, l.projectId)),
-        facts: keyFactsOf(facts[i] ?? [], l.definition.keyFacts)
-          .key.slice(0, 2)
+        // The key facts first, then the rest, so a process naming one key fact still shows two (review N5).
+        facts: (({ key, rest }) => [...key, ...rest])(
+          keyFactsOf(facts[i] ?? [], l.definition.keyFacts),
+        )
+          .slice(0, 2)
           .map((f) => ({ label: f.label, text: f.value })),
       },
     ]),

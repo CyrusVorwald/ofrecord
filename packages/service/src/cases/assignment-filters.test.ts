@@ -73,8 +73,8 @@ describe.skipIf(!hasDatabase())("list-assignments filters and orders", () => {
       definition: {
         ...definition,
         name: "Small purchase",
-        // Its rows lead with the amount alone (INB-X2).
-        keyFacts: ["amount"],
+        // Its rows lead with the vendor, then the next fact (INB-X2, review N5).
+        keyFacts: ["vendor"],
         requirements: definition.requirements.map((r) =>
           r.id === "budget" ? { ...r, name: "Budget check" } : r,
         ),
@@ -107,8 +107,9 @@ describe.skipIf(!hasDatabase())("list-assignments filters and orders", () => {
   it("leads each row with its process's key facts, else the first two (INB-X2)", async () => {
     const all = await list();
     const labels = (id: string) => all.items.find((r) => r.id === id)?.facts.map((f) => f.label);
-    expect(labels(at.cBudget)).toEqual(["Amount"]);
-    expect(labels(at.aBudget)).toHaveLength(2);
+    expect(labels(at.cBudget)?.[0]).toBe("Vendor");
+    expect(labels(at.cBudget)).toHaveLength(2);
+    expect(labels(at.aBudget)?.[0]).not.toBe("Vendor");
   });
 
   it("filters by deadline group as the rows' overdue and due soon say, and counts what it keeps", async () => {
@@ -216,10 +217,10 @@ describe.skipIf(!hasDatabase())("list-assignments filters and orders", () => {
         requirement_id: "budget",
         assignee_actor_ids: ids,
       });
-    expect((await list({ whose: "mine" })).total).toBe(0);
+    expect((await list({ whose: "named" })).total).toBe(0);
     await reassign([h.people.reviewer.id]);
     try {
-      const mine = await list({ whose: "mine" });
+      const mine = await list({ whose: "named" });
       expect(mine.items.map((r) => [r.case_id, r.assignee_actor_id])).toEqual([
         [a.case_id, h.people.reviewer.id],
       ]);

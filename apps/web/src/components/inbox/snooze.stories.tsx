@@ -87,3 +87,31 @@ export const RemindMe: Story = {
     await expect(args.onSnooze).toHaveBeenCalledOnce();
   },
 };
+
+/**
+ * A time typed, as Linear's command input reads it: "in 2 minutes" becomes the first choice, with
+ * when at its right, and Enter takes it; the presets narrow to what is typed.
+ */
+export const Typed: Story = {
+  name: "A time typed",
+  args: { presets: true, purpose: "remind" },
+  play: async ({ args, userEvent }) => {
+    const shown = within(screen.getByRole("dialog", { name: "Remind me at" }));
+    const field = shown.getByRole("textbox", { name: "Remind me at…" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.type(field, "in 2 minutes");
+    await expect(shown.getByRole("button", { name: /^In 2 minutes/ })).toBeVisible();
+    await expect(shown.queryByRole("list", { name: "Remind me at" })).toBeNull();
+    const before = Date.now();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onSnooze).toHaveBeenCalledOnce();
+    const until = (args.onSnooze as unknown as { mock: { calls: [Date][] } }).mock.calls[0]?.[0];
+    expect(Math.abs((until?.getTime() ?? 0) - before - 120_000)).toBeLessThan(10_000);
+    // The presets narrow to what is typed.
+    await userEvent.clear(field);
+    await userEvent.type(field, "tom");
+    await expect(
+      within(shown.getByRole("list", { name: "Remind me at" })).getAllByRole("button"),
+    ).toHaveLength(1);
+  },
+};

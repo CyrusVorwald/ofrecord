@@ -111,4 +111,53 @@ describe.skipIf(!hasDatabase())("remind me", () => {
     await h.drain();
     expect(await selfReminders()).toHaveLength(1);
   });
+
+  it("still reminds about a case that ended, as Linear does (review S7)", async () => {
+    const ended = (await h.submittedPurchase({ vendor: "Ended" })).id;
+    const at = { project_id: h.organization.projectId, case_id: ended };
+    await h.run("remind-me", "reviewer", { ...at, at: later(1) });
+    await h.run("close-case", "admin", { ...at, reason: "Bought elsewhere." });
+    h.clock.advance(2 * HOUR);
+    await h.drain();
+    const told = (await h.runAll<Page>("list-inbox", "reviewer", {}))
+      .flatMap((p) => p.items)
+      .find((r) => r.id === `case:${ended}`);
+    expect([told?.main, ...(told?.others ?? [])].some((n) => n?.kind === "self_reminder")).toBe(
+      true,
+    );
+  });
+
+  it("counts a reminder the person set in the badge, unlike the automatic ones (review S1)", async () => {
+    await h.run("mark-all-inbox-read", "reviewer", {});
+    const before = (await h.run<{ unread: number }>("get-inbox-count", "reviewer", {})).unread;
+    await h.run("remind-me", "reviewer", { ...body(), at: later(1) });
+    h.clock.advance(2 * HOUR);
+    await h.drain();
+    expect((await h.run<{ unread: number }>("get-inbox-count", "reviewer", {})).unread).toBe(
+      before + 1,
+    );
+  });
+
+  it("tells nothing to someone who can no longer read the case when it comes (review S7)", async () => {
+    const theirs = (await h.submittedPurchase({ vendor: "Revoked" })).id;
+    const at = { project_id: h.organization.projectId, case_id: theirs };
+    await h.run("remind-me", "approver", { ...at, at: later(1) });
+    const grants = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT rg.id FROM role_grants rg JOIN members m ON m.id = rg.member_id
+             WHERE m.actor_id = ${h.people.approver.id} AND rg.revoked_at IS NULL`,
+      ),
+    );
+    for (const g of grants) await h.run("revoke-role", "admin", { role_grant_id: g.id });
+    h.clock.advance(2 * HOUR);
+    await h.drain();
+    const written = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM notifications WHERE case_id = ${theirs} AND kind = 'self_reminder'`,
+      ),
+    );
+    expect(written).toEqual([]);
+  });
 });

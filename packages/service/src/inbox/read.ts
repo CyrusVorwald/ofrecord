@@ -52,15 +52,29 @@ type ActorKind = NonNullable<InboxNotice["actor"]>["kind"];
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value ? value : undefined;
 
+/** The most notices a reminders row reads, newest first. */
+const REMINDERS_READ = 100;
+
 /** Everything a page of groups names, read once for the page. */
 async function pageContext(ctx: OperationContext, groups: GroupRow[]) {
   const me = ctx.actor.id;
   const keys = groups.map((g) => g.group_key);
+  // A case's group is bounded by its case's life; the reminders' grows for the person's whole term,
+  // so its row reads its newest notices alone (review S3).
   const notices = await rows<NoticeRow>(
     ctx.tx,
-    sql`SELECT * FROM ${mine(me)} m WHERE m.group_key = ANY(${textArray(keys)}) ORDER BY m.created_at DESC, m.id`,
+    sql`SELECT * FROM (SELECT m.*, row_number() OVER (PARTITION BY m.group_key ORDER BY m.created_at DESC, m.id) AS nth
+                         FROM ${mine(me)} m WHERE m.group_key = ANY(${textArray(keys)})) m
+         WHERE m.group_key NOT LIKE 'reminders:%' OR m.nth <= ${REMINDERS_READ}
+         ORDER BY m.created_at DESC, m.id`,
   );
-  const caseIds = [...new Set(groups.flatMap((g) => (g.case_id ? [g.case_id] : [])))];
+  // The reminders' group names no case of its own: its notices' cases name their requirements.
+  const caseIds = [
+    ...new Set([
+      ...groups.flatMap((g) => (g.case_id ? [g.case_id] : [])),
+      ...notices.flatMap((n) => (n.case_id ? [n.case_id] : [])),
+    ]),
+  ];
   const cases = await casesOf(ctx, caseIds);
   const requirements = await requirementNames(ctx.tx, cases, notices);
   const comments = await commentExcerpts(
@@ -365,19 +379,22 @@ const REMINDERS_SHOWN = 50;
  */
 export async function inboxReminders(ctx: OperationContext) {
   const me = ctx.actor.id;
-  const notices = await rows<NoticeRow & { after_done: boolean }>(
+  const key = remindersKey(me);
+  // Those after the Done mark, else, once every one is Done, the newest; one per assignment, the
+  // newest 50, in the query, so a person's whole history is never read (review S3).
+  const kept = await rows<NoticeRow>(
     ctx.tx,
-    sql`SELECT m.*, m.created_at > COALESCE(s.done_through, '-infinity') AS after_done
-          FROM ${mine(me)} m
-          LEFT JOIN inbox_states s ON s.actor_id = ${me} AND s.group_key = m.group_key
-         WHERE m.group_key = ${remindersKey(me)}
-         ORDER BY m.created_at DESC, m.id`,
+    sql`WITH g AS (SELECT s.done_through, EXISTS (SELECT 1 FROM ${mine(me)} m WHERE m.group_key = ${key}
+                     AND m.created_at > COALESCE(s.done_through, '-infinity')) AS open
+                     FROM (SELECT (SELECT done_through FROM inbox_states WHERE actor_id = ${me} AND group_key = ${key}) AS done_through) s)
+        SELECT * FROM (
+          SELECT DISTINCT ON (m.assignment_id) m.* FROM ${mine(me)} m, g
+           WHERE m.group_key = ${key} AND m.assignment_id IS NOT NULL
+             AND (NOT g.open OR m.created_at > COALESCE(g.done_through, '-infinity'))
+           ORDER BY m.assignment_id, m.created_at DESC, m.id) newest
+        ORDER BY created_at DESC, id
+        LIMIT ${REMINDERS_SHOWN}`,
   );
-  const open = notices.some((n) => n.after_done) ? notices.filter((n) => n.after_done) : notices;
-  const seen = new Set<string>();
-  const kept = open
-    .filter((n) => n.assignment_id && !seen.has(n.assignment_id) && seen.add(n.assignment_id))
-    .slice(0, REMINDERS_SHOWN);
   const assignments = new Map(
     (
       await assignmentsByIds(

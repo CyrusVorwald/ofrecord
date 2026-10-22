@@ -198,7 +198,7 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     expect(meta.api_versions).toEqual({
       served: [
         { version: "2026-10-11", breaking: false },
-        { version: "2026-10-21", breaking: false },
+        { version: "2026-10-21", breaking: true },
       ],
       newest: "2026-10-21",
       oldest: "2026-10-11",

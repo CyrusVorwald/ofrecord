@@ -9,8 +9,9 @@ import type { z } from "zod";
  */
 export const apiVersions = [
   { version: "2026-10-11", breaking: false },
-  // Wave 7: additions only (search-cases; a Process's key facts; list-organization-processes and list-hold-choices).
-  { version: "2026-10-21", breaking: false },
+  // Wave 7: additions (search-cases; a Process's key facts; list-organization-processes and
+  // list-hold-choices), and one change module: the automatic reminders' Inbox group (api-changes.ts).
+  { version: "2026-10-21", breaking: true },
 ] as const;
 
 /** The first API version: what every contract, field, and enum value arrived in unless it says otherwise. */

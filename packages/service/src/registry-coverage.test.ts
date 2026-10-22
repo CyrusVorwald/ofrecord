@@ -65,8 +65,6 @@ const emitsNothing: Record<string, string> = {
     "Following is the caller's own, and the answer carries it; no one else reads it, and the notices it brings emit their own.",
   "operation:unfollow-case":
     "Following is the caller's own, and the answer carries it; no one else reads it.",
-  "operation:mark-case-unread":
-    "A read marker is the caller's own, and the answer carries it; the list that undid a Mark as read reads its counts again (wave 7).",
   "operation:submit-form":
     "A form response joins a case only through the command that binds it, which emits.",
   "operation:suggest-return-asks":

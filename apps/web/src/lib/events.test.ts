@@ -149,6 +149,12 @@ const expected: Record<
 };
 
 describe("invalidationsFor", () => {
+  it("reads the reader's reminders again when one they set came (review S8)", () => {
+    expect(
+      invalidationsFor(message("notification.created", true, { kind: "self_reminder" })),
+    ).toContainEqual(keys.lists("my-reminders"));
+  });
+
   it.each(eventTypes.filter((t) => t in expected) as (keyof typeof expected)[])(
     "%s marks its reads stale",
     (type) => {

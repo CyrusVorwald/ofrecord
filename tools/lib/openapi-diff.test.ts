@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  absorbedByModules,
   closedEnumWidenings,
   type Finding,
   unmarkedAdditions,
@@ -236,5 +237,22 @@ describe("the current document as an earlier API version reads it", () => {
       unmarkedAdditions(held, redated, V).map((f) => f.kind),
       ["redated"],
     );
+  });
+});
+
+describe("absorbedByModules", () => {
+  const module = { date: "2026-10-21", title: "One group", operations: ["list-inbox"] };
+  const error = { level: "error", id: "x", operation: "list-inbox", text: "changed" };
+  it("absorbs a break on an operation a later module converts back, as a warning naming it", () => {
+    const [c] = absorbedByModules([error], "2026-10-11", [module]);
+    assert.equal(c?.level, "warning");
+    assert.match(c?.text ?? "", /One group/);
+  });
+  it("keeps a break on another operation, or against the module's own version or later", () => {
+    assert.equal(
+      absorbedByModules([{ ...error, operation: "list-cases" }], "2026-10-11", [module])[0]?.level,
+      "error",
+    );
+    assert.equal(absorbedByModules([error], "2026-10-21", [module])[0]?.level, "error");
   });
 });

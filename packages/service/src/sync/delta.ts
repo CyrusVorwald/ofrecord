@@ -58,7 +58,16 @@ const naming: Record<string, (e: Event) => Named[]> = {
   // An inbox event names the reader's group (ADR 0012), which only its recipient reads.
   notification: (e) =>
     typeof e.payload.group_key === "string" ? [["inbox", e.payload.group_key]] : [],
-  inbox_state: (e) => ids(e.payload.group_keys).map((key): Named => ["inbox", key]),
+  // A case's group names the case's row too, whose unread count My work's rows show (review S5).
+  inbox_state: (e) =>
+    ids(e.payload.group_keys).flatMap((key): Named[] =>
+      key.startsWith("case:")
+        ? [
+            ["inbox", key],
+            ["case", key.slice(5)],
+          ]
+        : [["inbox", key]],
+    ),
 };
 
 /** Every row the events name, each once, by model. */
