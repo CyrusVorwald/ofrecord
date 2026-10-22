@@ -438,17 +438,17 @@ export const ArchivedProcess: Story = {
             current_version_id: current.id,
             current_version_number: 3,
             archived_at: "2026-10-20T12:00:00.000Z",
+            archived_by_actor_id: people.ada.id,
           }),
         ]),
       ],
     ],
   },
   play: async ({ canvas }) => {
-    await expect(
-      canvas.getByText(
-        "Archived on 20 October 2026. No new case starts under it; open cases run on.",
-      ),
-    ).toBeVisible();
+    // Who archived it, as Notion's archived page names them (review S9).
+    await expect(canvas.getByRole("status")).toHaveTextContent(
+      "Archived by Ada Approver on 20 October 2026. No new case starts under it; open cases run on.",
+    );
     await expect(canvas.getByRole("button", { name: "Restore" })).toBeVisible();
     await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
     await expect(

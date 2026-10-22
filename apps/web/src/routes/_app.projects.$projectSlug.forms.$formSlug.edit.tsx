@@ -12,8 +12,15 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/forms/$formSlu
   validateSearch: restoreSearch,
   ...projectPageStates(useDefinitionCrumbs, "This form does not exist"),
   component: function Page() {
-    const { restore } = Route.useSearch();
+    const { restore, asked } = Route.useSearch();
     useDropRestore(restore, Route.useNavigate());
-    return <EditForm project={useProject()} slug={Route.useParams().formSlug} restore={restore} />;
+    return (
+      <EditForm
+        project={useProject()}
+        slug={Route.useParams().formSlug}
+        restore={restore}
+        replace={asked}
+      />
+    );
   },
 });

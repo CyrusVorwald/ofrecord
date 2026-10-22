@@ -11,10 +11,15 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/policies/$poli
   validateSearch: restoreSearch,
   ...projectPageStates(useDefinitionCrumbs, "This policy does not exist"),
   component: function Page() {
-    const { restore } = Route.useSearch();
+    const { restore, asked } = Route.useSearch();
     useDropRestore(restore, Route.useNavigate());
     return (
-      <EditPolicy project={useProject()} slug={Route.useParams().policySlug} restore={restore} />
+      <EditPolicy
+        project={useProject()}
+        slug={Route.useParams().policySlug}
+        restore={restore}
+        replace={asked}
+      />
     );
   },
 });

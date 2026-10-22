@@ -55,6 +55,41 @@ export function useDropRestore(
   }, [restore, navigate]);
 }
 
+/**
+ * Asks before a restore the address names replaces a kept draft (review nit: a hand-typed
+ * `?restore=N` skipped the version page's question): while the reader keeps a draft of `id`, the
+ * editor waits for Replace draft, and Keep my draft opens it without the restore. Answers the
+ * restore to open with, and the question to show in the editor's place until it is answered.
+ */
+export function useAskedRestore(
+  kind: Kind,
+  id: string,
+  given: number | undefined,
+  replace: boolean,
+) {
+  const kept = useQuery(keptDraftList(kind, id)).data?.items;
+  // Held as the editor opened, since the address drops it at once.
+  const [restore] = useState(given);
+  const [answer, setAnswer] = useState<"replace" | "keep" | null>(replace ? "replace" : null);
+  // Whether a draft was kept as the editor opened: the restore itself keeps one at once after.
+  const [hadDraft] = useState(() => keepsDraft(kept));
+  const asking = restore !== undefined && answer === null && hadDraft;
+  return {
+    restore: answer === "keep" ? undefined : restore,
+    question: asking && (
+      <div className="px-4 py-6 md:px-8">
+        <InlineConfirm
+          text={`Your draft will be replaced with version ${restore}. Its unsaved changes will be lost.`}
+          action="Replace draft"
+          cancelId="replace-draft-cancel"
+          onConfirm={() => setAnswer("replace")}
+          onCancel={() => setAnswer("keep")}
+        />
+      </div>
+    ),
+  };
+}
+
 /** A link the caller draws, given its classes and its text. */
 export type LinkRender = (props: { className: string; children: string }) => ReactNode;
 
@@ -99,7 +134,7 @@ function useFocusFirst() {
  * current version when it is not the base and no save is under way; with nothing changed the draft
  * simply moves onto it, and `keep` bases the draft on it. Each change is kept a second after the
  * last; its history (AU-2), local to this editing, undoes and redoes it, and Remove, Move, and Add
- * say their act in a toast whose Undo is that step's. `restore`, an earlier version's id, opens the
+ * say their act in a toast whose Undo is that step's. `restoreNumber`, an earlier version's, opens the
  * draft as that version on the current one (wave 7, AU-3), replacing any draft kept, which the
  * version's page asked about first, as Attio's "Restore this version" does; the save then records it.
  */
@@ -110,8 +145,10 @@ export function useVersionDraft<K extends Kind>(
   versions: { id: string; version_number: number }[],
   read: (versionId: string | null) => Kinds[K],
   save: { isPending: boolean; isSuccess: boolean; reset: () => void },
-  restore?: string,
+  restoreNumber?: number,
 ) {
+  // The earlier version the address names to restore; none for the current one or no such version.
+  const restore = versions.find((v) => v.version_number === restoreNumber && v.id !== current)?.id;
   // The kept draft is read before the editor shows, by its route's loader or here, once even offline.
   useSuspenseQuery({ ...keptDraftList(kind, id), networkMode: "offlineFirst" });
   const [arrived, setArrived] = useState<Draft<Kinds[K]> | null>(null);
@@ -161,7 +198,7 @@ export function useVersionDraft<K extends Kind>(
   const { value, history } = state;
   const changed = !sameDefinition(value, read(base));
 
-  const keepOn = (next: Kinds[K], on: string | null) => {
+  const keepOn = (next: Kinds[K], on: string | null, now = false) => {
     const from = restored.current;
     const text = draftText(
       { base_version_id: on, value: next, ...(from ? { restored_from_version_id: from } : {}) },
@@ -169,7 +206,7 @@ export function useVersionDraft<K extends Kind>(
     );
     setTooLong(draftTooLong(text));
     if (draftTooLong(text)) return;
-    if (text) kept.keep(text);
+    if (text) kept.keep(text, now);
     else {
       // A draft back to what it was edited from is no longer a restore.
       restored.current = undefined;
@@ -181,7 +218,8 @@ export function useVersionDraft<K extends Kind>(
   useEffect(() => {
     if (!restore || keptRestore.current) return;
     keptRestore.current = true;
-    keepOn(latest.current.value, latest.current.base);
+    // At once, so a reload right after the editor opens reads the restore, not the draft before it.
+    keepOn(latest.current.value, latest.current.base, true);
   });
   const apply = (next: Kinds[K], after: History<Kinds[K]>) => {
     latest.current = { value: next, history: after, base: latest.current.base };

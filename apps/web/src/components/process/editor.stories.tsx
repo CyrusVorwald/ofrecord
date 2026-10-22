@@ -715,3 +715,67 @@ export const TryItOnACase: Story = {
     await expect(tryIt.getByText("Sentinel vendor named would run.")).toBeVisible();
   },
 };
+
+/**
+ * Past cases (backlog row 53): the draft replayed over the last 50 closed cases, each change a
+ * sentence with the cases it differs on as links.
+ */
+export const TryItOnPastCases: Story = {
+  beforeEach: api([
+    [
+      /^POST .*\/replay$/,
+      () =>
+        json(200, {
+          cases: 50,
+          summary:
+            "Over the last 50 closed cases, this draft would have differed in 2 cases. Nothing was saved or sent.",
+          changes: [
+            {
+              requirement_id: "budget",
+              kind: "added",
+              cases: [caseRow(8), caseRow(9)].map((c) => ({ id: c.id, number: c.number })),
+              sentence: "2 of 50 cases would also have needed Sentinel budget review.",
+            },
+          ],
+        }),
+    ],
+  ]),
+  play: async ({ canvas }) => {
+    const tryIt = within(canvas.getByRole("region", { name: "Try it" }));
+    await userEvent.click(tryIt.getByRole("radio", { name: "Past cases" }));
+    await userEvent.click(tryIt.getByRole("button", { name: "Replay" }));
+    await expect(
+      await tryIt.findByText("2 of 50 cases would also have needed Sentinel budget review."),
+    ).toBeVisible();
+    await expect(tryIt.getByRole("link", { name: "Case 8" })).toBeVisible();
+  },
+};
+
+/**
+ * A restore named in the address asks first where a draft is kept (review nit): Replace draft opens
+ * the editor on version 1, saying it was restored from it.
+ */
+export const RestoreAsksFirst: Story = {
+  args: { restore: 1 },
+  parameters: {
+    queries: queries({
+      versions: [
+        v2,
+        processVersion(1, {
+          definition: { ...purchaseDefinition, description: "Sentinel version 1." },
+          sentences: purchaseSentences,
+        }),
+      ],
+    }),
+  },
+  beforeEach: api([], { draft: { ...purchaseDefinition, description: "Sentinel kept draft." } }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Replace draft" }));
+    await expect(await canvas.findByText("Restored from version 1.")).toBeVisible();
+  },
+};

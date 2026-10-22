@@ -37,10 +37,15 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$pro
   validateSearch: restoreSearch,
   ...projectPageStates(useDefinitionCrumbs, "This process does not exist"),
   component: function Page() {
-    const { restore } = Route.useSearch();
+    const { restore, asked } = Route.useSearch();
     useDropRestore(restore, Route.useNavigate());
     return (
-      <EditProcess project={useProject()} slug={Route.useParams().processSlug} restore={restore} />
+      <EditProcess
+        project={useProject()}
+        slug={Route.useParams().processSlug}
+        restore={restore}
+        replace={asked}
+      />
     );
   },
 });

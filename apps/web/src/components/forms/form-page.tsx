@@ -194,11 +194,11 @@ export function FormVersionPage({
     id: form.id,
     number,
     editable: editable && version !== current,
-    open: () =>
+    open: (replace) =>
       void navigate({
         to: "/projects/$projectSlug/forms/$formSlug/edit",
         params,
-        search: { restore: number },
+        search: { restore: number, ...(replace ? { asked: true as const } : {}) },
       }),
   });
   return (

@@ -103,8 +103,12 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     const version = page.getByRole("region", { name: "Version 1" });
     await expect(version).toContainText(holds);
-    // Separation of duties is counted against today's members, not left unverified (AU-8).
+    // Separation of duties is counted against today's members, not left unverified (AU-8): each
+    // separated review or approval is dated as too few to decide, or noted as naming no fallback.
     await expect(version).not.toContainText(unverified);
+    await expect(version).toContainText(
+      /As of \d+ \w+ \d{4}, .* may be left with no one to decide it|names no fallback: if /,
+    );
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }

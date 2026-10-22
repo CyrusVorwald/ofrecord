@@ -1,12 +1,14 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, Fragment, type ReactNode, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, Select, selectOptions } from "@/components/fields";
 import { RadioChoice } from "@/components/radio-choice";
+import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
 import { apiFetch, type Output } from "@/lib/api";
 import { fieldOfAttribute, formValues } from "@/lib/intake";
@@ -15,27 +17,48 @@ import { attributeList } from "@/lib/tables";
 import { factsRead } from "@/lib/try-out";
 
 type Tried = Output<"try-process">;
-type Source = "facts" | "case";
+type Replayed = Output<"replay-process">;
+type Source = "facts" | "case" | "past";
+
+interface TryProps {
+  projectId: string;
+  projectSlug: string;
+  objectId: string;
+  processId: string;
+  definition: ProcessDefinition;
+  /** Why the reader may not save the process, which hides Try it; null for one who may. */
+  refusal: string | null;
+  /** The draft's blocking findings, which a try runs as they stand. */
+  blocking: number;
+}
 
 /**
  * "Try it" in the process editor's rail (wave 7, AU-1), as Airtable's Test automation runs a rule on
  * a real record and GitHub's Evaluate mode reports without enforcing: the draft run on sample facts,
- * a field for each attribute its rules read, or on one of the process's cases, by `try-process`,
- * which saves nothing, runs no check, and tells no one. The answer is the engine's sentences: which
- * requirements apply and why, whom each asks now and when it is due, each milestone, and the checks
- * that would run. Once the draft changes, the answer says it was for the draft before.
+ * a field for each attribute its rules read, on one of the process's cases, by `try-process`, or
+ * over its last 50 closed cases, by `replay-process`; none saves anything, runs a check, or tells
+ * anyone. The answer is the engine's sentences. Once the draft changes, it says it was for the draft
+ * before. Shown to a reader who may save the process.
  */
-export function TryIt({
+export function TryIt({ refusal, ...props }: TryProps) {
+  if (refusal) return null;
+  return <TrySection {...props} />;
+}
+
+const sources: readonly (readonly [Source, string])[] = [
+  ["facts", "Sample facts"],
+  ["case", "A case"],
+  ["past", "Past cases"],
+];
+
+function TrySection({
   projectId,
+  projectSlug,
   objectId,
   processId,
   definition,
-}: {
-  projectId: string;
-  objectId: string;
-  processId: string;
-  definition: ProcessDefinition;
-}) {
+  blocking,
+}: Omit<TryProps, "refusal">) {
   const [source, setSource] = useState<Source>("facts");
   const tried = useMutation({
     mutationFn: (input: { values: Record<string, unknown> } | { case_id: string }) =>
@@ -47,13 +70,18 @@ export function TryIt({
         ...input,
       }),
   });
+  const replayed = useMutation({
+    mutationFn: () =>
+      apiFetch("replay-process", { project_id: projectId, process_id: processId, definition }),
+  });
   // The draft the answer is about, to say when the draft has changed since.
   const triedOn = useRef<ProcessDefinition | null>(null);
   const run = (input: { values: Record<string, unknown> } | { case_id: string }) => {
     triedOn.current = definition;
     tried.mutate(input);
   };
-  const stale = tried.data && triedOn.current !== definition;
+  const stale = triedOn.current !== null && triedOn.current !== definition;
+  const shown = source === "past" ? replayed : tried;
   return (
     <section aria-labelledby="try-heading" className="flex flex-col gap-3 border-t pt-4">
       <div className="flex flex-col gap-1">
@@ -61,17 +89,13 @@ export function TryIt({
           Try it
         </h2>
         <p className="text-xs text-muted-foreground">
-          Runs this draft on sample facts or a case. Nothing is saved or sent, and no check runs.
+          Runs this draft on sample facts, a case, or the last 50 closed cases. Nothing is saved or
+          sent, and no check runs.
         </p>
       </div>
       <fieldset className="flex flex-wrap gap-x-4">
         <legend className="sr-only">Try with</legend>
-        {(
-          [
-            ["facts", "Sample facts"],
-            ["case", "A case"],
-          ] as const
-        ).map(([value, label]) => (
+        {sources.map(([value, label]) => (
           <RadioChoice
             key={value}
             id={`try-source-${value}`}
@@ -82,7 +106,7 @@ export function TryIt({
           />
         ))}
       </fieldset>
-      {source === "facts" ? (
+      {source === "facts" && (
         <SampleFacts
           objectId={objectId}
           processId={processId}
@@ -91,7 +115,8 @@ export function TryIt({
           error={tried.error}
           onTry={(values) => run({ values })}
         />
-      ) : (
+      )}
+      {source === "case" && (
         <CaseChoice
           projectId={projectId}
           processId={processId}
@@ -99,11 +124,66 @@ export function TryIt({
           onTry={(caseId) => run({ case_id: caseId })}
         />
       )}
-      {tried.error && !problemAt(tried.error, "values") && source === "case" && (
-        <ErrorMessage error={tried.error} />
+      {source === "past" && (
+        <CommandButton
+          variant="outline"
+          touch
+          pending={replayed.isPending}
+          className="self-start"
+          onClick={() => {
+            triedOn.current = definition;
+            replayed.mutate();
+          }}
+        >
+          Replay
+        </CommandButton>
       )}
-      {tried.data && <Answer tried={tried.data} stale={!!stale} />}
+      {shown.error && !problemAt(shown.error, "values") && <ErrorMessage error={shown.error} />}
+      {(tried.data || replayed.data) && blocking > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {`This draft has ${blocking === 1 ? "1 blocking finding" : `${blocking} blocking findings`}; the try runs it as it stands.`}
+        </p>
+      )}
+      {stale && shown.data && (
+        <p className="text-xs text-muted-foreground">
+          The draft changed since this try. Try again to see it.
+        </p>
+      )}
+      {source !== "past" && tried.data && <Answer tried={tried.data} />}
+      {source === "past" && replayed.data && (
+        <PastAnswer replayed={replayed.data} projectSlug={projectSlug} />
+      )}
     </section>
+  );
+}
+
+/** A replay's sentences, each with the cases it differs on as links. */
+function PastAnswer({ replayed, projectSlug }: { replayed: Replayed; projectSlug: string }) {
+  return (
+    <div aria-live="polite" className="flex flex-col gap-3">
+      <p className="font-medium">{replayed.summary}</p>
+      {replayed.changes.length > 0 && (
+        <TriedGroup title="Would differ">
+          {replayed.changes.map((c) => (
+            <li key={`${c.requirement_id}:${c.kind}`} className="flex flex-col gap-0.5">
+              <span>{c.sentence}</span>
+              <span className="flex flex-wrap gap-x-2 text-muted-foreground">
+                {c.cases.map((k) => (
+                  <Link
+                    key={k.id}
+                    to="/projects/$projectSlug/cases/$caseId"
+                    params={{ projectSlug, caseId: k.id }}
+                    className={textLink}
+                  >
+                    Case {k.number}
+                  </Link>
+                ))}
+              </span>
+            </li>
+          ))}
+        </TriedGroup>
+      )}
+    </div>
   );
 }
 
@@ -240,17 +320,12 @@ function CaseChoice({
 }
 
 /** The try-out's sentences: what applies, what does not, the milestones, and the checks. */
-function Answer({ tried, stale }: { tried: Tried; stale: boolean }) {
+function Answer({ tried }: { tried: Tried }) {
   const applying = tried.requirements.filter((r) => r.applies);
   const not = tried.requirements.filter((r) => !r.applies);
   return (
     <div aria-live="polite" className="flex flex-col gap-3">
       <p className="font-medium">{tried.summary}</p>
-      {stale && (
-        <p className="text-xs text-muted-foreground">
-          The draft changed since this try. Try again to see it.
-        </p>
-      )}
       {applying.length > 0 && (
         <TriedGroup title="Applies">
           {applying.map((r) => (

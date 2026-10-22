@@ -688,8 +688,10 @@ const restoreProcess = implement(contracts.restoreProcess, {
  * A copy of a process (wave 7, AU-4), as Attio duplicates a workflow: a new process for the same
  * object, its own attributes copied first so what its rules read still verifies, then its first
  * version the source's current definition under the new name, saved and verified as any version.
- * Part ids are kept: they are unique only within a process and its versions, and the copy has no
- * earlier version a decision could carry over from.
+ * Part ids are kept: no row keys a part without its case or process, and the copy has no earlier
+ * version a decision could carry over from. The case query's `requirement` field is a bare part id,
+ * though, so a project-wide count by requirement adds the copy's Legal review to the original's,
+ * as two processes from one template already do (review nit; the query keeps it for now).
  */
 const duplicateProcess = implement(contracts.duplicateProcess, {
   scope: "project",

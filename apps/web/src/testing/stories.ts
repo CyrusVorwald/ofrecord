@@ -1049,6 +1049,7 @@ export const processListItem = (fields: Partial<ProcessListItem> = {}): ProcessL
     intake: "purchase-request",
     open_cases: 0,
     archived_at: null,
+    archived_by_actor_id: null,
     created_at: "2026-09-01T09:00:00.000Z",
     updated_at: "2026-09-01T09:00:00.000Z",
     ...fields,
@@ -1638,6 +1639,7 @@ export const formRow = (fields: Partial<FormRow> = {}): FormRow => ({
   slug: "purchase-request",
   current_version_id: formVersionId(2),
   archived_at: null,
+  archived_by_actor_id: null,
   created_at: "2026-09-01T09:00:00.000Z",
   updated_at: "2026-09-01T09:00:00.000Z",
   ...fields,
@@ -1768,6 +1770,7 @@ export const policyQueries = (
   const versions = options.versions ?? [policyVersion(1), policyVersion(2)];
   const policy: PolicyRow = {
     ...row(5, "Sentinel procurement policy", "procurement-policy"),
+    archived_by_actor_id: null,
     project_id: PROJECT_ID,
     citation: "Sentinel policy 3.1",
     current_version_id: versions.at(-1)?.id ?? null,

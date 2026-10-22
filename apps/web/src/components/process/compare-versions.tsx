@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions } from "@/components/fields";
 import { Section } from "@/components/section";
 import { apiFetch } from "@/lib/api";
+import { useCompareWith } from "@/lib/compare-with";
 import { keys } from "@/lib/keys";
 import { Changes } from "./report";
 
@@ -48,20 +48,18 @@ export function CompareVersions({
   versions: Versioned[];
   currentId: string | null;
 }) {
-  const others = versions.filter((v) => v.id !== version.id);
   const before = versions.find((v) => v.version_number === version.version_number - 1);
-  const [chosen, setChosen] = useState(
-    (version.id === currentId ? before : others.find((v) => v.id === currentId))?.id ??
-      others[0]?.id,
+  const current = versions.find((v) => v.id === currentId);
+  const { others, other, choose, older, newer } = useCompareWith(
+    versions,
+    version,
+    version.id === currentId ? before : current,
   );
-  const other = others.find((v) => v.id === chosen);
-  const [older, newer] =
-    other && other.version_number < version.version_number ? [other, version] : [version, other];
   const changes = useQuery({
-    ...comparison(projectId, processId, older.id, newer?.id ?? older.id),
-    enabled: !!newer,
+    ...comparison(projectId, processId, older?.id ?? version.id, newer?.id ?? version.id),
+    enabled: !!(older && newer),
   });
-  if (!other || !newer) return null;
+  if (!other || !older || !newer) return null;
   return (
     <Section title="Compare" level={3}>
       <Select
@@ -70,7 +68,7 @@ export function CompareVersions({
         hideLabel
         className="max-w-60"
         value={other.id}
-        onChange={setChosen}
+        onChange={choose}
       >
         {selectOptions(
           others.map((v): [string, string] => [

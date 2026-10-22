@@ -119,6 +119,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "rename-form",
         "rename-policy",
         "rename-process",
+        "replay-process",
         "restore-form",
         "restore-policy",
         "restore-process",
