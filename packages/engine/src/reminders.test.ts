@@ -68,5 +68,18 @@ describe("reminders", () => {
     expect(definitionChanges(late, withRequirement("legal", {}), references)).toEqual([
       "Reminders now follow the organization's default.",
     ]);
+    // With a cap of none they never come, and with no warning the sentence leaves it out.
+    const withReminders = (patch: Partial<typeof DEFAULT_REMINDERS>) => ({
+      ...purchaseRequest,
+      reminders: { ...DEFAULT_REMINDERS, ...patch },
+    });
+    expect(definitionChanges(purchaseRequest, withReminders({ max: 0 }), references)).toEqual([
+      "Reminders now come never.",
+    ]);
+    expect(
+      definitionChanges(purchaseRequest, withReminders({ warnBeforeDays: 0 }), references),
+    ).toEqual([
+      "Reminders now come first after 1 business day, then every 2 business days, at most 5 to each assignment.",
+    ]);
   });
 });
