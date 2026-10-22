@@ -33,6 +33,7 @@ test("a requester starts a case past a held check with a reason the reviewer the
     }));
     await page.context().addCookies((await requester.ctx.storageState()).cookies);
     await page.goto(`/projects/${project.slug}/cases/new`);
+    await page.getByRole("textbox", { name: "Item" }).fill(`Chairs ${run}`);
     await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
     await page.getByRole("textbox", { name: "Vendor" }).fill(`TBD ${run}`);
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
@@ -60,8 +61,11 @@ test("a requester starts a case past a held check with a reason the reviewer the
     ).toBeVisible();
     await expect(start).toHaveAccessibleDescription(/This submits past the check Vendor named\./);
     await start.click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${project.slug}/cases/[0-9a-f-]{36}$`));
-    const caseId = page.url().split("/").pop() as string;
+    // The case opens on what it asks of the requester first.
+    await expect(page).toHaveURL(
+      new RegExp(`/projects/${project.slug}/cases/[0-9a-f-]{36}(\\?requirement=[a-z-]+)?$`),
+    );
+    const caseId = new URL(page.url()).pathname.split("/").pop() as string;
     casePath = `/api/v1/projects/${project.id}/cases/${caseId}`;
     expect((await api(requester.ctx).get<{ case: { id: string } }>(casePath)).case.id).toBe(caseId);
 

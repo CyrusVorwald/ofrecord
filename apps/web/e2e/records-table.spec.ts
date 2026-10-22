@@ -240,29 +240,27 @@ test("an administrator chooses the attribute that names each record, and the rec
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
       `/api/v1/objects?project_id=${projectId}`,
     );
-    const objectId = objects.items.find((o) => o.slug === "purchase-request")?.id;
-    await calls.post("/api/v1/attributes", {
-      object_id: objectId,
-      name: "Item",
-      slug: "item",
-      type: "text",
+    // The template names each request by its Item (OWN-4); the administrator chooses Vendor.
+    started = await startPurchase({
+      requester: admin.ctx,
+      marker: run,
+      projectSlug: slug,
+      item: `Laptops ${run}`,
     });
-    started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
-    const recordId = (await calls.get<CaseDetail>(started.casePath)).case.record_id;
-    await calls.patch(`/api/v1/records/${recordId}`, { values: { item: `Laptops ${run}` } });
+    expect(objects.items.some((o) => o.slug === "purchase-request")).toBe(true);
 
     await page.goto(`/projects/${slug}/objects/purchase-request/attributes`);
     await expect(
-      page.getByRole("list", { name: "Attributes" }).getByRole("button", { name: /^Vendor/ }),
+      page.getByRole("list", { name: "Attributes" }).getByRole("button", { name: /^Item/ }),
     ).toContainText("Names each record");
     await page
       .getByRole("combobox", { name: "Each record is named by" })
-      .selectOption({ label: "Item" });
+      .selectOption({ label: "Vendor" });
     await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
-      "Each purchase request is named by its Item",
+      "Each purchase request is named by its Vendor",
     );
     await page.goto(`/projects/${slug}/cases/${started.caseId}`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Laptops ${run}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
     expect(await axe(page)).toEqual([]);
   } finally {
     await cleanUp(admin.ctx, started?.casePath, slug);
