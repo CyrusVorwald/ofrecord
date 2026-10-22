@@ -29,7 +29,7 @@ export interface Plan {
 }
 
 /** The unique Attribute rows are matched by: External id first, then the others mapped, in order made. */
-export function matchAttribute(mapped: readonly AttributeDef[]): AttributeDef | null {
+function matchAttribute(mapped: readonly AttributeDef[]): AttributeDef | null {
   const unique = mapped.filter((a) => a.is_unique && !a.is_multi_value);
   return unique.find((a) => a.slug === "external_id") ?? unique[0] ?? null;
 }

@@ -231,7 +231,7 @@ export const formatTime = (instant: string, timeZone = readerZone()): string =>
   );
 
 /** An instant's day in `timeZone`, `YYYY-MM-DD`. */
-export const dayIn = (instant: Date, timeZone: string): string =>
+const dayIn = (instant: Date, timeZone: string): string =>
   formatter("iso", timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).format(instant);
 
 /** A day as a list's group heading names it, in the reader's zone: "Today", "Yesterday", else its date. */

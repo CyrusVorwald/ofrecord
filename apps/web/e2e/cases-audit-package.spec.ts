@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, packageDownload } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -37,10 +37,7 @@ test("the case list packages the cases its filter shows, and a record's page the
     await expect(row.getByText("Generating")).toBeVisible();
     await expect(row.getByText("Stay on this page to download it when it is ready.")).toBeVisible();
     expect(await axe(page)).toEqual([]);
-    const download = row.getByRole("button", {
-      name: /^Download the package as of .*, \d{2}:\d{2}:\d{2} \S+$/,
-    });
-    await expect(download).toBeVisible({ timeout: READY_MS });
+    const download = await packageDownload(row, READY_MS);
     await expect(page.getByRole("status").filter({ hasText: "ready" })).toHaveText(
       "The audit package is ready to download.",
     );

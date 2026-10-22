@@ -21,7 +21,7 @@ import { settleImport } from "./settle.ts";
 const PREVIEW_ROWS = 20;
 
 /** What became of each row once applied, and what an Undo and the settling need to know. */
-export interface Outcome {
+interface Outcome {
   match: string | null;
   rows: Omit<PlannedRow, "cells" | "values">[];
   /** Each updated Record's values before, as stored, by Attribute key, for an Undo to put back. */
@@ -68,7 +68,7 @@ const live = (attributes: readonly AttributeDef[]) => attributes.filter((a) => !
 const folded = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** Each column matched to the Attribute of its name or key, each Attribute to one column at most. */
-export function autoMap(header: readonly string[], attributes: readonly AttributeDef[]) {
+function autoMap(header: readonly string[], attributes: readonly AttributeDef[]) {
   const taken = new Set<string>();
   return header.map((name) => {
     const a = live(attributes).find(
@@ -232,12 +232,18 @@ function requireDraft(job: JobRow) {
     });
 }
 
+/** A draft import, locked, and its Object's Attributes, once the caller may write its records. */
+async function draftOf(ctx: OperationContext, importId: string) {
+  const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
+  const attributes = await writable(ctx, job.object_id, job.project_id);
+  requireDraft(job);
+  return { job, attributes };
+}
+
 const mapImport = implement(contracts.mapImport, {
   scope: "handler",
   async handler(ctx, input) {
-    const job = await loadJob(ctx, input.import_id, sql`FOR UPDATE`);
-    const attributes = await writable(ctx, job.object_id, job.project_id);
-    requireDraft(job);
+    const { job, attributes } = await draftOf(ctx, input.import_id);
     const issues = mappingIssues(input.mapping, job.columns.length, attributes);
     if (issues.length) throw invalidFields(issues);
     await ctx.tx.execute(
@@ -293,9 +299,7 @@ async function applyRow(
 const applyImport = implement(contracts.applyImport, {
   scope: "handler",
   async handler(ctx, input) {
-    const job = await loadJob(ctx, input.import_id, sql`FOR UPDATE`);
-    const attributes = await writable(ctx, job.object_id, job.project_id);
-    requireDraft(job);
+    const { job, attributes } = await draftOf(ctx, input.import_id);
     const plan = await planRows(ctx.tx, job.object_id, attributes, job.mapping, job.rows);
     if (!plan.rows.some((r) => r.outcome !== "skip"))
       throw refused({
