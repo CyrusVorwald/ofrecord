@@ -22,6 +22,7 @@ import {
   importOptions,
   matchSentence,
   mayUndo,
+  missingRequired,
   planSentence,
 } from "@/lib/imports";
 import { keys } from "@/lib/keys";
@@ -105,7 +106,7 @@ function DraftImport({
   return (
     <form
       noValidate
-      className="flex flex-col gap-8"
+      className="flex min-w-0 flex-col gap-8"
       onSubmit={(event) => {
         event.preventDefault();
         void form.handleSubmit();
@@ -163,7 +164,7 @@ function DraftImport({
         {(mapping) => {
           const stale = mapping !== previewed.join("\n");
           return (
-            <section aria-labelledby={`${id}-preview`} className="flex flex-col gap-3">
+            <section aria-labelledby={`${id}-preview`} className="flex min-w-0 flex-col gap-3">
               <h2 id={`${id}-preview`} className="font-medium">
                 Preview
               </h2>
@@ -257,10 +258,12 @@ async function undoImport(queryClient: ReturnType<typeof useQueryClient>, id: st
 
 /** The plan in words, how rows find their records, then the first rows and every skipped one. */
 function Plan({ job, names }: { job: ImportJob; names: Names }) {
+  const missing = missingRequired(job, names);
   return (
     <>
       <p>{planSentence(job.counts, names)}</p>
       <p className="text-sm text-muted-foreground">{matchSentence(job, names)}</p>
+      {missing && <p className="text-sm text-destructive">{missing}</p>}
       <RowsTable job={job} />
       <Skipped rows={job.rows.filter((r) => r.outcome === "skip")} />
     </>
@@ -285,7 +288,7 @@ function RowsTable({
   const done = job.status !== "draft";
   const rows = job.rows.filter((r) => r.row <= 21);
   return (
-    <div className="-mx-4 overflow-x-auto md:mx-0">
+    <div className="-mx-4 max-w-[100vw] overflow-x-auto md:mx-0 md:max-w-full">
       <table className="w-full text-sm">
         <caption className="sr-only">
           {done ? "The first rows and what each did" : "The first rows and what each will do"}
@@ -402,7 +405,7 @@ function DoneImport({
     open ? inGroup("Import", [{ id: UNDO, label: "Undo import", kind: "soft", run: send }]) : [],
   );
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-1">
         <p className="font-medium">
           {job.status === "undone"

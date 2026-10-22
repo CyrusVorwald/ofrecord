@@ -64,3 +64,17 @@ export const applyLabel = (counts: ImportJob["counts"], names: Names) =>
 /** Whether an applied import may still be undone at `now`. */
 export const mayUndo = (job: ImportJob, now: Date) =>
   job.status === "applied" && !!job.undo_until && new Date(job.undo_until) > now;
+
+/**
+ * The required attributes no column fills, as a sentence, while any row would create a record:
+ * "Choose a column for Name. Every new vendor needs one." Null when none is missing.
+ */
+export function missingRequired(job: ImportJob, names: Names): string | null {
+  const filled = new Set(job.columns.map((c) => c.attribute));
+  const missing = job.attributes.filter((a) => a.is_required && !filled.has(a.slug));
+  if (missing.length === 0) return null;
+  const list = new Intl.ListFormat("en", { type: "disjunction" }).format(
+    missing.map((a) => a.name),
+  );
+  return `Choose a column for ${list}. Every new ${names.one.toLowerCase()} needs ${missing.length === 1 ? "one" : "each"}.`;
+}

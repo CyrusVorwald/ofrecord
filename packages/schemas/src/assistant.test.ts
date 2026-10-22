@@ -32,6 +32,7 @@ describe("the assistant field", () => {
       [
         "add-chat-workspace",
         "allow-oauth-client",
+        "apply-import",
         "attach-lead",
         "cancel-case-callback",
         "archive-attribute",

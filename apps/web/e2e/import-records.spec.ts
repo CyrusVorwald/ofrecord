@@ -57,6 +57,10 @@ test("an administrator imports vendors from a CSV file, reads the plan, imports,
       page.getByText("2 vendors will be created · 1 will be skipped", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Name is required.")).toBeVisible();
+    // The rows' table scrolls inside itself; the page never scrolls sideways, on a phone too.
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
     expect(await axe(page)).toEqual([]);
 
     await page.getByRole("button", { name: "Import 2 vendors" }).click();
