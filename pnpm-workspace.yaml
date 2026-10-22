@@ -107,9 +107,7 @@ catalog:
   "@axe-core/playwright": 4.13.0
   knip: 6.39.0
   jscpd: 5.4.0
-  "@stryker-mutator/core": 10.0.0
   fast-check: 4.3.0
-  "@stryker-mutator/vitest-runner": 10.0.0
 
 # Every @embedpdf package names Vue, Preact, and Svelte as required peers; the web app uses React alone.
 packageExtensions:
@@ -159,7 +157,6 @@ overrides:
   "brace-expansion@>=4.0.0 <5.0.12": "5.0.12"
   "fast-uri@<3.1.8": "3.1.8"
   "ip-address@<=10.7.0": "10.7.1"
-  "qs@<6.16.0": "6.16.0"
   "source-map-js@<1.2.2": "1.2.2"
   "@esbuild-kit/core-utils>esbuild": "0.25.12"
   # A production advisory (GHSA-gfr2-rv44-r23c): the patched markdown-it under prosemirror-markdown too.

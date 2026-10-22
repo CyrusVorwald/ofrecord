@@ -76,7 +76,7 @@ Sentences: "A `{ date }` literal compares with a date fact by day." "A table who
 
 Engine: `any` and `not` in `evaluate/applicability.ts`; ranges with open ends; date literals through `dates.ts`; tables under the four hit policies; `whyRequired` names the matched rule's `reason`; `test-type-mismatch` for dates and ranges; `unknown-reference` for a table; `rule-overlap` under `unique` and `rule-conflict` under `any`, each pair of rules tried at the bounds their entries name; the definition sentence "when Amount is at least 25,000 or Vendor is new". Service: `References.attributes` already carries types. Web: the engine's sentences, read only; tables authored through the API.
 
-Tests: a fixture per finding; "a first-hit table explains the rule it matched"; "a unique table two rules match gives no result"; "a unique table with two matching rules is refused at save"; the date boundary; Stryker's floor holds.
+Tests: a fixture per finding; "a first-hit table explains the rule it matched"; "a unique table two rules match gives no result"; "a unique table with two matching rules is refused at save"; the date boundary.
 
 ### C2b. The rule findings
 
@@ -250,7 +250,7 @@ The engine grows about 1,750 lines (+33%). Each package records its counts with 
 
 ## Risks
 
-1. C4 changes how a Case ends. Under the transition rule a Case never reopened ends exactly as today, which a test over every existing fixture asserts; the three service readers of the end are named and tested; Stryker covers the new branch.
+1. C4 changes how a Case ends. Under the transition rule a Case never reopened ends exactly as today, which a test over every existing fixture asserts; the three service readers of the end are named and tested; a fixture covers the new branch.
 2. C1 makes a deadline depend on facts and who may decide depend on time. A fact change already reaches every open Case of the Record (`records/index.ts:612-629`), and the moved deadline is recorded there; escalation's rows wait for the job, but the engine's evaluation and `decide` do not, so a worker outage delays lists and notices, as today.
 3. No item takes two Case row locks; the multi-Case package reads each Case in its own transaction, in id order.
 4. A delegation could open a self-approval route; separation of duties over both Actors is in the spec before C6.

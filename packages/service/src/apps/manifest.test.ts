@@ -4,8 +4,8 @@ import { impliedPermissions, neverForApps, refusedForApps } from "./manifest.ts"
 
 /**
  * What an App may hold and what its App Actor is granted (ADR 0014, section 1), each entry pinned,
- * so removing one or widening a filter fails a test (wave 5 dynamic review, the service's Stryker
- * survivors in `impliedPermissions` and the list of what no App holds).
+ * so removing one or widening a filter fails a test (wave 5 dynamic review: `impliedPermissions`
+ * and the list of what no App holds).
  */
 const op = (name: string) => {
   const found = (contracts as readonly OperationDefinition[]).find((c) => c.name === name);

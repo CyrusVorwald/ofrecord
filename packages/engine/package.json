@@ -10,16 +10,13 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "test": "vitest run",
-    "mutation": "stryker run"
+    "test": "vitest run"
   },
   "dependencies": {
     "@ofrecord/schemas": "workspace:*"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
-    "@stryker-mutator/core": "catalog:",
-    "@stryker-mutator/vitest-runner": "catalog:",
     "@types/node": "catalog:",
     "fast-check": "catalog:",
     "typescript": "catalog:",
