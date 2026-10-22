@@ -106,13 +106,14 @@ const rowPad = "px-3 py-2 max-md:min-h-11";
 const cols = ["md:col-span-4", "md:col-span-2", "md:col-span-3", "md:col-span-3"] as const;
 
 /** What uses an attribute, in a few words: "Purchase approval, the form Purchase request". */
-const usedByWords = (uses: AttributeUses) => {
-  const words = [
+const usedByWords = (uses: AttributeUses) =>
+  [
     ...uses.processes.map((p) => (p.project_name ? `${p.name} in ${p.project_name}` : p.name)),
     ...uses.forms.map((f) => `the form ${f.name}${f.project_name ? ` in ${f.project_name}` : ""}`),
   ].join(", ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
+
+/** Words begun with a capital, where they stand alone under the column's heading. */
+const capitalized = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** A row's cells: its name, with its type's icon; its type; its flags; and what uses it. */
 function Summary({
@@ -134,12 +135,12 @@ function Summary({
     .join(", ");
   return (
     <span className={rowGrid}>
-      <span className={cn(cols[0], "flex min-w-0 items-baseline gap-2")}>
+      <span className={cn(cols[0], "flex min-w-0 items-baseline gap-2 max-md:basis-full")}>
         <Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
         <span className="font-medium break-words">{a.name}</span>
         {names && <span className="text-xs text-muted-foreground">Names each record</span>}
       </span>
-      <span className={cn(cols[1], "min-w-0 text-muted-foreground max-md:pl-5.5")}>
+      <span className={cn(cols[1], "min-w-0 text-muted-foreground")}>
         <Words
           words={[
             typeOf(a, objects),
@@ -149,20 +150,23 @@ function Summary({
         />
         {options && <span className="block truncate text-xs">{options}</span>}
       </span>
-      <span className={cn(cols[2], "min-w-0 max-md:pl-5.5")}>
+      <span className={cn(cols[2], "min-w-0")}>
         <Words
           words={(Object.keys(flags) as (keyof typeof flags)[]).map((key) => a[key] && flags[key])}
         />
       </span>
       {/* One line from 768 px, as the table's rows are; the whole of it in its title. */}
       <span
-        className={cn(cols[3], "min-w-0 text-muted-foreground max-md:pl-5.5 md:truncate")}
-        title={uses && usedByWords(uses)}
+        className={cn(cols[3], "min-w-0 text-muted-foreground md:truncate")}
+        title={uses && capitalized(usedByWords(uses))}
       >
         {uses && (
           <>
-            <span className="md:sr-only">Used by </span>
-            {usedByWords(uses)}
+            <span className="md:hidden">Used by {usedByWords(uses)}</span>
+            <span className="max-md:hidden">
+              <span className="sr-only">Used by </span>
+              {capitalized(usedByWords(uses))}
+            </span>
           </>
         )}
       </span>
