@@ -308,8 +308,9 @@ export const platformSummaries = pgTable(
 
 /**
  * A Graph change notification subscription for a Teams Meeting's transcripts (SaaS only; ADR 0018,
- * section 2): its id at Microsoft, the resource, when it ends and was last renewed, and the
- * SHA-256 of the `clientState` secret every notification must carry. Written by the System.
+ * section 2): its id at Microsoft, the platform's id of the meeting it watches (`resource`, which the
+ * clean-slate baseline drops), when it ends and was last renewed, and the SHA-256 of the secret every
+ * notification must carry (Graph's `clientState`). Written by the System.
  */
 export const platformSubscriptions = pgTable(
   "platform_subscriptions",

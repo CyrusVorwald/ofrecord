@@ -305,16 +305,19 @@ export function fakeGraph(options: FakeGraphOptions) {
 
   async function subscribe(tenant: string, request: Request): Promise<Response> {
     const asked = (await request.json()) as Json;
-    if (options.validateEndpoints) {
-      const challenge = `Validation: ${randomUUID()}`;
-      const url = new URL(String(asked.notificationUrl));
-      url.searchParams.set("validationToken", challenge);
-      const echoed = await fetch(url, { method: "POST" }).then(
-        (r) => r.text(),
-        () => "",
-      );
-      if (echoed !== challenge) return error(400, "ValidationError");
-    }
+    // Graph validates both addresses, each with its own challenge, even when they are one.
+    if (options.validateEndpoints)
+      for (const address of [asked.notificationUrl, asked.lifecycleNotificationUrl]) {
+        if (address === undefined) continue;
+        const challenge = `Validation: ${randomUUID()}`;
+        const url = new URL(String(address));
+        url.searchParams.set("validationToken", challenge);
+        const echoed = await fetch(url, { method: "POST" }).then(
+          (r) => r.text(),
+          () => "",
+        );
+        if (echoed !== challenge) return error(400, "ValidationError");
+      }
     const id = randomUUID();
     const made = {
       id,
