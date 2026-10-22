@@ -571,6 +571,47 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     expect(single.group_totals?.every((g) => g.shared === 0)).toBe(true);
   });
 
+  it("groups by whom a case waits on: each role, then each person, then no one, a case in each (CL-4)", async () => {
+    type Placed = Listed & {
+      group_totals: { key: string; name: string; total: number; shared: number }[] | null;
+      sub_group_totals: { key: string; name: string; total: number; shared: number }[] | null;
+      placements: { id: string; group_key: string; sub_group_key: string }[] | null;
+    };
+    // Submitted at 30,000: Budget review asks the Finance role and Legal review the Legal role.
+    const both = await h.submittedPurchase({ vendor: "Grouped two" });
+    const one = ids.get("Crane") as { id: string; record_id: string };
+    const input = {
+      project_id: projectId,
+      filter: { field: "record", op: "any_of", value: [both.record_id, one.record_id] },
+      group: "waiting_on",
+      sort: "created",
+      direction: "asc",
+      limit: 50,
+    };
+    const grouped = await h.run<Placed>("list-cases", "admin", input);
+    expect(grouped.placements?.map((p) => [p.id, p.group_key])).toEqual([
+      [both.id, "role:Finance"],
+      [both.id, "role:Legal"],
+      [one.id, "role:Requester"],
+    ]);
+    expect(grouped.group_totals).toEqual([
+      { key: "role:Finance", name: "Finance role", total: 1, shared: 1 },
+      { key: "role:Legal", name: "Legal role", total: 1, shared: 1 },
+      { key: "role:Requester", name: "Requester role", total: 1, shared: 0 },
+    ]);
+    // As a sub-grouping under the process, the same groups in each.
+    const sub = await h.run<Placed>("list-cases", "admin", {
+      ...input,
+      group: "process",
+      sub_group: "waiting_on",
+    });
+    expect(sub.sub_group_totals?.map((g) => g.key)).toEqual([
+      "role:Finance",
+      "role:Legal",
+      "role:Requester",
+    ]);
+  });
+
   it("says a filter with the names a reader knows, as a package records it", async () => {
     const said = await h.sql("admin", async (tx) => {
       const ctx = {

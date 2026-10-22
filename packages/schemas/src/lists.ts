@@ -30,7 +30,8 @@ export const recordSorts = ["created", "attribute"] as const;
  * code unit, then its id); by final state, active first, then `finalStates` in order; by the first
  * active Stage; by timeliness, overdue first; or by an Attribute that holds one value of a closed
  * set (a choice, yes or no, a Record, or a person), in its options' order, which `group_attribute`
- * (or `sub_group_attribute`) names.
+ * (or `sub_group_attribute`) names; or by whom it waits on (wave 7, CL-4): each Role, then each
+ * person, then no one able to act, a Case in each.
  */
 export const caseGroups = [
   "none",
@@ -39,6 +40,7 @@ export const caseGroups = [
   "stage",
   "timeliness",
   "attribute",
+  "waiting_on",
 ] as const;
 
 /**

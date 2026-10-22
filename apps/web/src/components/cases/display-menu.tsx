@@ -45,6 +45,7 @@ const groupNames: Record<string, string> = {
   final_state: "State",
   stage: "Stage",
   timeliness: "Timeliness",
+  waiting_on: "Waiting on",
 };
 const finishedNames: Record<(typeof finishedWindows)[number], string> = {
   all: "All",
