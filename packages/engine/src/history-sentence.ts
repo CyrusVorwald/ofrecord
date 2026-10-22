@@ -18,6 +18,7 @@ import {
   formatDate,
   formatDateTime,
   formResponse,
+  humanizeKey,
   joinNames,
   stop,
   theMilestones,
@@ -109,9 +110,11 @@ export function historyNameFields(
   >,
 ): HistoryNameFields {
   const requirementName = (id: string): string =>
-    definition.requirements.find((r) => r.id === id)?.name ?? addedSpecs.get(id)?.name ?? id;
+    definition.requirements.find((r) => r.id === id)?.name ??
+    addedSpecs.get(id)?.name ??
+    humanizeKey(id);
   const milestoneName = (id: string): string =>
-    definition.milestones.find((m) => m.id === id)?.name ?? id;
+    definition.milestones.find((m) => m.id === id)?.name ?? humanizeKey(id);
   return {
     requirement_name: entry.requirement_id === null ? null : requirementName(entry.requirement_id),
     open_requirements_after: Object.entries(entry.requirement_statuses_after)

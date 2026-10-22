@@ -1,5 +1,5 @@
 import type { CaseState } from "../state.ts";
-import { formatDate, theMilestone } from "../text.ts";
+import { formatDate, humanizeKey, theMilestone } from "../text.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
 /**
@@ -14,11 +14,15 @@ export const actorName = (actors: Record<string, string>, id: string, reader?: s
 /** A name from a map by id, or the id itself when the map does not name it. */
 export const nameOrId = (names: Record<string, string>, id: string): string => names[id] ?? id;
 
+/** A Requirement's name, or its id made readable where the definition does not name it. */
 export const requirementName = (analysis: CaseAnalysis, id: string): string =>
-  analysis.requirements.get(id)?.spec.name ?? analysis.normalized.requirements.get(id)?.name ?? id;
+  analysis.requirements.get(id)?.spec.name ??
+  analysis.normalized.requirements.get(id)?.name ??
+  humanizeKey(id);
 
+/** A Milestone's name, or its id made readable where the definition does not name it. */
 export const milestoneName = (analysis: CaseAnalysis, id: string): string =>
-  analysis.normalized.milestones.get(id)?.name ?? id;
+  analysis.normalized.milestones.get(id)?.name ?? humanizeKey(id);
 
 const dependencies = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
   ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
