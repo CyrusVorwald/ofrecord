@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { createDb } from "./index.ts";
-import { journalMismatch, migrate } from "./migrate.ts";
+import { journalMismatch, MIGRATE_LOCK, migrate } from "./migrate.ts";
 import { databaseUrl } from "./testing/connect.ts";
 
 /**
@@ -65,12 +65,12 @@ describe.skipIf(!databaseUrl())("migrate", () => {
     withPool(async (pool) => {
       const other = await pool.connect();
       try {
-        await other.query("SELECT pg_advisory_lock(hashtext('ofrecord_migrate'))");
+        await other.query(`SELECT pg_advisory_lock(${MIGRATE_LOCK})`);
         await expect(migrate(url(), { lockWaitMs: 200 })).rejects.toThrow(
-          /Another migration run has held this database/,
+          /This run waited 0.2 s for another migration run/,
         );
         const waiting = migrate(url());
-        await other.query("SELECT pg_advisory_unlock(hashtext('ofrecord_migrate'))");
+        await other.query(`SELECT pg_advisory_unlock(${MIGRATE_LOCK})`);
         await expect(waiting).resolves.toBeUndefined();
       } finally {
         other.release();

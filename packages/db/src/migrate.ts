@@ -38,10 +38,16 @@ export async function journalMismatch(
 
 type Queryable = Pick<PoolClient, "query">;
 
-/** The oldest PostgreSQL the schema runs on and CI proves: NULLS NOT DISTINCT and security_invoker need 15. */
+/**
+ * The oldest PostgreSQL the schema runs on and CI proves: the records role is granted `WITH INHERIT
+ * FALSE, SET TRUE` (migration 0114), which is PostgreSQL 16's syntax.
+ */
 const MIN_SERVER_VERSION = 160000;
-/** One key for every run against a database, so two runs at once take turns. */
-const MIGRATE_LOCK = "hashtext('ofrecord_migrate')";
+/**
+ * One key for every run against a database, so two runs at once take turns: the two-key form, in a
+ * class of its own, so no single-key advisory lock can collide with it.
+ */
+export const MIGRATE_LOCK = "20306, 1";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -104,7 +110,7 @@ async function lock(client: PoolClient, waitMs: number): Promise<void> {
   } catch (error) {
     if ((error as { code?: string }).code !== "55P03") throw error;
     throw new Error(
-      `Another migration run has held this database for over ${waitMs / 1000} s. Let it finish, or end it, then migrate again.`,
+      `This run waited ${waitMs / 1000} s for another migration run on this database. Let it finish, or end it, then migrate again.`,
     );
   } finally {
     await client.query("SET lock_timeout = 0");

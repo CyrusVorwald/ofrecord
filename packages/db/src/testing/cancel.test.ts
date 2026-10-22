@@ -31,7 +31,11 @@ describe.skipIf(!databaseUrl())("cancelling a failed test's sessions", () => {
     }
   });
 
-  /** Quality sweep (db B-17): a cancel reaches only a running statement, not one idle in its transaction. */
+  /**
+   * Quality sweep (db B-17): a cancel reaches only a running statement, not one idle in its
+   * transaction. This reads the clone's setting back rather than watching Postgres end an idle
+   * session, which would take the ten seconds of the limit itself.
+   */
   it("sets the clone to end a session left idle in its transaction after ten seconds", async () => {
     const runaway = new Client({ connectionString: databaseUrl() });
     await runaway.connect();

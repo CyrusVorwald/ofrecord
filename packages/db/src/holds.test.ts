@@ -300,10 +300,16 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
 
     // Quality sweep (db T-7): this claim stood as a comment with no assertion.
     it("leaves another Organization's material unheld under a whole-organization hold", async () => {
-      await as(fx.B.admin).query(
-        "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $1 WHERE released_at IS NULL",
+      // B's own holds are lifted for the test and put back after, as the fixture placed them.
+      const { rows: open } = await as(fx.B.admin).query<{ id: string }>(
+        "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $1 WHERE released_at IS NULL RETURNING id",
         [fx.B.adminActorId],
       );
+      const restoreB = () =>
+        as(fx.B.admin).query(
+          "UPDATE legal_holds SET released_at = NULL, released_by_actor_id = NULL WHERE id = ANY($1)",
+          [open.map((r) => r.id)],
+        );
       const ofB = (table: string) => {
         const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.B.id);
         if (!row) throw new Error(`no fixture row of B for ${table}`);
@@ -327,12 +333,16 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
           );
         return out;
       };
-      expect(await heldForB()).toEqual([false, false, false]);
-      const h = await hold({ whole_organization: true });
       try {
         expect(await heldForB()).toEqual([false, false, false]);
+        const h = await hold({ whole_organization: true });
+        try {
+          expect(await heldForB()).toEqual([false, false, false]);
+        } finally {
+          await release(h);
+        }
       } finally {
-        await release(h);
+        await restoreB();
       }
     });
 
