@@ -132,6 +132,29 @@ describe.skipIf(!databaseUrl())("the server's database pool", () => {
     }
   });
 
+  it("hands the caller the server's error when Postgres ends the session inside a savepoint", async () => {
+    const { db, pool } = createDb(databaseUrl() as string);
+    try {
+      let ended: Promise<unknown> = Promise.resolve();
+      const running = withSession(db, {}, async (tx) => {
+        const [row] = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows;
+        // As asActor and asSystem run their work: drizzle's failed `rollback to savepoint` hid it.
+        await tx.transaction(async (sp) => {
+          ended = terminateAfter(pool, row?.pid, 300);
+          await sp.execute(sql`SELECT pg_sleep(5)`);
+        });
+      });
+      const error = await running.then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      await ended;
+      expect(codeOf(error)).toBe("57P01");
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("answers a session ended during COMMIT as an unknown outcome, with no code to try again on", async () => {
     const { db, pool } = createDb(databaseUrl() as string);
     try {
@@ -161,6 +184,7 @@ describe.skipIf(!databaseUrl())("the server's database pool", () => {
       await ended;
       expect(error).toBeInstanceOf(CommitOutcomeUnknown);
       expect(codeOf(error)).toBeUndefined();
+      expect(codeOf((error as CommitOutcomeUnknown).serverError)).toBe("57P01");
     } finally {
       await pool.end();
     }
