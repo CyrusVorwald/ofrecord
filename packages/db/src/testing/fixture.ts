@@ -1196,6 +1196,19 @@ async function seedProject(
     type: "number",
     ...base,
   });
+  // A spreadsheet's import into the Object, mapped and not yet applied (wave 7, OR-7).
+  await s.insert("import_jobs", {
+    id: uuidv7(),
+    target: "records",
+    object_id: objectId,
+    file_name: "requests.csv",
+    // pg writes a JavaScript array as a Postgres array, so the JSON arrays go as text.
+    columns: JSON.stringify(["Amount"]),
+    rows: JSON.stringify([["1200"]]),
+    row_count: 1,
+    mapping: JSON.stringify(["amount"]),
+    ...base,
+  });
   // The rule names its Records until now (wave 7).
   await s.insert("object_namings", {
     id: uuidv7(),

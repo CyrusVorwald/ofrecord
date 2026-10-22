@@ -100,16 +100,37 @@ export const tableGrants = {
     delete: false,
   },
   /**
-   * No column is written, but a Record is locked `FOR UPDATE` and `FOR SHARE`, which needs UPDATE
-   * on one column; the trigger sets `updated_at` whatever is written.
+   * A Record is locked `FOR UPDATE` and `FOR SHARE`, which needs UPDATE on one column; the trigger
+   * sets `updated_at` whatever is written. `archived_at` is set only by an import's Undo (wave 7,
+   * OR-7), which archives the records the import created.
    */
-  records: { policy: "nullable_project", update: ["updated_at"], delete: false },
+  records: { policy: "nullable_project", update: ["updated_at", "archived_at"], delete: false },
   attribute_values: {
     policy: "nullable_project",
     update: ["active_until"],
     delete: false,
     // The uniqueness trigger on attributes writes it as the owner.
     freeze: ["enforced_unique"],
+  },
+  /**
+   * A spreadsheet's import (wave 7, OR-7): mapped while a draft, then applied, undone, or settled
+   * once; never deleted, so who imported what stays.
+   */
+  import_jobs: {
+    policy: "nullable_project",
+    update: [
+      "mapping",
+      "outcome",
+      "status",
+      "applied_by_actor_id",
+      "applied_at",
+      "undo_until",
+      "undone_by_actor_id",
+      "undone_at",
+      "settled_at",
+      "updated_at",
+    ],
+    delete: false,
   },
   processes: { policy: "project", update: ["current_version_id"], delete: false },
   process_versions: { policy: "project", update: [], delete: false },

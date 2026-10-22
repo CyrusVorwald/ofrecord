@@ -11,6 +11,7 @@ import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
 import { askForCodeJob } from "../../email/access-codes.ts";
 import { exportJobKinds } from "../../exports/assemble.ts";
+import { settleImport } from "../../imports/settle.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
 import { teamsJobKinds } from "../../meetings/teams.ts";
 import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/delivery.ts";
@@ -56,6 +57,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     recordDeliveryFailure,
     checkNoticeOpened,
     resurfaceInbox,
+    settleImport,
     sendDigests,
     auditWatchSweep,
     auditWatchParty,

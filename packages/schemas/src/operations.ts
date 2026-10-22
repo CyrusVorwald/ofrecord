@@ -317,6 +317,42 @@ export const operations = {
     pathFields: [],
     permissions: ["project.read"],
   },
+  "create-import": {
+    method: "POST",
+    path: "/imports",
+    pathFields: [],
+    permissions: ["project.write"],
+    confirmation: "Read the file and match its columns to the attributes.",
+  },
+  "map-import": {
+    method: "PATCH",
+    path: "/imports/{import_id}",
+    pathFields: ["import_id"],
+    permissions: ["project.write"],
+    confirmation: "Match the file's columns to these attributes.",
+  },
+  "get-import": {
+    method: "GET",
+    path: "/imports/{import_id}",
+    pathFields: ["import_id"],
+    permissions: ["project.read"],
+  },
+  "apply-import": {
+    method: "POST",
+    path: "/imports/{import_id}/apply",
+    pathFields: ["import_id"],
+    permissions: ["project.write"],
+    confirmation: "Import the rows as the plan says.",
+    sensitive: true,
+  },
+  "undo-import": {
+    method: "POST",
+    path: "/imports/{import_id}/undo",
+    pathFields: ["import_id"],
+    permissions: ["project.write"],
+    confirmation:
+      "Undo the import: archive the records it created and put back the values it changed.",
+  },
   "list-processes": {
     method: "GET",
     path: "/projects/{project_id}/processes",
