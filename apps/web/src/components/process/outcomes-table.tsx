@@ -161,11 +161,11 @@ function OutcomesTable({
     <div className="flex flex-col gap-2 md:col-span-2">
       <div
         aria-hidden
-        className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_2.25rem] gap-2 text-xs font-medium text-muted-foreground max-md:hidden"
+        className="grid grid-cols-12 gap-2 text-xs font-medium text-muted-foreground max-md:hidden"
       >
-        <span>Name</span>
-        <span>What it does</span>
-        <span>Sends back</span>
+        <span className="col-span-3">Name</span>
+        <span className="col-span-3">What it does</span>
+        <span className="col-span-5">Sends back</span>
       </div>
       <ul aria-label="Outcomes" className="flex flex-col gap-2">
         {outcomes.map((o, i) => {
@@ -178,8 +178,8 @@ function OutcomesTable({
               onKeyDown={onRowKey(i)}
               className="flex flex-col gap-2 max-md:rounded-md max-md:border max-md:p-3"
             >
-              <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_2.25rem] md:items-start">
-                <div className="flex flex-col gap-1">
+              <div className="grid gap-2 md:grid-cols-12 md:items-start">
+                <div className="flex min-w-0 flex-col gap-1 md:col-span-3">
                   <PhoneLabel>Name</PhoneLabel>
                   <TextField
                     id={fieldId(id, `${at}.name`)}
@@ -190,7 +190,7 @@ function OutcomesTable({
                     problem={problems[`${at}.name`]}
                   />
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex min-w-0 flex-col gap-1 md:col-span-3">
                   <PhoneLabel>What it does</PhoneLabel>
                   <Select
                     id={fieldId(id, `${at}.effect`)}
@@ -210,7 +210,7 @@ function OutcomesTable({
                     {selectOptions(Object.entries(effectLabels))}
                   </Select>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex min-w-0 flex-col gap-1 md:col-span-5">
                   {o.effect === "returns" && (
                     <>
                       <PhoneLabel>Sends back</PhoneLabel>
@@ -318,7 +318,7 @@ function RowMenu({
             size="icon-sm"
             touch
             aria-label={`Actions for ${name}`}
-            className="max-md:self-end"
+            className="max-md:self-end md:col-span-1"
           >
             <EllipsisIcon aria-hidden />
           </Button>
