@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./limits.ts";
 import { MAX_SLUG_LENGTH } from "./slug.ts";
+import { fromYearOne, heldOffset } from "./wall-time.ts";
 
 /** Input fragments the operations share, spelled once. */
 
@@ -70,22 +71,6 @@ export const written = (max: number, what: string) =>
 export const emailAddress = z
   .email("Enter an email address.")
   .max(320, "An email address is at most 320 characters.");
-
-/**
- * Whether a day or an instant falls in a year Postgres holds: from year 1, since ISO 8601's year 0
- * is refused ("date/time field value out of range").
- */
-const fromYearOne = (s: string) => !s.startsWith("0000");
-
-/**
- * Whether an RFC 3339 instant's offset is one Postgres reads: at most fifteen hours and fifty-nine
- * minutes either side of UTC, past which it refuses the value ("time zone displacement out of
- * range"). Every zone in use lies between -12:00 and +14:00.
- */
-const heldOffset = (s: string) => {
-  const hours = /[+-](\d{2}):\d{2}$/.exec(s)?.[1];
-  return hours === undefined || Number(hours) <= 15;
-};
 
 /**
  * An RFC 3339 instant with its offset, as JSON carries one, bounded to what Postgres holds, so

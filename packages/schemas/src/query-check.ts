@@ -6,6 +6,7 @@ import {
   isRelative,
   operatorsOf,
   operatorWords,
+  parseRelative,
   QUERY_LIMITS,
   type QueryCondition,
   type QueryField,
@@ -16,6 +17,7 @@ import {
   resolveRelative,
   valuelessOperators,
 } from "./query.ts";
+import { isDayText, isInstantText } from "./wall-time.ts";
 
 /**
  * Whether a case query can run, and the sentence that says why not (docs/api-surface.md, The case
@@ -40,16 +42,10 @@ export interface QueryScope {
   asOf: boolean;
 }
 
-const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 const ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** A calendar day that exists, as written: 2026-02-31 is no date, though JavaScript rolls it on. */
-const isDay = (v: string) =>
-  ISO_DATE.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
-const isDate = (v: unknown) => typeof v === "string" && (isRelative(v) || isDay(v));
-const isInstant = (v: unknown) =>
-  typeof v === "string" && (isRelative(v) || (INSTANT.test(v) && !Number.isNaN(Date.parse(v))));
+const isDate = (v: unknown) => typeof v === "string" && (isRelative(v) || isDayText(v));
+const isInstant = (v: unknown) => typeof v === "string" && (isRelative(v) || isInstantText(v));
 const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 
 /** "a, b, or c". */
@@ -210,17 +206,15 @@ class Walk {
 export const filterRefusal = (filter: QueryFilter, scope: QueryScope): QueryRefusal | null =>
   new Walk().refusal(filter, [], 1, scope);
 
-const RELATIVE_PARTS = /^([-+]?)P(\d+)([DWM])$/;
 const units = { D: "day", W: "week", M: "month" } as const;
 
 /** A relative value in words: "30 days ago", "in 1 week", "today". */
 function relativeWords(value: string) {
-  const match = RELATIVE_PARTS.exec(value);
-  if (!match) return value;
-  const [, sign, count, unit] = match;
-  if (Number(count) === 0) return "today";
-  const amount = `${count} ${units[unit as keyof typeof units]}${count === "1" ? "" : "s"}`;
-  return sign === "-" ? `${amount} ago` : `in ${amount}`;
+  const parts = parseRelative(value);
+  if (!parts) return value;
+  if (parts.count === 0) return "today";
+  const amount = `${parts.count} ${units[parts.unit]}${parts.count === 1 ? "" : "s"}`;
+  return parts.sign === "-" ? `${amount} ago` : `in ${amount}`;
 }
 
 /** A day as a chip names it: "17 Sept". */
@@ -244,10 +238,10 @@ function relativeWithDay(value: string, when: QueryWhen | undefined) {
 /** "The last 4 weeks" for a span from some time ago to today, with the days it covers. */
 function lastWords(pair: readonly unknown[], when: QueryWhen | undefined): string | null {
   const [from, to] = pair;
-  const match = typeof from === "string" ? RELATIVE_PARTS.exec(from) : null;
-  if (match?.[1] !== "-" || to !== "P0D") return null;
-  const [, , count, unit] = match;
-  const span = `last ${count === "1" ? "" : `${count} `}${units[unit as keyof typeof units]}${count === "1" ? "" : "s"}`;
+  const parts = parseRelative(from);
+  if (parts?.sign !== "-" || to !== "P0D") return null;
+  const one = parts.count === 1;
+  const span = `last ${one ? "" : `${parts.count} `}${units[parts.unit]}${one ? "" : "s"}`;
   if (!when) return span;
   const days = [from as string, "P0D"].map(
     (v) => resolveRelative(v, when.at, when.timeZone) as string,

@@ -1,5 +1,6 @@
 import { contextShapes } from "./context.ts";
 import { type AttributeTypeName, caseStates, channels, identificationMethods } from "./lists.ts";
+import { localTime, wallTime } from "./wall-time.ts";
 
 /**
  * The case query (docs/api-surface.md, The case query; DECISIONS.md, The case query is one typed
@@ -340,58 +341,28 @@ export function allOf(...filters: (QueryFilter | undefined)[]): QueryFilter {
  * calendar), so "the last 4 weeks" means the same days to everyone in the Organization.
  */
 const RELATIVE = /^([-+]?)P(\d{1,4})([DWM])$/;
-export const isRelative = (value: unknown): value is string =>
-  typeof value === "string" && RELATIVE.test(value);
 
-const zoneParts = new Map<string, Intl.DateTimeFormat>();
-/** The wall clock of a zone, or of UTC where this runtime does not know the zone. */
-function clockOf(timeZone: string): Intl.DateTimeFormat {
-  const known = zoneParts.get(timeZone);
-  if (known) return known;
-  const options = {
-    hourCycle: "h23",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-  } as const;
-  let clock: Intl.DateTimeFormat;
-  try {
-    clock = new Intl.DateTimeFormat("en-US", { ...options, timeZone });
-  } catch {
-    clock = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" });
-  }
-  zoneParts.set(timeZone, clock);
-  return clock;
+/** A relative value's parts, `-P30D` as minus 30 days; null for any other value. */
+export function parseRelative(
+  value: unknown,
+): { sign: "-" | "+"; count: number; unit: "D" | "W" | "M" } | null {
+  const match = typeof value === "string" ? RELATIVE.exec(value) : null;
+  if (!match) return null;
+  const [, sign, count, unit] = match;
+  return { sign: sign === "-" ? "-" : "+", count: Number(count), unit: unit as "D" | "W" | "M" };
 }
-
-/** How far a zone's wall clock is ahead of UTC at an instant, in milliseconds. */
-function offsetAt(ms: number, timeZone: string): number {
-  const part: Record<string, number> = {};
-  for (const p of clockOf(timeZone).formatToParts(new Date(ms))) part[p.type] = Number(p.value);
-  const wall = Date.UTC(
-    part.year as number,
-    (part.month as number) - 1,
-    part.day as number,
-    part.hour as number,
-    part.minute as number,
-    part.second as number,
-  );
-  return wall - (ms - (ms % 1000));
-}
+export const isRelative = (value: unknown): value is string => parseRelative(value) !== null;
 
 /** The day an instant falls on in a zone, `YYYY-MM-DD`. */
 export const dayIn = (at: Date, timeZone: string): string =>
-  new Date(at.getTime() + offsetAt(at.getTime(), timeZone)).toISOString().slice(0, 10);
+  new Date(wallTime(at, timeZone)).toISOString().slice(0, 10);
 
-/** The instant a day begins in a zone, its local midnight, read under the offset then in force. */
-export function dayStart(day: string, timeZone: string): Date {
-  const midnight = Date.parse(`${day}T00:00:00Z`);
-  const first = midnight - offsetAt(midnight, timeZone);
-  return new Date(midnight - offsetAt(first, timeZone));
-}
+/**
+ * The instant a day begins in a zone, its local midnight; where a clock change skips midnight, the
+ * first instant after the gap (`localTime`).
+ */
+export const dayStart = (day: string, timeZone: string): Date =>
+  localTime(new Date(`${day}T00:00:00Z`), 0, timeZone);
 
 /** A day `n` days after another, both `YYYY-MM-DD`. */
 export const addDays = (day: string, n: number): string =>
@@ -399,15 +370,25 @@ export const addDays = (day: string, n: number): string =>
 
 /** A relative value as the day it names from `at` in `timeZone`; null for any other value. */
 export function resolveRelative(value: string, at: Date, timeZone = "UTC"): string | null {
-  const match = RELATIVE.exec(value);
-  if (!match) return null;
-  const [, sign, count, unit] = match;
-  const n = Number(count) * (sign === "-" ? -1 : 1);
+  const parts = parseRelative(value);
+  if (!parts) return null;
+  const n = parts.count * (parts.sign === "-" ? -1 : 1);
   const today = dayIn(at, timeZone);
-  if (unit !== "M") return addDays(today, n * (unit === "W" ? 7 : 1));
-  const out = new Date(`${today}T00:00:00Z`);
-  out.setUTCMonth(out.getUTCMonth() + n);
-  return out.toISOString().slice(0, 10);
+  if (parts.unit !== "M") return addDays(today, n * (parts.unit === "W" ? 7 : 1));
+  // Past the target month's last day, its last day, as Postgres's month interval and Temporal's
+  // constrain read one: a month before 31 March is 28 February.
+  const [year, month, day] = today.split("-").map(Number) as [number, number, number];
+  // setUTCFullYear, since Date.UTC reads a year below 100 as one in the 1900s.
+  const utc = (monthIndex: number, dayOfMonth: number) => {
+    const out = new Date(0);
+    out.setUTCFullYear(year, monthIndex, dayOfMonth);
+    return out;
+  };
+  // Day 0 of the month after the target month is the target month's last day.
+  const last = utc(month + n, 0).getUTCDate();
+  return utc(month - 1 + n, Math.min(day, last))
+    .toISOString()
+    .slice(0, 10);
 }
 
 /** `list-cases`'s flat filters, which stay in the API as names for conditions of the tree. */
