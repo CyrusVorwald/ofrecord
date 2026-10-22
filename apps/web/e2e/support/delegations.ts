@@ -20,14 +20,18 @@ export async function delegateApprovals(
   const form = page.getByRole("form", { name: "Delegate decisions" });
   await form.getByRole("combobox", { name: "To" }).selectOption({ label: "Rowan Reviewer" });
   const projects = form.getByRole("group", { name: "Projects" });
-  if (await projects.count())
-    for (const box of await projects.getByRole("checkbox").all()) {
-      // The project's name leads its field's text; why a delegate cannot act there follows it.
-      const label = await box.evaluate((el) => el.closest("[data-slot=field]")?.textContent ?? "");
-      const wanted = projectNames.some((p) => label.startsWith(p));
-      if (wanted) await box.check();
-      else if ((await box.getAttribute("aria-disabled")) !== "true") await box.uncheck();
-    }
+  if (await projects.count()) {
+    for (const name of projectNames)
+      await projects.getByRole("checkbox", { name, exact: true }).check();
+    // Only those named: any other ticked by default is unticked, by its name.
+    const ticked = await projects
+      .getByRole("checkbox", { checked: true })
+      .evaluateAll((boxes) =>
+        boxes.map((b) => b.closest("[data-slot=field]")?.textContent?.trim() ?? ""),
+      );
+    for (const name of ticked.filter((t) => !projectNames.includes(t)))
+      await projects.getByRole("checkbox", { name, exact: true }).uncheck();
+  }
   await form.getByRole("checkbox", { name: "Approvals" }).check();
   if (starts) await form.getByLabel("Starting").fill(starts);
   await form.getByLabel("Until").fill(until);
