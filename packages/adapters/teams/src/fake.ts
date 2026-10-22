@@ -195,8 +195,29 @@ export function fakeTeams(options: {
     },
   };
 
+  /**
+   * Teams' answers to the next cards posted or rewritten, in place of the fake's, as a test or the
+   * dev demo asks (`POST /fake-teams/refuse {"status": 403, "code": "MessageWritesBlocked"}`, with
+   * an optional `retryAfter` in seconds): the Bot Connector's refusal, or Graph's for the feed.
+   */
+  const refusals: Response[] = [];
+  const refusalOf = (asked: Json) =>
+    new Response(
+      JSON.stringify(asked.code ? { error: { code: asked.code, message: asked.code } } : {}),
+      {
+        status: Number(asked.status),
+        headers: {
+          "content-type": "application/json",
+          ...(asked.retryAfter === undefined ? {} : { "retry-after": String(asked.retryAfter) }),
+        },
+      },
+    );
+
   async function service(request: Request, parts: string[]): Promise<Response> {
     if (!bearer(request)) return json({ error: { code: "Unauthorized" } }, 401);
+    // A card posted or rewritten, not a conversation opened.
+    const refusal = parts.length >= 4 ? refusals.shift() : undefined;
+    if (refusal) return refusal;
     const route = connector[`${request.method} ${parts.length}`];
     return route ? route((await request.json()) as Json, parts) : notFound();
   }
@@ -223,6 +244,8 @@ export function fakeTeams(options: {
     "POST graph": async (request, parts) => {
       if (parts.at(-1) !== "sendActivityNotification") return graph.graph(request, parts);
       if (!bearer(request)) return json({ error: { code: "InvalidAuthenticationToken" } }, 401);
+      const refusal = refusals.shift();
+      if (refusal) return refusal;
       notifications.push({
         userId: decodeURIComponent(parts[3] ?? ""),
         body: (await request.json()) as Json,
@@ -235,6 +258,10 @@ export function fakeTeams(options: {
     "POST graph-control": (request, parts) => graph.control(request, parts),
     "GET graph-control": (request, parts) => graph.control(request, parts),
     "GET notifications": async () => json(notifications),
+    "POST refuse": async (request) => {
+      refusals.push(refusalOf((await request.json()) as Json));
+      return json({ queued: refusals.length });
+    },
     "POST sso": async (request) => json({ token: await ssoToken((await request.json()) as Json) }),
     "POST deliver": async (request) => {
       const asked = (await request.json()) as Json;
