@@ -1,11 +1,22 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 /**
- * The service's only hashing helpers: SHA-256 in lowercase hex, of bytes or a string's UTF-8
- * encoding, or of a stream read once through on its way to a reader, with its length.
+ * The service's only hashing helpers: SHA-256 in lowercase hex or base64url, of bytes or a string's
+ * UTF-8 encoding, or of a stream read once through on its way to a reader, with its length; and the
+ * one constant-time comparison of two digests or secrets.
  */
 export function sha256Hex(input: Uint8Array | string): string {
   return createHash("sha256").update(input).digest("hex");
+}
+
+/** SHA-256 of a string's UTF-8 encoding in base64url: a PKCE S256 challenge (RFC 7636), a code's hash. */
+export function sha256Base64Url(input: string): string {
+  return createHash("sha256").update(input).digest("base64url");
+}
+
+/** Whether two byte strings are equal, compared in constant time once their lengths agree. */
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** SHA-256 of the given parts in order, as bytes. */

@@ -1,9 +1,9 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
+import { sameBytes, sha256Base64Url } from "../hash.ts";
 import type { ActingActor } from "../registry/definition.ts";
 import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
 import { redirectAllowed } from "./clients.ts";
@@ -174,9 +174,7 @@ const refuse = (error: TokenRefusal["error"], description: string): TokenAnswer 
 /** PKCE S256 (RFC 7636): the verifier's SHA-256, base64url, equals the challenge, compared in constant time. */
 function pkceMatches(verifier: string, challenge: string): boolean {
   if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return false;
-  const computed = Buffer.from(createHash("sha256").update(verifier).digest("base64url"));
-  const expected = Buffer.from(challenge);
-  return computed.length === expected.length && timingSafeEqual(computed, expected);
+  return sameBytes(Buffer.from(sha256Base64Url(verifier)), Buffer.from(challenge));
 }
 
 /** The client and Member a connection stands on, both still live, read under its own session. */

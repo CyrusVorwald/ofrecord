@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { isPortError } from "@ofrecord/ports";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { seal, unseal } from "../connections/grants.ts";
 import { databaseConstraint, invalid, refused } from "../errors.ts";
+import { sha256Base64Url } from "../hash.ts";
 import { meetingSettingsOf } from "../meetings/settings.ts";
 import { runInContext } from "../registry/context.ts";
 import {
@@ -108,7 +109,7 @@ export async function consentedMicrosoftTenant(
   return port.signInUrl({
     tenant: next.tenant as string,
     state: await seal(deps.ports.kms, next, PURPOSE),
-    challenge: createHash("sha256").update(verifier).digest("base64url"),
+    challenge: sha256Base64Url(verifier),
     nonce: state.nonce,
     redirectUri: at(deps.publicUrl, SIGNED_IN_PATH),
   });

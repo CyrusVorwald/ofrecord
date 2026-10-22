@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { teamsJoinLink } from "@ofrecord/engine";
 import { isPortError, type PlatformMeeting } from "@ofrecord/ports";
@@ -8,6 +7,7 @@ import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { caseIn } from "../cases/rows.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
+import { sha256Hex } from "../hash.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
@@ -32,8 +32,6 @@ import { transcriptSegments } from "./transcript-file.ts";
  * transcript of any source is written through `appendSegments` alone.
  */
 type Ctx = OperationContext;
-
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 interface Listed {
   id: string;
@@ -179,7 +177,7 @@ const linkMeeting = implement(contracts.linkMeeting, {
           : "Your organization has not named its Microsoft tenant yet. An administrator sets it in Settings, Meetings.",
       });
     await caseIn(ctx.tx, input);
-    const hash = sha256(link.joinUrl);
+    const hash = sha256Hex(link.joinUrl);
     const [already] = await rows<{ id: string }>(
       ctx.tx,
       sql`SELECT m.id FROM meetings m JOIN meeting_cases mc ON mc.meeting_id = m.id
@@ -302,7 +300,7 @@ const uploadTranscript = implement(contracts.uploadTranscript, {
       channel: ctx.channel,
       subjectKind: "meeting",
       subjectId: row.id,
-      detail: { segments: written.length, body_sha256: sha256(input.body) },
+      detail: { segments: written.length, body_sha256: sha256Hex(input.body) },
     });
     // The uploader's brief of the case, made without asking past the threshold (ADR 0018, section 4).
     await briefAfterTranscript(ctx, row.id, ctx.actor.id);

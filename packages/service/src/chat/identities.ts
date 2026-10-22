@@ -1,4 +1,4 @@
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { approvalCard, chatPlatformNames } from "@ofrecord/engine";
 import type { ChatConversation, ChatUser, KmsPort } from "@ofrecord/ports";
@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { databaseCode, databaseConstraint, invalid, notFound, notPermitted } from "../errors.ts";
+import { sameBytes, sha256Base64Url } from "../hash.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -130,13 +131,11 @@ export function connectCode(): { code: string; hash: string } {
   return { code, hash: codeHash(code) };
 }
 
-const codeHash = (code: string) => createHash("sha256").update(code).digest("base64url");
+const codeHash = sha256Base64Url;
 
 const sameCode = (hash: string, code: string | undefined) => {
   if (code === undefined) return false;
-  const a = Buffer.from(hash);
-  const b = Buffer.from(codeHash(code.replace(/\s/g, "")));
-  return a.length === b.length && timingSafeEqual(a, b);
+  return sameBytes(Buffer.from(hash), Buffer.from(codeHash(code.replace(/\s/g, ""))));
 };
 
 /** A live identity row as the core reads it. */

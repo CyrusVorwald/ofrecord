@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type DelegatedSignIn, isPortError, type KmsPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { AuditKind } from "../audit/log.ts";
 import { audit } from "../audit/log.ts";
 import { invalid } from "../errors.ts";
+import { sha256Base64Url } from "../hash.ts";
 import { runAs, runInContext } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -135,7 +136,7 @@ export async function startConnect(
   );
   return input.signIn.authorizeUrl({
     state: await seal(ctx.ports.kms, state, statePurpose(input.purpose)),
-    challenge: createHash("sha256").update(verifier).digest("base64url"),
+    challenge: sha256Base64Url(verifier),
     redirectUri: input.redirectUri,
     ...(me?.email ? { loginHint: me.email } : {}),
     ...(input.tenant ? { tenant: input.tenant } : {}),
