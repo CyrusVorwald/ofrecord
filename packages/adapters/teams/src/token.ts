@@ -3,6 +3,7 @@ import {
   type Clock,
   type HeldToken,
   heldToken,
+  isJsonObject,
   ProviderRefusal,
   vendorClient,
 } from "@ofrecord/ports";
@@ -16,10 +17,38 @@ const TIMEOUT_MS = 5000;
 const WHO = "Microsoft sign-in service";
 
 /**
- * Entra's token endpoint. Its every refusal is `provider_error`: a token the app cannot get is the
- * deployment's fault, never the workspace's or the person's grant ending.
+ * Entra's answers that the app has no consent of its own in the tenant, by the `error` field its
+ * error reference says to react to: `unauthorized_client` (AADSTS700016, the app is not added to
+ * the tenant) and `invalid_resource` (AADSTS500011, the resource's principal is missing there).
  */
-const signIn = vendorClient({ who: WHO, timeoutMs: TIMEOUT_MS, refusal: () => "provider_error" });
+const UNCONSENTED = new Set(["unauthorized_client", "invalid_resource"]);
+
+/** The `error` of an Entra refusal's body, or null for a body that names none. */
+function entraError(body: string): string | null {
+  try {
+    const said: unknown = JSON.parse(body);
+    const error = isJsonObject(said) ? said.error : undefined;
+    return typeof error === "string" ? error : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Entra's token endpoint. A 400 naming no consent in the tenant is `not_consented`, which the app
+ * may say to the administrator, since consenting is what clears it. Every other refusal is
+ * `provider_error`: a token the app cannot get for another reason (a wrong scope, a bad secret, a
+ * tenant that does not exist) is the deployment's fault, never the workspace's or the person's
+ * grant ending, and consenting again cannot help.
+ */
+const signIn = vendorClient({
+  who: WHO,
+  timeoutMs: TIMEOUT_MS,
+  refusal: (answered) =>
+    answered.status === 400 && UNCONSENTED.has(entraError(answered.text()) ?? "")
+      ? "not_consented"
+      : "provider_error",
+});
 
 /**
  * The app's own token from Entra by client credentials, for one scope (the Bot Connector's, or

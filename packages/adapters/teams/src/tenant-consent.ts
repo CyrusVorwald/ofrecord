@@ -2,8 +2,8 @@ import {
   authorizationUrl,
   type Clock,
   idTokenClaims,
+  isPortError,
   PortError,
-  ProviderRefusal,
   type TenantConsentPort,
   textOf,
   tokenGrant,
@@ -76,13 +76,13 @@ export function microsoftTenantConsent(options: MicrosoftTenantConsentOptions): 
       const account = textOf(claims.email) ?? textOf(claims.preferred_username) ?? subject;
       if (tenantId !== tenant || textOf(claims.nonce) !== nonce || !subject || !account)
         throw new PortError("invalid_input", "That sign-in was not to the tenant consented.");
-      // Entra gives the app a token of its own in a tenant only once it is consented there, and
-      // refuses one elsewhere with 400 (AADSTS700016, the app not found in the directory). Any other
-      // failure, an outage or a timeout, says nothing of consent and keeps its own code.
+      // Entra gives the app a token of its own in a tenant only once it is consented there; the
+      // token endpoint's refusal says which refusals are about consent (`appToken`). Any other
+      // failure, an outage, a timeout, or a wrong scope, says nothing of consent and keeps its code.
       await appToken({ ...options, tenantId, scope: `${cloud.graph}/.default` })
         .get()
         .catch((error: unknown) => {
-          if (!(error instanceof ProviderRefusal && error.status === 400)) throw error;
+          if (!isPortError(error, "not_consented")) throw error;
           throw new PortError("not_consented", "The app is not consented in that tenant.", {
             cause: error,
           });
