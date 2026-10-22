@@ -43,12 +43,15 @@ export function useOverflowEdges(ref: RefObject<HTMLElement | null>): OverflowEd
 }
 
 /** Scrolls a strip's selected tab into view, the least it takes, as a phone's tab strips keep it. */
-export const selectedTabInView = (strip: HTMLElement | null) =>
+export function selectedTabInView(strip: HTMLElement | null): void {
   strip
     ?.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`)
     ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+}
 
 /** The strip `ref` holds, its selected tab scrolled into view as it first shows. */
 export function useSelectedInView(ref: RefObject<HTMLElement | null>) {
-  useEffect(() => selectedTabInView(ref.current), [ref]);
+  useEffect(() => {
+    selectedTabInView(ref.current);
+  }, [ref]);
 }
