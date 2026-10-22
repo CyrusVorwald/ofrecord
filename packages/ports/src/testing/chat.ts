@@ -19,7 +19,7 @@ export type Forgery =
   | "other-channel-key";
 
 /** The refusals of a post or a rewrite the port documents, which the service branches on. */
-export type ChatSendRefusal = "gone" | "access_revoked" | "rate_limited" | "provider_error";
+type ChatSendRefusal = "gone" | "access_revoked" | "rate_limited" | "provider_error";
 
 /**
  * What the chat contract runs against: the adapter, pointed at a stand-in for the platform that

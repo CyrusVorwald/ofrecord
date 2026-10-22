@@ -25,7 +25,7 @@ export interface TextCompletionPort {
  * order, which joined are the output's `text`; `signal` ends the round early, refused as `timeout`.
  * The output, with its citations and tool calls, is still the one answer the caller checks.
  */
-export interface CompletionOptions {
+interface CompletionOptions {
   onText?: (delta: string) => void;
   signal?: AbortSignal;
 }
@@ -118,7 +118,7 @@ export interface CompletionDescription {
 }
 
 /** Every source the conversation handed the model, by id. */
-export const sourcesOf = (messages: CompletionMessage[]): Map<string, CompletionSource> =>
+const sourcesOf = (messages: CompletionMessage[]): Map<string, CompletionSource> =>
   new Map(
     messages.flatMap((m) =>
       m.role === "tool" ? m.results.flatMap((r) => r.sources.map((s) => [s.id, s] as const)) : [],

@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
  * documentation file is a stand-in until the first live run replaces it with a recorded one, and
  * says so, so no reader trusts it more than it deserves.
  */
-export type ExchangeSource =
+type ExchangeSource =
   | { kind: "recorded"; at: string; adapter: string }
   | { kind: "documentation"; at: string; urls: string[]; note?: string };
 
@@ -69,7 +69,7 @@ export function exchangeFileProblems(v: unknown): string[] {
   ];
 }
 
-export function readExchanges(url: URL): ExchangeFile {
+function readExchanges(url: URL): ExchangeFile {
   const v: unknown = JSON.parse(readFileSync(url, "utf8"));
   const problems = exchangeFileProblems(v);
   if (problems.length) throw new Error(`${url.pathname}: ${problems.join(" ")}`);
@@ -275,7 +275,7 @@ const scrubbed = (s: string) =>
  * `body` with every credential and every person replaced, at any depth: a field by its name, a
  * field Slack makes a credential, and a value by its form wherever it is.
  */
-export function redacted(body: unknown, parent = ""): unknown {
+function redacted(body: unknown, parent = ""): unknown {
   if (typeof body === "string") return scrubbed(body);
   if (Array.isArray(body)) return body.map((v) => redacted(v, parent));
   if (!isObject(body)) return body;

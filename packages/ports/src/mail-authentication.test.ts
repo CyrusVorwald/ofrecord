@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mailSenderAuthenticated, sesSenderAuthenticated } from "./mail-authentication.ts";
+import { mailSenderAuthenticated } from "./mail-authentication.ts";
 
 const h = (name: string, value: string) => ({ name, value });
 
@@ -21,8 +21,6 @@ describe("a mail's sender, as its receiving server authenticated it (SB-3)", () 
         h("Authentication-Results", "amazonses.com; spf=pass; dkim=pass; dmarc=pass"),
       ]),
     ).toBe(true);
-    expect(sesSenderAuthenticated({ dmarcVerdict: { status: "PASS" } })).toBe(true);
-    expect(sesSenderAuthenticated({ dmarcVerdict: { status: "FAIL" } })).toBe(false);
   });
 
   it("counts nothing else: no headers, an outside AuthAs, SPF alone, a fail, or a forged lower header", () => {

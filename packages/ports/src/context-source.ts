@@ -75,7 +75,7 @@ export interface ContextFile {
 }
 
 /** What an inbox read gave since the last cursor, and where to go on from. */
-export interface ContextInboxRead {
+interface ContextInboxRead {
   items: ContextCandidate[];
   cursor: string;
 }

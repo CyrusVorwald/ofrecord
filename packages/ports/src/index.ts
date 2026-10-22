@@ -45,14 +45,11 @@ export * from "./context-search.ts";
 export * from "./context-source.ts";
 export * from "./delegated.ts";
 export {
-  type DerElement,
   der,
-  derBytes,
   derChildren,
   fromPem,
   pem,
   readDer,
-  tlv,
 } from "./der.ts";
 export {
   cleanText,
@@ -64,20 +61,16 @@ export {
 } from "./document-processing.ts";
 export type {
   DocumentSourcePort,
-  SourceFetch,
   SourceItem,
-  SourceListing,
 } from "./document-source.ts";
 export {
   type DeliveryFailure,
   type DeliveryReport,
-  deliveryFailures,
   type EmailAddress,
   type EmailPort,
   type OutboundEmail,
   type SendResult,
   simulatedFailure,
-  simulatedFailureDomains,
 } from "./email.ts";
 export {
   type IdentityErrorCode,
@@ -100,7 +93,7 @@ export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export { isJsonObject, type JsonObject, jsonAt, textOf, vendorShape } from "./json.ts";
 export type { KmsPort, SigningKey } from "./kms.ts";
-export { mailSenderAuthenticated, sesSenderAuthenticated } from "./mail-authentication.ts";
+export { mailSenderAuthenticated } from "./mail-authentication.ts";
 export * from "./meeting-platform.ts";
 export * from "./model.ts";
 export { authorizationUrl, calendarRefusal, idTokenClaims, tokenGrant } from "./oauth.ts";
@@ -123,7 +116,7 @@ export {
   timestampRequest,
   tokenInfo,
 } from "./timestamps.ts";
-export { accessTokenOf, type Expiring, type HeldToken, heldToken } from "./tokens.ts";
+export { accessTokenOf, type HeldToken, heldToken } from "./tokens.ts";
 export * from "./transcription.ts";
 export { certificateParts, OID, readCertificate, selfSignedCertificate } from "./x509.ts";
 

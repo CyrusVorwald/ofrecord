@@ -40,7 +40,7 @@ export interface MeetingPlatformPort {
   notifications(request: Request): Promise<PlatformNotifications>;
 }
 
-export interface MeetingPlatformDescription {
+interface MeetingPlatformDescription {
   /** `teams`, the value of `meetings.source`. */
   platform: string;
   /** Which of the platform's clouds it reads: `commercial`, `gcc`, `gcc-high`, `dod`, or `local`. */
@@ -84,7 +84,7 @@ export interface PlatformParticipant {
   organizer: boolean;
 }
 
-export interface PlatformTranscript {
+interface PlatformTranscript {
   id: string;
   createdAt: string;
   endsAt: string | null;
@@ -97,7 +97,7 @@ export interface PlatformSummary {
   actionItems: { title: string; text: string; owner: string | null }[];
 }
 
-export interface SubscriptionTarget {
+interface SubscriptionTarget {
   /** Where the platform posts what it tells, its challenge included: OfRecord's own address. */
   deliverTo: string;
   /** A secret every event carries back, so a forged one is told apart. */
@@ -105,7 +105,7 @@ export interface SubscriptionTarget {
   expiresAt: Date;
 }
 
-export interface PlatformSubscription {
+interface PlatformSubscription {
   id: string;
   expiresAt: Date;
 }

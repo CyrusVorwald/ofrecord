@@ -1,14 +1,26 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreBinaries": ["go"],
+  "ignoreBinaries": [
+    "go"
+  ],
   "workspaces": {
     "packages/engine": {
       "includeEntryExports": true,
       "ignoreIssues": {
-        "src/index.ts": ["exports", "types"],
-        "src/evaluate/requirements.ts": ["exports"],
-        "src/meeting-sources.ts": ["types"]
+        "src/index.ts": [
+          "exports",
+          "types"
+        ],
+        "src/evaluate/requirements.ts": [
+          "exports"
+        ],
+        "src/meeting-sources.ts": [
+          "types"
+        ]
       }
+    },
+    "packages/ports": {
+      "includeEntryExports": true
     },
     "packages/schemas": {
       "includeEntryExports": true
@@ -17,7 +29,9 @@
       "includeEntryExports": true
     },
     "apps/web": {
-      "ignore": ["public/capture-worklet.js"]
+      "ignore": [
+        "public/capture-worklet.js"
+      ]
     }
   }
 }

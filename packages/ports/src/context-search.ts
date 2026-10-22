@@ -30,7 +30,7 @@ export interface ContextSearchGap {
   reason: "not_allowed" | "failed";
 }
 
-export interface ContextSearchResult {
+interface ContextSearchResult {
   leads: ContextLead[];
   /** The apps it searched. */
   searched: string[];
