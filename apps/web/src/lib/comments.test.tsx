@@ -20,7 +20,7 @@ const other = "0190a000-0000-7000-8000-0000000000ef";
 
 const session = (projects: Record<string, string[]>): Session => ({
   actor: { id: reader, kind: "member", display_name: "Ada Approver" },
-  organization: { id: "o", name: "Example", slug: "example" },
+  organization: { id: "o", name: "Example", slug: "example", time_zone: null },
   member: null,
   home: { kind: "inbox", project_slug: null, view_id: null, from: "default" },
   channel: "web",

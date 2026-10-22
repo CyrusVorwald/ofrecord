@@ -9,7 +9,15 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { Overdue } from "@/components/status";
-import { formatAge, formatDate, formatShortDate } from "@/lib/format";
+import { useNow } from "@/hooks/use-now";
+import {
+  calendarZone,
+  formatAge,
+  formatAgo,
+  formatDate,
+  formatDateTime,
+  formatShortDate,
+} from "@/lib/format";
 
 // The parts the lists of rows share: My work's and a Project's cases, the records, and the Inbox.
 
@@ -253,7 +261,10 @@ export function UnreadDot({
   return read ? <span className="sr-only">{read}</span> : null;
 }
 
-/** How long ago `at` was, short, and the day in words to a screen reader after `label`. */
+/**
+ * How long ago `at` was, short, and the day in words to a screen reader after `label`; the exact
+ * time in the reader's zone on hover, as GitHub's relative-time element titles it.
+ */
 export function RowAge({
   at,
   label,
@@ -263,15 +274,17 @@ export function RowAge({
   label: "Waiting since" | "Last changed" | "Started" | "Returned on" | "on";
   className?: string;
 }) {
+  const now = useNow();
   return (
     <time
       dateTime={at}
+      title={formatDateTime(at)}
       className={cn(
         "shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums",
         className,
       )}
     >
-      <span aria-hidden>{formatAge(at)}</span>
+      <span aria-hidden>{formatAge(at, now)}</span>
       <span className="sr-only">
         {label} {formatDate(at)}
       </span>
@@ -280,10 +293,23 @@ export function RowAge({
 }
 
 /**
+ * When an activity row's act happened, as Linear's feed says it: "2 hours ago", from a week back
+ * its date, with the exact time in the reader's zone on hover and in `<time datetime>`.
+ */
+export function RelativeTime({ at, className }: { at: string; className?: string }) {
+  const now = useNow();
+  return (
+    <time dateTime={at} title={formatDateTime(at)} className={className}>
+      {formatAgo(at, now)}
+    </time>
+  );
+}
+
+/**
  * A deadline as a column: the overdue mark once passed, else its day; the engine's sentence to a
  * screen reader. A deadline that is a day names it in `dueOn`, since its instant is the midnight
- * that ends the day in the calendar's zone, the next day in UTC; one that is an instant names its
- * UTC day, as its sentence does.
+ * that ends the day in the calendar's zone; one that is an instant names its day in the
+ * Organization calendar's zone, as its sentence does, and says the zone on hover.
  */
 export function DueCell({
   overdue,
@@ -300,10 +326,11 @@ export function DueCell({
 }) {
   let shown: ReactNode = null;
   if (overdue) shown = <Overdue />;
-  else if (dueOn) shown = formatShortDate(`${dueOn}T00:00:00Z`);
-  else if (dueAt) shown = formatShortDate(dueAt);
+  else if (dueOn) shown = formatShortDate(dueOn);
+  else if (dueAt) shown = formatShortDate(dueAt, calendarZone());
   return (
     <span
+      title={!overdue && (dueOn || dueAt) ? `Deadlines count in ${calendarZone()}` : undefined}
       className={cn("shrink-0 whitespace-nowrap text-muted-foreground tabular-nums", className)}
     >
       {shown && <span aria-hidden={sentence ? true : undefined}>{shown}</span>}

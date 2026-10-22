@@ -10,6 +10,7 @@ import { one } from "../session/index.ts";
 import { uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, memberColumns, projectColumns, seenBy } from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
+import { calendarOf } from "./calendar.ts";
 import { homeOf, homeOperations, ownHomeView } from "./home.ts";
 import { memberExportOperations } from "./members-export.ts";
 import { metaOperations } from "./meta.ts";
@@ -32,7 +33,11 @@ const whoami = implement(contracts.whoami, {
     );
     return {
       actor: { id: ctx.actor.id, kind: ctx.actor.kind, display_name: ctx.actor.displayName },
-      organization,
+      organization: {
+        ...organization,
+        time_zone:
+          (await calendarOf(ctx.tx, { organizationId: organization.id }))?.timeZone ?? null,
+      },
       member: member ? { ...member, home_view: await ownHomeView(ctx) } : null,
       home: await homeOf(ctx),
       channel: ctx.channel,

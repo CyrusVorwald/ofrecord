@@ -28,8 +28,10 @@ const contractsLoaded = async () => {
   return {};
 };
 
-const withTheme: Decorator = (Story, { globals }) => {
+const withTheme: Decorator = (Story, { globals, parameters }) => {
   document.documentElement.classList.toggle("dark", globals.theme === "dark");
+  // Instants read in the reader's zone; a story pins it, UTC unless it names one (`timeZone`).
+  document.documentElement.dataset.timeZone = parameters.timeZone ?? "UTC";
   return <Story />;
 };
 

@@ -116,7 +116,12 @@ export function session(
 ): Session {
   return {
     actor: { id: reader.id, kind: "member", display_name: reader.name },
-    organization: { id: "0190a000-0000-7000-8000-0000000000ff", name: "Example", slug: "example" },
+    organization: {
+      id: "0190a000-0000-7000-8000-0000000000ff",
+      name: "Example",
+      slug: "example",
+      time_zone: null,
+    },
     member: {
       id: "0190a000-0000-7000-8000-0000000000dd",
       email: "approver@example.com",

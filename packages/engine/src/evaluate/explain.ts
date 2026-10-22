@@ -97,13 +97,13 @@ export function whyRequired(
   const under = underPolicies(policyNames);
   if (a.removedBy) {
     const { by, at, reason } = a.removedBy;
-    return `${name} was removed by ${actorName(state.names.actors, by, reader)}${onDay(at, reason)}`;
+    return `${name} was removed by ${actorName(state.names.actors, by, reader)}${onDay(at, reason, state.calendar?.timeZone)}`;
   }
   const when = a.spec.appliesWhen;
   if (!when) {
     const added =
       a.addedBy && !a.addedBy.byMigration
-        ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by, reader)}${onDay(a.addedBy.at, a.addedBy.reason)}`
+        ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by, reader)}${onDay(a.addedBy.at, a.addedBy.reason, state.calendar?.timeZone)}`
         : `${name} applies to every case${under}.`;
     return a.spec.description ? `${added} ${a.spec.description}` : added;
   }
@@ -514,7 +514,7 @@ function returnSentences(
     const decision = state.decisions.find((d) => d.id === c.decisionId);
     if (!decision) return [];
     return [
-      `${capitalize(actorName(state.names.actors, decision.deciderId, reader))} returned it from ${requirementName(analysis, c.byRequirementId)}${onDay(c.at, decision.rationale)}`,
+      `${capitalize(actorName(state.names.actors, decision.deciderId, reader))} returned it from ${requirementName(analysis, c.byRequirementId)}${onDay(c.at, decision.rationale, state.calendar?.timeZone)}`,
     ];
   });
 }
@@ -585,12 +585,14 @@ function statusSentences(
       return [`${name} ended with the case.`];
     case "vetoed":
       return veto
-        ? [`Vetoed by ${vetoer(veto, state, reader)}${onDay(veto.at, veto.rationale)}`]
+        ? [
+            `Vetoed by ${vetoer(veto, state, reader)}${onDay(veto.at, veto.rationale, state.calendar?.timeZone)}`,
+          ]
         : [];
     case "waived":
       return a.waiver
         ? [
-            `Waived by ${actorName(actors, a.waiver.by, reader)}${onDay(a.waiver.at, a.waiver.reason)}`,
+            `Waived by ${actorName(actors, a.waiver.by, reader)}${onDay(a.waiver.at, a.waiver.reason, state.calendar?.timeZone)}`,
           ]
         : [];
     case "satisfied":
@@ -658,7 +660,8 @@ function runningDueSentence(a: RequirementAnalysis, state: CaseState, now: Date)
     const day = formatDate(parseDay(a.dueOn) as Date);
     return `It ${passed ? "was" : "is"} due on ${words ? `${day}, ${words}` : day}.`;
   }
-  if (!passed) return `It is due on ${formatDate(a.dueAt)}.`;
+  // An instant deadline names its day where the case counts its days, as the row's column does.
+  if (!passed) return `It is due on ${formatDate(a.dueAt, state.calendar?.timeZone)}.`;
   const days = Math.floor((now.getTime() - a.dueAt.getTime()) / DAY_MS);
   return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
 }

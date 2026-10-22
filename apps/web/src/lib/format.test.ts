@@ -10,6 +10,7 @@ import {
   formatShare,
   formatShortDate,
   formatTime,
+  readerZone,
   utcDay,
 } from "./format";
 
@@ -29,16 +30,41 @@ describe("what the client words itself", () => {
     expect(formatHours(null, null)).toBe("None");
   });
 
-  it("writes a day and an instant in UTC, as the engine does", () => {
-    expect(formatDate("2026-09-27T23:30:00.000Z")).toBe("27 September 2026");
-    expect(formatDateTime("2026-05-03T14:05:59.000Z")).toBe("3 May 2026, 14:05 UTC");
-    expect(formatDateTime("2026-05-03T04:07:00.000+02:00")).toBe("3 May 2026, 02:07 UTC");
-    expect(formatInstant("2026-05-03T14:05:07.900Z")).toBe("3 May 2026, 14:05:07 UTC");
+  it("writes an instant in the reader's zone, named, and a day alone as itself", () => {
+    const ny = "America/New_York";
+    expect(formatDate("2026-09-27T23:30:00.000Z", "UTC")).toBe("27 September 2026");
+    expect(formatDateTime("2026-05-03T14:05:59.000Z", "UTC")).toBe("3 May 2026, 14:05 UTC");
+    expect(formatDateTime("2026-05-03T04:07:00.000+02:00", "UTC")).toBe("3 May 2026, 02:07 UTC");
+    expect(formatInstant("2026-05-03T14:05:07.900Z", "UTC")).toBe("3 May 2026, 14:05:07 UTC");
+    expect(formatDateTime("2026-10-06T02:22:00.000Z", ny)).toBe("5 October 2026, 22:22 EDT");
+    expect(formatDateTime("2026-12-06T02:22:00.000Z", ny)).toBe("5 December 2026, 21:22 EST");
+    expect(formatInstant("2026-10-06T02:22:09.000Z", ny)).toBe("5 October 2026, 22:22:09 EDT");
     // A policy's day is UTC's, whatever the reader's zone, and prints as itself.
     expect(utcDay(new Date("2026-05-03T23:30:00.000-02:00"))).toBe("2026-05-04");
-    expect(formatDate("2026-05-04")).toBe("4 May 2026");
-    expect(formatShortDate("2026-05-03T23:30:00.000-02:00")).toBe("4 May");
-    expect(formatShortDate("2026-10-12T09:00:00.000Z")).toBe("12 Oct");
+    expect(formatDate("2026-05-04", ny)).toBe("4 May 2026");
+    expect(formatShortDate("2026-05-04", ny)).toBe("4 May");
+    expect(formatShortDate("2026-05-03T23:30:00.000-02:00", "UTC")).toBe("4 May");
+    expect(formatShortDate("2026-10-12T09:00:00.000Z", "UTC")).toBe("12 Oct");
+  });
+
+  it("names the reader's own day across midnight, as the audit's capture at 22:57 in New York should have", () => {
+    const at = "2026-10-21T02:57:00.000Z";
+    expect(formatDate(at, "America/New_York")).toBe("20 October 2026");
+    expect(formatDate(at, "Europe/London")).toBe("21 October 2026");
+    expect(formatShortDate(at, "America/Los_Angeles")).toBe("20 Oct");
+    expect(formatTime(at, "America/New_York")).toBe("22:57");
+    expect(formatDate(at, "Asia/Tokyo")).toBe("21 October 2026");
+  });
+
+  it("takes a page's pinned zone over the browser's", () => {
+    const was = document.documentElement.dataset.timeZone;
+    document.documentElement.dataset.timeZone = "America/New_York";
+    try {
+      expect(readerZone()).toBe("America/New_York");
+      expect(formatDate("2026-10-21T02:57:00.000Z")).toBe("20 October 2026");
+    } finally {
+      document.documentElement.dataset.timeZone = was;
+    }
   });
 
   it("writes how long ago an instant was in the list's short form", () => {
@@ -72,12 +98,21 @@ describe("a list grouped by day", () => {
       "2026-10-19T23:59:00Z",
       "2026-10-14T08:00:00Z",
     ];
-    expect(byDay(at, (a) => a, now)).toEqual([
+    expect(byDay(at, (a) => a, now, "UTC")).toEqual([
       { heading: "Today", items: [at[0], at[1]] },
       { heading: "Yesterday", items: [at[2]] },
-      { heading: formatDate(at[3] as string), items: [at[3]] },
+      { heading: formatDate(at[3] as string, "UTC"), items: [at[3]] },
     ]);
-    expect(formatTime(at[0] as string)).toBe("14:02 UTC");
+    expect(formatTime(at[0] as string, "UTC")).toBe("14:02");
+  });
+
+  it("groups by the reader's day, so a late evening stays in its own day", () => {
+    const at = ["2026-10-20T14:02:00Z", "2026-10-20T03:00:00Z"];
+    // 03:00Z on 20 October is 23:00 on 19 October in New York.
+    expect(byDay(at, (a) => a, now, "America/New_York").map((g) => g.heading)).toEqual([
+      "Today",
+      "Yesterday",
+    ]);
   });
 });
 

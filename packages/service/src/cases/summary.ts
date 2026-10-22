@@ -135,19 +135,30 @@ export async function readCaseHeading(
 ): Promise<CaseHeading & { projectId: string }> {
   type Row = Pick<CaseHeading, "title" | "processName" | "number"> & { projectId: string };
   const c = await one<
-    Row & { record_id: string; started_at: Date; by: string; starter?: string; system: boolean }
+    Row & {
+      record_id: string;
+      started_at: Date;
+      by: string;
+      starter?: string;
+      system: boolean;
+      zone: string | null;
+    }
   >(
     tx,
-    sql`SELECT c.title, p.name AS "processName", c.number, c.project_id AS "projectId", c.record_id, c.started_at,
+    sql`SELECT c.title, p.name AS "processName", c.number, c.project_id AS "projectId", c.record_id, c.started_at, c.calendar->>'timeZone' AS zone,
                ${starterOf(sql`c`)} AS by, a.display_name AS starter, a.kind IS NOT DISTINCT FROM 'system' AS system
           FROM cases c JOIN processes p ON p.id = c.process_id LEFT JOIN actors a ON a.id = ${starterOf(sql`c`)}
          WHERE c.id = ${caseId}`,
   );
   if (!c) throw notFound("That case was not found.");
-  const { record_id, started_at, by, starter, system, ...heading } = c;
+  const { record_id, started_at, by, starter, system, zone, ...heading } = c;
   const text = (await recordDisplayNames(tx, [c], null)).text(record_id);
   const names = starter ? { [by]: starter } : {};
-  const started = system ? automaticStart(started_at) : startSentence(names, by, started_at);
+  // The day the case started where it counts its days, as its deadlines name theirs (CMP-3).
+  const day = zone ?? undefined;
+  const started = system
+    ? automaticStart(started_at, day)
+    : startSentence(names, by, started_at, day);
   return { ...heading, untitled: text === null, started };
 }
 

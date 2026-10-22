@@ -6,23 +6,58 @@ import type {
 } from "@ofrecord/schemas";
 import type { AttributeTypeName, ChecksCeiling, caseStates } from "@ofrecord/schemas/lists";
 
-// The little the client words itself: identifiers and instants, as the engine writes them.
+// The little the client words itself: identifiers and instants, an instant in the reader's zone.
 
-/** A day as the engine writes one, in UTC like its sentences: "27 September 2026". */
-const day = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-export const formatDate = (instant: string): string => day.format(new Date(instant));
-/** A day as a list's column says it, in UTC: "27 Sept". */
-const shortDay = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-export const formatShortDate = (instant: string): string => shortDay.format(new Date(instant));
+/**
+ * The reader's IANA time zone, which every instant the app shows is said in, as GitHub's
+ * relative-time element and Linear say theirs: the browser's own, or the page's `data-time-zone`
+ * where a story or a test pins one, as GitHub reads the nearest `time-zone` attribute.
+ */
+export const readerZone = (): string =>
+  (typeof document === "undefined" ? undefined : document.documentElement.dataset.timeZone) ||
+  Intl.DateTimeFormat().resolvedOptions().timeZone ||
+  "UTC";
+
+let calendar = "UTC";
+/** The Organization calendar's zone, which deadline days are counted and named in; UTC with none. */
+export const calendarZone = (): string => calendar;
+/** Holds the calendar's zone `whoami` names, null for UTC, for every deadline day shown after. */
+export const holdCalendarZone = (zone: string | null): void => {
+  calendar = zone ?? "UTC";
+};
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+/** `YYYY-MM-DD` is Canada's day; a zone's short name, "EDT", is the United States' ("GMT-4" in Britain's). */
+const locales: Record<string, string> = { iso: "en-CA", zone: "en-US" };
+/** One formatter per shape and zone, made once, since making one is the costly part. */
+function formatter(shape: string, timeZone: string, options: Intl.DateTimeFormatOptions) {
+  const key = `${shape}:${timeZone}`;
+  let made = formats.get(key);
+  if (!made) {
+    made = new Intl.DateTimeFormat(locales[shape] ?? "en-GB", { ...options, timeZone });
+    formats.set(key, made);
+  }
+  return made;
+}
+
+/** A day alone, `YYYY-MM-DD`, which names a day wherever it is read, never an instant. */
+const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/**
+ * A day as the engine writes one, "27 September 2026": an instant's day in the reader's zone, or in
+ * `timeZone` when given; a day alone (`YYYY-MM-DD`) as itself.
+ */
+export const formatDate = (value: string, timeZone = readerZone()): string =>
+  formatter("day", isDay(value) ? "UTC" : timeZone, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(value));
+/** A day as a list's column says it, "27 Sept": an instant's in the reader's zone, a day as itself. */
+export const formatShortDate = (value: string, timeZone = readerZone()): string =>
+  formatter("short", isDay(value) ? "UTC" : timeZone, { day: "numeric", month: "short" }).format(
+    new Date(value),
+  );
 /** An instant with its offset, as the API reads one: its date part, then the rest. */
 const instant = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 /** `value` when it is an instant the API would read, a day the calendar has among what it asks. */
@@ -84,13 +119,27 @@ export const formatHours = (...hours: (number | null)[]): string =>
 
 /** A number of two digits, as a time's parts are written. */
 export const two = (n: number) => String(n).padStart(2, "0");
-/** "3 May 2026, 14:05 UTC": a day and the time to the minute, as the engine's `formatDateTime`. */
-export const formatDateTime = (instant: string): string => {
-  return `${formatDate(instant)}, ${formatTime(instant)}`;
-};
-/** "3 May 2026, 14:05:07 UTC": to the second, as the engine's `formatInstant`. */
-export const formatInstant = (instant: string): string =>
-  formatDateTime(instant).replace(" UTC", `:${two(new Date(instant).getUTCSeconds())} UTC`);
+
+/** The zone's short name at an instant, "EDT", "BST", "UTC", or "GMT-3" where it has none. */
+const zoneName = (instant: string, timeZone: string): string =>
+  formatter("zone", timeZone, { timeZoneName: "short" })
+    .formatToParts(new Date(instant))
+    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
+
+/**
+ * "3 May 2026, 10:05 EDT": a day and the time to the minute in the reader's zone, named, as
+ * GitHub's title names it.
+ */
+export const formatDateTime = (instant: string, timeZone = readerZone()): string =>
+  `${formatDate(instant, timeZone)}, ${formatTime(instant, timeZone)} ${zoneName(instant, timeZone)}`;
+/** "3 May 2026, 10:05:07 EDT": to the second, for an instant a reader may need to match exactly. */
+export const formatInstant = (instant: string, timeZone = readerZone()): string =>
+  `${formatDate(instant, timeZone)}, ${formatter("second", timeZone, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(instant))} ${zoneName(instant, timeZone)}`;
 
 export const caseStateLabels: Record<(typeof caseStates)[number], string> = {
   active: "Active",
@@ -175,25 +224,34 @@ export const comparisonLabels: Record<ValueAnswer["compare"]["op"], string> = {
   "<": "is less than",
 };
 
-/** An instant's time of day in UTC, "14:02 UTC", as a list grouped by day shows it under its day. */
-export const formatTime = (instant: string): string => {
-  const date = new Date(instant);
-  return `${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
-};
+/** An instant's time of day in the reader's zone, "14:02", as a list grouped by day shows it under its day. */
+export const formatTime = (instant: string, timeZone = readerZone()): string =>
+  formatter("time", timeZone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+    new Date(instant),
+  );
 
-/** A UTC day as a list's group heading names it: "Today", "Yesterday", else its date. */
-function dayHeading(instant: string, now: Date = new Date()): string {
-  const day = instant.slice(0, 10);
-  if (day === utcDay(now)) return "Today";
-  if (day === utcDay(new Date(now.getTime() - 86_400_000))) return "Yesterday";
-  return formatDate(instant);
+/** An instant's day in `timeZone`, `YYYY-MM-DD`. */
+export const dayIn = (instant: Date, timeZone: string): string =>
+  formatter("iso", timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).format(instant);
+
+/** A day as a list's group heading names it, in the reader's zone: "Today", "Yesterday", else its date. */
+function dayHeading(instant: string, now: Date, timeZone: string): string {
+  const day = dayIn(new Date(instant), timeZone);
+  if (day === dayIn(now, timeZone)) return "Today";
+  if (day === dayIn(new Date(now.getTime() - 86_400_000), timeZone)) return "Yesterday";
+  return formatDate(instant, timeZone);
 }
 
-/** Items in their order, grouped by the UTC day of each one's instant, as Linear's history groups. */
-export function byDay<T>(items: readonly T[], instantOf: (item: T) => string, now = new Date()) {
+/** Items in their order, grouped by the reader's day of each one's instant, as Linear's history groups. */
+export function byDay<T>(
+  items: readonly T[],
+  instantOf: (item: T) => string,
+  now = new Date(),
+  timeZone = readerZone(),
+) {
   const groups: { heading: string; items: T[] }[] = [];
   for (const item of items) {
-    const heading = dayHeading(instantOf(item), now);
+    const heading = dayHeading(instantOf(item), now, timeZone);
     const last = groups.at(-1);
     if (last?.heading === heading) last.items.push(item);
     else groups.push({ heading, items: [item] });

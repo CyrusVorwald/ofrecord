@@ -1,4 +1,5 @@
 import type { Applicability, Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
+import { wallTime } from "@ofrecord/schemas/wall-time";
 import { addCalendar, isDateLiteral, parseDay } from "./dates.ts";
 
 /**
@@ -61,9 +62,20 @@ const months = [
   "December",
 ];
 
-/** "3 May 2026", in UTC, without locale dependence. */
-export function formatDate(date: Date): string {
-  return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+/**
+ * An instant as the wall clock of `timeZone` reads it, as if it were UTC; UTC itself, or no zone,
+ * leaves it as it is (wave 7, CMP-3).
+ */
+const inZone = (date: Date, timeZone?: string): Date =>
+  timeZone && timeZone !== "UTC" ? new Date(wallTime(date, timeZone)) : date;
+
+/**
+ * "3 May 2026", without locale dependence: the day in UTC, or in `timeZone`, the case calendar's,
+ * which its deadlines are counted in, so a sentence and the row's deadline name the same day.
+ */
+export function formatDate(date: Date, timeZone?: string): string {
+  const d = inZone(date, timeZone);
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -156,9 +168,12 @@ export const underPolicies = (policies: string[]): string =>
 export const appliesWhen = (name: string, rule: string, policies: string[]): string =>
   `${name} applies when ${rule}${underPolicies(policies)}.`;
 
-/** How a sentence about an act ends: " on 3 May 2026: The reason.", or " on 3 May 2026." with none. */
-export const onDay = (at: Date, reason?: string): string =>
-  ` on ${formatDate(at)}${reason ? `: ${stop(reason)}` : "."}`;
+/**
+ * How a sentence about an act ends: " on 3 May 2026: The reason.", or " on 3 May 2026." with none;
+ * the day in `timeZone`, the case calendar's, when given.
+ */
+export const onDay = (at: Date, reason?: string, timeZone?: string): string =>
+  ` on ${formatDate(at, timeZone)}${reason ? `: ${stop(reason)}` : "."}`;
 
 /** "Purchase request response": how every sentence names a Form's response. */
 export const formResponse = (form: string): string => `${form} response`;
