@@ -4,6 +4,7 @@ import type {
   Authority,
   Check,
   CheckAnswer,
+  ChecksCeiling,
   EvidenceKind,
   FormField,
   HistoryChange,
@@ -197,7 +198,7 @@ export interface References {
 }
 
 export type CheckSetting = Check["setting"];
-export type CheckCeiling = "off" | CheckSetting;
+export type CheckCeiling = ChecksCeiling;
 
 /** The typed-decision adapter as it describes itself (docs/assisted-submission.md, model port). */
 interface CheckModel {
