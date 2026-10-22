@@ -1,12 +1,22 @@
 [
   {
     "changes": [],
-    "opened": [{ "requirement_id": "documents", "at": "2026-09-01T09:00:00.000Z" }]
+    "opened": [
+      {
+        "requirement_id": "documents",
+        "at": "2026-09-01T09:00:00.000Z"
+      }
+    ]
   },
   {
     "changes": [],
     "changed_attributes": ["amount"],
-    "opened": [{ "requirement_id": "legal", "at": "2026-09-01T10:00:00.000Z" }]
+    "opened": [
+      {
+        "requirement_id": "legal",
+        "at": "2026-09-01T10:00:00.000Z"
+      }
+    ]
   },
   {
     "changes": [
@@ -17,8 +27,12 @@
           "id": "delivery",
           "name": "Delivery confirmed",
           "kind": "acknowledgement",
-          "satisfiedBy": { "any": true },
-          "assignment": { "members": ["01990000-0000-7000-8000-000000000004"] }
+          "satisfiedBy": {
+            "any": true
+          },
+          "assignment": {
+            "members": ["01990000-0000-7000-8000-000000000004"]
+          }
         },
         "reason": "The vendor ships in two parts.",
         "sequence": 3,
@@ -37,8 +51,12 @@
           "name": "Budget review",
           "kind": "review",
           "dependsOn": ["documents"],
-          "satisfiedBy": { "any": true },
-          "assignment": { "role": "Finance" },
+          "satisfiedBy": {
+            "any": true
+          },
+          "assignment": {
+            "role": "Finance"
+          },
           "cites": ["procurement-policy"],
           "deadlineHours": 72
         },
@@ -72,7 +90,9 @@
         "by": "01990000-0000-7000-8000-000000000001"
       }
     ],
-    "reassignment": { "actor_ids": ["01990000-0000-7000-8000-000000000003"] }
+    "reassignment": {
+      "actor_ids": ["01990000-0000-7000-8000-000000000003"]
+    }
   },
   {
     "changes": [
@@ -86,7 +106,9 @@
         "by": "01990000-0000-7000-8000-000000000002"
       }
     ],
-    "reassignment": { "actor_ids": null }
+    "reassignment": {
+      "actor_ids": null
+    }
   },
   {
     "changes": [
@@ -107,11 +129,25 @@
           "kind": "review",
           "enforcement": "mandatory",
           "appliesWhen": {
-            "all": [{ "attribute": "amount", "is": [{ "op": ">=", "value": 25000 }] }]
+            "all": [
+              {
+                "attribute": "amount",
+                "is": [
+                  {
+                    "op": ">=",
+                    "value": 25000
+                  }
+                ]
+              }
+            ]
           },
           "dependsOn": ["documents"],
-          "satisfiedBy": { "any": true },
-          "assignment": { "role": "Legal" },
+          "satisfiedBy": {
+            "any": true
+          },
+          "assignment": {
+            "role": "Legal"
+          },
           "cites": ["procurement-policy"]
         },
         "byMigration": true,
@@ -231,13 +267,19 @@
           "name": "Provide the insurance certificate",
           "kind": "submission",
           "description": "Name what the vendor must send before the order goes out.",
-          "satisfiedBy": { "any": true },
-          "assignment": { "role": "Requester" },
+          "satisfiedBy": {
+            "any": true
+          },
+          "assignment": {
+            "role": "Requester"
+          },
           "enforcement": "mandatory"
         },
         "origin": "condition",
         "decisionId": "01990000-0000-7000-8000-0000000000d8",
-        "blocks": { "milestone": "approved" },
+        "blocks": {
+          "milestone": "approved"
+        },
         "sequence": 14,
         "at": "2026-09-05T10:00:00.000Z",
         "by": "01990000-0000-7000-8000-000000000002"
@@ -252,20 +294,135 @@
           "dependsOn": ["legal-condition-1-provide"],
           "distinctFrom": ["legal-condition-1-provide"],
           "outcomes": [
-            { "name": "Accept", "effect": "satisfies" },
-            { "name": "Return", "effect": "returns", "returns": ["legal-condition-1-provide"] }
+            {
+              "name": "Accept",
+              "effect": "satisfies"
+            },
+            {
+              "name": "Return",
+              "effect": "returns",
+              "returns": ["legal-condition-1-provide"]
+            }
           ],
-          "satisfiedBy": { "any": true },
-          "assignment": { "role": "Legal" },
+          "satisfiedBy": {
+            "any": true
+          },
+          "assignment": {
+            "role": "Legal"
+          },
           "enforcement": "mandatory"
         },
         "origin": "condition",
         "decisionId": "01990000-0000-7000-8000-0000000000d8",
-        "blocks": { "milestone": "approved" },
+        "blocks": {
+          "milestone": "approved"
+        },
         "sequence": 14,
         "at": "2026-09-05T10:00:00.000Z",
         "by": "01990000-0000-7000-8000-000000000002"
       }
     ]
+  },
+  {
+    "changes": [],
+    "reminded": {
+      "actor_ids": ["0190a000-0000-7000-8000-0000000000a1"],
+      "roles": ["Finance director"]
+    }
+  },
+  {
+    "changes": [],
+    "deadlines": [
+      {
+        "requirement_id": "budget",
+        "due_at": "2026-09-10T21:00:00.000Z",
+        "due_on": "2026-09-10",
+        "was": {
+          "due_at": "2026-09-08T21:00:00.000Z"
+        }
+      }
+    ]
+  },
+  {
+    "changes": [],
+    "calendar": {
+      "from": null,
+      "to": {
+        "timeZone": "America/New_York",
+        "workingDays": [1, 2, 3, 4, 5],
+        "holidays": "us_federal",
+        "closedDays": ["2026-12-24"]
+      }
+    }
+  },
+  {
+    "changes": [],
+    "uninstalled": {
+      "actor_id": "0190a000-0000-7000-8000-0000000000b1",
+      "app": "Signing desk"
+    }
+  },
+  {
+    "changes": [],
+    "separation_bypassed": {
+      "requirement_id": null
+    }
+  },
+  {
+    "changes": [],
+    "checks": [
+      {
+        "name": "Two quotes",
+        "confidence": 0.92
+      }
+    ]
+  },
+  {
+    "changes": [],
+    "chat": {
+      "platform": "teams",
+      "tenant_id": "9188040d-6c67-4c5b-b112-36a304b66dad",
+      "conversation_id": "19:abc@thread.v2",
+      "activity_id": null,
+      "interaction_id": "f:1",
+      "identity": "connected"
+    }
+  },
+  {
+    "changes": [],
+    "permission": {
+      "rule": {
+        "kind": "rule",
+        "layer": "organization",
+        "id": "0190a000-0000-7000-8000-0000000000c1",
+        "version": 2,
+        "effect": "act"
+      },
+      "matched": [
+        {
+          "kind": "rule",
+          "layer": "organization",
+          "id": "0190a000-0000-7000-8000-0000000000c1",
+          "version": 2,
+          "effect": "act"
+        },
+        {
+          "kind": "mode",
+          "layer": "builtin",
+          "id": "assistant",
+          "version": 1,
+          "effect": "draft"
+        }
+      ]
+    }
+  },
+  {
+    "changes": [],
+    "draft": {
+      "id": "0190a000-0000-7000-8000-0000000000d1",
+      "drafted_via": "mcp:claude",
+      "edited": true,
+      "input_hash": "5f2b0c1e9a3d7b64c8e1f0a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6"
+    }
   }
 ]

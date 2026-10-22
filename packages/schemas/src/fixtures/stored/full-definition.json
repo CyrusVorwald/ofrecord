@@ -1,0 +1,347 @@
+{
+  "schemaVersion": 2,
+  "name": "Purchase request",
+  "intake": "purchase-request",
+  "requirements": [
+    {
+      "kind": "submission",
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Requester"
+      },
+      "id": "documents",
+      "name": "Quote and justification",
+      "requires": {
+        "documents": [
+          {
+            "type": "quote"
+          },
+          {
+            "type": "justification"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "review",
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Finance"
+      },
+      "id": "budget",
+      "name": "Budget review",
+      "dependsOn": ["documents"],
+      "distinctFromSubmitter": true,
+      "cites": ["procurement-policy"],
+      "deadlineHours": 72
+    },
+    {
+      "kind": "review",
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Legal"
+      },
+      "id": "legal",
+      "name": "Legal review",
+      "enforcement": "mandatory",
+      "appliesWhen": {
+        "all": [
+          {
+            "attribute": "amount",
+            "is": [
+              {
+                "op": ">=",
+                "value": 25000
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": ["documents"],
+      "distinctFromSubmitter": true,
+      "cites": ["procurement-policy"],
+      "deadlineBusinessDays": 5
+    },
+    {
+      "kind": "approval",
+      "satisfiedBy": {
+        "any": true
+      },
+      "assignment": {
+        "role": "Approver"
+      },
+      "id": "approval",
+      "name": "Approval",
+      "dependsOn": ["reviewed"],
+      "distinctFrom": ["documents"],
+      "distinctFromSubmitter": true,
+      "cites": ["delegation-of-authority"],
+      "deadlineBusinessDays": 10,
+      "outcomes": [
+        {
+          "name": "Approve",
+          "effect": "satisfies"
+        },
+        {
+          "name": "Return",
+          "effect": "returns",
+          "returns": ["documents"]
+        },
+        {
+          "name": "Reject",
+          "effect": "rejects"
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "review",
+      "name": "Review",
+      "requirements": ["documents", "budget", "legal"],
+      "completesAt": "reviewed"
+    },
+    {
+      "id": "decision",
+      "name": "Decision",
+      "requirements": ["approval"],
+      "entersWhen": "reviewed",
+      "completesAt": "approved"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "reviewed",
+      "name": "Reviewed",
+      "requires": ["documents", "budget", "legal"]
+    },
+    {
+      "id": "approved",
+      "name": "Approved",
+      "requires": ["approval"],
+      "final": "approved"
+    }
+  ],
+  "returnAsks": {
+    "setting": "advise"
+  },
+  "outlines": [
+    {
+      "id": "budget-memo",
+      "kind": "memo",
+      "name": "Budget memo",
+      "requirement": "budget",
+      "facts": ["amount", "vendor"],
+      "sections": [
+        {
+          "heading": "What is being bought",
+          "instruction": "The item, the vendor, and the amount, as the request and the quote state them."
+        },
+        {
+          "heading": "Budget and quotes",
+          "instruction": "Whether the budget covers it, and what the quotes show. Cite the quote."
+        },
+        {
+          "heading": "Open questions",
+          "instruction": "What is still missing or in conflict, and who was asked for it."
+        },
+        {
+          "heading": "Recommendation",
+          "instruction": "Approve, return with asks, or reject, and why."
+        }
+      ]
+    },
+    {
+      "id": "review-minutes",
+      "kind": "minutes",
+      "name": "Review meeting minutes",
+      "sections": [
+        {
+          "heading": "Attendees",
+          "instruction": "Who attended, by name."
+        },
+        {
+          "heading": "Discussed",
+          "instruction": "What was discussed, citing the transcript."
+        },
+        {
+          "heading": "Decided",
+          "instruction": "What was decided, and by whom."
+        },
+        {
+          "heading": "Actions",
+          "instruction": "What each person agreed to do, and by when."
+        }
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "form": "purchase-request",
+      "checks": [
+        {
+          "id": "vendor-named",
+          "name": "Vendor named",
+          "question": "Is the vendor a placeholder rather than a company's name?",
+          "answer": {
+            "type": "yes_no",
+            "expect": "no"
+          },
+          "reads": [
+            {
+              "field": "vendor"
+            }
+          ],
+          "setting": "advise",
+          "advice": "Name the vendor as it appears on the quote."
+        }
+      ]
+    }
+  ],
+  "documentTypes": [
+    {
+      "type": "quote",
+      "checks": [
+        {
+          "reads": [
+            {
+              "document": "quote"
+            },
+            {
+              "field": "vendor"
+            }
+          ],
+          "setting": "advise",
+          "id": "vendor-on-quote",
+          "name": "Vendor on quote",
+          "question": "Is the quote from the vendor the request names?",
+          "answer": {
+            "type": "yes_no"
+          },
+          "advice": "Replace the quote with one from the vendor on the request."
+        },
+        {
+          "reads": [
+            {
+              "document": "quote"
+            }
+          ],
+          "setting": "advise",
+          "id": "quote-amount",
+          "name": "Quoted amount",
+          "question": "What total does the quote ask for?",
+          "answer": {
+            "type": "value",
+            "of": "amount",
+            "compare": {
+              "op": "=",
+              "with": {
+                "field": "amount"
+              }
+            }
+          },
+          "advice": "Replace the quote with one whose total matches the request."
+        }
+      ]
+    }
+  ],
+  "description": "A purchase from a request to an approved order.",
+  "tables": [
+    {
+      "id": "risk",
+      "name": "Vendor risk",
+      "inputs": [
+        {
+          "attribute": "amount"
+        },
+        {
+          "attribute": "vendor"
+        }
+      ],
+      "output": {
+        "name": "Risk",
+        "otherwise": "standard"
+      },
+      "hit": "first",
+      "rules": [
+        {
+          "when": [
+            [
+              {
+                "op": ">=",
+                "value": 100000
+              }
+            ],
+            "-"
+          ],
+          "result": "high",
+          "reason": "Purchases of 100,000 or more need legal review."
+        },
+        {
+          "when": [
+            [
+              {
+                "op": ">=",
+                "value": 25000
+              }
+            ],
+            ["new"]
+          ],
+          "result": "high",
+          "reason": "New vendors at 25,000 or more need legal review."
+        },
+        {
+          "when": ["-", ["known"]],
+          "result": "low"
+        }
+      ]
+    }
+  ],
+  "impact": {
+    "onFactChange": "keep",
+    "perRequirement": {
+      "documents": {
+        "onEvidenceSuperseded": "reconfirm"
+      }
+    }
+  },
+  "keyFacts": ["amount"],
+  "reminders": {
+    "firstAfterDays": 2,
+    "everyDays": 3,
+    "warnBeforeDays": 1,
+    "max": 4
+  },
+  "meetings": {
+    "capture": "notes",
+    "ai": "off",
+    "captureRules": [
+      {
+        "id": "outside-guests",
+        "version": 2,
+        "name": "Outside guests",
+        "when": {
+          "outside_attendees": true
+        },
+        "action": "confirm"
+      }
+    ]
+  },
+  "retention": [
+    {
+      "class": "case_file",
+      "citation": "GRS 1.2, item 020"
+    },
+    {
+      "class": "personal_notes",
+      "citation": "Agency schedule N1-1",
+      "days": 30
+    }
+  ]
+}
