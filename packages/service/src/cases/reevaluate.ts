@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type Fact, historyCommand, run } from "@ofrecord/engine";
+import { type Fact, historyCommand, run, type WorkingCalendar } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { caseUpdated, retitleCases } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -29,52 +29,73 @@ export async function reevaluateCase(
   const loaded = await loadCase(ctx, { caseId, forUpdate: true });
   const retitled = await retitleCases(ctx.tx, loaded.row.record_id, sql`id = ${caseId}`);
   ctx.emit(caseUpdated(retitled, ["title"]));
-  const planned = await plan(ctx, loaded, changed);
+  const planned = plan(loaded, changed);
   if (!planned) return;
-  const { result, relevant, now } = planned;
-  if (!result.changed) {
-    if (asksPartyOf(loaded, relevant)) await repairProjections(ctx, scopeOf(ctx), caseId);
-    return;
-  }
-  await persistResult({
-    ctx,
-    loaded,
-    result,
-    historyId: uuidv7(),
-    processVersionId: loaded.row.process_version_id,
-    command: historyCommand("reevaluate"),
-    now,
-  });
+  const result = await reevaluateAsSystem(ctx, loaded, planned);
+  if (result && !result.changed && asksPartyOf(loaded, planned.changedAttributes))
+    await repairProjections(ctx, scopeOf(ctx), caseId);
 }
 
 type Loaded = Awaited<ReturnType<typeof loadCase>>;
 
-/** The engine's re-evaluation of a loaded Case, or null when there is none to make. */
-async function plan(
+/**
+ * The System's re-evaluation of a loaded Case (docs/case-model.md, `reevaluate`): run by the engine
+ * at the instant just after the Case's latest entry when the clock is not later, from `before`
+ * (the state, unless the changed values' earlier ones), and persisted when it changed anything,
+ * unless `dryRun`. One for a Record's change, a recount onto another calendar, and an App's
+ * uninstall; the caller loads the Case, under its row lock when it writes. Null for an ended Case;
+ * one the engine refuses throws, which fails the job.
+ */
+export async function reevaluateAsSystem(
   ctx: OperationContext,
   loaded: Loaded,
-  changed: readonly [attribute: string, previous: Fact][],
+  input: {
+    before?: Loaded["state"];
+    changedAttributes?: string[];
+    calendar?: WorkingCalendar | null;
+    uninstalled?: { actorId: string; name: string };
+  },
+  options: { dryRun?: boolean } = {},
 ) {
   if (loaded.row.final_state !== null) return null;
-  const previous = Object.fromEntries(changed);
-  const relevant = changed.map(([s]) => s).filter((s) => s in loaded.state.facts);
-  if (changed.length > 0 && relevant.length === 0) return null;
+  const { before = loaded.state, changedAttributes = [], ...rest } = input;
   const now = await entryInstant(ctx.tx, loaded.row.id, ctx.clock.now());
-  const before = {
-    ...loaded.state,
-    facts: {
-      ...loaded.state.facts,
-      ...Object.fromEntries(relevant.map((s) => [s, previous[s] ?? null])),
-    },
-  };
   const result = run(
     before,
-    { command: "reevaluate", facts: loaded.state.facts, changedAttributes: relevant },
+    { command: "reevaluate", facts: loaded.state.facts, changedAttributes, ...rest },
     { id: ctx.actor.id, kind: "system", permissions: [] },
     now,
   );
   if (!result.ok) throw new Error(`The re-evaluation was refused: ${result.refusal.message}`);
-  return { result, relevant, now };
+  if (result.changed && !options.dryRun)
+    await persistResult({
+      ctx,
+      loaded,
+      result,
+      historyId: uuidv7(),
+      processVersionId: loaded.row.process_version_id,
+      command: historyCommand("reevaluate"),
+      now,
+    });
+  return result;
+}
+
+/**
+ * What a Record's change asks of a loaded Case: the changed Attributes it reads, and the state with
+ * their earlier values; null when it reads none of them.
+ */
+function plan(loaded: Loaded, changed: readonly [attribute: string, previous: Fact][]) {
+  const previous = Object.fromEntries(changed);
+  const changedAttributes = changed.map(([s]) => s).filter((s) => s in loaded.state.facts);
+  if (changed.length > 0 && changedAttributes.length === 0) return null;
+  const before = {
+    ...loaded.state,
+    facts: {
+      ...loaded.state.facts,
+      ...Object.fromEntries(changedAttributes.map((s) => [s, previous[s] ?? null])),
+    },
+  };
+  return { before, changedAttributes };
 }
 
 /** Whether a changed Attribute is one a Party assignment reads, which asks the new Party's people. */
@@ -96,9 +117,9 @@ export async function previewReevaluation(
   changed: readonly [attribute: string, previous: Fact][],
 ): Promise<{ undoes: boolean; asksParty: boolean }> {
   const loaded = await loadCase(ctx, { caseId });
-  const planned = await plan(ctx, loaded, changed);
-  if (!planned) return { undoes: false, asksParty: false };
-  const { result, relevant } = planned;
+  const planned = plan(loaded, changed);
+  const result = planned && (await reevaluateAsSystem(ctx, loaded, planned, { dryRun: true }));
+  if (!planned || !result) return { undoes: false, asksParty: false };
   const reconfirming = (e: typeof result.after) =>
     e.requirements.filter((r) => r.status === "needs_reconfirmation").length;
   return {
@@ -106,6 +127,6 @@ export async function previewReevaluation(
       result.changed &&
       (result.supersededDecisionIds.length > 0 ||
         reconfirming(result.after) > reconfirming(result.before)),
-    asksParty: asksPartyOf(loaded, relevant),
+    asksParty: asksPartyOf(loaded, planned.changedAttributes),
   };
 }

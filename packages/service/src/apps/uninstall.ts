@@ -1,10 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { historyCommand, run } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { entryInstant } from "../cases/instant.ts";
 import { loadCase } from "../cases/load-state.ts";
-import { persistResult } from "../cases/persist.ts";
+import { reevaluateAsSystem } from "../cases/reevaluate.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { caseFailure } from "../jobs/kinds/rebuild-projections.ts";
 import { asSystem } from "../permissions.ts";
@@ -103,28 +101,9 @@ async function repairCase(
   input: { case_id: string; actor_id: string; name: string },
 ): Promise<void> {
   const loaded = await loadCase(ctx, { caseId: input.case_id, forUpdate: true });
-  if (loaded.row.final_state !== null) return;
-  const now = await entryInstant(ctx.tx, input.case_id, ctx.clock.now());
-  const result = run(
-    loaded.state,
-    {
-      command: "reevaluate",
-      facts: loaded.state.facts,
-      changedAttributes: [],
-      uninstalled: { actorId: input.actor_id, name: input.name },
-    },
-    { id: ctx.actor.id, kind: "system", permissions: [] },
-    now,
-  );
-  if (!result.ok) throw new Error(`The repair was refused: ${result.refusal.message}`);
-  await persistResult({
-    ctx,
-    loaded,
-    result,
-    historyId: uuidv7(),
-    processVersionId: loaded.row.process_version_id,
-    command: historyCommand("reevaluate"),
-    now,
+  // The engine marks any re-evaluation carrying `uninstalled` as changed, so it is always recorded.
+  await reevaluateAsSystem(ctx, loaded, {
+    uninstalled: { actorId: input.actor_id, name: input.name },
   });
 }
 
