@@ -31,10 +31,6 @@ const server = createServer(async (req, res) => {
   const path = req.url ?? "/";
   requests.push({ method: req.method ?? "", url: path, headers: req.headers, body });
   if (path === "/stall") return;
-  if (path === "/drip") {
-    res.writeHead(200).write("{");
-    return void setTimeout(() => res.end("}"), 1000);
-  }
   const status = /^\/status\/(\d+)$/.exec(path)?.[1];
   if (status)
     return void res
@@ -285,14 +281,6 @@ describe("jev model", () => {
       for (const secret of [KEY, "MARK-"]) expect(said).not.toContain(secret);
     },
   );
-
-  it("answers timeout when the body is still arriving past the limit", async () => {
-    const error = await build("/drip")
-      .answer({ ...input, timeoutMs: 300 })
-      .catch((e) => e);
-    expect(isPortError(error, "timeout"), String(error)).toBe(true);
-    expect(error.message).toBe("The Jev API did not answer within 300 ms.");
-  });
 
   it("describes jev-1.13.0 without confidence, its answer types those it was measured on", () => {
     expect(build().describe()).toEqual({

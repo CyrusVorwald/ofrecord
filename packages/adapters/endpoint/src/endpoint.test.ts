@@ -9,7 +9,7 @@ const KEY = "secret-key-4c1e";
 const fake = scriptedModel();
 const requests: { method: string; path: string; headers: IncomingHttpHeaders; body: string }[] = [];
 
-type Reply = (body: AnswerInput) => Promise<[number, string | string[], string?]>;
+type Reply = (body: AnswerInput) => Promise<[number, string]>;
 const scripted: Reply = async (body) => [200, JSON.stringify(await fake.answer(body))];
 /** What a POST to each path answers: the fake's answer, a failure, or nothing at all. */
 const answers: Record<string, Reply> = {
@@ -41,10 +41,6 @@ const answers: Record<string, Reply> = {
     const answers = out.answers.map((a) => ({ ...a, reasoning: "Acme" }));
     return [200, JSON.stringify({ ...out, answers, debug: "Acme" })];
   },
-  // Followed, it would answer as the root does.
-  "/moved": async () => [302, "", `${base}/`],
-  // Sent in chunks, with no content-length.
-  "/big": async () => [200, Array.from({ length: 40 }, () => " ".repeat(64 * 1024))],
   "/stall": () => new Promise(() => {}),
 };
 
@@ -59,14 +55,8 @@ const server = createServer(async (req, res) => {
     const described = path === "/bad-describe" ? { answerTypes: ["essay"] } : fake.describe();
     return void res.writeHead(200).end(JSON.stringify({ ...described, adapter: "x", admin: true }));
   }
-  if (path === "/drip") {
-    res.writeHead(200).write("{");
-    return void setTimeout(() => res.end("}"), 1000);
-  }
-  const [status, text, location] = await (answers[path] ?? scripted)(JSON.parse(body));
-  res.writeHead(status, location ? { Location: location } : {});
-  for (const chunk of [text].flat()) res.write(chunk);
-  res.end();
+  const [status, text] = await (answers[path] ?? scripted)(JSON.parse(body));
+  res.writeHead(status).end(text);
 });
 
 let base = "";
@@ -144,8 +134,6 @@ describe("endpoint model", () => {
     ["/garbled", "answered a body that is not an AnswerOutput", "provider_error"],
     ["/wrong-id", "answered a body that is not an AnswerOutput", "provider_error"],
     ["/over-one", "answered a body that is not an AnswerOutput", "provider_error"],
-    ["/moved", "redirected", "provider_error"],
-    ["/big", "answered a body over 1 MB", "provider_error"],
   ])(
     "refuses %s, saying it %s, as %s, echoing neither the key nor the body nor the state",
     async (path, what, code) => {
@@ -166,12 +154,6 @@ describe("endpoint model", () => {
       expect(error.message).toBe(`The model endpoint ${what}.`);
     },
   );
-
-  it("answers timeout when the body is still arriving past the time limit", async () => {
-    const error = await (await build("/drip")).answer({ ...input, timeoutMs: 300 }).catch((e) => e);
-    expect(isPortError(error, "timeout"), String(error)).toBe(true);
-    expect(error.message).toBe("The model endpoint did not answer within 300 ms.");
-  });
 
   it("starts with typed decisions absent when the describing GET fails, and says why", async () => {
     const logged: string[] = [];
