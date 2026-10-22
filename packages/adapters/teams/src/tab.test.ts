@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { type ChatCard, isPortError } from "@ofrecord/ports";
 import { type ChatFixture, chatContract } from "@ofrecord/ports/testing";
-import { generateKeyPair, SignJWT } from "jose";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FAKE_TEAMS_PATH, fakeTeams } from "./fake.ts";
 import { applicationIdUri, teamsTab } from "./tab.ts";
@@ -59,7 +59,9 @@ afterAll(() => {
   server.close();
 });
 
-const clock = { now: () => new Date() };
+/** Real time, moved on by `later` so a test can pass the five minutes between key reads. */
+let ahead = 0;
+const clock = { now: () => new Date(Date.now() + ahead) };
 const audience = applicationIdUri(PUBLIC, APP_ID);
 /** A single sign-on token the fake Teams issues for `asked`. */
 const sso = async (asked: Json) =>
@@ -219,6 +221,37 @@ describe("the Teams tab", () => {
       });
     }
     keyScript = [];
+  });
+
+  it("signs in with a key Entra rotated in since its keys were read, reading them once more", async () => {
+    const { publicKey, privateKey } = await generateKeyPair("RS256");
+    const before = { ...(await exportJWK(publicKey)), kid: "before", alg: "RS256", use: "sig" };
+    const tab = port().tab;
+    if (!tab) throw new Error("no tab");
+    const signed = await new SignJWT({ tid: TENANT, oid: "oid-ada", scp: "access_as_user" })
+      .setProtectedHeader({ alg: "RS256", kid: "before" })
+      .setIssuer(`${fake.cloud.loginEndpoint}/${TENANT}/v2.0`)
+      .setAudience(audience)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+    // Entra publishes the old key alone, then the fake's own key once it has rotated.
+    keyScript = [Response.json({ keys: [before] })];
+    expect(await tab.signIn(signed)).toMatchObject({ userId: "oid-ada" });
+    ahead = 6 * 60 * 1000;
+    try {
+      const rotated = await sso({ tenantId: TENANT, userId: "oid-ada", audience });
+      expect(await tab.signIn(rotated)).toMatchObject({ userId: "oid-ada" });
+    } finally {
+      ahead = 0;
+    }
+  });
+
+  it("refuses a card with no page to open as invalid_input, since an entry must open the tab somewhere", async () => {
+    const closed = { ...card, actions: card.actions.filter((a) => a.kind !== "open") };
+    await expect(
+      port().post({ user: { tenantId: TENANT, userId: "oid-ada" } }, closed),
+    ).rejects.toSatisfy((e) => isPortError(e, "invalid_input"));
+    expect(script).toEqual([]);
   });
 
   // The sign-in itself is the chat contract's tab case.
