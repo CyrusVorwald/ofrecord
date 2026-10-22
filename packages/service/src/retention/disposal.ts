@@ -32,9 +32,16 @@ interface MeetingRow {
   definition: unknown;
 }
 
-/** The rule in force for a class on a Meeting: its first Case's Process version's, else the default. */
-const ruleOf = (m: MeetingRow, cls: RetentionClass) =>
-  retentionRuleFor(ProcessDefinition.safeParse(m.definition).data?.retention, cls);
+/**
+ * The rule in force for a class on a Meeting: its first Case's Process version's, else the default.
+ * Both classes this job removes keep material for a number of days, never with the Case, so a rule
+ * without one is a broken schedule, not a default to fill in.
+ */
+function ruleOf(m: MeetingRow, cls: "intermediary_transcript" | "personal_notes") {
+  const rule = retentionRuleFor(ProcessDefinition.safeParse(m.definition).data?.retention, cls);
+  if (rule.days === null) throw new Error(`The retention rule for ${cls} names no period.`);
+  return { ...rule, days: rule.days };
+}
 
 /** Every Meeting of the Organization with the Process version of its first Case, if any. */
 const meetingsOf = (ctx: OperationContext) =>
@@ -73,7 +80,7 @@ async function disposeTranscript(ctx: OperationContext, m: MeetingRow): Promise<
   const due = transcriptDisposalAt({
     minutesSentAt: m.minutes_sent_at,
     meetingAt: m.starts_at,
-    days: rule.days ?? 30,
+    days: rule.days,
   });
   if (due > ctx.now) return false;
   const disposed = await one<{ id: string | null }>(
@@ -87,7 +94,7 @@ async function disposeTranscript(ctx: OperationContext, m: MeetingRow): Promise<
 /** Removes a Meeting's notes their writers deleted `days` ago or more, each unless held. */
 async function disposeNotes(ctx: OperationContext, m: MeetingRow): Promise<boolean> {
   const rule = ruleOf(m, "personal_notes");
-  const before = new Date(ctx.now.getTime() - (rule.days ?? 30) * DAY_MS);
+  const before = new Date(ctx.now.getTime() - rule.days * DAY_MS);
   const disposed = await one<{ id: string | null }>(
     ctx.tx,
     sql`SELECT dispose_deleted_notes(${uuidv7()}, ${m.id}, ${before}, 'personal_notes', ${rule.citation}) AS id`,
@@ -102,7 +109,10 @@ export const disposeMaterial = defineJobKind({
   key: (_p, scope) => `${DISPOSAL_JOB}:${dayOf(scope.now)}`,
   maxAttempts: 3,
   leaseSeconds: 300,
-  /** A disposal that keeps failing is raised to the records officers: nothing was removed. */
+  /**
+   * A disposal that keeps failing is raised to the records officers: the material of some Meetings
+   * was not removed, though every other Meeting's was.
+   */
   async failure(ctx) {
     return {
       title: jobFailure.name("Disposal by schedule"),
