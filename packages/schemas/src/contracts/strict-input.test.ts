@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { z } from "zod";
+import { z } from "zod";
 import { contracts } from "./index.ts";
 
 type Schema = z.core.$ZodType;
@@ -53,19 +53,28 @@ function looseObjects(root: Schema): string[] {
  * rather than having its request recorded as something else.
  */
 describe("strict input", () => {
-  it.each(contracts.map((c) => [c.name, c] as const))(
-    "%s refuses a field it does not know",
-    (_, c) => {
-      const parsed = c.input.safeParse({ onBehalfOf: "x" });
-      expect(parsed.success).toBe(false);
-      expect(parsed.error?.issues).toContainEqual(
-        expect.objectContaining({ code: "unrecognized_keys", keys: ["onBehalfOf"], path: [] }),
+  // One loop through the public parse, which a walk of zod's internals would miss for an input
+  // that is no object at its root; a failure still names each contract.
+  it("refuses, in every input, a field it does not know", () => {
+    const keeps = contracts.filter((c) => {
+      const issues = c.input.safeParse({ onBehalfOf: "x" }).error?.issues ?? [];
+      return !issues.some(
+        (i) =>
+          i.code === "unrecognized_keys" && i.path.length === 0 && i.keys.includes("onBehalfOf"),
       );
-    },
-  );
+    });
+    expect(keeps.map((c) => c.name)).toEqual([]);
+  });
 
   it("holds every object in every input strict, nested ones too", () => {
     const loose = contracts.flatMap((c) => looseObjects(c.input).map((path) => `${c.name}${path}`));
     expect(loose).toEqual([]);
+  });
+
+  // The walk reads zod's internals, so it must find a loose object where one is, or it passes by
+  // finding nothing after a zod upgrade.
+  it("finds a loose object at the root and nested", () => {
+    expect(looseObjects(z.object({ a: z.object({}).loose() }))).toEqual(["(input)", ".a"]);
+    expect(looseObjects(z.strictObject({ a: z.strictObject({}) }))).toEqual([]);
   });
 });
