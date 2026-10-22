@@ -233,15 +233,18 @@ export function memoryCalendarFixture(
       grants.add(refreshToken);
       return { account, refreshToken, scopes: ["Calendars.Read"] };
     },
-    async events({ refreshToken, from, to }) {
-      if (!grants.has(refreshToken)) throw new PortError("access_revoked", "The grant ended.");
-      const inRange = events.filter(
-        (e) => e.startsAt >= from.toISOString() && e.startsAt < to.toISOString(),
+    async events({ grant, from, to }) {
+      if (!grants.has(grant.refreshToken))
+        throw new PortError("access_revoked", "The grant ended.");
+      // Each read rotates the refresh token and ends the one it replaced, as Entra may.
+      grants.delete(grant.refreshToken);
+      const next = `refresh-${randomUUID()}`;
+      grants.add(next);
+      grant.rotated?.(next);
+      const overlaps = events.filter(
+        (e) => e.endsAt > from.toISOString() && e.startsAt < to.toISOString(),
       );
-      return {
-        events: [...inRange].sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-        refreshToken,
-      };
+      return [...overlaps].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     },
   };
   return {

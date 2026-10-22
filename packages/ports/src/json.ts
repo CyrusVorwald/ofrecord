@@ -23,7 +23,11 @@ export const jsonAt = (v: unknown, ...path: string[]): unknown =>
  * missing or mistyped one fails here, at the boundary, as `provider_error` naming `who` (never the
  * body), and not later as the text "undefined" or an Invalid Date.
  */
-export function vendorShape<S extends z.ZodType>(schema: S, value: unknown, who: string): z.output<S> {
+export function vendorShape<S extends z.ZodType>(
+  schema: S,
+  value: unknown,
+  who: string,
+): z.output<S> {
   const read = schema.safeParse(value);
   if (!read.success)
     throw new PortError("provider_error", `The ${who} answered a body OfRecord cannot read.`);

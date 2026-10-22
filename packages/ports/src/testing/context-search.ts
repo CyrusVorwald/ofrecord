@@ -1,22 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { ContextSearchPort } from "../context-search.ts";
-import {
-  type ContextCandidate,
-  type ContextGrant,
-  contextCandidateKinds,
-} from "../context-source.ts";
+import { type ContextCandidate, contextCandidateKinds } from "../context-source.ts";
+import type { RefreshGrant } from "../delegated.ts";
 import { isPortError, PortError } from "../errors.ts";
 import { expectCandidate } from "./context-source.ts";
 
 export interface ContextSearchFixture {
   port: ContextSearchPort;
   /** A grant of a person who can read what `query` finds. */
-  grant: ContextGrant;
+  grant: RefreshGrant;
   /** A query that finds at least one lead in `source`, and one in another app it covers. */
   query: string;
   source: string;
   /** A grant the provider no longer takes. */
-  ended: ContextGrant;
+  ended: RefreshGrant;
   /** Deletes everything `query` finds in the app. */
   remove(): Promise<void>;
 }
@@ -98,7 +95,7 @@ export function memoryContextSearch(
   const live = options.refreshToken ?? "refresh-search";
   const searches: string[] = [];
   const held = { items };
-  const use = (grant: ContextGrant) => {
+  const use = (grant: RefreshGrant) => {
     if (grant.refreshToken !== live) throw new PortError("access_revoked", "That grant ended.");
   };
   return {

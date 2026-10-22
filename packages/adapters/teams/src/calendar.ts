@@ -39,6 +39,7 @@ function eventOf(e: Record<string, unknown>): CalendarEvent {
     title: textOf(e.subject) ?? "",
     startsAt: graphInstant(e.start)?.toISOString() ?? "",
     endsAt: graphInstant(e.end)?.toISOString() ?? "",
+    allDay: e.isAllDay === true,
     joinUrl: textOf(jsonAt(e, "onlineMeeting", "joinUrl")) ?? null,
     attendees: listOf(e.attendees).flatMap((a) => {
       const email = textOf(jsonAt(a, "emailAddress", "address"));
@@ -53,12 +54,13 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
   return {
     ...signIn,
 
-    async events({ refreshToken, from, to }) {
-      const granted = await refresh(refreshToken);
+    async events({ grant, from, to }) {
+      const granted = await refresh(grant.refreshToken);
+      if (granted.refreshToken !== grant.refreshToken) grant.rotated?.(granted.refreshToken);
       const view = authorizationUrl(`${cloud.graph}/v1.0/me/calendarView`, {
         startDateTime: from.toISOString(),
         endDateTime: to.toISOString(),
-        $select: "id,subject,start,end,onlineMeeting,attendees",
+        $select: "id,subject,start,end,isAllDay,onlineMeeting,attendees",
         $orderby: "start/dateTime",
         $top: "100",
       });
@@ -72,8 +74,7 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
         view,
         CALENDAR_PAGES,
       );
-      const events = listed.map(eventOf).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-      return { events, refreshToken: granted.refreshToken };
+      return listed.map(eventOf).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     },
   };
 }

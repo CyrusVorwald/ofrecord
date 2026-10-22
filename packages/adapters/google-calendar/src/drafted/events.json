@@ -46,6 +46,14 @@
       "summary": "Site visit",
       "start": { "date": "2026-10-21" },
       "end": { "date": "2026-10-22" }
+    },
+    {
+      "kind": "calendar#event",
+      "id": "later0001",
+      "status": "confirmed",
+      "summary": "Annual audit kickoff",
+      "start": { "dateTime": "2027-03-01T15:00:00Z" },
+      "end": { "dateTime": "2027-03-01T16:00:00Z" }
     }
   ]
 }

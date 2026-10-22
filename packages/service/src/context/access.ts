@@ -1,8 +1,8 @@
 import {
   type ContextAccess,
-  type ContextGrant,
   type ContextSourcePort,
   isPortError,
+  type RefreshGrant,
 } from "@ofrecord/ports";
 import {
   type ContextSource,
@@ -113,7 +113,7 @@ export async function grantFor(
   provider: string,
   operation: string,
 ): Promise<{
-  grant: ContextGrant;
+  grant: RefreshGrant;
   account: string;
   /** The scopes the grant holds, which say the apps it serves. */
   scopes: string[];

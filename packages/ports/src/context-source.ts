@@ -5,7 +5,7 @@
  * reads. What it answers is written by the service's one writer, never by the adapter.
  */
 
-import type { DelegatedSignIn } from "./calendar.ts";
+import type { DelegatedSignIn, RefreshGrant } from "./delegated.ts";
 
 /** The kinds an item may be; equal to `@ofrecord/schemas` context.ts `contextKinds`. */
 export const contextCandidateKinds = [
@@ -58,22 +58,13 @@ export interface ContextAttachment {
 }
 
 /**
- * A person's own grant at the app (their mailbox), sealed by the caller. `rotated` is told the
- * refresh token the provider answered in its place, so the caller keeps the newest.
- */
-export interface ContextGrant {
-  refreshToken: string;
-  rotated?(refreshToken: string): void;
-}
-
-/**
  * Whose access a read uses: a person's own grant (a port with `signIn`), or the app's own in a
  * tenant whose administrator consented, scoped there to named mailboxes, teams, or chats. A read
  * by link with the app's own access names `member`, the reader's own account id at the app's
  * provider, which a port that `checksMember` finds among the chat's or team's members first.
  */
 export type ContextAccess =
-  | { grant: ContextGrant }
+  | { grant: RefreshGrant }
   | { tenantId: string; mailbox?: string; member?: string };
 
 /** One file's bytes. */

@@ -159,11 +159,16 @@ async function readConnection(ctx: Ctx, c: ConnectionRow, from: Date, to: Date):
   const port = portOf(ctx, provider);
   if (!port) return { provider, unreachable: true };
   try {
-    const refreshToken = await refreshTokenOf(ctx.ports.kms, "calendar", ctx.actor.id, c);
-    const read = await port.events({ refreshToken, from, to });
-    if (read.refreshToken !== refreshToken)
-      await keepRotated(ctx.tx, ctx.ports.kms, "calendar", ctx.actor.id, c, read.refreshToken);
-    return { provider, events: read.events };
+    let rotated: string | undefined;
+    const grant = {
+      refreshToken: await refreshTokenOf(ctx.ports.kms, "calendar", ctx.actor.id, c),
+      rotated: (next: string) => {
+        rotated = next;
+      },
+    };
+    const events = await port.events({ grant, from, to });
+    if (rotated) await keepRotated(ctx.tx, ctx.ports.kms, "calendar", ctx.actor.id, c, rotated);
+    return { provider, events };
   } catch (error) {
     if (isPortError(error, "access_revoked")) await endConnection(ctx.tx, c.id, ctx.now);
     return { provider, unreachable: true };

@@ -1,17 +1,23 @@
 import {
+  accessTokenOf,
   authorizationUrl,
   type CalendarEvent,
-  type CalendarGrant,
   type CalendarPort,
   calendarRefusal,
+  type DelegatedGrant,
+  type HeldToken,
+  heldToken,
   idTokenClaims,
   isJsonObject,
   jsonAt,
   PortError,
+  type RefreshGrant,
   textOf,
   tokenGrant,
   vendorClient,
+  vendorShape,
 } from "@ofrecord/ports";
+import { z } from "zod";
 import type { GoogleHosts } from "./hosts.ts";
 
 /**
@@ -41,9 +47,16 @@ const SCOPES = [
 ] as const;
 
 const SIGN_IN = "Google sign-in service";
+const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly";
+/** An events list is read to 10 pages of 100, far past what 14 days hold. */
+const EVENT_PAGES = 10;
 type Json = Record<string, unknown>;
 const listOf = (v: unknown) => (Array.isArray(v) ? v.filter(isJsonObject) : []);
 const text = (v: unknown): string | null => textOf(v) ?? null;
+const clock = { now: () => new Date() };
+
+/** What the adapter relies on in an event: its id. */
+const Event = z.looseObject({ id: z.string().min(1) });
 
 const TEAMS_LINK =
   /https:\/\/(?:teams\.microsoft\.com|teams\.cloud\.microsoft|gov\.teams\.microsoft\.us|dod\.teams\.microsoft\.us)\/l\/meetup-join\/[^\s"<>]+/;
@@ -66,10 +79,12 @@ const instant = (v: unknown) => {
 function eventOf(e: Json): CalendarEvent {
   const attendees = listOf(e.attendees);
   return {
-    id: String(e.id),
+    id: vendorShape(Event, e, "Google Calendar API").id,
     title: text(e.summary) ?? "",
     startsAt: instant(e.start),
     endsAt: instant(e.end),
+    // Google names an all-day event by `date` alone, never a `dateTime`.
+    allDay: !text(jsonAt(e.start, "dateTime")) && Boolean(text(jsonAt(e.start, "date"))),
     joinUrl: joinUrlOf(e),
     attendees: attendees
       .filter((a) => text(a.email))
@@ -88,6 +103,38 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
     timeoutMs: 10_000,
     refusal: calendarRefusal,
   });
+  /**
+   * The access token per refresh token, held for its `expires_in` (`heldToken`), so a read does
+   * not first ask Google for a token. Google answers a new refresh token only rarely; when it does,
+   * the grant whose read renewed is told.
+   */
+  const held = new Map<string, { grant: RefreshGrant; token: HeldToken<string> }>();
+  const accessFor = (grant: RefreshGrant) => {
+    let entry = held.get(grant.refreshToken);
+    if (!entry) {
+      if (held.size > 500) held.clear();
+      const asked = grant.refreshToken;
+      const made: { grant: RefreshGrant; token: HeldToken<string> } = {
+        grant,
+        token: heldToken(
+          async () => {
+            const answered = await token(
+              { grant_type: "refresh_token", refresh_token: asked },
+              "refresh",
+            );
+            const rotated = text(answered.refresh_token);
+            if (rotated && rotated !== asked) made.grant.rotated?.(rotated);
+            return accessTokenOf(answered, SIGN_IN, Date.now());
+          },
+          { advisoryMs: 60_000, mandatoryMs: 60_000, clock },
+        ),
+      };
+      entry = made;
+      held.set(asked, entry);
+    }
+    entry.grant = grant;
+    return entry.token.get();
+  };
 
   return {
     provider: "google",
@@ -108,7 +155,7 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
         login_hint: loginHint,
       }),
 
-    async exchange({ code, verifier, redirectUri }): Promise<CalendarGrant> {
+    async exchange({ code, verifier, redirectUri }): Promise<DelegatedGrant> {
       const answered = await token(
         {
           grant_type: "authorization_code",
@@ -118,15 +165,23 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
         },
         "code",
       );
-      const account = text(idTokenClaims(answered.id_token).email);
+      const claims = idTokenClaims(answered.id_token);
+      const account = text(claims.email);
+      const subject = text(claims.sub);
       const refreshToken = text(answered.refresh_token);
       if (!(account && refreshToken))
         throw new PortError("provider_error", "Google's sign-in service answered no account.");
-      return { account, refreshToken, scopes: String(answered.scope ?? "").split(" ") };
+      const scopes = String(answered.scope ?? "").split(" ");
+      // A person or an administrator can grant less than was asked; without the calendar there is
+      // nothing to read, so the connection is refused rather than shown as connected.
+      if (!scopes.includes(CALENDAR_SCOPE))
+        throw new PortError("invalid_input", "Google did not let OfRecord read the calendar.");
+      return { account, refreshToken, scopes, ...(subject ? { subject } : {}) };
     },
 
     // Google's revocation endpoint ends the grant and every token from it (RFC 7009).
     async revoke(refreshToken) {
+      held.delete(refreshToken);
       await signIn.ok(`${hosts.oauth}/revoke`, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -134,28 +189,29 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
       });
     },
 
-    async events({ refreshToken, from, to }) {
-      const answered = await token(
-        { grant_type: "refresh_token", refresh_token: refreshToken },
-        "refresh",
-      );
-      const url = authorizationUrl(`${hosts.calendar}/calendar/v3/calendars/primary/events`, {
-        timeMin: from.toISOString(),
-        timeMax: to.toISOString(),
-        singleEvents: "true",
-        orderBy: "startTime",
-        maxResults: "100",
-      });
-      const read = (
-        await calendar.ok(url, {
-          headers: { authorization: `Bearer ${String(answered.access_token)}` },
-        })
-      ).json();
-      const events = listOf(jsonAt(read, "items"))
+    async events({ grant, from, to }) {
+      const headers = { authorization: `Bearer ${await accessFor(grant)}` };
+      const items: Json[] = [];
+      let pageToken: string | null = null;
+      // Every page of the list, following `nextPageToken` to a cap.
+      for (let page = 0; page < EVENT_PAGES; page += 1) {
+        const url = authorizationUrl(`${hosts.calendar}/calendar/v3/calendars/primary/events`, {
+          timeMin: from.toISOString(),
+          timeMax: to.toISOString(),
+          singleEvents: "true",
+          orderBy: "startTime",
+          maxResults: "100",
+          ...(pageToken ? { pageToken } : {}),
+        });
+        const read = (await calendar.ok(url, { headers })).json();
+        items.push(...listOf(read.items));
+        pageToken = text(read.nextPageToken);
+        if (!pageToken) break;
+      }
+      return items
         .filter((e) => e.status !== "cancelled")
         .map(eventOf)
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-      return { events, refreshToken: text(answered.refresh_token) ?? refreshToken };
     },
   };
 }

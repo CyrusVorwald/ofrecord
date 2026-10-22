@@ -63,12 +63,18 @@ export function fakeGoogle(publicUrl: string): {
     access.add(bearer);
     const refresh = form.get("refresh_token") ?? `1//${randomUUID()}`;
     refreshes.set(refresh, account);
-    const claims = b64url(JSON.stringify({ email: account, email_verified: true }));
+    const claims = b64url(
+      JSON.stringify({ sub: `google-${account}`, email: account, email_verified: true }),
+    );
+    // An account whose address begins `limited` unticks the calendar on the consent page.
+    const calendar = account.startsWith("limited")
+      ? ""
+      : " https://www.googleapis.com/auth/calendar.events.readonly";
     return json({
       access_token: bearer,
       expires_in: 3599,
       token_type: "Bearer",
-      scope: "openid https://www.googleapis.com/auth/calendar.events.readonly email",
+      scope: `openid${calendar} email`,
       ...(form.get("grant_type") === "refresh_token"
         ? {}
         : { refresh_token: refresh, id_token: `${b64url('{"alg":"none"}')}.${claims}.` }),
@@ -82,7 +88,13 @@ export function fakeGoogle(publicUrl: string): {
     const to = url.searchParams.get("timeMax") ?? "9999";
     const at = (e: (typeof drafted.items)[number]) =>
       new Date(e.start.dateTime ?? e.start.date ?? 0).toISOString();
-    return json({ ...drafted, items: drafted.items.filter((e) => at(e) >= from && at(e) < to) });
+    // Pages of `maxResults`, the next named by its offset, as Google names it by `nextPageToken`.
+    const size = Number(url.searchParams.get("maxResults") ?? 250);
+    const offset = Number(url.searchParams.get("pageToken") ?? 0);
+    const inRange = drafted.items.filter((e) => at(e) >= from && at(e) < to);
+    const page = inRange.slice(offset, offset + size);
+    const next = offset + size < inRange.length ? { nextPageToken: String(offset + size) } : {};
+    return json({ ...drafted, items: page, ...next });
   }
 
   async function fetch(request: Request): Promise<Response> {

@@ -12,7 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ofrecord/ports": "workspace:*"
+    "@ofrecord/ports": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",

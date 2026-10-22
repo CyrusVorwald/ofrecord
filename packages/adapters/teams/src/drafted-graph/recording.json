@@ -265,6 +265,16 @@
           "joinUrl": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_S2lja29mZldpdGhGZXJuY2xpZmY%40thread.v2/0?context=%7b%22Tid%22%3a%2200000000-0000-4000-8000-0000000000bb%22%2c%22Oid%22%3a%221f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5%22%7d"
         },
         "attendees": []
+      },
+      {
+        "id": "AAMkAGI2THVSAAD=",
+        "subject": "Annual audit kickoff",
+        "start": { "dateTime": "2027-03-01T15:00:00.0000000", "timeZone": "UTC" },
+        "end": { "dateTime": "2027-03-01T16:00:00.0000000", "timeZone": "UTC" },
+        "isOnlineMeeting": false,
+        "onlineMeetingProvider": "unknown",
+        "onlineMeeting": null,
+        "attendees": []
       }
     ]
   }

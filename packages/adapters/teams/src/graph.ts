@@ -1,4 +1,4 @@
-import type { Answered, ContextGrant, DelegatedSignIn, PortErrorCode } from "@ofrecord/ports";
+import type { Answered, DelegatedSignIn, PortErrorCode, RefreshGrant } from "@ofrecord/ports";
 import {
   type Clock,
   type HeldToken,
@@ -182,8 +182,8 @@ interface DelegatedAccess {
 function delegatedTokens(
   refresh: ReturnType<typeof microsoftSignIn>["refresh"],
   clock: Clock,
-): (grant: ContextGrant) => Promise<DelegatedAccess> {
-  type Held = { waiting: Set<ContextGrant>; token: HeldToken<DelegatedAccess> };
+): (grant: RefreshGrant) => Promise<DelegatedAccess> {
+  type Held = { waiting: Set<RefreshGrant>; token: HeldToken<DelegatedAccess> };
   const held = new Map<string, Held>();
   const make = (refreshToken: string): Held => {
     let current = refreshToken;
@@ -228,7 +228,7 @@ export interface MicrosoftContext {
   cloud: TeamsCloud;
   graph: ReturnType<typeof graphReader>;
   signIn: DelegatedSignIn;
-  delegated: (grant: ContextGrant) => Promise<DelegatedAccess>;
+  delegated: (grant: RefreshGrant) => Promise<DelegatedAccess>;
 }
 
 export function microsoftContext(options: GraphReaderOptions): MicrosoftContext {
