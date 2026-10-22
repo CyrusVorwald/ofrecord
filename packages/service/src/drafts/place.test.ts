@@ -1,4 +1,4 @@
-import { contracts } from "@ofrecord/schemas/contracts/index";
+import { contracts } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { placelessFields, subjectTables } from "./place.ts";

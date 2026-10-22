@@ -1,7 +1,7 @@
 import { canonical } from "@ofrecord/engine";
 import type { OperationDefinition } from "@ofrecord/schemas";
+import { contracts as all } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/drafts";
-import { contracts as all } from "@ofrecord/schemas/contracts/index";
 import { respan } from "@ofrecord/schemas/provenance";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
