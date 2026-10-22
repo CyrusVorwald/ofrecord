@@ -100,8 +100,8 @@ export interface CompletionOutput {
   /** `tool_use` when it asks for tool calls; `max_tokens` when it was cut off. */
   stop: "end" | "tool_use" | "max_tokens";
   model: ModelName;
-  /** As the provider bills. */
-  usage: { inputUnits: number; outputUnits: number };
+  /** As the provider bills; `cachedInputUnits` of the input were read from its prompt cache. */
+  usage: { inputUnits: number; outputUnits: number; cachedInputUnits?: number };
   latencyMs: number;
   /**
    * The provider's own record of the round (its thinking among it), which the next round of the
