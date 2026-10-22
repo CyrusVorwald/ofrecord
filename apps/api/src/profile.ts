@@ -693,10 +693,17 @@ const buildDocumentProcessing = (l: Loading) =>
 /** The Audit package PDF; the browser starts on the first render, in the worker. */
 const buildPdfRenderer = (l: Loading) =>
   build("pdf_renderer", l.spec.adapters.pdf_renderer, {
-    chromium: () =>
-      chromiumPdfRenderer(
-        l.settings.CHROMIUM_PATH ? { executablePath: l.settings.CHROMIUM_PATH } : {},
-      ),
+    chromium: () => {
+      const { sandbox } = l.spec.pdf_renderer;
+      if (!sandbox)
+        console.log(
+          "The PDF renderer runs Chromium without its OS sandbox, as this deployment's profile sets.",
+        );
+      return chromiumPdfRenderer({
+        ...(l.settings.CHROMIUM_PATH ? { executablePath: l.settings.CHROMIUM_PATH } : {}),
+        sandbox,
+      });
+    },
   });
 
 /** Ports that select nothing in Phase 1 still refuse a name this build does not know. */
