@@ -14,6 +14,7 @@ import {
 } from "../fixtures/state.ts";
 import { fileTarget } from "../index.ts";
 import { storedStatus } from "../projections.ts";
+import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, Change } from "../state.ts";
 import { matchesTests } from "./applicability.ts";
 import { explanationWithDue } from "./explain.ts";
@@ -1190,11 +1191,11 @@ describe("evaluate", () => {
       requires: { documents: [{ type: "budget" }] },
     });
     const refused = caseWith({ definition: budgetOnly, names });
-    expect(slugs.map((t) => (fileTarget(refused, "documents", t) as Refusal).message)).toEqual([
-      "Quote and justification asks for no NDA.",
-      "Quote and justification asks for no SOW.",
-      "Quote and justification asks for no user guide.",
-      "Quote and justification asks for no quote.",
+    expect(slugs.map((t) => fileTarget(refused, "documents", t) as Refusal)).toEqual([
+      refusals.typeNotNeeded("Quote and justification", "NDA"),
+      refusals.typeNotNeeded("Quote and justification", "SOW"),
+      refusals.typeNotNeeded("Quote and justification", "user guide"),
+      refusals.typeNotNeeded("Quote and justification", "quote"),
     ]);
   });
 
@@ -1232,14 +1233,12 @@ describe("evaluate", () => {
       evidence: [document(2, "documents", "doc-a", "v1", { documentArchived: true })],
     });
     expect(fileTarget(allArchived, "documents", "quote")).toEqual({});
-    expect(fileTarget(caseWith(), "documents", "budget")).toEqual({
-      code: "type-not-needed",
-      message: "Quote and justification asks for no budget.",
-    });
-    expect(fileTarget(caseWith(), "budget", "quote")).toEqual({
-      code: "type-not-needed",
-      message: "Budget review asks for no quote.",
-    });
+    expect(fileTarget(caseWith(), "documents", "budget")).toEqual(
+      refusals.typeNotNeeded("Quote and justification", "budget"),
+    );
+    expect(fileTarget(caseWith(), "budget", "quote")).toEqual(
+      refusals.typeNotNeeded("Budget review", "quote"),
+    );
     // Only current items toward the requirement fill an entry.
     expect(
       fileTarget(
@@ -1255,10 +1254,7 @@ describe("evaluate", () => {
       evidence: [document(2, "documents", "doc-a", "v1"), document(3, "documents", "doc-a", "v2")],
     });
     expect(fileTarget(twoVersions, "documents", "quote")).toEqual({});
-    expect(fileTarget(caseWith(), "nowhere", "quote")).toEqual({
-      code: "unknown-requirement",
-      message: "That requirement is not on this case.",
-    });
+    expect(fileTarget(caseWith(), "nowhere", "quote")).toEqual(refusals.unknownRequirement());
   });
 
   it("offers adding a file toward a workable requirement that asks for documents, to the person it asks and those who manage the route", () => {
@@ -1465,7 +1461,7 @@ describe("evaluate", () => {
       ),
     });
     expect(evaluate(s, now).blockers).toContain(
-      "No version of Delegation of authority is in force today, so Approval cannot be decided yet.",
+      refusals.noPolicyVersion("Delegation of authority", "Approval", "decided").message,
     );
     expect(req(s, "approval")?.whyRequired).toBe(
       "Approval applies to every case, under Delegation of authority (no version in force today).",

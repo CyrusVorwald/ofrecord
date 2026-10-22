@@ -16,6 +16,7 @@ import {
   trackRecordSentence,
   withChecksLine,
 } from "./check-sentences.ts";
+import { askStandingSentence } from "./return-ask-sentences.ts";
 
 const run = (patch: Partial<StoredRun> = {}): StoredRun => ({
   name: "Vendor on the quote",
@@ -197,7 +198,9 @@ describe("a held submit", () => {
       overrideConfirmation([
         { name: "ask:other:3", ask: "Sign the second page.", reasonKind: "fix_later" },
       ]),
-    ).toBe("Still to do: Sign the second page. This submits anyway. Reason: Fixing it later.");
+    ).toBe(
+      `${askStandingSentence("to_do", "Sign the second page.")} This submits anyway. Reason: Fixing it later.`,
+    );
   });
 
   it("shows the reviewer who submitted past a concern or a check that could not run, and why", () => {
@@ -287,16 +290,16 @@ describe("what a run about a return's ask says", () => {
 
   it("is done when clear, which only the reviewer is told", () => {
     expect(requesterSentence(ask())).toBeNull();
-    expect(reviewerSentences(ask())).toEqual(["Done: Replace the quote."]);
+    expect(reviewerSentences(ask())).toEqual([askStandingSentence("done", "Replace the quote.")]);
   });
 
   it("doubts a concern a model answered, and is still to do on one a test in code found", () => {
     const doubt = ask({}, "concern");
-    const said = "This may not answer what the reviewer asked: Replace the quote.";
+    const said = askStandingSentence("doubt", "Replace the quote.");
     expect(requesterSentence(doubt)).toBe(said);
     expect(reviewerSentences(doubt)).toEqual([said]);
     const todo = ask({ answered: false }, "concern");
-    expect(heldSentence(todo)).toBe("Still to do: Replace the quote.");
+    expect(heldSentence(todo)).toBe(askStandingSentence("to_do", "Replace the quote."));
     expect(heldPrompt(todo)).toBe(
       "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
     );
@@ -305,7 +308,7 @@ describe("what a run about a return's ask says", () => {
   it("leaves an ask in the reviewer's words to them when the model is not sure or away", () => {
     for (const result of ["unsure", "unavailable"] as const) {
       const other = ask({ kind: "other", text: "Sign it." }, result);
-      expect(requesterSentence(other)).toBe("For the reviewer to judge: Sign it.");
+      expect(requesterSentence(other)).toBe(askStandingSentence("judge", "Sign it."));
       expect(requesterSentence(ask({}, result))).toBeNull();
     }
   });
@@ -313,7 +316,7 @@ describe("what a run about a return's ask says", () => {
   it("shows the reviewer the reason given past it", () => {
     const override = { person: "Riley Requester", reasonKind: "fix_later", reason: null } as const;
     expect(reviewerSentences({ ...ask({ answered: false }, "concern"), override })).toEqual([
-      "Still to do: Replace the quote.",
+      askStandingSentence("to_do", "Replace the quote."),
       "Riley Requester submitted despite this concern. Reason: Fixing it later.",
     ]);
   });
