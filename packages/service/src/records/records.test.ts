@@ -928,7 +928,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     ).items.find((a) => a.slug === "urgent");
     const record = await h.run<{ id: string }>("create-record", "admin", {
       object_id: enabled.object_id,
-      values: { amount: { amount: "5", currency: "USD" }, vendor: "V" },
+      values: { amount: { amount: "5", currency: "USD" }, item: "V", vendor: "V" },
     });
     await h.run("archive-project", "admin", { project_id: project.id });
     const writes: [string, Record<string, unknown>][] = [
@@ -947,7 +947,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         "create-record",
         {
           object_id: enabled.object_id,
-          values: { amount: { amount: "5", currency: "USD" }, vendor: "W" },
+          values: { amount: { amount: "5", currency: "USD" }, item: "W", vendor: "W" },
         },
       ],
       ["update-record", { record_id: record.id, values: { vendor: "X" } }],
@@ -983,7 +983,12 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     const started = await h.run<{ case: { id: string; number: number } }>("start-case", "admin", {
       project_id: project.id,
       process_id: enabled.process.id,
-      intake_values: { amount: { amount: "5", currency: "USD" }, vendor: "Contoso", reason: "R" },
+      intake_values: {
+        amount: { amount: "5", currency: "USD" },
+        item: "Desks",
+        vendor: "Contoso",
+        reason: "R",
+      },
     });
     const listed = async () =>
       (
@@ -991,8 +996,9 @@ describe.skipIf(!hasDatabase())("data operations", () => {
           project_id: project.id,
         })
       ).items.find((c) => c.id === started.case.id)?.title;
-    expect(await listed()).toBe("Contoso");
-    // The intake form stops setting Vendor, so nothing uses it and it can be archived.
+    // Item names each purchase request (OWN-4).
+    expect(await listed()).toBe("Desks");
+    // The intake form stops setting Item, so nothing uses it and it can be archived.
     type Field = { slug: string; attribute?: string };
     const { current_version: form } = await h.run<{
       current_version: { id: string; schema: { schemaVersion: 1; fields: Field[] } };
@@ -1003,11 +1009,11 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       schema: {
         ...form.schema,
         fields: form.schema.fields.map(({ attribute, ...f }) =>
-          attribute === "vendor" || attribute === undefined ? f : { ...f, attribute },
+          attribute === "item" || attribute === undefined ? f : { ...f, attribute },
         ),
       },
     });
-    const vendor = (
+    const item = (
       await h.run<{ items: { id: string; slug: string }[] }>(
         "list-attribute-definitions",
         "admin",
@@ -1015,10 +1021,11 @@ describe.skipIf(!hasDatabase())("data operations", () => {
           object_id: enabled.object_id,
         },
       )
-    ).items.find((a) => a.slug === "vendor");
-    await h.run("archive-attribute", "admin", { attribute_id: vendor?.id });
+    ).items.find((a) => a.slug === "item");
+    await h.run("archive-attribute", "admin", { attribute_id: item?.id });
     await h.drain();
-    expect(await listed()).toBe(`Case ${started.case.number}`);
+    // The object's naming returns to the rule: its first text attribute that holds a value.
+    expect(await listed()).toBe("Contoso");
   });
 
   it("titles again the open cases of every project with a process on an organization's object whose title attribute is archived", async () => {

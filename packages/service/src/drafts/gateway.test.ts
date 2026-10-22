@@ -117,6 +117,7 @@ describe.skipIf(!hasDatabase())("Apps pass the one gateway", () => {
       process_id: processId,
       intake_values: {
         amount: { amount: "900", currency: "USD" },
+        item: "Northwind",
         vendor: "Northwind",
         reason: "Desks",
       },

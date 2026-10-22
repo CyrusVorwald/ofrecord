@@ -925,6 +925,7 @@ describe("attributeUses", () => {
       named.attributes.map((a) => [a.slug, attributeUses(everywhere, a.slug)]),
     );
     expect(uses).toEqual({
+      item: [],
       amount: ["Legal review"],
       vendor: [],
       urgent: ["Terms"],

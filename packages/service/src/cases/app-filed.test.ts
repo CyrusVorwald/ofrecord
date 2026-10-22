@@ -56,6 +56,7 @@ describe.skipIf(!hasDatabase())("a case an App files", () => {
       process_id: processId,
       intake_values: {
         amount: { amount: "900", currency: "USD" },
+        item: "Northwind",
         vendor: "Northwind",
         reason: "Desks",
       },

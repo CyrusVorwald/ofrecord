@@ -1,5 +1,6 @@
 [
   {
+    "item": "Standing desks",
     "vendor": "Halvorsen Office Supply",
     "amount": 2480,
     "category": "equipment",
@@ -8,6 +9,7 @@
     "daysAgo": 9
   },
   {
+    "item": "Procurement dashboard licence",
     "vendor": "Brightline Analytics",
     "amount": 48000,
     "category": "software",
@@ -16,6 +18,7 @@
     "daysAgo": 12
   },
   {
+    "item": "Records retention review",
     "vendor": "Cedar & Pike Consulting",
     "amount": 126500,
     "category": "services",
@@ -26,6 +29,7 @@
     "signOff": true
   },
   {
+    "item": "Field vehicle maintenance",
     "vendor": "Atlas Fleet Services",
     "amount": 18750,
     "category": "services",
@@ -34,6 +38,7 @@
     "daysAgo": 7
   },
   {
+    "item": "Network switches",
     "vendor": "Kestrel Networks",
     "drafted": "discarded",
     "amount": 34200,
@@ -43,6 +48,7 @@
     "daysAgo": 6
   },
   {
+    "item": "Grant writing course",
     "vendor": "Mosaic Learning",
     "amount": 5600,
     "category": "services",
@@ -51,6 +57,7 @@
     "daysAgo": 4
   },
   {
+    "item": "Spanish translation of notices",
     "vendor": "Tern Translation Group",
     "amount": 3150,
     "category": "services",
@@ -59,6 +66,7 @@
     "daysAgo": 3
   },
   {
+    "item": "Case archive storage",
     "vendor": "Granite Data Systems",
     "amount": 87900,
     "category": "software",
@@ -68,6 +76,7 @@
     "signOff": true
   },
   {
+    "item": "Meeting room seating",
     "vendor": "Pinecrest Furniture",
     "amount": 11240,
     "category": "equipment",
@@ -76,6 +85,7 @@
     "daysAgo": 2
   },
   {
+    "item": "Wayfinding signs",
     "vendor": "Lumen Signage",
     "amount": 26800,
     "category": "equipment",
@@ -84,6 +94,7 @@
     "daysAgo": 16
   },
   {
+    "item": "Badge readers",
     "vendor": "Northgate Security",
     "amount": 41500,
     "category": "services",
@@ -92,6 +103,7 @@
     "daysAgo": 11
   },
   {
+    "item": "Printed annual report",
     "vendor": "Clearwater Print Works",
     "amount": 1960,
     "category": "services",
@@ -100,6 +112,7 @@
     "daysAgo": 6
   },
   {
+    "item": "Ergonomic assessments",
     "vendor": "Summit Ergonomics",
     "amount": 4380,
     "category": "equipment",
@@ -108,6 +121,7 @@
     "daysAgo": 5
   },
   {
+    "item": "Form builder seats",
     "vendor": "Orchard Cloud",
     "amount": 9600,
     "category": "software",
@@ -116,6 +130,7 @@
     "daysAgo": 1
   },
   {
+    "item": "Courier account",
     "vendor": "Bluebird Courier",
     "amount": 820,
     "category": "services",
@@ -124,6 +139,7 @@
     "daysAgo": 0.3
   },
   {
+    "item": "Case law research service",
     "vendor": "Harbor Point Legal Research",
     "amount": 31000,
     "category": "services",
@@ -132,6 +148,7 @@
     "daysAgo": 8
   },
   {
+    "item": "High volume scanners",
     "vendor": "Vantage Imaging",
     "amount": 58400,
     "category": "equipment",
@@ -140,6 +157,7 @@
     "daysAgo": 2
   },
   {
+    "item": "Parking structure assessment",
     "vendor": "Ridgeline Engineering",
     "amount": 179500,
     "category": "services",
@@ -149,6 +167,7 @@
     "urgent": true
   },
   {
+    "item": "Council chamber microphones",
     "vendor": "Ironwood Audio Visual",
     "amount": 27350,
     "category": "equipment",
@@ -157,6 +176,7 @@
     "daysAgo": 5
   },
   {
+    "item": "Benefits administration",
     "vendor": "Sparrow Health Benefits",
     "amount": 64000,
     "category": "services",
@@ -165,6 +185,7 @@
     "daysAgo": 3
   },
   {
+    "item": "Copy paper",
     "vendor": "Fernhill Paper Co.",
     "drafted": "as_is",
     "amount": 1240,
@@ -174,6 +195,7 @@
     "daysAgo": 20
   },
   {
+    "item": "Inspector laptops",
     "vendor": "Quarry Lane IT",
     "amount": 22900,
     "category": "equipment",
@@ -182,6 +204,7 @@
     "daysAgo": 19
   },
   {
+    "item": "Mapping platform renewal",
     "vendor": "Meridian GIS",
     "amount": 52300,
     "category": "software",
@@ -190,6 +213,7 @@
     "daysAgo": 17
   },
   {
+    "item": "Volunteer training lunch",
     "vendor": "Copperleaf Catering",
     "drafted": "edited",
     "amount": 2650,
@@ -199,6 +223,7 @@
     "daysAgo": 14
   },
   {
+    "item": "Planning department move",
     "vendor": "Wexford Workplace",
     "amount": 15800,
     "category": "services",
@@ -207,6 +232,7 @@
     "daysAgo": 10
   },
   {
+    "item": "Survey drone",
     "vendor": "Solano Drone Works",
     "amount": 38900,
     "category": "equipment",
@@ -215,6 +241,7 @@
     "daysAgo": 13
   },
   {
+    "item": "Staff event venue",
     "vendor": "Paragon Events",
     "amount": 7400,
     "category": "services",
@@ -223,6 +250,7 @@
     "daysAgo": 8
   },
   {
+    "item": "Visitor brochure refresh",
     "vendor": "Driftwood Design Studio",
     "amount": 6200,
     "category": "services",
@@ -231,6 +259,7 @@
     "daysAgo": 1
   },
   {
+    "item": "Water sample testing",
     "vendor": "Oakmont Water Testing",
     "amount": 3900,
     "category": "services",
@@ -239,6 +268,7 @@
     "daysAgo": 2
   },
   {
+    "item": "Help desk licences",
     "vendor": "Corvid Software",
     "amount": 14500,
     "category": "software",
@@ -247,6 +277,7 @@
     "daysAgo": 0.2
   },
   {
+    "item": "Supervisor training",
     "vendor": "Beacon Training Partners",
     "amount": 8800,
     "category": "services",
@@ -255,6 +286,7 @@
     "daysAgo": 9
   },
   {
+    "item": "Janitorial contract",
     "vendor": "Stonebridge Facilities",
     "amount": 72000,
     "category": "services",

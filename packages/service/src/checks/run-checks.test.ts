@@ -69,6 +69,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
   const started = async (quote: string) => {
     const c = await h.startPurchase<{ case: { id: string } }>({
       amount: "1250.00",
+      item: "Acme",
       vendor: "Acme",
     });
     const quoteVersion = await unasked(h, () => bindQuote(h, c.case.id, quote));
@@ -379,6 +380,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     const m = model({ describe: { maxStateCharacters: 10 } });
     const answered = await draft({
       amount: amount("1250.00"),
+      item: "Acme",
       vendor: "Acme",
       reason: "A reason longer than ten",
     });

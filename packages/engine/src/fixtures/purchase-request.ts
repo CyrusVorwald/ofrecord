@@ -86,6 +86,7 @@ export const references: References = {
     { slug: "delegation-of-authority", name: "Delegation of authority" },
   ],
   attributes: [
+    { slug: "item", name: "Item", type: "text" },
     { slug: "amount", name: "Amount", type: "currency" },
     { slug: "vendor", name: "Vendor", type: "text" },
     { slug: "urgent", name: "Urgent", type: "checkbox" },

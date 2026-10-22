@@ -28,6 +28,7 @@ describe.skipIf(!hasDatabase())("search-cases", () => {
     elsewhere = other.id;
     const intake = (vendor: string) => ({
       amount: { amount: "10", currency: "USD" },
+      item: vendor,
       vendor,
       reason: "Because",
     });
@@ -46,6 +47,7 @@ describe.skipIf(!hasDatabase())("search-cases", () => {
     ids.anyOrder = (
       await h.startPurchase({
         amount: "10",
+        item: `Supply ${mark.toLowerCase()} Tailspin`,
         vendor: `Supply ${mark.toLowerCase()} Tailspin`,
         by: "admin",
       })

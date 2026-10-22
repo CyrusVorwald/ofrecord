@@ -35,7 +35,12 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
 
   it("names every bad field at its intake value, in the form's order", async () => {
     const error = await failure(
-      start({ urgent: "yes", vendor: "Mugs", amount: { amount: "a lot", currency: "USD" } }),
+      start({
+        item: "Mugs",
+        urgent: "yes",
+        vendor: "Mugs",
+        amount: { amount: "a lot", currency: "USD" },
+      }),
     );
     expect(error.status).toBe(400);
     expect(error.message).toBe("3 fields need changes.");
@@ -48,12 +53,14 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
   });
 
   it("answers one problem with its own message", async () => {
-    const error = await failure(start({ amount: { amount: "10", currency: "USD" }, vendor: "V" }));
+    const error = await failure(
+      start({ item: "V", amount: { amount: "10", currency: "USD" }, vendor: "V" }),
+    );
     expect(error.message).toBe("Reason for the purchase is required.");
   });
 
   it("refuses a currency other than the field's, and a code that is not one", async () => {
-    const base = { vendor: "V", reason: "R" };
+    const base = { item: "V", vendor: "V", reason: "R" };
     const other = await failure(start({ ...base, amount: { amount: "10", currency: "EUR" } }));
     expect(other.message).toBe("Amount must be an amount in USD.");
     const lower = await failure(start({ ...base, amount: { amount: "10", currency: "usd" } }));
@@ -63,6 +70,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
   it("stores an amount grouped in threes without its commas, so thresholds read it", async () => {
     const started = await start({
       amount: { amount: "30,000.00", currency: "USD" },
+      item: "Grouped",
       vendor: "Grouped",
       reason: "R",
     });
@@ -75,13 +83,13 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     );
     expect(record.items[0]?.values.amount).toEqual({ amount: "30000.00", currency: "USD" });
     const decimalComma = await failure(
-      start({ amount: { amount: "30,00", currency: "USD" }, vendor: "V", reason: "R" }),
+      start({ item: "V", amount: { amount: "30,00", currency: "USD" }, vendor: "V", reason: "R" }),
     );
     expect(decimalComma.message).toBe(
       "Amount may have a comma only before each group of three digits.",
     );
     const places = await failure(
-      start({ amount: { amount: "10.555", currency: "USD" }, vendor: "V", reason: "R" }),
+      start({ item: "V", amount: { amount: "10.555", currency: "USD" }, vendor: "V", reason: "R" }),
     );
     expect(places.details.issues).toEqual([
       {
@@ -103,6 +111,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       });
     const named = await start({
       amount: { amount: "10", currency: "USD" },
+      item: "Stored title",
       vendor: "Stored title",
       reason: "R",
     });
@@ -124,14 +133,16 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
         schemaVersion: 1,
         fields: fields.map((f) => (f.slug === "vendor" ? { ...f, required: false } : f)),
       });
-      const fed = await failure(start({ amount: { amount: "10", currency: "USD" }, reason: "R" }));
+      const fed = await failure(
+        start({ item: "V", amount: { amount: "10", currency: "USD" }, reason: "R" }),
+      );
       expect(fed.details.issues).toEqual([
         { path: ["intake_values", "vendor"], message: "Vendor is required." },
       ]);
       // No field feeds Vendor: the problem is at the record's value.
       await save({ schemaVersion: 1, fields: fields.filter((f) => f.slug !== "vendor") });
       const unfed = await failure(
-        start({ amount: { amount: "10", currency: "USD" }, reason: "R" }),
+        start({ item: "V", amount: { amount: "10", currency: "USD" }, reason: "R" }),
       );
       expect(unfed.details.issues).toEqual([
         { path: ["values", "vendor"], message: "Vendor is required." },
@@ -165,6 +176,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     const error = await failure(
       start({
         amount: { amount: "10", currency: "USD" },
+        item: "V",
         vendor: "V",
         reason: "R",
         finish: "matte",
@@ -186,7 +198,12 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
         project_id: purchase.projectId,
         process_id: purchase.processId,
         values,
-        intake_values: { amount: { amount: "10", currency: "USD" }, vendor: "Fed", reason: "R" },
+        intake_values: {
+          amount: { amount: "10", currency: "USD" },
+          item: "Fed",
+          vendor: "Fed",
+          reason: "R",
+        },
       });
     const bad = await failure(run({ amount: { amount: "-1", currency: "USD" }, colour: "red" }));
     expect(bad.details.issues).toEqual([
@@ -203,7 +220,12 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
   });
 
   it("starts from a response to the intake form, and refuses another form's response or another object's record", async () => {
-    const intake = { amount: { amount: "10", currency: "USD" }, vendor: "Given", reason: "R" };
+    const intake = {
+      amount: { amount: "10", currency: "USD" },
+      item: "Given",
+      vendor: "Given",
+      reason: "R",
+    };
     const response = await h.run<{ id: string }>("submit-form", "requester", {
       form_id: purchase.formId,
       project_id: purchase.projectId,
@@ -255,7 +277,12 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
 
   it("refuses an intake answer that differs from the record's value or the inline value of its attribute", async () => {
     const base = { project_id: purchase.projectId, process_id: purchase.processId };
-    const intake = { amount: { amount: "30000.00", currency: "USD" }, vendor: "Held", reason: "R" };
+    const intake = {
+      amount: { amount: "30000.00", currency: "USD" },
+      item: "Held",
+      vendor: "Held",
+      reason: "R",
+    };
     const first = await h.run<Started>("start-case", "requester", {
       ...base,
       intake_values: intake,
@@ -314,7 +341,12 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
 
   it("refuses a record with new values, and both or neither of a response and intake values", async () => {
     const base = { project_id: purchase.projectId, process_id: purchase.processId };
-    const intake = { amount: { amount: "10", currency: "USD" }, vendor: "V", reason: "R" };
+    const intake = {
+      amount: { amount: "10", currency: "USD" },
+      item: "V",
+      vendor: "V",
+      reason: "R",
+    };
     const issuesOf = async (input: Record<string, unknown>) =>
       (await failure(h.run("start-case", "requester", { ...base, ...input }))).details.issues;
     expect(
@@ -406,6 +438,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     });
     const started = await start({
       amount: { amount: "10", currency: "USD" },
+      item: "Defaulted",
       vendor: "Defaulted",
       reason: "R",
     });

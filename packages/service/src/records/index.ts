@@ -300,6 +300,22 @@ async function requireNamingAttribute(
     throw fail("Only a text or a record attribute of one value can name each record.");
 }
 
+/** The Attribute an Object names its Records by from `now` on, its row in force and on the Object. */
+async function openNaming(
+  ctx: OperationContext,
+  object: { id: string; project_id: string | null },
+  attributeId: string | null,
+  now: Date,
+) {
+  await ctx.tx.execute(
+    sql`INSERT INTO object_namings (id, organization_id, project_id, object_id, attribute_id, active_from, created_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${object.project_id}, ${object.id}, ${attributeId}, ${now}, ${now}, ${ctx.actor.id})`,
+  );
+  await ctx.tx.execute(
+    sql`UPDATE objects SET title_attribute_id = ${attributeId}::uuid WHERE id = ${object.id}`,
+  );
+}
+
 /**
  * Changes which Attribute names an Object's Records (wave 7): the choice in force is closed and the
  * new one opened at this instant (`object_namings`), so a read as of an earlier instant, and an
@@ -325,13 +341,7 @@ async function changeNaming(
   await ctx.tx.execute(
     sql`UPDATE object_namings SET active_until = ${now} WHERE object_id = ${object.id} AND active_until IS NULL`,
   );
-  await ctx.tx.execute(
-    sql`INSERT INTO object_namings (id, organization_id, project_id, object_id, attribute_id, active_from, created_at, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${object.project_id}, ${object.id}, ${attributeId}, ${now}, ${now}, ${ctx.actor.id})`,
-  );
-  await ctx.tx.execute(
-    sql`UPDATE objects SET title_attribute_id = ${attributeId}::uuid WHERE id = ${object.id}`,
-  );
+  await openNaming(ctx, object, attributeId, now);
   const names = await rows<{ id: string; name: string }>(
     ctx.tx,
     sql`SELECT id, name FROM attributes WHERE id = ANY(${uuidArray([object.title_attribute_id, attributeId].filter((v): v is string => v !== null))})`,
@@ -501,6 +511,8 @@ export interface ObjectSeed {
     /** A record reference's Object by slug, which install resolves to `config.object_id`. */
     objectSlug?: string;
   }[];
+  /** The Attribute, by slug, that names each Record, as "Each record is named by" sets it (wave 7, OWN-4). */
+  namedBy?: string;
 }
 
 /**
@@ -528,6 +540,9 @@ export async function ensureObject(
       ...(a.config ? { config: a.config } : {}),
     });
     definitionChanged(ctx, "attribute", attributeId, projectId);
+    // A new Object starts named as its seed says, from the instant it exists, so an as-of read agrees.
+    if (a.slug === object.namedBy)
+      await openNaming(ctx, { id, project_id: projectId }, attributeId, ctx.clock.now());
   }
   return id;
 }

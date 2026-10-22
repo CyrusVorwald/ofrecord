@@ -38,7 +38,7 @@ One `system` Actor exists per Organization, and one `check` Actor (A), created w
 
 | Table | Key fields | Scope | Phase |
 |---|---|---|---|
-| `objects` | `project_id` (null = Organization-level), `name`, `plural_name`, `slug`, `is_builtin`, `title_attribute_id` (wave 7: the Attribute that names each Record, null for the rule; no foreign key, since attributes reference objects, and `update-object` checks it), `archived_at` | org (+project) | 1 |
+| `objects` | `project_id` (null = Organization-level), `name`, `plural_name`, `slug`, `is_builtin`, `title_attribute_id` (wave 7: the Attribute that names each Record, null for the rule; no foreign key, since attributes reference objects, and `update-object` checks it; a template's Object starts named by the Attribute its seed names, the purchase request's by Item), `archived_at` | org (+project) | 1 |
 | `object_namings` | `project_id` (the Object's), `object_id`, `attribute_id` (null = the rule), `active_from`, `active_until` (wave 7: which Attribute named the Object's Records, from when until when, so reads as of an instant and the Audit package use the choice in force then) | org (+project) | 1 |
 | `attributes` | `owner_kind` (`object` \| `process`), `object_id` or `process_id`, `name`, `slug`, `type`, `is_required`, `is_unique`, `is_multi_value`, `is_builtin`, `default_value`, `config` (jsonb), `archived_at` | follows owner | 1 |
 | `records` | `object_id`, `project_id` (null for Records of Organization-level Objects), `archived_at` | org (+project) | 1 |

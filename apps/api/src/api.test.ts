@@ -34,7 +34,12 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
   const startBody = (vendor: string) =>
     JSON.stringify({
       process_id: processId,
-      intake_values: { amount: { amount: "100", currency: "USD" }, vendor, reason: "Because" },
+      intake_values: {
+        amount: { amount: "100", currency: "USD" },
+        item: vendor,
+        vendor,
+        reason: "Because",
+      },
     });
 
   it("answers 401 with no session, and carries the caller in every success", async () => {

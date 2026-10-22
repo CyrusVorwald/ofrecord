@@ -236,7 +236,12 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
 
   it("shows each item the newest run of each check that read it, with the advice once any does", async () => {
     model();
-    const values = { amount: { amount: "100", currency: "USD" }, vendor: "Shown", reason: "Why" };
+    const values = {
+      amount: { amount: "100", currency: "USD" },
+      item: "Shown",
+      vendor: "Shown",
+      reason: "Why",
+    };
     const intake = { project_id: projectId, process_id: processId };
     await h.run("run-checks", "requester", { ...intake, form: "purchase-request", values });
     const begun = await h.run<CaseDetail>("start-case", "requester", {

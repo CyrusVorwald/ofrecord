@@ -53,16 +53,18 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
   it("answers start-case and get-case with the same Case: title, process, facts, named Assignments, and Evidence", async () => {
     const started = await h.startPurchase({
       amount: "30000",
+      item: "Laptops",
       vendor: "Contoso",
       reason: "Replacement laptops",
     });
     caseId = started.case.id;
     const read = await getCase("requester");
     expect(withoutCommand(started)).toEqual(read);
-    expect(read.title).toBe("Contoso");
+    // What is bought names the request (OWN-4), so its fact is not repeated; the vendor's is.
+    expect(read.title).toBe("Laptops");
     expect(read.process_name).toBe("Purchase request");
-    // The vendor is the title, so its fact is not repeated.
-    expect(read.facts.map((f) => f.slug)).not.toContain("vendor");
+    expect(read.facts.map((f) => f.slug)).not.toContain("item");
+    expect(read.facts.map((f) => f.slug)).toContain("vendor");
     expect(read.facts).toContainEqual({
       slug: "reason",
       label: "Reason for the purchase",
@@ -76,7 +78,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         assignee_actor_id: null,
         assignee_role: "Requester",
         case_number: read.case.number,
-        case_title: "Contoso",
+        case_title: "Laptops",
         project_id: projectId,
         overdue: false,
       }),
@@ -97,6 +99,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
   it("leaves out only the fact the title came from, not another with the same text", async () => {
     const started = await h.startPurchase({
       amount: "10",
+      item: "Same text",
       vendor: "Same text",
       reason: "Same text",
     });
@@ -105,16 +108,13 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       case_id: started.case.id,
     });
     expect(read.title).toBe("Same text");
-    expect(read.facts.map((f) => f.slug)).toEqual(["amount", "reason"]);
+    expect(read.facts.map((f) => f.slug)).toEqual(["amount", "vendor", "reason"]);
     const listed = await h.run<{ items: { case_id: string; facts: { label: string }[] }[] }>(
       "list-assignments",
       "requester",
       { case_id: started.case.id },
     );
-    expect(listed.items[0]?.facts.map((f) => f.label)).toEqual([
-      "Amount",
-      "Reason for the purchase",
-    ]);
+    expect(listed.items[0]?.facts.map((f) => f.label)).toEqual(["Amount", "Vendor"]);
   });
 
   it("answers decide with the Case as get-case reads it right after, and a 409 with the same Case", async () => {
@@ -379,7 +379,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       project_id: projectId,
     });
     const row = listed.items.find((c) => c.id === caseId) as ListedCase;
-    expect(row.title).toBe("Contoso");
+    expect(row.title).toBe("Laptops");
     expect(row.summary.active_stages).toEqual([{ id: "review", name: "Review" }]);
     expect(row.summary.open_requirements).toEqual([
       {
@@ -493,6 +493,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     const first = await h.startPurchase({ amount: "10", vendor: `${mark} Northwind` });
     const second = await h.startPurchase({
       amount: "10",
+      item: `Tailspin ${mark.toLowerCase()}`,
       vendor: `Tailspin ${mark.toLowerCase()}`,
       reason: `${mark}reason`,
     });
@@ -541,7 +542,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     for (const c of [open, ended]) {
       await h.run("update-record", "admin", {
         record_id: c.case.record_id,
-        values: { vendor: `${mark} Renamed` },
+        values: { item: `${mark} Renamed` },
       });
     }
     await h.drain();
@@ -757,7 +758,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       requirement_name: "Security review",
       requirement_kind: "review",
       assignee_role: "Legal",
-      case_title: "Contoso",
+      case_title: "Laptops",
     });
     expect(mine.find((a) => a.id === pool)).toMatchObject({
       requirement_name: "Budget review",

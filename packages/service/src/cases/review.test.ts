@@ -45,7 +45,12 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       {
         project_id: projectId,
         process_id: processId,
-        intake_values: { amount: { amount: "5", currency: "USD" }, vendor: "V", reason: "R" },
+        intake_values: {
+          amount: { amount: "5", currency: "USD" },
+          item: "V",
+          vendor: "V",
+          reason: "R",
+        },
       },
       { dryRun: true },
     );

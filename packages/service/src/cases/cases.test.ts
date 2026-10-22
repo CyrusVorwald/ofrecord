@@ -53,6 +53,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       process_id: processId,
       intake_values: {
         amount: { amount: "30000.00", currency: "USD" },
+        item: "Laptops Inc",
         vendor: "Laptops Inc",
         urgent: false,
         category: { option_id: "equipment" },
@@ -901,6 +902,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     const sasha = await h.addMember("sasha", "Sasha Second");
     const intake_values = {
       amount: { amount: "40.00", currency: "USD" },
+      item: "Ink Co",
       vendor: "Ink Co",
       reason: "Ink",
     };

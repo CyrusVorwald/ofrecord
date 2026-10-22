@@ -79,7 +79,12 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
     const started = await h.runFull<{ case: { id: string } }>("start-case", "requester", {
       project_id: projectId,
       process_id: processId,
-      intake_values: { amount: { amount: "12", currency: "USD" }, vendor: "Acme", reason: "Paper" },
+      intake_values: {
+        amount: { amount: "12", currency: "USD" },
+        item: "Acme",
+        vendor: "Acme",
+        reason: "Paper",
+      },
     });
     expect(started.syncId).toBeGreaterThan(before);
     expect(started.syncId).toBe(await newest());
@@ -184,13 +189,13 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
     const after = await newest();
     const party = await h.run<{ id: string }>("create-record", "requester", {
       object_id: objectId,
-      values: { amount: { amount: "5", currency: "USD" }, vendor: "Acme" },
+      values: { amount: { amount: "5", currency: "USD" }, item: "Acme", vendor: "Acme" },
     });
     const started = await h.startPurchase({ amount: "60", vendor: "Umbrella" });
     const recordId = started.case.record_id;
     await h.run("update-record", "requester", {
       record_id: recordId,
-      values: { vendor: "Umbrella Holdings" },
+      values: { item: "Umbrella Holdings" },
     });
     await h.drain();
     const document = await h.run<{ id: string }>("create-document", "requester", {

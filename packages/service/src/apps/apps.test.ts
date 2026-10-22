@@ -242,6 +242,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
 
   const intake = {
     amount: { amount: "1200", currency: "USD" },
+    item: "Northwind",
     vendor: "Northwind",
     reason: "Laptops",
   };
