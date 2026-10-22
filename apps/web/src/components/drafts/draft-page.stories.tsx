@@ -197,14 +197,14 @@ type Story = StoryObj<typeof meta>;
  */
 export const Open: Story = {
   play: async ({ canvas }) => {
-    await expect(
-      canvas.getByRole("heading", { level: 1, name: "Sentinel add a comment to case 35." }),
-    ).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "New comment" })).toBeVisible();
+    // The act's confirmation under the heading, and the act on its button (CP-10).
+    await expect(canvas.getByText("Sentinel add a comment to case 35.")).toBeVisible();
     await expect(canvas.getByText("Drafted in Claude Code")).toBeVisible();
     await expect(canvas.getByRole("textbox", { name: "Text" })).toHaveValue("Looks right.");
     await expect(canvas.getByText("Sentinel a comment is added.")).toBeVisible();
     await expect(canvas.getByText("It carries text the model wrote.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Post comment" })).toBeEnabled();
   },
 };
 
@@ -217,7 +217,7 @@ export const EditThenSend: Story = {
     const text = canvas.getByRole("textbox", { name: "Text" });
     await userEvent.click(text);
     await userEvent.keyboard("{End} Thanks.");
-    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Post comment" }));
     await waitFor(() => expect(sent.map((s) => s.line)).toHaveLength(2));
     await expect(sent[0]?.line).toBe(`PATCH /api/v1/drafts/${DRAFT_ID}`);
     await expect(sent[0]?.body).toMatchObject({
@@ -383,7 +383,7 @@ export const Stale: Story = {
       canvas.getByText("This case changed since the draft was made. Review it again."),
     ).toBeVisible();
     await expect(canvas.getByText("Sentinel the vendor changed.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Send" })).toHaveAttribute(
+    await expect(canvas.getByRole("button", { name: "Post comment" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -396,8 +396,10 @@ export const Stale: Story = {
 async function sendsAtNow(
   canvas: { getByRole: (role: "button", options: { name: string }) => HTMLElement },
   userEvent: { click: (element: HTMLElement) => Promise<void> },
+  /** The act's button: a comment's, unless said. */
+  name = "Post comment",
 ) {
-  await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+  await userEvent.click(canvas.getByRole("button", { name }));
   await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ base_version: 6 }));
 }
 
@@ -445,7 +447,7 @@ export const StaleReviewed: Story = {
     ).toBeVisible();
     await expect(canvas.getByText("Sentinel closing it today.")).toBeVisible();
     await expect(canvas.queryByText("Sentinel closing it as drafted.")).toBeNull();
-    await sendsAtNow(canvas, userEvent);
+    await sendsAtNow(canvas, userEvent, "Send");
   },
 };
 
@@ -526,7 +528,7 @@ export const Sent: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent("You sent this draft.");
     await expect(canvas.queryByText("Drafted in Claude Code")).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Send" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Post comment" })).toBeNull();
   },
 };
 

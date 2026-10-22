@@ -527,7 +527,7 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     );
     expect(review.fields.map((f) => [f.field, f.kind, f.label])).toEqual([
       ["title", "text", "Title"],
-      ["content", "page", "Page"],
+      ["content", "page", "Page text"],
     ]);
     await send(minutes.draft?.id);
     const page = (await latest("reviewer", { outline_id: "review-minutes", meeting_id: meetingId }))

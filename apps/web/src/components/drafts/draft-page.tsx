@@ -17,6 +17,7 @@ import {
   type DraftDetail,
   draftLabel,
   draftOptions,
+  draftTitle,
   editedInput,
   isCaseCommand,
   type Provenance,
@@ -29,7 +30,7 @@ import {
 import type { Input } from "@/lib/api";
 import { casePreviewOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
-import { SEND_KEYS, sendKeys } from "@/lib/send-keys";
+import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
 import { useWrite } from "@/lib/writes";
 
 const HEADING = "draft-heading";
@@ -62,7 +63,8 @@ export function DraftPage({ draftId }: { draftId: string }) {
               {draft.subject.requirement_name && ` · ${draft.subject.requirement_name}`}
             </p>
           )}
-          <PageHeading id={HEADING}>{draft.confirmation}</PageHeading>
+          <PageHeading id={HEADING}>{draftTitle(draft)}</PageHeading>
+          <p className="text-pretty">{draft.confirmation}</p>
           <DraftedLabel draft={draft} />
         </div>
         {sendable(draft) ? (
@@ -478,7 +480,8 @@ function Actions({
   if (discarding) return <DiscardForm draft={draft} onCancel={() => setDiscarding(false)} />;
   const sends = !discardOnly && !refused;
   return (
-    <div className="flex flex-col gap-2">
+    // Held at the foot of the column while a long draft scrolls, as the act stays at hand (CP-10).
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t bg-background px-4 pt-3 pb-safe md:-mx-8 md:px-8 md:pb-3">
       {refused && <ErrorMessage error={refused}>This draft can no longer be sent.</ErrorMessage>}
       <div className="flex flex-wrap items-center gap-2">
         {sends && (
@@ -494,6 +497,7 @@ function Actions({
             {label}
           </CommandButton>
         )}
+        {sends && <SendKeyHint className="max-md:hidden" />}
         <Button variant={sends ? "ghost" : "outline"} touch onClick={() => setDiscarding(true)}>
           Discard
         </Button>
