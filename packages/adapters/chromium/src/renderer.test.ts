@@ -189,6 +189,8 @@ describe("chromium PDF renderer with a stand-in browser", () => {
     expect(new TextDecoder().decode(bytes)).toBe("%PDF-1.7");
     await renderer.close();
     const args = launched[0]?.args ?? [];
+    expect(launched[0]?.chromiumSandbox).toBe(true);
+    expect(args).toContain("--disable-dev-shm-usage");
     expect(args).toContain("--proxy-server=127.0.0.1:9");
     expect(args).toContain("--proxy-bypass-list=<-loopback>");
     expect(args).toContain("--disable-background-networking");
@@ -199,6 +201,24 @@ describe("chromium PDF renderer with a stand-in browser", () => {
     expect(fake.calls.pdf).toEqual([expect.objectContaining({ displayHeaderFooter: false })]);
     expect(fake.calls.pdf[0]).not.toHaveProperty("headerTemplate");
     expect(fake.calls.pdf[0]).not.toHaveProperty("footerTemplate");
+  });
+
+  it("launches without the sandbox only when the deployment says it cannot have one", async () => {
+    const launched: LaunchOptions[] = [];
+    const fake = fakeBrowser(
+      async () => Buffer.from("%PDF-1.7"),
+      async () => undefined,
+    );
+    const renderer = chromiumPdfRenderer({
+      sandbox: false,
+      launch: async (options) => {
+        launched.push(options);
+        return fake.browser;
+      },
+    });
+    await renderer.render(page("<p>x</p>"), { format: "A4" });
+    await renderer.close();
+    expect(launched[0]?.chromiumSandbox).toBe(false);
   });
 
   it("drops a browser that stops answering, so the next render is not held up by it", async () => {
