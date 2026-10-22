@@ -1,7 +1,7 @@
-import { canonical } from "@ofrecord/engine";
 import type { OperationDefinition } from "@ofrecord/schemas";
 import { contracts as all } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/drafts";
+import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
 import { respan } from "@ofrecord/schemas/provenance";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
@@ -125,7 +125,8 @@ const updateDraft = implement(contracts.updateDraft, {
     if (!parsed.success) throw invalidRequest(parsed.error, op.input);
     const provenance = editedProvenance(row, op, input.input);
     const first = !isEdited(row);
-    const amended = canonical(input.input) === canonical(row.input) ? null : input.input;
+    // Kept unchanged, the version aside, it is the drafter's still, and no edit is recorded.
+    const amended = sameReviewedInput(input.input, row.input) ? null : input.input;
     await ctx.tx.execute(
       sql`UPDATE drafts SET amended_input = ${amended === null ? null : jsonb(amended)}, provenance = ${jsonb(provenance)}
           WHERE id = ${row.id}`,

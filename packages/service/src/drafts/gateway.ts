@@ -281,6 +281,8 @@ async function hold(
   decision: PermissionDecision,
 ): Promise<Drafted["draft"]> {
   const now = deps.clock.now();
+  // Hashed as the person reviews it, its version aside, so a retry finds its Draft whatever the case
+  // moved to, and the Draft stored hashes the same.
   const hash = inputHashOf(op.name, input);
   const retry = await withSession(deps.db, caller.session, async (tx) => {
     const found = await findRetry(tx, {

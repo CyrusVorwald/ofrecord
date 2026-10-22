@@ -548,6 +548,78 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     });
   });
 
+  it("sends an unedited Draft my reason as the person, with the input the draft page showed", async () => {
+    const fresh = await h.purchaseToApproval({ vendor: "Unedited vendor" });
+    const on = {
+      project_id: (fresh.case as { project_id: string }).project_id,
+      case_id: (fresh.case as { id: string }).id,
+    };
+    const reason = "The quote supports approving it.";
+    script(() => ({ text: reason, cite: [] }));
+    const { turns } = await ask("approver", {
+      ...on,
+      task: "draft_reason",
+      requirement_id: "approval",
+      outcome: "Approve",
+      text: "Keep it short.",
+    });
+    const id = turns[1].drafts[0]?.id as string;
+    // What the decision panel reads, and what it sends: the input less its version, which the
+    // Draft's base holds.
+    const shown = await h.run<{ input: Record<string, unknown>; base_version: number }>(
+      "get-draft",
+      web("approver"),
+      { draft_id: id },
+    );
+    expect(shown.input.expected_version).toBe(shown.base_version);
+    const { expected_version: _version, ...input } = shown.input;
+    const sent = await h.run<{
+      draft: { status: string; edited: boolean };
+      result: { evaluation: { requirements: { id: string; status: string }[] } };
+    }>("send-draft", web("approver"), { draft_id: id, input, base_version: shown.base_version });
+    expect(sent.result.evaluation.requirements.find((r) => r.id === "approval")?.status).toBe(
+      "satisfied",
+    );
+    expect(sent.draft).toMatchObject({ status: "sent", edited: false });
+    const audited = await h.auditDetails<{ edited: boolean }>("draft.sent", id);
+    expect(audited[0]).toMatchObject({ edited: false });
+  });
+
+  it("keeps a Draft my reason the panel saved unchanged as the assistant's words, not an edit", async () => {
+    const fresh = await h.purchaseToApproval({ vendor: "Kept vendor" });
+    const on = {
+      project_id: (fresh.case as { project_id: string }).project_id,
+      case_id: (fresh.case as { id: string }).id,
+    };
+    script(() => ({ text: "The quote supports it.", cite: [] }));
+    const { turns } = await ask("approver", {
+      ...on,
+      task: "draft_reason",
+      requirement_id: "approval",
+      outcome: "Approve",
+      text: "Keep it short.",
+    });
+    const id = turns[1].drafts[0]?.id as string;
+    const shown = await h.run<{ input: Record<string, unknown> }>("get-draft", web("approver"), {
+      draft_id: id,
+    });
+    const { expected_version: _version, ...input } = shown.input;
+    const updated = await h.run<{ edited: boolean; amended_input: unknown }>(
+      "update-draft",
+      web("approver"),
+      { draft_id: id, input },
+    );
+    expect(updated).toMatchObject({ edited: false, amended_input: null });
+    const events = await h.sql("approver", (tx) =>
+      rows<{ change: string }>(
+        tx,
+        sql`SELECT payload->>'change' AS change FROM events
+             WHERE type = 'draft.changed' AND subject_id = ${id} ORDER BY sequence`,
+      ),
+    );
+    expect(events.map((e) => e.change)).not.toContain("edited");
+  });
+
   it("cites as every reference does, and names what replaced a cited item or decision since", async () => {
     const fresh = await h.purchaseToApproval({ vendor: "Replaced vendor" });
     const on = {
