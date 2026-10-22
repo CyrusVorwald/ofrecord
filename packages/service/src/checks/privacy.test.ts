@@ -35,6 +35,7 @@ describe.skipIf(!hasDatabase())("what a check sends", () => {
       process_id: processId,
       form: "purchase-request",
       values: {
+        item: "MARK-vendor",
         vendor: "MARK-vendor",
         reason: planted,
         amount: { amount: "1250.00", currency: "USD" },
@@ -42,6 +43,7 @@ describe.skipIf(!hasDatabase())("what a check sends", () => {
     });
     const started = await h.startPurchase<StartedCase>({
       amount: "1250.00",
+      item: "MARK-vendor",
       vendor: "MARK-vendor",
       reason: planted,
     });

@@ -319,6 +319,7 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
         process_id: processId,
         intake_values: {
           amount: { amount: "1200", currency: "USD" },
+          item: "Northwind",
           vendor: "Northwind",
           reason: "Laptops",
         },
@@ -428,6 +429,7 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
         process_id: processId,
         intake_values: {
           amount: { amount: "1200", currency: "USD" },
+          item: "Northwind",
           vendor: "Northwind",
           reason: "Laptops",
         },

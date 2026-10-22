@@ -280,7 +280,12 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
           headers: await t.headersFor("requester"),
           body: JSON.stringify({
             process_id: projectId === home ? homeProcess : elsewhereProcess,
-            intake_values: { amount: { amount: "10", currency: "USD" }, vendor, reason: "Because" },
+            intake_values: {
+              amount: { amount: "10", currency: "USD" },
+              item: vendor,
+              vendor,
+              reason: "Because",
+            },
           }),
         });
         expect(response.status).toBe(201);

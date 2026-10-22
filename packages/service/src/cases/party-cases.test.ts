@@ -132,6 +132,7 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
       process_id: enabled.process.id,
       intake_values: {
         amount: { amount: "500", currency: "USD" },
+        item: "Chair Co",
         vendor: "Chair Co",
         reason: "Seats",
       },
@@ -237,6 +238,7 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
         process_id: processId,
         intake_values: {
           amount: { amount: "150", currency: "USD" },
+          item: "Clip Co",
           vendor: "Clip Co",
           reason: "Clips",
           payee_field: { record_id: recordId },

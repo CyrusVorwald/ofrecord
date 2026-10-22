@@ -635,7 +635,12 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       h.run<{ case: { id: string } }>("start-case", "admin", {
         project_id: facilities,
         process_id: facilitiesProcess,
-        intake_values: { amount: { amount: "100", currency: "USD" }, vendor: "V", reason: "R" },
+        intake_values: {
+          amount: { amount: "100", currency: "USD" },
+          item: "V",
+          vendor: "V",
+          reason: "R",
+        },
       });
     const started = await start();
     const archive = () => h.runFull("archive-project", "admin", { project_id: facilities });

@@ -125,7 +125,7 @@ export interface Harness {
    * review and Legal review open. The documents' processing runs while they are seeded; no job runs
    * after the submission.
    */
-  submittedPurchase(input?: { vendor?: string }): Promise<StartedCase["case"]>;
+  submittedPurchase(input?: { vendor?: string; item?: string }): Promise<StartedCase["case"]>;
   /**
    * Removes a person through `remove-member` as the Admin; answers the function that brings them
    * back with the grants they held, through `invite-member`, and signs them in again.
@@ -163,6 +163,8 @@ export interface Harness {
   startPurchase<T = StartedCase>(input: {
     amount: string;
     vendor?: string;
+    /** What is bought, which titles the case; the vendor's text unless named. */
+    item?: string;
     reason?: string;
     by?: Person | CallerContext;
     processId?: string;
@@ -578,6 +580,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const startPurchase: Harness["startPurchase"] = async ({
     amount,
     vendor = "Vendor",
+    item = vendor,
     reason = "Because",
     by = "requester",
     processId,
@@ -588,7 +591,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       project_id: installed.projectId,
       process_id: processId ?? installed.processId,
       ...(recordId ? { record_id: recordId } : {}),
-      intake_values: { amount: { amount, currency: "USD" }, vendor, reason },
+      intake_values: { item, amount: { amount, currency: "USD" }, vendor, reason },
     });
     return started.body as never;
   };
@@ -624,8 +627,11 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
         ...extra,
       })
     ).body as never;
-  const submittedPurchase: Harness["submittedPurchase"] = async ({ vendor = "Northwind" } = {}) => {
-    const started = await startPurchase({ amount: "30000", vendor, reason: "New laptops" });
+  const submittedPurchase: Harness["submittedPurchase"] = async ({
+    vendor = "Northwind",
+    item = vendor,
+  } = {}) => {
+    const started = await startPurchase({ amount: "30000", vendor, item, reason: "New laptops" });
     await bindQuoteAndJustification(started.case.id);
     await decide("requester", started.case.id, "documents", "Submit");
     return started.case;

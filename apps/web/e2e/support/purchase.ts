@@ -27,8 +27,10 @@ export async function startPurchase(options: {
   marker: string;
   /** The project to start it in, the seed's Purchasing unless named. */
   projectSlug?: string;
-  /** The vendor, the case's title: Northwind and the marker unless named. */
+  /** The vendor: Northwind and the marker unless named. */
   vendor?: string;
+  /** What is bought, the case's title: the vendor's text unless named. */
+  item?: string;
   /** The amount in USD, 30000.00 unless named. */
   amount?: string;
 }): Promise<DrivenCase> {
@@ -47,6 +49,8 @@ export async function startPurchase(options: {
     process_id: (process as { id: string }).id,
     intake_values: {
       amount: { amount: options.amount ?? "30000.00", currency: "USD" },
+      // What is bought titles the case (OWN-4): the vendor's text, so a test finds it by that.
+      item: options.item ?? options.vendor ?? `Northwind ${marker}`,
       vendor: options.vendor ?? `Northwind ${marker}`,
       reason: `E2E ${marker}`,
     },

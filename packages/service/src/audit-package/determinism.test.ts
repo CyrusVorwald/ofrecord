@@ -860,11 +860,17 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     const started = await h.run<{ case: { id: string; number: number } }>("start-case", "admin", {
       project_id: project.id,
       process_id: enabled.process.id,
-      intake_values: { amount: { amount: "5", currency: "USD" }, vendor: "Contoso", reason: "R" },
+      intake_values: {
+        amount: { amount: "5", currency: "USD" },
+        item: "Contoso",
+        vendor: "Contoso",
+        reason: "R",
+      },
     });
     h.clock.advance(MINUTE);
     const titled = h.clock.now();
-    // The intake form stops setting Vendor, so nothing uses it and it can be archived.
+    // The intake form stops setting Item and Vendor, the two text attributes that could title the
+    // record, so nothing uses them and they can be archived.
     type Field = { slug: string; attribute?: string };
     const { current_version: form } = await h.run<{
       current_version: { id: string; schema: { schemaVersion: 1; fields: Field[] } };
@@ -875,7 +881,9 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       schema: {
         ...form.schema,
         fields: form.schema.fields.map(({ attribute, ...f }) =>
-          attribute === "vendor" || attribute === undefined ? f : { ...f, attribute },
+          attribute === "item" || attribute === "vendor" || attribute === undefined
+            ? f
+            : { ...f, attribute },
         ),
       },
     });
@@ -885,9 +893,10 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       { object_id: enabled.object_id },
     );
     h.clock.advance(MINUTE);
-    await h.run("archive-attribute", "admin", {
-      attribute_id: items.find((a) => a.slug === "vendor")?.id,
-    });
+    for (const slug of ["item", "vendor"])
+      await h.run("archive-attribute", "admin", {
+        attribute_id: items.find((a) => a.slug === slug)?.id,
+      });
     h.clock.advance(MINUTE);
     const untitled = h.clock.now();
     const recordName = async (asOf: Date) =>

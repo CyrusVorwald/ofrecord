@@ -564,11 +564,12 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     );
     const shown = texts(page.head.content.content);
     expect(shown[0]).toMatch(/^The case's facts as of /);
-    expect(shown.slice(1, 3)).toEqual([
+    expect(shown.slice(1, 4)).toEqual([
+      "Item: Cedar and Pike",
       expect.stringMatching(/^Amount: /),
       "Vendor: Cedar and Pike",
     ]);
-    expect(shown.slice(3)).toEqual([
+    expect(shown.slice(4)).toEqual([
       "What is being bought",
       "Budget and quotes",
       "Open questions",

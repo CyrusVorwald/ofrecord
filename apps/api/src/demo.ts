@@ -31,7 +31,7 @@ import { seedDevelopment } from "./seed.ts";
  * users signed in once, so each is an active Member, and about thirty purchase requests at every
  * point of the process, written through the service as the people themselves. Each case runs on a
  * clock set back to when it started, so ages differ and a Budget review left open past its 72 hours
- * is overdue. A second run finds the first vendor's case and stops. Then the subrecipients
+ * is overdue. A second run finds the first case by its item and stops. Then the subrecipients
  * (demo-subrecipients.ts), with the FAC's answers for them written first to
  * `.data/audit-filings.json`, which the demo reads, and a server started for it reads when
  * `OFRECORD_AUDIT_FILINGS_FILE` names it. Last, an installed App and a webhook (demo-apps.ts).
@@ -56,6 +56,8 @@ type Path =
   | "cancelled";
 
 interface DemoCase {
+  /** What is bought, which titles the case (OWN-4). */
+  item: string;
   vendor: string;
   amount: number;
   category: "equipment" | "services" | "software";
@@ -211,6 +213,7 @@ async function startCase(d: Purchases, c: DemoCase, n: number) {
     project_id: d.projectId,
     process_id: d.processId,
     intake_values: {
+      item: c.item,
       amount: { amount: String(c.amount), currency: "USD" },
       vendor: c.vendor,
       reason: c.reason,
@@ -438,10 +441,10 @@ async function purchasing(demo: Demo, project: { name: string; slug: string }) {
   return { projectId, processId: processes["purchase-request"] as string };
 }
 
-/** Whether the first demo vendor's case is already in the Project. */
+/** Whether the first demo case is already in the Project, found by its title. */
 const alreadyThere = async (demo: Demo, projectId: string) =>
-  (await items(demo, "list-cases", { project_id: projectId, q: demoCases[0]?.vendor ?? "" }))
-    .length > 0;
+  (await items(demo, "list-cases", { project_id: projectId, q: demoCases[0]?.item ?? "" })).length >
+  0;
 
 async function seedPurchases(demo: Demo) {
   const { projectId, processId } = await purchasing(demo, {
@@ -463,6 +466,7 @@ async function seedPurchases(demo: Demo) {
  */
 const ownPurchases: DemoCase[] = [
   {
+    item: "Monitor arms and footrests",
     vendor: "Wrenfield Ergonomics",
     amount: 2400,
     category: "equipment",
@@ -474,6 +478,7 @@ const ownPurchases: DemoCase[] = [
       "Over 2,000 the policy asks for three quotes; put all three in the one quote you attach.",
   },
   {
+    item: "Grant accounting course",
     vendor: "Larkspur Learning",
     amount: 3800,
     category: "services",

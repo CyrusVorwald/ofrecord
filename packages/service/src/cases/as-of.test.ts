@@ -213,7 +213,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     h.clock.advance(60_000);
     await h.run("update-record", "admin", {
       record_id: recordId,
-      values: { vendor: "Sentinel After" },
+      values: { item: "Sentinel After" },
     });
     await h.drain();
     expect(await title()).toBe("Sentinel After");
@@ -348,7 +348,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
         .filter((v) => v.case_id === null)
         .map((v) => v.attribute)
         .sort(),
-    ).toEqual(["amount", "vendor"]);
+    ).toEqual(["amount", "item", "vendor"]);
 
     // The package names the fact's values by label and resolves every id it holds.
     const bundle = await h.sql("admin", (tx) =>

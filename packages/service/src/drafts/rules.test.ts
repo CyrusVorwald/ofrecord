@@ -147,9 +147,9 @@ describe("permission rules", () => {
     });
     const setting = (input: Record<string, unknown>) =>
       act("update-record", { fields: fieldsOf(input) });
-    expect(decide(setting({ record_id: "r", values: { vendor: 1 } }), [amount], []).effect).toBe(
-      "act",
-    );
+    expect(
+      decide(setting({ record_id: "r", values: { item: 1, vendor: 1 } }), [amount], []).effect,
+    ).toBe("act");
     expect(decide(setting({ record_id: "r", values: { amount: 1 } }), [amount], []).effect).toBe(
       "deny",
     );

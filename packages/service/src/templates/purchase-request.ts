@@ -90,7 +90,7 @@ const purchaseRequest: ProcessDefinition = {
       kind: "memo",
       name: "Budget memo",
       requirement: "budget",
-      facts: ["amount", "vendor"],
+      facts: ["item", "amount", "vendor"],
       sections: [
         {
           heading: "What is being bought",
@@ -153,7 +153,16 @@ const purchaseRequest: ProcessDefinition = {
   ],
 };
 
+// Item first: what is bought names each request (owner, 21 October, OWN-4), as Airwallex's
+// purchase request asks "What would you like to purchase?" before anything else.
 const attributes: TemplateAttribute[] = [
+  {
+    slug: "item",
+    name: "Item",
+    type: "text",
+    required: true,
+    description: "What is being bought, in a few words.",
+  },
   { slug: "amount", name: "Amount", type: "currency", required: true },
   { slug: "vendor", name: "Vendor", type: "text", required: true },
   { slug: "urgent", name: "Urgent", type: "checkbox" },
@@ -177,7 +186,10 @@ export const purchaseRequestTemplate = {
   title: "Purchase request",
   description:
     "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
-  object: objectOf("Purchase request", "Purchase requests", "purchase-request", attributes),
+  object: {
+    ...objectOf("Purchase request", "Purchase requests", "purchase-request", attributes),
+    namedBy: "item",
+  },
   roles: {
     Requester: ["project.read", "project.write", "project.assignments.complete"],
     Finance: builtinRoles.Contributor,

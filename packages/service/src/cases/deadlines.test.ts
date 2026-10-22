@@ -427,6 +427,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     // On the same record, a case started now waits for the day, due in 40 days, a month after.
     const { case: c } = await h.startPurchase<{ case: { id: string } }>({
       amount: "30000",
+      item: "Opens later",
       vendor: "Opens later",
       recordId: first.record_id,
     });

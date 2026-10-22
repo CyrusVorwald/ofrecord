@@ -23,6 +23,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     "check:vendor-on-quote",
     "document:quote",
     "document:justification",
+    "field:item",
     "field:amount",
     "field:vendor",
     "field:urgent",
@@ -209,6 +210,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       [{ check: "vendor-on-quote" }, "Vendor on quote", "Fix: Vendor on quote.", false],
       [{ document: "quote" }, "Quote", "Replace the quote.", true],
       [{ document: "justification" }, "Justification", "Replace the justification.", false],
+      [{ field: "item" }, "Item", "Change Item.", false],
       [{ field: "amount" }, "Amount", "Change Amount.", false],
       [{ field: "vendor" }, "Vendor", "Change Vendor.", false],
       // Left empty at intake: the requester's to fill.
@@ -609,8 +611,8 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     model();
     const c = (await h.purchaseToApproval()).case;
     h.clock.advance(61_000);
-    // Seven candidates a suggestion: 17 of them are 119 runs.
-    for (let i = 0; i < 17; i++) await suggest(c.id, `The quote is wrong ${i}.`);
+    // Eight candidates a suggestion: 15 of them are 120 runs.
+    for (let i = 0; i < 15; i++) await suggest(c.id, `The quote is wrong ${i}.`);
     expect(
       (await failure(suggest(c.id, "The quote is wrong again."))).details.refusal,
     ).toMatchObject({ code: "checks-limited" });

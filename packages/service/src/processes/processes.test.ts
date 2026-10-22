@@ -48,9 +48,7 @@ it("the template's definition is the engine fixture with three Checks and asks, 
     },
   });
   // Its warnings are only that its reviews and approval name no fallback: setup asks for one.
-  expect(findings.filter((f) => f.level !== "ok").every((f) => f.code === "fallback-missing")).toBe(
-    true,
-  );
+  expect(findings.filter((f) => f.level !== "ok" && f.code !== "fallback-missing")).toEqual([]);
 });
 
 /** An installed Attribute, as `get-process` lists it. */
@@ -152,7 +150,9 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(process.process.slug).toBe("purchase-request");
     // What starting a Case asks for: the intake Form start-case checks, and the Record's Attributes.
     expect(process.intake_form?.form_id).toBe(installed.form_id);
+    // What is bought comes first, required, and names each request (OWN-4).
     expect(process.intake_form?.schema.fields.map((f) => f.slug)).toEqual([
+      "item",
       "amount",
       "vendor",
       "urgent",
@@ -161,9 +161,22 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     ]);
     expect(process.object_attributes.map((a) => [a.slug, a.is_required])).toEqual(
       expect.arrayContaining([
+        ["item", true],
         ["amount", true],
         ["vendor", true],
       ]),
+    );
+    const objects = await h.run<{
+      items: { id: string; title_attribute_id: string | null }[];
+    }>("list-objects", "admin", { project_id: h.organization.projectId });
+    const item = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM attributes WHERE object_id = ${installed.object_id} AND slug = 'item'`,
+      ),
+    );
+    expect(objects.items.find((o) => o.id === installed.object_id)?.title_attribute_id).toBe(
+      item[0]?.id,
     );
     expect(process.current_version?.verification_report.blocking).toBe(false);
     expect(process.current_version?.definition.name).toBe("Purchase request");
@@ -858,7 +871,12 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     await h.runFull("start-case", "reviewer", {
       project_id: h.organization.projectId,
       process_id: installed.process.id,
-      intake_values: { amount: { amount: "100", currency: "USD" }, vendor: "V", reason: "R" },
+      intake_values: {
+        amount: { amount: "100", currency: "USD" },
+        item: "V",
+        vendor: "V",
+        reason: "R",
+      },
     });
     const counted = async () =>
       (

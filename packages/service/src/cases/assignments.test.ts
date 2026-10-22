@@ -262,6 +262,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     });
     const started = await h.startPurchase({
       amount: "10",
+      item: "Migrated",
       vendor: "Migrated",
       reason: "Needed.",
       processId: process.id,

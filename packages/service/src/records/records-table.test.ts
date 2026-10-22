@@ -278,7 +278,7 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
 
   it("records who changed the naming attribute, retitles each case in a job, and reads titles as named then", async () => {
     const purchase = await h.installPurchaseRequest();
-    const started = await h.submittedPurchase({ vendor: "Northwind" });
+    const started = await h.submittedPurchase({ vendor: "Northwind", item: "Laptops" });
     const titleOf = async (asOf?: string) =>
       asOf
         ? (
@@ -293,31 +293,29 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
               project_id: purchase.projectId,
             })
           ).items.find((c) => c.id === started.id)?.title;
-    expect(await titleOf()).toBe("Northwind");
-    const item = await h.run<{ id: string }>("create-attribute", "admin", {
-      object_id: purchase.objectId,
-      name: "Item",
-      slug: "item",
-      type: "text",
-    });
-    await h.run("update-record", "requester", {
-      record_id: started.record_id,
-      values: { item: "Laptops" },
-    });
+    // The template names each request by its Item (OWN-4); the administrator names them by Vendor.
+    expect(await titleOf()).toBe("Laptops");
+    const vendor = (
+      await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-attribute-definitions",
+        "admin",
+        { object_id: purchase.objectId },
+      )
+    ).items.find((a) => a.slug === "vendor");
     h.clock.advance(60_000);
     const before = h.clock.now().toISOString();
     h.clock.advance(60_000);
     await h.run("update-object", "admin", {
       object_id: purchase.objectId,
-      title_attribute_id: item.id,
+      title_attribute_id: vendor?.id,
     });
     // The request answers before any case is retitled: each is a job under its own lock.
-    expect(await titleOf()).toBe("Northwind");
-    await h.drain();
     expect(await titleOf()).toBe("Laptops");
+    await h.drain();
+    expect(await titleOf()).toBe("Northwind");
     // As of an instant before the change, the case is named as it was then.
-    expect(await titleOf(before)).toBe("Northwind");
-    expect(await titleOf(h.clock.now().toISOString())).toBe("Laptops");
+    expect(await titleOf(before)).toBe("Laptops");
+    expect(await titleOf(h.clock.now().toISOString())).toBe("Northwind");
     const logged = await h.sql("admin", (tx) =>
       rows<{ kind: string; actor_id: string; detail: Record<string, unknown> }>(
         tx,
@@ -327,14 +325,15 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     expect(logged.at(-1)).toEqual({
       kind: "object.naming_changed",
       actor_id: h.people.admin.id,
-      detail: expect.objectContaining({ from: null, to: "Item", why: "chosen" }),
+      detail: expect.objectContaining({ from: "Item", to: "Vendor", why: "chosen" }),
     });
     await h.run("update-object", "admin", {
       object_id: purchase.objectId,
       title_attribute_id: null,
     });
     await h.drain();
-    expect(await titleOf()).toBe("Northwind");
+    // No choice, the rule names it: the first text attribute that holds a value, Item.
+    expect(await titleOf()).toBe("Laptops");
   });
 
   it("a re-check that titled a case with the earlier naming is corrected by the naming's own job", async () => {
@@ -383,6 +382,7 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     // A second case on the requester's record, which only its starter and readers of all cases see.
     await h.startPurchase({
       amount: "30000",
+      item: "Mine",
       vendor: "Mine",
       by: "admin",
       recordId: mine.record_id,

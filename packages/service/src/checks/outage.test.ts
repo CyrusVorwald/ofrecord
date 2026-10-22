@@ -38,6 +38,7 @@ describe.skipIf(!hasDatabase())("checks when the model is away", () => {
         process_id: processId,
         intake_values: {
           amount: { amount: "100", currency: "USD" },
+          item: "Acme",
           vendor: "Acme",
           reason: "Why",
         },

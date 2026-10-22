@@ -87,7 +87,12 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
   const startInput = (vendor: string, extra: Record<string, unknown> = {}) => ({
     project_id: projectId,
     process_id: processId,
-    intake_values: { amount: { amount: "1250.00", currency: "USD" }, vendor, reason: "Laptops" },
+    intake_values: {
+      amount: { amount: "1250.00", currency: "USD" },
+      item: vendor,
+      vendor,
+      reason: "Laptops",
+    },
     ...extra,
   });
   /** A case with a quote holding `quote` and a justification bound toward Quote and justification. */

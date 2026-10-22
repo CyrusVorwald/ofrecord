@@ -109,7 +109,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
         `Budget review is waiting on you.\nIt is due on ${due}.\n\nNorthwind Traders\n`,
       ),
     ).toBe(true);
-    expect(budget.text).not.toContain("Vendor:");
+    // Item titles the case, so its fact is not repeated; the vendor's is (OWN-4).
+    expect(budget.text).not.toContain("Item:");
+    expect(budget.text).toContain("Vendor: Northwind Traders");
     expect(budget.text).toContain("Amount: 30,000.00 USD");
     expect(budget.text).toContain("Reason for the purchase: New laptops");
     expect(budget.text).toContain(
@@ -361,6 +363,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const sasha = await h.addMember("sasha", "Sasha Second");
     const theirs = await h.startPurchase({
       amount: "12.00",
+      item: "Tape",
       vendor: "Tape",
       reason: "Tape",
       by: sasha,

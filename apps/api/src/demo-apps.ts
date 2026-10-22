@@ -68,6 +68,7 @@ export async function seedApps(demo: Demo): Promise<number> {
       project_id: purchasing.id,
       process_id: process.id,
       intake_values: {
+        item: "Standing desks",
         amount: { amount: "1840", currency: "USD" },
         vendor: "Harbor Office Supply",
         reason: "Standing desks for the intake team",

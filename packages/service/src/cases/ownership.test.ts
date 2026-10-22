@@ -39,6 +39,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       by: "admin",
       recordId,
       amount,
+      item: recordId ? "Vendor" : "For Riley",
       vendor: recordId ? "Vendor" : "For Riley",
       reason: "x",
     });

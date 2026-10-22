@@ -150,6 +150,7 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
       process_id: enabled.process.id,
       intake_values: {
         amount: { amount: "10", currency: "USD" },
+        item: "Fabrikam",
         vendor: "Fabrikam",
         reason: "Because",
       },
