@@ -9,7 +9,7 @@
       "https://learn.microsoft.com/en-us/graph/api/onlinemeeting-list-transcripts?view=graph-rest-1.0",
       "https://learn.microsoft.com/en-us/graph/api/calltranscript-get?view=graph-rest-1.0 (example 3, content with speakers)"
     ],
-    "note": "Not recorded: the bodies are Microsoft's published examples. The meeting found by its join link takes the transcript pages' meeting, organizer, and tenant ids, so the four pages read as one meeting. Replace with a recorded file by `pnpm adapter-contracts:live`."
+    "note": "Not recorded: the bodies are Microsoft's published examples. The meeting found by its join link takes the transcript pages' meeting, organizer, and tenant ids, so the four pages read as one meeting. Replace with a recorded file by `pnpm --filter @ofrecord/adapter-teams test:live`."
   },
   "hosts": {
     "graph": "https://graph.microsoft.com",

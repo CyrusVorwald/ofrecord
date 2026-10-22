@@ -1,6 +1,6 @@
 /**
  * The hand-run live check of the Graph meetings adapter (ADR 0006, section 7): run before a profile
- * selects it and when its version is raised, never in CI, by `pnpm adapter-contracts:live`. It
+ * selects it and when its version is raised, never in CI, by `pnpm --filter @ofrecord/adapter-teams test:live`. It
  * reads a real meeting of the owner's test tenant by its join link, lists its transcripts, and
  * reads the oldest, then writes every exchange it made to `exchanges/graph-meetings.recorded.json`,
  * with credentials and people redacted and the tenant, the organizer, the join link and the app's id

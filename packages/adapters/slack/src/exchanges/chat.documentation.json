@@ -8,7 +8,7 @@
       "https://docs.slack.dev/reference/methods/chat.postMessage",
       "https://docs.slack.dev/reference/methods/chat.update"
     ],
-    "note": "Not recorded: the bodies follow Slack's published examples, with the channel the open answered carried into the post and the rewrite. Replace with a recorded file by `pnpm adapter-contracts:live`."
+    "note": "Not recorded: the bodies follow Slack's published examples, with the channel the open answered carried into the post and the rewrite. Replace with a recorded file by `pnpm --filter @ofrecord/adapter-slack test:live`."
   },
   "hosts": {
     "slack": "https://slack.com"

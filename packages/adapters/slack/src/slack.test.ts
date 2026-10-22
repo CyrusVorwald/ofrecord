@@ -475,7 +475,7 @@ describe("the Slack adapter", () => {
 
 /**
  * The adapter on Slack's own exchanges (`exchanges/chat.*.json`): recorded by
- * `pnpm adapter-contracts:live` once it has run, Slack's published examples until then.
+ * `pnpm --filter @ofrecord/adapter-slack test:live` once it has run, Slack's published examples until then.
  */
 describe("the Slack adapter on Slack's own exchanges", () => {
   it("opens the person's conversation, posts a card there, and rewrites it, asking only what the exchanges answer", async () => {
