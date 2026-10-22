@@ -1,7 +1,164 @@
-import { PortError } from "./errors.ts";
+import { PortError, type PortErrorCode } from "./errors.ts";
+import { isJsonObject, type JsonObject } from "./json.ts";
 
-/** The most a body an adapter reads may hold. */
+/** The most a body an adapter reads may hold, unless its client or the call says otherwise. */
 const MAX_BODY_BYTES = 1024 * 1024;
+
+/** A provider's answer, any status, its body read whole within the call's limits. */
+export interface Answered {
+  status: number;
+  headers: Headers;
+  bytes: Uint8Array;
+  /** The body as UTF-8 text. */
+  text(): string;
+  /** The body as a JSON object, `{}` when it is empty; anything else is `provider_error`. */
+  json(): JsonObject;
+}
+
+/** The port's code for a status other than 2xx; the message names the status, never the body. */
+type Refusal = (answered: Answered) => PortErrorCode;
+
+/** The limits one call may set in place of its client's: a transcript may hold five megabytes. */
+interface CallLimits {
+  timeoutMs?: number;
+  maxBytes?: number;
+}
+
+interface VendorClientOptions {
+  /** What the message calls the other side: "The {who} answered 500." */
+  who: string;
+  /** How long one request may take, its body read included. */
+  timeoutMs: number;
+  /** The most a body may hold, 1 MB when absent. */
+  maxBytes?: number;
+  /** Tests answer here without a network; `globalThis.fetch` when absent. */
+  fetch?: typeof fetch;
+  /** The code a status other than 2xx is; `codeOfStatus` when absent. */
+  refusal?: Refusal;
+}
+
+/**
+ * The code a status other than 2xx is when the provider says nothing more, as Stripe's and
+ * Anthropic's SDKs read one: 429 `rate_limited`; 401 and 403 `access_revoked`, since the key or
+ * token no longer works; 400, 404, 413 and 422 `invalid_request`, which the provider will not take
+ * as sent; 408, 5xx (529 among them) and the rest `provider_error`.
+ */
+export function codeOfStatus(status: number): PortErrorCode {
+  if (status === 429) return "rate_limited";
+  if (status === 401 || status === 403) return "access_revoked";
+  if ([400, 404, 413, 422].includes(status)) return "invalid_request";
+  return "provider_error";
+}
+
+/**
+ * A `Retry-After` header's wait in milliseconds, as delay-seconds or an HTTP date (RFC 9110,
+ * section 10.2.3), never below 0; undefined when the header is absent or does not parse. Each
+ * caller caps it as its own schedule allows.
+ */
+export function retryAfterMs(
+  value: string | null | undefined,
+  now: Date = new Date(),
+): number | undefined {
+  const said = value?.trim();
+  if (!said) return undefined;
+  if (/^\d{1,10}$/.test(said)) return Number(said) * 1000;
+  // An HTTP date names its day, so a bare number of another shape is not one.
+  const ms = /^[a-z]{3}/i.test(said) ? Date.parse(said) - now.getTime() : Number.NaN;
+  return Number.isFinite(ms) ? Math.max(ms, 0) : undefined;
+}
+
+const sizeOf = (bytes: number) => {
+  if (bytes >= 1_000_000) return `${Math.round(bytes / 1_000_000)} MB`;
+  return bytes >= 1000 ? `${Math.round(bytes / 1000)} KB` : `${bytes} bytes`;
+};
+
+/**
+ * One request and its whole body, any status: a redirect is refused; the time limit, which covers
+ * the body's read, is `timeout`; a body past `maxBytes` and every other failure `provider_error`.
+ */
+async function request(
+  url: string | URL,
+  init: RequestInit,
+  limits: { who: string; timeoutMs: number; maxBytes: number; fetch: typeof fetch },
+  signal: AbortSignal = AbortSignal.timeout(limits.timeoutMs),
+): Promise<Answered> {
+  const { who, timeoutMs, maxBytes } = limits;
+  const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
+  try {
+    const response = await limits.fetch(url, { ...init, redirect: "error", signal });
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of response.body ?? []) {
+      size += chunk.byteLength;
+      if (size > maxBytes) throw failed(`answered a body over ${sizeOf(maxBytes)}`);
+      chunks.push(chunk);
+    }
+    const bytes = new Uint8Array(Buffer.concat(chunks));
+    let parsed: JsonObject | undefined;
+    return {
+      status: response.status,
+      headers: response.headers,
+      bytes,
+      text: () => Buffer.from(bytes).toString("utf8"),
+      json() {
+        if (parsed) return parsed;
+        const text = Buffer.from(bytes).toString("utf8");
+        let value: unknown;
+        try {
+          value = text.trim() ? JSON.parse(text) : {};
+        } catch {}
+        if (!isJsonObject(value)) throw failed("answered a body that is not a JSON object");
+        parsed = value;
+        return value;
+      },
+    };
+  } catch (error) {
+    if (error instanceof PortError) throw error;
+    if (signal.aborted || (error as Error).name === "TimeoutError")
+      throw new PortError("timeout", `The ${who} did not answer within ${timeoutMs} ms.`);
+    if (String((error as Error).cause).includes("redirect")) throw failed("redirected");
+    throw failed("could not be reached");
+  }
+}
+
+const succeeded = (answered: Answered) => answered.status >= 200 && answered.status < 300;
+
+/**
+ * The one way an adapter calls a service outside the process (ADR 0006, section 1, Retries): a
+ * client per service, its time limit per request and its body cap, either of which one call may
+ * set again. `answer` answers any status; `ok` refuses a status other than 2xx as `refused` does,
+ * the code from `refusal`, carrying the status and the wait `Retry-After` names. The client never
+ * tries again; that is the job's. No message carries the body, a key, or a token.
+ */
+export function vendorClient(options: VendorClientOptions) {
+  const { who, refusal = (a: Answered) => codeOfStatus(a.status) } = options;
+  const answer = (url: string | URL, init: RequestInit = {}, call: CallLimits = {}) =>
+    request(url, init, {
+      who,
+      timeoutMs: call.timeoutMs ?? options.timeoutMs,
+      maxBytes: call.maxBytes ?? options.maxBytes ?? MAX_BODY_BYTES,
+      fetch: options.fetch ?? fetch,
+    });
+  const refused = (answered: Answered) =>
+    new PortError(refusal(answered), `The ${who} answered ${answered.status}.`, {
+      status: answered.status,
+      ...retryAfterOf(answered.headers),
+    });
+  return {
+    answer,
+    async ok(url: string | URL, init: RequestInit = {}, call: CallLimits = {}) {
+      const answered = await answer(url, init, call);
+      if (!succeeded(answered)) throw refused(answered);
+      return answered;
+    },
+    refused,
+  };
+}
+
+const retryAfterOf = (headers: Headers) => {
+  const ms = retryAfterMs(headers.get("retry-after"));
+  return ms === undefined ? {} : { retryAfterMs: ms };
+};
 
 interface FetchLimits {
   /** What the message calls the other side: "The {who} answered 500." */
@@ -10,61 +167,29 @@ interface FetchLimits {
   timeoutMs: number;
   /** The deadline the request is aborted at; one of `timeoutMs` from now when left out. */
   signal?: AbortSignal;
-  /**
-   * The error a status other than 2xx is, read from the status, the headers, and the body (capped
-   * as a 2xx body is), when the adapter tells the provider's refusals apart, such as a conversation
-   * gone from one to try again; `provider_error` naming the status when it answers none.
-   */
+  /** The error a status other than 2xx is; `provider_error` naming the status when it answers none. */
   refusal?: (answered: { status: number; headers: Headers; body: string }) => PortError | undefined;
-  /** The most a body may hold, 1 MB when absent: a meeting's transcript may hold five. */
   maxBytes?: number;
 }
 
-/** The body as text, refused past `MAX_BODY_BYTES`; the request's signal still applies. */
-async function cappedText(
-  response: Response,
-  who: string,
-  maxBytes = MAX_BODY_BYTES,
-): Promise<string> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body ?? []) {
-    size += chunk.byteLength;
-    if (size > maxBytes)
-      throw new PortError(
-        "provider_error",
-        `The ${who} answered a body over ${Math.round(maxBytes / 1_000_000)} MB.`,
-      );
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 /**
- * One request an adapter makes to a service outside the process, and its body as text. A redirect
- * is refused, as is a status other than 2xx; the deadline passing is `timeout` and every other
- * failure `provider_error`. The message names the status, never the body, a key, or the state.
+ * One request and its body as text, on the vendor client's core, for the adapters not yet moved to
+ * `vendorClient`: Slack and the Teams Bot Connector, and claude until it takes Anthropic's SDK. It
+ * goes once they move.
  */
 export async function boundedFetch(
   url: string,
   init: RequestInit,
-  { who, timeoutMs, signal = AbortSignal.timeout(timeoutMs), refusal, maxBytes }: FetchLimits,
+  { who, timeoutMs, signal, refusal, maxBytes = MAX_BODY_BYTES }: FetchLimits,
 ): Promise<string> {
-  const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
-  try {
-    const response = await fetch(url, { ...init, redirect: "error", signal });
-    if (!response.ok) {
-      const { status, headers } = response;
-      const said = refusal?.({ status, headers, body: await cappedText(response, who) });
-      if (!refusal) await response.body?.cancel();
-      throw said ?? failed(`answered ${status}`);
-    }
-    return await cappedText(response, who, maxBytes);
-  } catch (error) {
-    if (error instanceof PortError) throw error;
-    if ((error as Error).name === "TimeoutError")
-      throw new PortError("timeout", `The ${who} did not answer within ${timeoutMs} ms.`);
-    if (String((error as Error).cause).includes("redirect")) throw failed("redirected");
-    throw failed("could not be reached");
-  }
+  const answered = await request(url, init, { who, timeoutMs, maxBytes, fetch }, signal);
+  if (succeeded(answered)) return answered.text();
+  const { status, headers } = answered;
+  throw (
+    refusal?.({ status, headers, body: answered.text() }) ??
+    new PortError("provider_error", `The ${who} answered ${status}.`, {
+      status,
+      ...retryAfterOf(headers),
+    })
+  );
 }
