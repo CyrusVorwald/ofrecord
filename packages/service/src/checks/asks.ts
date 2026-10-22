@@ -1,5 +1,4 @@
 import {
-  type AskKind,
   askText,
   type CaseState,
   type CommandInput,
@@ -8,6 +7,7 @@ import {
   run,
 } from "@ofrecord/engine";
 import type {
+  AskKind,
   Check,
   Decide,
   FormField,
@@ -73,14 +73,14 @@ export const RESUBMIT_QUESTIONS = {
 const CANDIDATE = "What may be asked for";
 const ASKED = "What the reviewer asked";
 
-export const kindOf = (about: ReturnAskAbout): AskKind =>
-  "check" in about
-    ? "check"
-    : "document" in about
-      ? "document"
-      : "field" in about
-        ? "field"
-        : "other";
+/** What an ask is about, as one word; a member added to ReturnAskAbout fails to compile here. */
+export function kindOf(about: ReturnAskAbout): AskKind {
+  if ("check" in about) return "check";
+  if ("document" in about) return "document";
+  if ("field" in about) return "field";
+  if ("other" in about) return "other";
+  return about satisfies never;
+}
 
 /** What an ask is about, as its run's check id names it: "document:quote:Signed", "other:2". */
 export const keyOf = (about: ReturnAskAbout, askId = ""): string =>

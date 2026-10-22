@@ -1,4 +1,5 @@
 import type {
+  AskKind,
   AskStanding,
   ChecklistLine,
   CheckOverrideReasonKind,
@@ -43,9 +44,6 @@ export interface StoredRun {
    */
   ask?: { text: string; suggestion: boolean; answered: boolean; kind: AskKind };
 }
-
-/** What a Return's ask is about. */
-export type AskKind = "check" | "document" | "field" | "other";
 
 /**
  * Where a Return's ask stands (docs/assisted-submission.md, Return asks), from facts the service

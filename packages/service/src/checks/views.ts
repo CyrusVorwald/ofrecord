@@ -1,5 +1,4 @@
 import {
-  type AskKind,
   type CaseState,
   checkDecideNote,
   isPending,
@@ -7,7 +6,7 @@ import {
   reviewerSentences,
   type StoredRun,
 } from "@ofrecord/engine";
-import type { CheckRunResult, CheckRunView, RequirementStatus } from "@ofrecord/schemas";
+import type { AskKind, CheckRunResult, CheckRunView, RequirementStatus } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows, type Tx } from "../session/index.ts";
