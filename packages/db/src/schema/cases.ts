@@ -117,13 +117,15 @@ export const cases = pgTable(
         .on(t.organizationId, sql`coalesce(${t.externalApp}, '')`, t.externalSource, t.externalId)
         .where(sql`${t.externalSource} is not null`),
       c.unique(t.projectId, t.number),
-      // Project first, so a deployment that marks the text match leakproof reads one index under
-      // the Project policy (btree_gin; static review DB-5).
+      // With project_id in the index (btree_gin), a plain Project condition can be an index
+      // condition beside the words, so a deployment that marks the text match leakproof reads one
+      // index under the Project policy (static review DB-5). A GIN index has no column order.
       index("cases_project_search_idx")
         .using("gin", t.projectId, t.searchVector)
         .where(sql`${t.finalState} is not null`),
       // Search across a reader's Projects by title, open and ended cases alike (search-cases,
-      // wave 7): trigrams answer a substring match, Project first as above (pg_trgm, btree_gin).
+      // wave 7): trigrams answer a substring match, with project_id in the index as above (pg_trgm,
+      // btree_gin).
       index("cases_project_title_trgm_idx").using("gin", t.projectId, t.title.op("gin_trgm_ops")),
       c.index(t.processId),
       c.index(t.recordId),

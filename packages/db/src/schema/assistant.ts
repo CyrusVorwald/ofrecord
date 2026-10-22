@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
+import { createdAt, emptyObject, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { drafts } from "./drafts.ts";
 import { meetings } from "./meetings.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -114,7 +114,7 @@ export const caseBriefs = pgTable(
     sourceMeetingId: uuid("source_meeting_id"),
     trigger: text("trigger", { enum: briefTriggers }).notNull(),
     draftId: uuid("draft_id"),
-    followUpDraftIds: uuid("follow_up_draft_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    followUpDraftIds: uuid("follow_up_draft_ids").array().notNull().default(emptyUuidArray),
     basis: jsonb("basis").notNull(),
     basisHash: text("basis_hash").notNull(),
     coverage: jsonb("coverage").notNull().default(emptyObject),
