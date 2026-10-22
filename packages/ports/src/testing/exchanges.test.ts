@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  base64Forms,
+  base64Swaps,
   type Exchange,
   type ExchangeFile,
   exchangeFileProblems,
@@ -164,6 +166,36 @@ describe("vendor exchanges", () => {
     });
   });
 
+  it("redacts a meeting's join credentials: its meeting id, its passcode, and its dial-in conference id", async () => {
+    const { response } = await recordOf(
+      "https://graph.microsoft.com/v1.0/users/o/onlineMeetings",
+      Response.json({
+        subject: "Risk review",
+        joinMeetingIdSettings: { joinMeetingId: "1234567890", passcode: "aB3dEf" },
+        audioConferencing: { conferenceId: "9876543", tollNumber: "+1 555 0100" },
+      }),
+    );
+    const said = JSON.stringify(response.body);
+    for (const secret of ["1234567890", "aB3dEf", "9876543"]) expect(said).not.toContain(secret);
+    expect(said).toContain("Risk review");
+  });
+
+  it("swaps a value hidden in a base64 id, in each form, for the same form of its placeholder", async () => {
+    const organizer = "dc17674c-81d9-4adb-bfb2-8f6a442e4622";
+    const id = (who: string) => `1*${who}*0**19:meeting_x@thread.v2`;
+    const placeholder = "00000000-0000-4000-8000-000000000002";
+    const [real] = base64Forms(id(organizer));
+    const { request, response } = await recordOf(
+      `https://graph.microsoft.com/v1.0/users/o/onlineMeetings/${real}/transcripts`,
+      Response.json({ value: [{ meetingId: real }] }),
+      base64Swaps(id(organizer), id(placeholder)),
+    );
+    const [swapped] = base64Forms(id(placeholder));
+    expect(request.url).toContain(`/onlineMeetings/${swapped}/`);
+    expect(response.body).toEqual({ value: [{ meetingId: swapped }] });
+    expect(JSON.stringify([request, response])).not.toContain(real);
+  });
+
   it("refuses to write a recording that still holds a live value or a token", () => {
     const dir = mkdtempSync(join(tmpdir(), "exchanges-"));
     const at = pathToFileURL(join(dir, "x.recorded.json"));
@@ -183,6 +215,11 @@ describe("vendor exchanges", () => {
       writeExchanges(at, holding({ t: encodeURIComponent("a b/c") }), { JOIN: "a b/c" }),
     ).toThrow("JOIN");
     expect(() => writeExchanges(at, holding({ t: "xoxb-1-2" }))).toThrow("token");
+    // An id that hides a live value in base64 is refused all the same.
+    const [hidden] = base64Forms("1*T-live-1*0**19:meeting_x@thread.v2");
+    expect(() => writeExchanges(at, holding({ id: hidden }), { TENANT: "T-live-1" })).toThrow(
+      "TENANT",
+    );
     writeExchanges(at, holding({ t: "fine" }), { TENANT: "T-live-1" });
     expect(JSON.parse(readFileSync(at, "utf8")).exchanges).toHaveLength(1);
   });

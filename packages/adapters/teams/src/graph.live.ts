@@ -4,9 +4,8 @@
  * reads a real meeting of the owner's test tenant by its join link, lists its transcripts, and
  * reads the oldest, then writes every exchange it made to `exchanges/graph-meetings.recorded.json`,
  * with credentials and people redacted and the tenant, the organizer, the join link and the app's id
- * swapped for placeholders; the write refuses a file that still holds any of them. The meeting and
- * transcript ids Graph made are kept, since the replay needs them; they encode the organizer's id
- * and the meeting's thread, so read the file before committing it. The replay test then reads it in
+ * swapped for placeholders, the meeting id too, which is base64 of the organizer's id and the
+ * meeting's thread; the write refuses a file that still holds any of them, plainly or in base64. The replay test then reads it in
  * place of Microsoft's published examples. Record the run, with the adapter's version, in
  * DECISIONS.md.
  *
@@ -15,6 +14,8 @@
  * application access policy that names the organizer.
  */
 import {
+  base64Forms,
+  base64Swaps,
   type Exchange,
   liveEnvironment,
   recordingFetch,
@@ -31,15 +32,31 @@ const env = liveEnvironment([
   "OFRECORD_LIVE_GRAPH_JOIN_URL",
 ]);
 
+/** The placeholders that stand for the live tenant's own values in the recording. */
+const PLACEHOLDER = {
+  tenant: "00000000-0000-4000-8000-000000000001",
+  organizer: "00000000-0000-4000-8000-000000000002",
+  appId: "00000000-0000-4000-8000-000000000003",
+  thread: "19:meeting_placeholder@thread.v2",
+};
+/** The thread a Teams join link names, its escapes undone. */
+const threadOf = (joinUrl: string) =>
+  decodeURIComponent(joinUrl.split("/l/meetup-join/")[1]?.split("/")[0] ?? "");
+/** Graph's id of an online meeting: base64 of `1*<organizer>*0**<thread>`. */
+const meetingIdOf = (organizer: string, thread: string) => `1*${organizer}*0**${thread}`;
+
 it("reads a real meeting's transcript from Graph, and records the exchanges", async () => {
   const exchanges: Exchange[] = [];
   // Before the adapter is imported, since its clients take the fetch there is when they are made.
+  const thread = threadOf(env.OFRECORD_LIVE_GRAPH_JOIN_URL);
+  const meetingId = meetingIdOf(env.OFRECORD_LIVE_GRAPH_ORGANIZER, thread);
   globalThis.fetch = recordingFetch(globalThis.fetch, exchanges, {
-    [env.OFRECORD_LIVE_GRAPH_JOIN_URL]:
-      "https://teams.microsoft.com/l/meetup-join/19%3ameeting_placeholder%40thread.v2/0",
-    [env.OFRECORD_LIVE_GRAPH_TENANT]: "00000000-0000-4000-8000-000000000001",
-    [env.OFRECORD_LIVE_GRAPH_ORGANIZER]: "00000000-0000-4000-8000-000000000002",
-    [env.OFRECORD_LIVE_GRAPH_APP_ID]: "00000000-0000-4000-8000-000000000003",
+    ...base64Swaps(meetingId, meetingIdOf(PLACEHOLDER.organizer, PLACEHOLDER.thread)),
+    [env.OFRECORD_LIVE_GRAPH_JOIN_URL]: `https://teams.microsoft.com/l/meetup-join/${encodeURIComponent(PLACEHOLDER.thread)}/0`,
+    [thread]: PLACEHOLDER.thread,
+    [env.OFRECORD_LIVE_GRAPH_TENANT]: PLACEHOLDER.tenant,
+    [env.OFRECORD_LIVE_GRAPH_ORGANIZER]: PLACEHOLDER.organizer,
+    [env.OFRECORD_LIVE_GRAPH_APP_ID]: PLACEHOLDER.appId,
   });
   const { graphMeetings } = await import("./meetings.ts");
   const graph = graphMeetings({
@@ -70,6 +87,10 @@ it("reads a real meeting's transcript from Graph, and records the exchanges", as
       hosts: { graph: clouds.commercial.graph, login: clouds.commercial.loginEndpoint },
       exchanges,
     },
-    env,
+    {
+      ...env,
+      MEETING_THREAD: thread,
+      ...Object.fromEntries(base64Forms(meetingId).map((form, i) => [`MEETING_ID_${i}`, form])),
+    },
   );
 }, 60_000);
