@@ -381,6 +381,16 @@ export const AnotherAdminsDraft: Story = {
   },
 };
 
+/** Opens the header's More menu and chooses `item` (AU-4). */
+async function chooseMore(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (e: Element) => Promise<void> },
+  item: string,
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "More actions for Purchase request" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
 /** The header's More menu (AU-4), as Attio's workflow menu: Rename, Duplicate, and Archive. */
 export const MoreMenu: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -410,10 +420,7 @@ export const Archive: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "More actions for Purchase request" }),
-    );
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    await chooseMore(canvas, userEvent, "Archive");
     await expect(await screen.findByText("Archived Purchase request")).toBeVisible();
     await expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
   },
@@ -461,10 +468,7 @@ export const Rename: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "More actions for Purchase request" }),
-    );
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    await chooseMore(canvas, userEvent, "Rename");
     const name = await canvas.findByRole("textbox", { name: "Name" });
     await expect(name).toHaveFocus();
     await userEvent.clear(name);
@@ -476,10 +480,7 @@ export const Rename: Story = {
 /** Duplicate asks for a name and a slug, the slug following the name until it is edited. */
 export const Duplicate: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "More actions for Purchase request" }),
-    );
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await chooseMore(canvas, userEvent, "Duplicate");
     const form = within(await canvas.findByRole("form", { name: "Duplicate Purchase request" }));
     const name = form.getByRole("textbox", { name: "Name" });
     await expect(name).toHaveValue("Copy of Purchase request");

@@ -300,6 +300,8 @@ export function useVersionDraft<K extends Kind>(
     newer: newer?.version_number,
     /** The earlier version the draft was restored from, while it holds a change (AU-3). */
     restored: changed ? versions.find((v) => v.id === restored.current) : undefined,
+    /** What a save sends of the restore, spread into its input: nothing for none. */
+    restoring: changed && restored.current ? { restored_from_version_id: restored.current } : {},
     changed,
     change,
     keep,
