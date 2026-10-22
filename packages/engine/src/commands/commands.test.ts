@@ -571,6 +571,18 @@ describe("reconfirm", () => {
         actors.sam,
       ),
     ).toEqual(refusals.reconfirmNotNeeded("Budget review"));
+    // A reconfirmation is no decision to reconfirm.
+    expect(
+      refused(
+        fine.state,
+        {
+          command: "reconfirm",
+          decisionId: id("d"),
+          reconfirmsDecisionId: fine.decision?.id as string,
+        },
+        actors.sam,
+      ),
+    ).toEqual(refusals.unknownDecision());
     const reopened = ok(
       fine.state,
       { command: "reopen-requirement", requirementId: "budget", reason: "Recheck." },
@@ -1840,6 +1852,11 @@ describe("a decision by the Check Actor", () => {
     expect(person.decision).toMatchObject({ authority: "eligibility" });
     expect(person.decision?.rationale).toBeUndefined();
     expect(person.entry.detail.checks).toBeUndefined();
+    // Checks a person sends are not theirs to rest on: the reason stays their own.
+    const sent = decideOn("documents", "Submit", { checks: rested, rationale: "Read it myself." });
+    const own = ok(asked(on("documents", decider)), sent, actors.ana);
+    expect(own.decision).toMatchObject({ authority: "eligibility", rationale: "Read it myself." });
+    expect(own.entry.detail.checks).toBeUndefined();
   });
 
   it("is refused any outcome but the first that satisfies, and a decision resting on no check", () => {
