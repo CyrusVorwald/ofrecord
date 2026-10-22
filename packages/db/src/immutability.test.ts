@@ -13,8 +13,8 @@ const REFUSED = "23514";
 
 /** Written out, so granting an update or delete on one of these edits a reviewed line. */
 it("holds the append-only tables to the reviewed list", () => {
+  // `organizations` left the list in wave 7 (SA-8): whoever manages one renames it, its name alone.
   expect(appendOnlyTables).toEqual([
-    "organizations",
     "roles",
     "process_versions",
     "case_participants",
