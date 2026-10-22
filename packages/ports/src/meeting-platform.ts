@@ -131,6 +131,3 @@ export interface PlatformEvent {
  * or the events it carries.
  */
 export type PlatformNotifications = { reply: Response } | { events: PlatformEvent[] };
-
-/** The most text a transcript may hold, as the transcription port reads it. */
-export const PLATFORM_TRANSCRIPT_MAX_BYTES = 5_000_000;

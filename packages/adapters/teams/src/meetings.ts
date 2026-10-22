@@ -5,7 +5,6 @@ import {
   type JsonObject,
   jsonAt,
   type MeetingPlatformPort,
-  PLATFORM_TRANSCRIPT_MAX_BYTES,
   type PlatformEventKind,
   type PlatformMeeting,
   type PlatformMeetingRef,
@@ -14,6 +13,7 @@ import {
   type PlatformSummary,
   PortError,
   type PortErrorCode,
+  TRANSCRIPT_MAX_BYTES,
   textOf,
   vendorClient,
   vendorShape,
@@ -243,7 +243,7 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
           const answered = await graph.answer(
             url(`${path}?$format=${encodeURIComponent(accept)}`),
             init(bearer, { headers: { accept } }),
-            { maxBytes: PLATFORM_TRANSCRIPT_MAX_BYTES },
+            { maxBytes: TRANSCRIPT_MAX_BYTES },
           );
           if (answered.status >= 200 && answered.status < 300) return answered.text();
           if (accept !== UNATTRIBUTED && answered.text().includes("SpeakerAttributionNotAllowed"))
