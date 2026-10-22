@@ -48,16 +48,18 @@ function diagnosticsOf(output: string): Diagnostic[] {
 
 /**
  * `biome lint` over `files` (path from the repository root to text), written into a temporary
- * repository beside a copy of the configuration, with `args` added; its exit status and its
- * diagnostics.
+ * repository beside a copy of the configuration (or `config`, a biome.json's text), with `args`
+ * added; its exit status and its diagnostics.
  */
 export function lintCopies(
   files: Record<string, string>,
   args: string[] = [],
+  config?: string,
 ): { status: number | null; diagnostics: Diagnostic[] } {
   const dir = mkdtempSync(join(tmpdir(), "ofrecord-biome-"));
   try {
-    cpSync(join(ROOT, "biome.json"), join(dir, "biome.json"));
+    if (config === undefined) cpSync(join(ROOT, "biome.json"), join(dir, "biome.json"));
+    else writeFileSync(join(dir, "biome.json"), config);
     cpSync(join(ROOT, "tools/biome"), join(dir, "tools/biome"), { recursive: true });
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, path)), { recursive: true });

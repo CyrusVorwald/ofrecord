@@ -11,7 +11,23 @@ import { describe, it } from "node:test";
 
 const SCRIPT = join(import.meta.dirname, "quality.ts");
 const RULE = ["lint", "complexity", "noExcessiveCognitiveComplexity"].join("/");
-const realBiome = readFileSync(join(import.meta.dirname, "../biome.json"), "utf8");
+/** The repository's biome.json, but for the modules it lets sit in a cycle, which no fixture holds. */
+const withCycleAllowance = (includes: string[]) => {
+  const config = JSON.parse(readFileSync(join(import.meta.dirname, "../biome.json"), "utf8")) as {
+    overrides: { linter?: { rules?: { suspicious?: { noImportCycles?: unknown } } } }[];
+  };
+  const others = config.overrides.filter((o) => !o.linter?.rules?.suspicious?.noImportCycles);
+  const allowance = {
+    includes,
+    linter: {
+      rules: {
+        suspicious: { noImportCycles: { level: "error", options: { ignoreTypes: true } } },
+      },
+    },
+  };
+  return JSON.stringify({ ...config, overrides: [...others, allowance] });
+};
+const realBiome = withCycleAllowance([]);
 const commandScore = "packages/ui/src/lib/command-score.ts";
 
 /** A function Biome scores 35, its head the given line. */
@@ -166,6 +182,33 @@ describe("quality's clones and ui modules", () => {
     assert.match(
       out,
       /ui modules nothing imports:\n {2}packages\/ui\/src\/components\/zz-unused\.tsx/,
+    );
+  });
+});
+
+describe("quality's cycle allowance", () => {
+  const a = "packages/service/src/zz_a.ts";
+  const b = "packages/service/src/zz_b.ts";
+  const pair = {
+    [a]: 'import type { B } from "./zz_b.ts";\nexport type A = { b?: B };\n',
+    [b]: 'import type { A } from "./zz_a.ts";\nexport type B = { a?: A };\n',
+  };
+
+  it("passes the modules it lists while they are still in a cycle", () => {
+    const { status, out } = quality(pair, {}, withCycleAllowance([a, b]));
+    assert.equal(status, 0, out);
+  });
+
+  it("fails a listed module that is in no cycle now, so the list only shrinks", () => {
+    const { status, out } = quality(
+      { ...pair, "packages/service/src/zz_c.ts": "export const c = 1;\n" },
+      {},
+      withCycleAllowance([a, b, "packages/service/src/zz_c.ts"]),
+    );
+    assert.equal(status, 1);
+    assert.match(
+      out,
+      /in none now; take them out of that override:\n {2}packages\/service\/src\/zz_c\.ts$/m,
     );
   });
 });
