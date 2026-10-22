@@ -1,4 +1,5 @@
 import type { InsightBucket } from "@ofrecord/schemas/insights";
+import { addCalendar } from "./dates.ts";
 import { byCodeUnit } from "./text.ts";
 
 /**
@@ -67,8 +68,7 @@ function groupOf(
   const counts = new Map<string, number>();
   for (const r of rows)
     if (r.segment !== null) counts.set(r.segment, (counts.get(r.segment) ?? 0) + 1);
-  const values = rows.flatMap((r) => (r.value === null ? [] : [r.value])).sort(ascending);
-  const percentiles = ps.map((p) => ({ p, value: percentile(values, p / 100) }));
+  const { values, percentiles } = percentilesOf(rows, ps);
   const under = percentiles.map(({ p, value }) => ({
     p,
     count: value === null ? 0 : values.filter((v) => v <= value).length,
@@ -86,11 +86,15 @@ function groupOf(
   };
 }
 
-/** The percentiles of every value at once, for the whole reading's lines. */
-export const overall = (items: readonly InsightItem[], ps: readonly number[]) => {
+/** The items' values in ascending order, and each percentile asked of them. */
+function percentilesOf(items: readonly InsightItem[], ps: readonly number[]) {
   const values = items.flatMap((r) => (r.value === null ? [] : [r.value])).sort(ascending);
-  return ps.map((p) => ({ p, value: percentile(values, p / 100) }));
-};
+  return { values, percentiles: ps.map((p) => ({ p, value: percentile(values, p / 100) })) };
+}
+
+/** The percentiles of every value at once, for the whole reading's lines. */
+export const overall = (items: readonly InsightItem[], ps: readonly number[]) =>
+  percentilesOf(items, ps).percentiles;
 
 /** A bucket's start as a local day, `YYYY-MM-DD`. */
 type Day = string;
@@ -98,15 +102,19 @@ type Day = string;
 const ymd = (d: Date): Day => d.toISOString().slice(0, 10);
 const utcDay = (day: Day) => new Date(`${day}T00:00:00Z`);
 
+/** Each bucket's length in calendar months and days. */
+const lengths: Record<InsightBucket, [months: number, days: number]> = {
+  day: [0, 1],
+  week: [0, 7],
+  month: [1, 0],
+  quarter: [3, 0],
+  year: [12, 0],
+};
+
 /** The bucket after `day`'s, by the calendar alone, so a local day steps as the wall clock does. */
 export function nextBucket(day: Day, bucket: InsightBucket): Day {
-  const d = utcDay(day);
-  if (bucket === "day") d.setUTCDate(d.getUTCDate() + 1);
-  else if (bucket === "week") d.setUTCDate(d.getUTCDate() + 7);
-  else if (bucket === "month") d.setUTCMonth(d.getUTCMonth() + 1);
-  else if (bucket === "quarter") d.setUTCMonth(d.getUTCMonth() + 3);
-  else d.setUTCFullYear(d.getUTCFullYear() + 1);
-  return ymd(d);
+  const [months, days] = lengths[bucket];
+  return ymd(addCalendar(utcDay(day), months, days));
 }
 
 const months = [
