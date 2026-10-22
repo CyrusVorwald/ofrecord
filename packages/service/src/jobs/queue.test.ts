@@ -8,8 +8,8 @@ import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { enqueue, jobById } from "../testing/jobs.ts";
 import type { JobKind } from "./kind.ts";
-import { claim, complete, fail, reclaim, renew } from "./queue.ts";
-import { createWorker, type WorkerOptions } from "./worker.ts";
+import { claim, complete, fail, lapsedBefore, lapsedLeases, renew } from "./queue.ts";
+import { createWorker, ENDED, type WorkerOptions } from "./worker.ts";
 
 /** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */
 const faults = vi.hoisted(() => ({ followUp: 0 }));
@@ -186,14 +186,20 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     }));
     expect(renewed).toEqual({ holder: true, other: false });
     // Ten minutes after the claim, but one after the renewal: a one-minute-and-a-half lease holds.
-    await withSession(h.db, workerSession, (tx) => reclaim(tx, { now: at(10), leaseSeconds: 90 }));
+    const lapsed = await withSession(h.db, workerSession, (tx) =>
+      lapsedLeases(tx, {
+        before: lapsedBefore({ now: at(10), leaseSeconds: 90 }),
+        kind: "test-lease",
+      }),
+    );
+    expect(lapsed.map((j) => j.id)).not.toContain(id);
     expect((await h.sql("admin", (tx) => jobById(tx, id)))?.locked_by).toBe("busy");
     await withSession(h.db, workerSession, (tx) =>
       complete(tx, { jobId: id, workerId: "busy", now: at(10) }),
     );
   });
 
-  it("reclaims an expired lease, and a settle from the worker that lost it changes nothing", async () => {
+  it("settles a lapsed lease as a failed attempt, and a settle from the worker that lost it changes nothing", async () => {
     const id = (await add("test-lease")) as string;
     const mine = (
       await withSession(h.db, workerSession, (tx) =>
@@ -202,34 +208,99 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     ).find((j) => j.id === id);
     expect(mine?.id).toBe(id);
     const later = new Date(h.clock.now().getTime() + 11 * 60_000);
-    const released = await withSession(h.db, workerSession, (tx) =>
-      reclaim(tx, { now: later, leaseSeconds: 600 }),
-    );
-    expect(released).toBeGreaterThanOrEqual(1);
+    const before = lapsedBefore({ now: later, leaseSeconds: 600 });
+    const settled = await withSession(h.db, workerSession, async (tx) => {
+      const lapsed = await lapsedLeases(tx, { before, kind: "test-lease" });
+      expect(lapsed.find((j) => j.id === id)?.locked_by).toBe("slow");
+      return fail(tx, {
+        jobId: id,
+        workerId: "slow",
+        now: later,
+        error: ENDED.stopped,
+        maxAttempts: 5,
+        lapsedBefore: before,
+      });
+    });
+    expect(settled).toBe("retried");
+    // Tried again after the backoff, as a thrown error is.
+    const row = await h.sql("admin", (tx) => jobById(tx, id));
+    expect(row?.last_error).toBe(ENDED.stopped);
+    expect(new Date(row?.run_at as Date).getTime()).toBeGreaterThan(later.getTime());
+    const after = new Date(later.getTime() + 3_600_000);
     const again = (
       await withSession(h.db, workerSession, (tx) =>
-        claim(tx, { workerId: "fast", now: later, limit: 50 }),
+        claim(tx, { workerId: "fast", now: after, limit: 50 }),
       )
     ).find((j) => j.id === id);
     expect(again?.id).toBe(id);
     expect(again?.attempts).toBe(2);
     const stale = await withSession(h.db, workerSession, (tx) =>
-      complete(tx, { jobId: id, workerId: "slow", now: later }),
+      complete(tx, { jobId: id, workerId: "slow", now: after }),
     );
     expect(stale).toBe(false);
-    const row = await h.sql("admin", (tx) => jobById(tx, id));
-    expect(row?.locked_by).toBe("fast");
-    expect(row?.completed_at).toBeNull();
+    expect((await h.sql("admin", (tx) => jobById(tx, id)))?.locked_by).toBe("fast");
     expect(
       await withSession(h.db, workerSession, (tx) =>
-        fail(tx, { jobId: id, workerId: "slow", now: later, error: "late", maxAttempts: 5 }),
+        fail(tx, { jobId: id, workerId: "slow", now: after, error: "late", maxAttempts: 5 }),
+      ),
+    ).toBe("ignored");
+    // A lease its holder renewed after the cut is not settled as lapsed.
+    expect(
+      await withSession(h.db, workerSession, (tx) =>
+        fail(tx, {
+          jobId: id,
+          workerId: "fast",
+          now: after,
+          error: ENDED.stopped,
+          maxAttempts: 5,
+          lapsedBefore: before,
+        }),
       ),
     ).toBe("ignored");
     expect(
       await withSession(h.db, workerSession, (tx) =>
-        complete(tx, { jobId: id, workerId: "fast", now: later }),
+        complete(tx, { jobId: id, workerId: "fast", now: after }),
       ),
     ).toBe(true);
+  });
+
+  // pg-boss fails a job whose heartbeat stopped; a job that kills its worker every time runs out.
+  it("counts a lapsed lease as an attempt, and records the failure once its attempts run out", async () => {
+    const kinds: Record<string, JobKind> = {
+      "test-dies": { maxAttempts: 2, leaseSeconds: 60, async handler() {} },
+    };
+    const worker = workerFor("maintains", kinds);
+    const id = (await add("test-dies")) as string;
+    const dies = async () => {
+      const claimed = await withSession(h.db, workerSession, (tx) =>
+        claim(tx, { workerId: "dead", now: h.clock.now(), limit: 1, kinds: ["test-dies"] }),
+      );
+      expect(claimed.map((j) => j.id)).toEqual([id]);
+      // The lease is never renewed: the worker holding it is gone.
+      h.clock.advance(61_000);
+      await worker.maintenance();
+    };
+    await dies();
+    const retried = await h.sql("admin", (tx) => jobById(tx, id));
+    expect(retried).toMatchObject({ attempts: 1, completed_at: null, locked_by: null });
+    expect(retried?.last_error).toBe(ENDED.stopped);
+    h.clock.advance(3_600_000);
+    await dies();
+    const ended = await h.sql("admin", (tx) => jobById(tx, id));
+    expect(ended?.attempts).toBe(2);
+    expect(ended?.completed_at).not.toBeNull();
+    expect(ended?.last_error).toBe(ENDED.stopped);
+    const followUps = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM jobs WHERE kind = 'record-job-failure' AND payload->>'job_id' = ${id}`,
+      ),
+    );
+    expect(followUps).toHaveLength(1);
+    await worker.runOnce();
+    expect((await failedAudits(id)).map((a) => a.detail)).toEqual([
+      { kind: "test-dies", attempts: 2, error: ENDED.stopped },
+    ]);
   });
 
   it("retries with a growing, capped backoff and completes with its error when attempts run out", async () => {

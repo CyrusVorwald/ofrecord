@@ -9,7 +9,7 @@ import { enqueue, jobById } from "../testing/jobs.ts";
 import { defineJobKind } from "./define.ts";
 import type { JobKind } from "./kind.ts";
 import { recordFailureOnce, recordJobFailureKey } from "./record-failure.ts";
-import { createWorker } from "./worker.ts";
+import { createWorker, ENDED, type WorkerOptions } from "./worker.ts";
 
 /**
  * The worker's transactions (jobs/worker.ts): after-commit and rollback work run as they do for a
@@ -25,12 +25,11 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
   });
   const add = (kind: string) =>
     h.sql("admin", (tx) => enqueue(tx, scope(), { kind, payload: {} })) as Promise<string>;
-  const workerFor = (id: string, kinds: Record<string, JobKind>) =>
-    createWorker({
-      ...h.deps,
-      kinds,
-      id,
-    });
+  const workerFor = (
+    id: string,
+    kinds: Record<string, JobKind>,
+    extra: Partial<WorkerOptions> = {},
+  ) => createWorker({ ...h.deps, kinds, id, ...extra });
   const key = (name: string) => `${h.organization.organizationId}/${name}`;
 
   beforeAll(async () => {
@@ -266,5 +265,104 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     );
     expect(audits).toHaveLength(1);
     expect(onFailedRuns).toBe(1);
+  });
+
+  /** A job's row, read as the administrator. */
+  const jobRow = (jobId: string) => h.sql("admin", (tx) => jobById(tx, jobId));
+
+  // graphile-worker's pool: each slot claims its next job as soon as its last settles (G-2).
+  it("runs each slot on its own, so a slow job holds no other slot idle", async () => {
+    const slow = Promise.withResolvers<void>();
+    const quick: string[] = [];
+    const worker = workerFor(
+      "slots",
+      {
+        "test-slot-slow": { maxAttempts: 1, leaseSeconds: 60, perform: () => slow.promise },
+        "test-slot-quick": {
+          maxAttempts: 1,
+          leaseSeconds: 60,
+          async handler(_ctx, job) {
+            quick.push(job.id);
+          },
+        },
+      },
+      { concurrency: 2, pollMs: 20 },
+    );
+    const slowId = await add("test-slot-slow");
+    const quickIds = [
+      await add("test-slot-quick"),
+      await add("test-slot-quick"),
+      await add("test-slot-quick"),
+    ];
+    worker.start();
+    try {
+      // Every quick job runs on the free slot while the slow one still holds the other.
+      await expect.poll(() => quick.length, { timeout: 20_000 }).toBe(3);
+      expect(quick.sort()).toEqual([...quickIds].sort());
+      expect((await jobRow(slowId))?.completed_at).toBeNull();
+    } finally {
+      slow.resolve();
+      await worker.stop();
+    }
+    expect((await jobRow(slowId))?.completed_at).not.toBeNull();
+  });
+
+  // pg-boss's expireInSeconds: an attempt past its limit fails and frees its slot (G-3).
+  it("fails an attempt that runs past its time limit, aborting its signal, and tries it again", async () => {
+    let signal: AbortSignal | undefined;
+    const worker = workerFor("time-limit", {
+      "test-hangs": {
+        maxAttempts: 2,
+        leaseSeconds: 60,
+        timeoutSeconds: 0.2,
+        perform(_job, view) {
+          signal = view.signal;
+          return new Promise<void>(() => {});
+        },
+      },
+    });
+    const id = await add("test-hangs");
+    expect(await worker.runOnce()).toBe(1);
+    expect(signal?.aborted).toBe(true);
+    const row = await jobRow(id);
+    expect(row).toMatchObject({
+      attempts: 1,
+      completed_at: null,
+      locked_by: null,
+      last_error: ENDED.tooLong,
+    });
+    expect(new Date(row?.run_at as Date).getTime()).toBeGreaterThan(h.clock.now().getTime());
+  });
+
+  // graphile-worker's gracefulShutdownAbortTimeout: stop() ends, whatever a job does (G-3).
+  it("stops after its grace with a job that never ends, and settles that job as a failed attempt", async () => {
+    let signal: AbortSignal | undefined;
+    const claimed = Promise.withResolvers<void>();
+    const worker = workerFor(
+      "grace",
+      {
+        "test-never-ends": {
+          maxAttempts: 2,
+          leaseSeconds: 60,
+          perform(_job, view) {
+            signal = view.signal;
+            claimed.resolve();
+            return new Promise<void>(() => {});
+          },
+        },
+      },
+      { stopGraceMs: 100, pollMs: 20 },
+    );
+    const id = await add("test-never-ends");
+    worker.start();
+    await claimed.promise;
+    await worker.stop();
+    expect(signal?.aborted).toBe(true);
+    expect(await jobRow(id)).toMatchObject({
+      attempts: 1,
+      completed_at: null,
+      locked_by: null,
+      last_error: ENDED.shutDown,
+    });
   });
 });

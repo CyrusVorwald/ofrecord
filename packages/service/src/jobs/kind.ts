@@ -42,6 +42,12 @@ export type JobKind<P = Record<string, unknown>> = {
   maxAttempts: number;
   leaseSeconds: number;
   /**
+   * The longest one attempt may run, pg-boss's `expireInSeconds`: past it the worker stops renewing
+   * the lease, aborts `WorkerView.signal`, and settles the attempt as failed, so a call that never
+   * returns holds no slot for ever. Three leases when absent.
+   */
+  timeoutSeconds?: number;
+  /**
    * What a job that ran out of attempts was for, so it can be raised to a person (notifications/
    * raise.ts); absent or null when the failure is only audited, as for sending a notice.
    */
@@ -89,6 +95,11 @@ export interface WorkerView {
   execute?: RegistryExecute;
   /** What the service runs on, for a kind that reads as a person outside the worker's transactions. */
   deps: ServiceDeps;
+  /**
+   * Aborted when the attempt passes its time limit (`JobKind.timeoutSeconds`) or the worker stops
+   * past its grace; a kind hands it to a port call that takes one, so the call ends with it.
+   */
+  signal: AbortSignal;
 }
 
 /** Runs one registry operation as a caller, as `service.execute` does. */

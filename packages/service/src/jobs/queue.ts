@@ -117,8 +117,8 @@ export async function claim(
 
 /**
  * Renews the lease of a job still running, as BullMQ renews a job's lock while it works: only the
- * holder can, so a lease already reclaimed stays lost. A lease can then be short, and a worker that
- * died is noticed soon after, not at the end of a lease sized for the longest run.
+ * holder can, so a lease already lapsed and settled stays lost. A lease can then be short, and a
+ * worker that died is noticed soon after, not at the end of a lease sized for the longest run.
  */
 export async function renew(
   tx: Tx,
@@ -146,11 +146,14 @@ export async function complete(
 }
 
 /**
- * Records a failure. Below the attempt limit the job is released to run again after a jittered
+ * Settles an attempt that did not succeed, however it ended: its handler threw, it ran past its
+ * time limit, or its worker stopped and the lease lapsed (G-1, as pg-boss fails a job whose
+ * heartbeat stopped). Below the attempt limit the job is released to run again after a jittered
  * backoff (pg-boss's formula from 5 seconds: half fixed, half random, capped at an hour), and never
  * before `notBefore`, the wait a provider named; at the limit, or when the failure is `final` (one
  * trying again will not change, `retryOf`), it is completed with its error and the caller records
- * the failure in the audit log.
+ * the failure. Only the lease holder's settle counts; `lapsedBefore` settles a lapsed lease only
+ * while it is still older than that, so a holder that renewed meanwhile keeps its job.
  */
 export async function fail(
   tx: Tx,
@@ -162,9 +165,13 @@ export async function fail(
     maxAttempts: number;
     final?: boolean;
     notBefore?: Date;
+    lapsedBefore?: Date;
   },
 ): Promise<"retried" | "failed" | "ignored"> {
   const ends = sql`(${input.final ?? false} OR attempts >= ${input.maxAttempts})`;
+  const lapsed = input.lapsedBefore
+    ? sql`AND locked_at < ${input.lapsedBefore}::timestamptz`
+    : sql``;
   const settled = await rows<{ completed_at: Date | null }>(
     tx,
     sql`UPDATE jobs SET
@@ -176,7 +183,7 @@ export async function fail(
                         ELSE GREATEST(
                           ${input.now}::timestamptz + LEAST(3600, 5 * (2 ^ LEAST(16, attempts) / 2 + 2 ^ LEAST(16, attempts) / 2 * random())) * interval '1 second',
                           ${input.notBefore ?? null}::timestamptz) END
-         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL
+         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL ${lapsed}
          RETURNING completed_at`,
   );
   const row = settled[0];
@@ -184,20 +191,28 @@ export async function fail(
   return row.completed_at ? "failed" : "retried";
 }
 
-/** Releases leases older than `leaseSeconds`, for one kind or for every kind; the reclaimed jobs run again. */
-export async function reclaim(
-  tx: Tx,
-  input: { now: Date; leaseSeconds: number; kind?: string },
-): Promise<number> {
-  const kindFilter = input.kind ? sql`AND kind = ${input.kind}` : sql``;
-  const released = await rows<{ id: string }>(
+/** A job whose lease lapsed, with the worker that held it. */
+export type LapsedJob = ClaimedJob & { locked_by: string };
+
+/**
+ * The jobs of `kind` whose lease was last taken or renewed before `before` (`lapsedBefore`): the
+ * worker running each stopped. Each is settled as a failed attempt (`fail` with `lapsedBefore`), so a job that kills
+ * its worker every time runs out of attempts and its failure is recorded, never run without end.
+ */
+export function lapsedLeases(tx: Tx, input: { before: Date; kind: string }): Promise<LapsedJob[]> {
+  return rows<LapsedJob>(
     tx,
-    sql`UPDATE jobs SET locked_at = NULL, locked_by = NULL, run_at = GREATEST(run_at, ${input.now}::timestamptz)
-         WHERE completed_at IS NULL AND locked_at IS NOT NULL AND locked_at < ${input.now}::timestamptz - make_interval(secs => ${input.leaseSeconds}) ${kindFilter}
-         RETURNING id`,
+    sql`SELECT id, organization_id, kind, payload, key, run_at, attempts, created_by_actor_id, locked_by
+          FROM jobs
+         WHERE kind = ${input.kind} AND completed_at IS NULL AND locked_at IS NOT NULL
+           AND locked_at < ${input.before}::timestamptz
+         ORDER BY locked_at`,
   );
-  return released.length;
 }
+
+/** The instant before which a lease of `leaseSeconds` that was not renewed has lapsed. */
+export const lapsedBefore = (input: { now: Date; leaseSeconds: number }) =>
+  new Date(input.now.getTime() - input.leaseSeconds * 1000);
 
 /** Deletes succeeded jobs older than `days`; failed jobs are kept. */
 export async function retention(tx: Tx, input: { now: Date; days: number }): Promise<number> {
