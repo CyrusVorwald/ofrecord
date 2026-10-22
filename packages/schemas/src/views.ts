@@ -117,8 +117,8 @@ export const ViewRow = z
     process_id: z.string().nullable(),
     object_id: z.string().nullable(),
     /**
-     * The query and display it saves: for a Records View, `filter` is over the Object's Records,
-     * `filters` is empty, and the order and grouping are the record list's.
+     * The query and display it saves. A Records View keeps only `filter`, over the Object's
+     * Records; the record list reads none of the case display fields.
      */
     definition: CaseViewDefinition,
     definition_schema_version: z.int(),

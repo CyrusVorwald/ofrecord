@@ -10,7 +10,6 @@ import {
   requirementKinds,
 } from "./process-definition.ts";
 
-/** The evaluation of one Case (docs/case-model.md, Evaluation); what `get-case` returns. */
 export const requirementStatuses = [
   "not_applicable",
   "blocked",
@@ -230,6 +229,7 @@ export const Action = z
   .meta({ id: "Action" });
 export type Action = z.infer<typeof Action>;
 
+/** The evaluation of one Case (docs/case-model.md, Evaluation); what `get-case` returns. */
 export const Evaluation = z
   .object({
     requirements: z.array(RequirementEvaluation),

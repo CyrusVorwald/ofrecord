@@ -274,12 +274,12 @@ export const CitedByRow = z
   .meta({ id: "CitedByRow" });
 export type CitedByRow = z.infer<typeof CitedByRow>;
 
-/** Something a writer may cite, as the picker offers it. */
 /** A transcript segment's meeting, its moment in milliseconds, and its speaker as heard. */
 export const SegmentMoment = z
   .object({ meeting_id: z.string(), starts_ms: z.int(), speaker: z.string().nullable() })
   .meta({ id: "SegmentMoment" });
 
+/** Something a writer may cite, as the picker offers it. */
 export const ReferenceTarget = z
   .object({
     target_kind: z.enum(referenceTargetKinds),
