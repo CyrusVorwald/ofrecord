@@ -54,15 +54,39 @@ function recordStatements(tx: Tx, statements: string[]): Tx {
   });
 }
 
-/** The database with each transaction's statements recorded, the context's own as well as a handler's. */
-const recordingDb = (db: Db, statements: string[]): Db =>
-  new Proxy(db, {
-    get(target, property, receiver) {
-      if (property !== "transaction") return Reflect.get(target, property, receiver);
-      return (fn: (tx: Tx) => Promise<unknown>) =>
-        target.transaction((tx) => fn(recordStatements(tx, statements)));
+/** `target`'s member, a method bound to it, so a proxy passes on what it does not change. */
+const member = (target: object, property: string | symbol) => {
+  const value = Reflect.get(target, property);
+  return typeof value === "function" ? value.bind(target) : value;
+};
+
+/**
+ * The database with each transaction's statements recorded, the context's own as well as a
+ * handler's: every statement a client checked out of its pool runs, as `withSession` holds one.
+ */
+const recordingDb = (db: Db, statements: string[]): Db => {
+  const pool = new Proxy(db.$client, {
+    get(target, property) {
+      if (property !== "connect") return member(target, property);
+      return async () => {
+        const client = await target.connect();
+        return new Proxy(client, {
+          get(held, name) {
+            if (name !== "query") return member(held, name);
+            return (query: string | { text: string }, ...rest: unknown[]) => {
+              statements.push(typeof query === "string" ? query : query.text);
+              return (held.query as (...args: unknown[]) => unknown)(query, ...rest);
+            };
+          },
+        });
+      };
     },
   });
+  return new Proxy(db, {
+    get: (target, property, receiver) =>
+      property === "$client" ? pool : Reflect.get(target, property, receiver),
+  });
+};
 
 describe.skipIf(!hasDatabase())("assignments", () => {
   let h: Harness;
@@ -587,9 +611,12 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     expect(lastDecisionsRead).toBeGreaterThan(-1);
     expect(lock).toBeGreaterThan(lastDecisionsRead);
     expect(lock).toBeGreaterThan(lastEvidenceRead);
-    // Only event writes follow the lock.
+    // Only event writes follow the lock: the inserts, a system event's switch to the System Actor
+    // in a savepoint (asActor), the notify, and COMMIT.
+    const eventWrite =
+      /INSERT INTO events|pg_notify|^(savepoint|release savepoint) sp\d+$|^SELECT (current_setting|set_config)\(\$1(, \$2, true)?\)( AS id)?$|^commit$/;
     expect(
-      statements.slice(lock + 1).every((s) => /INSERT INTO events|pg_notify/.test(s)),
+      statements.slice(lock + 1).every((s) => eventWrite.test(s.trim())),
       statements.slice(lock + 1).join("\n"),
     ).toBe(true);
   });

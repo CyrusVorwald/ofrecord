@@ -451,6 +451,8 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
       const blocker = new Client({ connectionString: databaseUrl() });
       await blocker.connect();
       try {
+        // It idles in its transaction on purpose, longer than the clone's limit for a runaway on a slow runner.
+        await blocker.query("SET idle_in_transaction_session_timeout = 0");
         await blocker.query("BEGIN");
         await blocker.query("SET LOCAL ROLE ofrecord_records");
         const settings = sessionSettings({
