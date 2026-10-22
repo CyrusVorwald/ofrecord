@@ -10,10 +10,10 @@ import {
   type CardStack,
   ClosedCard,
   fieldId,
-  focusAfterRemoving,
   movesOf,
   OpenCard,
   partActions,
+  removeCard,
 } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import {
@@ -80,8 +80,11 @@ export function CheckCard(props: {
 }) {
   const { check, place, editing, stack } = props;
   const id = checkCardId(place, check.id);
-  const { moves, move } = movesOf({ ...editing, openId: stack.openId }, id, (def, _id, delta) =>
-    moveCheck(def, place, check.id, delta),
+  const { moves, move } = movesOf(
+    { ...editing, openId: stack.openId },
+    id,
+    (def, _id, delta) => moveCheck(def, place, check.id, delta),
+    `the check ${check.name || UNNAMED}`,
   );
   if (stack.openId === id) return <OpenCheck {...props} moves={moves} move={move} />;
   return (
@@ -112,10 +115,12 @@ function OpenCheck({
   const inputs = useInputs(place, editing);
   const update = (patch: Partial<Check>) =>
     change((def) => updateCheck(def, place, check.id, patch));
-  const remove = () => {
-    change((def) => removeCheck(def, place, check.id));
-    focusAfterRemoving(stack, order, id, addId);
-  };
+  const remove = () =>
+    removeCard(
+      { change, focusOn: stack.focusOn },
+      { id, name: `the check ${check.name || UNNAMED}`, order, fallback: addId },
+      (def) => removeCheck(def, place, check.id),
+    );
   const parts = {
     set: (answer: CheckAnswer) => update({ answer }),
     at,

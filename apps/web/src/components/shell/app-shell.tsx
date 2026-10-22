@@ -56,7 +56,6 @@ import { KeyHint } from "@/components/key-hint";
 import { Toaster } from "@/components/toaster";
 import { GO_KEYS } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
-import { clearAllDrafts } from "@/lib/drafts";
 import { focusShown } from "@/lib/focus";
 import { forgetShell, recall, remember } from "@/lib/remembered";
 import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } from "@/lib/session";
@@ -127,10 +126,7 @@ export function AppShell({
           id="sign-out"
           method="post"
           action="/auth/sign-out"
-          onSubmit={() => {
-            clearAllDrafts();
-            forgetShell();
-          }}
+          onSubmit={() => forgetShell()}
           hidden
         />
         <a

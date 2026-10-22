@@ -7,6 +7,7 @@ import { sessionOptions } from "./session";
 import { deliveryFailingKey } from "./shown-views";
 import { auditPackage, packageList } from "./tables";
 import { unsentList } from "./unsent";
+import { otherDrafts } from "./version-drafts";
 
 type Event = Extract<EventMessage, { type: EventType }>;
 
@@ -145,13 +146,16 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
 };
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {
-  return unsentList(
-    message.case_id
-      ? { case_id: message.case_id }
-      : message.process_id
-        ? { process_id: message.process_id }
-        : { record_id: message.record_id ?? "" },
-  ).queryKey;
+  const subject = message.case_id
+    ? { case_id: message.case_id }
+    : message.process_id
+      ? { process_id: message.process_id }
+      : message.form_id
+        ? { form_id: message.form_id }
+        : message.policy_id
+          ? { policy_id: message.policy_id }
+          : { record_id: message.record_id ?? "" };
+  return unsentList(subject).queryKey;
 }
 
 /** A change to the case itself also changes what its commands would do. */
@@ -209,6 +213,9 @@ export function invalidationsFor(message: EventMessage): QueryKey[] {
   if (message.type === "unsent_text.changed") return [unsentOf(message)];
   // The reader's own display or last filter of a list changed on another page: theirs follows.
   if (message.type === "view_preference.changed") return [keys.viewPreferences(message.project_id)];
+  // Someone else started or ended a draft of a definition this reader may save (AU-11).
+  if (message.type === "version_draft.changed")
+    return [otherDrafts(message.kind, message.definition_id).queryKey];
   return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
 }
 

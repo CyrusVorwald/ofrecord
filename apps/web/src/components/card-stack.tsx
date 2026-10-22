@@ -10,6 +10,8 @@ import {
 } from "react";
 import { TextField } from "@/components/fields";
 import { useListNavigation } from "@/hooks/use-list-navigation";
+import { type Action, bind, useActions } from "@/lib/actions";
+import type { Act } from "@/lib/draft-history";
 
 /**
  * A stack of cards that open in place, as the process editor's parts and an object's attributes
@@ -38,12 +40,60 @@ export const nameFieldId = (id: string) => fieldId(id, "name");
 /** Which card is open, where several stacks share it so another part of the page can open one. */
 export type OpenState = [string | null, (id: string | null) => void];
 
-/** The stack over `order`, its cards by id, focus moved through `focusOn`; its own open card unless `shared`. */
+/**
+ * The keys a stack hears on its own cards, listed by the shortcut help as the page's (AUT-X1),
+ * never pressed by the page: Enter opens a card, Escape closes it, and Alt with an arrow moves one.
+ */
+const opening: Action[] = [
+  {
+    id: "card-open",
+    label: "Open card",
+    key: bind("Enter", { local: true }),
+    scope: "page",
+    kind: "focus",
+    run: () => {},
+  },
+  {
+    id: "card-close",
+    label: "Close card",
+    key: bind("Escape", { local: true }),
+    scope: "page",
+    kind: "focus",
+    run: () => {},
+  },
+];
+const movingOnly: Action[] = [
+  {
+    id: "card-up",
+    label: "Move up",
+    key: bind("ArrowUp", { alt: true, local: true }),
+    scope: "page",
+    kind: "focus",
+    run: () => {},
+  },
+  {
+    id: "card-down",
+    label: "Move down",
+    key: bind("ArrowDown", { alt: true, local: true }),
+    scope: "page",
+    kind: "focus",
+    run: () => {},
+  },
+];
+
+const keysOfMoving = [...opening, ...movingOnly];
+
+/**
+ * The stack over `order`, its cards by id, focus moved through `focusOn`; its own open card unless
+ * `shared`; its keys listed by the help, Move up and Move down where its cards `move`.
+ */
 export function useCardStack(
   order: string[],
   focusOn: (id: string) => void,
   shared?: OpenState,
+  move = true,
 ): CardStack {
+  useActions(move ? keysOfMoving : opening);
   const own = useState<string | null>(null);
   const [openId, setOpenId] = shared ?? own;
   const open = useCallback(
@@ -51,7 +101,7 @@ export function useCardStack(
       setOpenId(id);
       focusOn(nameFieldId(id));
     },
-    [focusOn],
+    [focusOn, setOpenId],
   );
   const { itemProps } = useListNavigation(order, open);
   const close = (id: string) => {
@@ -167,24 +217,37 @@ export function OpenCard({
   );
 }
 
+/** A change to a draft: its edit, and for Remove, Move, and Add, its act, said with Undo (AU-2). */
+export type Change<D> = (edit: (draft: D) => D, act?: Act) => void;
+
+/** Where focus may land on a card that came back: closed, or open on its name. */
+export const cardFocus = (id: string) => [cardId(id), nameFieldId(id)];
+
 /**
  * The moves `mover` allows a card of the draft, and the move, which keeps focus on what moved: on
- * its card, or on the same button while it can move further, else on the other.
+ * its card, or on the same button while it can move further, else on the other. Each is said with
+ * Undo, by the card's `name`.
  */
 export function movesOf<D>(
   editing: Pick<CardStack, "openId" | "focusOn"> & {
     definition: D;
-    change: (edit: (draft: D) => D) => void;
+    change: Change<D>;
   },
   id: string,
   mover: (draft: D, id: string, delta: -1 | 1) => D,
+  name: string,
 ) {
   const { definition, change, focusOn } = editing;
   const moves = ([-1, 1] as const).filter((delta) => mover(definition, id, delta) !== definition);
   const move = (delta: -1 | 1) => {
     if (!moves.includes(delta)) return;
     const moved = mover(definition, id, delta);
-    change(() => moved);
+    const back = [...cardFocus(id), fieldId(id, delta < 0 ? "down" : "up")];
+    change(() => moved, {
+      said: `Moved ${name} ${delta < 0 ? "up" : "down"}`,
+      undoFocus: back,
+      redoFocus: back,
+    });
     const again = mover(moved, id, delta) !== moved;
     focusOn(editing.openId === id ? fieldId(id, delta < 0 === again ? "up" : "down") : cardId(id));
   };
@@ -220,16 +283,24 @@ export const partActions = (
     </>
   );
 
-/** Focuses the card after `id` in `order` once it is gone, else the one before, else `fallback`. */
-export function focusAfterRemoving(
-  stack: Pick<CardStack, "focusOn">,
-  order: string[],
-  id: string,
-  fallback: string,
+/**
+ * Removes the card `id`, named `name`, from the draft with `edit`, focus moving as
+ * `focusAfterRemoving` moves it, said with Undo, which brings the card back with focus on it.
+ */
+export function removeCard<D>(
+  editing: Pick<CardStack, "focusOn"> & { change: Change<D> },
+  card: { id: string; name: string; order: string[]; fallback: string },
+  edit: (draft: D) => D,
 ) {
-  const at = order.indexOf(id);
-  const next = order[at + 1] ?? order[at - 1];
-  stack.focusOn(next ? cardId(next) : fallback);
+  const at = card.order.indexOf(card.id);
+  const next = card.order[at + 1] ?? card.order[at - 1];
+  const to = next ? cardId(next) : card.fallback;
+  editing.change(edit, {
+    said: `Removed ${card.name}`,
+    undoFocus: cardFocus(card.id),
+    redoFocus: to,
+  });
+  editing.focusOn(to);
 }
 
 /** An outline button that adds a card to the draft. */

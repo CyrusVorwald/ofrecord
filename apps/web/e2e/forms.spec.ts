@@ -1,3 +1,6 @@
+import type { Page } from "../src/lib/collections.ts";
+import { api } from "./support/api.ts";
+import { keptDraft } from "./support/drafts.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
@@ -10,7 +13,14 @@ test("an administrator adds a required field, moves it above the last, keeps the
   signedIn,
 }) => {
   const admin = await signedIn("admin");
-  const { slug } = await projectWithTemplate(admin.ctx, `Forms ${marker()}`);
+  const { id: project, slug } = await projectWithTemplate(admin.ctx, `Forms ${marker()}`);
+  // The project's own purchase request form, whose kept draft the reload reads.
+  const formIdOf = async () =>
+    (
+      await api(admin.ctx).get<Page<{ id: string; slug: string; project_id: string | null }>>(
+        `/api/v1/forms?project_id=${project}`,
+      )
+    ).items.find((f) => f.slug === "purchase-request" && f.project_id === project)?.id;
   try {
     await page.goto(`/settings/projects/${slug}`);
     await page
@@ -45,7 +55,14 @@ test("an administrator adds a required field, moves it above the last, keeps the
     ]);
     await expect(card("Cost centre")).toBeFocused();
 
-    // The draft is kept in this browser, so a reload loses nothing.
+    // The draft is kept on the server for its writer (AU-11), so a cleared browser loses nothing.
+    await expect(page.getByRole("button", { name: "Discard changes" })).toBeVisible();
+    await expect
+      .poll(async () => !!(await keptDraft(admin.ctx, `form_id=${await formIdOf()}`)), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    await page.evaluate(() => localStorage.clear());
     await page.reload();
     await expect(card("Cost centre")).toHaveText("Cost centre · Text · Required");
     await expect(cards.getByRole("button").nth(4)).toHaveText(/^Cost centre/);

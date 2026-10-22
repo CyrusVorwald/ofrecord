@@ -1,6 +1,6 @@
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { AddButton, fieldId, useCardStack } from "@/components/card-stack";
+import { AddButton, cardFocus, fieldId, useCardStack } from "@/components/card-stack";
 import { addCheck, checksAt, mintCheckId, type Place } from "@/lib/check-draft";
 import type { Problem, Target } from "@/lib/process-check";
 import { documentTypeList, type FormRow } from "@/lib/tables";
@@ -28,7 +28,10 @@ export function CheckStack({
   const addId = `add-check-${place.section}-${place.id}`;
   const add = () => {
     const id = mintCheckId(definition, editing.saved);
-    change((def) => addCheck(def, place, id));
+    change((def) => addCheck(def, place, id), {
+      said: "Added a check",
+      redoFocus: cardFocus(checkCardId(place, id)),
+    });
     stack.open(checkCardId(place, id));
   };
   return (

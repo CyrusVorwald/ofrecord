@@ -18,6 +18,7 @@ import {
   purchaseDefinition,
   purchaseSentences,
   editorQueries as queries,
+  sentinelOutcomes,
   sentinelSentences,
   session,
   purchaseV2 as v2,
@@ -30,6 +31,7 @@ const answer = (fields: object = {}) => ({
   findings: [],
   blocking: false,
   sentences: sentinelSentences(changed),
+  outcomes: sentinelOutcomes(changed),
   changes: [],
   checks_unavailable: null,
   ...fields,
@@ -569,12 +571,8 @@ export const Offline: Story = {
     ],
   },
   beforeEach: () => {
-    const restore = api([], { draft: changed })();
-    const online = offline();
-    return () => {
-      restore();
-      online();
-    };
+    api([], { draft: changed })();
+    return offline();
   },
   play: async ({ canvas }) => {
     await expect(

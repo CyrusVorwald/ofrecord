@@ -56,7 +56,7 @@ export async function purgeUnsent(db: Db): Promise<number> {
     rows<{ id: string; system_actor_id: string }>(
       tx,
       sql`SELECT o.id, o.system_actor_id FROM organizations o
-           WHERE o.id IN (SELECT organization_id FROM unsent_texts WHERE updated_at < now() - interval '30 days')
+           WHERE o.id IN (SELECT organization_id FROM unsent_texts WHERE updated_at < now() - interval '30 days' AND place <> 'version')
            ORDER BY o.id`,
     ),
   );
@@ -65,7 +65,8 @@ export async function purgeUnsent(db: Db): Promise<number> {
     const session = { worker: true, organizationId: o.id, actorId: o.system_actor_id };
     removed += await withSession(db, session, async (tx) => {
       const deleted = await tx.execute(
-        sql`DELETE FROM unsent_texts WHERE updated_at < now() - interval '30 days'`,
+        // An editor's draft of a definition waits for its save or Discard, never a timer (AU-11).
+        sql`DELETE FROM unsent_texts WHERE updated_at < now() - interval '30 days' AND place <> 'version'`,
       );
       return deleted.rowCount ?? 0;
     });

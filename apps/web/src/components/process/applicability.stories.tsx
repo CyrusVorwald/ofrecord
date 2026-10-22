@@ -6,6 +6,7 @@ import {
   editorApi as api,
   editorMeta,
   purchaseDefinition,
+  sentinelOutcomes,
   sentinelSentences,
 } from "@/testing/stories";
 
@@ -32,6 +33,7 @@ const recording = (draft: ProcessDefinition, findings: object[] = []) =>
             findings,
             blocking: false,
             sentences: sentinelSentences(definition),
+            outcomes: sentinelOutcomes(definition),
             changes: [],
             checks_unavailable: null,
           });

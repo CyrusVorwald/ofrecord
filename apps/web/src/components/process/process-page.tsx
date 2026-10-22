@@ -1,13 +1,17 @@
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, notFound, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, notFound, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { Fact } from "@/components/facts";
 import { AttributeList } from "@/components/objects/attribute-list";
 import { Section } from "@/components/section";
-import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
-import { textLink } from "@/components/tab-link";
-import { useEditEntry, useSaveRefusal } from "@/components/version-editor";
+import {
+  ProjectPage,
+  projectPageStates,
+  useDefinitionCrumbs,
+} from "@/components/shell/page-header";
+import { tabLink, textLink } from "@/components/tab-link";
+import { OtherDrafts, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import {
   CurrentVersionLink,
   savedFacts,
@@ -16,7 +20,7 @@ import {
 } from "@/components/versions-list";
 import { PinnedViews } from "@/components/views/pinned-views";
 import { everyCheck } from "@/lib/check-draft";
-import { mayRun, useSession } from "@/lib/session";
+import { mayRun, type Session, useSession } from "@/lib/session";
 import {
   attributeList,
   objectList,
@@ -24,11 +28,14 @@ import {
   type ProcessVersion,
   type Project,
   processList,
+  useProject,
   versionList,
 } from "@/lib/tables";
+import { loadKeptDraft } from "@/lib/version-drafts";
 import { DecisionMeasures } from "./decision-measures";
 import { DefinitionView, Group } from "./definition-view";
 import { CheckAccuracy, ProcessHealth } from "./figures";
+import { useSentenceLinks } from "./name-links";
 import { OpenCases } from "./open-cases";
 import { Changes, ProcessReport } from "./report";
 
@@ -45,7 +52,7 @@ export async function loadProcessPage(queryClient: QueryClient, projectId: strin
 }
 
 /** The process page reads its own attributes too, and the objects a record attribute may be of. */
-export async function loadProcessAttributes(
+async function loadProcessAttributes(
   queryClient: QueryClient,
   projectId: string,
   processId: string,
@@ -80,32 +87,129 @@ const useMigrates = (project: Project) => mayRun(useSession(), "migrate-case", p
  * One version: when it was saved and what it changed, then `children`, then its report as saved
  * and its definition.
  */
-function Version({ version, children }: { version: ProcessVersion; children: ReactNode }) {
+function Version({
+  project,
+  version,
+  children,
+}: {
+  project: Project;
+  version: ProcessVersion;
+  children: ReactNode;
+}) {
+  const links = useSentenceLinks(project);
   return (
     <VersionSection number={version.version_number} facts={versionFacts(version)}>
       <Section title="What changed" level={3}>
-        {version.changes.length ? <Changes changes={version.changes} /> : <p>No changes</p>}
+        <VersionChanges version={version} />
       </Section>
       {children}
       <ProcessReport report={version.verification_report} headingLevel={3} />
-      <DefinitionView definition={version.definition} sentences={version.sentences} />
+      <DefinitionView definition={version.definition} sentences={version.sentences} links={links} />
     </VersionSection>
   );
 }
 
+/** What a version changed, a sentence each, or "No changes". */
+const VersionChanges = ({ version }: { version: ProcessVersion }) =>
+  version.changes.length ? <Changes changes={version.changes} /> : <p>No changes</p>;
+
 /**
- * A process (docs/client-architecture.md, The process editor): how decisions are going first, to a
- * reader who may read it, then its current version read-only,
- * every version newest first, then the current one's report and definition, its attributes, and,
- * to a reader who may read each, its checks' figures, when it has a check, and its health.
+ * The process page's tabs, each a route as an object's Records and Attributes are: the process
+ * itself first, as Attio opens a workflow on its editor.
  */
-export function ProcessPage({ project, slug }: { project: Project; slug: string }) {
+const processTabs = ["process", "cases", "health", "versions"] as const;
+type ProcessTab = (typeof processTabs)[number];
+const tabNames: Record<ProcessTab, string> = {
+  process: "Process",
+  cases: "Cases",
+  health: "Health",
+  versions: "Versions",
+};
+
+/** What every tab of a process's page reads: the process and its versions, and its attributes. */
+async function loadProcessTab(
+  queryClient: QueryClient,
+  session: Session,
+  projectId: string,
+  slug: string,
+) {
+  const { process } = await loadProcessPage(queryClient, projectId, slug);
+  await Promise.all([
+    loadProcessAttributes(queryClient, projectId, process.id),
+    loadKeptDraft(queryClient, session, "process", process),
+  ]);
+}
+
+/**
+ * A tab's route options: its loader, its not-found and loading states, and the page on that tab,
+ * the process named by the address (AU-6).
+ */
+export const processTabRoute = (tab: ProcessTab) => ({
+  loader: ({
+    context: { queryClient, project, session },
+    params,
+  }: {
+    context: { queryClient: QueryClient; project: Project; session: Session };
+    params: { processSlug: string };
+  }) => loadProcessTab(queryClient, session, project.id, params.processSlug),
+  ...projectPageStates(useDefinitionCrumbs, "This process does not exist"),
+  component: function Page() {
+    const { processSlug } = useParams({ strict: false }) as { processSlug: string };
+    return <ProcessPage project={useProject()} slug={processSlug} tab={tab} />;
+  },
+});
+
+/** A tab's link, in the row under the page's name. */
+function TabLink({
+  tab,
+  params,
+  current,
+}: {
+  tab: ProcessTab;
+  params: ProcessParams;
+  current: boolean;
+}) {
+  const props = {
+    params,
+    "aria-current": current ? ("page" as const) : undefined,
+    className: `${tabLink} shrink-0`,
+    children: tabNames[tab],
+  };
+  if (tab === "cases")
+    return <Link to="/projects/$projectSlug/processes/$processSlug/cases" {...props} />;
+  if (tab === "health")
+    return <Link to="/projects/$projectSlug/processes/$processSlug/health" {...props} />;
+  if (tab === "versions")
+    return <Link to="/projects/$projectSlug/processes/$processSlug/versions" {...props} />;
+  return <Link to="/projects/$projectSlug/processes/$processSlug" {...props} />;
+}
+
+type ProcessParams = { projectSlug: string; processSlug: string };
+
+/**
+ * A process (docs/client-architecture.md, The process editor; wave 7, AU-6), as Attio splits a
+ * workflow from its runs: one row of tabs under its name, each its own address. Process, the
+ * default, is the current version read-only, its description, stages and requirements, milestones,
+ * report by level, and the process's attributes; Cases, its open cases and the Views pinned on it;
+ * Health, to a reader who may read it, how decisions are going, its checks' figures, and its health;
+ * Versions, every version newest first with what each changed. The header keeps Edit and the count
+ * of open cases, a link to them.
+ */
+export function ProcessPage({
+  project,
+  slug,
+  tab = "process",
+}: {
+  project: Project;
+  slug: string;
+  tab?: ProcessTab;
+}) {
   const session = useSession();
   const { process, versions, params, crumb } = useProcess(project, slug);
   const current = versions.find((v) => v.id === process.current_version_id);
   const editable = useSaveRefusal(project, process, "process") === null;
   const navigate = useNavigate();
-  const migrates = useMigrates(project);
+  const health = mayRun(session, "get-process-health", project.id);
   const edit = useEditEntry({
     editable,
     kind: "process",
@@ -117,50 +221,91 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
     ),
     open: () => navigate({ to: "/projects/$projectSlug/processes/$processSlug/edit", params }),
   });
+  const crumbs = useDefinitionCrumbs(project, crumb);
+  // Health is a reader's who may read it; its address takes anyone else to the process.
+  if (tab === "health" && !health)
+    return <Navigate to="/projects/$projectSlug/processes/$processSlug" params={params} replace />;
+  const shown: ProcessTab = tab;
   return (
     <ProjectPage
-      crumbs={useDefinitionCrumbs(project, crumb)}
+      crumbs={crumbs}
       heading={process.name}
       headingId="process-heading"
-      actions={edit}
+      subtitle={<OtherDrafts kind="process" id={process.id} enabled={editable} />}
+      actions={
+        <>
+          <Link
+            to="/projects/$projectSlug/cases"
+            params={{ projectSlug: project.slug }}
+            search={{ process_id: process.id }}
+            className={cn(textLink, "text-sm whitespace-nowrap")}
+          >
+            {process.open_cases === 1 ? "1 open case" : `${process.open_cases} open cases`}
+          </Link>
+          {edit}
+        </>
+      }
     >
-      {mayRun(session, "get-process-health", project.id) && (
-        <DecisionMeasures
-          projectId={project.id}
-          projectSlug={project.slug}
-          processId={process.id}
-        />
+      <nav aria-label="Process" className="-mt-2 flex items-center gap-4 overflow-x-auto border-b">
+        {processTabs
+          .filter((t) => t !== "health" || health)
+          .map((t) => (
+            <TabLink key={t} tab={t} params={params} current={t === shown} />
+          ))}
+      </nav>
+      {shown === "process" && (
+        <ProcessTabContent project={project} process={process} current={current} />
       )}
-      <PinnedViews project={project} page={{ process_id: process.id }} />
-      {current ? (
-        <Version version={current}>
-          <VersionsList
-            versions={versions}
-            currentId={process.current_version_id}
-            link={(v, p) => (
-              <Link
-                to="/projects/$projectSlug/processes/$processSlug/versions/$number"
-                params={{ ...params, number: String(v.version_number) }}
-                {...p}
-              />
-            )}
-            facts={(v) =>
-              versionFacts(
-                v,
-                migrates && v !== current && v.open_cases > 0 ? (
-                  <Link
-                    to="/projects/$projectSlug/processes/$processSlug/versions/$number"
-                    params={{ ...params, number: String(v.version_number) }}
-                    hash="open-cases"
-                    className={cn(textLink, "max-md:min-w-11 max-md:justify-center")}
-                  >
-                    {v.open_cases}
-                  </Link>
-                ) : undefined,
-              )
-            }
+      {shown === "cases" && <PinnedViews project={project} page={{ process_id: process.id }} />}
+      {shown === "health" && (
+        <>
+          <DecisionMeasures
+            projectId={project.id}
+            projectSlug={project.slug}
+            processId={process.id}
           />
-        </Version>
+          {current &&
+            everyCheck(current.definition).length > 0 &&
+            mayRun(session, "get-check-accuracy", project.id) && (
+              <CheckAccuracy projectId={project.id} processId={process.id} />
+            )}
+          <ProcessHealth projectId={project.id} processId={process.id} projectSlug={project.slug} />
+        </>
+      )}
+      {shown === "versions" && <ProcessVersions project={project} slug={slug} />}
+    </ProjectPage>
+  );
+}
+
+/**
+ * The Process tab: the current version read-only, its facts, description, report by level, and
+ * definition, then the process's own attributes.
+ */
+function ProcessTabContent({
+  project,
+  process,
+  current,
+}: {
+  project: Project;
+  process: ProcessListItem;
+  current: ProcessVersion | undefined;
+}) {
+  const session = useSession();
+  const links = useSentenceLinks(project);
+  return (
+    <>
+      {current ? (
+        <VersionSection number={current.version_number} facts={versionFacts(current)}>
+          {current.definition.description && (
+            <p className="text-pretty whitespace-pre-wrap">{current.definition.description}</p>
+          )}
+          <DefinitionView
+            definition={current.definition}
+            sentences={current.sentences}
+            links={links}
+          />
+          <ProcessReport report={current.verification_report} headingLevel={3} />
+        </VersionSection>
       ) : (
         <p className="text-muted-foreground">No version yet.</p>
       )}
@@ -175,15 +320,44 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
           editable={!project.archived_at && mayRun(session, "create-attribute", project.id)}
         />
       </Group>
-      {current &&
-        everyCheck(current.definition).length > 0 &&
-        mayRun(session, "get-check-accuracy", project.id) && (
-          <CheckAccuracy projectId={project.id} processId={process.id} />
-        )}
-      {mayRun(session, "get-process-health", project.id) && (
-        <ProcessHealth projectId={project.id} processId={process.id} projectSlug={project.slug} />
+    </>
+  );
+}
+
+/** The Versions tab: every version newest first, each with what it changed, an earlier one's open cases a link to move them. */
+function ProcessVersions({ project, slug }: { project: Project; slug: string }) {
+  const { process, versions, params } = useProcess(project, slug);
+  const migrates = useMigrates(project);
+  if (!versions.length) return <p className="text-muted-foreground">No version yet.</p>;
+  return (
+    <VersionsList
+      level={2}
+      versions={versions}
+      currentId={process.current_version_id}
+      link={(v, p) => (
+        <Link
+          to="/projects/$projectSlug/processes/$processSlug/versions/$number"
+          params={{ ...params, number: String(v.version_number) }}
+          {...p}
+        />
       )}
-    </ProjectPage>
+      facts={(v) =>
+        versionFacts(
+          v,
+          migrates && v.id !== process.current_version_id && v.open_cases > 0 ? (
+            <Link
+              to="/projects/$projectSlug/processes/$processSlug/versions/$number"
+              params={{ ...params, number: String(v.version_number) }}
+              hash="open-cases"
+              className={cn(textLink, "max-md:min-w-11 max-md:justify-center")}
+            >
+              {v.open_cases}
+            </Link>
+          ) : undefined,
+        )
+      }
+      detail={(v) => <VersionChanges version={v} />}
+    />
   );
 }
 
@@ -211,7 +385,7 @@ export function VersionPage({
       heading={process.name}
       headingId="process-heading"
     >
-      <Version version={version}>
+      <Version project={project} version={version}>
         {earlier && (
           <CurrentVersionLink
             number={currentNumber}

@@ -152,6 +152,7 @@ describe("the tables", () => {
         "channel:Channel:choice{10}",
         "authority:Authority:choice",
         "evidence:Evidence:choice{3}",
+        "policy_version:Policy version:choice*[any_of,none_of,includes_all]",
         "case:Case:case",
       ],
       records: [

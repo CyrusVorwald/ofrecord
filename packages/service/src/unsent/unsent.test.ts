@@ -103,7 +103,9 @@ describe.skipIf(!hasDatabase())("unsent words", () => {
       h.run("save-unsent-text", "reviewer", { place: "comment", body: "Hello" }),
     ).rejects.toMatchObject({
       details: {
-        issues: [expect.objectContaining({ message: "Name one case, record, or process." })],
+        issues: [
+          expect.objectContaining({ message: "Name one case, record, process, form, or policy." }),
+        ],
       },
     });
   });

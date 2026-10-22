@@ -2,11 +2,12 @@ import type { DefinitionSentences, ProcessDefinition, Stage } from "@ofrecord/sc
 import { type ReactNode, useId } from "react";
 import { cardClass } from "@/components/card-stack";
 import { stackOf } from "@/lib/process-draft";
+import type { SentenceLinks } from "./name-links";
 
 /**
  * `card` renders a requirement's card in place of its sentence, `header` a stage's heading, and
  * `milestone` a milestone's card; `after` ends each group, and `before` stands before the
- * milestones, which end the stack.
+ * milestones, which end the stack. A read-only sentence is drawn with `links` where given.
  */
 export function DefinitionView({
   definition,
@@ -17,6 +18,7 @@ export function DefinitionView({
   milestone,
   after,
   before,
+  links,
 }: {
   definition: ProcessDefinition;
   sentences: DefinitionSentences | undefined;
@@ -26,11 +28,15 @@ export function DefinitionView({
   milestone?: (id: string) => ReactNode;
   after?: (stageId: string | null) => ReactNode;
   before?: ReactNode;
+  links?: SentenceLinks | undefined;
 }) {
   const groups = stackOf(definition);
   const staged = !!definition.stages?.length;
-  const names = new Map(definition.requirements.map((r) => [r.id, r.name]));
-  const sentence = (id: string) => sentences?.requirements[id] ?? names.get(id);
+  const sentence = (id: string) => {
+    const r = definition.requirements.find((x) => x.id === id);
+    const text = sentences?.requirements[id] ?? r?.name;
+    return r && text && links ? links(r, text) : text;
+  };
   return (
     <div className="flex flex-col gap-6">
       {groups.map(({ stage, tiers }) => (

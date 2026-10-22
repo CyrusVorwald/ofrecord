@@ -652,6 +652,39 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     ).toBeGreaterThan(0);
     expect(decided.case.id).toBeTruthy();
   });
+
+  it("lists the decisions made under a policy version, named by its policy and number (AU-9)", async () => {
+    await h.purchaseToApproval({ vendor: "Under policy" });
+    const cited = await h.sql("admin", (tx) =>
+      rows<{ id: string; n: number }>(
+        tx,
+        sql`SELECT v.id::text, count(d.id)::int AS n
+              FROM policy_versions v JOIN policies p ON p.id = v.policy_id
+              JOIN decisions d ON v.id = ANY(d.policy_version_ids)
+             GROUP BY v.id ORDER BY count(d.id) DESC`,
+      ),
+    );
+    const version = cited[0];
+    expect(version?.n).toBeGreaterThan(0);
+    const listed = await h.run<{ total: number; filter_words: string; items: unknown[] }>(
+      "list-decisions",
+      "admin",
+      {
+        project_id: projectId,
+        filter: { field: "policy_version", op: "any_of", value: [version?.id] },
+      },
+    );
+    expect(listed.total).toBe(version?.n);
+    expect(listed.filter_words).toMatch(/^Policy version includes any of .+, version 1$/);
+    const none = await h.run<{ total: number }>("list-decisions", "admin", {
+      project_id: projectId,
+      filter: { field: "policy_version", op: "none_of", value: [version?.id] },
+    });
+    const all = await h.run<{ total: number }>("list-decisions", "admin", {
+      project_id: projectId,
+    });
+    expect(none.total + listed.total).toBe(all.total);
+  });
 });
 
 const formatted = (d: Date) => {

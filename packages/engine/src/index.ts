@@ -29,7 +29,7 @@ export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export * from "./context.ts";
 export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
-export { isSatisfying, normalize } from "./definition.ts";
+export { isSatisfying, normalize, offeredOutcomes } from "./definition.ts";
 export { definitionChanges, separationTurnedOff } from "./definition-changes.ts";
 export { definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";

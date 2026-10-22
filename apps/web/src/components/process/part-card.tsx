@@ -6,13 +6,14 @@ import { FlagIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   type CardStack,
+  type Change,
   ClosedCard,
   fieldId,
-  focusAfterRemoving,
   movesOf,
   OpenCard,
   type OpenState,
   partActions,
+  removeCard,
 } from "@/components/card-stack";
 import { Select, selectOptions } from "@/components/fields";
 import { marked, type Problem } from "@/lib/process-check";
@@ -40,7 +41,7 @@ export interface Editing extends CardStack {
   objectId: string;
   processId: string;
   definition: ProcessDefinition;
-  change: (edit: (def: ProcessDefinition) => ProcessDefinition) => void;
+  change: Change<ProcessDefinition>;
   /** Adds an empty requirement to a stage, or to none, and opens its card. */
   add: (stageId: string | null) => void;
   /** The part's sentence as the server last rendered it, or as its version saved it, else its name. */
@@ -56,6 +57,8 @@ export interface Editing extends CardStack {
   retired: (section: PartKind, id: string) => boolean;
   /** Gives a part an id no version held, everything that names it with it, its card kept open. */
   renew: (section: PartKind, id: string) => void;
+  /** A requirement's outcomes as the server last said the engine offers them (AUT-X2). */
+  offered: (id: string) => { name: string; effect: string; returns: string[] }[] | undefined;
 }
 
 /** A part's fields after its name, set through `update`, marked with a 400's `problems`. */
@@ -134,8 +137,13 @@ export function PartCard<S extends Part>({
   const { definition, change } = editing;
   const parts = definition[section] ?? [];
   const part = parts.find((p) => p.id === id) as PartOf[S];
-  const { moves, move } = movesOf(editing, id, (def, x, delta) => movePart(def, section, x, delta));
   const name = part.name || unnamed[section];
+  const { moves, move } = movesOf(
+    editing,
+    id,
+    (def, x, delta) => movePart(def, section, x, delta),
+    name,
+  );
   const sentence = editing.sentenceOf(section, id);
   const closed = editing.openId !== id;
   const problems = marked(editing.problems, { section, id });
@@ -144,12 +152,17 @@ export function PartCard<S extends Part>({
   const stage = section === "stages" ? (part as Stage) : undefined;
   const remove = stage?.requirements.length
     ? undefined
-    : () => {
-        change((def) => (stage ? removeStage(def, id) : removeMilestone(def, id)));
-        const order = parts.map((p) => p.id);
-        const last = stage && definition.milestones.length ? "add-stage" : "add-milestone";
-        focusAfterRemoving(editing, order, id, last);
-      };
+    : () =>
+        removeCard(
+          editing,
+          {
+            id,
+            name,
+            order: parts.map((p) => p.id),
+            fallback: stage && definition.milestones.length ? "add-stage" : "add-milestone",
+          },
+          (def) => (stage ? removeStage(def, id) : removeMilestone(def, id)),
+        );
   const body = !closed ? (
     <OpenCard
       id={id}

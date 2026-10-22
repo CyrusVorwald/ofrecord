@@ -1,6 +1,7 @@
 import type {
   comparisons,
   ProcessDefinition as Definition,
+  ImpactPolicy,
   Literal,
   Milestone,
   Requirement,
@@ -10,7 +11,9 @@ import type {
 
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
 const requirementKeys = new Set(
-  "id name kind satisfiedBy assignment appliesWhen deadlineFrom opensFrom escalation".split(" "),
+  "id name kind satisfiedBy assignment appliesWhen deadlineFrom opensFrom escalation outcomes reassignableByAssignee".split(
+    " ",
+  ),
 );
 const partKeys = {
   stages: new Set(["id", "name", "requirements", "completesAt"]),
@@ -494,3 +497,64 @@ export const applicabilityOf = (conditions: Condition[]): Requirement["appliesWh
         })),
       }
     : undefined;
+
+/** The impact policy's three triggers, for the process or one requirement (principle 7). */
+export type ImpactTriggers = Pick<
+  ImpactPolicy,
+  "onEvidenceSuperseded" | "onFactChange" | "onDependencyReopen"
+>;
+
+/** What each trigger does to a decision made before it: asks again, or keeps it. */
+export type ImpactEffects = Record<keyof ImpactTriggers, "reconfirm" | "keep">;
+
+/** Each trigger as it takes effect: as set, else asked again, as the engine reads it. */
+export const impactTriggers = (triggers: ImpactTriggers | undefined): ImpactEffects => ({
+  onEvidenceSuperseded: triggers?.onEvidenceSuperseded ?? "reconfirm",
+  onFactChange: triggers?.onFactChange ?? "reconfirm",
+  onDependencyReopen: triggers?.onDependencyReopen ?? "reconfirm",
+});
+
+/** The triggers set, a trigger asked again left out, since that is what none says. */
+const setTriggers = (triggers: ImpactTriggers): ImpactTriggers =>
+  Object.fromEntries(Object.entries(triggers).filter(([, v]) => v === "keep" || v === "reconfirm"));
+
+/**
+ * The process's own impact policy (AUT-X2): each trigger as chosen, asking again left out as the
+ * default it is; with nothing set and no requirement's own, no policy.
+ */
+export function setImpact(def: Definition, triggers: ImpactTriggers): Definition {
+  const own = Object.fromEntries(
+    Object.entries(setTriggers(triggers)).filter(([, v]) => v === "keep"),
+  ) as ImpactTriggers;
+  const perRequirement = def.impact?.perRequirement;
+  const impact = { ...own, ...(perRequirement ? { perRequirement } : {}) };
+  const { impact: _, ...rest } = def;
+  return Object.keys(impact).length ? { ...rest, impact } : rest;
+}
+
+/**
+ * One requirement's own triggers, over the process's: each set, the rest as the process sets them;
+ * with none set, it follows the process.
+ */
+export function setRequirementImpact(
+  def: Definition,
+  id: string,
+  triggers: ImpactTriggers,
+): Definition {
+  const own = setTriggers(triggers);
+  const { [id]: _, ...others } = def.impact?.perRequirement ?? {};
+  const perRequirement = Object.keys(own).length ? { ...others, [id]: own } : others;
+  const { perRequirement: __, ...process } = def.impact ?? {};
+  const impact = { ...process, ...(Object.keys(perRequirement).length ? { perRequirement } : {}) };
+  const { impact: ___, ...rest } = def;
+  return Object.keys(impact).length ? { ...rest, impact } : rest;
+}
+
+/** `list` with the item at `at` moved one place by `delta`; the same list where it cannot move. */
+export function movedAt<T>(list: readonly T[], at: number, delta: -1 | 1): readonly T[] {
+  const to = at + delta;
+  if (at < 0 || at >= list.length || to < 0 || to >= list.length) return list;
+  const out = [...list];
+  [out[at], out[to]] = [out[to] as T, out[at] as T];
+  return out;
+}

@@ -15,14 +15,17 @@ import {
   attributeRow,
   definitionManager,
   directoryQuery,
-  draftKey,
+  draftQueries,
   health,
   inPalette,
+  keepDraft,
+  mockApi,
   objectRow,
   openPalette,
   PROCESS_ID,
   PROJECT_ID,
   page,
+  people,
   processListItem,
   processVersion,
   purchaseDefinition,
@@ -94,21 +97,37 @@ const meta = {
   component: ProcessPage,
   args: { project: purchasing(), slug: "purchase-request" },
   parameters: { layout: "fullscreen", queries: queries() },
-  // A draft an editor story kept is none of these stories'.
-  beforeEach: () => localStorage.removeItem(draftKey()),
+  // The reader's own draft is read through the API: none unless a story keeps one.
+  beforeEach: () => mockApi([]),
   decorators: [withShell],
 } satisfies Meta<typeof ProcessPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * A reader of the project sees the current version: when and by whom it was saved, its open cases,
- * what it changed and its report as the server wrote them, and its definition. The crumbs lead back to the project's
+ * The page opens on the process (AU-6): one row of tabs, Process current; the current version,
+ * when and by whom it was saved and its open cases, its definition, and its report by level as the
+ * server wrote it; the count of open cases beside Edit. The crumbs lead back to the project's
  * settings.
  */
 export const Current: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Purchase request", level: 1 })).toBeVisible();
+    const tabs = within(canvas.getByRole("navigation", { name: "Process" }));
+    await expect(tabs.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Process",
+      "Cases",
+      "Health",
+      "Versions",
+    ]);
+    await expect(tabs.getByRole("link", { name: "Process" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(tabs.getByRole("link", { name: "Health" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request/health",
+    );
     const version = within(canvas.getByRole("region", { name: "Version 3" }));
     await expect(
       version
@@ -116,9 +135,9 @@ export const Current: Story = {
         .map((d) => d.textContent)
         .slice(0, 3),
     ).toEqual(["3 September 2026, 09:00 UTC", "Ada Approver", "2"]);
-    await expect(
-      within(version.getByRole("region", { name: "What changed" })).getByRole("listitem"),
-    ).toHaveTextContent("Sentinel version 3 changed the budget review.");
+    // What it changed is under Versions, and the measures under Health.
+    await expect(version.queryByRole("region", { name: "What changed" })).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: "How decisions are going" })).toBeNull();
     const report = version.getByRole("heading", { name: "Verification report", level: 3 });
     await expect(
       within(report.parentElement as HTMLElement)
@@ -126,6 +145,10 @@ export const Current: Story = {
         .map((item) => item.textContent),
     ).toEqual(purchaseReport.findings.map((f) => f.message));
     await expect(version.getByText(purchaseSentences.requirements.documents)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "3 open cases" })).toHaveAttribute(
+      "href",
+      `/projects/purchasing/cases?process_id=${PROCESS_ID}`,
+    );
     await expect(canvas.getByRole("link", { name: "Edit" })).toHaveAttribute(
       "href",
       "/projects/purchasing/processes/purchase-request/edit",
@@ -193,7 +216,7 @@ export const Reader: Story = {
       "href",
       "/projects/purchasing/cases?view=active&final_state=active",
     );
-    await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+    await expect(canvas.getByRole("navigation", { name: "Process" })).toBeVisible();
     const attributes = within(canvas.getByRole("region", { name: "Attributes" }));
     await expect(attributes.getByText("Sentinel rush")).toBeVisible();
     await expect(attributes.queryByRole("button")).toBeNull();
@@ -216,22 +239,19 @@ export const Archived: Story = {
   args: { project: purchasing(true) },
   decorators: [inPalette],
   play: async (context) => {
-    await expect(context.canvas.getByRole("list", { name: "Versions" })).toBeVisible();
+    await expect(context.canvas.getByRole("navigation", { name: "Process" })).toBeVisible();
     await notEditable(context);
   },
 };
 
-/** With a draft kept in this browser, Edit reads Continue editing. */
+/** With a draft kept on the server for the reader, Edit reads Continue editing (AU-11). */
 export const ContinueEditing: Story = {
   beforeEach: () => {
-    localStorage.setItem(
-      draftKey(),
-      JSON.stringify({ base_version_id: current.id, value: purchaseDefinition }),
-    );
-    return () => localStorage.removeItem(draftKey());
+    mockApi([]);
+    keepDraft({ process_id: PROCESS_ID }, purchaseDefinition, current.id);
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("link", { name: "Continue editing" })).toHaveAttribute(
+    await expect(await canvas.findByRole("link", { name: "Continue editing" })).toHaveAttribute(
       "href",
       "/projects/purchasing/processes/purchase-request/edit",
     );
@@ -239,15 +259,22 @@ export const ContinueEditing: Story = {
 };
 
 /**
- * Every version, newest first, under the current one's facts and before its report: the current
- * one marked Current and not a link to the page it is on, each other a link to its page.
+ * The Versions tab: every version, newest first, each with what it changed, the current one marked
+ * Current and not a link to the page it is on, each other a link to its page.
  */
 export const Versions: Story = {
+  args: { tab: "versions" },
   play: async ({ canvas }) => {
     const list = canvas.getByRole("list", { name: "Versions" });
-    const report = canvas.getByRole("heading", { name: "Verification report" });
-    await expect(list.compareDocumentPosition(report)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    const rows = within(list).getAllByRole("listitem");
+    await expect(
+      within(canvas.getByRole("navigation", { name: "Process" })).getByRole("link", {
+        name: "Versions",
+      }),
+    ).toHaveAttribute("aria-current", "page");
+    const rows = within(list)
+      .getAllByRole("listitem")
+      .filter((r) => r.parentElement === list);
+    await expect(rows[0]).toHaveTextContent("Sentinel version 3 changed the budget review.");
     await expect(rows.map((r) => r.querySelector("a, span")?.textContent)).toEqual([
       "Version 3",
       "Version 2",
@@ -267,6 +294,7 @@ export const Versions: Story = {
 /** To a reader who may route, an earlier version's open cases link to the list where they move. */
 export const OpenCasesLink: Story = {
   name: "Open cases link",
+  args: { tab: "versions" },
   parameters: {
     queries: queries({
       reader: session(undefined, {
@@ -276,7 +304,10 @@ export const OpenCasesLink: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    const rows = within(canvas.getByRole("list", { name: "Versions" })).getAllByRole("listitem");
+    const list = canvas.getByRole("list", { name: "Versions" });
+    const rows = within(list)
+      .getAllByRole("listitem")
+      .filter((r) => r.parentElement === list);
     await expect(within(rows[1] as HTMLElement).getByRole("link", { name: "1" })).toHaveAttribute(
       "href",
       "/projects/purchasing/processes/purchase-request/versions/2#open-cases",
@@ -314,10 +345,37 @@ export const NoVersion: Story = {
 
 /** At 390 px the rows stack and nothing scrolls sideways. */
 export const Phone: Story = {
+  args: { tab: "versions" },
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();
     const page = document.documentElement;
     await expect(page.scrollWidth).toBe(page.clientWidth);
+  },
+};
+
+/** The Health tab: how decisions are going, the checks' figures, and the process's health. */
+export const Health: Story = {
+  args: { tab: "health" },
+  play: async ({ canvas }) => {
+    await expect(
+      within(canvas.getByRole("navigation", { name: "Process" })).getByRole("link", {
+        name: "Health",
+      }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("heading", { name: "Process health" })).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "Version 3" })).toBeNull();
+  },
+};
+
+/** Another definer's unsaved draft is said under the name, by who and when, never what (AU-11). */
+export const AnotherAdminsDraft: Story = {
+  parameters: {
+    queries: [...queries(), ...draftQueries("process", PROCESS_ID, { others: [people.ada.id] })],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/has an unsaved draft, changed 2 hours ago\.$/),
+    ).toHaveTextContent("Ada Approver has an unsaved draft, changed 2 hours ago.");
   },
 };

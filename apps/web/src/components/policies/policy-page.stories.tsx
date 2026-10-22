@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import { json } from "@/testing/fixtures";
 import {
+  mockApi,
   PROJECT_ID,
   people,
   policyQueries,
@@ -12,11 +14,51 @@ import {
 } from "@/testing/stories";
 import { PolicyPage, PolicyVersionPage } from "./policy-page";
 
+/** One decision made under the version, as the Decisions list answers it. */
+const decision = (n: number) => ({
+  id: `0190a000-0000-7000-8000-0000000007${String(n).padStart(2, "0")}`,
+  case_id: `0190a000-0000-7000-8000-0000000008${String(n).padStart(2, "0")}`,
+  case_number: n,
+  case_title: `Sentinel case ${n}`,
+  requirement_id: "budget",
+  requirement_name: "Sentinel budget review",
+  outcome: "Approve",
+  effect: "satisfies",
+  decided_by: people.ada,
+  on_behalf_of: null,
+  decided_at: "2026-10-01T09:00:00.000Z",
+  channel: "web",
+  how_identified: "signed_in",
+  evidence_named: 1,
+  evidence_opened: 1,
+  draft: null,
+});
+
+/** The decisions under a version, `total` of them, the first `shown` listed; none cite it in words. */
+const decisions =
+  (total = 0, shown = Math.min(total, 10)) =>
+  () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/projects\/[^/]+\/decisions\?/,
+        () =>
+          json(200, {
+            items: Array.from({ length: shown }, (_, i) => decision(i + 1)),
+            next_cursor: null,
+            total,
+            coverage: null,
+            filter_words: "Policy version includes any of Sentinel procurement policy, version 2",
+          }),
+      ],
+      [/GET \/api\/v1\/references\//, () => json(200, { items: [], total: 0, next_cursor: null })],
+    ]);
+
 const meta = {
   title: "Policies/Policy page",
   component: PolicyPage,
   args: { project: purchasing(), slug: "procurement-policy" },
   parameters: { layout: "fullscreen", queries: policyQueries() },
+  beforeEach: decisions(),
   decorators: [withShell],
 } satisfies Meta<typeof PolicyPage>;
 export default meta;
@@ -156,5 +198,56 @@ export const EarlierVersion: Story = {
       "href",
       "/projects/purchasing/policies/procurement-policy",
     );
+  },
+};
+
+/**
+ * The decisions made under the version in force (AU-9), as Ramp keeps the rule each decision ran
+ * under: the latest as the Decisions list's rows, each opening its case on the requirement, and
+ * "All 39 decisions" to the Decisions list filtered to the version; Cited in pages and comments is
+ * left out while nothing cites it.
+ */
+export const DecisionsUnderVersion: Story = {
+  beforeEach: decisions(39),
+  play: async ({ canvas }) => {
+    const section = within(
+      await canvas.findByRole("list", { name: "Decisions under this version" }),
+    );
+    const rows = section.getAllByRole("link");
+    await expect(rows).toHaveLength(10);
+    await expect(rows[0]).toHaveTextContent("Sentinel budget review");
+    await expect(rows[0]).toHaveAttribute(
+      "href",
+      expect.stringContaining("/projects/purchasing/cases/0190a000-0000-7000-8000-000000000801"),
+    );
+    const all = canvas.getByRole("link", { name: "All 39 decisions" });
+    await expect(all).toHaveAttribute(
+      "href",
+      expect.stringContaining("/projects/purchasing/decisions?filter="),
+    );
+    await expect(all.getAttribute("href")).toContain("policy_version");
+    await expect(canvas.queryByRole("heading", { name: "Cited in pages and comments" })).toBeNull();
+    await expect(canvas.queryByText("Nothing cites this yet.")).toBeNull();
+  },
+};
+
+/** No decision yet under the version: said once. */
+export const NoDecisionsYet: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("No decision in this project has been made under this version yet."),
+    ).toBeVisible();
+  },
+};
+
+/** A version's page shows what it changed from the version before it, line by line (AU-9). */
+export const VersionChanges: Story = {
+  parameters: { queries: policyQueries({ versions: [ended, current] }) },
+  render: (args) => <PolicyVersionPage {...args} number={2} />,
+  play: async ({ canvas }) => {
+    const changes = within(canvas.getByRole("region", { name: "Changes from version 1" }));
+    await expect(changes.getByText("1 line added, 1 line removed.")).toBeVisible();
+    await expect(changes.getByText(/Sentinel text of version 1\./)).toBeVisible();
+    await expect(changes.getByText(/Sentinel text of version 2\./)).toBeVisible();
   },
 };

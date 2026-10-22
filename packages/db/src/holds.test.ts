@@ -149,20 +149,32 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     return id;
   }
 
+  /** Where an unsent row is kept: a case's reply, a Record's, a Process's intake, a form's version. */
+  const placeOf = (id: string, options: { processId?: string; formId?: string }) =>
+    options.processId ? "intake" : options.formId ? "version" : `reply:${id}`;
+
   async function unsent(
-    options: { caseId?: string; recordId?: string; processId?: string; old?: boolean } = {},
+    options: {
+      caseId?: string;
+      recordId?: string;
+      processId?: string;
+      formId?: string;
+      old?: boolean;
+    } = {},
   ) {
     const id = uuidv7();
-    const other = options.recordId ?? options.processId;
+    const other = options.recordId ?? options.processId ?? options.formId;
     await ok(
       admin().insert("unsent_texts", {
         id,
         actor_id: fx.A.adminActorId,
-        project_id: project().id,
+        // The fixture's form is the organization's, of no project.
+        project_id: options.formId ? null : project().id,
         case_id: other ? null : (options.caseId ?? project().caseId),
         record_id: options.recordId ?? null,
         process_id: options.processId ?? null,
-        place: options.processId ? "intake" : `reply:${id}`,
+        form_id: options.formId ?? null,
+        place: placeOf(id, options),
         body: "Typed and not sent.",
         ...(options.old
           ? { updated_at: new Date(Date.now() - 31 * 86_400_000).toISOString() }
@@ -550,6 +562,33 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         await client.query("ROLLBACK");
       }
       await release(h);
+    });
+  });
+
+  describe("a held editor's draft (AU-11)", () => {
+    it("keeps which form it was a draft of with its earlier words, and tells another only who keeps one", async () => {
+      const u = await unsent({ formId: fx.A.formId });
+      const h = await hold({ custodian_actor_ids: [fx.A.adminActorId] });
+      // Saving the version clears the writer's draft.
+      await ok(admin().updater("unsent_texts", u)("body = ''"));
+      expect(await copies(u)).toEqual([
+        expect.objectContaining({ place: "version", form_id: fx.A.formId, project_id: null }),
+      ]);
+      await release(h);
+      // Typed again, another person is told only who keeps a draft of the form and when.
+      await ok(admin().updater("unsent_texts", u)("body = 'Typed again.'"));
+      const authors = await system().rows<Record<string, unknown>>(
+        "SELECT * FROM version_draft_authors(NULL, $1, NULL)",
+        [fx.A.formId],
+      );
+      expect(authors).toEqual([{ actor_id: fx.A.adminActorId, updated_at: expect.any(Date) }]);
+      // The writer's own is not among the others', and a case's words are no draft of anything.
+      expect(
+        await admin().rows("SELECT * FROM version_draft_authors(NULL, $1, NULL)", [fx.A.formId]),
+      ).toEqual([]);
+      expect(await system().rows("SELECT * FROM version_draft_authors(NULL, NULL, NULL)")).toEqual(
+        [],
+      );
     });
   });
 

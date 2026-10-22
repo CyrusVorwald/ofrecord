@@ -158,9 +158,14 @@ const EVENT_SUBJECT = [
 ].join(" OR ");
 /** The worker, on an unsent text untouched for 30 days. */
 const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;
-/** An unsent text's case or Record, which its writer reads. */
+/**
+ * The worker, on unsent words untouched for 30 days; an editor's draft of a definition (the place
+ * `version`) waits for its save or Discard, as Linear's, Attio's, and ServiceNow's drafts do (AU-11).
+ */
+const UNSENT_STALE = `${WORKER_STALE} AND place <> 'version'`;
+/** An unsent text's case, Record, Process, Form, or Policy, which its writer reads. */
 const UNSENT_SUBJECT =
-  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records)) AND (process_id IS NULL OR process_id IN (SELECT id FROM processes))";
+  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records)) AND (process_id IS NULL OR process_id IN (SELECT id FROM processes)) AND (form_id IS NULL OR form_id IN (SELECT id FROM forms)) AND (policy_id IS NULL OR policy_id IN (SELECT id FROM policies))";
 /**
  * The worker, on a try made 30 days ago, or a delivery last tried then (each try moves its
  * `updated_at`): the delivery log's retention.
@@ -688,14 +693,15 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * Unsent words are their writer's alone, the System Actor's jobs included: written only about a
-   * case, Record, or Process the writer reads (a Process for an intake form not yet sent, wave 7);
+   * case, Record, Process, Form, or Policy the writer reads (a Process for an intake form not yet sent, and a
+   * Process, Form, or Policy for an editor's unsaved draft of its next version, wave 7);
    * the worker reads and deletes a row 30 days after it last changed, and nothing sooner (wave 4).
    */
   unsent_texts: {
-    select: read(`(${OWN_KEY}) OR (${WORKER_STALE})`),
+    select: read(`(${OWN_KEY}) OR (${UNSENT_STALE})`),
     insert: write(`actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
     update: both(OWN_KEY, `actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
-    delete: read(`(${OWN_KEY}) OR (${WORKER_STALE})`),
+    delete: read(`(${OWN_KEY}) OR (${UNSENT_STALE})`),
   },
   /**
    * How a Member hears of each kind of notice is theirs alone; the System Actor, which records each
@@ -1098,6 +1104,8 @@ export const ownerScopes: Partial<
     ["case_id", "cases", "case"],
     ["record_id", "records", "record"],
     ["process_id", "processes", "process"],
+    ["form_id", "forms", "form"],
+    ["policy_id", "policies", "policy"],
   ],
   delivery_failures: [
     ["case_id", "cases", "case"],

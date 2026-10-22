@@ -56,6 +56,9 @@ import {
   roleList,
   versionList,
 } from "@/lib/tables";
+import { closeEveryToast } from "@/lib/toasts";
+import { unsentList } from "@/lib/unsent";
+import { draftSubject, type Kind, keptDraftList, otherDrafts } from "@/lib/version-drafts";
 import { viewList } from "@/lib/views";
 import { CASE_ID, caseDetail, json, noDifference, PROJECT_ID } from "./fixtures";
 import quoteUrl from "./quote.pdf?url";
@@ -675,6 +678,44 @@ export type Route = [pattern: RegExp, answer: Handler];
 /** Each unsent text a story's fields kept, by body, since its API was set up (wave 4). */
 export const unsentSaved: Record<string, unknown>[] = [];
 
+/** What the server keeps for the story's reader, read back by `list-unsent-texts`. */
+let unsentKept: Record<string, unknown>[] = [];
+
+/** Reads a story's `beforeEach` seeded for its render, over its `queries`. */
+let seeds: [readonly unknown[], unknown][] = [];
+/** The reads to seed as the story renders, once. */
+export const takeSeeds = () => {
+  const taken = seeds;
+  seeds = [];
+  return taken;
+};
+
+/**
+ * Keeps an editor's draft of a definition's next version for the story's reader (AU-11), edited
+ * from `base`, as the server keeps unsent words, once the story's API is set up.
+ */
+export const keepDraft = (
+  subject: { process_id: string } | { form_id: string } | { policy_id: string },
+  value: unknown,
+  base: string | null,
+) => {
+  unsentKept = [
+    {
+      case_id: null,
+      record_id: null,
+      process_id: null,
+      form_id: null,
+      policy_id: null,
+      ...subject,
+      place: "version",
+      body: JSON.stringify({ base_version_id: base, value }),
+      updated_at: "2026-10-11T12:00:00.000Z",
+    },
+  ];
+  // Read before the editor shows, as its route's loader reads it.
+  seeds.push([unsentList(subject).queryKey, { items: unsentKept, readAt: 0 }]);
+};
+
 /**
  * Unsent words, answered for every story apart from its own routes, so a field keeping them is
  * never taken for the command a story counts.
@@ -682,8 +723,17 @@ export const unsentSaved: Record<string, unknown>[] = [];
 const unsentRoute: Route = [
   /\/api\/v1\/unsent-texts/,
   (request, body) => {
-    // A story that shows kept words seeds the read instead.
-    if (request.method === "GET") return json(200, { items: [] });
+    // A story that shows kept words seeds the read instead, or keeps a draft with `keepUnsent`.
+    if (request.method === "GET") {
+      const asked = new URL(request.url).searchParams;
+      return json(200, {
+        items: unsentKept.filter((u) =>
+          ["case_id", "record_id", "process_id", "form_id", "policy_id"].some(
+            (k) => asked.get(k) && u[k] === asked.get(k),
+          ),
+        ),
+      });
+    }
     unsentSaved.push(body);
     return json(200, {
       case_id: body.case_id ?? null,
@@ -712,17 +762,29 @@ const draftsRoute: Route = [
   () => json(200, { items: [] }),
 ];
 
+/** Who else keeps a draft of a definition: no one, unless a story answers it itself (AU-11). */
+const versionDraftsRoute: Route = [
+  /GET \/api\/v1\/version-drafts\?/,
+  () => json(200, { items: [] }),
+];
+
 export function mockApi(handlers: Route[]) {
   unsentSaved.length = 0;
+  unsentKept = [];
+  seeds = [];
   spyOn(window, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const line = `${request.method} ${url.pathname}${url.search}`;
     const body =
       request.method === "GET" ? {} : ((await request.clone().json()) as Record<string, unknown>);
-    const handler = [unsentRoute, deliveryFailingRoute, ...handlers, draftsRoute].find(
-      ([pattern]) => pattern.test(line),
-    );
+    const handler = [
+      unsentRoute,
+      deliveryFailingRoute,
+      ...handlers,
+      draftsRoute,
+      versionDraftsRoute,
+    ].find(([pattern]) => pattern.test(line));
     return handler
       ? handler[1](request, body)
       : json(404, { error: { code: "not_found", message: "Not found.", request_id: "req-404" } });
@@ -1073,6 +1135,37 @@ export const purchaseReport = {
   blocking: false,
 };
 
+/**
+ * Each requirement's outcomes as a story's `check-process` names them: its own, else Approve, Submit,
+ * or Acknowledge, and Return sending back what it waits for, as the engine's default reads.
+ */
+export const sentinelOutcomes = (def: ProcessDefinition) =>
+  Object.fromEntries(
+    def.requirements.map((r) => {
+      const own = r.outcomes?.map((o) => ({
+        name: o.name,
+        effect: o.effect,
+        returns: o.returns ?? [],
+      }));
+      const first =
+        r.kind === "submission"
+          ? "Submit"
+          : r.kind === "acknowledgement"
+            ? "Acknowledge"
+            : "Approve";
+      const waits = (r.dependsOn ?? []).filter((d) => def.requirements.some((x) => x.id === d));
+      return [
+        r.id,
+        own ?? [
+          { name: first, effect: "satisfies", returns: [] },
+          ...(r.kind !== "acknowledgement" && waits.length
+            ? [{ name: "Return", effect: "returns", returns: waits }]
+            : []),
+        ],
+      ];
+    }),
+  );
+
 /** Each part of a definition in a sentinel sentence, as a story's `check-process` renders it. */
 export function sentinelSentences(def: ProcessDefinition) {
   return {
@@ -1298,6 +1391,7 @@ export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: S
     [attributeList({ object_id: OBJECT_ID, process_id: PROCESS_ID }).queryKey, page(attributes)],
     // The intake form's versions, which the loader reads for a check's fields: none yet.
     [formVersionList(row(3, "Sentinel purchase form", "purchase-request").id).queryKey, page([])],
+    ...draftQueries("process", PROCESS_ID),
   ];
 };
 
@@ -1345,12 +1439,6 @@ const attributes: Attribute[] = [
   attributeRow(4, "accepted", "date"),
 ];
 
-/** The process editor's draft as this browser keeps it for the story's reader. */
-export const draftKey = () => {
-  const { organization, actor } = definitionManager();
-  return `ofrecord:draft:process:${organization.id}:${actor.id}:${PROCESS_ID}`;
-};
-
 /**
  * Answers the editor's calls for one story: `handlers` first, then each check with no findings, the
  * sentinel sentences of the draft sent, and a sentinel change; with `draft`, keeps it stored, edited
@@ -1362,16 +1450,6 @@ export const editorApi =
     options: { draft?: ProcessDefinition; base?: string | null } = {},
   ) =>
   () => {
-    // A draft an earlier story's editor kept as it unmounted is none of this one's.
-    localStorage.removeItem(draftKey());
-    if (options.draft)
-      localStorage.setItem(
-        draftKey(),
-        JSON.stringify({
-          base_version_id: options.base === undefined ? purchaseV2.id : options.base,
-          value: options.draft,
-        }),
-      );
     mockApi([
       ...handlers,
       [
@@ -1381,17 +1459,28 @@ export const editorApi =
             findings: [],
             blocking: false,
             sentences: sentinelSentences(body.definition as ProcessDefinition),
+            outcomes: sentinelOutcomes(body.definition as ProcessDefinition),
             changes: ["Sentinel the draft changes."],
             checks_unavailable: null,
           }),
       ],
     ]);
-    return () => localStorage.removeItem(draftKey());
+    if (options.draft)
+      keepDraft(
+        { process_id: PROCESS_ID },
+        options.draft,
+        options.base === undefined ? purchaseV2.id : options.base,
+      );
   };
 
-/** The toasts beside the page, for a story whose write says itself in one, with Undo. */
-export const withToaster: Decorator = (Story) =>
-  createElement(Fragment, null, createElement(Story), createElement(Toaster));
+/**
+ * The shell's toasts beside a story, where an editor says what it did with Undo (AU-2); each story
+ * starts with none.
+ */
+export const withToaster: Decorator = (Story) => {
+  closeEveryToast();
+  return createElement(Fragment, null, createElement(Story), createElement(Toaster));
+};
 
 /**
  * Offline, a settings page says why once, and the write `item` in the menu `menu` opens is
@@ -1575,13 +1664,61 @@ export const formQueries = (
     [formVersionList(FORM_ID).queryKey, page(versions)],
     [processList(PROJECT_ID).queryKey, page([processListItem()])],
     [attributeList({ object_id: OBJECT_ID }).queryKey, page(attributes)],
+    ...draftQueries("form", FORM_ID),
   ];
 };
 
-/** The form editor's draft as this browser keeps it for the story's reader. */
-export const formDraftKey = () => {
-  const { organization, actor } = definitionManager();
-  return `ofrecord:draft:form:${organization.id}:${actor.id}:${FORM_ID}`;
+/**
+ * What the server keeps of a definition's next version (AU-11): the reader's own `kept` draft,
+ * edited from `base`, or none; and who else keeps one, `others`, as actor ids changed two hours
+ * ago.
+ */
+export const draftQueries = (
+  kind: Kind,
+  id: string,
+  options: { kept?: unknown; base?: string | null; others?: string[] } = {},
+) => {
+  const subject = draftSubject(kind, id);
+  // None kept unless given; a story's `keepDraft` keeps one over it.
+  const kept =
+    options.kept === undefined
+      ? ([[keptDraftList(kind, id).queryKey, { items: [], readAt: 0 }]] as const)
+      : ([
+          [
+            keptDraftList(kind, id).queryKey,
+            {
+              items: [
+                {
+                  case_id: null,
+                  record_id: null,
+                  process_id: null,
+                  form_id: null,
+                  policy_id: null,
+                  ...subject,
+                  place: "version",
+                  body: JSON.stringify({
+                    base_version_id: options.base ?? null,
+                    value: options.kept,
+                  }),
+                  updated_at: "2026-10-11T12:00:00.000Z",
+                },
+              ],
+              readAt: 0,
+            },
+          ],
+        ] as const);
+  return [
+    ...kept,
+    [
+      otherDrafts(kind, id).queryKey,
+      {
+        items: (options.others ?? []).map((actor_id) => ({
+          actor_id,
+          updated_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        })),
+      },
+    ],
+  ] as const;
 };
 
 export const POLICY_ID = "0190a000-0000-7000-8000-0000000000c5";
@@ -1645,6 +1782,7 @@ export const policyQueries = (
         object_attributes: [],
       },
     ],
+    ...draftQueries("policy", POLICY_ID),
   ];
 };
 

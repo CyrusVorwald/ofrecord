@@ -163,6 +163,17 @@ export const checkProcess = contract({
     changes: z.array(z.string()),
     /** "Checks are unavailable in this deployment." while no Check would run, else null. */
     checks_unavailable: z.string().nullable(),
+    /**
+     * Each requirement's outcomes as a decider is offered them, by its id: its own, else its kind's
+     * default, each with what it sends back, by requirement id (wave 7, AUT-X2).
+     */
+    outcomes: since(
+      z.record(
+        z.string(),
+        z.array(z.object({ name: z.string(), effect: z.string(), returns: z.array(z.string()) })),
+      ),
+      "2026-10-21",
+    ),
   }),
   permissions: ["project.definitions.manage"],
   description:

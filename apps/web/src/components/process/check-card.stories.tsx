@@ -15,6 +15,7 @@ import {
   PROJECT_ID,
   page,
   purchaseDefinition,
+  sentinelOutcomes,
   sentinelSentences,
 } from "@/testing/stories";
 
@@ -84,7 +85,14 @@ const sentences = sentinelSentences(checked);
 const checking = /POST .*\/process-check$/;
 /** A check of the draft with `findings`, the sentinel sentences of the parts, and no changes. */
 const answer = (findings: object[] = []) =>
-  json(200, { findings, blocking: false, sentences, changes: [], checks_unavailable: null });
+  json(200, {
+    findings,
+    blocking: false,
+    sentences,
+    outcomes: sentinelOutcomes(checked),
+    changes: [],
+    checks_unavailable: null,
+  });
 /** A 400 naming `message` at `path` under the definition. */
 const refused = (path: (string | number)[], message: string) => () =>
   json(

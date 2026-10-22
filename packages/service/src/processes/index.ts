@@ -3,6 +3,7 @@ import {
   byCodeUnit,
   definitionChanges,
   definitionSentences,
+  offeredOutcomes,
   separationTurnedOff,
   unavailableSentence,
   verify,
@@ -36,6 +37,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, visibleProject } from "../sql.ts";
 import { type Template, templates } from "../templates/index.ts";
+import { clearVersionDraft } from "../unsent/index.ts";
 import { refuseStaleBase } from "../versions.ts";
 import { getProcessHealth } from "./health.ts";
 import { resolveReferences, retiredParts } from "./references.ts";
@@ -349,7 +351,13 @@ const checkProcess = implement(contracts.checkProcess, {
       input.definition,
       input.base_version_id,
     );
-    return { ...report, sentences, changes, checks_unavailable: unavailable };
+    return {
+      ...report,
+      sentences,
+      changes,
+      checks_unavailable: unavailable,
+      outcomes: offeredOutcomes(input.definition),
+    };
   },
 });
 
@@ -376,7 +384,16 @@ const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
   async handler(ctx, input) {
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
-    return saveVersion(ctx, process, input.definition, input.source ?? null, input.base_version_id);
+    const saved = await saveVersion(
+      ctx,
+      process,
+      input.definition,
+      input.source ?? null,
+      input.base_version_id,
+    );
+    // The saver's draft of this version is saved, so it is no longer kept (AU-11).
+    await clearVersionDraft(ctx, { process_id: process.id });
+    return saved;
   },
 });
 

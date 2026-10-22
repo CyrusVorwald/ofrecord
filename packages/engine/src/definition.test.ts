@@ -1,6 +1,12 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { ancestors, findCycle, type Node, normalizeRequirement } from "./definition.ts";
+import {
+  ancestors,
+  findCycle,
+  type Node,
+  normalizeRequirement,
+  offeredOutcomes,
+} from "./definition.ts";
 import { purchaseRequest } from "./fixtures/purchase-request.ts";
 
 const requirement = (patch: Partial<Requirement>): Requirement => ({
@@ -97,5 +103,20 @@ describe("the dependency graph", () => {
     const graph = edges([["r:a", ["r:z"]]]);
     expect(ancestors(graph, "r:a" as Node)).toEqual(new Set(["r:z"]));
     expect(ancestors(graph, "r:ghost" as Node)).toEqual(new Set());
+  });
+});
+
+describe("offeredOutcomes", () => {
+  it("names each requirement's outcomes as the engine offers them, by id, for an editor to show (AUT-X2)", () => {
+    const offered = offeredOutcomes(purchaseRequest);
+    expect(Object.keys(offered)).toEqual(purchaseRequest.requirements.map((r) => r.id));
+    for (const r of purchaseRequest.requirements)
+      expect(offered[r.id]).toEqual(
+        normalizeRequirement(r, purchaseRequest).outcomes.map((o) => ({
+          name: o.name,
+          effect: o.effect,
+          returns: o.returns,
+        })),
+      );
   });
 });

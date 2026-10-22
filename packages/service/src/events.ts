@@ -2,7 +2,7 @@ import type { Db } from "@ofrecord/db";
 import type { EventMessage, EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { asSystem } from "./permissions.ts";
+import { asSystem, effectivePermissions } from "./permissions.ts";
 import type { OperationContext } from "./registry/definition.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 
@@ -64,6 +64,9 @@ const UnsentNotice = z.object({
   record_id: z.string().nullable(),
   /** A Process's intake form (wave 7); absent from a notice of an earlier server. */
   process_id: z.string().nullable().optional(),
+  /** A Form's or a Policy's draft of its next version (wave 7, AU-11), the same. */
+  form_id: z.string().nullable().optional(),
+  policy_id: z.string().nullable().optional(),
   place: z.string(),
 });
 type UnsentNotice = z.infer<typeof UnsentNotice>;
@@ -77,12 +80,25 @@ const PreferenceNotice = z.object({
   view_key: z.string(),
 });
 type PreferenceNotice = z.infer<typeof PreferenceNotice>;
+/**
+ * Someone started, ended, or kept working on a draft of a definition's next version (wave 7,
+ * AU-11): told to the streams of those who may save its versions, naming the definition and the
+ * writer, never the words, and stored nowhere.
+ */
+const VersionDraftNotice = z.object({
+  actor_id: z.string(),
+  project_id: z.string().nullable(),
+  kind: z.enum(["process", "form", "policy"]),
+  definition_id: z.string(),
+});
+export type VersionDraftNotice = z.infer<typeof VersionDraftNotice>;
 /** What only one person's own streams hear: their unsent words or their list preferences changed. */
 export type OwnNotice = { unsent: UnsentNotice } | { view_preference: PreferenceNotice };
 export const EventNotification = z.union([
   z.object({ organization_id: z.string(), last_sequence: z.int() }),
   z.object({ organization_id: z.string(), unsent: UnsentNotice }),
   z.object({ organization_id: z.string(), view_preference: PreferenceNotice }),
+  z.object({ organization_id: z.string(), version_draft: VersionDraftNotice }),
 ]);
 export type EventNotification = z.infer<typeof EventNotification>;
 
@@ -107,6 +123,21 @@ export const newestEventQuery = (organizationId: string) =>
  */
 export const newestEventSequence = (db: Db, { organizationId }: BoundSession): Promise<number> =>
   withSession(db, { organizationId }, (tx) => newestSequenceIn(tx, organizationId));
+
+/**
+ * Whether the session's Actor may save versions of definitions where `projectId` says, the
+ * Organization's for null, as `list-version-drafts` requires: who hears a draft's notice (AU-11).
+ */
+export const definesOn = (db: Db, session: BoundSession, projectId: string | null) =>
+  withSession(db, session, async (tx) => {
+    const permissions = await effectivePermissions(tx, session.actorId);
+    try {
+      permissions.requireOn(projectId, "definitions");
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
 /**
  * Whether a stream may resume after `after` (ADR 0011): the cursor is not ahead of the

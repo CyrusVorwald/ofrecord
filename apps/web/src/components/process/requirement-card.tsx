@@ -6,12 +6,11 @@ import {
   AddButton,
   ClosedCard,
   fieldId,
-  focusAfterRemoving,
   movesOf,
   OpenCard,
   partActions,
+  removeCard,
 } from "@/components/card-stack";
-import { Facts } from "@/components/facts";
 import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
 import { checksAt } from "@/lib/check-draft";
 import { kindLabels, kinds } from "@/lib/format";
@@ -32,11 +31,19 @@ import { useSession } from "@/lib/session";
 import { attributeList, documentTypeList, formList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import { CheckStack } from "./check-stack";
+import { OutcomesSetting } from "./outcomes-table";
 import { type Editing, Marks, partNotes, renewOf, unnamed } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";
+import {
+  EvidenceSetting,
+  PolicyField,
+  RequirementImpactSetting,
+  SignInSetting,
+} from "./requirement-settings";
 
 export function RequirementCard({ id, editing }: { id: string; editing: Editing }) {
-  const { moves, move } = movesOf(editing, id, moveRequirement);
+  const named = editing.definition.requirements.find((x) => x.id === id)?.name;
+  const { moves, move } = movesOf(editing, id, moveRequirement, named || unnamed.requirements);
   if (editing.openId === id)
     return <OpenRequirement id={id} editing={editing} moves={moves} move={move} />;
   return (
@@ -93,18 +100,18 @@ function OpenRequirement({
   const decisions = decisionsOf(r);
   const documents = r.requires?.documents ?? [];
   const findings = findingsOf(editing, id);
-  const preserved =
-    r.outcomes !== undefined ||
-    r.requireSignIn !== undefined ||
-    r.reassignableByAssignee !== undefined ||
-    r.requires?.evidence !== undefined ||
-    documents.some((d) => d.min !== undefined || d.role !== undefined) ||
-    definition.impact?.perRequirement?.[id] !== undefined;
-  const remove = () => {
-    const order = stackOf(definition).flatMap((g) => g.tiers.flat());
-    change((def) => removeRequirement(def, id));
-    focusAfterRemoving(editing, order, id, "editor-heading");
-  };
+  const settings = { id, requirement: r, editing, problems, update };
+  const remove = () =>
+    removeCard(
+      editing,
+      {
+        id,
+        name: r.name || unnamed.requirements,
+        order: stackOf(definition).flatMap((g) => g.tiers.flat()),
+        fallback: "editor-heading",
+      },
+      (def) => removeRequirement(def, id),
+    );
   const picker = (
     name: string,
     props: Omit<ComponentProps<typeof ReferencePicker>, "id" | "className">,
@@ -118,18 +125,7 @@ function OpenRequirement({
       onName={(name) => update({ name })}
       nameProblem={problems.name}
       sentence={editing.sentenceOf("requirements", id)}
-      notes={partNotes(
-        findings,
-        (r.outcomes || preserved) && (
-          <>
-            {r.outcomes && (
-              <Facts facts={[["Outcomes", r.outcomes.map((o) => o.name).join(", ")]]} />
-            )}
-            {preserved && <p>Some settings of this requirement are edited through the API.</p>}
-          </>
-        ),
-        renewOf(editing, "requirements", id),
-      )}
+      notes={partNotes(findings, undefined, renewOf(editing, "requirements", id))}
       actions={partActions(id, moves, move, remove)}
       className="md:basis-full"
     >
@@ -142,22 +138,18 @@ function OpenRequirement({
       >
         {selectOptions(kinds.map((kind) => [kind, kindLabels[kind]]))}
       </Select>
-      {"role" in r.assignment ? (
-        <Select
-          id={fieldId(id, "assignment")}
-          problem={problems.assignment}
-          label="Who is asked"
-          value={r.assignment.role}
-          onChange={(role) => update({ assignment: { role } })}
-        >
-          {!r.assignment.role && <NativeSelectOption value="">Choose a role</NativeSelectOption>}
-          {selectOptions(
-            [...new Set([...roles, r.assignment.role])].flatMap((x) => (x ? [[x, x]] : [])),
-          )}
-        </Select>
-      ) : (
-        <Unedited label="Who is asked" policy={r.assignment} editing={editing} />
-      )}
+      <PolicyField
+        id={fieldId(id, "assignment")}
+        label="Who is asked"
+        policy={r.assignment}
+        // A party's people and an app submit or acknowledge, never judge (verification).
+        kinds={
+          isJudgement(r.kind) ? ["role", "members"] : ["role", "members", "partyAttribute", "app"]
+        }
+        editing={editing}
+        problem={problems.assignment}
+        onChange={(assignment) => assignment && update({ assignment })}
+      />
       <Select
         id={fieldId(id, "satisfiedBy")}
         problem={problems.satisfiedBy}
@@ -267,6 +259,10 @@ function OpenRequirement({
         onChange={(event) => update({ description: event.target.value })}
         className="md:col-span-2"
       />
+      <OutcomesSetting {...settings} />
+      <EvidenceSetting {...settings} />
+      <SignInSetting {...settings} />
+      <RequirementImpactSetting {...settings} />
     </OpenCard>
   );
 }
@@ -542,55 +538,23 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
   );
 }
 
-/** Whom a policy the editor does not edit asks: its members, the people invited for a Party attribute, by its name (2), or an installed app (ADR 0014). */
-function Unedited({
-  label,
-  policy,
-  editing,
-}: {
-  label: string;
-  policy: Exclude<Requirement["assignment"], { role: string }>;
-  editing: Editing;
-}) {
-  const attributes = useSuspenseQuery(
-    attributeList({ object_id: editing.objectId, process_id: editing.processId }),
-  ).data.items;
-  const asked =
-    "partyAttribute" in policy
-      ? `The people invited for ${attributes.find((a) => a.slug === policy.partyAttribute)?.name ?? policy.partyAttribute}`
-      : "app" in policy
-        ? `The app ${policy.app}`
-        : policy.members.join(", ");
-  return (
-    <div className="flex flex-col gap-1">
-      <Facts facts={[[label, asked]]} />
-      <p className="text-muted-foreground">Edited through the API.</p>
-    </div>
-  );
-}
-
-/** Whom a requirement with a deadline escalates to, a role, and how many hours after it is overdue. */
+/** Whom a requirement with a deadline escalates to, by any policy of people, and how many hours after it is overdue. */
 function Escalation({ id, requirement: r, editing, problems, update }: FieldsProps) {
-  const roles = useSuspenseQuery(roleList).data.items.map((role) => role.name);
   const escalation = r.escalation;
-  const to = escalation?.to;
-  if (to && !("role" in to)) return <Unedited label="Escalate to" policy={to} editing={editing} />;
   return (
     <>
-      <Select
+      <PolicyField
         id={fieldId(id, "escalation")}
         label="Escalate to"
-        value={to?.role ?? ""}
-        onChange={(role) =>
-          update({ escalation: role ? ({ ...escalation, to: { role } } as Escalation) : undefined })
-        }
+        none="No one"
+        policy={escalation?.to}
+        kinds={["role", "members", "partyAttribute"]}
+        editing={editing}
         problem={problems.escalation}
-      >
-        <NativeSelectOption value="">No one</NativeSelectOption>
-        {selectOptions(
-          [...new Set([...roles, to?.role ?? ""])].flatMap((x) => (x ? [[x, x]] : [])),
-        )}
-      </Select>
+        onChange={(to) =>
+          update({ escalation: to ? ({ ...escalation, to } as Escalation) : undefined })
+        }
+      />
       {escalation && (
         <TextField
           id={fieldId(id, "escalation-hours")}
@@ -617,23 +581,19 @@ function Escalation({ id, requirement: r, editing, problems, update }: FieldsPro
  * fallback approver: a role, offered only where a rule of separation is on.
  */
 function Fallback({ id, requirement: r, editing, problems, update }: FieldsProps) {
-  const roles = useSuspenseQuery(roleList).data.items.map((role) => role.name);
-  const to = r.fallback;
   const separated = r.distinctFromSubmitter === true || (r.distinctFrom?.length ?? 0) > 0;
-  if (!to && (!isJudgement(r.kind) || !separated)) return null;
-  if (to && !("role" in to))
-    return <Unedited label="If no one else may decide" policy={to} editing={editing} />;
+  if (!r.fallback && (!isJudgement(r.kind) || !separated)) return null;
   return (
-    <Select
+    <PolicyField
       id={fieldId(id, "fallback")}
       label="If no one else may decide"
-      value={to?.role ?? ""}
-      onChange={(role) => update({ fallback: role ? { role } : undefined })}
+      none="Wait for someone"
+      policy={r.fallback}
+      kinds={["role", "members"]}
+      editing={editing}
       problem={problems.fallback}
-    >
-      <NativeSelectOption value="">Wait for someone</NativeSelectOption>
-      {selectOptions([...new Set([...roles, to?.role ?? ""])].flatMap((x) => (x ? [[x, x]] : [])))}
-    </Select>
+      onChange={(fallback) => update({ fallback })}
+    />
   );
 }
 

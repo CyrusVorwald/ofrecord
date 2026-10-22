@@ -17286,6 +17286,7 @@
               "page-no-writer",
               "page-writer-held",
               "platform-unavailable",
+              "policy-changed",
               "process-changed",
               "project-archived",
               "project-has-open-cases",
@@ -20614,7 +20615,7 @@
         "type": "object"
       },
       "UnsentPlace": {
-        "pattern": "^(comment|reply:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake)$",
+        "pattern": "^(comment|reply:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version)$",
         "type": "string"
       },
       "UnsentText": {
@@ -20628,8 +20629,22 @@
               "null"
             ]
           },
+          "form_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "place": {
             "type": "string"
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "process_id": {
             "type": [
@@ -20655,6 +20670,8 @@
           "case_id",
           "record_id",
           "process_id",
+          "form_id",
+          "policy_id",
           "place",
           "body",
           "updated_at"
@@ -45104,7 +45121,7 @@
     },
     "/api/v1/policies/{policy_id}/versions": {
       "post": {
-        "description": "Saves a new policy version with the dates it is in force and makes it current.",
+        "description": "Saves a new policy version with the dates it is in force and makes it current; with `base_version_id`, refuses the save when another version was saved since.",
         "operationId": "save-policy-version",
         "parameters": [
           {
@@ -45141,6 +45158,14 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "base_version_id": {
+                    "format": "uuid",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "effective_from": {
                     "format": "date",
                     "type": "string"
@@ -45317,6 +45342,7 @@
         "x-ofrecord-confirmation": "Save a new version of the policy, in force from {effective_from}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
+          "policy-changed",
           "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
@@ -66623,6 +66649,35 @@
                           },
                           "type": "array"
                         },
+                        "outcomes": {
+                          "additionalProperties": {
+                            "items": {
+                              "properties": {
+                                "effect": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "returns": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "effect",
+                                "returns"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "type": "object",
+                          "x-ofrecord-since": "2026-10-21"
+                        },
                         "sentences": {
                           "$ref": "#/components/schemas/DefinitionSentences"
                         }
@@ -66632,7 +66687,8 @@
                         "blocking",
                         "sentences",
                         "changes",
-                        "checks_unavailable"
+                        "checks_unavailable",
+                        "outcomes"
                       ],
                       "type": "object"
                     },
@@ -78206,7 +78262,7 @@
     },
     "/api/v1/unsent-texts": {
       "get": {
-        "description": "What the caller typed on a case, a record, or a process's intake form and has not sent: a comment, replies, reasons, and asks, each by its place, or the form's values. Only the caller's own, and only on a case, record, or process they can read.",
+        "description": "What the caller typed on a case, a record, a process, a form, or a policy and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, or an editor's draft of the next version. Only the caller's own, and only on what they can read.",
         "operationId": "list-unsent-texts",
         "parameters": [
           {
@@ -78230,6 +78286,26 @@
           {
             "in": "query",
             "name": "process_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "form_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "policy_id",
             "required": false,
             "schema": {
               "format": "uuid",
@@ -78340,13 +78416,19 @@
           ],
           [
             "process_id"
+          ],
+          [
+            "form_id"
+          ],
+          [
+            "policy_id"
           ]
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, or a process's intake form's values as JSON at the place intake, for them alone, so it survives a reload and follows them to another device. A blank body clears it; starting a case clears the intake form's. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
+        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, a process's intake form's values as JSON at the place intake, or an editor's unsaved draft of a process's, a form's, or a policy's next version as JSON at the place version, for them alone, so it survives a reload and follows them to another device. A blank body clears it; starting a case clears the intake form's, and saving a version clears the saver's draft of it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
         "operationId": "save-unsent-text",
         "parameters": [
           {
@@ -78414,17 +78496,85 @@
                           "required": [
                             "record_id"
                           ]
+                        },
+                        {
+                          "required": [
+                            "form_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "policy_id"
+                          ]
                         }
                       ]
                     },
                     "required": [
                       "process_id"
                     ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "policy_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "form_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "policy_id"
+                    ]
                   }
                 ],
                 "properties": {
                   "body": {
-                    "maxLength": 20000,
+                    "maxLength": 200000,
                     "type": "string"
                   },
                   "case_id": {
@@ -78435,8 +78585,18 @@
                     "format": "date-time",
                     "type": "string"
                   },
+                  "form_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "place": {
                     "$ref": "#/components/schemas/UnsentPlace"
+                  },
+                  "policy_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "process_id": {
                     "format": "uuid",
@@ -78603,6 +78763,180 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/version-drafts": {
+      "get": {
+        "description": "Who else keeps an unsaved draft of the next version of a process, a form, or a policy the caller may save versions of, and when each last changed it, newest first. Never what a draft holds, which stays its writer's.",
+        "operationId": "list-version-drafts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "process_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "form_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "policy_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "actor_id": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "actor_id",
+                              "updated_at"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "process_id"
+          ],
+          [
+            "form_id"
+          ],
+          [
+            "policy_id"
+          ]
+        ],
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },

@@ -36,12 +36,15 @@ const stateWords: Record<string, string> = {
   rejected: "Rejected",
 };
 
-type Named = "process" | "person" | "record" | "part";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Named = "process" | "person" | "record" | "part" | "policy_version";
 const parts = ["stage", "open_requirement", "milestone", "requirement"];
 
 /** What a field's values name, when they are ids a reader knows by name. */
 function namedBy(field: QueryField): Named | null {
   if (field.key === "process") return "process";
+  if (field.key === "policy_version") return "policy_version";
   if (field.kind === "person") return "person";
   if (field.kind === "reference") return "record";
   return parts.includes(field.key) ? "part" : null;
@@ -60,6 +63,7 @@ function namedIds(filter: QueryFilter, catalog: QueryCatalog, subject: QuerySubj
     person: new Set(),
     record: new Set(),
     part: new Set(),
+    policy_version: new Set(),
   };
   const visit = (c: QueryCondition, at: QuerySubject): void => {
     if (c.op === "matches") {
@@ -106,6 +110,14 @@ async function namesFor(
          ORDER BY x->>'id', (v.id = p.current_version_id) DESC, v.version_number DESC, p.id`,
   );
   for (const p of parts) names.set(p.id, p.name);
+  // A policy version by its policy's name and its number: "Delegation of authority, version 2".
+  const versions = await rows<{ id: string; name: string }>(
+    ctx.tx,
+    sql`SELECT v.id::text, p.name || ', version ' || v.version_number AS name
+          FROM policy_versions v JOIN policies p ON p.id = v.policy_id
+         WHERE v.id = ANY(${uuidArray([...ids.policy_version].filter((v) => UUID.test(v)))})`,
+  );
+  for (const v of versions) names.set(v.id, v.name);
   for (const a of catalog.attributes) for (const o of optionsOf(a.config)) names.set(o.id, o.label);
   return names;
 }

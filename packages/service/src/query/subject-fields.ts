@@ -2,6 +2,7 @@ import { builtInFields, type QueryField, type QuerySubject } from "@ofrecord/sch
 import { type SQL, sql } from "drizzle-orm";
 import { uuid, waitingOn } from "../cases/eligibility.ts";
 import { displayNameOf } from "../records/display-name.ts";
+import { uuidArray } from "../sql.ts";
 import { assignmentOpenAt, caseFields, statusAt } from "./case-fields.ts";
 import type { QueryTime, SqlField } from "./compile.ts";
 import { evidenceState } from "./evidence.ts";
@@ -12,6 +13,8 @@ import { evidenceState } from "./evidence.ts";
  * `d` on case Requirement `cr` of Case `c`; a Record row is `records`. A Requirement's or a
  * Decision's `case` field is a Case filter over its `c`, compiled with the Case's own fields.
  */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const at = (env: QueryTime) => sql`${env.at}::timestamptz`;
 
@@ -84,6 +87,16 @@ const decisionSql: Record<string, FieldSql> = {
   channel: column(sql`d.channel`),
   authority: column(sql`d.authority`),
   evidence: column(evidenceState()),
+  // Over the array itself, so the GIN index on it answers; a value that is no id matches nothing.
+  policy_version: {
+    custom: (op, value) => {
+      if (op === "is_empty") return sql`cardinality(d.policy_version_ids) = 0`;
+      const ids = uuidArray((value as string[]).filter((v) => UUID.test(v)));
+      return op === "includes_all"
+        ? sql`d.policy_version_ids @> ${ids}`
+        : sql`d.policy_version_ids && ${ids}`;
+    },
+  },
   case: { nested: "cases" },
 };
 

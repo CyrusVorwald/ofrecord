@@ -1,0 +1,42 @@
+import type { ProcessDefinition } from "@ofrecord/schemas";
+import { VERSION_DRAFT_MAX } from "@ofrecord/schemas/limits";
+import { describe, expect, it } from "vitest";
+import { draftIn, draftSubject, draftText, draftTooLong, keepsDraft } from "./version-drafts";
+
+const base: ProcessDefinition = {
+  schemaVersion: 2,
+  name: "Purchase request",
+  intake: "purchase-request",
+  requirements: [],
+  milestones: [],
+};
+const edited = { ...base, description: "Why" };
+
+describe("version drafts", () => {
+  it("are kept on their definition, at the place version", () => {
+    expect(draftSubject("process", "p1")).toEqual({ process_id: "p1" });
+    expect(draftSubject("form", "f1")).toEqual({ form_id: "f1" });
+    expect(draftSubject("policy", "y1")).toEqual({ policy_id: "y1" });
+    expect(keepsDraft([{ place: "version", body: "{}" }])).toBe(true);
+    expect(
+      keepsDraft([
+        { place: "version", body: "" },
+        { place: "intake", body: "{}" },
+      ]),
+    ).toBe(false);
+  });
+
+  it("read back what they keep, and read words of another kind as none", () => {
+    const text = draftText({ base_version_id: "v1", value: edited }, base);
+    expect(draftIn("process", text)).toEqual({ base_version_id: "v1", value: edited });
+    expect(draftIn("form", text)).toBeNull();
+    expect(draftIn("process", "not json")).toBeNull();
+    expect(draftIn("process", "")).toBeNull();
+  });
+
+  it("keep nothing once the draft equals what it was edited from, and say when one is too long", () => {
+    expect(draftText({ base_version_id: "v1", value: structuredClone(base) }, base)).toBe("");
+    expect(draftTooLong("x".repeat(VERSION_DRAFT_MAX + 1))).toBe(true);
+    expect(draftTooLong("x")).toBe(false);
+  });
+});

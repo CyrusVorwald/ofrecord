@@ -121,3 +121,13 @@ const rows: [Row, InsightMeasure | null][] = [
 
 export const measureRows = (after: Window, before: Window): MeasureRow[] =>
   rows.map(([row, insight]) => ({ ...row(after, before), insight }));
+
+/**
+ * Whether a window counted nothing to compare with: no decision, no case judged, no page cited, and
+ * no draft, so the table says it once instead of on each row (AU-6).
+ */
+export const quietWindow = (w: Window): boolean =>
+  w.judgements === 0 &&
+  w.cases_judged === 0 &&
+  w.citing_page === 0 &&
+  w.drafts.sent_as_is + w.drafts.edited + w.drafts.discarded === 0;

@@ -233,7 +233,12 @@ const sameKeys = (a: readonly string[], b: readonly string[]) =>
 export function answers(key: ActionKey, chord: Chord, typed: readonly string[] = []) {
   if (key.local || !!key.alt !== !!chord.alt) return false;
   if (key.alt) return chord.code === `Key${key.key.toUpperCase()}` && !!key.shift === chord.shift;
-  if (key.key !== chord.key || !!key.mod !== chord.mod) return false;
+  // With Ctrl or Cmd a letter is the same key whatever case Shift types it in (Shift, Cmd, Z).
+  const sameKey =
+    key.mod && key.key.length === 1
+      ? key.key.toLowerCase() === chord.key.toLowerCase()
+      : key.key === chord.key;
+  if (!sameKey || !!key.mod !== chord.mod) return false;
   const exact = /^[a-z]$/i.test(key.key) || key.key.length > 1;
   if (exact && !!key.shift !== chord.shift) return false;
   if (key.fromNoControl && !chord.noControl) return false;

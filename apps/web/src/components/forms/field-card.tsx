@@ -3,12 +3,13 @@ import { type AttributeTypeName, formFieldTypes } from "@ofrecord/schemas/lists"
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import {
   type CardStack,
+  type Change,
   ClosedCard,
   fieldId,
-  focusAfterRemoving,
   movesOf,
   OpenCard,
   partActions,
+  removeCard,
 } from "@/components/card-stack";
 import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
 import { OptionsEditor, optionsOf } from "@/components/objects/options-editor";
@@ -27,7 +28,7 @@ import { UNNAMED } from "./form-preview";
 /** What a field's card needs of the editor around it: the stack's, and the draft's. */
 export interface FormEditing extends CardStack {
   definition: FormSchema;
-  change: (edit: (schema: FormSchema) => FormSchema) => void;
+  change: Change<FormSchema>;
   /** Every slug a version of the form has held: a field with one keeps its type. */
   saved: ReadonlySet<string>;
   problems: FormProblems;
@@ -63,7 +64,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
   const index = definition.fields.findIndex((f) => f.slug === slug);
   const field = definition.fields[index] as FormField;
   const marked = problems.fields[index] ?? {};
-  const { moves, move } = movesOf(editing, slug, moveField);
+  const { moves, move } = movesOf(editing, slug, moveField, field.label || UNNAMED);
   if (editing.openId !== slug)
     return (
       <ClosedCard id={slug} stack={editing} move={move} className="flex flex-col gap-0.5">
@@ -76,15 +77,17 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
       </ClosedCard>
     );
   const update = (patch: Partial<FormField>) => change((s) => updateField(s, slug, patch));
-  const remove = () => {
-    change((s) => removeField(s, slug));
-    focusAfterRemoving(
+  const remove = () =>
+    removeCard(
       editing,
-      definition.fields.map((f) => f.slug),
-      slug,
-      "add-field",
+      {
+        id: slug,
+        name: `the field ${field.label || UNNAMED}`,
+        order: definition.fields.map((f) => f.slug),
+        fallback: "add-field",
+      },
+      (s) => removeField(s, slug),
     );
-  };
   const saved = editing.saved.has(slug);
   return (
     <OpenCard

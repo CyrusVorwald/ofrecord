@@ -7,11 +7,11 @@ import {
   attributeRow,
   choicesQuery,
   FORM_ID,
-  formDraftKey,
   formQueries,
   formRow,
   formVersion,
   inPalette,
+  keepDraft,
   mockApi,
   never,
   OBJECT_ID,
@@ -43,17 +43,13 @@ const api =
   (handlers: Route[] = [], options: { draft?: FormSchema; base?: string | null } = {}) =>
   () => {
     sent = undefined;
-    localStorage.removeItem(formDraftKey());
-    if (options.draft)
-      localStorage.setItem(
-        formDraftKey(),
-        JSON.stringify({
-          base_version_id: options.base === undefined ? v2.id : options.base,
-          value: options.draft,
-        }),
-      );
     mockApi(handlers);
-    return () => localStorage.removeItem(formDraftKey());
+    if (options.draft)
+      keepDraft(
+        { form_id: FORM_ID },
+        options.draft,
+        options.base === undefined ? v2.id : options.base,
+      );
   };
 
 const meta = {
@@ -409,12 +405,8 @@ export const Saving: Story = {
 /** Offline, Save is disabled and says why; the draft stays. */
 export const Offline: Story = {
   beforeEach: () => {
-    const restore = api([], { draft: changed })();
-    const online = offline();
-    return () => {
-      restore();
-      online();
-    };
+    api([], { draft: changed })();
+    return offline();
   },
   play: async ({ canvas }) => {
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");

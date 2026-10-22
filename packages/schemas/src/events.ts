@@ -93,12 +93,27 @@ export type EventMessage =
    * writer's other clients. It carries no words, is no row of `events`, is kept nowhere, and never
    * moves the cursor.
    */
+  /**
+   * Sent with no id to the streams of those who may save a definition's versions when someone
+   * starts or ends a draft of its next version, or keeps on a minute later (wave 7, AU-11): the
+   * definition and the writer, never the words, kept nowhere and never replayed.
+   */
+  | {
+      type: "version_draft.changed";
+      kind: "process" | "form" | "policy";
+      definition_id: string;
+      actor_id: string;
+      occurred_at: string;
+    }
   | {
       type: "unsent_text.changed";
       case_id: string | null;
       record_id: string | null;
-      /** A Process's intake form (wave 7). */
+      /** A Process's intake form or its draft of a next version (wave 7). */
       process_id?: string | null;
+      /** A Form's or a Policy's draft of its next version (wave 7, AU-11). */
+      form_id?: string | null;
+      policy_id?: string | null;
       place: string;
       occurred_at: string;
     }

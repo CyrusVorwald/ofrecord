@@ -77,8 +77,8 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   await page.getByRole("menuitem", { name: "The case, toward no requirement" }).click();
   await expect(page.getByText("Added as evidence")).toBeVisible({ timeout: 15_000 });
 
-  // 5. The policy lists the citing sentence under Cited by.
-  const cited = page.getByRole("region", { name: "Cited by" });
+  // 5. The policy lists the citing sentence under Cited in pages and comments.
+  const cited = page.getByRole("region", { name: "Cited in pages and comments" });
   await page.goto("/projects/purchasing/policies/procurement-policy");
   await expect(cited.getByText(new RegExp(`The vendor ${run} gave one quote`))).toBeVisible();
 

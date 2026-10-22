@@ -7,6 +7,7 @@ import {
   editorMeta,
   opened,
   purchaseDefinition,
+  sentinelOutcomes,
   sentinelSentences,
 } from "@/testing/stories";
 
@@ -100,6 +101,7 @@ export const FindingOpens: Story = {
             findings: [unreachable],
             blocking: true,
             sentences: sentinelSentences(waiting),
+            outcomes: sentinelOutcomes(waiting),
             changes: [],
             checks_unavailable: null,
           }),

@@ -13,7 +13,11 @@ import {
   PROCESS_ID,
   page,
   purchaseDefinition,
+  sentinelOutcomes,
   sentinelSentences,
+  unsentSaved,
+  withShell,
+  withToaster,
 } from "@/testing/stories";
 
 /** The purchase request with a legal review beside the budget review, both waiting for the documents. */
@@ -109,10 +113,9 @@ export const OpenWithEveryField: Story = {
         fields.getAllByRole("button", { name: `Remove ${chip}` }).length,
       ).toBeGreaterThan(0);
     await expect(fields.getByRole("spinbutton", { name: "Due within hours" })).toHaveValue(72);
-    await expect(canvas.getByText("Approve, Reject")).toBeVisible();
-    await expect(
-      canvas.getByText("Some settings of this requirement are edited through the API."),
-    ).toBeVisible();
+    // Every setting is edited in the card, each closed to its sentence (AUT-X2).
+    await expect(fields.getByText(/Approve, Reject/)).toBeVisible();
+    await expect(canvas.queryByText(/edited through the API/)).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(card(canvas, "budget")).toHaveFocus());
   },
@@ -157,6 +160,15 @@ export const MayBeAddedBy: Story = {
   },
 };
 
+/**
+ * The draft as the editor last kept it on the server (AU-11), which follows every edit, where a
+ * check is asked only of a definition it has not answered.
+ */
+const lastDraft = (): ProcessDefinition | undefined => {
+  const kept = unsentSaved.filter((u) => u.place === "version" && u.body).at(-1);
+  return kept ? (JSON.parse(kept.body as string) as { value: ProcessDefinition }).value : undefined;
+};
+
 /** The definitions each check of the stories below was sent, in order. */
 const checked: ProcessDefinition[] = [];
 /** Each check's definition kept in `checked`, the draft the story's. */
@@ -166,13 +178,35 @@ const checking = api(
       /POST .*\/process-check$/,
       (_request, body) => {
         checked.push(body.definition as ProcessDefinition);
-        return json(200, { findings: [], blocking: false, sentences: sentinelSentences(parallel) });
+        const definition = body.definition as ProcessDefinition;
+        return json(200, {
+          findings: [],
+          blocking: false,
+          sentences: sentinelSentences(parallel),
+          outcomes: sentinelOutcomes(definition),
+          changes: [],
+          checks_unavailable: null,
+        });
       },
     ],
   ],
   { draft: parallel },
 );
 /** Budget review's card opened, with `checked` emptied. */
+/** Opens the legal review's card and its Outcomes. */
+async function openOutcomes(canvas: Parameters<typeof card>[0]) {
+  checked.length = 0;
+  const fields = await openLegal(canvas);
+  await userEvent.click(fields.getByRole("button", { name: /Outcomes/ }));
+}
+
+/** Opens the legal review's card, once the stack shows it. */
+async function openLegal(canvas: Parameters<typeof card>[0]) {
+  await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
+  await userEvent.click(card(canvas, "legal"));
+  return opened(canvas, "Sentinel legal review");
+}
+
 async function openBudget(canvas: Parameters<typeof card>[0]) {
   checked.length = 0;
   await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
@@ -197,7 +231,7 @@ export const SeparationFromSubmitter: Story = {
     await expect(rule).not.toBeChecked();
     await expect(fields.queryByText("Only an organization owner can turn this off.")).toBeNull();
     await userEvent.click(rule);
-    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
     await waitFor(() => expect(budget()?.distinctFromSubmitter).toBe(true));
   },
 };
@@ -214,7 +248,7 @@ export const FallbackWhenNoOneElse: Story = {
     const fallback = await fields.findByLabelText("If no one else may decide");
     await expect(fallback).toHaveValue("");
     await userEvent.selectOptions(fallback, "Legal");
-    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
     await waitFor(() => expect(budget()?.fallback).toEqual({ role: "Legal" }));
     await userEvent.selectOptions(fallback, "");
     await waitFor(() => expect(budget()?.fallback).toBeUndefined());
@@ -262,7 +296,7 @@ export const DueAfterADate: Story = {
     const hours = fields.getByRole("spinbutton", { name: "Hours after it is overdue" });
     await expect(hours).toHaveValue(null);
     await userEvent.type(hours, "48");
-    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
     await waitFor(() =>
       expect(budget()).toMatchObject({
         deadlineFrom: { fact: "accepted", months: 6, days: 10 },
@@ -290,7 +324,7 @@ export const DueInBusinessDays: Story = {
     const fields = opened(canvas, "Sentinel budget review");
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "business");
     await userEvent.type(fields.getByRole("spinbutton", { name: "Due within business days" }), "5");
-    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
     await waitFor(() => expect(budget()?.deadlineBusinessDays).toBe(5));
     await expect(budget()?.deadlineHours).toBeUndefined();
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "fact");
@@ -321,7 +355,7 @@ export const OpensAfterADate: Story = {
       "accepted",
     );
     await userEvent.type(fields.getByRole("spinbutton", { name: "Opens months after" }), "3");
-    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
     await waitFor(() => expect(budget()?.opensFrom).toEqual({ fact: "accepted", months: 3 }));
     await userEvent.selectOptions(opens, "");
     await expect(fields.queryByRole("combobox", { name: "Opens after" })).toBeNull();
@@ -335,18 +369,16 @@ const withBudget = (patch: Partial<ProcessDefinition["requirements"][number]>) =
   requirements: parallel.requirements.map((r) => (r.id === "budget" ? { ...r, ...patch } : r)),
 });
 
-/** An escalation to named members is shown and kept, edited only through the API. */
+/** An escalation to named people is edited in place, as people by name (AUT-X2). */
 export const EscalationToMembers: Story = {
   beforeEach: api([], {
     draft: withBudget({ escalation: { afterHours: 48, to: { members: ["kim@example.org"] } } }),
   }),
   play: async ({ canvas }) => {
-    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
-    await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
-    await expect(fields.getByText("kim@example.org")).toBeVisible();
-    await expect(fields.getByText("Edited through the API.")).toBeVisible();
-    await expect(fields.queryByRole("combobox", { name: "Escalate to" })).toBeNull();
+    const fields = await openBudget(canvas);
+    await expect(fields.getByRole("combobox", { name: "Escalate to" })).toHaveValue("#members");
+    await expect(fields.getByRole("button", { name: "Remove kim@example.org" })).toBeVisible();
+    await expect(fields.queryByText(/through the API/)).toBeNull();
   },
 };
 
@@ -382,9 +414,7 @@ export const DeadlineOnAPhone: Story = {
     }),
   }),
   play: async ({ canvas }) => {
-    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
-    await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
+    const fields = await openBudget(canvas);
     await expect(fields.getByRole("combobox", { name: "Due after" })).toHaveValue("accepted");
     await expect(
       fields.getByRole("spinbutton", { name: "Hours after it is overdue" }),
@@ -394,16 +424,102 @@ export const DeadlineOnAPhone: Story = {
   },
 };
 
-/** A requirement that names its people shows them, edited only through the API. */
+/** A requirement that names its people shows them as chips it edits, and may ask a role instead (AUT-X2). */
 export const Members: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "documents")).toBeVisible());
     await userEvent.click(card(canvas, "documents"));
-    await expect(canvas.getByText("ana@example.org, sam@example.org")).toBeVisible();
-    await expect(canvas.getByText("Edited through the API.")).toBeVisible();
-    await expect(
-      opened(canvas, "Sentinel documents").queryByRole("combobox", { name: "Who is asked" }),
-    ).toBeNull();
+    const fields = opened(canvas, "Sentinel documents");
+    const who = fields.getByRole("combobox", { name: "Who is asked" });
+    await expect(who).toHaveValue("#members");
+    for (const person of ["ana@example.org", "sam@example.org"])
+      await expect(fields.getByRole("button", { name: `Remove ${person}` })).toBeVisible();
+    await userEvent.selectOptions(who, "Finance");
+    await expect(who).toHaveValue("Finance");
+    await expect(fields.queryByRole("combobox", { name: "People" })).toBeNull();
+  },
+};
+
+/**
+ * Outcomes open in place from their sentence as a compact table (AUT-X2): the outcomes the server
+ * names by default, Sends back naming what it waits for, Add outcome, a name and what it does, and
+ * Use the default outcomes once changed.
+ */
+export const Outcomes: Story = {
+  beforeEach: checking,
+  play: async ({ canvas }) => {
+    await openOutcomes(canvas);
+    const table = within(canvas.getByRole("list", { name: "Outcomes" }));
+    await expect(table.getAllByRole("textbox", { name: /^Name of outcome/ })).toHaveLength(2);
+    await expect(table.getByRole("combobox", { name: "What Return sends back" })).toHaveAttribute(
+      "placeholder",
+      "What it waits for: Sentinel documents",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Add outcome" }));
+    const names = table.getAllByRole("textbox", { name: /^Name of outcome/ });
+    await userEvent.type(names.at(-1) as HTMLElement, "Sentinel escalate");
+    await userEvent.selectOptions(
+      table.getByRole("combobox", { name: "What Sentinel escalate does" }),
+      "rejects",
+    );
+    const legal = () => lastDraft()?.requirements.find((r) => r.id === "legal");
+    await waitFor(() =>
+      expect(legal()?.outcomes?.at(-1)).toEqual({ name: "Sentinel escalate", effect: "rejects" }),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Use the default outcomes" }));
+    await waitFor(() => expect(legal()?.outcomes).toBeUndefined());
+  },
+};
+
+/** An outcome's menu adds a condition, which opens under it with its own fields (AUT-X2). */
+export const OutcomeCondition: Story = {
+  beforeEach: checking,
+  play: async ({ canvas }) => {
+    await openOutcomes(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Approve" }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "Add a condition" }),
+    );
+    const condition = within(
+      await canvas.findByRole("group", { name: "The condition of Approve" }),
+    );
+    await userEvent.type(condition.getByRole("textbox", { name: "Hint" }), "Sentinel hint");
+    const legal = () => lastDraft()?.requirements.find((r) => r.id === "legal");
+    await waitFor(() =>
+      expect(legal()?.outcomes?.[0]).toMatchObject({
+        effect: "satisfies_with_condition",
+        condition: { text: "Sentinel hint", blocks: { closure: true } },
+      }),
+    );
+  },
+};
+
+/** Evidence, sign-in, and the impact policy each open from their sentence and are sent as set (AUT-X2). */
+export const EvidenceSignInAndImpact: Story = {
+  beforeEach: checking,
+  play: async ({ canvas }) => {
+    const fields = await openBudget(canvas);
+    await userEvent.click(fields.getByRole("button", { name: /Evidence before deciding/ }));
+    await userEvent.type(
+      fields.getByRole("spinbutton", { name: "Items of evidence, at least" }),
+      "2",
+    );
+    await userEvent.click(fields.getByRole("button", { name: /Email and sign-in/ }));
+    await userEvent.click(
+      fields.getByRole("checkbox", { name: "Sign in to decide from an email" }),
+    );
+    await userEvent.click(fields.getByRole("button", { name: /When the case changes/ }));
+    await userEvent.selectOptions(
+      fields.getByRole("combobox", { name: "When a fact a decision rests on changes" }),
+      "keep",
+    );
+    const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
+    await waitFor(() =>
+      expect(budget()).toMatchObject({ requires: { evidence: { min: 2 } }, requireSignIn: true }),
+    );
+    await waitFor(() =>
+      expect(lastDraft()?.impact?.perRequirement?.budget).toEqual({ onFactChange: "keep" }),
+    );
   },
 };
 
@@ -524,5 +640,46 @@ export const RemovePrunes: Story = {
       await milestones.findByText("Sentinel submitted sentinel requires nothing."),
     ).toBeVisible();
     await expect(card(canvas, "budget")).toHaveFocus();
+  },
+};
+
+/**
+ * Remove is said in a toast with Undo (AU-2), which brings the requirement back as it was, with
+ * focus on it, and names what it undid; Move up is said and undone the same way, and Undo of an
+ * act is closed once another change follows it.
+ */
+export const RemoveThenUndo: Story = {
+  decorators: [withShell, withToaster],
+  play: async ({ canvas }) => {
+    await openLegal(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(canvas.queryByRole("group", { name: "Sentinel legal review" })).toBeNull(),
+    );
+    const notices = within(document.body);
+    const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
+    await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+    const back = await canvas.findByRole("group", { name: "Sentinel legal review" });
+    await waitFor(() => expect(back.contains(document.activeElement)).toBe(true));
+    await expect(
+      await notices.findByRole("dialog", { name: "Undone: Removed Sentinel legal review" }),
+    ).toBeVisible();
+  },
+};
+
+/** A move is said with Undo; a later change closes it, so its Undo never undoes another change. */
+export const MoveThenEdit: Story = {
+  decorators: [withShell, withToaster],
+  play: async ({ canvas }) => {
+    const open = await openLegal(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Move up" }));
+    const notices = within(document.body);
+    await expect(
+      await notices.findByRole("dialog", { name: "Moved Sentinel legal review up" }),
+    ).toBeVisible();
+    await userEvent.type(open.getByRole("textbox", { name: "Name" }), "!");
+    await waitFor(() =>
+      expect(notices.queryByRole("dialog", { name: "Moved Sentinel legal review up" })).toBeNull(),
+    );
   },
 };

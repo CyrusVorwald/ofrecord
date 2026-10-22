@@ -34,9 +34,9 @@ const version = {
 describe("the requirements that cite a policy", () => {
   it("are those whose cites hold its slug, in the definition's order, in the engine's sentence", () => {
     expect(citingRequirements(version, "procurement-policy")).toEqual([
-      { id: "legal", sentence: "Sentence of legal." },
+      { id: "legal", name: "Name of legal", sentence: "Sentence of legal." },
       // A version saved before its sentences were stored names the requirement.
-      { id: "budget", sentence: "Name of budget" },
+      { id: "budget", name: "Name of budget", sentence: "Name of budget" },
     ]);
     expect(citingRequirements(version, "delegation-of-authority").map((r) => r.id)).toEqual([
       "budget",

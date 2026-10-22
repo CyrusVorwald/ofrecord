@@ -4,7 +4,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { AddButton, nameFieldId, useCardStack } from "@/components/card-stack";
+import { AddButton, cardFocus, nameFieldId, useCardStack } from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, TextareaField } from "@/components/fields";
 import { Section } from "@/components/section";
@@ -27,6 +27,7 @@ import {
   retiredHere,
   sameDefinition,
   setDescription,
+  setImpact,
   setIntake,
   stackOf,
 } from "@/lib/process-draft";
@@ -39,6 +40,7 @@ import { useProcess } from "./process-page";
 import { RemindersField } from "./reminders-field";
 import { Changes, Findings, FindingsByLevel, ProcessReport } from "./report";
 import { AddRequirementButton, RequirementCard } from "./requirement-card";
+import { ProcessImpact } from "./requirement-settings";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function EditProcess({ project, slug }: { project: Project; slug: string }) {
@@ -70,8 +72,8 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
   );
   const { value: definition, base, changed } = draft;
   // An edit answers a refused save, which the check judges again as the draft stands.
-  const change: typeof draft.change = (edit) => {
-    draft.change(edit);
+  const change: typeof draft.change = (edit, act) => {
+    draft.change(edit, act);
     if (save.isError) save.reset();
   };
   const baseVersion = versions.find((v) => v.id === base);
@@ -115,12 +117,18 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
   const saved = versions.map((v) => v.definition);
   const add = (stageId: string | null) => {
     const id = mintId(definition, "requirement", saved);
-    change((def) => addRequirement(def, id, stageId));
+    change((def) => addRequirement(def, id, stageId), {
+      said: "Added a requirement",
+      redoFocus: cardFocus(id),
+    });
     open(id);
   };
   const addOne = (section: Part) => {
     const id = mintId(definition, section === "stages" ? "stage" : "milestone", saved);
-    change((def) => addPart(def, section, id));
+    change((def) => addPart(def, section, id), {
+      said: section === "stages" ? "Added a stage" : "Added a milestone",
+      redoFocus: cardFocus(id),
+    });
     open(id);
   };
   const renew = (section: PartKind, id: string) => {
@@ -144,6 +152,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     saved: baseVersion?.definition,
     retired: (section, id) => retiredHere(definition, section, id, saved, baseVersion?.definition),
     renew,
+    offered: (id) => check.answer?.outcomes[id],
   };
   const own = marked(editing.problems);
   const actionOf = (finding: Finding) => {
@@ -239,6 +248,10 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
             onChange={(event) => change((def) => setDescription(def, event.target.value))}
           />
           <RemindersField definition={definition} change={change} problems={own} />
+          <ProcessImpact
+            impact={definition.impact}
+            onChange={(triggers) => change((def) => setImpact(def, triggers))}
+          />
         </>
       }
       stack={
