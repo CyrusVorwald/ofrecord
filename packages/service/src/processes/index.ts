@@ -9,6 +9,7 @@ import {
   separationTurnedOff,
   unavailableSentence,
   verify,
+  watchStopped,
 } from "@ofrecord/engine";
 import type {
   AttributeRow,
@@ -26,11 +27,13 @@ import { audit } from "../audit/log.ts";
 import { roleHolders } from "../cases/eligibility.ts";
 import { type SettingChange, settingsOf, verifiedChecks } from "../checks/accuracy.ts";
 import type { Figures } from "../checks/score.ts";
-import { archiveDefinition, renameDefinition } from "../definitions/lifecycle.ts";
+import { archiveDefinition, lockNamed, renameDefinition } from "../definitions/lifecycle.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import { limitEngineReads } from "../limiter.ts";
+import { createNotice } from "../notifications/index.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { asSystem, ensureCheckActor, holdersOf } from "../permissions.ts";
@@ -50,10 +53,10 @@ import { clearVersionDraft } from "../unsent/index.ts";
 import { refuseStaleBase, restoredFrom } from "../versions.ts";
 import { getProcessHealth } from "./health.ts";
 import { resolveReferences, retiredParts } from "./references.ts";
-import { tryProcess } from "./try.ts";
+import { replayProcess, tryProcess } from "./try.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
-const processColumns = sql`processes.id, processes.project_id, object_id, name, slug, current_version_id, archived_at, processes.created_at, updated_at`;
+const processColumns = sql`processes.id, processes.project_id, object_id, name, slug, current_version_id, archived_at, archived_by_actor_id, processes.created_at, updated_at`;
 const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 /**
@@ -153,7 +156,10 @@ async function saveVersion(
   const changed = {
     code: "process-changed",
     missing: "That process version was not found.",
+    archived: refusals.processArchived(process.name),
   } as const;
+  // The process's row names it (review S7): a rename reaches the next version and its findings.
+  const named = { ...definition, name: process.name };
   const restoredNumber = await restoredFrom(
     ctx.tx,
     process.id,
@@ -168,11 +174,13 @@ async function saveVersion(
     base,
     changed,
   );
+  // Each form and policy it names, locked, so none is archived while it is verified (review S1).
+  await lockNamed(ctx, process.project_id, named);
   // What it changes from the version it replaces: the base, or the current one read under the lock.
   const checked = await check(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
-    definition,
+    named,
     base === undefined ? current : base,
   );
   const { before, sentences, report, settingChanges, figures } = checked;
@@ -190,18 +198,18 @@ async function saveVersion(
       { report },
     );
   }
-  const turnedOff = separationTurnedOff(before, definition);
+  const turnedOff = separationTurnedOff(before, named);
   refuseUnlessOwner(ctx, turnedOff);
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(definition)}, ${definition.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${restored ?? null}, ${ctx.actor.id})`,
+        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(named)}, ${named.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${restored ?? null}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(
     sql`UPDATE processes SET current_version_id = ${id} WHERE id = ${process.id}`,
   );
   // A version that sets a Check to decide makes the Actor it decides as, granted on its Project (A).
-  if (definition.requirements.some((r) => r.checks?.some((c) => c.setting === "decide")))
+  if (named.requirements.some((r) => r.checks?.some((c) => c.setting === "decide")))
     await ensureCheckActor(ctx.tx, scopeOf(ctx), process.project_id);
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "process_version.saved",
@@ -363,7 +371,12 @@ const getProcessVersion = implement(contracts.getProcessVersion, {
 const checkProcess = implement(contracts.checkProcess, {
   scope: "project",
   async handler(ctx, input) {
-    if (input.process_id) await loadProcess(ctx.tx, input.project_id, input.process_id);
+    limitEngineReads(ctx, "check");
+    const process = input.process_id
+      ? await loadProcess(ctx.tx, input.project_id, input.process_id)
+      : undefined;
+    // Its findings speak the process's name as its row holds it (review S7).
+    const definition = process ? { ...input.definition, name: process.name } : input.definition;
     const object = await one<{ id: string }>(
       ctx.tx,
       sql`SELECT id FROM objects WHERE id = ${input.object_id} AND (project_id IS NULL OR project_id = ${input.project_id})`,
@@ -381,7 +394,7 @@ const checkProcess = implement(contracts.checkProcess, {
         objectId: input.object_id,
         ...(input.process_id ? { processId: input.process_id } : {}),
       },
-      input.definition,
+      definition,
       input.base_version_id,
     );
     return {
@@ -389,7 +402,7 @@ const checkProcess = implement(contracts.checkProcess, {
       sentences,
       changes,
       checks_unavailable: unavailable,
-      outcomes: offeredOutcomes(input.definition),
+      outcomes: offeredOutcomes(definition),
       role_holders: holders,
     };
   },
@@ -418,7 +431,6 @@ const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
   async handler(ctx, input) {
     const process = await loadProcess(ctx.tx, input.project_id, input.process_id);
-    if (process.archived_at) throw refused(refusals.processArchived(process.name));
     const saved = await saveVersion(
       ctx,
       process,
@@ -602,6 +614,33 @@ async function installTemplate(ctx: OperationContext, projectId: string, t: Temp
   };
 }
 
+/**
+ * Where the Project's audit watch starts this process's cases, those who manage the Project are
+ * told at once that it starts none while the process is archived (review S4), in the inbox and by
+ * email, as the watch tells them a year it could not start.
+ */
+async function tellWatchManagers(ctx: OperationContext, process: z.input<typeof ProcessRow>) {
+  const watch = await one(
+    ctx.tx,
+    sql`SELECT 1 FROM project_audit_watches WHERE project_id = ${process.project_id} AND process_id = ${process.id} AND starts_cases`,
+  );
+  if (!watch) return;
+  for (const actorId of await holdersOf(
+    ctx.tx,
+    "project.manage",
+    sql`= ${process.project_id}::uuid`,
+  ))
+    await createNotice(ctx.tx, scopeOf(ctx), {
+      kind: "job_failed",
+      key: `process-archived:${process.id}:${ctx.now.toISOString()}:${actorId}`,
+      actorId,
+      projectId: process.project_id,
+      caseId: null,
+      assignmentId: null,
+      detail: { said: watchStopped(process.name) },
+    });
+}
+
 /** A process as its lifecycle writes take it, locked, so a case starting under it waits. */
 async function lockedProcess(ctx: OperationContext, projectId: string, processId: string) {
   await loadProcess(ctx.tx, projectId, processId);
@@ -623,6 +662,7 @@ const archiveProcess = implement(contracts.archiveProcess, {
   async handler(ctx, input) {
     // Under the row lock `start-case` shares, so no case starts as the process is archived.
     const process = await lockedProcess(ctx, input.project_id, input.process_id);
+    if (!process.archived_at) await tellWatchManagers(ctx, process);
     await archiveDefinition(ctx, "process", process, true);
     return loadProcess(ctx.tx, input.project_id, process.id);
   },
@@ -632,6 +672,13 @@ const restoreProcess = implement(contracts.restoreProcess, {
   scope: "project",
   async handler(ctx, input) {
     const process = await lockedProcess(ctx, input.project_id, input.process_id);
+    // Not while its current version names an archived form or policy (review B1), locked as a save
+    // locks them, so neither is archived while it comes back.
+    if (process.current_version_id) {
+      const { definition } = await loadProcessVersion(ctx.tx, process.current_version_id);
+      const archived = await lockNamed(ctx, process.project_id, definition as ProcessDefinition);
+      if (archived.length) throw refused(refusals.namesArchived(process.name, archived));
+    }
     await archiveDefinition(ctx, "process", process, false);
     return loadProcess(ctx.tx, input.project_id, process.id);
   },
@@ -727,4 +774,5 @@ export const processOperations = [
   duplicateProcess,
   compareProcessVersions,
   tryProcess,
+  replayProcess,
 ];

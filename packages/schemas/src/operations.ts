@@ -444,7 +444,8 @@ export const operations = {
     path: "/projects/{project_id}/processes/{process_id}/archive",
     pathFields: ["project_id", "process_id"],
     permissions: ["project.definitions.manage"],
-    confirmation: "Archive the process. No new case starts under it; open cases run on.",
+    confirmation:
+      "Archive the process. No new case starts under it, an audit watch's yearly starts included, whose managers are told; open cases run on.",
     sensitive: true,
   },
   "restore-process": {
@@ -471,6 +472,12 @@ export const operations = {
     method: "POST",
     path: "/projects/{project_id}/process-try",
     pathFields: ["project_id"],
+    permissions: ["project.definitions.manage"],
+  },
+  "replay-process": {
+    method: "POST",
+    path: "/projects/{project_id}/processes/{process_id}/replay",
+    pathFields: ["project_id", "process_id"],
     permissions: ["project.definitions.manage"],
   },
   "start-case": {

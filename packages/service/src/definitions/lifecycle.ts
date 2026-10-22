@@ -1,3 +1,4 @@
+import { normalize } from "@ofrecord/engine";
 import {
   type ProcessDefinition,
   ProcessDefinition as ProcessDefinitionSchema,
@@ -8,6 +9,7 @@ import { definitionChanged } from "../events.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
+import { textArray } from "../sql.ts";
 
 /**
  * Renaming, archiving, and restoring a Process, Form, or Policy (wave 7, AU-4), as Attio's
@@ -69,7 +71,8 @@ export async function archiveDefinition(
 ): Promise<void> {
   const changed = await one(
     ctx.tx,
-    sql`UPDATE ${tables[kind]} SET archived_at = ${archived ? ctx.now : null}
+    sql`UPDATE ${tables[kind]} SET archived_at = ${archived ? ctx.now : null},
+           archived_by_actor_id = ${archived ? ctx.actor.id : null}
          WHERE id = ${row.id} AND (archived_at IS NULL) = ${archived} RETURNING id`,
   );
   if (changed) await recordChange(ctx, kind, row, { name: row.name, archived });
@@ -97,4 +100,54 @@ export async function currentDefinitions(
     name: p.name,
     definition: ProcessDefinitionSchema.parse(p.definition),
   }));
+}
+
+/**
+ * Locks a Form's or Policy's row before its archive reads who uses it (review S1), so a process
+ * save that names it either finishes first and is counted, or waits and then finds it archived.
+ */
+export const lockDefinitionRow = (ctx: OperationContext, kind: "form" | "policy", id: string) =>
+  ctx.tx.execute(sql`SELECT 1 FROM ${tables[kind]} WHERE id = ${id} FOR UPDATE`);
+
+/** The Forms and Policies a definition names, by slug: its intake, the forms it asks for or checks, and the policies it cites. */
+export function namedDefinitions(definition: ProcessDefinition) {
+  const forms = new Set([definition.intake, ...(definition.forms ?? []).map((f) => f.form)]);
+  const policies = new Set<string>();
+  for (const r of normalize(definition).requirements.values()) {
+    for (const f of r.requires?.forms ?? []) forms.add(f);
+    for (const p of [...(r.cites ?? []), ...r.tables.flatMap((t) => t.cites ?? [])])
+      policies.add(p);
+  }
+  return { forms: [...forms].filter(Boolean), policies: [...policies] };
+}
+
+/**
+ * Takes a share lock on each Form and Policy row a process's definition names in the Project, its
+ * own and the Organization's, before the definition is verified or brought back (review S1): an
+ * archive of one of them waits until this transaction ends, or this one waits for the archive and
+ * then reads it archived. Answers those the Project's slug finds that are archived, by kind and
+ * name, its own before the Organization's of the same slug.
+ */
+export async function lockNamed(
+  ctx: OperationContext,
+  projectId: string,
+  definition: ProcessDefinition,
+): Promise<{ kind: "form" | "policy"; name: string }[]> {
+  const named = namedDefinitions(definition);
+  const archived: { kind: "form" | "policy"; name: string }[] = [];
+  for (const kind of ["form", "policy"] as const) {
+    const slugs = kind === "form" ? named.forms : named.policies;
+    if (!slugs.length) continue;
+    const found = await rows<{ slug: string; name: string; own: boolean; archived: boolean }>(
+      ctx.tx,
+      sql`SELECT slug, name, project_id IS NOT NULL AS own, archived_at IS NOT NULL AS archived FROM ${tables[kind]}
+           WHERE slug = ANY(${textArray(slugs)}) AND (project_id IS NULL OR project_id = ${projectId})
+           ORDER BY id FOR SHARE`,
+    );
+    // The Project's own takes its slug from the Organization's, as start-case finds it.
+    for (const f of found)
+      if (f.archived && (f.own || !found.some((o) => o.own && o.slug === f.slug)))
+        archived.push({ kind, name: f.name });
+  }
+  return archived;
 }

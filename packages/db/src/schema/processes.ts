@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, foreignKey, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -15,6 +15,8 @@ export const processes = pgTable(
     slug: text("slug").notNull(),
     currentVersionId: uuid("current_version_id"),
     archivedAt: archivedAt(),
+    /** Who archived it, with `archived_at`; null while it is not (wave 7, AU-4). */
+    archivedByActorId: uuid("archived_by_actor_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -25,6 +27,7 @@ export const processes = pgTable(
       ...c.scoped(),
       c.ref(t.objectId, (): Scoped => objects),
       c.ref(t.currentVersionId, (): Scoped => processVersions),
+      c.actor(t.archivedByActorId, "archived_by"),
       c.unique(t.projectId, t.slug),
     ];
   },
@@ -57,7 +60,13 @@ export const processVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.processId, (): Scoped => processes),
-      c.ref(t.restoredFromVersionId, (): Scoped => processVersions),
+      // A version is restored only from another of the same processe (wave 7, AU-3).
+      c.unique(t.processId, t.id),
+      foreignKey({
+        name: "process_versions_restored_from_fk",
+        columns: [t.processId, t.restoredFromVersionId],
+        foreignColumns: [t.processId, t.id],
+      }),
       c.unique(t.processId, t.versionNumber),
     ];
   },

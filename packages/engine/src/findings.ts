@@ -74,10 +74,11 @@ export const findings = {
       a === b ? `${a} waits for itself.` : `${a} and ${b} each wait for the other.`,
       ids,
     ),
-  unknownReference: (item: string, name: string, requirementId?: string) =>
+  /** `archived`: a form or policy that exists but is archived (wave 7, AU-4), said so. */
+  unknownReference: (item: string, name: string, requirementId?: string, archived = false) =>
     blocking(
       "unknown-reference",
-      `${item} refers to ${name}, which does not exist.`,
+      `${item} refers to ${name}, which ${archived ? "is archived. Restore it first" : "does not exist"}.`,
       requirementId,
     ),
   unknownCompletion: (stage: string) =>
@@ -203,6 +204,22 @@ export const findings = {
     return warning(
       "few-eligible",
       `As of ${formatDate(i.asOf)}, ${who} ${count(i.needed, "decision")}${other}, so it may be left with no one to decide it.${apart.length ? " Name who decides then." : ""}`,
+      i.requirement.id,
+    );
+  },
+  /** Staffed today with no fallback named (wave 7, review S8): ok, since it stands once saved. */
+  fallbackUnnamed: (i: { requirement: Named; role?: string; fewest: number }) => {
+    const when =
+      i.role === undefined
+        ? i.fewest === 1
+          ? "none of the people it asks can decide it"
+          : `fewer than ${i.fewest} of the people it asks can decide it`
+        : i.fewest === 1
+          ? `no one holds ${i.role} in this project`
+          : `fewer than ${i.fewest} people hold ${i.role} in this project`;
+    return ok(
+      "fallback-unnamed",
+      `${i.requirement.name} names no fallback: if ${when}, it may be left with no one to decide it.`,
       i.requirement.id,
     );
   },

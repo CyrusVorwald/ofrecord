@@ -282,12 +282,13 @@ export const archiveProcess = contract({
   input: z.strictObject(processInput),
   output: ProcessRow,
   permissions: ["project.definitions.manage"],
-  confirmation: "Archive the process. No new case starts under it; open cases run on.",
+  confirmation:
+    "Archive the process. No new case starts under it, an audit watch's yearly starts included, whose managers are told; open cases run on.",
   errors: ["project-archived"],
   destructive: true,
   idempotent: true,
   description:
-    "Archives a process: no case starts under it and no version is saved, while its open cases run on their versions and stay readable. restore-process brings it back.",
+    "Archives a process: no case starts under it and no version is saved, while its open cases run on their versions and stay readable. An audit watch that starts its cases is left in place and those who manage it are told at once. restore-process brings it back, refused while its current version names an archived form or policy.",
 });
 
 export const restoreProcess = contract({
@@ -302,7 +303,7 @@ export const restoreProcess = contract({
   output: ProcessRow,
   permissions: ["project.definitions.manage"],
   confirmation: "Bring the process back. Cases can start under it again.",
-  errors: ["project-archived"],
+  errors: ["form-archived", "policy-archived", "project-archived"],
   idempotent: true,
   description: "Brings an archived process back, so cases start under it again.",
 });
@@ -372,6 +373,45 @@ const TryOut = z
     summary: z.string(),
   })
   .meta({ id: "TryOut" });
+
+/** What replaying a draft over closed cases finds (wave 7, AU-1): the engine's sentences. */
+const ReplayOut = z
+  .object({
+    /** The closed cases replayed: the newest, at most 50, the caller reads. */
+    cases: z.int(),
+    changes: z.array(
+      z.object({
+        requirement_id: z.string(),
+        /** `added`: would also have applied; `removed`: would no longer have; `asked`: other people. */
+        kind: z.enum(["added", "removed", "asked"]),
+        /** The cases it differs on, by id and number. */
+        cases: z.array(z.object({ id: z.string(), number: z.int() })),
+        /** "4 of 50 cases would also have needed Legal review." */
+        sentence: z.string(),
+      }),
+    ),
+    summary: z.string(),
+  })
+  .meta({ id: "ReplayOut" });
+
+export const replayProcess = contract({
+  name: "replay-process",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/projects/{project_id}/processes/{process_id}/replay",
+  input: z.strictObject({
+    project_id: rowId,
+    process_id: rowId,
+    definition: NewProcessDefinition,
+  }),
+  output: ReplayOut,
+  permissions: ["project.definitions.manage"],
+  description:
+    "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each requirement would also have applied to, no longer applied to, or asked other people on. Decisions made are not judged again, nothing is saved, no check runs, and no one is told.",
+});
 
 export const tryProcess = contract({
   name: "try-process",
@@ -601,4 +641,5 @@ export const processContracts = [
   duplicateProcess,
   compareProcessVersions,
   tryProcess,
+  replayProcess,
 ];

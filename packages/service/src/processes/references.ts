@@ -47,7 +47,14 @@ export async function resolveReferences(
          WHERE (f.project_id IS NULL OR f.project_id = ${scope.projectId}) AND ${withArchived ? sql`true` : sql`f.archived_at IS NULL`}
          ORDER BY f.slug, f.project_id NULLS LAST`,
   );
+  // The archived ones a definition may not name, said as archived rather than missing (review B1).
+  const archived = await rows<{ slug: string }>(
+    tx,
+    sql`SELECT slug FROM forms WHERE (project_id IS NULL OR project_id = ${scope.projectId}) AND archived_at IS NOT NULL
+        UNION SELECT slug FROM policies WHERE (project_id IS NULL OR project_id = ${scope.projectId}) AND archived_at IS NOT NULL`,
+  );
   return {
+    archived: archived.map((a) => a.slug),
     roles: roles.map((r) => r.name),
     forms: formFields.map((f) => f.slug),
     policies,

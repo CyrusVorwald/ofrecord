@@ -1,4 +1,4 @@
-import type { RefusalCode } from "@ofrecord/schemas";
+import type { Refusal, RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { notFound, refused } from "./errors.ts";
 import { exactlyOne, one, type Tx } from "./session/index.ts";
@@ -18,18 +18,18 @@ export async function nextVersionNumber(
   tx: Tx,
   parent: { table: SQL; id: string },
   versions: Versions,
-): Promise<{ current: string | null; next: number }> {
+): Promise<{ current: string | null; next: number; archived: boolean }> {
   // A locking select that waited returns the row as the previous save left it.
-  const locked = await one<{ id: string | null }>(
+  const locked = await one<{ id: string | null; archived: boolean }>(
     tx,
-    sql`SELECT current_version_id AS id FROM ${parent.table} WHERE id = ${parent.id} FOR UPDATE`,
+    sql`SELECT current_version_id AS id, archived_at IS NOT NULL AS archived FROM ${parent.table} WHERE id = ${parent.id} FOR UPDATE`,
   );
   const last = await exactlyOne<{ n: number }>(
     tx,
     sql`SELECT COALESCE(MAX(version_number), 0)::int AS n FROM ${versions.table} WHERE ${versions.parentColumn} = ${parent.id}`,
     "version number",
   );
-  return { current: locked?.id ?? null, next: last.n + 1 };
+  return { current: locked?.id ?? null, next: last.n + 1, archived: locked?.archived ?? false };
 }
 
 /**
@@ -45,7 +45,7 @@ export async function refuseStaleBase(
   parent: { table: SQL; id: string; name: string },
   versions: Versions,
   base: string | null | undefined,
-  refusal: { code: RefusalCode; missing: string },
+  refusal: { code: RefusalCode; missing: string; archived: Refusal },
 ): Promise<{ current: string | null; next: number }> {
   if (
     base != null &&
@@ -56,6 +56,8 @@ export async function refuseStaleBase(
   )
     throw notFound(refusal.missing);
   const locked = await nextVersionNumber(tx, parent, versions);
+  // Read under the lock, so an archive that committed first is seen (review S2, S3).
+  if (locked.archived) throw refused(refusal.archived);
   if (base === undefined || !locked.current || locked.current === base) return locked;
   const current = await one<{ n: number }>(
     tx,

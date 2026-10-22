@@ -138,7 +138,7 @@ export const tableGrants = {
   /** Renamed and archived by whoever saves its versions (wave 7, AU-4). */
   processes: {
     policy: "project",
-    update: ["current_version_id", "name", "archived_at"],
+    update: ["current_version_id", "name", "archived_at", "archived_by_actor_id"],
     delete: false,
   },
   process_versions: { policy: "project", update: [], delete: false },
@@ -208,7 +208,7 @@ export const tableGrants = {
   },
   forms: {
     policy: "nullable_project",
-    update: ["current_version_id", "name", "archived_at"],
+    update: ["current_version_id", "name", "archived_at", "archived_by_actor_id"],
     delete: false,
   },
   form_versions: { policy: "nullable_project", update: [], delete: false },
@@ -216,7 +216,7 @@ export const tableGrants = {
   evidence: { policy: "case", update: [], delete: false },
   policies: {
     policy: "nullable_project",
-    update: ["current_version_id", "name", "archived_at"],
+    update: ["current_version_id", "name", "archived_at", "archived_by_actor_id"],
     delete: false,
   },
   policy_versions: { policy: "nullable_project", update: [], delete: false },
