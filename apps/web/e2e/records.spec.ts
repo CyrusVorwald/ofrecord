@@ -38,7 +38,12 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     });
     await calls.post("/api/v1/records", {
       object_id: objectId,
-      values: { amount: { amount: "1", currency: "USD" }, vendor: `Other ${run}`, code: run },
+      values: {
+        item: `Other ${run}`,
+        amount: { amount: "1", currency: "USD" },
+        vendor: `Other ${run}`,
+        code: run,
+      },
     });
 
     await page.goto(`/projects/${slug}/cases/${started.caseId}`);
@@ -68,8 +73,9 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await value("Amount").click();
     await page.getByRole("textbox", { name: /^Amount/ }).fill("500");
     await page.getByRole("button", { name: "Save 2 changes" }).click();
-    await expect(heading).toHaveText(`Contoso ${run}`);
-    await expect(toast(page, `Changed Vendor and Amount of Contoso ${run}`)).toBeVisible();
+    // The record is named by its Item (OWN-4), so a new vendor leaves its name as it was.
+    await expect(heading).toHaveText(`Northwind ${run}`);
+    await expect(toast(page, `Changed Vendor and Amount of Northwind ${run}`)).toBeVisible();
     // A value another record holds for a unique attribute shows its problem at its field.
     await value("Code").click();
     const code = page.getByRole("textbox", { name: /^Code/ });
@@ -108,14 +114,14 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await page.keyboard.press("Escape");
     await expect(then).toBeHidden();
     await page.getByRole("link", { name: "Back to now" }).press("Enter");
-    await expect(heading).toHaveText(`Contoso ${run}`);
+    await expect(heading).toHaveText(`Northwind ${run}`);
     await expect(heading).toBeFocused();
 
     // The case takes the record's name at once; its requirements are rechecked by a job after the
     // change commits (DECISIONS.md), and its history then says why they changed.
     const casePath = `/projects/${slug}/cases/${started.caseId}?tab=history`;
     await page.goto(casePath);
-    await expect(page.getByRole("heading", { level: 1, name: `Contoso ${run}` })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: `Northwind ${run}` })).toBeVisible();
     // The two values were one change, so the case was re-checked once, for both.
     const rechecked = page.getByText(
       "The requirements were rechecked after Vendor and Amount changed.",

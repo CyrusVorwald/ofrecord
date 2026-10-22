@@ -152,11 +152,14 @@ test("the requester answers a field's ask by changing the record's value in plac
     expected: { vendor: expect.stringContaining("Northwind") },
   });
   await expect(mine.getByText("Done: Change Vendor.")).toBeVisible({ timeout: 15_000 });
-  const detail = await api(requester.ctx).get<CaseDetail>(atApproval.casePath);
-  expect(detail.facts.find((f) => f.slug === "vendor")).toBeUndefined();
-  // The record's name retitles its cases in a job of its own.
+  // The item names the case (OWN-4), so the vendor stays a fact of it, changed.
   await expect
-    .poll(async () => (await api(requester.ctx).get<CaseDetail>(atApproval.casePath)).title)
+    .poll(
+      async () =>
+        (await api(requester.ctx).get<CaseDetail>(atApproval.casePath)).facts.find(
+          (f) => f.slug === "vendor",
+        )?.text,
+    )
     .toContain(`Contoso ${atApproval.run}`);
   expect(await axe(mine)).toEqual([]);
   await requesting.close();

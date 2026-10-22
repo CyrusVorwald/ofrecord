@@ -164,7 +164,8 @@ test("every Project is a group in the sidebar, one press from its cases", async 
     await expect(page).toHaveURL(/\/inbox/);
     await page.reload();
     await openSidebar(page);
-    await expect(page.getByRole("link", { name: `New case in ${name}` })).toBeVisible();
+    // Off a project's page New case goes across the projects (CMP-8); the group stays open.
+    await expect(page.getByRole("link", { name: "New case" })).toHaveAttribute("href", "/new");
     // The groups stay as they were left.
     await expect(group.getByRole("button", { name })).toHaveAttribute("aria-expanded", "true");
   } finally {

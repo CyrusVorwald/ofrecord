@@ -84,6 +84,15 @@
       "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
+      "question": "suggest:field:item",
+      "contains": [{ "label": "Reason for return", "contains": ["item"] }],
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
+    },
+    {
+      "question": "suggest:field:item",
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
+    },
+    {
       "question": "suggest:field:amount",
       "contains": [{ "label": "Reason for return", "contains": ["amount"] }],
       "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }

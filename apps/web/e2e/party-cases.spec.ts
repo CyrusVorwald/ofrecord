@@ -60,6 +60,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
 
     // The case names the party at intake.
     await page.goto(`/projects/${slug}/cases/new`);
+    await page.getByRole("textbox", { name: "Item" }).fill(`Northwind ${run}`);
     await page.getByRole("textbox", { name: "Amount" }).fill("30,000.00");
     await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`E2E ${run}`);
