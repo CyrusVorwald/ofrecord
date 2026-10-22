@@ -73,8 +73,13 @@ import { openState } from "@/lib/open-state";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { useStoredRows } from "@/lib/replica";
 import { apple } from "@/lib/send-keys";
-import { mayGrant, mayStartCase, type Session, useSession } from "@/lib/session";
-import { ALL_SECTIONS, SETTINGS_SECTIONS, sectionsFor } from "@/lib/settings-sections";
+import { mayStartCase, type Session, useSession } from "@/lib/session";
+import {
+  ALL_SECTIONS,
+  SETTINGS_SECTIONS,
+  sectionActions,
+  sectionsFor,
+} from "@/lib/settings-sections";
 import { useShownBuiltInViews } from "@/lib/shown-views";
 import { caseSearchOptions, type Project } from "@/lib/tables";
 import { useViewRows, viewList } from "@/lib/views";
@@ -306,8 +311,8 @@ const goes = (id: string, label: string, run: () => unknown, more: Partial<Actio
 
 /**
  * The settings sections the reader may go to, but the one shown, from the one map the settings
- * area reads (`SETTINGS_SECTIONS`), each found by its keywords; and Invite people, which opens
- * Members with its invite form, for whoever may invite.
+ * area reads (`SETTINGS_SECTIONS`), each found by its keywords; and each section's page action the
+ * reader may take, which opens the section with its form.
  */
 function settingsItems(
   session: Session,
@@ -323,17 +328,20 @@ function settingsItems(
         ...(section === sectionsFor(session, native)[0] ? { hint: GO_KEYS.settings } : {}),
       }),
     );
-  const invite = mayGrant(session)
-    ? [
-        goes(
-          "invite",
-          "Invite people",
-          go({ to: "/settings/members", search: { invite: true } } as NavigateOptions),
-          { keywords: ["invite", "member", "people", "add", "email"] },
-        ),
-      ]
-    : [];
-  return [...sections, ...invite];
+  // Each section's page action, as its header offers it (wave 7, SET-X1): Invite people opens
+  // Members with its invite form, New project the projects with theirs, and so on.
+  // The section shown offers its own action itself, with its key, so it is not listed twice.
+  const actions = sectionActions(session, native)
+    .filter(({ section }) => place.section !== section)
+    .map(({ section, action }) =>
+      goes(
+        "invite" in action.search ? "invite" : `settings-action:${section}`,
+        action.label,
+        go({ to: SETTINGS_SECTIONS[section].path, search: action.search } as NavigateOptions),
+        { keywords: [...action.keywords] },
+      ),
+    );
+  return [...sections, ...actions];
 }
 
 /**

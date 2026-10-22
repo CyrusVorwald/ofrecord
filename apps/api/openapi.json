@@ -6068,6 +6068,13 @@
           "text": {
             "type": "string"
           },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "to_actor_id": {
             "type": "string"
           }
@@ -6084,7 +6091,8 @@
           "standing",
           "text",
           "may_revoke",
-          "group_id"
+          "group_id",
+          "time_zone"
         ],
         "type": "object"
       },
@@ -11247,6 +11255,13 @@
           "id": {
             "type": "string"
           },
+          "invited_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "joined_at": {
             "type": [
               "string",
@@ -11282,7 +11297,8 @@
           "email_state",
           "joined_at",
           "last_seen_at",
-          "away_until"
+          "away_until",
+          "invited_at"
         ],
         "type": "object"
       },
@@ -27767,6 +27783,10 @@
                     "format": "date-time",
                     "type": "string"
                   },
+                  "time_zone": {
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "to_actor_id": {
                     "format": "uuid",
                     "type": "string"
@@ -38128,7 +38148,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Export the members as CSV.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-21",
@@ -40010,7 +40030,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Rename the organization to {name}.",
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
@@ -59671,6 +59691,10 @@
                   "starts_at": {
                     "format": "date-time",
                     "type": "string"
+                  },
+                  "time_zone": {
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "to_actor_id": {
                     "format": "uuid",
