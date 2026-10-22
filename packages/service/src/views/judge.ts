@@ -8,10 +8,10 @@ import { isServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { PRIORITY } from "../jobs/queue.ts";
 import { createNotices, noticeKey } from "../notifications/index.ts";
-import { queryWhere } from "../query/index.ts";
+import { type QueryKnown, queryCatalog, queryWhere, queryZone } from "../query/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one, rows } from "../session/index.ts";
+import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { JUDGE_SUBSCRIPTIONS_JOB } from "./judge-queue.ts";
 
@@ -50,38 +50,44 @@ interface Subscribed {
   status_changes: boolean;
 }
 
-/** Whether Case `caseId` meets `filter` as of `at`, judged for `me`. */
-async function meetsAt(
+/** Of the Cases `caseIds`, those meeting `filter` as of `at`, judged for `me`. */
+async function meetingAt(
   ctx: OperationContext,
-  input: { caseId: string; projectId: string; filter: QueryFilter; at: Date; me: string },
-) {
+  input: { projectId: string; filter: QueryFilter; me: string; known: QueryKnown },
+  caseIds: string[],
+  at: Date,
+): Promise<Set<string>> {
+  if (caseIds.length === 0) return new Set();
   const { where } = await queryWhere(ctx, {
     subject: "cases",
     place: { projectId: input.projectId },
     filters: [{ filter: input.filter, path: [] }],
-    asOf: input.at,
+    asOf: at,
     me: input.me,
+    known: input.known,
   });
-  const found = await one(
+  const found = await rows<{ id: string }>(
     ctx.tx,
-    sql`SELECT 1 FROM cases c WHERE c.id = ${input.caseId} AND ${where}`,
+    sql`SELECT c.id FROM cases c WHERE c.id = ANY(${uuidArray(caseIds)}) AND ${where}`,
   );
-  return found !== undefined;
+  return new Set(found.map((c) => c.id));
 }
 
 /**
- * Whether the Case meets the filter at `at`, and whether it did at `just` before; null where it
- * cannot be judged.
+ * Of the Cases, those meeting the filter at `at`, and of those, the ones that did at `just`
+ * before; null where it cannot be judged. One statement for each instant, whatever the number of
+ * Cases.
  */
-async function meetsThenAndNow(
+async function meetingThenAndNow(
   ctx: OperationContext,
-  of: { caseId: string; projectId: string; filter: QueryFilter; me: string },
+  of: { projectId: string; filter: QueryFilter; me: string; known: QueryKnown },
+  caseIds: string[],
   at: Date,
   just: Date,
 ) {
   try {
-    const now = await meetsAt(ctx, { ...of, at });
-    return { now, before: now ? await meetsAt(ctx, { ...of, at: just }) : false };
+    const now = await meetingAt(ctx, of, caseIds, at);
+    return { now, before: await meetingAt(ctx, of, [...now], just) };
   } catch (error) {
     if (isServiceError(error, "invalid")) return null;
     throw error;
@@ -101,23 +107,6 @@ async function stateChangeAt(ctx: OperationContext, caseId: string, at: Date) {
   return change ? caseStateChange(change) : null;
 }
 
-/** What a subscriber hears of a change: the Case newly matching, its state changing, or nothing. */
-async function heard(
-  ctx: OperationContext,
-  s: Subscribed,
-  c: { id: string; project_id: string },
-  at: Date,
-): Promise<{ status: string | null } | null> {
-  const of = { caseId: c.id, projectId: c.project_id, filter: viewFilter(s), me: s.actor_id };
-  // A View changed since to a filter no instant reads, or one no longer valid, tells no one.
-  const met = await meetsThenAndNow(ctx, of, at, new Date(at.getTime() - 1));
-  if (!met?.now) return null;
-  if (!met.before) return { status: null };
-  if (!s.status_changes) return null;
-  const status = await stateChangeAt(ctx, c.id, at);
-  return status ? { status } : null;
-}
-
 /** The Cases a change names: its own, and those of the Records it changed. */
 async function changedCases(ctx: OperationContext, caseIds: string[], recordIds: string[]) {
   return rows<{ id: string; project_id: string }>(
@@ -128,37 +117,91 @@ async function changedCases(ctx: OperationContext, caseIds: string[], recordIds:
   );
 }
 
-/** Judges one Case against every subscription of its Project, telling each newly matched reader. */
-async function judgeCase(ctx: OperationContext, c: { id: string; project_id: string }, at: Date) {
+/** Who may read each Case: the subscribers a change to it may tell. */
+async function readersOf(ctx: OperationContext, caseIds: string[]) {
+  const readers = new Map<string, Set<string>>();
+  for (const id of caseIds) {
+    const found = await rows<{ actor_id: string }>(
+      ctx.tx,
+      sql`SELECT r.actor_id FROM ${caseReaders(id)}`,
+    );
+    readers.set(id, new Set(found.map((r) => r.actor_id)));
+  }
+  return readers;
+}
+
+/**
+ * Judges the changed Cases of one Project against each of its subscriptions, telling each newly
+ * matched reader: the subscriptions, the catalog and the zone read once, and each subscription's
+ * filter run once for every Case at the change and once just before it.
+ */
+async function judgeProject(ctx: OperationContext, projectId: string, caseIds: string[], at: Date) {
   const subscribed = await rows<Subscribed>(
     ctx.tx,
     sql`SELECT s.actor_id, s.status_changes, v.id AS view_id, v.name, v.process_id, v.definition, v.definition_schema_version
           FROM view_subscriptions s JOIN views v ON v.id = s.view_id
-         WHERE s.project_id = ${c.project_id} AND v.target = 'cases'
+         WHERE s.project_id = ${projectId} AND v.target = 'cases'
            AND (v.is_shared OR v.owner_actor_id = s.actor_id)
-           AND s.actor_id IN (SELECT r.actor_id FROM ${caseReaders(c.id)})
          ORDER BY v.id, s.actor_id`,
   );
+  if (subscribed.length === 0) return;
+  const readers = await readersOf(ctx, caseIds);
+  const known = {
+    catalog: await queryCatalog(ctx, { projectId }),
+    timeZone: await queryZone(ctx),
+  };
+  const just = new Date(at.getTime() - 1);
   for (const s of subscribed) {
-    const told = await heard(ctx, s, c, at);
-    if (!told) continue;
-    await createNotices(ctx.tx, scopeOf(ctx), [
-      {
-        kind: "view_matched",
-        key: noticeKey.of("view_matched", `${s.view_id}:${c.id}:${at.toISOString()}`, s.actor_id),
-        actorId: s.actor_id,
-        projectId: c.project_id,
-        caseId: c.id,
-        assignmentId: null,
-        detail: {
-          view_id: s.view_id,
-          what: s.name,
-          matched_at: at.toISOString(),
-          ...(told.status ? { status: told.status } : {}),
-        },
-      },
-    ]);
+    const read = caseIds.filter((id) => readers.get(id)?.has(s.actor_id));
+    const of = { projectId, filter: viewFilter(s), me: s.actor_id, known };
+    // A View changed since to a filter no instant reads, or one no longer valid, tells no one.
+    const met = await meetingThenAndNow(ctx, of, read, at, just);
+    if (!met) continue;
+    for (const caseId of read.filter((id) => met.now.has(id))) {
+      const told = await heard(ctx, s, caseId, met.before.has(caseId), at);
+      if (told) await tell(ctx, s, { id: caseId, project_id: projectId }, at, told.status);
+    }
   }
+}
+
+/** What a subscriber hears of a Case that meets the filter now: newly matching, a state change, or nothing. */
+async function heard(
+  ctx: OperationContext,
+  s: Subscribed,
+  caseId: string,
+  metBefore: boolean,
+  at: Date,
+): Promise<{ status: string | null } | null> {
+  if (!metBefore) return { status: null };
+  if (!s.status_changes) return null;
+  const status = await stateChangeAt(ctx, caseId, at);
+  return status ? { status } : null;
+}
+
+/** The subscriber's one `view_matched` notice of the change. */
+async function tell(
+  ctx: OperationContext,
+  s: Subscribed,
+  c: { id: string; project_id: string },
+  at: Date,
+  status: string | null,
+) {
+  await createNotices(ctx.tx, scopeOf(ctx), [
+    {
+      kind: "view_matched",
+      key: noticeKey.of("view_matched", `${s.view_id}:${c.id}:${at.toISOString()}`, s.actor_id),
+      actorId: s.actor_id,
+      projectId: c.project_id,
+      caseId: c.id,
+      assignmentId: null,
+      detail: {
+        view_id: s.view_id,
+        what: s.name,
+        matched_at: at.toISOString(),
+        ...(status ? { status } : {}),
+      },
+    },
+  ]);
 }
 
 export const judgeSubscriptions = defineJobKind({
@@ -174,6 +217,9 @@ export const judgeSubscriptions = defineJobKind({
   async handler(ctx, job) {
     const at = new Date(job.payload.at);
     const cases = await changedCases(ctx, job.payload.case_ids, job.payload.record_ids);
-    for (const c of cases) await judgeCase(ctx, c, at);
+    const byProject = new Map<string, string[]>();
+    for (const c of cases)
+      byProject.set(c.project_id, [...(byProject.get(c.project_id) ?? []), c.id]);
+    for (const [projectId, ids] of byProject) await judgeProject(ctx, projectId, ids, at);
   },
 });

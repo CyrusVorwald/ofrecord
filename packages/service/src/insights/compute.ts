@@ -91,6 +91,7 @@ async function prepare(ctx: OperationContext, input: InsightInput, asOf: Date | 
       ...(input.drill ? [{ filter: input.drill, path: ["drill"] }] : []),
     ],
     asOf,
+    known: { catalog: list.catalog, timeZone: list.env.timeZone },
   });
   const fieldOf = (key: string): SqlField | undefined => {
     const f = list.catalog.fieldOf(m.subject, key);
