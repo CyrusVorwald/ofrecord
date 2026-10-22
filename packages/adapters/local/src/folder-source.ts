@@ -152,7 +152,10 @@ export function localFolderSource({
       const { real, info } = await locate(itemId, true);
       // The file is read whole, so it is held to the upload maximum the profile passes.
       if (info.size > maxBytes) {
-        throw new PortError("invalid_item", "That file is larger than an upload may be.");
+        throw new PortError(
+          "invalid_item",
+          `That file is larger than ${Math.round(maxBytes / (1024 * 1024))} MB, the most an upload may be.`,
+        );
       }
       // The bytes checked are the bytes returned, so a write in between cannot pass as this version.
       const bytes = await readFile(real);
