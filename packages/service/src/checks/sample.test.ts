@@ -30,6 +30,18 @@ vi.mock("./accuracy.ts", async (original) => {
 });
 
 const SPOT_CHECK = "You are asked because this item was picked for a spot check.";
+
+/** Runs `step` for each of `n` indexes, six at a time, answering each one's result in order. */
+async function inGroups<T>(n: number, step: (i: number) => Promise<T>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; from < n; from += 6)
+    out.push(
+      ...(await Promise.all(
+        Array.from({ length: Math.min(6, n - from) }, (_, k) => step(from + k)),
+      )),
+    );
+  return out;
+}
 const LEFT = "A check looked at this and left it to a person.";
 
 /** The sample is reproducible from the record, and blind until a person decides (A12). */
@@ -337,15 +349,34 @@ describe.skipIf(!hasDatabase())("proving", () => {
   });
 
   it("A12, A18: samples at the proving rate until 60 submissions are scored, and again after a new model or question", async () => {
-    // Sixty decisions by the check, each accepted when its case is closed.
-    for (let i = 0; i < 60; i++) {
-      const caseId = await checked((id) => sampledText(id, SIGNED, false));
-      await h.run("close-case", "admin", {
-        project_id: projectId,
-        case_id: caseId,
-        reason: "Done.",
+    // Sixty decisions by the check, each accepted when its case is closed. Each step is taken for
+    // every case, a few at a time, and the checks run in one drain, as sixty submissions arriving
+    // together would be: all sixty are checked while the check still proves, as one at a time were.
+    const ids = await inGroups(60, async () => (await h.startPurchase({ amount: "100" })).case.id);
+    const versions = await inGroups(60, async (i) => {
+      const caseId = ids[i] as string;
+      const seeded = await h.seedDocument({
+        name: "Quote",
+        typeSlug: "quote",
+        projectId,
+        text: sampledText(caseId, SIGNED, false),
+        by: "admin",
       });
-    }
+      return seeded.versionIds[0];
+    });
+    await inGroups(60, (i) =>
+      h.run("add-evidence", "admin", {
+        project_id: projectId,
+        case_id: ids[i],
+        kind: "document",
+        document_version_id: versions[i],
+        requirement_id: "terms",
+      }),
+    );
+    await h.drain();
+    await inGroups(60, (i) =>
+      h.run("close-case", "admin", { project_id: projectId, case_id: ids[i], reason: "Done." }),
+    );
     const proven = await between();
     expect(await provingAt(h, proven)).toBe(false);
     expect(proven.sampled).toBe(false);
@@ -401,5 +432,6 @@ describe.skipIf(!hasDatabase())("proving", () => {
     const changed = await between(asked);
     expect(changed.sampled).toBe(true);
     expect(await provingAt(h, changed)).toBe(true);
-  }, 300_000);
+    // Sixty cases is the rule's own count (A18), so this one case has two minutes, not thirty seconds.
+  }, 120_000);
 });
