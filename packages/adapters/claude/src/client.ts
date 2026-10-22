@@ -183,7 +183,8 @@ function refusalOf(
 ): PortError {
   if (error instanceof PortError) return error;
   // The SDK wraps an error its stream's body raised, such as the byte cap's.
-  if ((error as Error).cause instanceof PortError) return (error as Error).cause as PortError;
+  const cause = (error as Error | undefined)?.cause;
+  if (cause instanceof PortError) return cause;
   // The SDK's own timer, or an abort, whichever fired before the deadline's: the time limit.
   if (error instanceof APIConnectionTimeoutError || error instanceof APIUserAbortError)
     return late();

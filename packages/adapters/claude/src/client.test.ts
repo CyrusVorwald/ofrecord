@@ -17,4 +17,11 @@ describe("a call within its deadline", () => {
       expect(error.message).toBe("The Claude API did not answer within 5000 ms.");
     }
   });
+
+  it("answers a rejection with no error at all as provider_error, never a TypeError", async () => {
+    const error = await within(keyed, deadlineOf(5000), "answer", malformed, () =>
+      Promise.reject(undefined),
+    ).catch((e) => e);
+    expect(error).toMatchObject({ code: "provider_error" });
+  });
 });
