@@ -7,6 +7,7 @@ import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
+import { lockTx, uuidArray } from "../sql.ts";
 
 /**
  * Views pinned as tabs (docs/api-surface.md, Collaboration; wave 6): a shared View of Cases shown
@@ -42,6 +43,13 @@ const mayPin = (ctx: OperationContext, projectId: string) => {
 const pinRefusal = "Pinning a view as a tab needs write access to the project.";
 
 /** The page a tab is pinned to is one of the Project's Processes, or a Record the caller reads. */
+/**
+ * Holds the page's tabs until the transaction ends, so a pin's position and a move's new order are
+ * each read and written whole: a page is a Process's or a Record's.
+ */
+const lockPage = (ctx: OperationContext, page: Parameters<typeof onPage>[0]) =>
+  lockTx(ctx.tx, "view-tabs", page.process_id ?? page.record_id ?? "");
+
 async function requirePage(
   ctx: OperationContext,
   projectId: string,
@@ -77,6 +85,8 @@ const pinView = implement(contracts.pinView, {
       throw invalid("Share the view with the project before pinning it as a tab.");
     if (view.target !== "cases") throw invalid("Only a view of cases can be pinned as a tab.");
     await requirePage(ctx, input.project_id, input);
+    // Under the page's lock, a pin of the same View at once finds this one's tab.
+    await lockPage(ctx, input);
     const existing = (await pageTabs(ctx, input.project_id, input)).find(
       (t) => t.view_id === input.view_id,
     );
@@ -104,12 +114,15 @@ const moveViewTab = implement(contracts.moveViewTab, {
       sql`SELECT ${columns} FROM view_tabs WHERE id = ${input.view_tab_id} AND project_id = ${input.project_id}`,
     );
     if (!tab) throw notFound("That tab was not found.");
+    await lockPage(ctx, tab);
     const others = (await pageTabs(ctx, input.project_id, tab)).filter((t) => t.id !== tab.id);
     const order = [...others.slice(0, input.position), tab, ...others.slice(input.position)];
-    for (const [position, t] of order.entries()) {
-      if (t.position !== position)
-        await ctx.tx.execute(sql`UPDATE view_tabs SET position = ${position} WHERE id = ${t.id}`);
-    }
+    // Every changed position in one statement.
+    await ctx.tx.execute(
+      sql`UPDATE view_tabs t SET position = n.position
+            FROM unnest(${uuidArray(order.map((t) => t.id))}, ${sql.param(order.map((_, i) => i))}::int[]) AS n(id, position)
+           WHERE t.id = n.id AND t.position <> n.position`,
+    );
     return { items: await pageTabs(ctx, input.project_id, tab) };
   },
 });
