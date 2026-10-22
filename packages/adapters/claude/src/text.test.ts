@@ -90,7 +90,7 @@ const server = createServer(async (req, res) => {
   if (scenario === "midstream")
     return void res
       .writeHead(200, { "content-type": "text/event-stream" })
-      .write(sse(replies.answer).split("\n\n")[0] + "\n\n");
+      .write(`${sse(replies.answer).split("\n\n")[0]}\n\n`);
   if (scenario === "status") return void res.writeHead(500).end(`{"error":"${KEY}"}`);
   if (scenario === "throttled")
     return void res.writeHead(429, { "retry-after": "20" }).end(`{"error":"${KEY}"}`);
