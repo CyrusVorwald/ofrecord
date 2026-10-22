@@ -1,0 +1,183 @@
+{
+  "vendor": "Microsoft Graph",
+  "source": {
+    "kind": "documentation",
+    "at": "2026-10-22",
+    "urls": [
+      "https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow",
+      "https://learn.microsoft.com/en-us/graph/api/onlinemeeting-get?view=graph-rest-1.0 (example 3, by joinWebUrl with an app token)",
+      "https://learn.microsoft.com/en-us/graph/api/onlinemeeting-list-transcripts?view=graph-rest-1.0",
+      "https://learn.microsoft.com/en-us/graph/api/calltranscript-get?view=graph-rest-1.0 (example 3, content with speakers)"
+    ],
+    "note": "Not recorded: the bodies are Microsoft's published examples. The meeting found by its join link takes the transcript pages' meeting, organizer, and tenant ids, so the four pages read as one meeting. Replace with a recorded file by `pnpm adapter-contracts:live`."
+  },
+  "hosts": {
+    "graph": "https://graph.microsoft.com",
+    "login": "https://login.microsoftonline.com"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://login.microsoftonline.com/cd6cee19-2d76-4ee0-8f47-9ed12ee44331/oauth2/v2.0/token"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "token_type": "Bearer",
+          "expires_in": 3599,
+          "access_token": "(redacted)"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/users/ba321e0d-79ee-478d-8e28-85a19507f456/onlineMeetings?$filter=JoinWebUrl%20eq%20'https://teams.microsoft.com/l/meetup-join/19%253ameeting_MGQ4MDQyNTEtNTQ2NS00YjQxLTlkM2EtZWVkODYxODYzMmY2%2540thread.v2/0?context=%257b%2522Tid%2522%253a%2522cd6cee19-2d76-4ee0-8f47-9ed12ee44331%2522%252c%2522Oid%2522%253a%2522ba321e0d-79ee-478d-8e28-85a19507f456%2522%257d'"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "value": [
+            {
+              "id": "MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ",
+              "creationDateTime": "2020-09-29T22:35:33.1594516Z",
+              "startDateTime": "2020-09-29T22:35:31.389759Z",
+              "endDateTime": "2020-09-29T23:35:31.389759Z",
+              "expiryDateTime": "2025-04-12T23:57:47.6388574Z",
+              "joinWebUrl": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_MGQ4MDQyNTEtNTQ2NS00YjQxLTlkM2EtZWVkODYxODYzMmY2%40thread.v2/0?context=%7b%22Tid%22%3a%22cd6cee19-2d76-4ee0-8f47-9ed12ee44331%22%2c%22Oid%22%3a%22ba321e0d-79ee-478d-8e28-85a19507f456%22%7d",
+              "subject": null,
+              "isEntryExitAnnounced": true,
+              "allowedPresenters": "everyone",
+              "videoTeleconferenceId": "(redacted)",
+              "participants": {
+                "organizer": {
+                  "upn": "(redacted)",
+                  "role": "presenter",
+                  "identity": {
+                    "user": {
+                      "id": "ba321e0d-79ee-478d-8e28-85a19507f456",
+                      "displayName": null,
+                      "tenantId": "cd6cee19-2d76-4ee0-8f47-9ed12ee44331",
+                      "identityProvider": "AAD"
+                    }
+                  }
+                },
+                "attendees": [],
+                "producers": [],
+                "contributors": []
+              },
+              "meetingSpokenLanguageTag": "en-US",
+              "lobbyBypassSettings": {
+                "scope": "organization",
+                "isDialInBypassEnabled": false
+              },
+              "joinMeetingIdSettings": {
+                "isPasscodeRequired": false,
+                "joinMeetingId": "1234567890",
+                "passcode": null
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/users/ba321e0d-79ee-478d-8e28-85a19507f456/onlineMeetings/MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ/transcripts"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('ba321e0d-79ee-478d-8e28-85a19507f456')/onlineMeetings('MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ')/transcripts",
+          "@odata.count": 3,
+          "value": [
+            {
+              "id": "MSMjMCMjZDAwYWU3NjUtNmM2Yi00NjQxLTgwMWQtMTkzMmFmMjEzNzdh",
+              "meetingId": "MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ",
+              "callId": "af630fe0-04d3-4559-8cf9-91fe45e36296",
+              "createdDateTime": "2021-09-17T06:09:24.8968037Z",
+              "endDateTime": "2023-04-10T08:27:25.2346000Z",
+              "contentCorrelationId": "bc842d7a-2f6e-4b18-a1c7-73ef91d5c8e3",
+              "transcriptContentUrl": "https://graph.microsoft.com/v1.0/$metadata#users('ba321e0d-79ee-478d-8e28-85a19507f456')/onlineMeetings('MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ')/transcripts/('MSMjMCMjZDAwYWU3NjUtNmM2Yi00NjQxLTgwMWQtMTkzMmFmMjEzNzdh')/content",
+              "meetingOrganizer": {
+                "application": null,
+                "device": null,
+                "user": {
+                  "@odata.type": "#Microsoft.Teams.GraphSvc.teamworkUserIdentity",
+                  "id": "ba321e0d-79ee-478d-8e28-85a19507f456",
+                  "displayName": null,
+                  "userIdentityType": "aadUser",
+                  "tenantId": "cd6cee19-2d76-4ee0-8f47-9ed12ee44331"
+                }
+              }
+            },
+            {
+              "id": "MSMjMCMjMzAxNjNhYTctNWRmZi00MjM3LTg5MGQtNWJhYWZjZTZhNWYw",
+              "meetingId": "MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ",
+              "callId": "af630fe0-04d3-4559-8cf9-91fe45e36296",
+              "createdDateTime": "2021-09-16T18:58:58.6760692Z",
+              "endDateTime": "2023-04-10T08:27:25.2346000Z",
+              "contentCorrelationId": "bc842d7a-2f6e-4b18-a1c7-73ef91d5c8e3",
+              "transcriptContentUrl": "https://graph.microsoft.com/v1.0/$metadata#users('ba321e0d-79ee-478d-8e28-85a19507f456')/onlineMeetings('MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ')/transcripts/('MSMjMCMjMzAxNjNhYTctNWRmZi00MjM3LTg5MGQtNWJhYWZjZTZhNWYw')/content",
+              "meetingOrganizer": {
+                "application": null,
+                "device": null,
+                "user": {
+                  "@odata.type": "#Microsoft.Teams.GraphSvc.teamworkUserIdentity",
+                  "id": "ba321e0d-79ee-478d-8e28-85a19507f456",
+                  "displayName": null,
+                  "userIdentityType": "aadUser",
+                  "tenantId": "cd6cee19-2d76-4ee0-8f47-9ed12ee44331"
+                }
+              }
+            },
+            {
+              "id": "MSMjMCMjNzU3ODc2ZDYtOTcwMi00MDhkLWFkNDItOTE2ZDNmZjkwZGY4",
+              "meetingId": "MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ",
+              "callId": "af630fe0-04d3-4559-8cf9-91fe45e36296",
+              "createdDateTime": "2021-09-16T18:56:00.9038309Z",
+              "endDateTime": "2023-04-10T08:27:25.2346000Z",
+              "contentCorrelationId": "bc842d7a-2f6e-4b18-a1c7-73ef91d5c8e3",
+              "transcriptContentUrl": "https://graph.microsoft.com/v1.0/$metadata#users('ba321e0d-79ee-478d-8e28-85a19507f456')/onlineMeetings('MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ')/transcripts/('MSMjMCMjNzU3ODc2ZDYtOTcwMi00MDhkLWFkNDItOTE2ZDNmZjkwZGY4')/content",
+              "meetingOrganizer": {
+                "application": null,
+                "device": null,
+                "user": {
+                  "@odata.type": "#Microsoft.Teams.GraphSvc.teamworkUserIdentity",
+                  "id": "ba321e0d-79ee-478d-8e28-85a19507f456",
+                  "displayName": null,
+                  "userIdentityType": "aadUser",
+                  "tenantId": "cd6cee19-2d76-4ee0-8f47-9ed12ee44331"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/users/ba321e0d-79ee-478d-8e28-85a19507f456/onlineMeetings/MSo1N2Y5ZGFjYy03MWJmLTQ3NDMtYjQxMy01M2EdFGkdRWHJlQ/transcripts/MSMjMCMjNzU3ODc2ZDYtOTcwMi00MDhkLWFkNDItOTE2ZDNmZjkwZGY4/content?$format=text%2Fvtt"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/vtt"
+        },
+        "body": "WEBVTT\n\n00:00:16.246 --> 00:00:17.726\n<v User Name>This is a transcript test.</v>\n"
+      }
+    }
+  ]
+}

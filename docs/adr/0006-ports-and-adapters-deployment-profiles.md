@@ -62,7 +62,13 @@ A contract suite covers what the service relies on, not only the happy path:
 
 - **Optional members.** It runs each optional member's cases when the adapter has it. The adapter is registered with the members it has (`{ optional: [...] }`, or a flag such as `{ reports: true }`), and one case asserts it has exactly those. A case for a member the adapter lacks is then not registered, never passed without asserting. A member with one implementer whose own tests already prove it end to end (chat's `oauth`, Slack's) gets its cases when a second implementer arrives, since a shared suite with one implementer adds nothing.
 - **Documented refusals.** It asserts each refusal the port documents and the service branches on, through a fixture hook that makes the stand-in answer that refusal in the provider's own form. The chat fixture's `refuse` is one example. The adapter's own tests then keep only the mapping of its provider's words.
-- **No vacuous cases.** A case for something an adapter cannot show, such as the request an in-process adapter never sends, is not registered for it (`{ calls: false }`). Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
+- **No vacuous cases.** A case for something an adapter cannot show, such as the request an in-process adapter never sends, is not registered for it (`{ calls: false }`).
+
+**What a stand-in is drafted from, and the live check.** A contract run against a stand-in written from a vendor's documentation proves the adapter agrees with its author's reading, not with the vendor. So:
+
+- **Provenance.** Every fixture says where it came from. A file of vendor exchanges (`ports/testing/exchanges.ts`) says `recorded`, with the date and the adapter, or `documentation`, with the pages. Hand-drafted fixtures sit under a `drafted` name with a README naming their pages.
+- **Replay.** Each vendor adapter with a live check has a replay test that runs it against its exchanges: the recorded file once one exists, else the documentation file.
+- **The live check.** `pnpm adapter-contracts:live` runs each adapter's `*.live.ts` against the real vendor with a test account's credentials, and records every exchange, credentials redacted, as the recorded file. It runs by hand, before a profile selects the adapter and when the adapter's version is raised, and never in CI, which it refuses. Its result is recorded with the adapter's version in DECISIONS.md, as an evaluation run is (ADR 0009). This follows Fowler's contract test, run against the real service outside the deployment pipeline. Graph's meetings and Slack's chat have one today. Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
 
 ## Alternatives considered
 

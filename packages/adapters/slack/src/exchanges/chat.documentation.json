@@ -1,0 +1,83 @@
+{
+  "vendor": "Slack Web API",
+  "source": {
+    "kind": "documentation",
+    "at": "2026-10-22",
+    "urls": [
+      "https://docs.slack.dev/reference/methods/conversations.open",
+      "https://docs.slack.dev/reference/methods/chat.postMessage",
+      "https://docs.slack.dev/reference/methods/chat.update"
+    ],
+    "note": "Not recorded: the bodies follow Slack's published examples, with the channel the open answered carried into the post and the rewrite. Replace with a recorded file by `pnpm adapter-contracts:live`."
+  },
+  "hosts": {
+    "slack": "https://slack.com"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://slack.com/api/conversations.open"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "channel": {
+            "id": "D069C7QFK"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "channel": "D069C7QFK",
+          "ts": "1503435956.000247",
+          "message": {
+            "text": "Approval is waiting on you.",
+            "username": "ecto1",
+            "bot_id": "B123ABC456",
+            "type": "message",
+            "subtype": "bot_message",
+            "ts": "1503435956.000247"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.update"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "channel": "D069C7QFK",
+          "ts": "1503435956.000247",
+          "text": "You chose Approve.",
+          "message": {
+            "text": "You chose Approve.",
+            "user": "U34567890"
+          }
+        }
+      }
+    }
+  ]
+}

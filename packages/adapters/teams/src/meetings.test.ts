@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import type { Server } from "node:http";
-import { type PlatformNotice, PortError } from "@ofrecord/ports";
-import { calendarContract, meetingPlatformContract, serve } from "@ofrecord/ports/testing";
+import { type PlatformNotice, PortError, readWebVtt } from "@ofrecord/ports";
+import {
+  calendarContract,
+  meetingPlatformContract,
+  replayExchanges,
+  serve,
+  vendorExchanges,
+} from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { microsoftCalendar } from "./calendar.ts";
 import { clouds } from "./cloud.ts";
@@ -11,7 +17,7 @@ import { graphMeetings, graphNotifications, graphRefusal } from "./meetings.ts";
 
 /**
  * The Graph meetings adapter and the Outlook calendar against the fake Teams, which answers from
- * the recorded Graph responses in `recorded-graph/`; no tenant is signed in to and no meeting is
+ * the Graph responses drafted from Microsoft's reference in `drafted-graph/`; no tenant is signed in to and no meeting is
  * recorded.
  */
 const APP_ID = "00000000-0000-4000-8000-0000000000aa";
@@ -254,5 +260,50 @@ describe("graph meetings", () => {
 
   it("refuses a notification that names no subscription", () => {
     expect(() => graphNotifications('{"value":[{"clientState":"x"}]}')).toThrow(PortError);
+  });
+});
+
+/**
+ * The adapter on Graph's own exchanges (`exchanges/graph-meetings.*.json`): recorded by
+ * `pnpm adapter-contracts:live` once it has run, Microsoft's published examples until then.
+ */
+describe("graph meetings on Graph's own exchanges", () => {
+  it("finds the meeting a join link names, lists its transcripts oldest first, and reads the oldest as WebVTT, asking only what the exchanges answer", async () => {
+    const exchanges = vendorExchanges(new URL("./exchanges/", import.meta.url), "graph-meetings");
+    const replay = replayExchanges(exchanges);
+    const served = await serve((request) => replay.fetch(request));
+    try {
+      const asked = exchanges.exchanges.map((e) => new URL(e.request.url));
+      const meetings = asked.find((u) => u.pathname.endsWith("/onlineMeetings"));
+      const filter = meetings?.searchParams.get("$filter") ?? "";
+      const joinUrl = /^JoinWebUrl eq '(.*)'$/.exec(filter)?.[1] ?? "";
+      const organizerId = meetings?.pathname.split("/")[3] ?? "";
+      const tenantId = asked[0]?.pathname.split("/")[1] ?? "";
+      const graph = graphMeetings({
+        cloud: {
+          ...clouds.commercial,
+          graph: `${served.origin}/graph`,
+          loginEndpoint: `${served.origin}/login`,
+        },
+        cloudName: "commercial",
+        appId: APP_ID,
+        appSecret: "secret",
+        clock,
+      });
+      const m = await graph.resolve({ tenantId, organizerId, joinUrl });
+      expect(m.participants[0]).toMatchObject({ platformId: organizerId, organizer: true });
+      const listed = await graph.transcripts(m);
+      expect(listed.length).toBeGreaterThan(0);
+      expect(listed.map((t) => t.createdAt)).toEqual(listed.map((t) => t.createdAt).sort());
+      const [oldest] = listed;
+      if (!oldest) throw new Error("The exchanges list no transcript.");
+      const read = await graph.transcript(m, oldest.id);
+      expect(read.speakersWithheld).toBe(false);
+      expect(readWebVtt(read.body).length).toBeGreaterThan(0);
+      expect(replay.unmatched()).toEqual([]);
+      expect(replay.unused()).toEqual([]);
+    } finally {
+      await new Promise<void>((done) => served.server.close(() => done()));
+    }
   });
 });
