@@ -864,6 +864,35 @@ describe("evaluate", () => {
     );
   });
 
+  it("ends a reassignment at its Requirement's reopening or removal, and at nothing else", () => {
+    const quote = document(2, "documents", "doc-quote", "v1", { documentTypeSlug: "quote" });
+    const justification = document(3, "documents", "doc-just", "v1", {
+      documentTypeSlug: "justification",
+    });
+    const base = caseWith({
+      evidence: [quote, justification],
+      decisions: [decision(4, "documents", "ana", { outcome: "Submit" })],
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "lee"] },
+      reassignments: [reassignment(5, "budget", ["lee"])],
+      lastSequence: 5,
+    });
+    const asked = (s: CaseState) => req(s, "budget")?.waitingOn;
+    const unrelated = change(6, { kind: "reopened", requirementId: "legal", reason: "Recheck." });
+    expect(asked({ ...base, changes: [unrelated], lastSequence: 6 })).toEqual(["lee"]);
+    const sentBack = change(6, {
+      kind: "returned",
+      requirementId: "budget",
+      byRequirementId: "approval",
+      decisionId: "d-back",
+    });
+    expect(asked({ ...base, changes: [sentBack], lastSequence: 6 })).toEqual(["lee"]);
+    const reopened = change(6, { kind: "reopened", requirementId: "budget", reason: "Recheck." });
+    expect(asked({ ...base, changes: [reopened], lastSequence: 6 })).toEqual(["sam", "lee"]);
+    const removed = change(6, { kind: "removed", requirementId: "budget" });
+    const back = change(7, { kind: "added", requirementId: "budget" });
+    expect(asked({ ...base, changes: [removed, back], lastSequence: 7 })).toEqual(["sam", "lee"]);
+  });
+
   it("lists what a submission needs and what is missing", () => {
     const r = req(caseWith(), "documents");
     expect(r?.evidence.needs).toEqual(["quote", "justification"]);
