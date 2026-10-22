@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { attributeTypeNames } from "./lists.ts";
+import { contextShapes } from "./context.ts";
+import { attributeTypeNames, caseStates, channels, identificationMethods } from "./lists.ts";
 import {
   allOf,
   attributeKind,
@@ -9,6 +10,7 @@ import {
   conditionsOf,
   dayIn,
   dayStart,
+  evidenceStates,
   fieldKinds,
   isRelative,
   operatorsOf,
@@ -19,6 +21,7 @@ import {
   querySubjects,
   resolveRelative,
   splitFlat,
+  timelinessValues,
 } from "./query.ts";
 import { conditionWords, filterRefusal, type QueryScope } from "./query-check.ts";
 import { boundsOf, type MatchContext, matches } from "./query-match.ts";
@@ -103,12 +106,12 @@ describe("the tables", () => {
 
   it("names each subject's built-in fields, what each holds, and those known only now", () => {
     const shape = (f: QueryField) =>
-      `${f.key}:${f.name}:${f.kind}${f.many ? "*" : ""}${f.operators ? `[${f.operators.join(",")}]` : ""}${f.now_only ? "!" : ""}${f.values ? `{${f.values.length}}` : ""}`;
+      `${f.key}:${f.name}:${f.kind}${f.many ? "*" : ""}${f.operators ? `[${f.operators.join(",")}]` : ""}${f.now_only ? "!" : ""}${f.values ? "{values}" : ""}`;
     expect(Object.fromEntries(querySubjects.map((s) => [s, builtInFields[s].map(shape)]))).toEqual({
       cases: [
         "process:Process:choice",
         "process_version:Process version:choice",
-        "state:State:choice{4}",
+        "state:State:choice{values}",
         "stage:Stage:choice*",
         "open_requirement:Open requirement:choice*",
         "milestone:Milestone:choice*",
@@ -120,7 +123,7 @@ describe("the tables", () => {
         "following:Following:yes_no[is]!",
         "record:Record:reference",
         "party:Party:reference*[any_of,none_of,includes_all]",
-        "context:Connected:choice*{14}",
+        "context:Connected:choice*{values}",
         "context_from:Connected from:reference*[any_of,none_of,includes_all]",
         "number:Case number:number[is,is_not,less_than,more_than,between]",
         "title:Title:text[contains,not_contains]",
@@ -136,7 +139,7 @@ describe("the tables", () => {
         "opened:Opened:instant",
         "due:Due:instant",
         "closed:Closed:instant",
-        "timeliness:Timeliness:choice{7}",
+        "timeliness:Timeliness:choice{values}",
         "waiting_on:Waiting on:person*",
         "case:Case:case",
       ],
@@ -148,10 +151,10 @@ describe("the tables", () => {
         "decided_by:Decided by:person",
         "on_behalf_of:On behalf of:person",
         "decided:Decided:instant[before,after,between]",
-        "how_identified:How identified:choice{12}",
-        "channel:Channel:choice{10}",
+        "how_identified:How identified:choice{values}",
+        "channel:Channel:choice{values}",
         "authority:Authority:choice",
-        "evidence:Evidence:choice{3}",
+        "evidence:Evidence:choice{values}",
         "policy_version:Policy version:choice*[any_of,none_of,includes_all]",
         "case:Case:case",
       ],
@@ -160,6 +163,22 @@ describe("the tables", () => {
         "created:Created:instant[before,after,between]",
       ],
     });
+    // Each choice field's values are the list it is built from, which its owner pins.
+    expect([
+      builtInField("cases", "state")?.values,
+      builtInField("cases", "context")?.values,
+      builtInField("requirements", "timeliness")?.values,
+      builtInField("decisions", "how_identified")?.values,
+      builtInField("decisions", "channel")?.values,
+      builtInField("decisions", "evidence")?.values,
+    ]).toEqual([
+      caseStates,
+      contextShapes,
+      timelinessValues,
+      identificationMethods,
+      channels,
+      evidenceStates,
+    ]);
     expect(builtInField("records", "process")).toBeUndefined();
     expect([attributeRef("attribute:x"), attributeRef("state")]).toEqual(["x", null]);
   });
