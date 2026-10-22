@@ -168,7 +168,7 @@ export function PolicyField<P extends Policy>({
  * (wave 7, AU-8), as ServiceNow names the approvers a choice reaches: "Finance · 2 people",
  * "Viewer · no one".
  */
-export const roleWithPeople = (role: string, people: readonly string[] | undefined) =>
+const roleWithPeople = (role: string, people: readonly string[] | undefined) =>
   `${role} · ${!people?.length ? "no one" : people.length === 1 ? "1 person" : `${people.length} people`}`;
 
 /**

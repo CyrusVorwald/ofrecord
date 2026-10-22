@@ -1,6 +1,6 @@
 {
   "date": "2026-10-22",
-  "reason": "lowered",
+  "reason": "EditProcess takes the version to restore (wave 7, AU-3), renaming its signature, and shows Try it only to one who may save (AU-1), one more condition",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -11,7 +11,7 @@
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({",
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({",
     "apps/web/src/components/cases/views-bar.tsx: export function ViewsBar({",
-    "apps/web/src/components/process/editor.tsx: export function EditProcess({ project, slug }: { project: Project; slug: string }) {",
+    "apps/web/src/components/process/editor.tsx: export function EditProcess({ project, slug, restore }: EditProcessProps) {",
     "apps/web/src/components/process/part-card.tsx: export function PartCard<S extends Part>({",
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(",
     "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(",
@@ -41,7 +41,7 @@
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({": 18,
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({": 17,
     "apps/web/src/components/cases/views-bar.tsx: export function ViewsBar({": 19,
-    "apps/web/src/components/process/editor.tsx: export function EditProcess({ project, slug }: { project: Project; slug: string }) {": 28,
+    "apps/web/src/components/process/editor.tsx: export function EditProcess({ project, slug, restore }: EditProcessProps) {": 29,
     "apps/web/src/components/process/part-card.tsx: export function PartCard<S extends Part>({": 16,
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(": 18,
     "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 19,

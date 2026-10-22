@@ -109,7 +109,7 @@ export function EditPolicy({
           ...(value.effective_until ? { effective_until: value.effective_until } : {}),
           ...(value.source_url.trim() ? { source_url: value.source_url.trim() } : {}),
           base_version_id: draft.base,
-          ...(draft.restored ? { restored_from_version_id: draft.restored.id } : {}),
+          ...draft.restoring,
         },
         {
           onSuccess: leave,

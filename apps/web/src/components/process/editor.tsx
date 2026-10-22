@@ -44,17 +44,15 @@ import { AddRequirementButton, RequirementCard } from "./requirement-card";
 import { ProcessImpact } from "./requirement-settings";
 import { TryIt } from "./try-it";
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-export function EditProcess({
-  project,
-  slug,
-  restore,
-}: {
+/** The editor's page: the process by its slug, and an earlier version's number to restore (AU-3). */
+interface EditProcessProps {
   project: Project;
   slug: string;
-  /** An earlier version's number the draft opens as (AU-3). */
   restore?: number | undefined;
-}) {
+}
+
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+export function EditProcess({ project, slug, restore }: EditProcessProps) {
   const navigate = useNavigate();
   const online = useOnline();
   const focusOn = useFocusOn();
@@ -194,7 +192,7 @@ export function EditProcess({
             process_id: process.id,
             definition,
             base_version_id: base,
-            ...(draft.restored ? { restored_from_version_id: draft.restored.id } : {}),
+            ...draft.restoring,
           },
           { onSuccess: leave },
         )

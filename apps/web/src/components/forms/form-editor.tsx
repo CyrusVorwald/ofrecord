@@ -75,7 +75,7 @@ export function EditForm({
         form_id: form.id,
         schema: savedSchema(schema, saved),
         base_version_id: draft.base,
-        ...(draft.restored ? { restored_from_version_id: draft.restored.id } : {}),
+        ...draft.restoring,
       },
       {
         onSuccess: leave,
