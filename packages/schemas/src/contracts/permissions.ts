@@ -12,18 +12,30 @@ import { contract } from "../registry.ts";
  * saved. `explain-permission` answers what the write path would decide, by the same code.
  */
 
-/** A channel a rule or an explanation names: a kind, or one client's or one App's channel. */
+/**
+ * A channel a rule or an explanation names: a kind, or one client's or one App's channel, which
+ * every kind but the assistant has (`mcp:<client>`, `api:<client>`, `app:<slug>`).
+ */
 const channel = z
   .string()
   .regex(
-    /^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$/,
+    new RegExp(
+      `^(${[
+        ...channelKinds,
+        ...channelKinds.filter((k) => k !== "assistant").map((k) => `${k}:[a-z0-9-]{1,48}`),
+      ].join("|")})$`,
+    ),
     "That is not a channel.",
   );
+
+/** A registry name, as a rule and an explanation name one operation. */
+const REGISTRY_NAME = "[a-z][a-z0-9-]{0,63}";
+const operation = z.string().regex(new RegExp(`^${REGISTRY_NAME}$`), "That is not an operation.");
 
 /** An operation a rule names: a registry name, `group:<group>`, or `*` for every operation. */
 const operationName = z
   .string()
-  .regex(/^(\*|group:[a-z-]{1,40}|[a-z][a-z0-9-]{0,63})$/, "That is not an operation.");
+  .regex(new RegExp(`^(\\*|group:[a-z-]{1,40}|${REGISTRY_NAME})$`), "That is not an operation.");
 
 /** An input field, or one value of an object input by its key, `values.amount` (static review N3). */
 const fieldName = z
@@ -34,7 +46,7 @@ const processSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, "That is not a
 /** An act a rule's author expects it to decide one way, checked when the rule is saved. */
 const RuleExample = z
   .strictObject({
-    operation: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/, "That is not an operation."),
+    operation,
     channel,
     project_id: rowId.optional(),
     process: processSlug.optional(),
@@ -180,7 +192,7 @@ export const explainPermission = contract({
   method: "GET",
   path: "/permission-rules/explain",
   input: z.strictObject({
-    operation: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/, "That is not an operation."),
+    operation,
     channel,
     project_id: rowId.optional(),
     process: processSlug.optional(),

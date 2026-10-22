@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
+import { channelKinds } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
@@ -15,6 +16,7 @@ import {
 } from "./documents.ts";
 import { contracts } from "./index.ts";
 import { grantRole } from "./organization.ts";
+import { explainPermission } from "./permissions.ts";
 import { createPolicy, savePolicyVersion } from "./policies.ts";
 
 describe("contracts", () => {
@@ -271,5 +273,27 @@ describe("a policy", () => {
     for (const url of ["https://example.gov/policy", "http://example.gov/policy"]) {
       expect(save(url).success).toBe(true);
     }
+  });
+});
+
+// The channel a rule names is built from channelKinds (schemas A-7), so a new kind reaches it.
+describe("a permission explanation's channel and operation", () => {
+  const problems = (input: Record<string, unknown>) =>
+    explainPermission.input
+      .safeParse({ operation: "decide", channel: "assistant", ...input })
+      .error?.issues.map((i) => i.path.join(".")) ?? [];
+  it.each([
+    ...channelKinds,
+    ...channelKinds.filter((k) => k !== "assistant").map((k) => `${k}:claude-desktop`),
+  ])("names the channel %s", (channel) => {
+    expect(problems({ channel })).toEqual([]);
+  });
+  it.each(["assistant:x", "mcp:", "email", "mcp:Claude"])("refuses the channel %s", (channel) => {
+    expect(problems({ channel })).toEqual(["channel"]);
+  });
+  it("names an operation by its registry name only", () => {
+    expect(problems({ operation: "add-comment" })).toEqual([]);
+    for (const operation of ["*", "group:cases", "Add", "-x"])
+      expect(problems({ operation }), operation).toEqual(["operation"]);
   });
 });
