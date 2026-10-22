@@ -7,6 +7,7 @@ import {
   subtractWorkingDays,
   type WorkingCalendar,
 } from "./calendar.ts";
+import { lastDay } from "./dates.ts";
 
 /** A Process's reminders, as three numbers and a cap (docs/process-definition.md, Reminders). */
 export type Reminders = NonNullable<ProcessDefinition["reminders"]>;
@@ -70,7 +71,7 @@ function warningAt(
 ): Date | undefined {
   if (!input.dueAt || reminders.warnBeforeDays <= 0) return undefined;
   // The day the deadline falls on: a deadline at a midnight ends the day before it.
-  const dueDay = localDay(new Date(input.dueAt.getTime() - 1), calendar.timeZone);
+  const dueDay = localDay(lastDay(input.dueAt), calendar.timeZone);
   const day = subtractWorkingDays(dueDay, reminders.warnBeforeDays, calendar);
   const at = localTime(day, REMINDER_HOUR, calendar.timeZone);
   return at > input.openedAt && at < input.dueAt ? at : undefined;

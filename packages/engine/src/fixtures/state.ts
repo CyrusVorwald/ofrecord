@@ -1,5 +1,6 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { type CommandInput, run } from "../commands/run.ts";
+import { HOUR_MS } from "../dates.ts";
 import type {
   Actor,
   CaseState,
@@ -13,7 +14,7 @@ import { names, purchaseRequest } from "./purchase-request.ts";
 
 /** Deterministic Case state builders for tests. Sequences and instants advance one at a time. */
 const t0 = new Date("2026-05-01T09:00:00Z");
-export const at = (sequence: number): Date => new Date(t0.getTime() + sequence * 3_600_000);
+export const at = (sequence: number): Date => new Date(t0.getTime() + sequence * HOUR_MS);
 
 export const policies: PolicyVersion[] = [
   {

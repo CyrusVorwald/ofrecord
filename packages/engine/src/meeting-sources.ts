@@ -1,3 +1,5 @@
+import { DAY_MS } from "./dates.ts";
+
 /**
  * Where a Meeting's transcript comes from when it is a platform's (ADR 0018, sections 2 and 9):
  * what a Teams join link names, where a fetch leaves the Meeting, when a Graph subscription is
@@ -104,7 +106,7 @@ export function teamsJoinLink(text: string): TeamsJoinLink | { problem: string }
 export type PlatformState = "waiting" | "fetched" | "blocked_by_policy" | "not_transcribed";
 
 /** How long after a meeting ends OfRecord keeps asking for a transcript Teams may still make. */
-const TRANSCRIPT_WAIT_MS = 24 * 3_600_000;
+const TRANSCRIPT_WAIT_MS = DAY_MS;
 /** How often the fallback asks, while it waits. */
 export const TRANSCRIPT_POLL_MS = 15 * 60_000;
 /** How long after the end the first ask waits: Teams reports about 20 minutes in practice. */
@@ -142,7 +144,7 @@ export function platformStateAfter(o: FetchOutcome): { state: PlatformState; ask
  * https://learn.microsoft.com/en-us/graph/change-notifications-overview), less an hour's margin.
  */
 const SUBSCRIPTION_LIFE_MS = (4320 - 60) * 60_000;
-const RENEW_BEFORE_MS = 24 * 3_600_000;
+const RENEW_BEFORE_MS = DAY_MS;
 
 /** When a subscription ending at `expiresAt` is renewed: a day before, never before `now`. */
 export const renewalDue = (expiresAt: Date, now: Date): Date =>

@@ -5,7 +5,8 @@
  * month's last day when it has fewer.
  */
 
-export const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 24 * HOUR_MS;
 
 /** The last day an exclusive end covers, a deadline's or a delegation's: the day of the instant before it. */
 export const lastDay = (end: Date): Date => new Date(end.getTime() - 1);

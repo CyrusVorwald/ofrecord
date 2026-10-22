@@ -1,4 +1,5 @@
 import type { Refusal } from "@ofrecord/schemas";
+import { DAY_MS } from "../dates.ts";
 import {
   claimRefusal,
   mayPlan,
@@ -33,7 +34,7 @@ import {
 } from "./context.ts";
 
 /** A day, the least time between two reminders about one Requirement (Ramp's Remind). */
-const REMIND_EVERY_MS = 24 * 3_600_000;
+const REMIND_EVERY_MS = DAY_MS;
 
 /**
  * `remind` (wave 7, CL-3): tells the people a Requirement waits on that it still does, recorded on
