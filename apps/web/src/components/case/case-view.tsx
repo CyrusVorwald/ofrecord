@@ -444,7 +444,7 @@ function CaseTitle({ detail, headingId }: { detail: CaseDetail; headingId?: stri
  * when that says more. An ended case says how it ended, once.
  */
 function Standing({ detail }: { detail: CaseDetail }) {
-  const { headline, blockers, waitingOnYou, ended } = detail.evaluation;
+  const { headline, blockers, whereItStands = [], waitingOnYou, ended } = detail.evaluation;
   if (ended) {
     return blockers.map((sentence) => (
       <p key={sentence} className="text-base text-pretty">
@@ -468,10 +468,10 @@ function Standing({ detail }: { detail: CaseDetail }) {
           <p className="text-base text-pretty">{headline}</p>
         ))}
       <NoOneAble detail={detail} />
-      {(blockers.length > 1 || !headline) && blockers.length > 0 && (
+      {whereItStands.length > 0 && (
         <Section title="Where it stands">
           <ul className="flex flex-col gap-1 text-sm">
-            {blockers.map((sentence) => (
+            {whereItStands.map((sentence) => (
               <li key={sentence} className="text-pretty">
                 {sentence}
               </li>
@@ -605,14 +605,17 @@ function CaseRecord({
                 {milestone.reached ? stageMarks.complete : stageMarks.not_entered}
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <p>{milestone.name}</p>
-                  <p
-                    className={cn(
-                      "text-pretty text-muted-foreground",
-                      milestone.reached && "sr-only",
-                    )}
-                  >
-                    {milestone.explanation}
-                  </p>
+                  {/* Said once: Where it stands already holds this sentence (CP-7). */}
+                  {!evaluation.whereItStands?.includes(milestone.explanation) && (
+                    <p
+                      className={cn(
+                        "text-pretty text-muted-foreground",
+                        milestone.reached && "sr-only",
+                      )}
+                    >
+                      {milestone.explanation}
+                    </p>
+                  )}
                 </div>
               </li>
             ))}

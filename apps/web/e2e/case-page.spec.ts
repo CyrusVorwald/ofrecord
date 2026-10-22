@@ -80,9 +80,7 @@ test("deciding shows Sending until the server confirms", async ({ page, atApprov
   ).toBeAttached();
   // The case's standing is also kept, hidden, for the one-column view of the requirement.
   await expect(
-    page
-      .getByText(after.evaluation.blockers[0] as string, { exact: true })
-      .filter({ visible: true }),
+    page.getByText(after.evaluation.headline as string, { exact: true }).filter({ visible: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   const entries = await history(atApproval.approver.ctx, atApproval);

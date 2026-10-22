@@ -49,11 +49,13 @@ describe("evaluate", () => {
     ]);
     expect(e.ended).toBeUndefined();
     expect(e.blockers).toEqual([
-      "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
       "Quote and justification is waiting on Ana Ruiz.",
       "Budget review waits for Quote and justification.",
       "Legal review waits for Quote and justification.",
+      "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
     ]);
+    // Under the headline, only what it does not say.
+    expect(e.whereItStands).toEqual(e.blockers.slice(1));
     expect(e.headline).toBe("Waiting on Ana Ruiz for Quote and justification.");
     expect(e.requirements.map((r) => r.stageId)).toEqual([
       "review",
@@ -74,9 +76,12 @@ describe("evaluate", () => {
       "The Reviewed milestone waits for Budget review and Legal review.",
     );
     expect(e.blockers).toEqual([
-      "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
       "Budget review is waiting on you.",
       "Legal review is waiting on Lee Park.",
+      "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
+    ]);
+    expect(e.whereItStands).toEqual([
+      "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
     ]);
   });
 
@@ -969,11 +974,11 @@ describe("evaluate", () => {
       "The Sign-off stage is active.",
     );
     expect(e.blockers).toEqual([
-      "The Approved milestone waits for Approval and Budget review.",
-      "Approval waits for the Reviewed milestone.",
       "Quote and justification is waiting on Ana Ruiz.",
       "Budget review waits for Quote and justification.",
       "Legal review waits for Quote and justification.",
+      "Approval waits for the Reviewed milestone.",
+      "The Approved milestone waits for Approval and Budget review.",
     ]);
   });
 
@@ -1054,7 +1059,7 @@ describe("evaluate", () => {
       "Waiting on Ana Ruiz. The justification is missing. Kim Chen returned it from Approval on 1 May 2026: Old quote.",
       "Approval waits for the Reviewed milestone. Kim Chen returned Quote and justification on 1 May 2026, and Approval waits for it to be resubmitted.",
     ]);
-    expect(evaluate(returned, now).blockers[0]).toBe(
+    expect(evaluate(returned, now).blockers.at(-1)).toBe(
       "The Approved milestone waits for Approval, which waits for the Reviewed milestone and Quote and justification to be resubmitted.",
     );
     // Once resubmitted, it no longer says who returned it.
@@ -1083,7 +1088,9 @@ describe("evaluate", () => {
   it("says what blocks the case through each requirement it waits on, each once", () => {
     const blockers = (s: CaseState) => evaluate(s, now).blockers;
     const nobody = caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } });
-    expect(blockers(nobody)[1]).toBe("No one is currently able to act on Quote and justification.");
+    expect(blockers(nobody)[0]).toBe("No one is currently able to act on Quote and justification.");
+    // The headline says no one can act on it, so Where it stands leads with what waits behind it.
+    expect(evaluate(nobody, now).whereItStands).toEqual(blockers(nobody).slice(1));
     const onlyBudget = caseWith({
       definition: {
         ...purchaseRequest,
@@ -1092,8 +1099,8 @@ describe("evaluate", () => {
       },
     });
     expect(blockers(onlyBudget)).toEqual([
-      "The Approved milestone waits for Budget review, which waits for Quote and justification.",
       "Quote and justification is waiting on Ana Ruiz.",
+      "The Approved milestone waits for Budget review, which waits for Quote and justification.",
     ]);
     const twoFinals = caseWith({
       definition: {

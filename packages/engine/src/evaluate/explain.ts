@@ -401,6 +401,53 @@ const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): 
     pending: remaining(a).pending,
   });
 
+/** The most people `whoDecides` names before it counts the rest: Brex's "X or 10 others". */
+const NAMED_DECIDERS = 5;
+
+/** `names` as a list says them, the first four and "N others" past five. */
+const foldNames = (names: string[]): string[] =>
+  names.length > NAMED_DECIDERS
+    ? [...names.slice(0, NAMED_DECIDERS - 1), count(names.length - NAMED_DECIDERS + 1, "other")]
+    : names;
+
+/**
+ * The rule a Requirement is decided by and who may still decide it, said above the conditions where
+ * the decision is made, as GitHub's merge box states "At least 1 approving review is required":
+ * "Any one of you or Avery Admin can decide."; "Ada Approver can decide."; "Each of Sam Lee and Ada
+ * Approver must decide."; "2 of Ada Approver, Sam Lee, and Lee Park must decide. Rowan Reviewer has
+ * decided."; one decision short, "Any one of Sam Lee or Lee Park can decide. Kim Chen has decided." Past five people, the first four and "N others". `eligible` is who may decide, the
+ * barred left out. Null once it needs no decision or no one may decide it.
+ */
+export function whoDecides(
+  a: RequirementAnalysis,
+  eligible: readonly string[],
+  state: CaseState,
+  reader?: string,
+): string | null {
+  const { needed, pending } = remaining(a);
+  if (pending === 0) return null;
+  const first = (ids: string[]) =>
+    [...ids].sort((x, y) => Number(y === reader) - Number(x === reader));
+  const open = first(eligible.filter((id) => !a.decisions.deciders.has(id)));
+  if (open.length === 0) return null;
+  const names = foldNames(open.map((id) => actorName(state.names.actors, id, reader)));
+  const rule =
+    pending === 1
+      ? open.length === 1
+        ? `${capitalize(names[0] as string)} can decide.`
+        : `Any one of ${joinNames(names, "or")} can decide.`
+      : pending < open.length
+        ? `${pending} of ${joinNames(names)} must decide.`
+        : `Each of ${joinNames(names)} must decide.`;
+  if (needed === 1) return rule;
+  const decided = first([...a.decisions.deciders]).map((id) =>
+    actorName(state.names.actors, id, reader),
+  );
+  if (decided.length === 0) return rule;
+  const has = decided.length === 1 && decided[0] !== "you" ? "has" : "have";
+  return `${rule} ${capitalize(joinNames(decided))} ${has} decided.`;
+}
+
 /**
  * "Waiting on Sam Lee or Ada Approver."; to Ada Approver as the reader, "Waiting on you or Sam
  * Lee."; where both must decide, "Waiting on Sam Lee and Ada Approver."; where two of three must,
@@ -905,11 +952,89 @@ export function conditionEvaluations(
   });
 }
 
+/** A sentence of what blocks completion, and whether the headline already says it. */
+interface BlockerLine {
+  sentence: string;
+  inHeadline: boolean;
+}
+
 /**
- * What blocks completion, one sentence per fact (docs/product-principles.md, 8): each final
- * Milestone and what it waits for, then what each of those waits on or for in turn. A Milestone
- * that waits for one Requirement says its state in the same sentence: "The Approved milestone
- * waits for Approval, which is waiting on you."; "..., which Rowan Reviewer vetoed."
+ * The pending Requirements the headline names: each one it says whom it waits on for, or, when it
+ * waits on no one, each it says no one can act on.
+ */
+function headlineNames(analysis: CaseAnalysis, state: CaseState, reader?: string): Set<string> {
+  const pending = [...analysis.requirements.values()].filter(
+    (a) => isActive(a) && isPending(a.status),
+  );
+  const asked = pending.filter((a) => whoIsAsked(a, state, reader) !== null);
+  return new Set((asked.length ? asked : pending).map((a) => a.id));
+}
+
+/**
+ * What blocks completion, one line per fact, the root cause first (docs/product-principles.md, 8):
+ * what each Requirement waits on or for, what it waits for before it, then each final Milestone
+ * after what it waits for. A Milestone that waits for one Requirement says its state in the same
+ * sentence: "The Approved milestone waits for Approval, which is waiting on you."
+ */
+function blockerLines(
+  analysis: CaseAnalysis,
+  state: CaseState,
+  now: Date,
+  reader?: string,
+): BlockerLine[] {
+  const named = headlineNames(analysis, state, reader);
+  const out: BlockerLine[] = [];
+  const seen = new Set<string>();
+  /** What a blocked Requirement's own blockers wait on, each once. */
+  const dependencies = (a: RequirementAnalysis) => {
+    if (a.status !== "blocked") return;
+    for (const r of a.blockedByRequirements) explain(r);
+    for (const m of a.blockedByMilestones)
+      for (const r of analysis.milestones.get(m)?.blockedBy ?? []) explain(r);
+    for (const r of a.pendingReturns) explain(r.requirementId);
+  };
+  /** What it waits on in turn, then its sentence unless `said` gave it already; each once. */
+  const explain = (id: string, said = false) => {
+    const a = analysis.requirements.get(id);
+    if (!a || seen.has(id)) return;
+    const s = standsAs(a, analysis);
+    seen.add(id).add(s.id);
+    dependencies(s);
+    if (said) return;
+    const phrase = standing(s, analysis, state, reader);
+    const name = waitedName(analysis, id);
+    out.push({
+      sentence: phrase ? `${capitalize(name)} ${phrase}.` : noOneAble(name),
+      inHeadline: named.has(s.id),
+    });
+  };
+  for (const m of analysis.normalized.milestones.values()) {
+    const blockedBy = analysis.milestones.get(m.id)?.blockedBy ?? [];
+    if (!m.final || blockedBy.length === 0) continue;
+    // A Milestone waiting for one Requirement says its state, unless the blockers said it already.
+    const one = blockedBy.length === 1 && !seen.has(blockedBy[0] as string);
+    const sentence = milestoneExplanation(m.id, analysis, state, reader, !one);
+    for (const r of blockedBy) explain(r, one);
+    const all = blockedBy.every((r) => {
+      const a = analysis.requirements.get(r);
+      return a !== undefined && named.has(standsAs(a, analysis).id);
+    });
+    out.push({ sentence, inHeadline: all });
+  }
+  for (const a of analysis.requirements.values()) {
+    if (!isWorkable(a.status)) continue;
+    for (const policy of policiesInForce(state, a.spec.cites ?? [], now).missing)
+      out.push({
+        sentence: refusals.noPolicyVersion(policy, a.spec.name, "decided").message,
+        inHeadline: false,
+      });
+  }
+  return out;
+}
+
+/**
+ * What blocks completion, one sentence per fact, the root cause first (`blockerLines`); once the
+ * Case has ended, how it ended.
  */
 export function blockers(
   analysis: CaseAnalysis,
@@ -921,39 +1046,20 @@ export function blockers(
     return [
       refusals.ended(analysis.ended.state, analysis.ended.at, state.calendar?.timeZone).message,
     ];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  /** What a blocked Requirement's own blockers wait on, each once. */
-  const dependencies = (a: RequirementAnalysis) => {
-    if (a.status !== "blocked") return;
-    for (const r of a.blockedByRequirements) explain(r);
-    for (const m of a.blockedByMilestones)
-      for (const r of analysis.milestones.get(m)?.blockedBy ?? []) explain(r);
-    for (const r of a.pendingReturns) explain(r.requirementId);
-  };
-  /** Its sentence, unless `said` already gave it, then what it waits on in turn; each once. */
-  const explain = (id: string, said = false) => {
-    const a = analysis.requirements.get(id);
-    if (!a || seen.has(id)) return;
-    const s = standsAs(a, analysis);
-    seen.add(id).add(s.id);
-    const phrase = standing(s, analysis, state, reader);
-    const name = waitedName(analysis, id);
-    if (!said) out.push(phrase ? `${capitalize(name)} ${phrase}.` : noOneAble(name));
-    dependencies(s);
-  };
-  for (const m of analysis.normalized.milestones.values()) {
-    const blockedBy = analysis.milestones.get(m.id)?.blockedBy ?? [];
-    if (!m.final || blockedBy.length === 0) continue;
-    // A Milestone waiting for one Requirement says its state, unless the blockers said it already.
-    const one = blockedBy.length === 1 && !seen.has(blockedBy[0] as string);
-    out.push(milestoneExplanation(m.id, analysis, state, reader, !one));
-    for (const r of blockedBy) explain(r, one);
-  }
-  for (const a of analysis.requirements.values()) {
-    if (!isWorkable(a.status)) continue;
-    for (const policy of policiesInForce(state, a.spec.cites ?? [], now).missing)
-      out.push(refusals.noPolicyVersion(policy, a.spec.name, "decided").message);
-  }
-  return out;
+  return blockerLines(analysis, state, now, reader).map((l) => l.sentence);
 }
+
+/**
+ * What "Where it stands" says under the headline: the blockers less what the headline says (a
+ * Requirement it names, and a Milestone waiting only for those), the root cause first, as GitHub
+ * states a pull request's standing once and lists only the conditions beneath it.
+ */
+export const whereItStands = (
+  analysis: CaseAnalysis,
+  state: CaseState,
+  now: Date,
+  reader?: string,
+): string[] =>
+  blockerLines(analysis, state, now, reader)
+    .filter((l) => !l.inHeadline)
+    .map((l) => l.sentence);

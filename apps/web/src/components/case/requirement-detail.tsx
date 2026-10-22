@@ -1,17 +1,14 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
-import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { DraftMyReason } from "@/components/assistant/draft-my-reason";
-import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { KeyHint } from "@/components/key-hint";
 import { CitedByCount } from "@/components/pages/cited-by";
 import { ReasonText } from "@/components/pages/reason-text";
@@ -275,11 +272,6 @@ export function RequirementDetail({
       />
 
       <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
-        {(deciding || requirement.waitingOn.length > 0) &&
-          (requirement.eligible.length > 0 || requirement.barred.length > 0) && (
-            <WhoMayDecide requirement={requirement} />
-          )}
-
         {decisions.length > 0 && (
           <Section title="Decisions" level={3}>
             <ul className="flex flex-col divide-y">
@@ -540,7 +532,8 @@ function Decision({
   };
   return (
     <div className="flex flex-col gap-4">
-      <div className={cn("empty:hidden", conditionsClassName)}>
+      <div className={cn("flex flex-col gap-3 empty:hidden", conditionsClassName)}>
+        <WhoDecides requirement={panel.requirement} />
         <DecisionConditions
           lines={panel.requirement.checklist}
           summary={panel.requirement.checklistSummary}
@@ -676,33 +669,25 @@ function CheckNote({ note }: { note: string | undefined }) {
   return note ? <p className="text-sm text-pretty text-muted-foreground">{note}</p> : null;
 }
 
-function Names({ ids }: { ids: string[] }) {
-  return ids.map((id, index) => (
-    <span key={id}>
-      {index > 0 && ", "}
-      <ActorName id={id} />
-    </span>
-  ));
-}
-
-/** Who is asked, and who may not decide with the engine's reasons, folded away. */
-function WhoMayDecide({ requirement }: { requirement: RequirementEvaluation }) {
+/**
+ * The rule the requirement is decided by and who may still decide it, in the engine's sentence,
+ * open above the conditions where the decision is made, as GitHub's merge box states the reviews it
+ * needs; then each person separation of duties keeps out, with the engine's reason.
+ */
+function WhoDecides({ requirement }: { requirement: RequirementEvaluation }) {
+  const reader = useSession().actor.id;
+  if (!requirement.whoDecides) return null;
   return (
-    <Collapsible className="flex flex-col gap-2 text-sm">
-      <DisclosureTrigger>Who may decide</DisclosureTrigger>
-      <CollapsibleContent className="flex flex-col gap-1">
-        {requirement.eligible.length > 0 && (
-          <p>
-            <Names ids={requirement.eligible} />
-          </p>
-        )}
-        {requirement.barred.map((b) => (
+    <div className="flex flex-col gap-1 text-sm">
+      <p className="text-pretty">{requirement.whoDecides}</p>
+      {requirement.barred
+        .filter((b) => b.actorId !== reader)
+        .map((b) => (
           <p key={b.actorId} className="text-pretty text-muted-foreground">
             {b.reason}
           </p>
         ))}
-      </CollapsibleContent>
-    </Collapsible>
+    </div>
   );
 }
 

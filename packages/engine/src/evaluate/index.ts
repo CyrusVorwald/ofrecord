@@ -29,6 +29,8 @@ import {
   statusExplanation,
   triggerSentence,
   waitingOn,
+  whereItStands,
+  whoDecides,
   whyRequired,
   whyYouMayAct,
 } from "./explain.ts";
@@ -102,6 +104,10 @@ export function asks(
 /** Since when a Requirement's deadline is paused, while a Return it made waits (owner decision 2026-10-21). */
 const pausedSinceOf = (a: RequirementAnalysis) =>
   a.paused ? { pausedSince: a.paused.since.toISOString() } : {};
+
+/** `{ [key]: value }`, or nothing when it is null. */
+const optional = <K extends string>(key: K, value: string | null) =>
+  value === null ? {} : ({ [key]: value } as Record<K, string>);
 
 /** Whom it waits on, who may decide it, and who is barred and why, while it is active. */
 const whoOf = (
@@ -265,6 +271,7 @@ export function render(
       remaining: remaining(a),
       ...deadlineOf(a, state, now),
       ...who,
+      ...optional("whoDecides", active ? whoDecides(a, who.eligible, state, reader) : null),
       evidence: evidenceOf(a, analysis),
       outcomes,
       reasonHelp: reasonHelp(outcomes),
@@ -326,6 +333,7 @@ export function render(
         }
       : {}),
     blockers: blockers(analysis, state, now, reader),
+    ...(analysis.ended ? {} : { whereItStands: whereItStands(analysis, state, now, reader) }),
     ...headline(analysis, state, reader),
     actions,
   };
