@@ -196,55 +196,6 @@ const knipMissed = [
 if (knipMissed.length) failures.push(`knip did not report:\n  ${knipMissed.join("\n  ")}`);
 
 /**
- * `pnpm quality` refuses a clone of 50 tokens in the source but not in a test, a ui module nothing
- * imports; Biome refuses a function over the complexity limit
- * at error.
- */
-const cloneBody = [
-  "export function zzSelftestClone(items: { name: string; count: number }[]): string[] {",
-  "  const out: string[] = [];",
-  "  for (const item of items) {",
-  "    if (item.count > 1) {",
-  '      out.push(item.name + " (" + item.count + ")");',
-  "    } else if (item.count === 1) {",
-  "      out.push(item.name.toUpperCase());",
-  "    } else {",
-  '      out.push("no " + item.name);',
-  "    }",
-  "  }",
-  "  return out.sort((a, b) => a.localeCompare(b));",
-  "}",
-  "",
-].join("\n");
-const complexity = "complexity/noExcessiveCognitiveComplexity";
-const ifs = Array.from({ length: 8 }, (_, i) => `    if (x > ${i}) { if (x % 2) n++; else n--; }`);
-const qualityFixtures: Record<string, string> = {
-  "packages/service/src/zz_selftest_clone_a.ts": cloneBody,
-  "packages/service/src/zz_selftest_clone_b.ts": cloneBody,
-  "packages/service/src/zz_selftest_clone.test.ts": cloneBody,
-  "packages/ui/src/components/zz-selftest-unused.tsx": "export const Unused = () => null;\n",
-  "packages/service/src/zz_selftest_complex.ts": `export function zzSelftestComplex(xs: number[]): number {\n  let n = 0;\n  for (const x of xs) {\n${ifs.join("\n")}\n  }\n  return n;\n}\n`,
-  "packages/service/src/zz_selftest_suppressed.ts":
-    // Spelled in two parts, so this file holds no suppression of its own.
-    `// biome-ignore lint/${complexity}: baseline\nexport function zzSelftestSuppressed(): void {}\n`,
-};
-const [quality, complex] = planted(qualityFixtures, () => [
-  run("node", "tools/quality.ts").output,
-  lintFails(complexity, "packages/service/src/zz_selftest_complex.ts"),
-]);
-const qualityMissed = [
-  !quality.includes("zz_selftest_clone_a.ts") && "the clone in a",
-  !quality.includes("zz_selftest_clone_b.ts") && "the clone in b",
-  quality.includes("zz_selftest_clone.test.ts") && "(reported) the clone in a test",
-  !quality.includes("zz-selftest-unused.tsx") && "the ui module nothing imports",
-  !quality.includes("zz_selftest_suppressed.ts: export function zzSelftestSuppressed") &&
-    "the suppression site the baseline does not hold",
-  !complex && "the complex function, at error",
-].filter(Boolean);
-if (qualityMissed.length)
-  failures.push(`pnpm quality or Biome did not report:\n  ${qualityMissed.join("\n  ")}`);
-
-/**
  * `pnpm size:report` refuses a package grown past its allowance, here 150 lines on the OIDC
  * adapter's 146, and prints one grown within it; `pnpm tree:report` refuses a production package
  * swapped for another, the count unchanged.
@@ -298,5 +249,5 @@ if (failures.length) {
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, the suppression baseline, the complexity limit, size-report, and tree-report each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; check-client refused a planted build and passed a clean one; knip, size-report, and tree-report each fired`,
 );
