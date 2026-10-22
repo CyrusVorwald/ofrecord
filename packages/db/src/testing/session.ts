@@ -1,7 +1,8 @@
 import type { Client, PoolClient, QueryResult, QueryResultRow } from "pg";
 import { DatabaseError, escapeIdentifier as quote } from "pg";
+import { bindSession } from "../bind.ts";
 import type { TableName } from "../grants.ts";
-import { type Session, sessionSettings } from "../session.ts";
+import type { Session } from "../session.ts";
 
 export type Queryable = Client | PoolClient;
 export type { Session };
@@ -9,14 +10,9 @@ export type { Session };
 /** A row to insert, keyed by column. Plain objects are sent as JSON; arrays and dates as pg sends them. */
 export type Row = Record<string, unknown>;
 
-/** Sets every setting transaction-locally in one statement, as the service does. */
-export async function applySession(client: Queryable, session: Session): Promise<void> {
-  const settings = sessionSettings(session);
-  await client.query(
-    "SELECT set_config(n, v, true) FROM unnest($1::text[], $2::text[]) AS s(n, v)",
-    [settings.map(([n]) => n), settings.map(([, v]) => v)],
-  );
-}
+/** Sets every setting transaction-locally in one statement, as the service does, leaving the role. */
+export const applySession = (client: Queryable, session: Session): Promise<void> =>
+  bindSession(client, session, null);
 
 /** One parameterized INSERT of `row` into `table`. */
 export function insertStatement(table: TableName, row: Row): { text: string; values: unknown[] } {
@@ -46,8 +42,7 @@ async function withRole<T>(
 ): Promise<T> {
   await client.query("BEGIN");
   try {
-    await client.query(`SET LOCAL ROLE ${role}`);
-    await applySession(client, session);
+    await bindSession(client, session, role);
     const result = await fn(client);
     await client.query(commit ? "COMMIT" : "ROLLBACK");
     return result;
