@@ -84,6 +84,8 @@ export type CommandInput =
       asking: { actorIds: string[]; roles: string[] };
       /** It waits on the person reminding alone, whom a reminder never tells. */
       onlyYou: boolean;
+      /** The Actors it waits on that read no notice, when no one could be told in their place. */
+      unreached: string[];
       /** When this person last reminded about this Requirement, from the Case's history. */
       lastRemindedAt: Date | null;
     }

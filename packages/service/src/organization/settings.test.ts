@@ -369,6 +369,63 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       // Again, nothing is left to move.
       expect(await h.run("recompute-deadlines", "admin", {})).toEqual({ cases: 0, moved: 0 });
     });
+
+    it("moves a deadline's instant across a holiday without naming a due date that stays the same day", async () => {
+      // Opened on a Wednesday at 12:30 UTC, a weekday US federal holiday in the week after: New
+      // York passes over it and counts Legal review's five working days to Thursday; Auckland,
+      // already on Thursday and with no holidays, counts to the same Thursday. The deadline's
+      // instant moves from New York's midnight to Auckland's, and the day a person reads does not.
+      await setCalendar(newYork);
+      const opening = new Date(h.clock.now());
+      opening.setUTCDate(opening.getUTCDate() + 7 + ((3 - opening.getUTCDay() + 7) % 7));
+      opening.setUTCHours(12, 30, 0, 0);
+      const weekdayHolidayAfter = (from: Date) =>
+        [from.getUTCFullYear(), from.getUTCFullYear() + 1]
+          .flatMap(usFederalHolidays)
+          .map((day) => new Date(`${day}T00:00:00Z`))
+          .some((d) => {
+            const after = d.getTime() - from.getTime();
+            return after > 0 && after <= 7 * DAY_MS && d.getUTCDay() % 6 !== 0;
+          });
+      while (!weekdayHolidayAfter(opening)) opening.setUTCDate(opening.getUTCDate() + 7);
+      h.clock.set(opening);
+      const c = await h.submittedPurchase({ vendor: "Across a holiday" });
+      const legal = async () =>
+        (
+          await h.run<{ evaluation: { requirements: { id: string; dueAt?: string }[] } }>(
+            "get-case",
+            "admin",
+            { project_id: h.organization.projectId, case_id: c.id },
+          )
+        ).evaluation.requirements.find((r) => r.id === "legal")?.dueAt;
+      const was = (await legal()) as string;
+      h.clock.advance(60_000);
+      await setCalendar({
+        time_zone: "Pacific/Auckland",
+        working_days: [1, 2, 3, 4, 5],
+        holidays: "none",
+      });
+      const done = await h.run<{ cases: number; moved: number }>(
+        "recompute-deadlines",
+        "admin",
+        {},
+      );
+      expect(done.moved).toBeGreaterThanOrEqual(1);
+      const now = (await legal()) as string;
+      // The instant moved, a day earlier in UTC, to the same Thursday where each calendar reads it.
+      expect(now).not.toBe(was);
+      const day = (at: string, timeZone: string) =>
+        new Date(new Date(at).getTime() - 1).toLocaleDateString("en-CA", { timeZone });
+      expect(day(now, "Pacific/Auckland")).toBe(day(was, "America/New_York"));
+      const history = await h.run<{ items: { command: string; sentence: string }[] }>(
+        "get-case-history",
+        "admin",
+        { project_id: h.organization.projectId, case_id: c.id },
+      );
+      const recount = history.items.at(-1)?.sentence ?? "";
+      expect(recount).toMatch(/^The open deadlines were counted again/);
+      expect(recount).not.toContain("Legal review is now due");
+    });
   });
 
   it("sets and unsets the default reminders, audited each time, and refuses a negative cap", async () => {

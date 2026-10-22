@@ -1304,6 +1304,7 @@ describe("remind", () => {
     startedByActor: false,
     asking,
     onlyYou: false,
+    unreached: [],
     lastRemindedAt: null,
     ...extra,
   });
@@ -1349,6 +1350,12 @@ describe("remind", () => {
     expect(refused(s, yours, actors.kim)).toEqual({
       code: "remind-no-one",
       message: "Budget review waits only on you, so there is no one else to remind.",
+    });
+    // Waiting on an Actor that reads no notice, with no one to tell in its place, it names it.
+    const app = remindOf("budget", { asking: { actorIds: [], roles: [] }, unreached: ["sam"] });
+    expect(refused(s, app, actors.kim)).toEqual({
+      code: "remind-no-one",
+      message: "Budget review waits on Sam Lee, which no reminder reaches.",
     });
     const soon = remindOf("budget", { lastRemindedAt: at(9) });
     expect(refused(s, soon, actors.kim)).toEqual({
@@ -2157,6 +2164,32 @@ describe("start-case", () => {
     const low = startCase(input({ amount: 100 }, "2"), actors.ana, now);
     expect(low.after.requirements.find((r) => r.id === "legal")?.status).toBe("not_applicable");
     expect((low.entry.detail.opened ?? []).map((o) => o.requirement_id)).not.toContain("legal");
+  });
+
+  it("takes the Member an App filed for as the submitter separation of duties bars, and records them as acted for", () => {
+    // Budget review open at the start, its Finance pool holding Sam and Lee.
+    const open: ProcessDefinition = {
+      ...purchaseRequest,
+      requirements: purchaseRequest.requirements.map((r) =>
+        r.id === "budget" ? { ...r, dependsOn: [] } : r,
+      ),
+    };
+    const base = {
+      ...input({ amount: 30000 }, "4"),
+      definition: open,
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "lee"] },
+    };
+    const budget = (r: ReturnType<typeof startCase>) =>
+      r.after.requirements.find((x) => x.id === "budget");
+    const filed = startCase({ ...base, requestedFor: "sam" }, actors.kim, now);
+    expect(filed.state.submitterId).toBe("sam");
+    expect(filed.entry.onBehalfOf).toBe("sam");
+    expect(budget(filed)?.waitingOn).toEqual(["lee"]);
+    // Started for no one, whoever started it submits it and acts for no one else.
+    const own = startCase(base, actors.kim, now);
+    expect(own.state.submitterId).toBe("kim");
+    expect(own.entry.onBehalfOf).toBeUndefined();
+    expect(budget(own)?.waitingOn).toEqual(["sam", "lee"]);
   });
 
   it("records the end when nothing at all applies", () => {

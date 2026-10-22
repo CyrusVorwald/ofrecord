@@ -807,6 +807,7 @@ describe("how the engine writes", () => {
       refusals.reassignNotAllowed(name.actor, r),
       refusals.remindNoOne(r),
       refusals.remindOnlyYou(r),
+      refusals.remindUnreached(r, name.actor),
       refusals.remindTooSoon(r),
       refusals.remindNotAllowed(name.actor, r),
       refusals.closeBlocked([r], []),
@@ -833,8 +834,9 @@ describe("how the engine writes", () => {
     ];
     // not-eligible has a second and third sentence, for the Check Actor where no check may decide
     // and for an App the process does not name, separation-of-duties and reassign-barred one
-    // each for the person who submitted the case, and remind-no-one one for waiting only on you.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 5);
+    // each for the person who submitted the case, and remind-no-one two, for waiting only on you
+    // and on an Actor no reminder reaches.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 6);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -935,6 +937,7 @@ describe("how the engine writes", () => {
       ],
       ["remind-no-one", `${r} waits on no one, so there is no one to remind.`],
       ["remind-no-one", `${r} waits only on you, so there is no one else to remind.`],
+      ["remind-no-one", `${r} waits on ${name.actor}, which no reminder reaches.`],
       ["remind-too-soon", `You reminded about ${r} less than a day ago. Remind again tomorrow.`],
       [
         "remind-not-allowed",
@@ -1506,12 +1509,15 @@ describe("how the engine writes", () => {
       remindedWhom({ actor_ids: [], roles: ["Approver"] }, names.actors),
       remindedWhom({ actor_ids: [], roles: ["Approver", "Finance"] }, names.actors),
       remindedWhom({ actor_ids: ["sam", "kim"], roles: [] }, names.actors, "kim"),
+      // By name, whatever order the ids sort in.
+      remindedWhom({ actor_ids: ["sam", "kim"], roles: [] }, names.actors),
     ].map((w) => `Riley reminded ${w} about Budget review.`);
     expect(whom).toEqual([
       "Riley reminded Sam Lee and the Approver role about Budget review.",
       "Riley reminded the Approver role about Budget review.",
       "Riley reminded the Approver and Finance roles about Budget review.",
-      "Riley reminded Sam Lee and you about Budget review.",
+      "Riley reminded you and Sam Lee about Budget review.",
+      "Riley reminded Kim Chen and Sam Lee about Budget review.",
     ]);
     expectWritten(whom, [...sampleNames, ...Object.values(names.actors), "Riley", "Budget review"]);
   });
