@@ -11,7 +11,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useMemo, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
@@ -28,7 +28,7 @@ import { contextList } from "@/lib/context";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
-import { useOverflowEdges } from "@/lib/overflow-edges";
+import { selectedTabInView, useOverflowEdges, useSelectedInView } from "@/lib/overflow-edges";
 import { pageList } from "@/lib/pages";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
@@ -754,16 +754,17 @@ function CaseTabs({
   const navigate = useNavigate();
   const strip = useRef<HTMLDivElement>(null);
   const edges = useOverflowEdges(strip);
-  // The selected tab is in view on a phone, the strip scrolled to it, never cut at an edge (CP-8).
-  useEffect(() => {
-    strip.current
-      ?.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`)
-      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
-  }, [tab]);
+  // The selected tab is in view on a phone, never cut at an edge (CP-8): as the page opens, and
+  // once a tab is chosen.
+  useSelectedInView(strip);
+  const selectedInView = () => selectedTabInView(strip.current);
   return (
     <Tabs
       value={tab}
-      onValueChange={(value: string) => void showTab(navigate, value)}
+      onValueChange={(value: string) => {
+        void showTab(navigate, value);
+        requestAnimationFrame(selectedInView);
+      }}
       className="gap-4"
     >
       <TabsList
