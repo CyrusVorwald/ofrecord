@@ -263,6 +263,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     // The Admin reads the Organization's Party record, so only the Object refuses it.
     const party = await h.run<{ id: string }>("create-record", "admin", {
       object_id: h.organization.partyObjectId,
+      values: { name: "Wrong object party" },
     });
     const wrongObject = await failure(
       h.run("start-case", "admin", {

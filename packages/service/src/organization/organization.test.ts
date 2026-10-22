@@ -102,6 +102,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "get-import",
         "get-sign-in-settings",
         "get-start-checklist",
+        "list-attribute-uses",
         "list-exports",
         "list-hold-choices",
         "list-inbox-reminders",
