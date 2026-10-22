@@ -11,8 +11,9 @@ import {
   type QuerySubject,
 } from "@ofrecord/schemas/query";
 import { boundsOf, type QueryScalar, type ValueBounds } from "@ofrecord/schemas/query-match";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
-import { containing, textArray } from "../sql.ts";
+import { containing, textArray, uuidArray } from "../sql.ts";
 
 /**
  * The case query compiled to SQL (docs/api-surface.md, The case query): each condition becomes a
@@ -50,6 +51,11 @@ export interface SqlField extends QueryField {
   custom?(op: QueryOperator, value: unknown, env: QueryEnv): SQL;
   /** A Case filter over the row's Case: a Requirement's or a Decision's. */
   nested?: QuerySubject;
+  /**
+   * The one value as the uuid column it is, where `column` reads it as text: "any of" compares in
+   * the column's own type, so its index serves the filter.
+   */
+  uuid?(env: QueryEnv): SQL;
 }
 
 /** One value as a typed parameter of the field's kind. */
@@ -104,6 +110,11 @@ const listOf = (field: QueryField, value: unknown, env: QueryEnv) =>
 /** A positive condition over a field's values. */
 function positive(field: SqlField, op: QueryOperator, value: unknown, env: QueryEnv): SQL {
   if (field.custom) return field.custom(op, value, env);
+  if (field.uuid && op === "any_of") {
+    // A value that is no row's id matches none, so it is left out rather than cast.
+    const ids = listOf(field, value, env).filter(isRowId);
+    return sql`${field.uuid(env)} = ANY(${uuidArray(ids)})`;
+  }
   if (field.column) {
     const v = field.column(env);
     return op === "is_empty" ? sql`${v} IS NULL` : test(field, op, value, v, env);

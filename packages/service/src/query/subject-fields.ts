@@ -45,7 +45,7 @@ const requirementSql: Record<string, FieldSql> = {
   // As the last history entry says it, now as at an earlier instant: the projection stores a
   // blocked requirement as open, and leaves one open when its case ends (ended, in the glossary).
   status: { column: (env) => sql`COALESCE((${statusAt(env, sql`cr`)}), cr.status)` },
-  process: column(sql`c.process_id::text`),
+  process: { ...column(sql`c.process_id::text`), uuid: () => sql`c.process_id` },
   opened: column(sql`cr.opened_at`),
   due: column(sql`cr.due_at`),
   closed: { column: closedAt },
@@ -68,9 +68,12 @@ const decisionSql: Record<string, FieldSql> = {
   outcome: column(sql`d.outcome`),
   effect: column(sql`d.effect`),
   requirement: column(sql`cr.requirement_id`),
-  process: column(sql`c.process_id::text`),
-  decided_by: column(sql`d.actor_id::text`),
-  on_behalf_of: column(sql`d.on_behalf_of_actor_id::text`),
+  process: { ...column(sql`c.process_id::text`), uuid: () => sql`c.process_id` },
+  decided_by: { ...column(sql`d.actor_id::text`), uuid: () => sql`d.actor_id` },
+  on_behalf_of: {
+    ...column(sql`d.on_behalf_of_actor_id::text`),
+    uuid: () => sql`d.on_behalf_of_actor_id`,
+  },
   decided: column(sql`d.occurred_at`),
   how_identified: column(sql`d.identification_method`),
   channel: column(sql`d.channel`),

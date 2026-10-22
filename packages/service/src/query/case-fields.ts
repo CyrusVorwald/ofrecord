@@ -128,8 +128,8 @@ const linkedAt = (env: QueryTime) =>
   }`;
 
 const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
-  process: { column: () => sql`c.process_id::text` },
-  process_version: { column: (env) => sql`${versionAt(env)}::text` },
+  process: { column: () => sql`c.process_id::text`, uuid: () => sql`c.process_id` },
+  process_version: { column: (env) => sql`${versionAt(env)}::text`, uuid: versionAt },
   state: {
     // The value an Insight slices by (wave 6); a filter is answered by `custom`.
     column: stateAt,
@@ -179,9 +179,9 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
         sql`EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND ${unattendedAt(env.asOf ? env.at : undefined)})`,
     ),
   },
-  started_by: { column: () => sql`${starterOf(sql`c`)}::text` },
+  started_by: { column: () => sql`${starterOf(sql`c`)}::text`, uuid: () => starterOf(sql`c`) },
   following: { custom: yesNo((env) => sql`(c.id IN ${followedCases(env.me)})`) },
-  record: { column: () => sql`c.record_id::text` },
+  record: { column: () => sql`c.record_id::text`, uuid: () => sql`c.record_id` },
   party: { custom: perValue(naming, () => sql`false`) },
   context: {
     valueSet: (env) => ({
