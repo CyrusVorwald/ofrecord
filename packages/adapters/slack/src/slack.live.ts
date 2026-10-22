@@ -2,9 +2,10 @@
  * The hand-run live check of the Slack adapter (ADR 0006, section 7): run before a profile selects
  * it and when its version is raised, never in CI, by `pnpm adapter-contracts:live`. With a test
  * workspace's bot token it opens a conversation with one person, posts a card there, and rewrites
- * it, then writes every exchange it made, credentials redacted, to `exchanges/chat.recorded.json`,
- * which the replay test then reads in place of Slack's published examples. Record the run, with the
- * adapter's version, in DECISIONS.md.
+ * it. It writes every exchange it made to `exchanges/chat.recorded.json`, with credentials and
+ * people redacted and the person's id swapped for a placeholder, and refuses a file that still
+ * holds the token or the id. The replay test then reads it in place of Slack's published examples.
+ * Record the run, with the adapter's version, in DECISIONS.md.
  *
  * The bot token needs the `chat:write` and `im:write` scopes.
  */
@@ -23,7 +24,9 @@ const env = liveEnvironment(["OFRECORD_LIVE_SLACK_BOT_TOKEN", "OFRECORD_LIVE_SLA
 it("posts a card to a real person on Slack and rewrites it, and records the exchanges", async () => {
   const exchanges: Exchange[] = [];
   // Before the adapter is imported, so every call it makes goes through the recording.
-  globalThis.fetch = recordingFetch(globalThis.fetch, exchanges);
+  globalThis.fetch = recordingFetch(globalThis.fetch, exchanges, {
+    [env.OFRECORD_LIVE_SLACK_USER]: "U00000000",
+  });
   const { slackChat } = await import("./slack.ts");
   const host = slackHost("slack.com");
   const chat = slackChat({
@@ -47,14 +50,18 @@ it("posts a card to a real person on Slack and rewrites it, and records the exch
   );
   expect(posted.messageId).toMatch(/^\d+\.\d+$/);
   await chat.update(posted, { ...card, summary: "OfRecord's live check passed." }, access);
-  writeExchanges(new URL("./exchanges/chat.recorded.json", import.meta.url), {
-    vendor: "Slack Web API",
-    source: {
-      kind: "recorded",
-      at: new Date().toISOString().slice(0, 10),
-      adapter: "slack slackChat",
+  writeExchanges(
+    new URL("./exchanges/chat.recorded.json", import.meta.url),
+    {
+      vendor: "Slack Web API",
+      source: {
+        kind: "recorded",
+        at: new Date().toISOString().slice(0, 10),
+        adapter: "slack slackChat",
+      },
+      hosts: { slack: new URL(host.api).origin },
+      exchanges,
     },
-    hosts: { slack: new URL(host.api).origin },
-    exchanges,
-  });
+    env,
+  );
 }, 60_000);
