@@ -103,7 +103,8 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     const version = page.getByRole("region", { name: "Version 1" });
     await expect(version).toContainText(holds);
-    await expect(version).toContainText(unverified);
+    // Separation of duties is counted against today's members, not left unverified (AU-8).
+    await expect(version).not.toContainText(unverified);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }
