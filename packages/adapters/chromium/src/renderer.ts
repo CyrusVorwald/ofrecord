@@ -30,6 +30,13 @@ export interface ChromiumPdfRendererOptions {
   closeTimeoutMs?: number;
   /** How long a render may wait for the renders before it. Default `timeoutMs`. */
   queueTimeoutMs?: number;
+  /**
+   * Chromium's own OS sandbox, on unless set false. A host that cannot give it one (a container
+   * with no user namespaces and no seccomp profile that allows them) turns it off, and its
+   * deployment says so: the page holds text people wrote, and the sandbox is the layer that keeps a
+   * renderer bug from running with the worker's privileges.
+   */
+  sandbox?: boolean;
   /** Starts the browser; playwright-core's `chromium.launch` unless a test gives its own. */
   launch?: (options: LaunchOptions) => Promise<Browser>;
 }
@@ -52,6 +59,9 @@ const HARDENING_ARGS = [
   "--disable-client-side-phishing-detection",
   "--metrics-recording-only",
   "--mute-audio",
+  // Shared memory in a temporary file, not /dev/shm, which a container holds to 64 MB by default,
+  // so a long Audit package does not crash the renderer.
+  "--disable-dev-shm-usage",
   "--proxy-server=127.0.0.1:9",
   "--proxy-bypass-list=<-loopback>",
 ] as const;
@@ -121,6 +131,8 @@ export function chromiumPdfRenderer(options: ChromiumPdfRendererOptions = {}): P
         headless: true,
         ...(options.executablePath ? { executablePath: options.executablePath } : {}),
         args: [...HARDENING_ARGS],
+        // playwright-core turns the sandbox off unless asked (`--no-sandbox`).
+        chromiumSandbox: options.sandbox ?? true,
         timeout: options.launchTimeoutMs ?? DEFAULT_LAUNCH_TIMEOUT_MS,
         handleSIGINT: false,
         handleSIGTERM: false,
