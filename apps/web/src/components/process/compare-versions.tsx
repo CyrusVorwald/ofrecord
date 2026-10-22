@@ -67,6 +67,7 @@ export function CompareVersions({
       <Select
         id="compare-with"
         label="Compare with"
+        hideLabel
         className="max-w-60"
         value={other.id}
         onChange={setChosen}

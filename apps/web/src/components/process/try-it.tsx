@@ -161,6 +161,7 @@ function SampleFacts({
         void form.handleSubmit();
       }}
     >
+      <p className="text-xs text-muted-foreground">Tried as a case you start.</p>
       {fields.length ? (
         fields.map((f) => (
           <ValueControl
@@ -300,6 +301,6 @@ function Answer({ tried, stale }: { tried: Tried; stale: boolean }) {
 const TriedGroup = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="flex flex-col gap-1">
     <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-    <ul className="flex list-disc flex-col gap-1.5 pl-5">{children}</ul>
+    <ul className="flex flex-col gap-2">{children}</ul>
   </div>
 );
