@@ -9,7 +9,7 @@ import {
   textOf,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
-import { type GraphToken, graphReader, listOf } from "./graph.ts";
+import { type GraphToken, graphReader, listOf, pages } from "./graph.ts";
 
 /**
  * Teams messages as context (ADR 0014, section 7), read only, with the app's own token in the
@@ -40,7 +40,9 @@ export interface GraphTeamsMessagesOptions {
   homeTenant?: string;
 }
 
-const REPLIES_MAX = 50;
+/** A thread's replies, 50 a page (Graph's most), to four pages. */
+const REPLIES_PAGE = 50;
+const REPLIES_PAGES = 4;
 const TEXT_MAX = 100_000;
 const TITLE_MAX = 300;
 const TITLE_WORDS = 80;
@@ -266,7 +268,13 @@ export function teamsReader(graph: ReturnType<typeof graphReader>) {
       return teamsCandidate(place, false, m ? [m] : []);
     }
     const root = of(await graph.get(token, post));
-    const replies = listOf((await graph.get(token, `${post}/replies?$top=${REPLIES_MAX}`)).value)
+    const listed = await pages(
+      (link) => graph.get(token, link),
+      graph.root,
+      `${post}/replies?$top=${REPLIES_PAGE}`,
+      REPLIES_PAGES,
+    );
+    const replies = listed
       .map(of)
       .filter((m): m is TeamsMessage => m !== null)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));

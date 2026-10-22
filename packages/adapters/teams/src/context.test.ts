@@ -211,7 +211,7 @@ describe("outlook mail", () => {
     fresh();
     const { outlook, grant } = await grantFor("reviewer@example.com");
     asked.length = 0;
-    const thread = await outlook.fetch({ externalId: ROOT, access: { grant } });
+    const thread = await outlook.fetch({ account: null, externalId: ROOT, access: { grant } });
     expect(thread?.attachments?.length).toBeGreaterThan(0);
     expect(asked.filter((p) => p.endsWith("/attachments"))).toEqual([]);
   });

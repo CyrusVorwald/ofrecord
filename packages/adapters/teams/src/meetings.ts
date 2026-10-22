@@ -20,7 +20,7 @@ import {
 } from "@ofrecord/ports";
 import { z } from "zod";
 import type { TeamsCloud } from "./cloud.ts";
-import { listOf } from "./graph.ts";
+import { listOf, pages } from "./graph.ts";
 import { graphTokens, withToken } from "./token.ts";
 
 /**
@@ -47,6 +47,8 @@ export interface GraphMeetingsOptions {
 }
 
 const WHO = "Microsoft Graph API";
+/** A meeting's transcripts are read to five pages: a meeting rarely has more than one. */
+const TRANSCRIPT_PAGES = 5;
 /** Unattributed WebVTT, which Graph serves when the tenant turned speaker attribution off. */
 const UNATTRIBUTED = "application/vnd.microsoft.graph.transcript+text";
 
@@ -175,7 +177,9 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
       ...(request.headers as Record<string, string> | undefined),
     },
   });
-  const url = (path: string) => `${cloud.graph}/v1.0/${path}`;
+  const root = `${cloud.graph}/v1.0/`;
+  /** A path under `v1.0/`, or a next link Graph gave, which `pages` holds to that host. */
+  const url = (path: string) => (path.startsWith(root) ? path : `${root}${path}`);
 
   /** One call to Graph in the tenant, its JSON; a 401 drops the token and asks once more. */
   const call = (tenantId: string, path: string, request: RequestInit = {}) =>
@@ -216,8 +220,13 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
     },
 
     async transcripts(ref) {
-      const listed = await call(ref.tenantId, `${meetingPath(ref)}/transcripts`);
-      return listOf(listed.value)
+      const listed = await pages(
+        (link) => call(ref.tenantId, link),
+        root,
+        `${meetingPath(ref)}/transcripts`,
+        TRANSCRIPT_PAGES,
+      );
+      return listed
         .map((t) => ({
           id: String(t.id),
           createdAt: textOf(t.createdDateTime) ?? "",
