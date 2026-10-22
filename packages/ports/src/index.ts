@@ -76,6 +76,7 @@ export {
   type IdentityErrorCode,
   isFinal,
   isPortError,
+  ModelRefusal,
   PortError,
   type PortErrorCode,
   ProviderRefusal,

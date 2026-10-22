@@ -309,6 +309,8 @@ describe("claude model", () => {
     expect(messages()).toHaveLength(1);
     expect(isPortError(error, "refused"), String(error)).toBe(true);
     expect(error.message).toBe("The Claude API refused to answer.");
+    // The category Anthropic names, so the evaluation set counts refusals by it; never its words.
+    expect(error).toMatchObject({ category: "cyber" });
   });
 
   it.each(["max-tokens", "pause-turn", "context-window"])(
