@@ -24,6 +24,12 @@ let script: Response[] = [];
 /** The tenant key service's answers for the outage test, in order; the fake's otherwise. */
 let keyScript: Response[] = [];
 
+/** The scripted answer for a path, when the test scripted one. */
+const scriptedFor = (url: string) => {
+  if (url.includes("/graph/")) return script.shift();
+  return url.includes("/discovery/") ? keyScript.shift() : undefined;
+};
+
 beforeAll(async () => {
   let surface: ((r: Request) => Promise<Response>) | undefined;
   server = createServer(async (req: IncomingMessage, res) => {
@@ -35,11 +41,7 @@ beforeAll(async () => {
       headers: req.headers as Record<string, string>,
       ...(body && req.method !== "GET" ? { body } : {}),
     });
-    const scripted = req.url?.includes("/graph/")
-      ? script.shift()
-      : req.url?.includes("/discovery/")
-        ? keyScript.shift()
-        : undefined;
+    const scripted = scriptedFor(req.url ?? "");
     const answered =
       scripted ?? (surface ? await surface(request) : new Response(null, { status: 404 }));
     res.writeHead(answered.status, Object.fromEntries(answered.headers));
