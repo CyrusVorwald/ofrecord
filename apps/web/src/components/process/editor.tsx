@@ -9,7 +9,12 @@ import { ErrorMessage } from "@/components/error-message";
 import { Select, TextareaField } from "@/components/fields";
 import { Section } from "@/components/section";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
-import { useSaveRefusal, useVersionDraft, VersionEditor } from "@/components/version-editor";
+import {
+  useAskedRestore,
+  useSaveRefusal,
+  useVersionDraft,
+  VersionEditor,
+} from "@/components/version-editor";
 import { ApiError } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -32,7 +37,6 @@ import {
   stackOf,
 } from "@/lib/process-draft";
 import { formList, type Project } from "@/lib/tables";
-import { restoreId } from "@/lib/version-drafts";
 import { useWrite } from "@/lib/writes";
 import { DocumentChecks, FormChecks, problemAction, reachTarget } from "./check-stack";
 import { DefinitionView } from "./definition-view";
@@ -44,15 +48,28 @@ import { AddRequirementButton, RequirementCard } from "./requirement-card";
 import { ProcessImpact } from "./requirement-settings";
 import { TryIt } from "./try-it";
 
+/** The editor, once a restore the address names has been asked about where a draft is kept. */
+export function EditProcess({ project, slug, restore, replace }: EditProcessProps) {
+  const { restore: asked, question } = useAskedRestore(
+    "process",
+    useProcess(project, slug).process.id,
+    restore,
+    replace === true,
+  );
+  return question || <ProcessEditor project={project} slug={slug} restore={asked} />;
+}
+
 /** The editor's page: the process by its slug, and an earlier version's number to restore (AU-3). */
 interface EditProcessProps {
   project: Project;
   slug: string;
   restore?: number | undefined;
+  /** The version page already asked before replacing a kept draft. */
+  replace?: boolean | undefined;
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-export function EditProcess({ project, slug, restore }: EditProcessProps) {
+function ProcessEditor({ project, slug, restore }: EditProcessProps) {
   const navigate = useNavigate();
   const online = useOnline();
   const focusOn = useFocusOn();
@@ -78,7 +95,7 @@ export function EditProcess({ project, slug, restore }: EditProcessProps) {
     versions,
     definitionOf,
     save,
-    restoreId(versions, process.current_version_id, restore),
+    restore,
   );
   const { value: definition, base, changed } = draft;
   // An edit answers a refused save, which the check judges again as the draft stands.
@@ -357,14 +374,15 @@ export function EditProcess({ project, slug, restore }: EditProcessProps) {
                   (reason || draft.newer !== undefined ? "" : "You can save now."))}
             </p>
           </section>
-          {!refusal && (
-            <TryIt
-              projectId={project.id}
-              objectId={process.object_id}
-              processId={process.id}
-              definition={definition}
-            />
-          )}
+          <TryIt
+            projectId={project.id}
+            projectSlug={project.slug}
+            objectId={process.object_id}
+            processId={process.id}
+            definition={definition}
+            refusal={refusal}
+            blocking={blocking.length}
+          />
         </div>
       }
     />

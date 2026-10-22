@@ -7,13 +7,18 @@ import { ErrorMessage } from "@/components/error-message";
 import { problemAt, TextareaField, TextField } from "@/components/fields";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
 import { TextDiff } from "@/components/text-diff";
-import { useSaveRefusal, useVersionDraft, VersionEditor } from "@/components/version-editor";
+import {
+  useAskedRestore,
+  useSaveRefusal,
+  useVersionDraft,
+  VersionEditor,
+} from "@/components/version-editor";
 import { focusShown } from "@/lib/focus";
 import { formatDate, utcDay } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { sameDefinition } from "@/lib/process-draft";
 import type { PolicyVersion, Project } from "@/lib/tables";
-import { keptDraftList, type PolicyDraft, restoreId, VERSION_PLACE } from "@/lib/version-drafts";
+import { keptDraftList, type PolicyDraft, VERSION_PLACE } from "@/lib/version-drafts";
 import { useWrite } from "@/lib/writes";
 import { useCitingRequirements, usePolicy } from "./policy-page";
 
@@ -50,6 +55,28 @@ const draftOf = (version: PolicyVersion | undefined): PolicyDraft => ({
   source_url: version?.source_url ?? "",
 });
 
+/** The editor, once a restore the address names has been asked about where a draft is kept. */
+export function EditPolicy({
+  project,
+  slug,
+  restore,
+  replace,
+}: {
+  project: Project;
+  slug: string;
+  restore?: number | undefined;
+  /** The version page already asked before replacing a kept draft. */
+  replace?: boolean | undefined;
+}) {
+  const { restore: asked, question } = useAskedRestore(
+    "policy",
+    usePolicy(project, slug).policy.id,
+    restore,
+    replace === true,
+  );
+  return question || <PolicyEditor project={project} slug={slug} restore={asked} />;
+}
+
 /**
  * A policy's next version (docs/client-architecture.md, Policies; wave 7, AUT-X3) in the shared
  * version editor, as a process's and a form's are: its text, prefilled with the version in force
@@ -60,7 +87,7 @@ const draftOf = (version: PolicyVersion | undefined): PolicyDraft => ({
  * so one saved since is refused with the newer version's notice. A reader who may not save is told
  * why.
  */
-export function EditPolicy({
+function PolicyEditor({
   project,
   slug,
   restore,
@@ -86,7 +113,7 @@ export function EditPolicy({
     versions,
     starts,
     save,
-    restoreId(versions, policy.current_version_id, restore),
+    restore,
   );
   const cited = useCitingRequirements(project, policy.slug);
   useTodayForAKeptDay(draft);

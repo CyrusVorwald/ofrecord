@@ -4,12 +4,16 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AddButton, cardFocus, useCardStack } from "@/components/card-stack";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
-import { useSaveRefusal, useVersionDraft, VersionEditor } from "@/components/version-editor";
+import {
+  useAskedRestore,
+  useSaveRefusal,
+  useVersionDraft,
+  VersionEditor,
+} from "@/components/version-editor";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { addField, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
 import { keys } from "@/lib/keys";
 import type { Project } from "@/lib/tables";
-import { restoreId } from "@/lib/version-drafts";
 import { useWrite } from "@/lib/writes";
 import { FieldCard, type FormEditing } from "./field-card";
 import { useForm } from "./form-page";
@@ -17,11 +21,33 @@ import { FormPreview, UNNAMED } from "./form-preview";
 
 const starter: FormSchema = { schemaVersion: 1, fields: [] };
 
+/** The editor, once a restore the address names has been asked about where a draft is kept. */
+export function EditForm({
+  project,
+  slug,
+  restore,
+  replace,
+}: {
+  project: Project;
+  slug: string;
+  restore?: number | undefined;
+  /** The version page already asked before replacing a kept draft. */
+  replace?: boolean | undefined;
+}) {
+  const { restore: asked, question } = useAskedRestore(
+    "form",
+    useForm(project, slug).form.id,
+    restore,
+    replace === true,
+  );
+  return question || <FormEditor project={project} slug={slug} restore={asked} />;
+}
+
 /**
  * The draft of a form's next version as field cards beside its preview (docs/client-architecture.md,
  * Forms), kept and based as the process editor's draft is; a 400 opens the first card it marks.
  */
-export function EditForm({
+function FormEditor({
   project,
   slug,
   restore,
@@ -45,7 +71,7 @@ export function EditForm({
     versions,
     (id) => versions.find((v) => v.id === id)?.schema ?? starter,
     save,
-    restoreId(versions, form.current_version_id, restore),
+    restore,
   );
   const { value: schema, change } = draft;
   // Every slug a version has held: a saved field keeps its own, and a new one takes none of them.

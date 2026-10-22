@@ -2,7 +2,6 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import type { Fact } from "@/components/facts";
@@ -15,6 +14,7 @@ import { textLink } from "@/components/tab-link";
 import { TextDiff } from "@/components/text-diff";
 import { OtherDrafts, useDefines, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import { restoredFacts, VersionSection, VersionsList } from "@/components/versions-list";
+import { useCompareWith } from "@/lib/compare-with";
 import { formatDate, utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { citingRequirements } from "@/lib/policies";
@@ -268,15 +268,11 @@ function VersionChanges({
   version: PolicyVersion;
   versions: PolicyVersion[];
 }) {
-  const others = [...versions]
-    .filter((v) => v.id !== version.id)
-    .sort((a, b) => b.version_number - a.version_number);
-  const [chosen, setChosen] = useState(
-    versions.find((v) => v.version_number === version.version_number - 1)?.id,
+  const { others, other, choose, older, newer } = useCompareWith(
+    versions,
+    version,
+    versions.find((v) => v.version_number === version.version_number - 1),
   );
-  const other = others.find((v) => v.id === chosen);
-  const [older, newer] =
-    other && other.version_number > version.version_number ? [version, other] : [other, version];
   return (
     <Section
       title={
@@ -292,10 +288,10 @@ function VersionChanges({
           id="compare-with"
           label="Compare with"
           className="max-w-60"
-          value={chosen ?? ""}
-          onChange={(id) => setChosen(id || undefined)}
+          value={other?.id ?? ""}
+          onChange={(id) => choose(id || undefined)}
         >
-          {!chosen && <NativeSelectOption value="">Choose a version</NativeSelectOption>}
+          {!other && <NativeSelectOption value="">Choose a version</NativeSelectOption>}
           {selectOptions(
             others.map((v): [string, string] => [v.id, `Version ${v.version_number}`]),
           )}
@@ -332,11 +328,11 @@ export function PolicyVersionPage({
     id: policy.id,
     number,
     editable: editable && version.id !== policy.current_version_id,
-    open: () =>
+    open: (replace) =>
       void navigate({
         to: "/projects/$projectSlug/policies/$policySlug/edit",
         params,
-        search: { restore: number },
+        search: { restore: number, ...(replace ? { asked: true as const } : {}) },
       }),
   });
   return (

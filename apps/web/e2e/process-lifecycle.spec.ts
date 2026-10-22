@@ -1,6 +1,6 @@
 import type { TestInfo } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { processIdOf } from "./support/drafts.ts";
+import { processIdOf, untilKept } from "./support/drafts.ts";
 import { closed, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
@@ -49,7 +49,9 @@ test.describe("a process's lifecycle", () => {
 
       await page.goto(`/projects/${slug}/processes/purchase-request/versions/1`);
       const compare = page.getByRole("region", { name: "Compare" });
-      await expect(compare.getByRole("combobox", { name: "Compare with" })).toHaveValue(/.+/);
+      await expect(
+        compare.getByRole("combobox", { name: "Compare with" }).locator("option:checked"),
+      ).toHaveText("Version 2 (current)");
       await expect(compare).toContainText("From version 1 to version 2");
       await expect(compare).toContainText("The description of the process changed.");
       expect(await axe(page)).toEqual([]);
@@ -86,14 +88,18 @@ test.describe("a process's lifecycle", () => {
 
       await more.click();
       await page.getByRole("menuitem", { name: "Archive" }).click();
-      await expect(page.getByText(/^Archived on .*No new case starts under it/)).toBeVisible();
+      await expect(
+        page
+          .getByRole("status")
+          .filter({ hasText: /^Archived by Avery Admin on .*No new case starts under it/ }),
+      ).toBeVisible();
       // The archive's own toast, beside the rename's, each with its Undo.
       await page
         .getByText(`Archived Purchases ${run}`, { exact: true })
         .locator("xpath=ancestor::*[.//button[normalize-space()='Undo']][1]")
         .getByRole("button", { name: "Undo" })
         .click();
-      await expect(page.getByText(/^Archived on /)).toBeHidden();
+      await expect(page.getByRole("status").filter({ hasText: /^Archived by / })).toHaveCount(0);
 
       await more.click();
       await page.getByRole("menuitem", { name: "Archive" }).click();
@@ -103,7 +109,7 @@ test.describe("a process's lifecycle", () => {
       await processes.getByRole("button", { name: "Archived (1)" }).click();
       await processes.getByRole("link", { name: new RegExp(`Purchases ${run}`) }).click();
       await page.getByRole("button", { name: "Restore" }).click();
-      await expect(page.getByText(/^Archived on /)).toBeHidden();
+      await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: /^More actions for / }).click();
       await page.getByRole("menuitem", { name: "Duplicate" }).click();
@@ -139,11 +145,56 @@ test.describe("a process's lifecycle", () => {
       await tryIt.getByRole("textbox", { name: /^Amount/ }).fill("900");
       await tryIt.getByRole("button", { name: "Try" }).click();
       await expect(tryIt).toContainText("Legal review does not apply because Amount is 900");
+      // Past cases: the project has none closed yet, and the replay says so.
+      await tryIt.getByRole("radio", { name: "Past cases" }).check();
+      await tryIt.getByRole("button", { name: "Replay" }).click();
+      await expect(tryIt).toContainText("This process has no closed case to replay.");
       expect(await axe(page)).toEqual([]);
       // Nothing was saved: the process is still on version 1, and Save has nothing to save.
       await expect(page.getByRole("button", { name: "Save as version 2" })).toHaveAttribute(
         "aria-disabled",
         "true",
+      );
+    });
+  });
+
+  test("an earlier version's Edit from this version asks before it replaces a kept draft", async ({
+    page,
+    signedIn,
+  }, testInfo) => {
+    const run = marker();
+    await inOwnProject(signedIn, testInfo, `Replace ${run}`, async (admin, slug) => {
+      const project = await projectId(admin.ctx, slug);
+      const processId = await processIdOf(admin.ctx, slug);
+      const calls = api(admin.ctx);
+      const [v1] = (
+        await calls.get<{ items: { definition: Record<string, unknown> }[] }>(
+          `/api/v1/projects/${project}/processes/${processId}/versions`,
+        )
+      ).items;
+      await calls.post(`/api/v1/projects/${project}/processes/${processId}/versions`, {
+        definition: { ...v1?.definition, description: "A second version." },
+      });
+      // A draft kept on the server.
+      await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+      await page.getByRole("textbox", { name: "Description" }).fill("Kept, not saved.");
+      await untilKept(admin.ctx, `process_id=${processId}`);
+
+      await page.goto(`/projects/${slug}/processes/purchase-request/versions/1`);
+      const edit = page.getByRole("button", { name: "Edit from this version" });
+      await expect(edit).toBeEnabled();
+      await edit.click();
+      await expect(
+        page.getByText(
+          "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
+        ),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+      await page.getByRole("button", { name: "Replace draft" }).click();
+      await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
+      await expect(page.getByText("Restored from version 1.")).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Description" })).not.toHaveValue(
+        "Kept, not saved.",
       );
     });
   });

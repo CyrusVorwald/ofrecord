@@ -404,11 +404,11 @@ export function VersionPage({
     id: process.id,
     number,
     editable: earlier && editable,
-    open: () =>
+    open: (replace) =>
       void navigate({
         to: "/projects/$projectSlug/processes/$processSlug/edit",
         params,
-        search: { restore: number },
+        search: { restore: number, ...(replace ? { asked: true as const } : {}) },
       }),
   });
   return (

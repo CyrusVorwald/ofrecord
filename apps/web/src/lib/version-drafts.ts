@@ -115,16 +115,16 @@ export const otherDrafts = (kind: Kind, id: string) => {
 
 /**
  * What an editor's address may carry (wave 7, AU-3): `restore`, the number of an earlier version
- * to open the draft as, which the editor takes once and drops from the address.
+ * to open the draft as, which the editor takes once and drops from the address, and `asked`, set
+ * by a version's page that already asked before replacing a kept draft.
  */
-export const restoreSearch = (search: Record<string, unknown>): { restore?: number } => {
+export const restoreSearch = (
+  search: Record<string, unknown>,
+): { restore?: number; asked?: true } => {
   const n = Number(search.restore);
-  return Number.isInteger(n) && n > 0 ? { restore: n } : {};
+  if (!(Number.isInteger(n) && n > 0)) return {};
+  // `asked`: the version's page already asked before replacing a kept draft.
+  return search.asked === true || search.asked === "true"
+    ? { restore: n, asked: true }
+    : { restore: n };
 };
-
-/** The id of the earlier version `number` names, to restore; none for the current one or no such. */
-export const restoreId = (
-  versions: readonly { id: string; version_number: number }[],
-  current: string | null,
-  number: number | undefined,
-) => versions.find((v) => v.version_number === number && v.id !== current)?.id;

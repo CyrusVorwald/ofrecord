@@ -4,6 +4,7 @@ import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
+import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, TextField, useProblems } from "@/components/fields";
@@ -28,6 +29,8 @@ export interface DefinitionHeader {
   name: string;
   slug: string;
   archived_at: string | null;
+  /** Who archived it, which its line names (review S9). */
+  archived_by_actor_id?: string | null | undefined;
 }
 
 /** What each kind's archive stops, said under its heading while it is archived. */
@@ -64,9 +67,11 @@ export function useEditFromVersion({
   id: string;
   number: number;
   editable: boolean;
-  open: () => void;
+  /** Opens the editor; `replace`, once a kept draft was asked about. */
+  open: (replace: boolean) => void;
 }): { action: ReactNode; confirm: ReactNode } {
-  const kept = useQuery({ ...keptDraftList(kind, id), enabled: editable }).data?.items;
+  const read = useQuery({ ...keptDraftList(kind, id), enabled: editable });
+  const kept = read.data?.items;
   const [asking, setAsking] = useState(false);
   const focusOn = useFocusOn();
   if (!editable) return { action: null, confirm: null };
@@ -77,8 +82,10 @@ export function useEditFromVersion({
         variant="outline"
         touch
         aria-expanded={asking || undefined}
+        // Until the kept draft is read, a press could replace it without asking (review nit).
+        disabled={read.isPending}
         onClick={() => {
-          if (!keepsDraft(kept)) return open();
+          if (!keepsDraft(kept)) return open(false);
           setAsking(true);
           focusOn("replace-draft-cancel");
         }}
@@ -91,7 +98,7 @@ export function useEditFromVersion({
         text={`Your draft will be replaced with version ${number}. Its unsaved changes will be lost.`}
         action="Replace draft"
         cancelId="replace-draft-cancel"
-        onConfirm={open}
+        onConfirm={() => open(true)}
         onCancel={() => {
           setAsking(false);
           focusOn("edit-from-version");
@@ -154,7 +161,14 @@ export function useDefinitionLifecycle({
         {row.archived_at && (
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p>
-              Archived on {formatDate(row.archived_at)}. {stops[kind]}
+              Archived
+              {row.archived_by_actor_id && (
+                <>
+                  {" by "}
+                  <ActorName id={row.archived_by_actor_id} />
+                </>
+              )}{" "}
+              on {formatDate(row.archived_at)}. {stops[kind]}
             </p>
             {editable && (
               <CommandButton

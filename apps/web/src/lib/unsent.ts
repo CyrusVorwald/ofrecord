@@ -229,10 +229,11 @@ export function useUnsentText(
         : was,
     );
   };
-  const keep = (value: string) => {
+  /** Keeps `value` a second after the last change, or at once when `now`, as a restore is (AU-3). */
+  const keep = (value: string, now = false) => {
     setText(value);
     remember(value);
-    if (slot) change(slot, value, UNSENT_DELAY_MS);
+    if (slot) change(slot, value, now ? 0 : UNSENT_DELAY_MS);
   };
   const clear = () => {
     setText("");
