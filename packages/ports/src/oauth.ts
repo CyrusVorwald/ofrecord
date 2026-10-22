@@ -3,7 +3,8 @@ import { type Answered, vendorClient } from "./fetch.ts";
 import { isJsonObject, type JsonObject } from "./json.ts";
 
 /**
- * The authorization code flow with PKCE every calendar adapter signs a person in with (RFC 6749,
+ * The delegated sign-in helpers: the authorization code flow with PKCE every adapter that reads as
+ * a person signs them in with, a calendar's and a context connector's alike (RFC 6749,
  * RFC 7636), kept here because adapters may not import each other: the address the browser goes
  * to, a token request with its refusals told apart, and the claims of the ID token the token
  * endpoint answered over TLS, which is therefore not checked again.
