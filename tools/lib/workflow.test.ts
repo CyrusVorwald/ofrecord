@@ -38,7 +38,7 @@ jobs:
           pnpm a
           pnpm b
       - run: go run . fixture.yaml .
-        working-directory: docs/research/authz
+        working-directory: tools/example
       - if: failure()
         run: docker compose logs
       - uses: some/other-action@v1
@@ -186,7 +186,7 @@ describe("planWorkflow", () => {
   });
 
   it("carries the working directory and the job's needs", () => {
-    assert.equal(steps[4]?.cwd, "docs/research/authz");
+    assert.equal(steps[4]?.cwd, "tools/example");
     assert.deepEqual(steps.at(-1)?.needs, ["checks"]);
     assert.deepEqual(steps[2]?.needs, []);
   });
@@ -202,7 +202,7 @@ describe("planWorkflow", () => {
 describe("the repository's workflow", () => {
   const steps = planWorkflow(
     readFileSync(".github/workflows/ci.yml", "utf8"),
-    ["checks", "e2e", "oracle"],
+    ["checks", "e2e"],
     databases,
     (action) => readFileSync(join(action, "action.yml"), "utf8"),
   );
@@ -284,7 +284,6 @@ describe("planLocal", () => {
     here: false,
     noCache: false,
     cacheDir: "/shared",
-    hasGo: true,
   };
   const plan = (over: Partial<LocalRun> = {}) => planLocal(sample, readAction, { ...run, ...over });
 

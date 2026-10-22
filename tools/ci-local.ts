@@ -8,8 +8,7 @@
  * `DATABASE_URL`, as CI does: its tests use it only to reach the cluster and each makes a database
  * of its own, so the test results hash the same in every worktree. The browser tests run against
  * the slot's `<db>_e2e`, dropped and created again first, then migrated and seeded by the
- * workflow's own steps. Runner-only steps are skipped and listed with the reason; the oracle
- * job runs when `go` is installed. A failed step runs once more on its own, and the summary marks
+ * workflow's own steps. Runner-only steps are skipped and listed with the reason. A failed step runs once more on its own, and the summary marks
  * each step pass, fail, flaky (failed, then passed alone), or skipped. Exits 1 on any failure that
  * is not flaky. The checkout is removed when every step passed, and kept, with its path printed,
  * when one did not.
@@ -118,7 +117,6 @@ const steps = planLocal(
     noCache: flags["no-cache"] === true,
     /** Turbo's cache, shared by the gate's runs in every worktree (tools/lib/step-env.ts). */
     cacheDir: turboCacheDir(process.env, homedir()),
-    hasGo: spawnSync("go", ["version"], { stdio: "ignore" }).status === 0,
   },
 );
 
