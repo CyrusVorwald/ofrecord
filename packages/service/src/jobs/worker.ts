@@ -20,6 +20,10 @@ import {
   recordFailureOnce,
   recordJobFailure,
 } from "./record-failure.ts";
+import { retryOf } from "./retry.ts";
+
+/** A failed attempt: its error as stored, and whether and when it is tried again (`retryOf`). */
+type Failure = { error: string; final: boolean; notBefore?: Date };
 
 /**
  * The worker (docs/tenancy-and-authorization.md, `app.worker`): claims and settles jobs across
@@ -165,7 +169,7 @@ export function createWorker(options: WorkerOptions): Worker {
   async function runJob(job: ClaimedJob): Promise<void> {
     const now = options.clock.now();
     const kind = known[job.kind] as JobKind; // claim takes only known kinds
-    let failure: string | undefined;
+    let failure: Failure | undefined;
     let system: System | undefined;
     const release = keepLease(job, kind);
     try {
@@ -175,7 +179,8 @@ export function createWorker(options: WorkerOptions): Worker {
       if (kind.perform) await kind.perform(job, view);
       else await view.transaction((ctx) => kind.handler(ctx, job, view));
     } catch (error) {
-      failure = cleanError(error);
+      // The error itself decides the retry; its cleaned text is what is stored.
+      failure = { error: cleanError(error), ...retryOf(error, options.clock.now()) };
     } finally {
       release();
     }
@@ -208,18 +213,20 @@ export function createWorker(options: WorkerOptions): Worker {
   async function settleFailure(
     job: ClaimedJob,
     kind: JobKind,
-    error: string,
+    failure: Failure,
     system: System | undefined,
   ): Promise<void> {
-    const maxAttempts = kind.maxAttempts;
+    const { error } = failure;
+    // One decision, from the thrown error, carried to both ways of settling.
+    const settle = { ...failure, jobId: job.id, workerId: id, maxAttempts: kind.maxAttempts };
     let outcome: Awaited<ReturnType<typeof fail>>;
     let settleError: string | undefined;
     try {
-      outcome = await settleWithFollowUp(job, system, maxAttempts, error);
+      outcome = await settleWithFollowUp(job, system, settle);
     } catch (cause) {
       settleError = cleanError(cause);
       outcome = await withSession(options.db, { worker: true }, (tx) =>
-        fail(tx, { jobId: job.id, workerId: id, now: options.clock.now(), error, maxAttempts }),
+        fail(tx, { ...settle, now: options.clock.now() }),
       );
     }
     if (outcome !== "failed" || !system) return;
@@ -251,20 +258,14 @@ export function createWorker(options: WorkerOptions): Worker {
   async function settleWithFollowUp(
     job: ClaimedJob,
     system: System | undefined,
-    maxAttempts: number,
-    error: string,
+    settle: Omit<Parameters<typeof fail>[1], "now">,
   ) {
+    const { error } = settle;
     const session = system
       ? { worker: true, organizationId: job.organization_id, actorId: system.id }
       : { worker: true };
     return withSession(options.db, session, async (tx) => {
-      const settled = await fail(tx, {
-        jobId: job.id,
-        workerId: id,
-        now: options.clock.now(),
-        error,
-        maxAttempts,
-      });
+      const settled = await fail(tx, { ...settle, now: options.clock.now() });
       if (settled === "failed" && system && job.kind !== RECORD_JOB_FAILURE_JOB) {
         await recordJobFailure.enqueue(
           tx,

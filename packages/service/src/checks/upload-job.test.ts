@@ -1,5 +1,5 @@
 import { CHECK_ADVICE } from "@ofrecord/engine";
-import { PortError } from "@ofrecord/ports";
+import { PortError, ProviderRefusal } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CaseDetail, EvidenceItem } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -151,6 +151,28 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
       "quote-dated",
       "quote-dated",
     ]);
+  });
+
+  it("tries again no sooner than the longest wait a model that slowed it down named", async () => {
+    const slowed = (minutes: number) => () => {
+      throw new ProviderRefusal("rate_limited", "The model answered 429.", {
+        status: 429,
+        retryAfterMs: minutes * 60_000,
+      });
+    };
+    model({ answers: { "quote-signed": slowed(10), "quote-dated": slowed(25) } });
+    const caseId = await started("Slowed");
+    const versionId = await bindQuote(h, caseId, "A quote sent while the model is busy.");
+    const at = h.clock.now().getTime();
+    await h.drain();
+    const [job] = await h.sql("admin", (tx) =>
+      rows<{ run_at: Date; completed_at: Date | null }>(
+        tx,
+        sql`SELECT run_at, completed_at FROM jobs WHERE kind = ${versionChecks.name} AND payload->>'document_version_id' = ${versionId}`,
+      ),
+    );
+    expect(job?.completed_at).toBeNull();
+    expect(new Date(job?.run_at as Date).getTime() - at).toBeGreaterThanOrEqual(25 * 60_000);
   });
 
   it("runs nothing with checks off", async () => {

@@ -7,6 +7,7 @@ import {
   requesterSummary,
   unavailableSentence,
 } from "@ofrecord/engine";
+import { type PortError, ProviderRefusal } from "@ofrecord/ports";
 import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
@@ -187,8 +188,8 @@ async function lookup(
   return { asking: { model, description, ceiling, timeoutMs, sampleRate: rate }, stored };
 }
 
-/** A planned run answered as stored, or asked anew. */
-type Asked = { stored: string } | { run: NewRun };
+/** A planned run answered as stored, or asked anew, with the refusal when the model did not answer. */
+type Asked = { stored: string } | { run: NewRun; refusal?: PortError };
 
 /** Asks the model of each planned Check with no stored run, a few at a time, outside any transaction. */
 async function askAll(planned: Planned[], { asking, stored }: Lookup): Promise<Asked[]> {
@@ -197,7 +198,7 @@ async function askAll(planned: Planned[], { asking, stored }: Lookup): Promise<A
   const asker = async () => {
     for (let i = next++; i < planned.length; i = next++) {
       const id = stored[i];
-      asked[i] = id ? { stored: id } : { run: await ask(planned[i] as Planned, asking) };
+      asked[i] = id ? { stored: id } : await ask(planned[i] as Planned, asking);
     }
   };
   await Promise.all(Array.from({ length: CONCURRENT_ASKS }, asker));
@@ -226,6 +227,12 @@ const unanswered = (a: Asked) =>
   "run" in a &&
   (a.run.unavailable_reason === "timeout" || a.run.unavailable_reason === "model_error");
 
+/** The refusal of an unanswered run that named the longest wait, if any named one. */
+const longestWait = (asked: Asked[]) =>
+  asked
+    .flatMap((a) => ("refusal" in a && a.refusal instanceof ProviderRefusal ? [a.refusal] : []))
+    .sort((a, b) => (b.retryAfterMs ?? 0) - (a.retryAfterMs ?? 0))[0];
+
 /**
  * Runs planned Checks as `run-checks` does, the lookup and the write in transactions of their own
  * and the calls between them; unlimited for a submit's runs and a file's, which their scope bounds.
@@ -243,7 +250,11 @@ export async function runPlannedIn(
   const views = await transact((ctx) =>
     written(ctx, again ? asked.filter((a) => !unanswered(a)) : asked),
   );
-  if (again) throw new Error("The model did not answer. The job tries again.");
+  // The refusal naming the longest wait rides as the cause, so the job waits as long as asked.
+  if (again)
+    throw new Error("The model did not answer. The job tries again.", {
+      cause: longestWait(asked),
+    });
   return views;
 }
 
