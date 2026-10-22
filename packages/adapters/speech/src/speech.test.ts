@@ -33,32 +33,40 @@ function audio(channel: CaptureChannel, ms: number): TranscriptionInput[] {
 const both = (ms: number) =>
   audio(0, ms).flatMap((a, i) => [a, audio(1, ms)[i] as TranscriptionInput]);
 
-transcriptionContract("fixture", () => ({
-  port: fixtureTranscription({ script }),
-  inputs: both(10_000),
-  expected: script.map((s) => s.text),
-  resume: {
-    offsetMs: { 0: 3000, 1: 3000 },
-    inputs: both(7000),
-    expected: script.slice(1).map((s) => s.text),
-  },
-}));
+transcriptionContract(
+  "fixture",
+  () => ({
+    port: fixtureTranscription({ script }),
+    inputs: both(10_000),
+    expected: script.map((s) => s.text),
+    resume: {
+      offsetMs: { 0: 3000, 1: 3000 },
+      inputs: both(7000),
+      expected: script.slice(1).map((s) => s.text),
+    },
+  }),
+  { resumes: true },
+);
 
 const device = (channel: CaptureChannel, startsMs: number, text: string): TranscriptionInput => ({
   kind: "text",
   segment: { channel, startsMs, endsMs: startsMs + 1000, text },
 });
 
-transcriptionContract("device", () => ({
-  port: deviceTranscription(),
-  inputs: [device(0, 0, "One."), device(1, 500, "Two."), device(0, 2000, "Three.")],
-  expected: ["One.", "Two.", "Three."],
-  resume: {
-    offsetMs: { 0: 1000 },
+transcriptionContract(
+  "device",
+  () => ({
+    port: deviceTranscription(),
     inputs: [device(0, 0, "One."), device(1, 500, "Two."), device(0, 2000, "Three.")],
-    expected: ["Two.", "Three."],
-  },
-}));
+    expected: ["One.", "Two.", "Three."],
+    resume: {
+      offsetMs: { 0: 1000 },
+      inputs: [device(0, 0, "One."), device(1, 500, "Two."), device(0, 2000, "Three.")],
+      expected: ["Two.", "Three."],
+    },
+  }),
+  { resumes: true },
+);
 
 const vtt = `WEBVTT
 

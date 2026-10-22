@@ -119,27 +119,31 @@ const options = (url: string) => ({
   drainTimeoutMs: 500,
 });
 
-transcriptionContract("google-stt", async () => {
-  const live = await speech();
-  const stalls = await speech("stalls");
-  const port = await googleTranscription(options(live.url));
-  const stalled = await googleTranscription(options(stalls.url));
-  if (!(port && stalled)) throw new Error("No token.");
-  return {
-    port,
-    stalled,
-    inputs: [second(0), second(0), second(1)],
-    expected: ["second 1", "second 2", "second 1"],
-    resume: {
-      offsetMs: { 0: 60_000 },
-      inputs: [second(0), second(1)],
-      expected: ["second 1", "second 1"],
-    },
-    close: async () => {
-      await Promise.all([live.close(), stalls.close()]);
-    },
-  };
-});
+transcriptionContract(
+  "google-stt",
+  async () => {
+    const live = await speech();
+    const stalls = await speech("stalls");
+    const port = await googleTranscription(options(live.url));
+    const stalled = await googleTranscription(options(stalls.url));
+    if (!(port && stalled)) throw new Error("No token.");
+    return {
+      port,
+      stalled,
+      inputs: [second(0), second(0), second(1)],
+      expected: ["second 1", "second 2", "second 1"],
+      resume: {
+        offsetMs: { 0: 60_000 },
+        inputs: [second(0), second(1)],
+        expected: ["second 1", "second 1"],
+      },
+      close: async () => {
+        await Promise.all([live.close(), stalls.close()]);
+      },
+    };
+  },
+  { resumes: true, stalls: true },
+);
 
 async function transcribe(url: string, inputs: TranscriptionInput[], extra = {}) {
   const port = await googleTranscription({ ...options(url), ...extra });
