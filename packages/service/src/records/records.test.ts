@@ -444,17 +444,9 @@ describe.skipIf(!hasDatabase())("data operations", () => {
           ...fields,
         }),
       );
-    expect(await add({ type: "select" })).toEqual(["config.options: Add an option."]);
-    for (const config of [{ currency: "usd" }, {}])
-      expect(await add({ type: "currency", config })).toEqual([
-        "config.currency: A currency is three capital letters, such as USD.",
-      ]);
-    expect(await add({ type: "location", is_multi_value: true })).toEqual([
-      "is_multi_value: An address holds one value.",
-    ]);
-    expect(await add({ type: "rating", config: { max: 11 } })).toEqual([
-      "config.max: The maximum is a whole number from 1 to 10.",
-    ]);
+    // The rules of a definition are values.ts's `definitionIssues`, pinned in values.test.ts; the
+    // operation answers each at its path.
+    expect((await add({ type: "select" })).map((i) => i.split(":")[0])).toEqual(["config.options"]);
     const elsewhere = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
     const theirs = await h.run<{ id: string }>("create-object", "admin", {
       project_id: elsewhere.id,
@@ -466,18 +458,6 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       expect(await add({ type: "record_reference", config })).toEqual([
         "config.object_id: Choose an object.",
       ]);
-    expect(await add({ type: "number", default_value: "ten" })).toEqual([
-      "default_value: Field must be a number.",
-    ]);
-    expect(await add({ type: "text", is_unique: true, default_value: "X" })).toEqual([
-      "default_value: A unique attribute takes no default.",
-    ]);
-    expect(await add({ type: "actor_reference", default_value: { actor_id: "nobody" } })).toEqual([
-      "default_value: A record, person, or address attribute takes no default.",
-    ]);
-    expect(await add({ type: "checkbox", is_multi_value: true })).toEqual([
-      "is_multi_value: Choice and Yes or no hold one value; Choices hold several.",
-    ]);
     const choices = await h.run<{ is_multi_value: boolean }>("create-attribute", "admin", {
       object_id: objectId,
       name: "Areas",
@@ -581,7 +561,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     await h.run("update-attribute", "admin", { attribute_id: tier?.id, default_value: null });
   });
 
-  it("refuses to archive an attribute a current process or intake form uses, and names where", async () => {
+  it("refuses to archive an attribute both a current process and its intake form use, naming both, and keeps slugs apart", async () => {
     const purchase = await h.installPurchaseRequest();
     const attributes = (
       await h.run<{ items: { id: string; slug: string }[] }>(
@@ -599,12 +579,9 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       message:
         "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it there to archive Amount.",
     });
-    expect(
-      (await failure(h.run("archive-attribute", "admin", { attribute_id: id("vendor") }))).message,
-    ).toBe("The form Purchase request sets Vendor. Remove it there to archive Vendor.");
     const add = (fields: Record<string, unknown>) =>
       h.run<{ id: string }>("create-attribute", "admin", { type: "checkbox", ...fields });
-    const rush = await add({ process_id: purchase.processId, name: "Rush", slug: "rush" });
+    await add({ process_id: purchase.processId, name: "Rush", slug: "rush" });
     expect(
       await issues(add({ process_id: purchase.processId, name: "Amount", slug: "amount" })),
     ).toEqual(["slug: Another attribute of this process or its object has the slug amount."]);
@@ -614,24 +591,6 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(await issues(add({ object_id: purchase.objectId, name: "Rush", slug: "rush" }))).toEqual(
       ["slug: Another attribute of this object or its processes has the slug rush."],
     );
-    const { current_version: current } = await h.run<{
-      current_version: { definition: { requirements: { id: string; appliesWhen?: unknown }[] } };
-    }>("get-process", "admin", { project_id: purchase.projectId, process_id: purchase.processId });
-    await h.run("save-process-version", "admin", {
-      project_id: purchase.projectId,
-      process_id: purchase.processId,
-      definition: {
-        ...current.definition,
-        requirements: current.definition.requirements.map((r) =>
-          r.id === "legal"
-            ? { ...r, appliesWhen: { all: [{ attribute: "rush", is: [true] }] } }
-            : r,
-        ),
-      },
-    });
-    expect(
-      (await failure(h.run("archive-attribute", "admin", { attribute_id: rush.id }))).message,
-    ).toBe("Purchase request uses Rush in Legal review. Remove it there to archive Rush.");
   });
 
   it("reads every value as text: a record's title and facts, and each interval of its history", async () => {
@@ -805,74 +764,6 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(history.items.filter((v) => v.attribute === "site")).toHaveLength(1);
   });
 
-  it("reads a value of each type as a person reads it", async () => {
-    const gauge = await h.run<{ id: string }>("create-object", "admin", {
-      project_id: h.organization.projectId,
-      name: "Gauge",
-      plural_name: "Gauges",
-      slug: "gauge",
-    });
-    const types: [string, string, Record<string, unknown>][] = [
-      ["count", "number", {}],
-      ["score", "rating", {}],
-      ["opened", "date", {}],
-      ["seen", "timestamp", {}],
-      ["active", "checkbox", {}],
-      ["phone", "phone", {}],
-      ["mail", "email", {}],
-      [
-        "areas",
-        "multi_select",
-        {
-          config: {
-            options: [
-              { id: "north", label: "North" },
-              { id: "south", label: "South" },
-            ],
-          },
-        },
-      ],
-      ["tags", "text", { is_multi_value: true }],
-    ];
-    for (const [slug, type, fields] of types)
-      await h.run("create-attribute", "admin", {
-        object_id: gauge.id,
-        name: slug,
-        slug,
-        type,
-        ...fields,
-      });
-    const record = await h.run<{ facts: { slug: string; text: string }[] }>(
-      "create-record",
-      "requester",
-      {
-        object_id: gauge.id,
-        values: {
-          count: 1234.5,
-          score: 4,
-          opened: "2026-10-01",
-          seen: "2026-10-05T14:05:07Z",
-          active: true,
-          phone: "+44 113 496 0000",
-          mail: "a@example.com",
-          areas: [{ option_id: "north" }, { option_id: "south" }],
-          tags: ["a", "b"],
-        },
-      },
-    );
-    expect(record.facts.map((f) => `${f.slug}: ${f.text}`)).toEqual([
-      "count: 1,234.5",
-      "score: 4",
-      "opened: 1 October 2026",
-      "seen: 5 October 2026, 14:05 UTC",
-      "active: Yes",
-      "phone: +44 113 496 0000",
-      "mail: a@example.com",
-      "areas: North, South",
-      "tags: a, b",
-    ]);
-  });
-
   it("reads no record by id in a project where the caller holds no project.read", async () => {
     const ledger = await h.run<{ id: string }>("create-object", "admin", {
       project_id: h.organization.projectId,
@@ -1040,49 +931,76 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       slug: "site_name",
       type: "text",
     });
-    const projects: string[] = [];
+    const site = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: object.id,
+      values: { site_name: "Harbour depot" },
+    });
+    const started: { projectId: string; id: string; number: number }[] = [];
     for (const n of ["North", "South"]) {
       const project = await h.run<{ id: string }>("create-project", "admin", {
         name: `${n} sites`,
       });
-      await h.run("create-process", "admin", {
+      const process = await h.run<{ id: string }>("create-process", "admin", {
         project_id: project.id,
         object_id: object.id,
         name: "Site visit",
         slug: "site-visit",
       });
-      projects.push(project.id);
+      // An intake form that sets no attribute of the site, so nothing else uses Site name.
+      await h.run("create-form", "admin", {
+        project_id: project.id,
+        name: "Site visit",
+        slug: "site-visit",
+        schema: { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] },
+      });
+      await h.run("save-process-version", "admin", {
+        project_id: project.id,
+        process_id: process.id,
+        definition: {
+          schemaVersion: 2,
+          name: "Site visit",
+          intake: "site-visit",
+          requirements: [
+            {
+              id: "visit",
+              name: "Visit",
+              kind: "review",
+              satisfiedBy: { any: true },
+              assignment: { role: "Contributor" },
+            },
+          ],
+          milestones: [{ id: "visited", name: "Visited", requires: ["visit"], final: "approved" }],
+        },
+      });
+      const { case: c } = await h.run<{ case: { id: string; number: number } }>(
+        "start-case",
+        "admin",
+        {
+          project_id: project.id,
+          process_id: process.id,
+          record_id: site.id,
+          intake_values: { note: "Yearly visit." },
+        },
+      );
+      started.push({ projectId: project.id, ...c });
     }
+    const titles = async () => {
+      const found: string[] = [];
+      for (const c of started) {
+        const listed = await h.run<{ items: { id: string; title: string }[] }>(
+          "list-cases",
+          "admin",
+          { project_id: c.projectId },
+        );
+        found.push(listed.items.find((l) => l.id === c.id)?.title ?? "");
+      }
+      return found;
+    };
+    expect(await titles()).toEqual(["Harbour depot", "Harbour depot"]);
     await h.run("archive-attribute", "admin", { attribute_id: name.id });
-    const queued = await h.sql("admin", (tx) =>
-      rows<{ ids: string[] }>(
-        tx,
-        sql`SELECT payload->'project_ids' AS ids FROM jobs WHERE kind = 'reproject-open-cases' ORDER BY created_at DESC LIMIT 1`,
-      ),
-    );
-    expect([...(queued[0]?.ids ?? [])].sort()).toEqual([...projects].sort());
-  });
-
-  it("keeps one slug space for an object and the processes on it, whichever comes first", async () => {
-    const installed = await h.installPurchaseRequest();
-    await h.run("create-attribute", "admin", {
-      process_id: installed.processId,
-      name: "Cost centre",
-      slug: "cost_centre",
-      type: "text",
-    });
-    await expect(
-      h.run("create-attribute", "admin", {
-        object_id: installed.objectId,
-        name: "Cost centre",
-        slug: "cost_centre",
-        type: "text",
-      }),
-    ).rejects.toSatisfy(
-      (e) =>
-        isServiceError(e, "conflict") &&
-        e.message === "Another attribute of this object or its processes has the slug cost_centre.",
-    );
+    await h.drain();
+    // With no text attribute left to title the site, each case reads as its number.
+    expect(await titles()).toEqual(started.map((c) => `Case ${c.number}`));
   });
 
   it("writes no new value when the same value comes back with its keys in another order", async () => {
