@@ -85,6 +85,7 @@ export {
   PortError,
   type PortErrorCode,
   ProviderRefusal,
+  refuseInput,
 } from "./errors.ts";
 export {
   type Answered,
@@ -103,6 +104,7 @@ export * from "./meeting-platform.ts";
 export * from "./model.ts";
 export { authorizationUrl, calendarRefusal, idTokenClaims, tokenGrant } from "./oauth.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
+export type { ModelName } from "./records.ts";
 export {
   checkCrl,
   checkOcspResponse,

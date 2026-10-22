@@ -1,4 +1,5 @@
 import { recordProblems } from "./model.ts";
+import { count, type ModelName } from "./records.ts";
 
 /**
  * The model port's text completion (ADR 0009, section 2): fixed system text, a conversation, and
@@ -98,7 +99,7 @@ export interface CompletionOutput {
   toolCalls: ToolCall[];
   /** `tool_use` when it asks for tool calls; `max_tokens` when it was cut off. */
   stop: "end" | "tool_use" | "max_tokens";
-  model: { name: string; version: string };
+  model: ModelName;
   /** As the provider bills. */
   usage: { inputUnits: number; outputUnits: number };
   latencyMs: number;
@@ -111,12 +112,10 @@ export interface CompletionOutput {
 
 export interface CompletionDescription {
   adapter: string;
-  model: { name: string; version: string };
+  model: ModelName;
   /** The most characters of system text, messages, and sources it accepts in one call. */
   maxInputCharacters: number;
 }
-
-const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
 
 /** Every source the conversation handed the model, by id. */
 export const sourcesOf = (messages: CompletionMessage[]): Map<string, CompletionSource> =>

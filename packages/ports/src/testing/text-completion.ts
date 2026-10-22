@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isPortError } from "../errors.ts";
+import { adapterNamed } from "../records.ts";
 import {
   type CompletionInput,
   completionOutputProblems,
@@ -96,7 +97,7 @@ export function textCompletionContract(
     it("describes its model the same way each time", async () => {
       const { model } = await make();
       const d = model.describe();
-      expect(d.adapter).toMatch(/^[a-z][a-z0-9-]*$/);
+      expect(adapterNamed(d.adapter)).toBe(true);
       expect(d.model.name && d.model.version).toBeTruthy();
       expect(d.maxInputCharacters).toBeGreaterThan(0);
       expect(model.describe()).toEqual(d);

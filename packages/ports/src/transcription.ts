@@ -1,4 +1,5 @@
 import { PortError } from "./errors.ts";
+import { adapterNamed, type ModelName, modelNamed } from "./records.ts";
 
 /**
  * The transcription port (ADR 0009, section 4; ADR 0018, section 3): what a meeting's capture or a
@@ -44,11 +45,6 @@ export interface TranscriptionDescription {
   model: ModelName;
   /** What a session is written: capture audio, final text from a device, or a whole transcript. */
   takes: "audio" | "text" | "transcript";
-}
-
-export interface ModelName {
-  name: string;
-  version: string;
 }
 
 export interface OpenTranscription {
@@ -114,14 +110,12 @@ export interface TranscriptionSession {
   abort(): void;
 }
 
-const named = (m: ModelName | undefined) =>
-  [m?.name, m?.version].every((s) => typeof s === "string" && s.length > 0 && s.length <= 200);
 const instant = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
 
 /** Why `d` does not describe a transcription adapter; empty when it does. */
 export function transcriptionDescriptionProblems(d: TranscriptionDescription): string[] {
-  const out = /^[a-z][a-z0-9-]*$/.test(d.adapter) ? [] : ["The adapter is not named."];
-  if (!named(d.model)) out.push("The model is not named.");
+  const out = adapterNamed(d.adapter) ? [] : ["The adapter is not named."];
+  if (!modelNamed(d.model)) out.push("The model is not named.");
   if (!["audio", "text", "transcript"].includes(d.takes)) out.push("What it takes is not known.");
   return out;
 }
@@ -138,7 +132,7 @@ export function segmentProblems(s: FinalSegment): string[] {
   if (!speakerSources.includes(s.speakerSource)) out.push("The speaker source is not known.");
   if (s.speakerLabel !== null && !(typeof s.speakerLabel === "string" && s.speakerLabel.trim()))
     out.push("The speaker label is empty.");
-  if (!named(s.model)) out.push("The segment does not name its model.");
+  if (!modelNamed(s.model)) out.push("The segment does not name its model.");
   return out;
 }
 
@@ -178,11 +172,6 @@ function deviceProblems(s: DeviceSegment): string[] {
   return s?.channel === 0 || s?.channel === 1
     ? problems
     : ["The channel is not 0 or 1.", ...problems];
-}
-
-/** Refuses `invalid_input` naming every problem, before anything is sent. */
-export function refuseInput(problems: string[]): void {
-  if (problems.length) throw new PortError("invalid_input", problems.join(" "));
 }
 
 /** Milliseconds of capture audio in `bytes`. */

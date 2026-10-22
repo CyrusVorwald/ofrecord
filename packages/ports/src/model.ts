@@ -1,3 +1,5 @@
+import { adapterNamed, count, type ModelName, modelNamed } from "./records.ts";
+
 /**
  * The model port's typed decisions (docs/assisted-submission.md, The model port): a state and typed
  * questions in, one typed answer per question out. Submitted text travels only as state; a question
@@ -59,7 +61,7 @@ export type Answer = AnswerBody & { id: string };
 
 export interface AnswerOutput {
   answers: Answer[];
-  model: { name: string; version: string };
+  model: ModelName;
   /** As the provider bills. */
   usage: { inputUnits: number; outputUnits: number };
   latencyMs: number;
@@ -68,7 +70,7 @@ export interface AnswerOutput {
 export interface ModelDescription {
   adapter: string;
   /** The model in force, so a stored run is known to be its before any call. */
-  model: { name: string; version: string };
+  model: ModelName;
   answerTypes: Question["type"][];
   /** False caps every Check at `advise`. */
   reportsConfidence: boolean;
@@ -105,17 +107,12 @@ export const characterUsage = ({ state, questions }: AnswerInput, answers: numbe
 
 const repeated = (ids: string[]) => ids.filter((id, i) => ids.indexOf(id) !== i);
 const probability = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
-const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
-
-/** Whether `model` names a model and its version, each as text. */
-const named = (model: { name: string; version: string } | undefined) =>
-  [model?.name, model?.version].every((s) => typeof s === "string" && s);
 
 /** Why `d` does not describe a model; empty when it does. */
 export function descriptionProblems(d: ModelDescription): string[] {
   const types = d.answerTypes;
-  const out = /^[a-z][a-z0-9-]*$/.test(d.adapter) ? [] : ["The adapter is not named."];
-  if (!named(d.model)) out.push("The model is not named.");
+  const out = adapterNamed(d.adapter) ? [] : ["The adapter is not named."];
+  if (!modelNamed(d.model)) out.push("The model is not named.");
   if (!Array.isArray(types) || !types.length || repeated(types).length)
     out.push("The answer types must be listed, each once.");
   else if (!types.every((t) => answerTypes.includes(t))) out.push("An answer type is not known.");
@@ -221,12 +218,12 @@ export function answerOutputProblems(input: AnswerInput, output: AnswerOutput): 
 
 /** How a model call's record breaks the contract: its model named, its usage counted, its latency a duration. */
 export function recordProblems(output: {
-  model?: { name: string; version: string };
+  model?: ModelName;
   usage?: { inputUnits: number; outputUnits: number };
   latencyMs: number;
 }): string[] {
   const out: string[] = [];
-  if (!named(output.model)) out.push("The model is not named.");
+  if (!modelNamed(output.model)) out.push("The model is not named.");
   if (!count(output.usage?.inputUnits) || !count(output.usage?.outputUnits))
     out.push("Usage is not a count.");
   if (!(Number.isFinite(output.latencyMs) && output.latencyMs >= 0))
