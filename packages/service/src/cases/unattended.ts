@@ -6,7 +6,7 @@ import { createNotices } from "../notifications/index.ts";
 import { holdersOf } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb } from "../sql.ts";
 import { causesOf, type StoredCause } from "./no-one.ts";
 
 /**
@@ -81,15 +81,9 @@ async function tellManagers(
   input: { caseId: string; projectId: string; evaluation: Evaluation },
   started: { id: string; requirement_id: string; since: Date | null }[],
 ): Promise<void> {
-  const holders = await holdersOf(tx, permissions.manageAssignments, sql`= ${input.projectId}`);
-  const managers = holders.length
-    ? (
-        await rows<{ id: string }>(
-          tx,
-          sql`SELECT id FROM actors WHERE id = ANY(${uuidArray(holders)}) AND disabled_at IS NULL ORDER BY id`,
-        )
-      ).map((a) => a.id)
-    : [];
+  // The active Members who manage the Project's assignments, by id; a Member's Actor is never
+  // disabled, since a Member's own status says whether they are active.
+  const managers = await holdersOf(tx, permissions.manageAssignments, sql`= ${input.projectId}`);
   if (managers.length === 0) return;
   const notices = started.flatMap((c) => {
     const name = input.evaluation.requirements.find((r) => r.id === c.requirement_id)?.name;
