@@ -8,7 +8,7 @@ import {
   jsonAt,
   type OutboundEmail,
   PortError,
-  retryAfterMs,
+  providerRefusal,
   type SendResult,
   vendorClient,
 } from "@ofrecord/ports";
@@ -94,12 +94,8 @@ function answerOf(answered: Answered): SendResult {
   }
   const ok = answered.status >= 200 && answered.status < 300;
   if (!ok || typeof answer.MessageId !== "string" || !answer.MessageId) {
-    const wait = retryAfterMs(answered.headers.get("retry-after"));
-    throw new PortError(
-      "provider_error",
-      `The mail service answered ${answered.status} ${type.split(":")[0]}.`,
-      { status: answered.status, ...(wait === undefined ? {} : { retryAfterMs: wait }) },
-    );
+    const said = `The mail service answered ${answered.status} ${type.split(":")[0]}.`;
+    throw providerRefusal("provider_error", said, answered);
   }
   return { providerMessageId: answer.MessageId };
 }

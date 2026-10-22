@@ -1,4 +1,4 @@
-import { PortError, type PortErrorCode } from "./errors.ts";
+import { PortError, type PortErrorCode, ProviderRefusal } from "./errors.ts";
 import { isJsonObject, type JsonObject } from "./json.ts";
 
 /** The most a body an adapter reads may hold, unless its client or the call says otherwise. */
@@ -140,10 +140,7 @@ export function vendorClient(options: VendorClientOptions) {
       fetch: options.fetch ?? fetch,
     });
   const refused = (answered: Answered) =>
-    new PortError(refusal(answered), `The ${who} answered ${answered.status}.`, {
-      status: answered.status,
-      ...retryAfterOf(answered.headers),
-    });
+    providerRefusal(refusal(answered), `The ${who} answered ${answered.status}.`, answered);
   return {
     answer,
     async ok(url: string | URL, init: RequestInit = {}, call: CallLimits = {}) {
@@ -155,10 +152,18 @@ export function vendorClient(options: VendorClientOptions) {
   };
 }
 
-const retryAfterOf = (headers: Headers) => {
-  const ms = retryAfterMs(headers.get("retry-after"));
-  return ms === undefined ? {} : { retryAfterMs: ms };
-};
+/** The refusal of an answer with a status other than 2xx, with the wait its `Retry-After` names. */
+export function providerRefusal(
+  code: PortErrorCode,
+  message: string,
+  { status, headers }: Pick<Answered, "status" | "headers">,
+): ProviderRefusal {
+  const wait = retryAfterMs(headers.get("retry-after"));
+  return new ProviderRefusal(code, message, {
+    status,
+    ...(wait === undefined ? {} : { retryAfterMs: wait }),
+  });
+}
 
 interface FetchLimits {
   /** What the message calls the other side: "The {who} answered 500." */
@@ -187,9 +192,6 @@ export async function boundedFetch(
   const { status, headers } = answered;
   throw (
     refusal?.({ status, headers, body: answered.text() }) ??
-    new PortError("provider_error", `The ${who} answered ${status}.`, {
-      status,
-      ...retryAfterOf(headers),
-    })
+    providerRefusal("provider_error", `The ${who} answered ${status}.`, answered)
   );
 }

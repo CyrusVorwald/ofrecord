@@ -84,11 +84,13 @@ export {
   isPortError,
   PortError,
   type PortErrorCode,
+  ProviderRefusal,
 } from "./errors.ts";
 export {
   type Answered,
   boundedFetch,
   codeOfStatus,
+  providerRefusal,
   retryAfterMs,
   vendorClient,
 } from "./fetch.ts";
