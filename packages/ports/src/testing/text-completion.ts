@@ -2,21 +2,22 @@ import { describe, expect, it } from "vitest";
 import { isPortError } from "../errors.ts";
 import {
   type CompletionInput,
-  type CompletionOutput,
   completionOutputProblems,
   type TextCompletionPort,
 } from "../text-completion.ts";
 import type { SentRequest } from "./model.ts";
 
 /**
- * What the text completion contract runs against: the adapter, the same adapter with a provider
- * that never answers, and each whole request it made (the HTTP request for an adapter that calls
- * out, the input itself for one that answers in process).
+ * What the text completion contract runs against: the adapter; the same adapter with a provider
+ * that never answers, and with one that asks for a tool it is offered when nothing was read yet;
+ * and, for an adapter that calls out, each whole HTTP request it made. One that answers in process
+ * makes no request, so it is run with `{ calls: false }` and gives no `sent`.
  */
 export interface TextCompletionFixture {
   model: TextCompletionPort;
   stalled: TextCompletionPort;
-  sent(): (SentRequest | CompletionInput)[];
+  asksTool: TextCompletionPort;
+  sent?(): SentRequest[];
 }
 
 const tools = [
@@ -72,13 +73,20 @@ export const contractConversation = (
   ...overrides,
 });
 
-const completeOf = async (model: TextCompletionPort, input: CompletionInput) =>
-  model.complete(input) as Promise<CompletionOutput>;
+/** The requests an adapter that calls out sent. */
+const sentOf = (fixture: TextCompletionFixture): SentRequest[] => {
+  if (!fixture.sent) throw new Error("An adapter that calls out gives the requests it sent.");
+  return fixture.sent();
+};
 
-/** Behaviour every text completion adapter must show (ADR 0009, section 2). */
+/**
+ * Behaviour every text completion adapter must show (ADR 0009, section 2). `{ calls: false }`, for
+ * an adapter that answers in process, leaves out the cases about the request it sends.
+ */
 export function textCompletionContract(
   name: string,
   make: () => TextCompletionFixture | Promise<TextCompletionFixture>,
+  { calls = true }: { calls?: boolean } = {},
 ) {
   describe(`${name} text completion contract`, { timeout: 10_000 }, () => {
     it("describes its model the same way each time", async () => {
@@ -93,7 +101,7 @@ export function textCompletionContract(
     it("answers within the contract, citing only sources it was given, under the model it describes", async () => {
       const { model } = await make();
       const sent = contractConversation();
-      const output = await completeOf(model, sent);
+      const output = await model.complete(sent);
       expect(completionOutputProblems(sent, output)).toEqual([]);
       expect(output.model).toEqual(model.describe().model);
     });
@@ -117,24 +125,26 @@ export function textCompletionContract(
     });
 
     it("asks for an offered tool when the conversation has read nothing yet", async () => {
-      const { model } = await make();
+      const { asksTool } = await make();
       const sent = contractConversation({
         messages: [{ role: "person", text: "What does the quote say?" }],
       });
-      const output = await completeOf(model, sent);
+      const output = await asksTool.complete(sent);
       expect(completionOutputProblems(sent, output)).toEqual([]);
+      expect(output.stop).toBe("tool_use");
+      expect(output.toolCalls[0]?.name).toBe("get-case");
     });
 
     it("refuses with timeout once the time limit passes", async () => {
       const { stalled } = await make();
       const started = performance.now();
-      await expect(completeOf(stalled, contractConversation({ timeoutMs: 100 }))).rejects.toSatisfy(
+      await expect(stalled.complete(contractConversation({ timeoutMs: 100 }))).rejects.toSatisfy(
         (e) => isPortError(e, "timeout"),
       );
       expect(performance.now() - started).toBeLessThan(1000);
     });
 
-    it("refuses input outside the port's limits with invalid_input and sends nothing", async () => {
+    it(`refuses input outside the port's limits with invalid_input${calls ? " and sends nothing" : ""}`, async () => {
       const fixture = await make();
       const orphan = contractConversation();
       orphan.messages.splice(1, 1);
@@ -144,20 +154,19 @@ export function textCompletionContract(
         contractConversation({ maxTokens: 0 }),
         contractConversation({ system: "x".repeat(fixture.model.describe().maxInputCharacters) }),
       ])
-        await expect(completeOf(fixture.model, input)).rejects.toSatisfy((e) =>
+        await expect(fixture.model.complete(input)).rejects.toSatisfy((e) =>
           isPortError(e, "invalid_input"),
         );
-      expect(fixture.sent()).toEqual([]);
+      if (calls) expect(sentOf(fixture)).toEqual([]);
     });
 
-    it("keeps outside text in its own source, carried once, never in the system text", async () => {
-      const fixture = await make();
-      await completeOf(fixture.model, contractConversation());
-      const last = fixture.sent().at(-1);
-      const body = last && "body" in last ? last.body : JSON.stringify(last);
-      expect(body.split("MARK-91c2")).toHaveLength(2);
-      const system = last && "body" in last ? JSON.parse(last.body).system : last?.system;
-      expect(JSON.stringify(system)).not.toContain("MARK-91c2");
-    });
+    if (calls)
+      it("keeps outside text in its own source, carried once, never in the system text", async () => {
+        const fixture = await make();
+        await fixture.model.complete(contractConversation());
+        const body = sentOf(fixture).at(-1)?.body ?? "";
+        expect(body.split("MARK-91c2")).toHaveLength(2);
+        expect(JSON.stringify(JSON.parse(body).system)).not.toContain("MARK-91c2");
+      });
   });
 }

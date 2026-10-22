@@ -11,10 +11,11 @@ import {
 } from "./model.ts";
 import { modelDecisionsContract, scriptedModel } from "./testing/model.ts";
 
-modelDecisionsContract("scripted fake", () => {
-  const model = scriptedModel();
-  return { model, stalled: scriptedModel({ stall: true }), sent: () => model.calls };
-});
+modelDecisionsContract(
+  "scripted fake",
+  () => ({ model: scriptedModel(), stalled: scriptedModel({ stall: true }) }),
+  { calls: false },
+);
 
 const input: AnswerInput = {
   state: [],
