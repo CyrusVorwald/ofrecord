@@ -73,6 +73,9 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await value("Amount").click();
     await page.getByRole("textbox", { name: /^Amount/ }).fill("500");
     await page.getByRole("button", { name: "Save 2 changes" }).click();
+    // The save is confirmed once the value reads as saved and nothing waits to be saved.
+    await expect(value("Vendor")).toContainText(`Contoso ${run}`);
+    await expect(page.getByRole("button", { name: /^Save \d+ changes?$/ })).toHaveCount(0);
     // The record is named by its Item (OWN-4), so a new vendor leaves its name as it was.
     await expect(heading).toHaveText(`Northwind ${run}`);
     await expect(toast(page, `Changed Vendor and Amount of Northwind ${run}`)).toBeVisible();
@@ -172,8 +175,12 @@ test("a requester may edit and comment on their own record and cannot open anoth
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
     await expect(page.getByRole("button", { name: /^Vendor: / })).toBeVisible();
     const field = page.getByRole("textbox", { name: "Comment" });
+    // The page puts focus on its heading once it is read; typing waits for that and for the field,
+    // since a letter typed while the page holds focus is a key (C is New case).
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     await field.click();
-    await page.keyboard.type(`On the record ${run}`);
+    await expect(field).toBeFocused();
+    await field.pressSequentially(`On the record ${run}`);
     await page.getByRole("button", { name: "Comment" }).click();
     await expect(page.getByRole("article", { name: "Comment by Riley Requester" })).toContainText(
       `On the record ${run}`,

@@ -335,6 +335,18 @@ const profileFileSchema = z
       mcp_tier4_enabled: z.boolean(),
       /** Serves MCP; the shape's default when absent, off in every boundary shape. */
       mcp_enabled: z.boolean().optional(),
+      /**
+       * The most Organizations a day self-serve sign-up makes per identity, mailbox, and email
+       * domain (wave 7, OWN-2); absent, the owner's 3, 3, and 5. The dev profile raises them, so a
+       * developer, and the browser tests run again on one database, sign up as often as they need.
+       */
+      sign_up_per_day: z
+        .strictObject({
+          identity: z.int().min(1),
+          mailbox: z.int().min(1),
+          domain: z.int().min(1),
+        })
+        .optional(),
       checks_ceiling: z.enum(checksCeilings).optional(),
       checks_timeout_ms: z.int().min(100).max(30_000).default(2000),
       checks_sample_rate: z.number().min(0).max(1).default(0.1),

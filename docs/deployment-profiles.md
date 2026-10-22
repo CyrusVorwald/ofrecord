@@ -294,6 +294,8 @@ A profile that selects an adapter its shape does not allow refuses to start.
 
 **What the provider says.** Keycloak's registration page answers "Email already exists" for a taken address; that is the provider's own screen, and the realm decides it. Nothing OfRecord shows differs by address.
 
+**The daily limits.** 3 Organizations a day per identity, 3 per mailbox, and 5 per email domain, unless the profile file's `defaults.sign_up_per_day` sets others; the dev profile raises them to 1000, so a developer, and the browser tests run again on one database, sign up as often as they need.
+
 | Shape | Self-serve sign-up |
 |---|---|
 | Dev | offered (multi-tree) |

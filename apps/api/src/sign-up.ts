@@ -114,6 +114,7 @@ export interface SignUpDeps {
     proxyHops: number | undefined;
     assistedInstallEmail: string | null;
     blockedDomains: readonly string[];
+    perDay: { identity: number; mailbox: number; domain: number };
   };
 }
 
@@ -204,6 +205,7 @@ export function bindSignUp(
       signUpId: held.signUpId,
       channel: WEB_CHANNEL,
       blocked: deps.signUp.blockedDomains,
+      perDay: deps.signUp.perDay,
     });
     if (!("signedIn" in outcome)) return notMade(c, outcome, claims, typed);
     // A second post of the same sign-up signs in to what the first made, and counts nothing.

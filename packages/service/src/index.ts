@@ -167,7 +167,11 @@ export {
 } from "./meetings/relay.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
-export type { SignUpOutcome, SignUpRefusal } from "./organization/sign-up.ts";
+export {
+  SIGN_UP_PER_DAY,
+  type SignUpOutcome,
+  type SignUpRefusal,
+} from "./organization/sign-up.ts";
 export type {
   CallerContext,
   ServiceDefaults,
@@ -341,6 +345,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
         signUpId: string;
         channel: string;
         blocked?: readonly string[];
+        perDay?: { identity: number; mailbox: number; domain: number };
       }) => signUp(db, { ...input, now: clock.now(), ceilingSeen: offeredCeiling(options) }),
     },
     /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */

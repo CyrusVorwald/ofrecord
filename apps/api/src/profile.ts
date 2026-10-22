@@ -54,7 +54,7 @@ import {
   type TranscriptionPort,
 } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
-import { createService, type ServiceDefaults } from "@ofrecord/service";
+import { createService, type ServiceDefaults, SIGN_UP_PER_DAY } from "@ofrecord/service";
 import { type ProcessClock, processClock, startingShift } from "./clock.ts";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
 import {
@@ -112,6 +112,8 @@ export interface Profile {
     proxyHops: number | undefined;
     assistedInstallEmail: string | null;
     blockedDomains: readonly string[];
+    /** Organizations a day per identity, mailbox, and domain; the owner's unless the file raises them. */
+    perDay: { identity: number; mailbox: number; domain: number };
   };
 }
 
@@ -763,6 +765,7 @@ const signUpOf = (l: Loading): Profile["signUp"] => ({
   proxyHops: l.settings.OFRECORD_PROXY_HOPS,
   assistedInstallEmail: l.settings.OFRECORD_ASSISTED_INSTALL_EMAIL ?? null,
   blockedDomains: l.settings.OFRECORD_BLOCKED_SIGNUP_DOMAINS ?? [],
+  perDay: l.spec.defaults.sign_up_per_day ?? SIGN_UP_PER_DAY,
 });
 
 export async function loadProfile({
