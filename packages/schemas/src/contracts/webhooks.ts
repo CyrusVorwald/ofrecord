@@ -2,7 +2,7 @@ import { z } from "zod";
 import { enumSince, since } from "../api-versions.ts";
 import { eventTypes, eventTypesSince } from "../events.ts";
 import { rowId } from "../inputs.ts";
-import { pageInput } from "../pagination.ts";
+import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -251,7 +251,7 @@ export const listWebhookDeliveries = contract({
   method: "GET",
   path: "/webhooks/{webhook_id}/deliveries",
   input: z.strictObject({ ...webhookId, ...pageInput }),
-  output: z.object({ items: z.array(DeliveryRow), next_cursor: z.string().nullable() }),
+  output: page(DeliveryRow),
   permissions: [],
   description:
     "A webhook's delivery log, newest first: each delivery's body and every try at it, with what was sent and what the receiver answered.",
