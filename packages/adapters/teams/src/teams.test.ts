@@ -36,6 +36,8 @@ let fake: ReturnType<typeof fakeTeams>;
 /** How often the key service was asked, and whether it is away, for the stale-key test. */
 let keyReads = 0;
 let keysDown = false;
+/** What the key set's address answers in place of the keys, for the malformed-answer test. */
+let keySetAnswer: (() => Response) | undefined;
 /** The key service's OpenID metadata, counted, or 503 while it is away. */
 function openId(): Response {
   keyReads += 1;
@@ -85,7 +87,8 @@ beforeAll(async () => {
     const path = new URL(request.url).pathname;
     if (path === "/keys/openid") return openId();
     if (path.startsWith("/scripted/")) return scriptedConnector(request);
-    if (path === "/keys/jwks") return Response.json({ keys: [ours.jwk, webchat.jwk] });
+    if (path === "/keys/jwks")
+      return keySetAnswer?.() ?? Response.json({ keys: [ours.jwk, webchat.jwk] });
     if (path === "/bot" && bot) return botAnswer(bot, request);
     if (path.startsWith(FAKE_TEAMS_PATH) && fakeSurface) return fakeSurface(request);
     return new Response(null, { status: 404 });
@@ -360,6 +363,24 @@ describe("the Teams adapter", () => {
       });
     } finally {
       keysDown = false;
+    }
+  });
+
+  it("fails a request with provider_error, never a bad token, when the key service answers a page or no key set", async () => {
+    const body = fixture("invoke-action.json");
+    for (const answer of [
+      () => new Response("<html>Down for maintenance</html>", { status: 200 }),
+      () => Response.json({ keys: "none" }),
+    ]) {
+      keySetAnswer = answer;
+      try {
+        await expect(port().receive(await sign(body))).rejects.toMatchObject({
+          name: "PortError",
+          code: "provider_error",
+        });
+      } finally {
+        keySetAnswer = undefined;
+      }
     }
   });
 

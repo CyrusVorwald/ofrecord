@@ -1,14 +1,16 @@
-import type { ContextGrant, DelegatedSignIn } from "@ofrecord/ports";
+import type { Answered, ContextGrant, DelegatedSignIn, PortErrorCode } from "@ofrecord/ports";
 import {
-  boundedFetch,
   type Clock,
+  type HeldToken,
+  heldToken,
   isJsonObject,
   type JsonObject,
   PortError,
+  vendorClient,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
 import { microsoftSignIn } from "./signin.ts";
-import { graphTokens } from "./token.ts";
+import { graphTokens, withToken } from "./token.ts";
 
 /**
  * Reads of Microsoft Graph for the context connectors (ADR 0014, section 7), on the cloud's own
@@ -23,17 +25,24 @@ export interface GraphReaderOptions {
   clock: Clock;
 }
 
-const WHO = "Microsoft Graph";
+const WHO = "Microsoft Graph API";
 const TIMEOUT_MS = 10_000;
 
-const contextRefusal = ({ status }: { status: number }) => {
-  const said = `${WHO} answered ${status}.`;
-  if (status === 401) return new PortError("access_revoked", said, { cause: { status } });
-  if (status === 403) return new PortError("forbidden", said, { cause: { status } });
-  if (status === 404) return new PortError("not_found", said, { cause: { status } });
-  if (status === 429) return new PortError("rate_limited", said, { cause: { status } });
-  return new PortError("provider_error", said, { cause: { status } });
+const CONTEXT_CODES: Record<number, PortErrorCode> = {
+  401: "access_revoked",
+  403: "forbidden",
+  404: "not_found",
+  429: "rate_limited",
 };
+const contextRefusal = ({ status }: Answered) => CONTEXT_CODES[status] ?? "provider_error";
+
+/** Graph for the context connectors: a mailbox's or a channel's page may run to forty megabytes. */
+const graph = vendorClient({
+  who: WHO,
+  timeoutMs: TIMEOUT_MS,
+  maxBytes: 40 * 1024 * 1024,
+  refusal: contextRefusal,
+});
 
 export type GraphToken = { bearer: string } | { tenantId: string };
 
@@ -46,48 +55,41 @@ export function graphReader(options: GraphReaderOptions) {
   const urlOf = (path: string) => {
     if (!/^https?:/.test(path)) return `${root}${path}`;
     if (!path.startsWith(root))
-      throw new PortError("provider_error", `${WHO} gave a link to another host.`);
+      throw new PortError("provider_error", `The ${WHO} gave a link to another host.`);
     return path;
   };
 
   async function send(
-    token: GraphToken,
+    bearer: string,
     path: string,
     prefer: string[],
     post?: unknown,
   ): Promise<JsonObject> {
-    const bearer = "bearer" in token ? token.bearer : await appTokenFor(token.tenantId).get();
-    const body = await boundedFetch(
-      urlOf(path),
-      {
-        ...(post === undefined ? {} : { method: "POST", body: JSON.stringify(post) }),
-        headers: {
-          authorization: `Bearer ${bearer}`,
-          ...(post === undefined ? {} : { "content-type": "application/json" }),
-          ...(prefer.length ? { prefer: prefer.join(", ") } : {}),
-        },
+    const answered = await graph.ok(urlOf(path), {
+      ...(post === undefined ? {} : { method: "POST", body: JSON.stringify(post) }),
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        ...(post === undefined ? {} : { "content-type": "application/json" }),
+        ...(prefer.length ? { prefer: prefer.join(", ") } : {}),
       },
-      { who: WHO, timeoutMs: TIMEOUT_MS, refusal: contextRefusal, maxBytes: 40 * 1024 * 1024 },
-    );
-    const parsed: unknown = JSON.parse(body);
-    if (!isJsonObject(parsed)) throw new PortError("provider_error", `${WHO} answered no object.`);
-    return parsed;
+    });
+    return answered.json();
   }
 
   /** One read; the app's token is asked for again once after a 401, as it may have been revoked. */
-  async function get(token: GraphToken, path: string, prefer: string[] = []) {
-    try {
-      return await send(token, path, prefer);
-    } catch (error) {
-      const status = (error as { cause?: { status?: number } }).cause?.status;
-      if (status !== 401 || "bearer" in token) throw error;
-      appTokenFor(token.tenantId).drop();
-      return send(token, path, prefer);
-    }
-  }
+  const get = (token: GraphToken, path: string, prefer: string[] = []) =>
+    "bearer" in token
+      ? send(token.bearer, path, prefer)
+      : withToken(appTokenFor(token.tenantId), (bearer) => send(bearer, path, prefer));
 
   /** A read Graph takes as a POST, such as a search; never a write. */
-  const query = (token: GraphToken, path: string, body: unknown) => send(token, path, [], body);
+  const query = async (token: GraphToken, path: string, body: unknown) =>
+    send(
+      "bearer" in token ? token.bearer : await appTokenFor(token.tenantId).get(),
+      path,
+      [],
+      body,
+    );
 
   return { get, query };
 }
@@ -134,27 +136,48 @@ interface DelegatedAccess {
   tenantId: string | null;
 }
 
-/** A person's access tokens, held by the refresh token that got them until a minute before they end. */
+/**
+ * A person's access tokens, each held by the refresh token that got it until a minute before it
+ * ends. A renewal is always waited for, never made beside the call, so the refresh token Entra
+ * rotates to reaches the caller whose transaction keeps it (`grant.rotated`).
+ */
 function delegatedTokens(
   refresh: ReturnType<typeof microsoftSignIn>["refresh"],
   clock: Clock,
 ): (grant: ContextGrant) => Promise<DelegatedAccess> {
-  const held = new Map<string, DelegatedAccess & { until: number }>();
-  return async (grant) => {
-    const now = clock.now().getTime();
-    const found = held.get(grant.refreshToken);
-    if (found && now < found.until) return found;
-    const got = await refresh(grant.refreshToken);
-    if (got.refreshToken !== grant.refreshToken) grant.rotated?.(got.refreshToken);
-    const access = {
-      bearer: got.accessToken,
-      account: got.account,
-      tenantId: got.tenantId,
-      until: now + got.expiresInMs - 60_000,
+  type Held = { grant: ContextGrant; token: HeldToken<DelegatedAccess> };
+  const held = new Map<string, Held>();
+  const make = (grant: ContextGrant): Held => {
+    const entry: Held = {
+      grant,
+      token: heldToken(
+        async () => {
+          const asked = entry.grant;
+          const got = await refresh(asked.refreshToken);
+          if (got.refreshToken !== asked.refreshToken) {
+            asked.rotated?.(got.refreshToken);
+            held.set(got.refreshToken, entry);
+          }
+          return {
+            value: { bearer: got.accessToken, account: got.account, tenantId: got.tenantId },
+            expiresAt: clock.now().getTime() + got.expiresInMs,
+          };
+        },
+        { advisoryMs: 60_000, mandatoryMs: 60_000, clock },
+      ),
     };
-    if (held.size > 500) held.clear();
-    held.set(got.refreshToken, access);
-    return access;
+    return entry;
+  };
+  return (grant) => {
+    let entry = held.get(grant.refreshToken);
+    if (!entry) {
+      if (held.size > 500) held.clear();
+      entry = make(grant);
+      held.set(grant.refreshToken, entry);
+    }
+    // A renewal asks with the latest caller's grant, which keeps what Entra rotates to.
+    entry.grant = grant;
+    return entry.token.get();
   };
 }
 

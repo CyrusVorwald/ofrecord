@@ -1,13 +1,13 @@
 import {
   authorizationUrl,
-  boundedFetch,
   type CalendarEvent,
   type CalendarPort,
   calendarRefusal,
-  isJsonObject,
   jsonAt,
   textOf,
+  vendorClient,
 } from "@ofrecord/ports";
+import { listOf } from "./graph.ts";
 import { type MicrosoftSignInOptions, microsoftSignIn } from "./signin.ts";
 
 /**
@@ -26,7 +26,11 @@ const utc = (v: unknown) => {
   return at ? new Date(at.endsWith("Z") ? at : `${at}Z`).toISOString() : "";
 };
 
-const listOf = (v: unknown) => (Array.isArray(v) ? v.filter(isJsonObject) : []);
+const graph = vendorClient({
+  who: "Microsoft Graph API",
+  timeoutMs: 10_000,
+  refusal: calendarRefusal,
+});
 
 function eventOf(e: Record<string, unknown>): CalendarEvent {
   return {
@@ -57,22 +61,14 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
         $orderby: "start/dateTime",
         $top: "100",
       });
-      const read: unknown = JSON.parse(
-        await boundedFetch(
-          view,
-          {
-            headers: {
-              authorization: `Bearer ${granted.accessToken}`,
-              prefer: 'outlook.timezone="UTC"',
-            },
+      const read = (
+        await graph.ok(view, {
+          headers: {
+            authorization: `Bearer ${granted.accessToken}`,
+            prefer: 'outlook.timezone="UTC"',
           },
-          {
-            who: "Microsoft Graph",
-            timeoutMs: 10_000,
-            refusal: calendarRefusal("Microsoft Graph"),
-          },
-        ),
-      );
+        })
+      ).json();
       const events = listOf(jsonAt(read, "value"))
         .map(eventOf)
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt));

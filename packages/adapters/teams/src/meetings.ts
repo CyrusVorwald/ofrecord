@@ -1,6 +1,8 @@
 import {
-  boundedFetch,
+  type Answered,
   type Clock,
+  isJsonObject,
+  jsonAt,
   type MeetingPlatformPort,
   PLATFORM_TRANSCRIPT_MAX_BYTES,
   type PlatformMeeting,
@@ -9,9 +11,13 @@ import {
   type PlatformParticipant,
   type PlatformSummary,
   PortError,
+  type PortErrorCode,
+  textOf,
+  vendorClient,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
-import { graphTokens } from "./token.ts";
+import { listOf } from "./graph.ts";
+import { graphTokens, withToken } from "./token.ts";
 
 /**
  * Teams meeting transcripts through Microsoft Graph (ADR 0018, section 2; docs/deployment-
@@ -36,55 +42,47 @@ export interface GraphMeetingsOptions {
   homeTenant?: string;
 }
 
-const TIMEOUT_MS = 10_000;
-const WHO = "Microsoft Graph";
+const WHO = "Microsoft Graph API";
 /** Unattributed WebVTT, which Graph serves when the tenant turned speaker attribution off. */
 const UNATTRIBUTED = "application/vnd.microsoft.graph.transcript+text";
 
 type Json = Record<string, unknown>;
-const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const object = (v: unknown): Json => (typeof v === "object" && v !== null ? (v as Json) : {});
+const text = (v: unknown): string | null => textOf(v) ?? null;
+const objectAt = (v: unknown, ...path: string[]): Json => {
+  const found = jsonAt(v, ...path);
+  return isJsonObject(found) ? found : {};
+};
 
 /** Graph's refusal by status and its error's code, never echoing its message to a person. */
-export function graphRefusal({ status, body }: { status: number; body: string }): PortError {
-  const said = `${WHO} answered ${status}.`;
-  // Kept for the adapter's own retries: the status, and the tenant's switch when it names one.
-  const cause = {
-    status,
-    speakers: body.includes("SpeakerAttributionNotAllowed"),
-  };
-  const refuse = (code: ConstructorParameters<typeof PortError>[0]) =>
-    new PortError(code, said, { cause });
-  if (body.includes("GraphAccessToTranscriptsDisabled")) return refuse("blocked_by_policy");
-  if (status === 401 || status === 403) return refuse("not_consented");
-  if (status === 404) return refuse("not_found");
-  if (status === 429) return refuse("rate_limited");
-  if (status === 400) return refuse("invalid_input");
-  return refuse("provider_error");
+export function graphRefusal({ status, text }: Pick<Answered, "status" | "text">): PortErrorCode {
+  if (text().includes("GraphAccessToTranscriptsDisabled")) return "blocked_by_policy";
+  if (status === 401 || status === 403) return "not_consented";
+  if (status === 404) return "not_found";
+  if (status === 429) return "rate_limited";
+  if (status === 400) return "invalid_input";
+  return "provider_error";
 }
 
-const causeOf = (error: unknown) =>
-  error instanceof PortError
-    ? (error.cause as { status?: number; speakers?: boolean } | undefined)
-    : undefined;
+/** Graph for transcripts, as the app; a transcript's read sets its own cap. */
+const graph = vendorClient({ who: WHO, timeoutMs: 10_000, refusal: graphRefusal });
 
 /** Percent escapes in lowercase, as Teams writes the join links Graph stores. */
 const lowerEscapes = (url: string) => url.replace(/%[0-9A-F]{2}/g, (e) => e.toLowerCase());
 
 function participant(p: unknown, organizer: boolean): PlatformParticipant | null {
-  const user = object(object(object(p).identity).user);
+  const user = objectAt(p, "identity", "user");
   const id = text(user.id);
   if (!id) return null;
   return {
     platformId: id.toLowerCase(),
     name: text(user.displayName),
-    email: text(object(p).upn),
+    email: text(jsonAt(p, "upn")),
     organizer,
   };
 }
 
 function meetingOf(tenantId: string, organizerId: string, m: Json): PlatformMeeting {
-  const parts = object(m.participants);
+  const parts = objectAt(m, "participants");
   const attendees = Array.isArray(parts.attendees) ? parts.attendees : [];
   return {
     tenantId,
@@ -103,14 +101,14 @@ function meetingOf(tenantId: string, organizerId: string, m: Json): PlatformMeet
 }
 
 function summaryOf(insight: Json): PlatformSummary {
-  const notes = Array.isArray(insight.meetingNotes) ? insight.meetingNotes.map(object) : [];
-  const items = Array.isArray(insight.actionItems) ? insight.actionItems.map(object) : [];
+  const notes = listOf(insight.meetingNotes);
+  const items = listOf(insight.actionItems);
   return {
     id: String(insight.id),
     notes: notes.map((n) => ({
       title: text(n.title) ?? "",
       text: text(n.text) ?? "",
-      points: (Array.isArray(n.subpoints) ? n.subpoints.map(object) : []).map((p) => ({
+      points: listOf(n.subpoints).map((p) => ({
         title: text(p.title) ?? "",
         text: text(p.text) ?? "",
       })),
@@ -131,11 +129,11 @@ export function graphNotifications(body: string): PlatformNotifications {
   } catch {
     throw new PortError("invalid_input", "The notification is not JSON.");
   }
-  const value = object(parsed).value;
+  const value = jsonAt(parsed, "value");
   if (!Array.isArray(value)) throw new PortError("invalid_input", "The notification has no value.");
   return {
     items: value.map((v) => {
-      const n = object(v);
+      const n = isJsonObject(v) ? v : {};
       const subscriptionId = text(n.subscriptionId);
       if (!subscriptionId)
         throw new PortError("invalid_input", "A notification names no subscription.");
@@ -152,51 +150,32 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
   const { cloud } = options;
   const tokenFor = graphTokens(options);
 
-  /** One call to Graph in the tenant, its body as text; a 401 drops the token and asks once more. */
-  async function call(
-    tenantId: string,
-    path: string,
-    init: RequestInit & { maxBytes?: number } = {},
-  ): Promise<string> {
-    const { maxBytes, ...request } = init;
-    const send = async () =>
-      boundedFetch(
-        `${cloud.graph}/v1.0/${path}`,
-        {
-          ...request,
-          headers: {
-            authorization: `Bearer ${await tokenFor(tenantId).get()}`,
-            ...(request.body ? { "content-type": "application/json" } : {}),
-            ...(request.headers as Record<string, string> | undefined),
-          },
-        },
-        {
-          who: WHO,
-          timeoutMs: TIMEOUT_MS,
-          refusal: graphRefusal,
-          ...(maxBytes ? { maxBytes } : {}),
-        },
-      );
-    try {
-      return await send();
-    } catch (error) {
-      if (causeOf(error)?.status !== 401) throw error;
-      tokenFor(tenantId).drop();
-      return send();
-    }
-  }
-  const getJson = async (tenantId: string, path: string) =>
-    object(JSON.parse(await call(tenantId, path)));
+  /** The request to Graph in the tenant with the app's token, as JSON when it carries a body. */
+  const init = (bearer: string, request: RequestInit) => ({
+    ...request,
+    headers: {
+      authorization: `Bearer ${bearer}`,
+      ...(request.body ? { "content-type": "application/json" } : {}),
+      ...(request.headers as Record<string, string> | undefined),
+    },
+  });
+  const url = (path: string) => `${cloud.graph}/v1.0/${path}`;
+
+  /** One call to Graph in the tenant, its JSON; a 401 drops the token and asks once more. */
+  const call = (tenantId: string, path: string, request: RequestInit = {}) =>
+    withToken(tokenFor(tenantId), async (bearer) =>
+      (await graph.ok(url(path), init(bearer, request))).json(),
+    );
   const meetingPath = (ref: PlatformMeetingRef) =>
     `users/${encodeURIComponent(ref.organizerId)}/onlineMeetings/${encodeURIComponent(ref.meetingId)}`;
 
   async function findByJoinUrl(tenantId: string, organizerId: string, joinUrl: string) {
     const filter = encodeURIComponent(`JoinWebUrl eq '${joinUrl.replace(/'/g, "''")}'`);
-    const found = await getJson(
+    const found = await call(
       tenantId,
       `users/${encodeURIComponent(organizerId)}/onlineMeetings?$filter=${filter}`,
     );
-    return Array.isArray(found.value) ? (found.value[0] as Json | undefined) : undefined;
+    return listOf(found.value)[0];
   }
 
   return {
@@ -221,9 +200,8 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
     },
 
     async transcripts(ref) {
-      const listed = await getJson(ref.tenantId, `${meetingPath(ref)}/transcripts`);
-      const value = Array.isArray(listed.value) ? listed.value.map(object) : [];
-      return value
+      const listed = await call(ref.tenantId, `${meetingPath(ref)}/transcripts`);
+      return listOf(listed.value)
         .map((t) => ({
           id: String(t.id),
           createdAt: text(t.createdDateTime) ?? "",
@@ -234,18 +212,23 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
 
     async transcript(ref, id) {
       const path = `${meetingPath(ref)}/transcripts/${encodeURIComponent(id)}/content`;
+      /** The transcript as `accept`, or null when the tenant withholds speakers' names. */
       const read = (accept: string) =>
-        call(ref.tenantId, `${path}?$format=${encodeURIComponent(accept)}`, {
-          headers: { accept },
-          maxBytes: PLATFORM_TRANSCRIPT_MAX_BYTES,
+        withToken(tokenFor(ref.tenantId), async (bearer) => {
+          const answered = await graph.answer(
+            url(`${path}?$format=${encodeURIComponent(accept)}`),
+            init(bearer, { headers: { accept } }),
+            { maxBytes: PLATFORM_TRANSCRIPT_MAX_BYTES },
+          );
+          if (answered.status >= 200 && answered.status < 300) return answered.text();
+          if (accept !== UNATTRIBUTED && answered.text().includes("SpeakerAttributionNotAllowed"))
+            return null;
+          throw graph.refused(answered);
         });
-      try {
-        return { body: await read("text/vtt"), speakersWithheld: false };
-      } catch (error) {
-        // The tenant withholds speakers' names: the same words, unattributed.
-        if (!causeOf(error)?.speakers) throw error;
-        return { body: await read(UNATTRIBUTED), speakersWithheld: true };
-      }
+      const attributed = await read("text/vtt");
+      if (attributed !== null) return { body: attributed, speakersWithheld: false };
+      // The tenant withholds speakers' names: the same words, unattributed.
+      return { body: (await read(UNATTRIBUTED)) as string, speakersWithheld: true };
     },
 
     ...(options.cloudName === "gcc-high" || options.cloudName === "dod"
@@ -254,11 +237,11 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
           async summary(ref: PlatformMeetingRef) {
             const path = `copilot/${meetingPath(ref)}/aiInsights`;
             try {
-              const listed = await getJson(ref.tenantId, path);
-              const first = Array.isArray(listed.value) ? object(listed.value.at(-1)) : {};
+              const listed = await call(ref.tenantId, path);
+              const first = listOf(listed.value).at(-1) ?? {};
               if (!text(first.id)) return null;
               return summaryOf(
-                await getJson(ref.tenantId, `${path}/${encodeURIComponent(String(first.id))}`),
+                await call(ref.tenantId, `${path}/${encodeURIComponent(String(first.id))}`),
               );
             } catch (error) {
               // No Copilot licence, or none made: no summary, which is not a failure.
@@ -270,21 +253,17 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
         }),
 
     async subscribe(ref, to) {
-      const made = object(
-        JSON.parse(
-          await call(ref.tenantId, "subscriptions", {
-            method: "POST",
-            body: JSON.stringify({
-              changeType: "created",
-              notificationUrl: to.notificationUrl,
-              lifecycleNotificationUrl: to.lifecycleUrl,
-              resource: `communications/onlineMeetings/${ref.meetingId}/transcripts`,
-              expirationDateTime: to.expiresAt.toISOString(),
-              clientState: to.clientState,
-            }),
-          }),
-        ),
-      );
+      const made = await call(ref.tenantId, "subscriptions", {
+        method: "POST",
+        body: JSON.stringify({
+          changeType: "created",
+          notificationUrl: to.notificationUrl,
+          lifecycleNotificationUrl: to.lifecycleUrl,
+          resource: `communications/onlineMeetings/${ref.meetingId}/transcripts`,
+          expirationDateTime: to.expiresAt.toISOString(),
+          clientState: to.clientState,
+        }),
+      });
       return {
         id: String(made.id),
         resource: String(made.resource),
@@ -293,14 +272,10 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
     },
 
     async renew(tenantId, subscriptionId, expiresAt) {
-      const renewed = object(
-        JSON.parse(
-          await call(tenantId, `subscriptions/${encodeURIComponent(subscriptionId)}`, {
-            method: "PATCH",
-            body: JSON.stringify({ expirationDateTime: expiresAt.toISOString() }),
-          }),
-        ),
-      );
+      const renewed = await call(tenantId, `subscriptions/${encodeURIComponent(subscriptionId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ expirationDateTime: expiresAt.toISOString() }),
+      });
       return { expiresAt: new Date(String(renewed.expirationDateTime)) };
     },
 

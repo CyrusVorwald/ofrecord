@@ -22,6 +22,9 @@ let origin = "";
 let fake: ReturnType<typeof fakeTeams>;
 /** Answers Graph's validation challenge, as OfRecord's notification address does. */
 let receiver: Awaited<ReturnType<typeof serve>>;
+/** How many Graph reads are answered 401 before the fake answers, and how often a token was asked. */
+let graphRefusals = 0;
+let tokenAsks = 0;
 
 beforeAll(async () => {
   receiver = await serve(async (request) => {
@@ -33,7 +36,15 @@ beforeAll(async () => {
   server = served.server;
   origin = served.origin;
   fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
-  handle = (request) => fake.surface.fetch(request);
+  handle = async (request) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith("/oauth2/v2.0/token")) tokenAsks += 1;
+    else if (path.includes("/v1.0/") && graphRefusals > 0) {
+      graphRefusals -= 1;
+      return new Response(null, { status: 401 });
+    }
+    return fake.surface.fetch(request);
+  };
 });
 afterAll(async () => {
   for (const s of [server, receiver.server])
@@ -123,6 +134,20 @@ describe("graph meetings", () => {
     expect(await graph.summary?.(none)).toBeNull();
   });
 
+  it("asks for a new app token once after Graph answers 401, and refuses a second 401", async () => {
+    const graph = port();
+    const link = fake.graph.joinUrl("transcribed");
+    await graph.resolve(link);
+    tokenAsks = 0;
+    graphRefusals = 1;
+    expect((await graph.resolve(link)).title).toBe("Risk review with Ferncliff");
+    expect(tokenAsks).toBe(1);
+    graphRefusals = 2;
+    await expect(graph.resolve(link)).rejects.toMatchObject({ code: "not_consented", status: 401 });
+    expect(tokenAsks).toBe(2);
+    graphRefusals = 0;
+  });
+
   it("has no summary in GCC High and DoD, where Copilot's insights are not served", () => {
     for (const cloudName of ["gcc-high", "dod"]) {
       const at = graphMeetings({
@@ -175,7 +200,7 @@ describe("graph meetings", () => {
   });
 
   it("tells Graph's refusals apart by status and the tenant's switch, never by its words", () => {
-    const code = (status: number, body = "") => graphRefusal({ status, body }).code;
+    const code = (status: number, body = "") => graphRefusal({ status, text: () => body });
     expect(code(403, '{"error":{"innerError":{"code":"GraphAccessToTranscriptsDisabled"}}}')).toBe(
       "blocked_by_policy",
     );
@@ -184,9 +209,6 @@ describe("graph meetings", () => {
     expect(code(404)).toBe("not_found");
     expect(code(429)).toBe("rate_limited");
     expect(code(500)).toBe("provider_error");
-    expect(graphRefusal({ status: 403, body: "secret words" }).message).toBe(
-      "Microsoft Graph answered 403.",
-    );
   });
 
   it("refuses a notification that names no subscription", () => {

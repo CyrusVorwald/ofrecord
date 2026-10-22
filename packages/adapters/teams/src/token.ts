@@ -1,13 +1,29 @@
-import { boundedFetch, type Clock, PortError } from "@ofrecord/ports";
+import {
+  accessTokenOf,
+  type Clock,
+  type HeldToken,
+  heldToken,
+  ProviderRefusal,
+  vendorClient,
+} from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
 
-/** A token is used until five minutes before it ends. */
-const TOKEN_MARGIN_MS = 5 * 60 * 1000;
+/** A token is renewed beside the call once fewer than five minutes are left. */
+const RENEW_WITHIN_MS = 5 * 60 * 1000;
+/** A held token no longer serves once fewer than this many milliseconds are left. */
+const SERVES_UNTIL_MS = 60 * 1000;
 const TIMEOUT_MS = 5000;
+const WHO = "Microsoft sign-in service";
+
+/**
+ * Entra's token endpoint. Its every refusal is `provider_error`: a token the app cannot get is the
+ * deployment's fault, never the workspace's or the person's grant ending.
+ */
+const signIn = vendorClient({ who: WHO, timeoutMs: TIMEOUT_MS, refusal: () => "provider_error" });
 
 /**
  * The app's own token from Entra by client credentials, for one scope (the Bot Connector's, or
- * Graph's), held until five minutes before it ends; `drop` forgets it, as after a 401.
+ * Graph's), held until near its end (`heldToken`); `drop` forgets it, as after a 401.
  */
 export function appToken(options: {
   cloud: TeamsCloud;
@@ -16,39 +32,25 @@ export function appToken(options: {
   appSecret: string;
   clock: Clock;
   scope: string;
-}): { get(): Promise<string>; drop(): void } {
-  let held: { value: string; until: number } | undefined;
-  return {
-    drop: () => {
-      held = undefined;
-    },
-    async get() {
-      const now = options.clock.now().getTime();
-      if (held && now < held.until) return held.value;
-      const body = new URLSearchParams({
-        grant_type: "client_credentials",
-        client_id: options.appId,
-        client_secret: options.appSecret,
-        scope: options.scope,
+}): HeldToken<string> {
+  const { cloud, tenantId, clock } = options;
+  const url = `${cloud.loginEndpoint}/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`;
+  return heldToken(
+    async () => {
+      const answered = await signIn.ok(url, {
+        method: "POST",
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          client_id: options.appId,
+          client_secret: options.appSecret,
+          scope: options.scope,
+        }),
+        headers: { "content-type": "application/x-www-form-urlencoded" },
       });
-      const answered = JSON.parse(
-        await boundedFetch(
-          `${options.cloud.loginEndpoint}/${encodeURIComponent(options.tenantId)}/oauth2/v2.0/token`,
-          {
-            method: "POST",
-            body,
-            headers: { "content-type": "application/x-www-form-urlencoded" },
-          },
-          { who: "Microsoft sign-in service", timeoutMs: TIMEOUT_MS },
-        ),
-      ) as { access_token?: unknown; expires_in?: unknown };
-      if (typeof answered.access_token !== "string")
-        throw new PortError("provider_error", "The Microsoft sign-in service answered no token.");
-      const life = typeof answered.expires_in === "number" ? answered.expires_in * 1000 : 3_600_000;
-      held = { value: answered.access_token, until: now + life - TOKEN_MARGIN_MS };
-      return held.value;
+      return accessTokenOf(answered.json(), WHO, clock.now().getTime());
     },
-  };
+    { advisoryMs: RENEW_WITHIN_MS, mandatoryMs: SERVES_UNTIL_MS, clock },
+  );
 }
 
 /** The app's Graph token per tenant, each made once and held as `appToken` holds it. */
@@ -57,8 +59,8 @@ export function graphTokens(options: {
   appId: string;
   appSecret: string;
   clock: Clock;
-}): (tenantId: string) => ReturnType<typeof appToken> {
-  const tokens = new Map<string, ReturnType<typeof appToken>>();
+}): (tenantId: string) => HeldToken<string> {
+  const tokens = new Map<string, HeldToken<string>>();
   return (tenantId) => {
     let held = tokens.get(tenantId);
     if (!held) {
@@ -67,4 +69,23 @@ export function graphTokens(options: {
     }
     return held;
   };
+}
+
+/**
+ * One call with the app's token, made once more with a new token after a 401 the service itself
+ * answered, since the held one may have been revoked. The token is had before the call, so a
+ * refusal of the token endpoint is never read as the service's own 401.
+ */
+export async function withToken<T>(
+  token: HeldToken<string>,
+  send: (bearer: string) => Promise<T>,
+): Promise<T> {
+  const bearer = await token.get();
+  try {
+    return await send(bearer);
+  } catch (error) {
+    if (!(error instanceof ProviderRefusal && error.status === 401)) throw error;
+    token.drop();
+    return send(await token.get());
+  }
 }

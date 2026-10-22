@@ -1,4 +1,4 @@
-import { boundedFetch, type Clock, PortError } from "@ofrecord/ports";
+import { type Clock, PortError, textOf, vendorClient } from "@ofrecord/ports";
 import {
   createLocalJWKSet,
   decodeProtectedHeader,
@@ -25,6 +25,13 @@ const KEYS_TTL_MS = 24 * 60 * 60 * 1000;
 const REFETCH_MS = 5 * 60 * 1000;
 const SKEW_SECONDS = 5 * 60;
 const TIMEOUT_MS = 5000;
+
+/** Microsoft's key service; a refusal of it is `provider_error`, never a token that does not hold. */
+const keyService = vendorClient({
+  who: "Teams key service",
+  timeoutMs: TIMEOUT_MS,
+  refusal: () => "provider_error",
+});
 
 const refused = (why: string, cause?: unknown) =>
   new PortError("invalid_token", `The request to Teams was refused: ${why}.`, { cause });
@@ -86,23 +93,16 @@ export function verifier(options: {
   let reading: Promise<Keys> | undefined;
 
   async function fetchKeys(now: number): Promise<Keys> {
-    const metadata = JSON.parse(
-      await boundedFetch(
-        cloud.openIdMetadataUrl,
-        {},
-        { who: "Teams key service", timeoutMs: TIMEOUT_MS },
-      ),
-    ) as { jwks_uri?: unknown };
-    if (typeof metadata.jwks_uri !== "string")
-      throw new PortError("provider_error", "The Teams key service named no keys.");
-    const set = JSON.parse(
-      await boundedFetch(
-        metadata.jwks_uri,
-        {},
-        { who: "Teams key service", timeoutMs: TIMEOUT_MS },
-      ),
-    ) as JSONWebKeySet;
-    return { set: createLocalJWKSet(set), raw: set.keys as EndorsedKey[], at: now };
+    const jwksUri = textOf((await keyService.ok(cloud.openIdMetadataUrl)).json().jwks_uri);
+    if (!jwksUri) throw new PortError("provider_error", "The Teams key service named no keys.");
+    const set = (await keyService.ok(jwksUri)).json() as unknown as JSONWebKeySet;
+    try {
+      return { set: createLocalJWKSet(set), raw: set.keys as EndorsedKey[], at: now };
+    } catch (cause) {
+      throw new PortError("provider_error", "The Teams key service answered no key set.", {
+        cause,
+      });
+    }
   }
 
   /**

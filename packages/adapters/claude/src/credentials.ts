@@ -4,7 +4,7 @@ import {
   codeOfStatus,
   isJsonObject,
   PortError,
-  retryAfterMs,
+  providerRefusal,
 } from "@ofrecord/ports";
 
 /** Workload identity federation's settings, the `ANTHROPIC_` ones (docs/deployment-profiles.md). */
@@ -35,19 +35,13 @@ type Authenticate = (deadline?: Deadline) => Promise<Record<string, string>>;
 
 type Token = { token: string; expiresAt: number };
 
-/**
- * A refusal by its status (`codeOfStatus`), carrying the status and the wait `Retry-After` names,
- * as the vendor client's are; until the adapter takes Anthropic's SDK, which reads them itself.
- */
-const byStatus =
-  (who: string) =>
-  ({ status, headers }: { status: number; headers: Headers }) => {
-    const wait = retryAfterMs(headers.get("retry-after"));
-    return new PortError(codeOfStatus(status), `The ${who} answered ${status}.`, {
-      status,
-      ...(wait === undefined ? {} : { retryAfterMs: wait }),
-    });
-  };
+/** A refusal by its status (`codeOfStatus`), as the vendor client's, until the SDK reads them. */
+const byStatus = (who: string) => (answered: { status: number; headers: Headers }) =>
+  providerRefusal(
+    codeOfStatus(answered.status),
+    `The ${who} answered ${answered.status}.`,
+    answered,
+  );
 
 /** How long a token exchange may take when no call waits on it. */
 const EXCHANGE_TIMEOUT_MS = 10_000;
