@@ -9,8 +9,8 @@
  * record's file name, as a link target or written out (`docs/adr/0018-….md`), and a link whose text
  * is a bare number names that record.
  */
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { trackedFiles } from "./files.ts";
 
 /** A comment's continuation between "ADR" and its number: spaces, or a new line and its prefix. */
 const GAP = String.raw`(?:[ \t]+|[ \t]*\n[ \t]*(?:\*|\/\/|--|#)?[ \t]*)`;
@@ -271,16 +271,10 @@ const historical = [
 ];
 
 /** The repository's tracked and new text files, by path from the root. */
-export function repositoryFiles(): string[] {
-  const listed = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return listed
-    .split("\n")
-    .filter((p) => p && !historical.some((h) => h.test(p)))
+export const repositoryFiles = (): string[] =>
+  trackedFiles()
+    .filter((p) => !historical.some((h) => h.test(p)))
     .filter((p) => !/\.(png|jpe?g|gif|webp|ico|pdf|woff2?|ttf|otf|zip|gz|br|docx|xlsx)$/i.test(p));
-}
 
 /** A file's text, or null for a file that is gone or binary. */
 export function textOf(path: string): string | null {

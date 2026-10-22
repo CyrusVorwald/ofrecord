@@ -1,0 +1,171 @@
+/**
+ * `pnpm quality` in a temporary repository: each of its checks on fixtures, and every form of
+ * suppression comment Biome honours, so a function hidden by any of them is a site.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+
+const SCRIPT = join(import.meta.dirname, "quality.ts");
+const RULE = ["lint", "complexity", "noExcessiveCognitiveComplexity"].join("/");
+const realBiome = readFileSync(join(import.meta.dirname, "../biome.json"), "utf8");
+const commandScore = "packages/ui/src/lib/command-score.ts";
+
+/** A function Biome scores 35, its head the given line. */
+const complex = (head: string) => {
+  const ifs = Array.from(
+    { length: 8 },
+    (_, i) => `    if (x > ${i}) { if (x % 2) n++; else n--; }`,
+  );
+  return `${head}\n  let n = 0;\n  for (const x of xs) {\n${ifs.join("\n")}\n  }\n  return n;\n}\n`;
+};
+const HEAD = "export function complex(xs: number[]): number {";
+const SITE = `packages/service/src/zz.ts: ${HEAD}`;
+
+interface Baseline {
+  complexitySuppressions?: string[];
+  scores?: Record<string, number>;
+  pluginSuppressions?: string[];
+  complexityOff?: Record<string, string>;
+}
+
+/** `quality.ts` run in a repository of `files`, with this baseline; its exit status and output. */
+function quality(files: Record<string, string>, baseline: Baseline = {}, biome = realBiome) {
+  const root = mkdtempSync(join(tmpdir(), "ofrecord-quality-"));
+  try {
+    const all: Record<string, string> = {
+      "biome.json": biome,
+      "tools/jscpd-baseline.json": `${JSON.stringify({ version: 1, fingerprints: {} })}\n`,
+      "tools/quality-baseline.json": `${JSON.stringify({
+        date: "2026-10-22",
+        reason: "test",
+        complexitySuppressions: [],
+        scores: {},
+        pluginSuppressions: [],
+        complexityOff: { [commandScore]: "cmdk's scoring" },
+        ...baseline,
+      })}\n`,
+      "packages/adapters/local/src/index.ts": "export const local = 1;\n",
+      [commandScore]: "export const score = 1;\n",
+      "packages/ui/src/index.ts": 'export * from "./lib/command-score.ts";\n',
+      ...files,
+    };
+    for (const [path, text] of Object.entries(all)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    spawnSync("git", ["init", "--quiet"], { cwd: root });
+    const run = spawnSync("node", [SCRIPT], { cwd: root, encoding: "utf8" });
+    return { status: run.status, out: run.stdout + run.stderr };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe("quality's suppressions", () => {
+  const baselined = { complexitySuppressions: [SITE], scores: { [SITE]: 35 } };
+
+  it("passes a suppressed function its baseline lists at its score", () => {
+    const { status, out } = quality(
+      { "packages/service/src/zz.ts": `// biome-ignore ${RULE}: baseline\n${complex(HEAD)}` },
+      baselined,
+    );
+    assert.equal(status, 0, out);
+  });
+
+  it("finds a site under every form of comment that hides it", () => {
+    const forms = {
+      "the rule": `// biome-ignore ${RULE}: x\n${complex(HEAD)}`,
+      "its group": `// biome-ignore lint/complexity: x\n${complex(HEAD)}`,
+      "the whole linter": `// biome-ignore lint: x\n${complex(HEAD)}`,
+      "a block comment": `/* biome-ignore ${RULE}: x */\n${complex(HEAD)}`,
+      "the whole file": `// biome-ignore-all ${RULE}: x\n\n${complex(HEAD)}`,
+      "a range": `// biome-ignore-start ${RULE}: x\n${complex(HEAD)}// biome-ignore-end ${RULE}: x\n`,
+    };
+    for (const [form, text] of Object.entries(forms)) {
+      const { status, out } = quality({ "packages/service/src/zz.ts": text });
+      assert.equal(status, 1, `${form}: ${out}`);
+      assert.ok(out.includes(SITE), `${form}: ${out}`);
+    }
+  });
+
+  it("fails a score that rose, and a baselined site that is gone", () => {
+    const rose = quality(
+      { "packages/service/src/zz.ts": `// biome-ignore ${RULE}: x\n${complex(HEAD)}` },
+      { complexitySuppressions: [SITE], scores: { [SITE]: 20 } },
+    );
+    assert.equal(rose.status, 1);
+    assert.match(rose.out, /grew past their baselined score[\s\S]*\(20 to 35\)/);
+    const gone = quality({ "packages/service/src/zz.ts": "export const simple = 1;\n" }, baselined);
+    assert.equal(gone.status, 1);
+    assert.match(gone.out, /Baselined suppressions are gone/);
+  });
+
+  it("fails a banned word a plugin suppression hides", () => {
+    const { status, out } = quality({
+      "packages/service/src/zz.ts":
+        '// biome-ignore lint/plugin: x\nexport const s = "the next step";\n',
+    });
+    assert.equal(status, 1);
+    assert.ok(out.includes('packages/service/src/zz.ts: export const s = "the next step";'), out);
+  });
+
+  it("fails an override that turns the rule off unless the baseline gives its reason", () => {
+    const biome = JSON.parse(realBiome) as { overrides: unknown[] };
+    biome.overrides.push({
+      includes: ["packages/service/src/zz.ts"],
+      linter: { rules: { complexity: { noExcessiveCognitiveComplexity: "off" } } },
+    });
+    const { status, out } = quality(
+      { "packages/service/src/zz.ts": complex(HEAD) },
+      {},
+      JSON.stringify(biome),
+    );
+    assert.equal(status, 1);
+    assert.match(out, /turns the complexity rule off[\s\S]*packages\/service\/src\/zz\.ts/);
+  });
+});
+
+describe("quality's clones and ui modules", () => {
+  const body = [
+    "export function clone(items: { name: string; count: number }[]): string[] {",
+    "  const out: string[] = [];",
+    "  for (const item of items) {",
+    "    if (item.count > 1) {",
+    '      out.push(item.name + " (" + item.count + ")");',
+    "    } else if (item.count === 1) {",
+    "      out.push(item.name.toUpperCase());",
+    "    } else {",
+    '      out.push("no " + item.name);',
+    "    }",
+    "  }",
+    "  return out.sort((a, b) => a.localeCompare(b));",
+    "}",
+    "",
+  ].join("\n");
+
+  it("fails a clone in the source, never one in a test", () => {
+    const { status, out } = quality({
+      "packages/service/src/zz_a.ts": body,
+      "packages/service/src/zz_b.ts": body,
+      "packages/service/src/zz.test.ts": body,
+    });
+    assert.equal(status, 1);
+    assert.ok(out.includes("zz_a.ts") && out.includes("zz_b.ts"), out);
+    assert.ok(!out.includes("zz.test.ts"), out);
+  });
+
+  it("fails a ui module nothing imports", () => {
+    const { status, out } = quality({
+      "packages/ui/src/components/zz-unused.tsx": "export const Unused = () => null;\n",
+    });
+    assert.equal(status, 1);
+    assert.match(
+      out,
+      /ui modules nothing imports:\n {2}packages\/ui\/src\/components\/zz-unused\.tsx/,
+    );
+  });
+});

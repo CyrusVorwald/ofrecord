@@ -12,7 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 /** One platform's archive in a release, and its SHA-256. */
-export interface Archive {
+interface Archive {
   file: string;
   sha256: string;
 }
@@ -29,11 +29,8 @@ export interface PinnedBinary {
 }
 
 /** The archive for this machine: its own platform and architecture, or the platform's universal one. */
-export function archiveFor(
-  tool: PinnedBinary,
-  platform: string = process.platform,
-  arch: string = process.arch,
-): Archive {
+function archiveFor(tool: PinnedBinary): Archive {
+  const { platform, arch } = process;
   const archive = tool.archives[`${platform}-${arch}`] ?? tool.archives[platform];
   if (!archive)
     throw new Error(`${tool.name} ${tool.version} has no archive pinned for ${platform} ${arch}.`);
