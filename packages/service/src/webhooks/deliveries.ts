@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { retryAfterMs } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -193,13 +194,9 @@ const succeeded = (sent: Sent) => sent.status !== null && sent.status >= 200 && 
 /** The longest a receiver's `Retry-After` may hold a try back: a day. */
 const MAX_RETRY_AFTER_MS = 24 * 3_600_000;
 
-/** A `Retry-After` header's wait in milliseconds, as seconds or an HTTP date, or 0 (RFC 9110, 10.2.3). */
-export function retryAfterMs(value: string | undefined, now: Date): number {
-  if (!value) return 0;
-  const seconds = /^\d{1,10}$/.test(value.trim()) ? Number(value.trim()) * 1000 : null;
-  const ms = seconds ?? Date.parse(value) - now.getTime();
-  return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS) : 0;
-}
+/** A receiver's `Retry-After` wait (ports' `retryAfterMs`), up to a day, or 0 when it names none. */
+const askedWaitMs = (value: string | undefined, now: Date) =>
+  Math.min(retryAfterMs(value, now) ?? 0, MAX_RETRY_AFTER_MS);
 
 /**
  * When the next try goes, after `tries` the schedule made: the schedule's wait spread by up to a
@@ -217,7 +214,7 @@ export function nextTryAt(
   if (minutes === undefined) return null;
   const spread = minutes * 60_000 * (0.9 + 0.2 * random());
   const asked =
-    sent.status === 429 || sent.status === 503 ? retryAfterMs(sent.headers["retry-after"], now) : 0;
+    sent.status === 429 || sent.status === 503 ? askedWaitMs(sent.headers["retry-after"], now) : 0;
   return new Date(now.getTime() + Math.max(spread, asked));
 }
 

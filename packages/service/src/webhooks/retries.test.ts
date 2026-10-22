@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextTryAt, RETRY_MINUTES, retryAfterMs } from "./deliveries.ts";
+import { nextTryAt, RETRY_MINUTES } from "./deliveries.ts";
 
 /** The retry schedule against Standard Webhooks (`spec/standard-webhooks.md`), as pure functions. */
 describe("the retry schedule", () => {
@@ -15,10 +15,18 @@ describe("the retry schedule", () => {
   });
 
   it("waits as long as a 429 or 503 asks, in seconds or as a date, up to a day", () => {
-    expect(retryAfterMs("120", now)).toBe(120_000);
-    expect(retryAfterMs("Wed, 14 Oct 2026 13:00:00 GMT", now)).toBe(3_600_000);
-    expect(retryAfterMs("999999", now)).toBe(24 * 3_600_000);
-    expect(retryAfterMs("soon", now)).toBe(0);
+    const waited = (retryAfter: string) =>
+      (nextTryAt(
+        1,
+        { status: 429, headers: { "retry-after": retryAfter } },
+        now,
+        () => 0.5,
+      )?.getTime() ?? 0) - now.getTime();
+    expect(waited("7200")).toBe(7_200_000);
+    expect(waited("Wed, 14 Oct 2026 13:00:00 GMT")).toBe(3_600_000);
+    expect(waited("999999")).toBe(24 * 3_600_000);
+    // A wait it cannot read leaves the schedule's own.
+    expect(waited("soon")).toBe(60_000);
     const asked = nextTryAt(1, { status: 503, headers: { "retry-after": "600" } }, now, () => 0.5);
     expect(asked?.getTime()).toBe(now.getTime() + 600_000);
     // Only a 429 or 503 is read for it.
