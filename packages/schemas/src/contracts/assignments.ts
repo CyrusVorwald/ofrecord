@@ -76,7 +76,7 @@ export const listAssignments = contract({
     due: z.enum(assignmentDueGroups).optional(),
     /** The requirement by its name as the row says it (`requirement_name`). */
     requirement_name: z.string().min(1).max(200).optional(),
-    /** Whose: one naming a person (`mine`), or one waiting on a role's pool no one took (`shared`). */
+    /** Whose: one naming a person, the caller or a delegator (`named`), or one waiting on a role's pool no one took (`shared`). */
     whose: since(z.enum(assignmentWhose).optional(), "2026-10-21"),
     project_id: rowId.optional(),
     process_id: rowId.optional(),

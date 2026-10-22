@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { answerAt, changeModules } from "./api-changes.ts";
+import { apiVersions } from "./api-versions.ts";
+
+// Each change module's round trip (ADR 0015, section 11): the current answer converted back holds
+// only what the earlier API version's shape allows.
+
+/** The InboxGroupKey a 2026-10-11 caller knows. */
+const OLD_KEY = /^(case|notice):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const id = "0190a000-0000-7000-8000-000000000001";
+const reminders = `reminders:${id}`;
+const caseKey = `case:${id}`;
+
+describe("the automatic reminders' group (2026-10-21)", () => {
+  it("leaves the group out of list-inbox for a caller pinned to 2026-10-11, and its count", () => {
+    const now = { items: [{ id: reminders }, { id: caseKey }], next_cursor: null, total: 2 };
+    const back = answerAt("list-inbox", now, "2026-10-11");
+    expect(back).toEqual({ items: [{ id: caseKey }], next_cursor: null, total: 1 });
+    for (const row of back.items as { id: string }[]) expect(row.id).toMatch(OLD_KEY);
+    // At its own version or later, the answer is as it is.
+    expect(answerAt("list-inbox", now, "2026-10-21")).toBe(now);
+  });
+
+  it("leaves it out of the change feed's rows and tombstones, and of a write's groups", () => {
+    const delta = {
+      rows: [
+        { model: "inbox", id: reminders, data: {} },
+        { model: "inbox", id: caseKey, data: {} },
+        { model: "case", id, data: {} },
+      ],
+      tombstones: [{ model: "inbox", id: reminders }],
+    };
+    expect(answerAt("get-sync-delta", delta, "2026-10-11")).toEqual({
+      rows: [
+        { model: "inbox", id: caseKey, data: {} },
+        { model: "case", id, data: {} },
+      ],
+      tombstones: [],
+    });
+    const written = { groups: [{ group_key: reminders }, { group_key: caseKey }] };
+    expect(answerAt("mark-all-inbox-read", written, "2026-10-11")).toEqual({
+      groups: [{ group_key: caseKey }],
+    });
+  });
+
+  it("touches no other operation, and marks its API version as breaking", () => {
+    const body = { items: [{ id: reminders }] };
+    expect(answerAt("list-cases", body, "2026-10-11")).toBe(body);
+    for (const m of changeModules)
+      expect(apiVersions.find((v) => v.version === m.date)?.breaking).toBe(true);
+  });
+});

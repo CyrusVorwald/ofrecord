@@ -1,4 +1,11 @@
-import { type Issue, type OperationDefinition, queryBoolean, unwrapped } from "@ofrecord/schemas";
+import {
+  type Issue,
+  newestApiVersion,
+  type OperationDefinition,
+  queryBoolean,
+  unwrapped,
+} from "@ofrecord/schemas";
+import { answerAt } from "@ofrecord/schemas/api-changes";
 import { type Service, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
@@ -131,10 +138,13 @@ export function bindRegistry(app: Hono<Env>, service: Service): void {
       const { input, run } = await requestInput(c, op);
       const result = await service.execute(op.name, { ...caller, ...run }, input);
       if (result.replayed) c.header("Idempotent-Replayed", "true");
-      return c.json(
-        { ...(result.body as Record<string, unknown>), meta: meta(c, caller, result.syncId) },
-        result.status as 200,
+      // A caller pinned to an earlier API version is answered in the shape it knew (ADR 0015).
+      const body = answerAt(
+        op.name,
+        result.body as Record<string, unknown>,
+        c.get("apiVersion") ?? newestApiVersion,
       );
+      return c.json({ ...body, meta: meta(c, caller, result.syncId) }, result.status as 200);
     });
   }
 }

@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { snoozeOptions } from "./inbox";
+import { addMonths, parseWhen } from "./when";
+
+// A typed snooze or reminder time, read in the reader's own zone (review of p2-inbox, typed times).
+
+/** Runs the block's tests with the process in `zone`, as a reader there. */
+function inZone(zone: string) {
+  let was: string | undefined;
+  beforeEach(() => {
+    was = process.env.TZ;
+    process.env.TZ = zone;
+  });
+  afterEach(() => {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  });
+}
+
+/** A local time in the zone in force: "2026-10-22 10:00". */
+const local = (text: string) => {
+  const [day = "", time = "00:00"] = text.split(" ");
+  const [y, mo, d] = day.split("-").map(Number);
+  const [h, m] = time.split(":").map(Number);
+  return new Date(y as number, (mo as number) - 1, d, h, m, 0, 0);
+};
+const shown = (d: Date | undefined) =>
+  d
+    ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+    : undefined;
+
+describe("parseWhen", () => {
+  inZone("Europe/London");
+  // A Thursday, 10:00.
+  const now = () => local("2026-10-22 10:00");
+  const when = (text: string, from = now()) => {
+    const found = parseWhen(text, from);
+    return found && { at: shown(found.until), label: found.label };
+  };
+
+  it("reads a span from now, with and without 'in'", () => {
+    expect(when("in 2 minutes")).toEqual({ at: "2026-10-22 10:02", label: "In 2 minutes" });
+    expect(when("2h")).toEqual({ at: "2026-10-22 12:00", label: "In 2 hours" });
+    expect(when("30m")).toEqual({ at: "2026-10-22 10:30", label: "In 30 minutes" });
+    expect(when("In 3 days")).toEqual({ at: "2026-10-25 10:00", label: "In 3 days" });
+    expect(when("in 1 week")?.at).toBe("2026-10-29 10:00");
+  });
+
+  it("reads a day by its word, at 09:00 unless a time is said, and tonight at 18:00", () => {
+    expect(when("tomorrow")).toEqual({ at: "2026-10-23 09:00", label: "Tomorrow" });
+    expect(when("tomorrow 9am")).toEqual({ at: "2026-10-23 09:00", label: "Tomorrow at 09:00" });
+    expect(when("tonight")).toEqual({ at: "2026-10-22 18:00", label: "Tonight" });
+    // A weekday is the next one strictly after today: Thursday's "thursday" is a week on.
+    expect(when("fri 14:00")).toEqual({ at: "2026-10-23 14:00", label: "Friday at 14:00" });
+    expect(when("thursday")?.at).toBe("2026-10-29 09:00");
+    expect(when("next week")).toEqual({ at: "2026-10-26 09:00", label: "Next week" });
+  });
+
+  it("holds next month to the month's last day", () => {
+    expect(when("next month", local("2026-01-31 10:00"))?.at).toBe("2026-02-28 09:00");
+    expect(when("next month", local("2028-01-31 10:00"))?.at).toBe("2028-02-29 09:00");
+    expect(shown(addMonths(local("2026-03-31 09:00"), 1))).toBe("2026-04-30 09:00");
+  });
+
+  it("reads a time alone as today's, or tomorrow's once it has passed", () => {
+    expect(when("5pm")).toEqual({ at: "2026-10-22 17:00", label: "Today at 17:00" });
+    expect(when("5pm", local("2026-10-22 18:00"))).toEqual({
+      at: "2026-10-23 17:00",
+      label: "Tomorrow at 17:00",
+    });
+    expect(when("9:30")?.at).toBe("2026-10-23 09:30");
+  });
+
+  it("reads a date either way round, rolling one already past to next year", () => {
+    expect(when("23 Oct")).toEqual({ at: "2026-10-23 09:00", label: "23 Oct" });
+    expect(when("Oct 23 9:30")).toEqual({ at: "2026-10-23 09:30", label: "23 Oct at 09:30" });
+    expect(when("23 Oct", local("2026-10-24 10:00"))?.at).toBe("2027-10-23 09:00");
+  });
+
+  it("answers nothing for what it does not know, a time not after now, or one past a year", () => {
+    for (const text of ["", "soon", "in 400 days", "31 Feb", "9", "25:00", "today", "in 0 minutes"])
+      expect(when(text), text).toBeUndefined();
+  });
+
+  it("offers a month from now held to the month's last day, as the presets do (review N7)", () => {
+    const month = snoozeOptions(local("2026-01-31 10:00")).find((o) => o.id === "month");
+    expect(shown(month?.until)).toBe("2026-02-28 09:00");
+  });
+});
+
+describe("parseWhen across a change of the clocks", () => {
+  describe("in New York", () => {
+    inZone("America/New_York");
+    it("keeps the hour across spring forward and fall back", () => {
+      // The zone is in force: summer is four hours behind UTC, winter five.
+      expect(new Date(2026, 6, 1).getTimezoneOffset()).toBe(240);
+      expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe(300);
+      // 8 March 2026 at 02:00 the clocks go forward; 1 November at 02:00 back.
+      expect(shown(parseWhen("tomorrow", local("2026-03-07 10:00"))?.until)).toBe(
+        "2026-03-08 09:00",
+      );
+      expect(shown(parseWhen("in 1 day", local("2026-03-07 10:00"))?.until)).toBe(
+        "2026-03-08 10:00",
+      );
+      expect(shown(parseWhen("in 1 day", local("2026-10-31 10:00"))?.until)).toBe(
+        "2026-11-01 10:00",
+      );
+      // Two hours are two hours, whatever the clock says.
+      const from = local("2026-03-08 01:00");
+      expect(parseWhen("2h", from)?.until.getTime()).toBe(from.getTime() + 2 * 3_600_000);
+      expect(shown(parseWhen("2h", from)?.until)).toBe("2026-03-08 04:00");
+    });
+  });
+
+  describe("in London", () => {
+    inZone("Europe/London");
+    it("keeps the hour across spring forward and fall back", () => {
+      expect(new Date(2026, 6, 1).getTimezoneOffset()).toBe(-60);
+      // 29 March 2026 at 01:00 the clocks go forward; 25 October at 02:00 back.
+      expect(shown(parseWhen("tomorrow 8:00", local("2026-03-28 22:00"))?.until)).toBe(
+        "2026-03-29 08:00",
+      );
+      expect(shown(parseWhen("sunday", local("2026-10-23 10:00"))?.until)).toBe("2026-10-25 09:00");
+      expect(shown(parseWhen("in 1 week", local("2026-10-20 10:00"))?.until)).toBe(
+        "2026-10-27 10:00",
+      );
+    });
+  });
+});

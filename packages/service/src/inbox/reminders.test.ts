@@ -31,7 +31,7 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
   type Page = { items: InboxRow[]; next_cursor: string | null; total: number | null };
   const rowsOf = async () =>
     (await h.runAll<Page>("list-inbox", "reviewer", {})).flatMap((p) => p.items);
-  const key = () => `notice:${h.people.reviewer.id}`;
+  const key = () => `reminders:${h.people.reviewer.id}`;
   const count = async () =>
     (await h.run<{ unread: number }>("get-inbox-count", "reviewer", {})).unread;
   const reminders = async () =>
@@ -40,7 +40,7 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
   /** The case the requester also reminded the reviewer about by hand. */
   let byHand = "";
 
-  it("folds a day's reminders on three cases into one row, which the badge counts once", async () => {
+  it("folds a day's reminders on three cases into one row, which the badge leaves out", async () => {
     const cases = [
       await h.submittedPurchase({ vendor: "Alder" }),
       await h.submittedPurchase({ vendor: "Birch" }),
@@ -53,6 +53,8 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
       case_id: cases[0]?.id,
       requirement_id: "budget",
     });
+    // Every case's own row already read, as a reader who opened what was assigned.
+    await h.run("mark-all-inbox-read", "reviewer", {});
     const before = await count();
     h.clock.advance(25 * HOUR);
     await h.drain();
@@ -73,8 +75,22 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
         (n) => n.kind === "reminder",
       ),
     ).toBe(true);
-    // Three cases' reminders add one to the badge, not three (INB-X3).
-    expect(await count()).toBe(before + 1);
+    // Each reminder names its requirement, though the row is of no case (review S2).
+    expect(
+      told.every((n) => /^Reminder: (Budget|Legal) review was waiting on you\.$/.test(n.reason)),
+    ).toBe(true);
+    // The badge leaves the row out: My work already counts every ask it repeats (INB-X3, review S1).
+    expect(await count()).toBe(before);
+  });
+
+  it("lists the reminders' row under a filter by the process of a case it is about (review S2)", async () => {
+    const processId = (await h.installPurchaseRequest()).processId;
+    const page = await h.run<Page>("list-inbox", "reviewer", { process_id: processId });
+    expect(page.items.map((r) => r.id)).toContain(key());
+    const other = await h.run<Page>("list-inbox", "reviewer", {
+      process_id: "0190a000-0000-7000-8000-000000000000",
+    });
+    expect(other.items.map((r) => r.id)).not.toContain(key());
   });
 
   it("lists the folded reminders one per assignment, as My work lists each, with where it stands", async () => {
@@ -90,7 +106,7 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
     const first = items.find((i) => i.assignment.requirement_id === "budget")?.assignment;
     if (!first) throw new Error("no reminder");
     await h.decide("reviewer", first.case_id, "budget", "Approve");
-    const after = (await reminders()).find((i) => i.assignment.case_id === first.case_id);
+    const after = (await reminders()).find((i) => i.assignment.id === first.id);
     expect(after?.standing).toEqual({ state: "done", sentence: "No longer waiting on you." });
   });
 

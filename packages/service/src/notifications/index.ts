@@ -659,7 +659,7 @@ const readSince = async (tx: Tx, caseId: string, notice: NoticeRow) =>
   )) !== undefined;
 
 /** Whether the recipient may still read the Case. */
-const mayRead = async (tx: Tx, caseId: string, actorId: string) =>
+export const mayRead = async (tx: Tx, caseId: string, actorId: string) =>
   (await one(
     tx,
     sql`SELECT r.actor_id FROM ${caseReaders(caseId)} WHERE r.actor_id = ${actorId}`,

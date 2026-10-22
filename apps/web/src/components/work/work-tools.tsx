@@ -33,7 +33,8 @@ const orderWords: Record<WorkOrder, string> = {
   newest: "Newest",
 };
 const whoseWords: Record<(typeof whoseValues)[number], string> = {
-  mine: "Mine",
+  // A row naming the reader, or one whose delegation to them is in force (review N4).
+  named: "Named",
   shared: "Shared",
 };
 const groupingWords: Record<WorkGrouping, string> = {

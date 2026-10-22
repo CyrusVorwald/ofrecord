@@ -19,8 +19,10 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { changeModules } from "../packages/schemas/src/api-changes.ts";
 import { breakingChanges, type Change } from "./lib/oasdiff.ts";
 import {
+  absorbedByModules,
   closedEnumWidenings,
   unmarkedAdditions,
   withLaterFieldsOmitted,
@@ -72,7 +74,12 @@ async function changesSince(file: string, version: string): Promise<Change[]> {
     // Fields a later API version added are judged by `unmarkedAdditions`, not read as new branches.
     const revision = join(dir, "current.json");
     writeFileSync(revision, JSON.stringify(withLaterFieldsOmitted(read(file), current, version)));
-    return [...(await breakingChanges(base, revision)), ...widened];
+    // A break a change module dated after this version converts back is absorbed (ADR 0015).
+    return absorbedByModules(
+      [...(await breakingChanges(base, revision)), ...widened],
+      version,
+      changeModules,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

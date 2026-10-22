@@ -17,13 +17,13 @@ import { AssignmentListItem } from "./assignments.ts";
 
 /**
  * A group of the caller's notices: `case:<case id>`, `notice:<notice id>` for one with no case, or
- * `notice:<their actor id>` for their automatic reminders together (wave 7, IW-2), the shape the
- * change feed's row has had since 2026-10-11.
+ * `reminders:<their actor id>` for their automatic reminders together (wave 7, IW-2), which a caller
+ * pinned to 2026-10-11 is never shown (`api-changes.ts`).
  */
 const inboxGroupKey = z
   .string()
   .regex(
-    /^(case|notice):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    /^(case|notice|reminders):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     "That is not an inbox group.",
   )
   .meta({ id: "InboxGroupKey" });
@@ -221,7 +221,7 @@ export const getInboxCount = contract({
   output: z.object({ unread: z.int() }),
   permissions: [],
   description:
-    "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox.",
+    "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox. The automatic reminders' row is not counted, since My work counts every ask it repeats.",
 });
 
 /** A group as a write left it, with its marks before, so an Undo can put them back. */

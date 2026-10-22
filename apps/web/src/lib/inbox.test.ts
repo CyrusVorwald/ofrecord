@@ -251,7 +251,7 @@ describe("where an ask stands (wave 7, IW-1, OWN-1)", () => {
 describe("the folded reminders (IW-2)", () => {
   const reminder = (id: string, assignment: string) =>
     notice({ id, kind: "reminder", assignment_id: assignment });
-  const folded = row("notice:0190a000-0000-7000-8000-000000000001", {
+  const folded = row("reminders:0190a000-0000-7000-8000-000000000001", {
     case: null,
     main: reminder("n1", "a1"),
     // The same ask reminded twice counts once.
@@ -261,7 +261,6 @@ describe("the folded reminders (IW-2)", () => {
   it("knows the folded row by its group", () => {
     expect(isReminders(folded)).toBe(true);
     expect(isReminders(row("case:0190a000-0000-7000-8000-000000000001"))).toBe(false);
-    expect(isReminders({ ...folded, main: notice({ kind: "job_failed" }) })).toBe(false);
     expect(validateInboxSearch({ group: folded.id })).toEqual({ group: folded.id });
   });
 

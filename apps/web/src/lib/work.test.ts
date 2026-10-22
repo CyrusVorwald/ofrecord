@@ -190,7 +190,7 @@ describe("My work's filters and order", () => {
     expect(kept({ requirement_name: "Approval", project_id: "p2" })).toEqual(["later"]);
     expect(kept({ process_id: "pr2" })).toEqual(["later"]);
     expect(kept({ due: "overdue", process_id: "pr2" })).toEqual([]);
-    expect(kept({ whose: "mine" })).toEqual(["late"]);
+    expect(kept({ whose: "named" })).toEqual(["late"]);
     expect(kept({ whose: "shared" })).toEqual(["soon", "later"]);
     expect(assignmentMeets({}, row("done", { status: "completed" }))).toBe(false);
   });
@@ -203,7 +203,7 @@ describe("My work's filters and order", () => {
     expect(filtered({ whose: "shared" })).toBe(true);
     expect(validateWorkSearch({ whose: "shared" })).toEqual({ whose: "shared" });
     expect(validateWorkSearch({ whose: "theirs" })).toEqual({});
-    expect(workParams({ whose: "mine" })).toMatchObject({ whose: "mine" });
+    expect(workParams({ whose: "named" })).toMatchObject({ whose: "named" });
   });
 });
 

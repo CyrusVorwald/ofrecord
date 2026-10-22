@@ -51,6 +51,16 @@ describe("createStore", () => {
     expect(store.get("case", one.id)?.data?.version).toBe(4);
   });
 
+  it("clears My work's unread dot on a case the reader read, though no case row is held (review S5)", () => {
+    const store = createStore();
+    const waiting = assignmentRow(1, { unread_comments: 2 });
+    const elsewhere = assignmentRow(2, { unread_comments: 1 });
+    store.put("inbox", "assignment", asRows(waiting, elsewhere), "10");
+    store.markRead(waiting.case_id);
+    expect(store.get("assignment", waiting.id)?.data?.unread_comments).toBe(0);
+    expect(store.get("assignment", elsewhere.id)?.data?.unread_comments).toBe(1);
+  });
+
   it("counts a case's comments read once the reader marked it, until a newer row replaces it", () => {
     const store = createStore();
     store.put("list", "case", asRows({ ...one, unread_comments: 3 }), "10");

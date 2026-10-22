@@ -1,5 +1,6 @@
 import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
 import type { Input, Output } from "./api";
+import { addMonths, latestWhen } from "./when";
 
 // The Inbox (docs/client-architecture.md, The Inbox), as Linear's is beside My issues: what
 // happened that involves the reader, one row per case. Pure, so the page, the store, and their
@@ -33,7 +34,7 @@ export type InboxPatch = { [K in keyof InboxSearch]?: InboxSearch[K] | undefined
 
 const named = (value: unknown): value is string => typeof value === "string" && value !== "";
 const on = (value: unknown) => value === true || value === "true" || value === 1 || value === "1";
-const GROUP = /^(case|notice):[0-9a-f-]{36}$/;
+const GROUP = /^(case|notice|reminders):[0-9a-f-]{36}$/;
 
 /** Reads the Inbox's search, each part left out when it names nothing it may be. */
 export function validateInboxSearch(search: Record<string, unknown>): InboxSearch {
@@ -140,11 +141,9 @@ export const newestOf = (row: InboxRow): string =>
 
 /**
  * Whether a row is the reader's automatic reminders folded together (wave 7, IW-2; ADR 0012): each
- * repeats an ask My work lists, so they share one row, "6 reminders · 4 still wait on you". It is
- * a group of no case whose notices are reminders, since every other reminder is about a case.
+ * repeats an ask My work lists, so they share one row, "6 reminders · 4 still wait on you".
  */
-export const isReminders = (row: Pick<InboxRow, "case" | "main">) =>
-  row.case === null && row.main.kind === "reminder";
+export const isReminders = (row: Pick<InboxRow, "id">) => row.id.startsWith("reminders:");
 
 /**
  * What a folded Reminders row says: how many asks it reminds of, one per assignment, and, once the
@@ -231,8 +230,8 @@ export function snoozeOptions(now: Date): SnoozeOption[] {
   const hour = 3_600_000;
   const evening = at(now, 0, 18);
   const monday = at(now, (8 - now.getDay()) % 7 || 7, 9);
-  const month = new Date(now);
-  month.setMonth(month.getMonth() + 1);
+  // A month on, the day held to the month's last, so 31 January gives February (review N7).
+  const month = addMonths(now, 1);
   month.setHours(9, 0, 0, 0);
   return [
     { id: "hour", label: "An hour from now", until: new Date(now.getTime() + hour) },
@@ -261,11 +260,7 @@ export function formatSnooze(until: Date, now: Date = new Date()): string {
 }
 
 /** The latest a custom snooze may end: a year on, as Linear's date picker allows. */
-export const latestSnooze = (now: Date) => {
-  const d = new Date(now);
-  d.setFullYear(d.getFullYear() + 1);
-  return d;
-};
+export const latestSnooze = (now: Date) => latestWhen(now);
 
 /** The first day a custom snooze may choose: tomorrow, as Linear's date picker allows. */
 export const firstSnoozeDay = (now: Date) => at(now, 1, 0);
@@ -288,7 +283,7 @@ export function snoozeProblem(until: Date, now: Date): string | undefined {
 
 /** How many groups `rows` would add to the unread count were each read (`-`) or unread (`+`). */
 export const unreadIn = (rows: InboxRow[]) =>
-  rows.filter((row) => row.unread && row.snoozed_until === null).length;
+  rows.filter((row) => row.unread && row.snoozed_until === null && !isReminders(row)).length;
 
 /**
  * The row to go to once the row `id` leaves: the next in the order shown, else the one before it;

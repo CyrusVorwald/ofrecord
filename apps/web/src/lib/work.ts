@@ -162,7 +162,7 @@ export const deadlineOf = (row: Pick<AssignmentListItem, "overdue" | "due_soon">
 
 /** Whose a row is, as the server's `whose` judges it: shared while it names no person. */
 export const whoseOf = (row: Pick<AssignmentListItem, "assignee_actor_id">): Whose =>
-  row.assignee_actor_id === null ? "shared" : "mine";
+  row.assignee_actor_id === null ? "shared" : "named";
 
 /** Whether any filter is set. */
 export const filtered = (search: WorkPatch) =>

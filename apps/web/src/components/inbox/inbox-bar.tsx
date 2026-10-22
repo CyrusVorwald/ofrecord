@@ -7,7 +7,7 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { CheckIcon, ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { type InboxRow, requirementOf } from "@/lib/inbox";
@@ -29,11 +29,11 @@ function useInboxRow(caseId: string): InboxRow | undefined {
  * A case opened from an Inbox row narrower than the split, as on a phone (wave 7, IW-8): Done and
  * Snooze as visible buttons under the header, so a person clears the notice after reading it with
  * one tap, as Linear Mobile clears from the opened item; each says so in a toast with Undo and goes
- * back to the Inbox. Nothing shows once the row is Done or not held.
+ * to the Inbox, in place of the case. Nothing shows once the row is Done or not held.
  */
 export function InboxBar({ detail }: { detail: CaseDetail }) {
   const row = useInboxRow(detail.case.id);
-  const router = useRouter();
+  const navigate = useNavigate();
   // The case shown is the truth of what still waits on the reader, which Done says.
   const writes = useInboxWrites({
     stillOwed: (shown) => {
@@ -46,7 +46,9 @@ export function InboxBar({ detail }: { detail: CaseDetail }) {
   });
   const [custom, setCustom] = useState(false);
   if (!row) return null;
-  const back = () => router.history.back();
+  // To the Inbox itself, in place of this page, whatever the reader opened within the case since
+  // (review S4).
+  const back = () => void navigate({ to: "/inbox", replace: true });
   const snooze = (until: Date) => {
     writes.snooze([row], until);
     back();

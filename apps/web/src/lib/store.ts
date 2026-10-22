@@ -299,12 +299,19 @@ export function createStore() {
       );
     },
     /**
-     * The reader read a case's comments, which the server confirmed but sends no row for: its row as
-     * held counts none unread, until a later read or delta replaces it.
+     * The reader read a case's comments, which the server confirmed: its row and My work's rows of it
+     * (review S5) as held count none unread, until a later read or delta replaces them.
      */
     markRead(caseId: string) {
       const was = held.get("case")?.get(caseId) as Held<"case"> | undefined;
       if (was?.data) write("case", [{ ...was, data: { ...was.data, unread_comments: 0 } }]);
+      const mine = [...(held.get("assignment")?.values() ?? [])].flatMap((a) => {
+        const data = a.data as DataOf<"assignment"> | null;
+        return data?.case_id === caseId && data.unread_comments > 0
+          ? [{ ...a, data: { ...data, unread_comments: 0 } }]
+          : [];
+      });
+      if (mine.length) write("assignment", mine);
     },
     /** Every row held, emptied: the feed could not resume, so every read is made again. */
     clear() {

@@ -153,7 +153,7 @@ export const inboxStates = pgTable(
       c.ref(t.caseId, (): Scoped => cases),
       c.actor(t.actorId),
       c.unique(t.organizationId, t.actorId, t.groupKey),
-      c.check("group_key", sql`${t.groupKey} ~ '^(case|notice):[0-9a-f-]{36}$'`),
+      c.check("group_key", sql`${t.groupKey} ~ '^(case|notice|reminders):[0-9a-f-]{36}$'`),
       c.check("case", sql`(${t.groupKey} like 'case:%') = (${t.caseId} is not null)`),
       c.check("snooze", sql`(${t.snoozedUntil} is null) = (${t.snoozedAt} is null)`),
     ];
@@ -205,7 +205,8 @@ export const caseReminders = pgTable(
   },
   (t) => {
     const c = constraints("case_reminders", t);
-    return [...c.scoped(), ...caseActorKeys(c, t)];
+    // `list-my-reminders` reads a person's still to come (review N1).
+    return [...c.scoped(), ...caseActorKeys(c, t), c.index(t.actorId, t.remindAt)];
   },
 );
 

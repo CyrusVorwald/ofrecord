@@ -11,16 +11,16 @@ import { textArray } from "../sql.ts";
 
 /**
  * A notice's group (ADR 0012, amended wave 7, IW-2): every automatic reminder of the person's in
- * one, since each repeats what My work already lists, keyed by the person as a group of no case,
- * `notice:<actor id>`, which no notice's id can be, so the key keeps the shape the change feed's
- * row has had since 2026-10-11; else its case's, or its own when it names none. A reminder a
- * person sent by hand names them, as a mention does, and stays with its case.
+ * one, `reminders:<actor id>`, since each repeats what My work already lists; else its case's, or
+ * its own when it names none. A reminder a person sent by hand names them, as a mention does, and
+ * stays with its case. A caller pinned to 2026-10-11 never sees the reminders' key (the API's
+ * change module of 2026-10-21, `api-changes.ts`).
  */
-export const groupKeyOf = sql`CASE WHEN n.kind = 'reminder' AND NOT (n.detail ? 'by_actor_id') THEN 'notice:' || n.actor_id
+export const groupKeyOf = sql`CASE WHEN n.kind = 'reminder' AND NOT (n.detail ? 'by_actor_id') THEN 'reminders:' || n.actor_id
   WHEN n.case_id IS NOT NULL THEN 'case:' || n.case_id ELSE 'notice:' || n.id END`;
 
 /** The automatic reminders' group of a person. */
-export const remindersKey = (actorId: string) => `notice:${actorId}`;
+export const remindersKey = (actorId: string) => `reminders:${actorId}`;
 
 /** `groupKeyOf` for a notice in hand, as the event announcing it names its group. */
 export const groupKeyOfNotice = (n: {

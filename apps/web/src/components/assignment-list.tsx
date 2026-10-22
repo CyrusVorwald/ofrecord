@@ -225,10 +225,11 @@ export function AssignmentList({
     {
       id: "remind",
       label: "Remind me…",
-      key: { ...REMIND_KEY, local: true },
+      key: REMIND_KEY,
       scope: "row",
       kind: "focus",
       opens: true,
+      element: () => document.getElementById(workRowId(row.id)),
       run: () => setReminding(row),
     },
     selectAction(row.id, picked),
@@ -239,7 +240,7 @@ export function AssignmentList({
   const byChecks = grouping === "checks";
   // The pool's mark only where shared rows sit among the reader's own (IW-4).
   const pools =
-    shown.some((row) => whoseOf(row) === "shared") && shown.some((row) => whoseOf(row) === "mine");
+    shown.some((row) => whoseOf(row) === "shared") && shown.some((row) => whoseOf(row) === "named");
   const signals = useSignals();
   const groups = grouped
     ? groupRuns(shown, (row) =>
