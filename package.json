@@ -29,7 +29,6 @@
     "ci:local": "node tools/ci-local.ts",
     "api:compat": "node tools/api-compat.ts",
     "adapter-contracts": "node tools/adapter-contracts.ts",
-    "lint-selftest": "node tools/lint-selftest.ts",
     "turbo-graph": "node tools/turbo-graph.ts",
     "knip": "knip",
     "quality": "node tools/quality.ts",

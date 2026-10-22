@@ -1,0 +1,59 @@
+/**
+ * The one knip setting whose outcome this repository decides: `includeEntryExports` on the
+ * packages whose every module is an entry (knip.json), so an export of `packages/schemas` that
+ * nothing reads is reported though its `exports` wildcard makes the module an entry. knip's own
+ * detection is knip's to test.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+
+const ROOT = join(import.meta.dirname, "..");
+
+describe("knip.json", () => {
+  it("reports an export of a schemas module nothing reads, its module an entry", () => {
+    const root = mkdtempSync(join(tmpdir(), "ofrecord-knip-"));
+    try {
+      cpSync(join(ROOT, "knip.json"), join(root, "knip.json"));
+      const files: Record<string, string> = {
+        "package.json": JSON.stringify({ name: "zz", private: true, type: "module" }),
+        "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+        "packages/schemas/package.json": JSON.stringify({
+          name: "@ofrecord/schemas",
+          type: "module",
+          exports: { ".": "./src/index.ts", "./*": "./src/*.ts" },
+        }),
+        "packages/schemas/src/index.ts": 'export { used } from "./shapes.ts";\n',
+        "packages/schemas/src/shapes.ts": "export const used = 1;\nexport const unread = 2;\n",
+        "packages/engine/package.json": JSON.stringify({
+          name: "@ofrecord/engine",
+          type: "module",
+          exports: { ".": "./src/index.ts" },
+          dependencies: { "@ofrecord/schemas": "workspace:*" },
+        }),
+        "packages/engine/src/index.ts":
+          'import { used } from "@ofrecord/schemas";\n\nexport const read = used;\n',
+      };
+      for (const [path, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text);
+      }
+      spawnSync("git", ["init", "--quiet"], { cwd: root });
+      const run = spawnSync(
+        join(ROOT, "node_modules/.bin/knip"),
+        ["--reporter", "json", "--no-exit-code", "--include", "exports"],
+        { cwd: root, encoding: "utf8" },
+      );
+      const { issues } = JSON.parse(run.stdout) as {
+        issues: { file: string; exports: { name: string }[] }[];
+      };
+      const unused = issues.flatMap((i) => i.exports.map((e) => `${i.file}: ${e.name}`));
+      assert.deepEqual(unused, ["packages/schemas/src/shapes.ts: unread"], run.stderr);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
