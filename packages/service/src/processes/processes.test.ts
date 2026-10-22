@@ -5,7 +5,7 @@ import {
   references,
   withMilestone,
   withRequirement,
-} from "@ofrecord/engine/fixtures/purchase-request";
+} from "@ofrecord/engine/fixtures";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
