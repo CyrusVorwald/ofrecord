@@ -1,0 +1,94 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  createHarness,
+  decideByLink,
+  fails,
+  type Harness,
+  hasDatabase,
+} from "../testing/harness.ts";
+import {
+  emailFile,
+  type PartyFixture,
+  partyFixture,
+  REVIEW,
+  submitReports,
+} from "../testing/participants.ts";
+
+/**
+ * A Return's document ask on the participant's emailed page (A; docs/assisted-submission.md, Return
+ * asks), the outside walkthrough's sequence (O8): the file sent back cannot answer its own ask, so
+ * Submit with nothing new is refused, the page and the engine reading one rule (quality J-1).
+ */
+describe.skipIf(!hasDatabase())("a returned document ask on the participant's page", () => {
+  let h: Harness;
+  let f: PartyFixture;
+  beforeAll(async () => {
+    h = await createHarness();
+    f = await partyFixture(h);
+    await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("refuses Submit with no new file after the Return, and takes it once a new one is added", async () => {
+    const caseId = (await f.start(f.ferncliff)).id;
+    await submitReports(h, (await f.linkTo("dana@ferncliff.example")).link);
+    await h.decide("reviewer", caseId, REVIEW, "Return", {
+      rationale: "The performance report covers July only.",
+      asks: [{ about: { document: "performance-report" }, origin: "named" }],
+    });
+    const { link } = await f.linkTo("dana@ferncliff.example");
+    const missing = "A new performance report is missing, since the last one was sent back.";
+
+    const view = await h.service.participantView(link);
+    expect(view.needed).toEqual([
+      { slug: "financial-report", name: "Financial report", missing: false },
+      { slug: "performance-report", name: "Performance report", missing: true },
+    ]);
+    expect(view.requirement.missing).toEqual([missing]);
+    expect(view.upload.chosen).toBe("performance-report");
+    expect(view.ready).toBeUndefined();
+
+    // One press of Submit with nothing new: refused in the engine's words, the old file kept.
+    await fails(
+      decideByLink(h, link, "Submit"),
+      "evidence-missing",
+      `Quarter 2 reports is not ready for Submit. ${missing}`,
+    );
+
+    // A performance report added to the case but not toward the reports answers nothing (J-1).
+    const elsewhere = await h.seedDocument({
+      name: "Performance report, all programs",
+      typeSlug: "performance-report",
+      projectId: f.projectId,
+      by: "admin",
+    });
+    await h.run("add-evidence", "admin", {
+      project_id: f.projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: elsewhere.versionIds[0],
+    });
+    const still = await h.service.participantView(link);
+    expect(still.needed.find((t) => t.slug === "performance-report")?.missing).toBe(true);
+    expect(still.ready).toBeUndefined();
+
+    await h.service.emailAddEvidence(link, {
+      file: emailFile("Quarter 2 performance report, April to June."),
+      documentTypeSlug: "performance-report",
+    });
+    const answered = await h.service.participantView(link);
+    expect(answered.needed.every((t) => !t.missing)).toBe(true);
+    expect(answered.upload.chosen).toBeUndefined();
+    await decideByLink(h, link, "Submit");
+    const after = await h.run<{ evaluation: { requirements: { id: string; status: string }[] } }>(
+      "get-case",
+      "admin",
+      { project_id: f.projectId, case_id: caseId },
+    );
+    expect(after.evaluation.requirements.find((r) => r.id === link.requirementId)?.status).toBe(
+      "satisfied",
+    );
+  });
+});

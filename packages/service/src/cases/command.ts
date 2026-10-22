@@ -939,7 +939,10 @@ export const caseCommands = {
         b.condition_text,
       );
       const state = await withEligibilityFor(ctx, loaded, set);
-      return { input, state, ...(asks ? { asks } : {}) };
+      // The engine keeps what each ask is about, which a document ask's missing file reads (A).
+      return asks
+        ? { input: { ...input, asks: asks.map((a) => a.about) }, state, asks }
+        : { input, state };
     },
     {
       // The Checks of a submit the engine would accept now are asked for before the lock.

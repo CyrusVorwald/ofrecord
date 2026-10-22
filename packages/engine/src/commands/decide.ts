@@ -187,6 +187,7 @@ export const decide: Handler<Input<"decide">> = {
       effect: outcome.effect,
       ...(rationale ? { rationale } : {}),
       evidenceIds: ctx.input.evidenceIds ?? [],
+      ...(outcome.effect === "returns" && ctx.input.asks?.length ? { asks: ctx.input.asks } : {}),
     };
     const changes: Change[] = conditionChanges(ctx, decision, outcome);
     const supersededDecisionIds: string[] = [];

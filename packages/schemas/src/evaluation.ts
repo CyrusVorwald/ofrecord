@@ -61,6 +61,8 @@ export const EvidenceStatus = z
         slug: z.string(),
         name: z.string(),
         missing: z.boolean(),
+        /** A Return still in force asks for a new file of it, which is not here yet (wave 7). */
+        returned: since(z.boolean(), "2026-10-21"),
         replaces: z.object({ id: z.string(), name: z.string(), sentence: z.string() }).nullable(),
       }),
     ),

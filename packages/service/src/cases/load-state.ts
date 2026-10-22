@@ -465,7 +465,10 @@ async function readDecisions(
                COALESCE(d.on_behalf_of_actor_id, d.actor_id) AS "deciderId", d.outcome, d.effect,
                NULLIF(d.rationale, '') AS rationale, d.evidence_ids AS "evidenceIds",
                d.policy_version_ids AS "policyVersionIds", d.due_at_snapshot AS "dueAt", d.authority,
-               d.reconfirms_decision_id AS "reconfirmsDecisionId", d.case_id AS of_case
+               d.reconfirms_decision_id AS "reconfirmsDecisionId", d.case_id AS of_case,
+               CASE WHEN jsonb_array_length(d.asks) > 0
+                    THEN (SELECT jsonb_agg(x -> 'about' ORDER BY n) FROM jsonb_array_elements(d.asks) WITH ORDINALITY AS a(x, n))
+               END AS asks
           FROM decisions d
           JOIN case_history h ON h.id = d.history_id
           JOIN case_requirements cr ON cr.id = d.case_requirement_id

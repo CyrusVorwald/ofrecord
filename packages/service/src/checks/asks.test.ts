@@ -567,10 +567,21 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       ["ask:field:urgent", "input_missing"],
       ["ask:other:3", "input_missing"],
     ]);
-    const untouched = await returned();
+    // A document ask with nothing new is missing evidence, so it is refused before any run (A).
+    const sentBack = await returned();
+    const refused = await failure(resubmit(sentBack));
+    expect(refused.details.refusal).toMatchObject({ code: "evidence-missing" });
+    expect(refused.message).toBe(
+      "Quote and justification is not ready for Submit. A new quote is missing, since the last one was sent back.",
+    );
+    const untouched = (await h.purchaseToApproval()).case.id;
+    await returnWith(untouched, [
+      { about: { field: "vendor" }, origin: "named" },
+      { about: { other: true }, origin: "named", text: "Sign the second page." },
+    ]);
     await resubmit(untouched);
-    expect((await runsOf(untouched)).filter((r) => r.check_id === "ask:other:3")).toEqual([]);
-    expect((await asksOn(untouched))?.asks[2]?.sentence).toBe("Still to do: Sign the second page.");
+    expect((await runsOf(untouched)).filter((r) => r.check_id === "ask:other:2")).toEqual([]);
+    expect((await asksOn(untouched))?.asks[1]?.sentence).toBe("Still to do: Sign the second page.");
   });
 
   it("shows a suggestion to the reviewer who asked alone until a return keeps it, and announces none", async () => {
@@ -623,6 +634,8 @@ describe.skipIf(!hasDatabase())("return asks", () => {
 
   it("reads the asks of the newest return, and none once the returning requirement is satisfied", async () => {
     const caseId = await returned();
+    // The quote asked for again comes first, or the resubmission is refused (A).
+    await newQuote(caseId, "Signed quote.");
     const review = async () => {
       await resubmit(caseId);
       for (const r of ["budget", "legal"]) await h.decide("reviewer", caseId, r, "Approve");
@@ -654,11 +667,22 @@ describe.skipIf(!hasDatabase())("return asks", () => {
 
     it("holds the resubmit on an ask still to do, and takes a reason for each", async () => {
       const caseId = await returned();
+      // A document ask is never held: with no new quote the engine refuses first (A).
+      expect((await failure(resubmit(caseId))).details.refusal).toMatchObject({
+        code: "evidence-missing",
+      });
+      model({ "ask:document:quote": no });
+      await newQuote(caseId, "The same quote, unsigned.");
       const held = await failure(resubmit(caseId));
       expect(held.message).toBe("This cannot be submitted yet. 2 checks need a fix or a reason.");
       const checks = held.details.checks as HeldCheck[];
       expect(checks.map((c) => [c.ask_id, c.check_name, c.result, c.sentence])).toEqual([
-        ["1", "Replace the quote.", "concern", "Still to do: Replace the quote."],
+        [
+          "1",
+          "Replace the quote.",
+          "concern",
+          "This may not answer what the reviewer asked: Replace the quote.",
+        ],
         ["2", "Change Vendor.", "concern", "Still to do: Change Vendor."],
       ]);
       const overrides = checks.map((c) => ({
@@ -744,11 +768,12 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       await resubmit(caseId);
       const off = await returned();
       h.useModel(undefined);
+      await newQuote(off, "Signed quote.");
       await setVendor(off, "Acme");
       const runs = (await runsOf(off)).length;
       await resubmit(off);
       expect((await runsOf(off)).length).toBe(runs);
-      expect((await asksOn(off))?.asks.map((a) => a.standing)).toEqual(["to_do", "done", "judge"]);
+      expect((await asksOn(off))?.asks.map((a) => a.standing)).toEqual(["done", "done", "judge"]);
     });
   });
 

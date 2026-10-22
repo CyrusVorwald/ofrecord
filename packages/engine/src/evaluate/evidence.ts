@@ -1,5 +1,5 @@
 import type { staleReasons } from "@ofrecord/schemas";
-import type { NormalizedRequirement } from "../definition.ts";
+import { isSatisfying, type NormalizedRequirement } from "../definition.ts";
 import type { Actor, CaseState, EvidenceItem, Names } from "../state.ts";
 import {
   byCodeUnit,
@@ -74,6 +74,8 @@ export interface RequirementEvidence {
     slug: string;
     name: string;
     missing: boolean;
+    /** A Return still in force asks for a new file of it, which is not here yet (A). */
+    returned: boolean;
     /** The Document a file of the type becomes a new Version of, by `documentTarget`. */
     replaces: { id: string; name: string; sentence: string } | null;
   }[];
@@ -120,6 +122,73 @@ const matching = (entry: DocumentEntry, items: EvidenceItem[]) =>
 const lackingFor = (entry: DocumentEntry, items: EvidenceItem[]) =>
   (entry.min ?? 1) - matching(entry, items).length;
 
+/** A document ask of the Return in force: its entry's type and role, and the Return's sequence a new file follows. */
+interface ReturnedDocument {
+  type: string;
+  role: string | undefined;
+  after: number;
+}
+
+/**
+ * The document asks of the Return still in force on a Requirement it reopened (docs/assisted-
+ * submission.md, Return asks): the last Return that reopened it, until the Requirement that returned
+ * it is satisfied again, each ask about a document entry the Requirement asks for, by type and role.
+ */
+function returnedDocuments(
+  requirement: NormalizedRequirement,
+  state: CaseState,
+): ReturnedDocument[] {
+  const change = state.changes.findLast(
+    (c) => c.kind === "returned" && c.requirementId === requirement.id,
+  );
+  if (change?.kind !== "returned") return [];
+  const ret = state.decisions.find((d) => d.id === change.decisionId);
+  if (!ret?.asks?.length) return [];
+  const answered = state.decisions.some(
+    (d) =>
+      d.requirementId === change.byRequirementId &&
+      d.sequence > ret.sequence &&
+      isSatisfying(d.effect),
+  );
+  if (answered) return [];
+  const entries = requirement.requires?.documents ?? [];
+  return ret.asks.flatMap((about) =>
+    "document" in about && entries.some((e) => e.type === about.document && e.role === about.role)
+      ? [{ type: about.document, role: about.role, after: ret.sequence }]
+      : [],
+  );
+}
+
+/**
+ * What a document entry still lacks: fewer current items than it asks for, or, under a Return that
+ * asks for it again, no current item added after that Return, since the one sent back cannot
+ * answer its own ask. Null when nothing is lacking.
+ */
+function documentGap(
+  entry: DocumentEntry,
+  current: EvidenceItem[],
+  asked: ReturnedDocument[],
+  words: { label: string; asks: string },
+): { what: string; sentence: string; returned: boolean } | null {
+  const { label, asks } = words;
+  const lacking = lackingFor(entry, current);
+  if (lacking > 0) {
+    const what = asks === label ? `the ${label}` : count(lacking, `more ${label} document`);
+    return {
+      what,
+      sentence: `${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`,
+      returned: false,
+    };
+  }
+  const ask = asked.find((a) => a.type === entry.type && a.role === entry.role);
+  if (!ask || matching(entry, current).some((e) => e.sequence > ask.after)) return null;
+  return {
+    what: `a new ${label}`,
+    sentence: `A new ${label} is missing, since the last one was sent back.`,
+    returned: true,
+  };
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function requirementEvidence(
   requirement: NormalizedRequirement,
@@ -132,15 +201,17 @@ export function requirementEvidence(
   const missing: string[] = [];
   const short: string[] = [];
   const types = new Map<string, boolean>();
+  const asked = returnedDocuments(requirement, state);
+  const returned = new Set<string>();
   for (const entry of requirement.requires?.documents ?? []) {
     const { label, asks } = documentAsk(entry, state.names.documentTypes);
     needs.push(asks);
-    const lacking = lackingFor(entry, current);
-    types.set(entry.type, (types.get(entry.type) ?? false) || lacking > 0);
-    if (lacking > 0) {
-      const what = asks === label ? `the ${label}` : count(lacking, `more ${label} document`);
-      short.push(what);
-      missing.push(`${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`);
+    const gap = documentGap(entry, current, asked, { label, asks });
+    types.set(entry.type, (types.get(entry.type) ?? false) || gap !== null);
+    if (gap?.returned) returned.add(entry.type);
+    if (gap) {
+      short.push(gap.what);
+      missing.push(gap.sentence);
     }
   }
   // A Form it names needs a current response of that Form toward it (docs/process-definition.md, Requirements).
@@ -179,6 +250,7 @@ export function requirementEvidence(
         slug,
         name: state.names.documentTypes[slug] ?? slug,
         missing,
+        returned: returned.has(slug),
         replaces: replaces
           ? {
               id: replaces.documentId,

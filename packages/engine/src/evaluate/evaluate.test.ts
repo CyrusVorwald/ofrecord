@@ -1142,19 +1142,32 @@ describe("evaluate", () => {
 
   it("lists the document types a requirement accepts, those still missing first, and the document each replaces", () => {
     expect(req(caseWith(), "documents")?.evidence.accepts).toEqual([
-      { slug: "quote", name: "Quote", missing: true, replaces: null },
-      { slug: "justification", name: "Justification", missing: true, replaces: null },
+      { slug: "quote", name: "Quote", missing: true, returned: false, replaces: null },
+      {
+        slug: "justification",
+        name: "Justification",
+        missing: true,
+        returned: false,
+        replaces: null,
+      },
     ]);
     const withQuote = caseWith({
       evidence: [document(2, "documents", "doc-quote", "v1")],
       names: { ...caseWith().names, documents: { "doc-quote": "Desk quote" } },
     });
     expect(req(withQuote, "documents")?.evidence.accepts).toEqual([
-      { slug: "justification", name: "Justification", missing: true, replaces: null },
+      {
+        slug: "justification",
+        name: "Justification",
+        missing: true,
+        returned: false,
+        replaces: null,
+      },
       {
         slug: "quote",
         name: "Quote",
         missing: false,
+        returned: false,
         replaces: {
           id: "doc-quote",
           name: "Desk quote",

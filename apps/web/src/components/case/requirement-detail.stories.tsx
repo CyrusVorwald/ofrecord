@@ -276,7 +276,15 @@ const submission = (missing: string[]) =>
       missing,
       stale: [],
       superseded: [],
-      accepts: [{ slug: "quote", name: "Quote", missing: missing.length > 0, replaces: null }],
+      accepts: [
+        {
+          slug: "quote",
+          name: "Quote",
+          missing: missing.length > 0,
+          returned: false,
+          replaces: null,
+        },
+      ],
     },
   });
 
@@ -375,7 +383,9 @@ function FromCache() {
           missing: [],
           stale: [],
           superseded: [],
-          accepts: [{ slug: "quote", name: "Quote", missing: false, replaces: null }],
+          accepts: [
+            { slug: "quote", name: "Quote", missing: false, returned: false, replaces: null },
+          ],
         },
       })}
     />

@@ -103,11 +103,12 @@ const view: LandingView = {
   upload: {
     allowed: true,
     accepts: [
-      { slug: "quote", name: "Quote", missing: true, replaces: null },
+      { slug: "quote", name: "Quote", missing: true, returned: false, replaces: null },
       {
         slug: "budget",
         name: "Budget",
         missing: false,
+        returned: false,
         replaces: {
           id: "d1",
           name: "Budget sheet",
@@ -506,8 +507,20 @@ const participant: ParticipantView = {
   upload: {
     allowed: true,
     accepts: [
-      { slug: "financial-report", name: "Financial report", missing: true, replaces: null },
-      { slug: "performance-report", name: "Performance report", missing: true, replaces: null },
+      {
+        slug: "financial-report",
+        name: "Financial report",
+        missing: true,
+        returned: false,
+        replaces: null,
+      },
+      {
+        slug: "performance-report",
+        name: "Performance report",
+        missing: true,
+        returned: false,
+        replaces: null,
+      },
     ],
     maxBytes: 10 * 1024 * 1024,
   },

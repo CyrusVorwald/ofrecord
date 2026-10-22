@@ -141,8 +141,14 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(before.upload).toEqual({
       allowed: true,
       accepts: [
-        { slug: "quote", name: "Quote", missing: true, replaces: null },
-        { slug: "justification", name: "Justification", missing: true, replaces: null },
+        { slug: "quote", name: "Quote", missing: true, returned: false, replaces: null },
+        {
+          slug: "justification",
+          name: "Justification",
+          missing: true,
+          returned: false,
+          replaces: null,
+        },
       ],
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
       stillNeeded: "Add what is still needed: Quote and Justification.",
@@ -200,11 +206,18 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
     const after = await h.service.emailLanding(link, secret);
     expect(after.upload.accepts).toEqual([
-      { slug: "justification", name: "Justification", missing: true, replaces: null },
+      {
+        slug: "justification",
+        name: "Justification",
+        missing: true,
+        returned: false,
+        replaces: null,
+      },
       {
         slug: "quote",
         name: "Quote",
         missing: false,
+        returned: false,
         replaces: {
           id: added.documentId,
           name: "Laptop quote",

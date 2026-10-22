@@ -621,7 +621,13 @@ export const AddingAFileFromThePalette: Story = {
                 ...r.evidence,
                 missing: ["Sentinel the justification is missing."],
                 accepts: [
-                  { slug: "justification", name: "Justification", missing: true, replaces: null },
+                  {
+                    slug: "justification",
+                    name: "Justification",
+                    missing: true,
+                    returned: false,
+                    replaces: null,
+                  },
                 ],
               },
             }

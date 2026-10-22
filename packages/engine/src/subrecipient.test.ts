@@ -158,6 +158,65 @@ describe("subaward monitoring", () => {
     expect(requirementOf(returned.state, "q1-reports", "2026-10-02")?.waitingOn).toEqual(["dana"]);
   });
 
+  describe("a Return's document ask stays missing until a new file answers it (A)", () => {
+    const sent = () => chain(awarded().state, reported("q1").slice(0, 3));
+    const asking = (asks: Extract<CommandInput, { command: "decide" }>["asks"]) =>
+      ok(
+        sent().state,
+        decide("q1-review", "Return", {
+          rationale: "The performance report covers July only.",
+          ...(asks ? { asks } : {}),
+        }),
+        rowan,
+      );
+    const performance = [{ document: "performance-report" }];
+    /** The rejected performance report's Document, which a new file becomes a Version of. */
+    const docOf = (state: CaseState) =>
+      state.evidence.find((e) => e.documentTypeSlug === "performance-report")?.documentId;
+
+    it("refuses a Submit with no new file, which the old one cannot answer", () => {
+      const returned = asking(performance);
+      const q1 = requirementOf(returned.state, "q1-reports", "2026-10-02");
+      expect(q1?.evidence.missing).toEqual([
+        "A new performance report is missing, since the last one was sent back.",
+      ]);
+      expect(q1?.evidence.accepts).toEqual([
+        expect.objectContaining({ slug: "performance-report", missing: true, returned: true }),
+        expect.objectContaining({ slug: "financial-report", missing: false, returned: false }),
+      ]);
+      expect(refusal(returned.state, decide("q1-reports", "Submit"), dana)).toBe(
+        "Quarter 1 reports is not ready for Submit. A new performance report is missing, since the last one was sent back.",
+      );
+    });
+
+    it("takes the Submit once a new Version of the file is added after the Return", () => {
+      const returned = asking(performance);
+      const version = {
+        ...upload("q1-reports", "performance-report"),
+        documentId: docOf(returned.state) as string,
+      };
+      const resent = chain(returned.state, [
+        [version, dana],
+        [decide("q1-reports", "Submit"), dana],
+      ]);
+      expect(statusOf(resent, "q1-reports")).toBe("satisfied");
+    });
+
+    it("blocks nothing for a Return with no document ask, and only the type asked for", () => {
+      const plain = asking(undefined);
+      expect(refusal(plain.state, decide("q1-reports", "Submit"), dana)).toBeNull();
+      const other = asking([{ other: true }]);
+      expect(requirementOf(other.state, "q1-reports", "2026-10-02")?.evidence.missing).toEqual([]);
+      // The financial report was not asked for again: only the asked type is missing.
+      const returned = asking(performance);
+      expect(
+        requirementOf(returned.state, "q1-reports", "2026-10-02")?.evidence.accepts.filter(
+          (t) => t.missing,
+        ),
+      ).toEqual([expect.objectContaining({ slug: "performance-report" })]);
+    });
+  });
+
   it("a Party with no one invited waits on no one and says so, and the escalation asks the grants manager", () => {
     const nobody = awarded(subaward({ party: "marrow" })).state;
     const before = evaluate(nobody, when("2026-10-02"), rowan, "rowan");

@@ -8,7 +8,9 @@ import {
   partyFixture,
   purchaseWithChecks,
   REPORTS,
+  REVIEW,
   sql,
+  submitReports,
   yesNoCheck,
 } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -1457,6 +1459,36 @@ describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => 
     expect(decided).toEqual({ channel: "email", rationale: "Both reports are attached." });
     expect((await t.app.request(`/email/${secret}`)).status).toBe(410);
     expect((await t.postForm(`/email/${secret}/decide`, [["outcome", "Submit"]])).status).toBe(409);
+  });
+
+  it("refuses Submit with no new file after a Return, in the engine's words, the file still needed (O8)", async () => {
+    const returnedCase = (await f.start(f.ferncliff)).id;
+    await submitReports(t.harness, (await f.linkTo("dana@ferncliff.example")).link);
+    await t.harness.decide("reviewer", returnedCase, REVIEW, "Return", {
+      rationale: "The performance report covers July only.",
+      asks: [{ about: { document: "performance-report" }, origin: "named" }],
+    });
+    const again = (await f.linkTo("dana@ferncliff.example")).secret;
+    const before = await (await t.app.request(`/email/${again}`)).text();
+    expect(before.match(/, still needed</g)).toHaveLength(1);
+    expect(before).toContain("Add the performance report above, then Submit.");
+    expect(before).not.toContain("Everything asked for is here.");
+    // A plain form post, as with no script: Submit with no file chosen.
+    const fields = [
+      ...before.matchAll(/<input type="hidden" name="evidence_id" value="([^"]+)">/g),
+    ].map((m): [string, string] => ["evidence_id", m[1] ?? ""]);
+    const posted = await t.postForm(`/email/${again}/decide`, [...fields, ["outcome", "Submit"]]);
+    expect(posted.status).toBe(422);
+    const refused = await posted.text();
+    expect(refused).toContain(
+      "Quarter 2 reports is not ready for Submit. A new performance report is missing, since the last one was sent back.",
+    );
+    expect(refused.match(/, still needed</g)).toHaveLength(1);
+    const [latest] = await query<{ effect: string }>(
+      t,
+      sql`SELECT effect FROM decisions WHERE case_id = ${returnedCase} ORDER BY id DESC LIMIT 1`,
+    );
+    expect(latest).toEqual({ effect: "returns" });
   });
 
   it("does not serve a file toward another requirement or a member's", async () => {
