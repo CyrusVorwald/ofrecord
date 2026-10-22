@@ -58,31 +58,42 @@ tenantConsentContract("microsoft on the fake Entra", () => {
 });
 
 describe("a tenant claimed through Entra", () => {
-  it("reads Entra's error, so a 400 that is not about consent, such as a wrong scope, is not not_consented", async () => {
-    fresh();
-    const consent = port();
-    const tenant = fake.graph.teamsTenantId;
-    const signIn = consent.signInUrl({
-      tenant,
-      state: "s",
-      challenge: createHash("sha256").update(VERIFIER).digest("base64url"),
-      nonce: "n-1",
-      redirectUri: redirectUri(),
-    });
-    const code = (await follow(signIn)).get("code") ?? "";
-    fake.graph.refuseNextToken(
-      Response.json(
-        {
-          error: "invalid_scope",
-          error_description:
-            "AADSTS70011: The provided value for the input parameter 'scope' is not valid.",
-        },
-        { status: 400 },
-      ),
-    );
-    const error = await consent
-      .confirm({ tenant, code, verifier: VERIFIER, nonce: "n-1", redirectUri: redirectUri() })
-      .catch((e: unknown) => e);
-    expect(isPortError(error, "provider_error"), String(error)).toBe(true);
-  });
+  it.each([
+    [
+      "invalid_scope",
+      "AADSTS70011: The provided value for the input parameter 'scope' is not valid.",
+    ],
+    [
+      "invalid_resource",
+      "AADSTS500011: The resource principal named https://graph.example was not found in the tenant.",
+    ],
+  ])(
+    "reads Entra's error, so a 400 %s, which is not about consent, is provider_error",
+    async (code, said) => {
+      fresh();
+      const consent = port();
+      const tenant = fake.graph.teamsTenantId;
+      const signIn = consent.signInUrl({
+        tenant,
+        state: "s",
+        challenge: createHash("sha256").update(VERIFIER).digest("base64url"),
+        nonce: "n-1",
+        redirectUri: redirectUri(),
+      });
+      const code1 = (await follow(signIn)).get("code") ?? "";
+      fake.graph.refuseNextToken(
+        Response.json({ error: code, error_description: said }, { status: 400 }),
+      );
+      const error = await consent
+        .confirm({
+          tenant,
+          code: code1,
+          verifier: VERIFIER,
+          nonce: "n-1",
+          redirectUri: redirectUri(),
+        })
+        .catch((e: unknown) => e);
+      expect(isPortError(error, "provider_error"), String(error)).toBe(true);
+    },
+  );
 });

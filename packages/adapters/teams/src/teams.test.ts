@@ -408,6 +408,20 @@ describe("the Teams adapter", () => {
     }
   });
 
+  it("says the deployment's own registration is wrong, never a customer's consent, when Entra gives the bot no token", async () => {
+    fake.graph.refuseNextToken(
+      Response.json(
+        { error: "unauthorized_client", error_description: "AADSTS700016: not found." },
+        { status: 400 },
+      ),
+    );
+    const card = { summary: "Hello.", title: "Hello", blocks: [], actions: [] };
+    const error = await port()
+      .post({ user: { tenantId: HOME_TENANT, userId: "object-1" } }, card)
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: "PortError", code: "provider_error" });
+  });
+
   it("tells the Bot Connector's refusals apart: gone, slowed down, or a token to read again", async () => {
     const chat = port();
     const at = {
