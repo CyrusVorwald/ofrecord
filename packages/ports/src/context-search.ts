@@ -24,7 +24,7 @@ export interface ContextLead {
   occurredAt: Date;
 }
 
-/** An app the provider could not search for the person this time, and why, in words. */
+/** An app the provider could not search for the person this time, and why: not allowed, or it failed. */
 export interface ContextSearchGap {
   source: string;
   reason: "not_allowed" | "failed";
