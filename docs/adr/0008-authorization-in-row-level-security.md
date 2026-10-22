@@ -22,9 +22,11 @@ Row visibility for every surface is enforced in the database by row-level securi
 
 A Share recipient never writes under their own session. The service checks the Share's scope and eligibility, then runs the command under the owning Organization's session, with the recipient recorded as the Actor.
 
-### 4. The SpiceDB schema is a test oracle
+### 4. The test oracle is `packages/db/src/testing/oracle.ts`
 
-The visibility rules are also written as a SpiceDB schema, with the isolation rules as assertions over a smaller fixture ([`docs/research/authz/`](../research/authz/README.md)). It is a test oracle: CI runs it on every pull request, beside the row-level security suite ([CLAUDE.md](../../CLAUDE.md), Tests), and every rule asserted there must hold in SQL ([Tenancy and authorization](../tenancy-and-authorization.md), Monitoring isolation test). It has no runtime role.
+The visibility rules are written a second time, in TypeScript, as the test oracle (`packages/db/src/testing/oracle.ts`): for every table and every fixture session, the row-level security suite compares what the database shows with what the oracle says it should ([CLAUDE.md](../../CLAUDE.md), Tests). It has no runtime role.
+
+Amended 2026-10-22 (quality sweep, db T:D-2): the rules were first also written as a SpiceDB schema with assertions over a smaller fixture, which CI checked against itself. Nothing connected it to Postgres, it had fallen behind the rules (no Drafts, Meetings, transcripts, notes, webhooks, conversations, or legal holds), and the oracle above already compares a second statement of the rules with the database, so the schema and its CI job were retired. It stays in git history ([research](../research/authorization.md)). A relationship model is weighed again on its own merits when Phase 2 Shares and Organization edges arrive.
 
 ## Alternatives considered
 

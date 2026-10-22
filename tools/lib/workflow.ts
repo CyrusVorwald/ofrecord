@@ -262,7 +262,6 @@ export interface LocalRun {
   noCache: boolean;
   /** Turbo's shared cache folder for the gate's runs (tools/lib/step-env.ts). */
   cacheDir: string;
-  hasGo: boolean;
 }
 
 /** The step ci:local adds before the browser tests: their database, dropped and created again. */
@@ -282,14 +281,14 @@ const recreateE2e = (run: LocalRun): PlannedStep => ({
 });
 
 /**
- * Everything `ci:local` runs, in order: the workflow's checks, e2e, and oracle jobs, the e2e
+ * Everything `ci:local` runs, in order: the workflow's checks and e2e jobs, the e2e
  * database recreated first, each step skipped as the flags and this machine say, and turbo's cache
  * variables under each step's own environment. A run resumed with `--from` still runs the setup a
  * fresh checkout needs, but under `--here`, whose worktree is installed already.
  */
 export function planLocal(text: string, readAction: ActionReader, run: LocalRun): PlannedStep[] {
   const turbo = turboEnv({ cacheDir: run.cacheDir, here: run.here, noCache: run.noCache });
-  const steps = planWorkflow(text, ["checks", "e2e", "oracle"], run.databases, readAction);
+  const steps = planWorkflow(text, ["checks", "e2e"], run.databases, readAction);
   steps.splice(
     steps.findIndex((s) => s.job === "e2e"),
     0,
@@ -299,7 +298,6 @@ export function planLocal(text: string, readAction: ActionReader, run: LocalRun)
     const local = { ...s, env: { ...turbo, ...s.env } };
     if (s.skip) return local;
     if (s.job === "e2e" && run.skipE2e) return { ...local, skip: "--skip-e2e" };
-    if (s.job === "oracle" && !run.hasGo) return { ...local, skip: "go is not installed" };
     return local;
   });
   return run.from ? resumeFrom(planned, run.from, (s) => !run.here && s.setup === true) : planned;

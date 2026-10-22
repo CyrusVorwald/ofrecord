@@ -56,7 +56,7 @@ The consolidation left three items that wait on scale or a second team: unread c
 | 6 | The app role cannot UPDATE or DELETE the case history | 1 | schema suite immutability test |
 | 7 | Through MCP, an API token cannot decide a review or approval; a human via MCP produces a history entry naming both | 2 | API token receives 403; OAuth session entry has `channel = mcp:<client>` |
 | 8 | `draft-process` on a bypassable mandatory review returns a flagged definition | 3 | |
-| 9 | A monitoring parent sees nothing unshared via UI, API, MCP, or SQL; an ownership parent sees per Role | 2 | monitoring isolation test through SQL and against the SpiceDB oracle in `docs/research/authz/` |
+| 9 | A monitoring parent sees nothing unshared via UI, API, MCP, or SQL; an ownership parent sees per Role | 2 | monitoring isolation test through SQL and against the test oracle (`packages/db/src/testing/oracle.ts`) |
 | 10 | An `as_of` report is deterministic and reflects Policy versions in force | 2 | run twice; byte-equal |
 | 11 | A Filing cannot be sent without completing its Process | 3 | |
 | 12 | Importing a tracker produces a runnable Process and closed Cases queryable `as_of` | 3 | |
