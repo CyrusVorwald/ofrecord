@@ -29,7 +29,7 @@ Each decision is stated once, in the record whose question it answers. Another r
 
 ## Former numbers
 
-Until 2026-10-14 the records were numbered 0001 to 0019, and each changed only by a later record that superseded or amended part of it. They were consolidated into the records above and numbered again without gaps. A reference written before then, in a commit message, a pull request, an applied migration's comment, or a baseline's reason, reads through this table. `node tools/adr-renumber.ts --apply` rewrites every reference in a tree that still holds the former records from it, and `pnpm adr-citations` leaves alone only the paths that keep the numbers they were written with: the applied migrations, the baselines' reasons, and the released API snapshots.
+Until 2026-10-14 the records were numbered 0001 to 0019, and each changed only by a later record that superseded or amended part of it. They were consolidated into the records above and numbered again without gaps. A reference written before then, in a commit message, a pull request, an applied migration's comment, or a baseline's reason, reads through this table. `pnpm adr-citations` leaves alone only the paths that keep the numbers they were written with: the applied migrations, the baselines' reasons, and the released API snapshots.
 
 A former record that became a section of another is cited as that section. "Sections" lists where each section of a former record that is cited went, as "former → now", and "→ 0002, section 7" for a section that went to another record.
 
