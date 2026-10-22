@@ -231,9 +231,12 @@ export interface CiteTarget {
   target_end: number | null;
 }
 
+/** A block's id, as regular-expression source: 1 to 64 letters, digits, dashes, or underscores. */
+export const BLOCK_ID = "[A-Za-z0-9_-]{1,64}";
+
 const CITE_SCHEME = "cite";
 const CITE = new RegExp(
-  `^${CITE_SCHEME}:(${referenceTargetKinds.join("|")})/(${UUID})(?:/([A-Za-z0-9_-]{1,64}))?(?:@(\\d{1,9}))?(?:#(\\d{1,9})-(\\d{1,9}))?$`,
+  `^${CITE_SCHEME}:(${referenceTargetKinds.join("|")})/(${UUID})(?:/(${BLOCK_ID}))?(?:@(\\d{1,9}))?(?:#(\\d{1,9})-(\\d{1,9}))?$`,
 );
 
 /** The link a citation is written as: `cite:<kind>/<id>[/<block>][@<version>][#<start>-<end>]`. */
