@@ -4,13 +4,18 @@ import { describe, expect, it } from "vitest";
 import { commentMarkdown } from "./comment-markdown.ts";
 import { blockId, PageDocument } from "./page.ts";
 import {
+  type BlockNode,
   blockTexts,
   type CiteTarget,
   citationsIn,
   citeLink,
   findMentions,
+  type InlineNode,
   isAllowedLink,
+  type ListNode,
+  type Mark,
   type PageDoc,
+  type ParagraphNode,
   pageChanges,
   parseCiteLink,
   type ReferenceAttrs,
@@ -292,6 +297,13 @@ describe("cite links", () => {
     expect(parseCiteLink(`cite:page_block/${POLICY}`)).toBeNull();
     expect(parseCiteLink(`cite:decision/${POLICY}/p1`)).toBeNull();
     expect(parseCiteLink("cite:folder/x")).toBeNull();
+    expect(parseCiteLink(`cite:policy_version/${POLICY}#5-5`)).toBeNull();
+  });
+
+  it("finds a citation at the very start of a text, and none escaped there", () => {
+    const link = writeCitation("Quote", target);
+    expect(citationsIn(link).map((c) => c.start)).toEqual([0]);
+    expect(citationsIn(`\\${link}`)).toEqual([]);
   });
 
   it("finds the citations written in a comment, with their spans and labels", () => {
@@ -304,6 +316,80 @@ describe("cite links", () => {
   });
 });
 
+// The Markdown a revision's hash and a frozen Version's file hold, one small page per node and
+// mark, so a change to how any of them renders is a reviewed change to this table (schemas T-5).
+describe("the page's Markdown, node by node", () => {
+  const text = (t: string, marks?: Mark[]) => ({
+    type: "text" as const,
+    text: t,
+    ...(marks ? { marks } : {}),
+  });
+  const para = (...content: InlineNode[]): ParagraphNode => ({
+    type: "paragraph",
+    attrs: { id: "p" },
+    content,
+  });
+  const page = (...content: BlockNode[]): PageDoc => ({ type: "doc", content });
+  const item = (...content: (ParagraphNode | ListNode)[]) => ({
+    type: "listItem" as const,
+    attrs: {},
+    content,
+  });
+  it.each<[string, PageDoc, string]>([
+    ["italic", page(para(text("a", [{ type: "italic" }]))), "_a_\n"],
+    ["strike", page(para(text("a", [{ type: "strike" }]))), "~~a~~\n"],
+    ["code, unescaped", page(para(text("a*b", [{ type: "code" }]))), "`a*b`\n"],
+    [
+      "code inside bold",
+      page(para(text("x_y", [{ type: "bold" }, { type: "code" }]))),
+      "**`x_y`**\n",
+    ],
+    [
+      "a link",
+      page(para(text("spec", [{ type: "link", attrs: { href: "https://e.example/a" } }]))),
+      "[spec](https://e.example/a)\n",
+    ],
+    ["a hard break", page(para(text("a"), { type: "hardBreak" }, text("b"))), "a\\\nb\n"],
+    [
+      "an ordered list from 3",
+      page({
+        type: "orderedList",
+        attrs: { start: 3 },
+        content: [item(para(text("c"))), item(para(text("d")))],
+      }),
+      "3. c\n4. d\n",
+    ],
+    [
+      "a nested list",
+      page({
+        type: "bulletList",
+        attrs: {},
+        content: [
+          item(para(text("a")), {
+            type: "bulletList",
+            attrs: {},
+            content: [item(para(text("b")))],
+          }),
+        ],
+      }),
+      "- a\n  - b\n",
+    ],
+    ["an empty table", page({ type: "table", attrs: {}, content: [] }), "\n"],
+    ["a page without references", page(para(text("a"))), "a\n"],
+  ])("%s", (_, doc, markdown) => {
+    expect(renderPageText(doc)).toBe(markdown);
+  });
+
+  it("lists an unavailable reference without its quote", () => {
+    const hidden = page(
+      para({ type: "reference", attrs: reference({ unavailable: true, quote: "kept back" }) }),
+    );
+    expect(renderPageText(hidden)).toBe(
+      `[${SOURCE_UNAVAILABLE}](cite:policy_version/${POLICY}@3#10-30)\n\n## References\n\n1. ${SOURCE_UNAVAILABLE}: cite:policy_version/${POLICY}@3#10-30\n`,
+    );
+  });
+});
+
 describe("changes between revisions", () => {
   it("diffs words, keeping what both share", () => {
     expect(wordDiff("one quote short", "two quotes short")).toEqual([
@@ -311,6 +397,33 @@ describe("changes between revisions", () => {
       { op: "insert", text: "two quotes" },
       { op: "equal", text: " short" },
     ]);
+  });
+
+  // The shown change gives back both texts, and keeps no more in common than the two share.
+  it("gives back both texts, the shared words no more than their longest common run", async () => {
+    const words = fc.array(fc.constantFrom("a", "b", "c", " ", "  "), { maxLength: 8 });
+    const lcs = (a: string[], b: string[]): number =>
+      a.length === 0 || b.length === 0
+        ? 0
+        : a[0] === b[0]
+          ? 1 + lcs(a.slice(1), b.slice(1))
+          : Math.max(lcs(a.slice(1), b), lcs(a, b.slice(1)));
+    const tokens = (t: string) => t.match(/\s+|[^\s]+/g) ?? [];
+    await fc.assert(
+      fc.property(words, words, (x, y) => {
+        const [before, after] = [x.join(""), y.join("")];
+        const diff = wordDiff(before, after);
+        const joined = (ops: string[]) =>
+          diff
+            .filter((d) => ops.includes(d.op))
+            .map((d) => d.text)
+            .join("");
+        expect(joined(["equal", "delete"])).toBe(before);
+        expect(joined(["equal", "insert"])).toBe(after);
+        const shared = diff.filter((d) => d.op === "equal").flatMap((d) => tokens(d.text)).length;
+        expect(shared).toBeLessThanOrEqual(lcs(tokens(before), tokens(after)));
+      }),
+    );
   });
 
   it("lists added, changed, and removed blocks in the later order", () => {
