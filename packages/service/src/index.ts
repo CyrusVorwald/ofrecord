@@ -73,6 +73,7 @@ import {
 import { definesOn, eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { exportOperations } from "./exports/operations.ts";
 import { formOperations } from "./forms/index.ts";
+import { importOperations } from "./imports/operations.ts";
 import { inboxOperations } from "./inbox/index.ts";
 import { insightOperations } from "./insights/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
@@ -183,6 +184,7 @@ export type {
 export const operations = [
   ...organizationOperations,
   ...dataOperations,
+  ...importOperations,
   ...recordValueCountOperations,
   ...processOperations,
   startCase,

@@ -157,12 +157,18 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
 
     it("is confirmed by an owner, stored in order, audited once, and leaves the ceiling", async () => {
       const before = (await changes()).length;
+      // The client names deadline days in the calendar's zone, which whoami gives (wave 7, CMP-3).
+      const zone = async () =>
+        (await h.run<{ organization: { time_zone: string | null } }>("whoami", "reviewer", {}))
+          .organization.time_zone;
+      expect(await zone()).toBeNull();
       await update("advise");
       const shown = await setCalendar(newYork);
       expect(shown).toMatchObject({
         checks_ceiling: "advise",
         calendar: { ...newYork, working_days: [1, 2, 3, 4, 5] },
       });
+      expect(await zone()).toBe("America/New_York");
       expect(await setCalendar(newYork)).toEqual(shown);
       expect((await changes()).slice(before + 1)).toEqual([
         {

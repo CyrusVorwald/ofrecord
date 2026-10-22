@@ -15,6 +15,7 @@ import { evidenceContracts } from "./evidence.ts";
 import { exportContracts } from "./exports.ts";
 import { formContracts } from "./forms.ts";
 import { holdContracts } from "./holds.ts";
+import { importContracts } from "./imports.ts";
 import { inboxContracts } from "./inbox.ts";
 import { insightContracts } from "./insights.ts";
 import { meetingContracts } from "./meetings.ts";
@@ -46,6 +47,7 @@ export * from "./evidence.ts";
 export * from "./exports.ts";
 export * from "./forms.ts";
 export * from "./holds.ts";
+export * from "./imports.ts";
 export * from "./inbox.ts";
 export * from "./insights.ts";
 export * from "./meetings.ts";
@@ -68,6 +70,7 @@ export const contracts = [
   ...organizationContracts,
   ...metaContracts,
   ...dataContracts,
+  ...importContracts,
   ...processContracts,
   ...commandContracts,
   ...caseContracts,

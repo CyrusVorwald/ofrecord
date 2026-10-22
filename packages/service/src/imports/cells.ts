@@ -1,0 +1,131 @@
+import { optionsOf } from "../records/values.ts";
+
+/**
+ * A spreadsheet's cell as the value an Attribute takes (wave 7, OR-7): the shape `create-record`
+ * reads, which the same checks then judge, so an import accepts nothing a person could not type.
+ * The cell is text; each type reads the forms people write in a spreadsheet. A blank cell is no
+ * value, and on a record the import updates it leaves the value as it is, as Attio and HubSpot do.
+ */
+export interface ImportAttribute {
+  name: string;
+  type: string;
+  is_multi_value: boolean;
+  config: Record<string, unknown>;
+}
+
+/** What the plan read beforehand: the Records named in reference columns, and Members by email. */
+export interface CellLookups {
+  /** Each referenced Object's Records by lowercase name: their ids. */
+  records(objectId: string, name: string): string[];
+  /** A Member's Actor by lowercase email. */
+  actor(email: string): string | undefined;
+}
+
+export type Cell = { value: unknown } | { problem: string } | { blank: true };
+
+/** Why a type cannot be imported from a cell, or null where it can. */
+export function notImportable(type: string): string | null {
+  return type === "location" ? "An address cannot be imported from a spreadsheet yet." : null;
+}
+
+/** A whole or decimal number as a spreadsheet writes one, its thousands grouped or not. */
+const numeric = /^-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/;
+const yes = new Set(["yes", "y", "true", "1", "x"]);
+const no = new Set(["no", "n", "false", "0"]);
+const months = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+
+const two = (n: string) => n.padStart(2, "0");
+
+type Reader = (a: ImportAttribute, text: string, lookups: CellLookups) => Cell;
+
+const fail = (problem: string): Cell => ({ problem });
+
+const number: Reader = (a, text) =>
+  numeric.test(text)
+    ? { value: Number(text.replaceAll(",", "")) }
+    : fail(`${a.name} must be a number, such as 1,250.`);
+
+const choice: Reader = (a, text) => {
+  const options = optionsOf(a.config);
+  const option = options.find((o) => o.label.toLowerCase() === text.toLowerCase());
+  return option
+    ? { value: { option_id: option.id } }
+    : fail(
+        `${a.name} has no option ${text}. Its options are ${options.map((o) => o.label).join(", ")}.`,
+      );
+};
+
+/** How each type reads one element of a cell; a type not named takes the text as it is. */
+const readers: Record<string, Reader> = {
+  number,
+  rating: number,
+  // "$1,250.00", "1250 USD", "USD 1,250": the amount, and the code where the cell has one.
+  currency: (a, text) => {
+    const code = /\b([A-Z]{3})\b/.exec(text)?.[1];
+    const amount = text
+      .replace(/\b[A-Z]{3}\b/, "")
+      .trim()
+      .replace(/^[$£€]\s*/, "");
+    return { value: { amount, currency: code ?? (a.config.currency as string | undefined) } };
+  },
+  date: (a, text) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return { value: text };
+    // A day as the United States writes it, month first: 10/21/2026.
+    const us = months.exec(text);
+    if (us) return { value: `${us[3]}-${two(us[1] as string)}-${two(us[2] as string)}` };
+    return fail(`${a.name} must be a date, such as 2026-10-21 or 10/21/2026.`);
+  },
+  checkbox: (a, text) => {
+    const said = text.toLowerCase();
+    if (yes.has(said)) return { value: true };
+    if (no.has(said)) return { value: false };
+    return fail(`${a.name} must be yes or no.`);
+  },
+  select: choice,
+  multi_select: choice,
+  record_reference: (a, text, lookups) => {
+    const found = lookups.records(String(a.config.object_id), text.toLowerCase());
+    if (found.length === 1) return { value: { record_id: found[0] } };
+    return fail(
+      found.length === 0
+        ? `No record named ${text} was found for ${a.name}.`
+        : `More than one record is named ${text}, so ${a.name} cannot tell which.`,
+    );
+  },
+  actor_reference: (a, text, lookups) => {
+    const actor = lookups.actor(text.toLowerCase());
+    return actor
+      ? { value: { actor_id: actor } }
+      : fail(`No member has the email ${text}, for ${a.name}.`);
+  },
+};
+
+/** One element of a cell, by type; a problem where it is not one. */
+const element: Reader = (a, text, lookups) =>
+  (readers[a.type] ?? ((_, t) => ({ value: t })))(a, text, lookups);
+
+/**
+ * A cell as the Attribute's value: one element, or for an Attribute of several values (Choices
+ * among them) the cell split at semicolons. Each element is read by its type; the first
+ * that cannot be is the cell's problem.
+ */
+export function cellValue(a: ImportAttribute, cell: string, lookups: CellLookups): Cell {
+  const text = cell.trim();
+  if (text === "") return { blank: true };
+  const why = notImportable(a.type);
+  if (why) return { problem: why };
+  const several = a.is_multi_value;
+  const parts = several
+    ? text
+        .split(";")
+        .map((p) => p.trim())
+        .filter(Boolean)
+    : [text];
+  const values: unknown[] = [];
+  for (const part of parts) {
+    const read = element(a, part, lookups);
+    if (!("value" in read)) return read;
+    values.push(read.value);
+  }
+  return { value: several ? values : values[0] };
+}

@@ -104,7 +104,7 @@ type RecordColumns = Omit<z.input<typeof RecordRow>, "values" | "title" | "title
 const madeBy = (asOf: Date | undefined) =>
   sql`(${asOf ?? null}::timestamptz IS NULL OR created_at <= ${asOf ?? null}::timestamptz)`;
 
-async function loadObject(ctx: OperationContext, objectId: string, lock = sql``) {
+export async function loadObject(ctx: OperationContext, objectId: string, lock = sql``) {
   const object = await one<z.input<typeof ObjectRow>>(
     ctx.tx,
     sql`SELECT ${objectColumns} FROM objects WHERE id = ${objectId} ${lock}`,
@@ -1080,7 +1080,7 @@ const createRecord = implement(contracts.createRecord, {
  * Records that reference it are repaired each in a job, which titles them again. The System reads
  * every case of the Record, those the caller cannot read among them.
  */
-async function afterRecordChange(
+export async function afterRecordChange(
   ctx: OperationContext,
   recordId: string,
   previous: Record<string, Fact>,

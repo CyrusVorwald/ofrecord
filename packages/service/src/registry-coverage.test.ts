@@ -139,6 +139,14 @@ const emitsNothing: Record<string, string> = {
     "A Graph subscription is the System's; no client holds it as a row (wave 6).",
   "job:teams-subscription-renew":
     "It renews a Graph subscription, the System's; no client holds it as a row (wave 6).",
+  "operation:create-import":
+    "An import is its own row, read by get-import; no record is written until it is applied (wave 7).",
+  "operation:map-import":
+    "It changes an import's mapping, read by get-import; no record is written until it is applied (wave 7).",
+  "operation:apply-import":
+    "Its records' events wait for the Undo window to close and are written by the settle-import job, so nothing leaves the organization while an Undo may come (wave 7).",
+  "operation:undo-import":
+    "Its import's events were never written, since they wait for the window it undoes in; nothing was told, so nothing is told again (wave 7).",
   "operation:send-notice-again":
     "A notice goes by email again; the case does not change, and the answer carries what was sent.",
 };
