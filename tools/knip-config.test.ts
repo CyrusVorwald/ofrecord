@@ -1,8 +1,9 @@
 /**
  * The one knip setting whose outcome this repository decides: `includeEntryExports` on the
  * packages whose every module is an entry (knip.json), so an export of `packages/schemas` that
- * nothing reads is reported though its `exports` wildcard makes the module an entry. knip's own
- * detection is knip's to test.
+ * nothing reads is reported though its `exports` wildcard makes the module an entry, and one of
+ * `packages/engine` though its index re-exports the module whole. knip's own detection is knip's
+ * to test.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,7 +15,7 @@ import { describe, it } from "node:test";
 const ROOT = join(import.meta.dirname, "..");
 
 describe("knip.json", () => {
-  it("reports an export of a schemas module nothing reads, its module an entry", () => {
+  it("reports an export of a schemas or engine module nothing reads, its module an entry", () => {
     const root = mkdtempSync(join(tmpdir(), "ofrecord-knip-"));
     try {
       cpSync(join(ROOT, "knip.json"), join(root, "knip.json"));
@@ -35,7 +36,8 @@ describe("knip.json", () => {
           dependencies: { "@ofrecord/schemas": "workspace:*" },
         }),
         "packages/engine/src/index.ts":
-          'import { used } from "@ofrecord/schemas";\n\nexport const read = used;\n',
+          'import { used } from "@ofrecord/schemas";\n\nexport const read = used;\nexport * from "./part.ts";\n',
+        "packages/engine/src/part.ts": "export const unreadPart = 1;\n",
       };
       for (const [path, text] of Object.entries(files)) {
         mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -51,7 +53,11 @@ describe("knip.json", () => {
         issues: { file: string; exports: { name: string }[] }[];
       };
       const unused = issues.flatMap((i) => i.exports.map((e) => `${i.file}: ${e.name}`));
-      assert.deepEqual(unused, ["packages/schemas/src/shapes.ts: unread"], run.stderr);
+      assert.deepEqual(
+        unused.sort(),
+        ["packages/engine/src/part.ts: unreadPart", "packages/schemas/src/shapes.ts: unread"],
+        run.stderr,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -37,12 +37,12 @@ export const caseBriefSections: readonly BriefSection[] = [
 export const NOTHING_RECORDED = "Nothing recorded.";
 
 /** A day the model resolved, and the phrase a cited source says it in. */
-export interface BriefDate {
+interface BriefDate {
   on: string;
   phrase: string;
 }
 
-export interface BriefLine {
+interface BriefLine {
   text: string;
   /** The ids of the sources it rests on, as the turn named them. */
   sources: string[];
