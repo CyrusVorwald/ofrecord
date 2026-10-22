@@ -123,6 +123,7 @@ export const WaitingOnSomeoneElse: Story = {
       evaluation: {
         headline: "Sentinel waiting on Sam Lee for Budget review.",
         blockers: ["Sentinel Approved waits for Budget review."],
+        whereItStands: [],
         waitingOnYou: [],
         actions: [],
       },
@@ -133,8 +134,39 @@ export const WaitingOnSomeoneElse: Story = {
       canvas.getByText("Sentinel waiting on Sam Lee for Budget review.", { selector: "p" }),
     ).toBeVisible();
     await expect(canvas.queryByText("Waiting on you", { exact: true })).toBeNull();
-    // One blocker says no more than the headline.
+    // A blocker that says no more than the headline is not said again.
     await expect(canvas.queryByRole("heading", { name: "Where it stands" })).toBeNull();
+  },
+};
+
+/**
+ * Where it stands holds only what the headline does not say, the cause first, and a milestone it
+ * says is not said again in the record beside it (CP-7).
+ */
+export const WhereItStandsOnce: Story = {
+  name: "Where it stands, once",
+  args: {
+    detail: storyCase({
+      evaluation: {
+        blockers: [
+          "Sentinel budget review waits for the quote.",
+          "Sentinel Approved milestone explanation.",
+        ],
+        whereItStands: [
+          "Sentinel budget review waits for the quote.",
+          "Sentinel Approved milestone explanation.",
+        ],
+      },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Where it stands" })).toBeVisible();
+    const cause = canvas.getByText("Sentinel budget review waits for the quote.");
+    const milestone = canvas.getByText("Sentinel Approved milestone explanation.");
+    await expect(
+      cause.compareDocumentPosition(milestone) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(canvas.getAllByText("Sentinel Approved milestone explanation.")).toHaveLength(1);
   },
 };
 
@@ -359,11 +391,6 @@ export const RequirementOpen: Story = {
     await expect(await canvas.findByText("Sentinel confirm Approve.")).toBeVisible();
     const approve = canvas.getByRole("button", { name: "Approve" });
     await expect(approve.getBoundingClientRect().bottom).toBeLessThan(800);
-    // Who may decide folds away.
-    await expect(canvas.getByRole("button", { name: "Who may decide" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
   },
 };
 

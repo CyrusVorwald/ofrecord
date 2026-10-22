@@ -535,6 +535,7 @@ export function storyCase(
         },
       ],
       blockers: ["Sentinel blocker one.", "Sentinel blocker two."],
+      whereItStands: ["Sentinel blocker one.", "Sentinel blocker two."],
       headline: "Sentinel waiting on you for Budget review.",
       waitingOnYou: ["budget"],
       actions: [

@@ -1697,7 +1697,7 @@ describe("how the engine writes", () => {
     const sentences = [
       e.headline ?? "",
       ...e.blockers,
-      pool.blockers[1] ?? "",
+      pool.blockers[0] ?? "",
       ...difference(e, e).sentences,
     ];
     expect(sentences).toEqual([
@@ -2697,10 +2697,10 @@ describe("how the engine writes", () => {
       "The outcomes of Legal review changed.",
       `Vetoed by ${name.actor} on 1 May 2026: No.`,
       `The Approved milestone waits for Legal review, which ${name.actor} vetoed.`,
-      "The Approved milestone waits for Approval and Legal review.",
-      "Approval waits for the Reviewed milestone.",
       "Budget review is waiting on Sam Lee.",
       `Legal review was vetoed by ${name.actor}.`,
+      "Approval waits for the Reviewed milestone.",
+      "The Approved milestone waits for Approval and Legal review.",
       `${name.outcome} blocks Legal review until the veto is overridden or the requirement reopened. Waiting on Sam Lee for Budget review.`,
       `Overriding the veto on Legal review returns Legal review to open. Waiting on Sam Lee for Budget review and on ${name.actor} for Legal review.`,
       "You took this requirement.",
@@ -2709,6 +2709,49 @@ describe("how the engine writes", () => {
       `${name.actor} overrode the veto on ${name.requirement}: Covered by the agreement.`,
     ]);
     expectWritten(sentences, [...sampleNames, ...definitionNames(vetoes), "Procurement policy"]);
+  });
+  it("says the rule a requirement is decided by and who may decide it, above the decision", () => {
+    const decidesBudget = (
+      over: Partial<Parameters<typeof withRequirement>[1]>,
+      eligible: string[],
+      decided: string[] = [],
+      reader?: string,
+      more: Record<string, string> = {},
+    ) =>
+      evaluate(
+        caseWith({
+          definition: withRequirement("budget", over),
+          eligibility: { ...caseWith().eligibility, budget: eligible },
+          decisions: [
+            decision(2, "documents", "ana"),
+            ...decided.map((id, i) => decision(3 + i, "budget", id)),
+          ],
+          names: { ...names, actors: { ...names.actors, ...more } },
+        }),
+        at(9),
+        undefined,
+        reader,
+      ).requirements.find((r) => r.id === "budget")?.whoDecides;
+    const many = Object.fromEntries(
+      ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => [id, `Person ${id[1]}`]),
+    );
+    const sentences = [
+      decidesBudget({}, ["sam", "lee"], [], "sam"),
+      decidesBudget({}, ["sam"]),
+      decidesBudget({ satisfiedBy: { all: true } }, ["sam", "lee"]),
+      decidesBudget({ satisfiedBy: { atLeast: 2 } }, ["sam", "lee", "kim"], ["kim"]),
+      decidesBudget({ satisfiedBy: { atLeast: 3 } }, ["sam", "lee", "kim", "ana"], ["kim"]),
+      decidesBudget({}, Object.keys(many), [], undefined, many),
+    ] as string[];
+    expect(sentences).toEqual([
+      "Any one of you or Lee Park can decide.",
+      "Sam Lee can decide.",
+      "Each of Sam Lee and Lee Park must decide.",
+      "Any one of Sam Lee or Lee Park can decide. Kim Chen has decided.",
+      "2 of Sam Lee, Lee Park, and Ana Ruiz must decide. Kim Chen has decided.",
+      "Any one of Person 1, Person 2, Person 3, Person 4, or 2 others can decide.",
+    ]);
+    expectWritten(sentences, stateNames(caseWith()));
   });
   it("writes the sentences of delegation by the rules", () => {
     const sampleActors = { ...names, actors: { ...names.actors, sam: name.actor } };

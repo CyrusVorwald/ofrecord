@@ -141,6 +141,11 @@ export const RequirementEvaluation = z
     waitingOn: z.array(z.string()),
     eligible: z.array(z.string()),
     barred: z.array(z.object({ actorId: z.string(), reason: z.string() })),
+    /**
+     * The rule it is decided by and who may still decide it, where the decision is made: "Any one of
+     * you or Avery Admin can decide." Absent once it needs no decision or no one may decide it.
+     */
+    whoDecides: since(z.string().optional(), "2026-10-21"),
     evidence: EvidenceStatus,
     outcomes: z.array(
       z.object({
@@ -241,6 +246,11 @@ export const Evaluation = z
       .object({ state: z.enum(finalStates), reason: z.string().optional(), at: z.string() })
       .optional(),
     blockers: z.array(z.string()),
+    /**
+     * The blockers less what the headline says, the root cause first: what "Where it stands" shows
+     * under the headline. Empty when the headline says it all; absent once the Case has ended.
+     */
+    whereItStands: since(z.array(z.string()).optional(), "2026-10-21"),
     /**
      * Who the Case waits on and for what, addressed to the reader: "Waiting on you for Approval."
      * Null once it has ended.

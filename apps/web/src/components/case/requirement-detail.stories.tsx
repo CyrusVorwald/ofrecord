@@ -113,11 +113,15 @@ export const DecisionsMade: Story = {
   },
 };
 
-/** Who may decide, opened: the people asked and the engine's reasons for those who may not. */
-export const WhoMayDecideOpen: Story = {
-  name: "Who may decide, open",
+/**
+ * Who decides, open above the conditions where the decision is made: the engine's rule and names,
+ * then each person kept out with the engine's reason (CP-3).
+ */
+export const WhoDecides: Story = {
+  name: "Who decides",
   args: {
     requirement: requirementOf(detail, "budget", {
+      whoDecides: "Sentinel any one of you or Avery Admin can decide.",
       barred: [
         {
           actorId: "0190a000-0000-7000-8000-0000000000e2",
@@ -126,11 +130,16 @@ export const WhoMayDecideOpen: Story = {
       ],
     }),
   },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Who may decide" }));
+  play: async ({ canvas }) => {
+    const rule = canvas.getByText("Sentinel any one of you or Avery Admin can decide.");
+    await expect(rule).toBeVisible();
+    await expect(canvas.getByText("Sentinel Riley Requester started this case.")).toBeVisible();
+    // Above the decision, never folded away.
+    const approve = await canvas.findByRole("button", { name: "Approve" });
     await expect(
-      await canvas.findByText("Sentinel Riley Requester started this case."),
-    ).toBeVisible();
+      rule.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(canvas.queryByRole("button", { name: "Who may decide" })).toBeNull();
   },
 };
 
