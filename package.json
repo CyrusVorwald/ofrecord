@@ -19,7 +19,6 @@
     "test:e2e": "turbo run test:e2e",
     "boundaries": "turbo boundaries",
     "adr-citations": "node tools/adr-citations.ts",
-    "adr-renumber": "node tools/adr-renumber.ts",
     "licenses:check": "node tools/licenses.ts",
     "tree:report": "node tools/tree-report.ts",
     "format": "biome format --write .",
