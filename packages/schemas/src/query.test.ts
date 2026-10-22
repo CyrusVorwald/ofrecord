@@ -117,6 +117,27 @@ describe("the case query refuses an illegal filter with a sentence", () => {
     expect(refusal(record(`${id}x`))).toMatch(/needs/);
   });
 
+  // Each limit holds at itself and refuses one past it (QUERY_LIMITS).
+  it("holds a tree at each of its limits and refuses one past it", () => {
+    const tags = (n: number): Filter => ({
+      field: "attribute:tags",
+      op: "any_of",
+      value: Array.from({ length: n }, (_, i) => `t${i}`),
+    });
+    expect(refusal(tags(100))).toBeUndefined();
+    expect(refusal(tags(101))).toMatch(/100/);
+    const vendor = (n: number): Filter => ({
+      field: "attribute:vendor",
+      op: "contains",
+      value: "v".repeat(n),
+    });
+    expect(refusal(vendor(200))).toBeUndefined();
+    expect(refusal(vendor(201))).toMatch(/200/);
+    const overdue: Filter = { field: "overdue", op: "is", value: true };
+    expect(refusal({ not: { not: { not: overdue } } })).toBeUndefined();
+    expect(refusal({ or: Array.from({ length: 50 }, () => overdue) })).toBeUndefined();
+  });
+
   it("checks a Requirement's case filter as a case filter", () => {
     const filter: Filter = {
       field: "case",
@@ -326,7 +347,7 @@ const ctx: MatchContext = {
 };
 const rowArb: fc.Arbitrary<QueryRow> = fc.record({
   "attribute:amount": fc.array(fc.integer({ min: 0, max: 20 }), { maxLength: 2 }),
-  "attribute:vendor": fc.array(fc.constantFrom("Acme", "acme ltd", "Bolt"), { maxLength: 1 }),
+  "attribute:vendor": fc.array(fc.constantFrom("Acme", "acme ltd", "Bolt"), { maxLength: 2 }),
   "attribute:tags": fc.uniqueArray(fc.constantFrom("a", "b", "c"), { maxLength: 3 }),
   "attribute:due": fc.array(fc.constantFrom("2026-09-01", "2026-10-15", "2026-11-30"), {
     maxLength: 1,
@@ -411,6 +432,34 @@ describe("laws of the evaluation", () => {
       }),
     );
   });
+  // DECISIONS.md, The case query: a condition on a field of several values holds when some value
+  // meets it.
+  it("holds a positive condition on several values when some value meets it", async () => {
+    const positive = conditionArb.filter(
+      (f) => "op" in f && ["contains", "less_than", "more_than", "is", "between"].includes(f.op),
+    );
+    await fc.assert(
+      fc.property(positive, rowArb, (f, row) => {
+        const field = (f as { field: string }).field;
+        const values = (row[field] ?? []) as unknown[];
+        expect(m(f, row)).toBe(values.some((v) => m(f, { ...row, [field]: [v] } as QueryRow)));
+      }),
+    );
+  });
+
+  it("compares instants as times, not text, whatever their offsets", () => {
+    const at: QueryField = { key: "attribute:at", name: "At", kind: "instant", many: false };
+    const local: MatchContext = { ...ctx, fieldOf: (s, k) => (k === at.key ? at : fieldOf(s, k)) };
+    // 01:00 at +02:00 is 23:00 the day before in UTC.
+    const row = { "attribute:at": ["2026-10-15T01:00:00+02:00"] } as QueryRow;
+    expect(
+      matches({ field: at.key, op: "before", value: "2026-10-15T00:00:00Z" }, row, local),
+    ).toBe(true);
+    expect(matches({ field: at.key, op: "after", value: "2026-10-14T22:59:59Z" }, row, local)).toBe(
+      true,
+    );
+  });
+
   it("De Morgan holds, AND of none holds, OR of none does not", async () => {
     await fc.assert(
       fc.property(treeArb, treeArb, rowArb, (a, b, row) => {
