@@ -108,7 +108,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       { column: 3, message: "Tier has no option Bronze. Its options are Gold, Silver." },
       { column: 4, message: "Active must be yes or no." },
       { column: 5, message: "Since must be a date, such as 2026-10-21 or 10/21/2026." },
-      { column: 1, message: "Row 2 has the same Code, and it must be unique." },
+      { column: 1, message: "Row 3 has the same Code, and it must be unique." },
     ]);
     expect(nameless?.problems).toEqual([{ column: 0, message: "Name is required." }]);
     expect(empty?.problems).toEqual([

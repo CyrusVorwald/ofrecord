@@ -144,13 +144,22 @@ export const Rows: Story = {
   },
 };
 
-/** An object with no records says so, and offers New record to whoever may make one. */
+/**
+ * An object with no records says so, and offers New record and Import to whoever may make one,
+ * since a registry is imported, not typed (OR-7); Import sits beside New in the bar too.
+ */
 export const Empty: Story = {
   args: { mayCreate: true },
   parameters: { queries: queries([]) },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("No purchase requests yet")).toBeVisible();
     await expect(canvas.getAllByRole("button", { name: "New purchase request" })).toHaveLength(2);
+    const importing = "/projects/purchasing/objects/purchase-request/import";
+    await expect(canvas.getByRole("link", { name: "Import from a spreadsheet" })).toHaveAttribute(
+      "href",
+      importing,
+    );
+    await expect(canvas.getByRole("link", { name: "Import" })).toHaveAttribute("href", importing);
   },
 };
 

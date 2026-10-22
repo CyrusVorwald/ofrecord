@@ -214,7 +214,8 @@ export async function planRows(
     );
   const seen = new Map<string, Map<string, number>>(unique.map((a) => [a.slug, new Map()]));
   const planned = read.map(({ values, problems }, i): PlannedRow => {
-    const row = i + 1;
+    // Numbered as the spreadsheet numbers it, the header being row 1.
+    const row = i + 2;
     const key = match && values[match.slug] != null ? canonical(values[match.slug] as never) : null;
     const record_id = (match && key && held.get(match.slug)?.get(key)) || null;
     // A row with nothing in the columns imported says so, not what it lacks.

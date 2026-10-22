@@ -1,8 +1,8 @@
-import { Button } from "@ofrecord/ui/components/button";
+import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { PlusIcon, UploadIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -24,6 +24,7 @@ import { linksOf, RecordTable, type ShownCase } from "./record-table";
 import { type RecordListState, RecordViewsBar, recordViews } from "./record-views";
 
 const NEW = "new-record";
+const IMPORT = "import-records";
 export const RECORD_HEADING = "record-heading";
 
 /**
@@ -49,6 +50,8 @@ export function RecordList({
   const [creating, setCreating] = useState(false);
   const focusOn = useFocusOn();
   const params = { projectSlug: project.slug, objectSlug: object.slug };
+  const importFile = () =>
+    navigate({ to: "/projects/$projectSlug/objects/$objectSlug/import", params });
   const open = async (recordId: string) => {
     await navigate({
       to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
@@ -62,16 +65,20 @@ export function RecordList({
     read.query.isFetchingNextPage,
     { primary: true },
   );
+  // useActions keeps whatever it is given each render, so the list needs no memo (web.md).
   useActions(
-    useMemo(
-      () =>
-        mayCreate
-          ? inGroup(object.plural_name, [
-              { id: NEW, label: "New record", kind: "focus", run: () => setCreating(true) },
-            ])
-          : [],
-      [mayCreate, object.plural_name],
-    ),
+    mayCreate
+      ? inGroup(object.plural_name, [
+          { id: NEW, label: "New record", kind: "focus", run: () => setCreating(true) },
+          {
+            id: IMPORT,
+            label: `Import ${object.plural_name.toLowerCase()}`,
+            keywords: ["csv", "spreadsheet", "upload"],
+            kind: "navigate",
+            run: importFile,
+          },
+        ])
+      : [],
   );
   const names = { one: object.name, many: object.plural_name };
   const setSearch = (next: string | undefined, replace: boolean) =>
@@ -92,6 +99,7 @@ export function RecordList({
         names={names}
         filtered={!!shown.filter || !!q}
         onNew={mayCreate ? () => setCreating(true) : undefined}
+        importLink={mayCreate ? params : undefined}
       />
     );
   else
@@ -135,6 +143,17 @@ export function RecordList({
         actions={
           <>
             <RecordDisplayMenu {...shape.menu} />
+            {mayCreate && (
+              <Link
+                id={IMPORT}
+                to="/projects/$projectSlug/objects/$objectSlug/import"
+                params={params}
+                className={buttonVariants({ variant: "outline", size: "sm", touch: true })}
+              >
+                <UploadIcon aria-hidden />
+                <span className="max-md:sr-only">Import</span>
+              </Link>
+            )}
             {mayCreate && (
               <Button id={NEW} size="sm" touch onClick={() => setCreating(true)}>
                 <PlusIcon aria-hidden />
@@ -238,15 +257,20 @@ function useRecordRows(
   };
 }
 
-/** What an empty list says: nothing matches, or nothing yet, with New record for who may. */
+/**
+ * What an empty list says: nothing matches, or nothing yet, with New record and Import for who
+ * may, since a registry of hundreds is imported, not typed (OR-7).
+ */
 function EmptyRecords({
   names,
   filtered,
   onNew,
+  importLink,
 }: {
   names: { one: string; many: string };
   filtered: boolean;
   onNew: (() => void) | undefined;
+  importLink: { projectSlug: string; objectSlug: string } | undefined;
 }) {
   if (filtered)
     return (
@@ -255,12 +279,24 @@ function EmptyRecords({
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <p className="font-medium">No {names.many.toLowerCase()} yet</p>
-      {onNew && (
-        <Button size="sm" touch onClick={onNew}>
-          <PlusIcon aria-hidden />
-          New {names.one.toLowerCase()}
-        </Button>
-      )}
+      <div className="flex flex-wrap justify-center gap-2">
+        {onNew && (
+          <Button size="sm" touch onClick={onNew}>
+            <PlusIcon aria-hidden />
+            New {names.one.toLowerCase()}
+          </Button>
+        )}
+        {importLink && (
+          <Link
+            to="/projects/$projectSlug/objects/$objectSlug/import"
+            params={importLink}
+            className={buttonVariants({ variant: "outline", size: "sm", touch: true })}
+          >
+            <UploadIcon aria-hidden />
+            Import from a spreadsheet
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
