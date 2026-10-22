@@ -67,6 +67,7 @@ import {
   viewFrom,
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
+import { type StartableGroup, useStartableAcross } from "@/lib/intake";
 import { useNativeMeetings } from "@/lib/meetings";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
@@ -298,7 +299,9 @@ function usePlace() {
     onWork: useMatch({ from: "/_app/work", shouldThrow: false }) !== undefined,
     onInbox: useMatch({ from: "/_app/inbox", shouldThrow: false }) !== undefined,
     list: useMatch({ from: "/_app/projects/$projectSlug/cases/", shouldThrow: false }),
-    onNew: !!matchRoute({ to: "/projects/$projectSlug/cases/new" }),
+    onNew: !!matchRoute({ to: "/projects/$projectSlug/cases/new" }) || !!matchRoute({ to: "/new" }),
+    /** On a Project's page, where New case starts in that Project. */
+    onProject: !!matchRoute({ to: "/projects/$projectSlug", fuzzy: true }),
     /** The settings section shown, which the palette leaves out. */
     section: ALL_SECTIONS.find((s) => matchRoute({ to: SETTINGS_SECTIONS[s].path, fuzzy: true })),
   };
@@ -345,6 +348,72 @@ function settingsItems(
 }
 
 /**
+ * New case, on a Project's page in that Project when the reader may start one there, else across
+ * the Projects (CMP-8), never on a new case page; and, typed, on any page, each process the reader
+ * may start is its own way in, as ServiceNow's catalog search finds an item by name: "New Purchase
+ * request" in its Project.
+ */
+function createItems({
+  project,
+  session,
+  place,
+  startable,
+  typed,
+  go,
+}: {
+  project: Project | undefined;
+  session: Session;
+  place: Place;
+  startable: StartableGroup[];
+  typed: string;
+  go: (to: NavigateOptions) => () => unknown;
+}) {
+  const here = place.onProject && project && mayStartCase(session, project) ? project : undefined;
+  // C does New case everywhere but in the settings, whose C is the section's own action.
+  const keyHint = place.section ? {} : { hint: NEW_CASE_KEY };
+  const create = place.onNew
+    ? []
+    : here
+      ? [
+          goes(
+            "new-case",
+            "New case",
+            // The form, where the case is started; the palette sends no command.
+            go({ to: "/projects/$projectSlug/cases/new", params: { projectSlug: here.slug } }),
+            { detail: here.name, keywords: ["new", "start", "create"], ...keyHint },
+          ),
+        ]
+      : startable.length
+        ? [
+            goes("new-case", "New case", go({ to: "/new" }), {
+              keywords: ["new", "start", "create"],
+              ...keyHint,
+            }),
+          ]
+        : [];
+  const byProcess = typed
+    ? startable.flatMap((g) =>
+        g.processes.map((p) =>
+          goes(
+            `new-case:${g.project.id}:${p.id}`,
+            `New ${p.name}`,
+            go({
+              to: "/projects/$projectSlug/cases/new",
+              params: { projectSlug: g.project.slug },
+              search: { process: p.slug },
+            }),
+            {
+              detail: g.project.name,
+              keywords: ["new", "start", "create", "case", g.project.name],
+            },
+          ),
+        ),
+      )
+    : [];
+  return [...create, ...byProcess];
+}
+
+/**
  * What the palette offers anywhere: New case, My work, each Project's cases, the settings, the
  * Views of the Project shown, the current one marked, and Sign out, disabled offline with why.
  */
@@ -357,10 +426,16 @@ function builtInGroups({
   session,
   online,
   native,
+  startable,
+  typed,
   go,
 }: {
   project: Project | undefined;
   projects: Project[];
+  /** What the reader may start across the Projects (`startableAcross`). */
+  startable: StartableGroup[];
+  /** What is typed in the field, under which each process is offered by name. */
+  typed: string;
   saved: ViewRow[];
   /** The built-in Views the Project's list shows now. */
   builtIn: typeof builtInViews;
@@ -377,22 +452,7 @@ function builtInGroups({
     ...builtIn,
     ...saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row) })),
   ];
-  const create =
-    project && !place.onNew && mayStartCase(session, project)
-      ? [
-          goes(
-            "new-case",
-            "New case",
-            // The form, where the case is started; the palette sends no command.
-            go({ to: "/projects/$projectSlug/cases/new", params: { projectSlug: project.slug } }),
-            {
-              detail: project.name,
-              keywords: ["new", "start", "create"],
-              ...(listShown(project) ? { hint: NEW_CASE_KEY } : {}),
-            },
-          ),
-        ]
-      : [];
+  const create = createItems({ project, session, place, startable, typed, go });
   return [
     ...(create.length ? [{ value: "Create", icon: PlusIcon, items: create }] : []),
     {
@@ -523,6 +583,7 @@ function PaletteList({
   const [scoped, setScoped] = useState(target !== undefined);
   const go = (to: NavigateOptions) => () => navigate(to);
   const drafts = useQuery(openDrafts).data?.items ?? noDrafts;
+  const startable = useStartableAcross(projects);
   // What needs the reader leads, as Claude puts a pending approval first; then the current row's
   // own actions.
   const offered = scoped
@@ -539,6 +600,8 @@ function PaletteList({
           session,
           online,
           native,
+          startable,
+          typed,
           go,
         }),
       ];

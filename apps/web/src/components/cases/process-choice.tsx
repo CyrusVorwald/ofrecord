@@ -1,6 +1,10 @@
+import { Button } from "@ofrecord/ui/components/button";
 import { Link } from "@tanstack/react-router";
+import { NotHere } from "@/components/empty-states";
 import { ListGroup, ListRow } from "@/components/list-rows";
+import { SearchField } from "@/components/search-field";
 import { useListNavigation } from "@/hooks/use-list-navigation";
+import { matchingProcesses, type StartableGroup, type StartableProcess } from "@/lib/intake";
 
 /**
  * The new case page while several processes can start a case and the address names none: each by
@@ -12,40 +16,109 @@ export function ProcessChoice({
   processes,
 }: {
   projectSlug: string;
-  processes: { id: string; name: string; slug: string }[];
+  processes: StartableProcess[];
 }) {
+  return (
+    <>
+      <h1 className="text-xl font-semibold tracking-tight">New case</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">Choose a process.</p>
+      <ProcessRows
+        groups={[{ project: { id: projectSlug, name: "Processes", slug: projectSlug }, processes }]}
+      />
+    </>
+  );
+}
+
+/**
+ * New case across the Projects (CMP-8): what the reader may start, under each Project's name, and
+ * the search that narrows it by a process's or a Project's name, kept in the address as `q`. With
+ * nothing to start, who to ask.
+ */
+export function ProcessCatalog({
+  groups,
+  q,
+  onSearch,
+}: {
+  groups: StartableGroup[];
+  q: string | undefined;
+  onSearch: (q: string | undefined, replace: boolean) => void;
+}) {
+  if (groups.length === 0)
+    return (
+      <NotHere
+        title="You cannot start cases yet"
+        description="Ask an administrator for a role that can start cases in a project."
+      />
+    );
+  const shown = matchingProcesses(groups, q);
+  return (
+    <>
+      <h1 className="text-xl font-semibold tracking-tight">New case</h1>
+      <p className="mt-1 mb-4 text-sm text-muted-foreground">Choose a process.</p>
+      <div className="mb-6 flex items-center gap-2">
+        <SearchField label="Search processes" value={q} onChange={onSearch} />
+      </div>
+      {shown.length ? (
+        <ProcessRows groups={shown} titled from="new" />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          No process matches.{" "}
+          <Button variant="link" className="h-auto p-0" onClick={() => onSearch(undefined, false)}>
+            Clear search
+          </Button>
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * The processes to choose from, one list for the keys: under each Project's name when `titled`, as
+ * New case across the Projects groups them (CMP-8), and as one plain list inside a Project. A
+ * choice made `from` New case links back to it.
+ */
+export function ProcessRows({
+  groups,
+  titled = false,
+  from,
+}: {
+  groups: StartableGroup[];
+  titled?: boolean;
+  from?: "new";
+}) {
+  const key = (g: StartableGroup, p: StartableProcess) => `${g.project.slug}/${p.slug}`;
   const { itemProps } = useListNavigation(
-    processes.map((p) => p.slug),
+    groups.flatMap((g) => g.processes.map((p) => key(g, p))),
     undefined,
     false,
     { primary: true },
   );
   return (
-    <>
-      <h1 className="text-xl font-semibold tracking-tight">New case</h1>
-      <p className="mt-1 mb-6 text-sm text-muted-foreground">Choose a process.</p>
-      <div className="max-w-2xl">
-        <ListGroup name="Processes" layout="plain">
-          {processes.map((p) => (
-            <li key={p.id}>
-              <ListRow
-                layout="plain"
-                render={
-                  <Link
-                    to="/projects/$projectSlug/cases/new"
-                    params={{ projectSlug }}
-                    search={{ process: p.slug }}
-                  />
-                }
-                {...itemProps(p.slug)}
-                className="font-medium max-md:min-h-11"
-              >
-                {p.name}
-              </ListRow>
-            </li>
-          ))}
-        </ListGroup>
-      </div>
-    </>
+    <div className="flex max-w-2xl flex-col gap-6">
+      {groups.map((g) => (
+        <section key={g.project.id} aria-label={titled ? g.project.name : undefined}>
+          <ListGroup name={g.project.name} titled={titled} layout="plain">
+            {g.processes.map((p) => (
+              <li key={p.id}>
+                <ListRow
+                  layout="plain"
+                  render={
+                    <Link
+                      to="/projects/$projectSlug/cases/new"
+                      params={{ projectSlug: g.project.slug }}
+                      search={{ process: p.slug, ...(from ? { from } : {}) }}
+                    />
+                  }
+                  {...itemProps(key(g, p))}
+                  className="font-medium max-md:min-h-11"
+                >
+                  {p.name}
+                </ListRow>
+              </li>
+            ))}
+          </ListGroup>
+        </section>
+      ))}
+    </div>
   );
 }

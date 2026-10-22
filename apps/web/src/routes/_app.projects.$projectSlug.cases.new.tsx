@@ -72,8 +72,15 @@ function Start() {
   const project = useProject();
   const session = useSession();
   const startable = useSuspenseQuery(startableProcesses(project.id)).data.items;
-  const process = processToStart(startable, Route.useSearch().process);
-  if (process) return <StartForm processId={process.id} several={startable.length > 1} />;
+  const search = Route.useSearch();
+  const process = processToStart(startable, search.process);
+  if (process)
+    return (
+      <StartForm
+        processId={process.id}
+        back={search.from === "new" ? "new" : startable.length > 1 ? "project" : undefined}
+      />
+    );
   return startable.length ? (
     <ProcessChoice projectSlug={project.slug} processes={startable} />
   ) : (
@@ -99,8 +106,17 @@ function NoProcess({ setUp }: { setUp?: ReactNode }) {
   );
 }
 
-/** The intake form of a process, its name a link back to the choice when `several` can start a case. */
-function StartForm({ processId, several }: { processId: string; several?: boolean }) {
+/**
+ * The intake form of a process, its name a link `back` to the choice it was made from: New case
+ * across the Projects, or the Project's own when several can start a case there.
+ */
+function StartForm({
+  processId,
+  back,
+}: {
+  processId: string;
+  back?: "new" | "project" | undefined;
+}) {
   const project = useProject();
   const navigate = Route.useNavigate();
   const { process, current_version, intake_form, object_attributes } = useSuspenseQuery(
@@ -112,7 +128,11 @@ function StartForm({ processId, several }: { processId: string; several?: boolea
     <>
       <h1 className="text-xl font-semibold tracking-tight">New case</h1>
       <p className="mt-1 mb-6 text-sm text-muted-foreground">
-        {several ? (
+        {back === "new" ? (
+          <Link to="/new" className={textLink}>
+            {process.name}
+          </Link>
+        ) : back === "project" ? (
           <Link
             to="/projects/$projectSlug/cases/new"
             params={{ projectSlug: project.slug }}

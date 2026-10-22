@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as TeamsRouteImport } from './routes/teams'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
+import { Route as AppNewRouteImport } from './routes/_app.new'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppWorkRouteImport } from './routes/_app.work'
@@ -80,6 +81,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNewRoute = AppNewRouteImport.update({
+  id: '/new',
+  path: '/new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSearchRoute = AppSearchRouteImport.update({
@@ -359,6 +365,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/teams': typeof TeamsRoute
   '/inbox': typeof AppInboxRoute
+  '/new': typeof AppNewRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/work': typeof AppWorkRoute
@@ -412,6 +419,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/teams': typeof TeamsRoute
   '/inbox': typeof AppInboxRoute
+  '/new': typeof AppNewRoute
   '/search': typeof AppSearchRoute
   '/work': typeof AppWorkRoute
   '/': typeof AppIndexRoute
@@ -467,6 +475,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/teams': typeof TeamsRoute
   '/_app/inbox': typeof AppInboxRoute
+  '/_app/new': typeof AppNewRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/work': typeof AppWorkRoute
@@ -524,6 +533,7 @@ export interface FileRouteTypes {
     | '/'
     | '/teams'
     | '/inbox'
+    | '/new'
     | '/search'
     | '/settings'
     | '/work'
@@ -577,6 +587,7 @@ export interface FileRouteTypes {
   to:
     | '/teams'
     | '/inbox'
+    | '/new'
     | '/search'
     | '/work'
     | '/'
@@ -631,6 +642,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/teams'
     | '/_app/inbox'
+    | '/_app/new'
     | '/_app/search'
     | '/_app/settings'
     | '/_app/work'
@@ -716,6 +728,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/new': {
+      id: '/_app/new'
+      path: '/new'
+      fullPath: '/new'
+      preLoaderRoute: typeof AppNewRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/search': {
@@ -1196,6 +1215,7 @@ const AppProjectsProjectSlugRouteWithChildren =
 
 interface AppRouteChildren {
   AppInboxRoute: typeof AppInboxRoute
+  AppNewRoute: typeof AppNewRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppWorkRoute: typeof AppWorkRoute
@@ -1206,6 +1226,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppInboxRoute: AppInboxRoute,
+  AppNewRoute: AppNewRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppWorkRoute: AppWorkRoute,

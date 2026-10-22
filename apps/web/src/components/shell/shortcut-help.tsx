@@ -1,6 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
-import { useNavigate } from "@tanstack/react-router";
+import { type NavigateOptions, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { KeyboardIcon, SearchIcon } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { KeyHint } from "@/components/key-hint";
@@ -11,6 +11,7 @@ import {
   bind,
   GO_KEYS,
   keyParts,
+  NEW_CASE_KEY,
   ofCurrentRow,
   registered,
   useActions,
@@ -19,7 +20,7 @@ import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { openState } from "@/lib/open-state";
 import { apple } from "@/lib/send-keys";
-import { type Session, seesSettings } from "@/lib/session";
+import { mayStartCase, type Session, seesSettings } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { PALETTE_KEY } from "./command-palette";
 
@@ -54,22 +55,19 @@ export function helpSections(actions: Action[]): { heading: string; lines: HelpL
   const sections = new Map<ActionScope, Map<string, HelpLine>>(
     (Object.keys(headings) as ActionScope[]).map((scope) => [scope, new Map()]),
   );
-  // Of two actions of one name on one key, only the one the key presses is listed: the editor's
-  // Undo, not the toasts' it outranks (S3).
-  const pressed = (a: Action) =>
-    !actions.some(
-      (b) =>
-        b !== a &&
-        b.label === a.label &&
-        b.key &&
-        a.key &&
-        keyParts(b.key).join(" ") === keyParts(a.key).join(" ") &&
-        (b.rank ?? 0) > (a.rank ?? 0),
+  const keyOf = (key: ActionKey) => keyParts(key).join(" ");
+  // A key a higher-ranked action answers here is that action's, so the lower one is not listed:
+  // C on a case list or a settings page is the page's, not New case's, and the editor's Undo, not
+  // the toasts' it outranks (S3).
+  const outranked = (action: Action, key: ActionKey) =>
+    actions.some(
+      (other) =>
+        other.key && keyOf(other.key) === keyOf(key) && (other.rank ?? 0) > (action.rank ?? 0),
     );
-  for (const action of actions.filter(pressed)) {
+  for (const action of actions) {
     const { key } = action;
     const lines = sections.get(action.scope);
-    if (!(key && lines && ofCurrentRow(action))) continue;
+    if (!(key && lines && ofCurrentRow(action)) || outranked(action, key)) continue;
     const line = lines.get(action.label) ?? { label: action.label, keys: [] };
     const shown = keyParts(key).join(" ");
     if (!line.keys.some((k) => keyParts(k).join(" ") === shown)) line.keys.push(key);
@@ -117,18 +115,52 @@ const closeLayer: Action = {
 };
 
 /**
+ * C for New case from any page whose own C does nothing else (CMP-8), below a page's C by rank: on
+ * a Project's page in that Project, as the sidebar's New case starts there, else across the
+ * Projects (`/new`). Offered only to a reader who may start cases somewhere.
+ */
+function newCaseKey(
+  session: Session,
+  project: Project | undefined,
+  projects: Project[],
+  go: (to: NavigateOptions) => unknown,
+): Action[] {
+  const here = project && mayStartCase(session, project) ? project : undefined;
+  if (!here && !projects.some((p) => mayStartCase(session, p))) return [];
+  return [
+    {
+      id: "new-case-key",
+      label: here ? `New case in ${here.name}` : "New case",
+      key: NEW_CASE_KEY,
+      rank: -1,
+      scope: "global",
+      kind: "navigate",
+      run: () =>
+        go(
+          here
+            ? { to: "/projects/$projectSlug/cases/new", params: { projectSlug: here.slug } }
+            : { to: "/new" },
+        ),
+    },
+  ];
+}
+
+/**
  * The keys of the whole app, registered by the shell: ? for this help, G then W for My work, G then
  * S for Settings, G then C for the cases of the Project shown, and Ctrl or Cmd with K, which the palette hears itself.
  * Renders the help.
  */
 export function GlobalKeys({
   project,
+  projects,
   session,
 }: {
   project: Project | undefined;
+  projects: Project[];
   session: Session;
 }) {
   const navigate = useNavigate();
+  const onProject = !!useMatchRoute()({ to: "/projects/$projectSlug", fuzzy: true });
   useActions(
     useMemo(() => {
       // Focus a page left on its body goes to its content.
@@ -217,9 +249,12 @@ export function GlobalKeys({
               },
             ]
           : []),
+        ...newCaseKey(session, onProject ? project : undefined, projects, (to) =>
+          navigate(to).then(arrive),
+        ),
         closeLayer,
       ];
-    }, [project, navigate, session]),
+    }, [project, projects, navigate, session, onProject]),
   );
   return <ShortcutHelp />;
 }

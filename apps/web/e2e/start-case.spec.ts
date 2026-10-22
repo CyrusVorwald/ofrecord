@@ -1,8 +1,8 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
-import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
+import { axe, openPalette, phone } from "./support/page.ts";
+import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 
 // Starting a case from the purchase request's intake form, against the running app.
 
@@ -18,14 +18,17 @@ test("a requester starts a case from the list's header and lands on it", async (
   await page.locator("#main header").getByRole("link", { name: "New case", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/new$/);
   await expect(page.getByRole("heading", { name: "New case" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Amount" })).toBeFocused();
+  // What is bought comes first and names the case (OWN-4).
+  const item = page.getByRole("textbox", { name: "Item" });
+  await expect(item).toBeFocused();
   expect(await axe(page)).toEqual([]);
 
   // Sent empty, the server names each field that needs a value; focus goes to the first.
   await page.getByRole("button", { name: "Start case" }).click();
+  await expect(item).toHaveAccessibleDescription(/Item is required\.$/);
+  await expect(item).toBeFocused();
   const amount = page.getByRole("textbox", { name: "Amount" });
   await expect(amount).toHaveAccessibleDescription("USD Amount is required.");
-  await expect(amount).toBeFocused();
   await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveAccessibleDescription(
     "Vendor is required.",
   );
@@ -34,6 +37,7 @@ test("a requester starts a case from the list's header and lands on it", async (
   ).toHaveAccessibleDescription("Reason for the purchase is required.");
   expect(await axe(page)).toEqual([]);
 
+  await item.fill(`Chairs ${run}`);
   await amount.fill("1,250.00");
   await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
   await page.getByRole("combobox", { name: "Category (optional)" }).selectOption("Equipment");
@@ -44,7 +48,7 @@ test("a requester starts a case from the list's header and lands on it", async (
   await expect(page).toHaveURL(
     /\/projects\/purchasing\/cases\/[0-9a-f-]{36}\?requirement=documents$/,
   );
-  await expect(page.getByRole("heading", { level: 1, name: `Northwind ${run}` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: `Chairs ${run}` })).toBeVisible();
   const caseId = new URL(page.url()).pathname.split("/").pop() as string;
   const purchasing = await projectId(requester.ctx, "purchasing");
   const started = await api(requester.ctx).get<CaseDetail>(
@@ -66,7 +70,57 @@ test("a requester starts a case from the list's header and lands on it", async (
   // The form is spent: Back returns to the list.
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${list}(\\?|$)`));
-  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
+});
+
+test("New case across the projects lists what the reader may start, and opens a process's form", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  const admin = await person("admin");
+  const run = marker();
+  const project = await projectWithTemplate(admin.ctx, `Catalog ${run}`);
+  try {
+    await grantRole(admin.ctx, "requester@example.com", "Requester", project.id);
+    await signedIn("requester");
+    // C from a page with no list of its own opens New case across the projects (CMP-8).
+    await page.goto("/work");
+    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeAttached();
+    await page.keyboard.press("c");
+    await expect(page).toHaveURL("/new");
+    await expect(page.getByRole("heading", { level: 1, name: "New case" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Purchasing" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: `Catalog ${run}` })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+
+    // A search keeps the project it names, kept in the address.
+    if (phone(page)) await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search processes" }).fill(run);
+    await expect(page).toHaveURL(new RegExp(`/new\\?q=${run}$`));
+    await expect(page.getByRole("heading", { level: 2, name: "Purchasing" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Purchase request", exact: true }).click();
+    await expect(page).toHaveURL(
+      `/projects/${project.slug}/cases/new?process=purchase-request&from=new`,
+    );
+    // The process's name goes back to the choice it came from.
+    await expect(page.getByRole("textbox", { name: "Item" })).toBeVisible();
+    await page
+      .locator("#main")
+      .getByRole("link", { name: "Purchase request", exact: true })
+      .click();
+    await expect(page).toHaveURL("/new");
+
+    // The palette offers each process by name, in its project.
+    const field = await openPalette(page);
+    await field.fill(`Purchase request ${run}`);
+    await page
+      .getByRole("option", { name: new RegExp(`New Purchase request.*Catalog ${run}`) })
+      .click();
+    await expect(page).toHaveURL(`/projects/${project.slug}/cases/new?process=purchase-request`);
+  } finally {
+    await cleanUp(admin.ctx, undefined, project.slug);
+  }
 });
 
 test("the client hides the ways to start a case when whoami says the reader may not", async ({
@@ -110,7 +164,13 @@ test("an archived project offers no new case, in its list or at its address", as
     await api(admin.ctx).post(`/api/v1/projects/${id}/archive`);
     await page.goto(`/projects/${slug}/cases`);
     await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
-    await expect(page.getByRole("link", { name: "New case" })).toHaveCount(0);
+    await expect(page.locator("#main").getByRole("link", { name: "New case" })).toHaveCount(0);
+    // The sidebar's New case goes across the projects instead, where the admin may start one.
+    if (!phone(page))
+      await expect(page.getByRole("link", { name: "New case", exact: true })).toHaveAttribute(
+        "href",
+        "/new",
+      );
 
     await page.goto(`/projects/${slug}/cases/new`);
     await expect(page.getByText(`${name} is archived, so no case starts in it.`)).toBeVisible();
@@ -133,7 +193,7 @@ test.describe("the intake form kept and the start's dry run", () => {
     const run = marker();
     const listed = page.waitForResponse(/\/api\/v1\/unsent-texts\?process_id=/);
     await page.goto(`${list}/new`);
-    await expect(page.getByRole("textbox", { name: "Amount" })).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Item" })).toBeFocused();
     const processId = new URL((await listed).url()).searchParams.get("process_id") as string;
     // What another run of this test left is cleared first.
     await api(requester.ctx).post("/api/v1/unsent-texts", {
@@ -143,6 +203,7 @@ test.describe("the intake form kept and the start's dry run", () => {
     });
     await page.reload();
 
+    await page.getByRole("textbox", { name: "Item" }).fill(`Desks ${run}`);
     await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
     await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);

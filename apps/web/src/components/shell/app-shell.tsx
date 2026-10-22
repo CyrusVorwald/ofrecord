@@ -54,7 +54,7 @@ import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
 import { Toaster } from "@/components/toaster";
-import { GO_KEYS } from "@/lib/actions";
+import { GO_KEYS, NEW_CASE_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { forgetShell, recall, remember } from "@/lib/remembered";
@@ -119,7 +119,7 @@ export function AppShell({
       }}
     >
       <CommandPalette projects={projects} project={project}>
-        <GlobalKeys project={project} session={session} />
+        <GlobalKeys project={project} projects={projects} session={session} />
         {/* Outside the sidebar, so a press that closes the phone's sheet still has its form; a
             sign-out from here or the palette clears the editor's drafts. */}
         <form
@@ -153,7 +153,7 @@ export function AppShell({
                   <SearchIcon aria-hidden />
                 </Button>
               </Tip>
-              <NewCase session={session} project={project} />
+              <NewCase session={session} project={project} projects={projects} />
               <CloseSheet />
             </header>
           </SidebarHeader>
@@ -310,17 +310,32 @@ function OrganizationMenu({ session }: { session: Session }) {
   );
 }
 
-/** New case, in the Project shown or last shown, as Linear's New issue starts in the last team. */
-function NewCase({ session, project }: { session: Session; project: Project | undefined }) {
+/**
+ * New case: on a Project's page, in that Project, as Linear's New issue starts in the team shown;
+ * elsewhere across the Projects (CMP-8). Shown to a reader who may start cases somewhere.
+ */
+function NewCase({
+  session,
+  project,
+  projects,
+}: {
+  session: Session;
+  project: Project | undefined;
+  projects: Project[];
+}) {
   const { setOpenMobile } = useSidebar();
-  if (!project || !mayStartCase(session, project)) return null;
-  const label = `New case in ${project.name}`;
+  const onProject = !!useMatchRoute()({ to: "/projects/$projectSlug", fuzzy: true });
+  const here = onProject && project && mayStartCase(session, project) ? project : undefined;
+  if (!here && !projects.some((p) => mayStartCase(session, p))) return null;
+  const label = here ? `New case in ${here.name}` : "New case";
   return (
-    <Tip label={label}>
+    <Tip label={label} shortcut={NEW_CASE_KEY.display}>
       <Link
-        to="/projects/$projectSlug/cases/new"
-        params={{ projectSlug: project.slug }}
+        {...(here
+          ? { to: "/projects/$projectSlug/cases/new", params: { projectSlug: here.slug } }
+          : { to: "/new" })}
         aria-label={label}
+        aria-keyshortcuts={NEW_CASE_KEY.aria}
         onClick={() => setOpenMobile(false)}
         className={buttonVariants({ variant: "outline", size: "icon-sm", touch: true })}
       >

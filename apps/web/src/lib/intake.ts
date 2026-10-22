@@ -1,13 +1,14 @@
 import type { FormField } from "@ofrecord/schemas";
 import { addressParts, countedAttributeTypes } from "@ofrecord/schemas/lists";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, type Output } from "./api";
 import { previewFor } from "./case";
 import type { Body } from "./command";
 import { keys } from "./keys";
 import { useOnline } from "./online";
-import { type Attribute, processes } from "./tables";
+import { mayStartCase, useSession } from "./session";
+import { type Attribute, organizationProcessList, type Project, processes } from "./tables";
 
 // Starting a case from its process's intake form (docs/client-architecture.md, starting a case).
 
@@ -19,12 +20,101 @@ export const startableProcesses = (projectId: string) =>
 export const processToStart = <P extends { slug: string }>(startable: P[], slug?: string) =>
   startable.length === 1 ? startable[0] : startable.find((p) => p.slug === slug);
 
-/** The new case page's address: the process it starts under, by slug, when several can. */
+/**
+ * The new case page's address: the process it starts under, by slug, when several can; and
+ * `from: "new"` when it was chosen on New case across the Projects, where its link goes back to.
+ */
 export const newCaseSearch = ({
   process,
-}: Record<string, unknown>): { process?: string | undefined } => ({
+  from,
+}: Record<string, unknown>): { process?: string | undefined; from?: "new" | undefined } => ({
   process: typeof process === "string" && process !== "" ? process : undefined,
+  ...(from === "new" ? { from } : {}),
 });
+
+/** A process a case can start under, as New case lists it. */
+export interface StartableProcess {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** One Project's processes on New case, the Project's name its section's heading. */
+export interface StartableGroup {
+  project: { id: string; name: string; slug: string };
+  processes: StartableProcess[];
+}
+
+/**
+ * What the reader may start, across the Projects (wave 7, CMP-8), as ServiceNow's catalog lists
+ * every item one may order: each open Project the reader may start cases in, in the Projects'
+ * order, with its processes that have a current version and are not archived, by name. A Project
+ * with none is left out. Read from `list-organization-processes` and the session's permissions,
+ * the predicate `start-case` refuses by, so the page never offers what start refuses.
+ */
+export function startableAcross(
+  projects: readonly { id: string; name: string; slug: string; archived_at: string | null }[],
+  processes: readonly {
+    id: string;
+    project_id: string;
+    name: string;
+    slug: string;
+    current_version_id: string | null;
+    archived_at: string | null;
+  }[],
+  mayStart: (project: { id: string; archived_at: string | null }) => boolean,
+): StartableGroup[] {
+  return projects.flatMap((project) => {
+    if (!mayStart(project)) return [];
+    const startable = processes
+      .filter((p) => p.project_id === project.id && p.current_version_id && !p.archived_at)
+      .map(({ id, name, slug }) => ({ id, name, slug }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return startable.length
+      ? [
+          {
+            project: { id: project.id, name: project.name, slug: project.slug },
+            processes: startable,
+          },
+        ]
+      : [];
+  });
+}
+
+/**
+ * The groups whose process or Project name holds `q`, ignoring case: a Project's name keeps all
+ * its processes, a process's name keeps itself.
+ */
+export function matchingProcesses(groups: readonly StartableGroup[], q: string | undefined) {
+  const typed = q?.trim().toLocaleLowerCase();
+  if (!typed) return [...groups];
+  const holds = (name: string) => name.toLocaleLowerCase().includes(typed);
+  return groups.flatMap((g) => {
+    const processes = holds(g.project.name)
+      ? g.processes
+      : g.processes.filter((p) => holds(p.name));
+    return processes.length ? [{ ...g, processes }] : [];
+  });
+}
+
+const noProcesses: Output<"list-organization-processes">["items"] = [];
+
+/** What the reader may start across `projects`, as the palette offers it, once the read is in. */
+export function useStartableAcross(projects: readonly Project[]) {
+  const session = useSession();
+  const processes = useQuery(organizationProcessList).data?.items ?? noProcesses;
+  return useMemo(
+    () => startableAcross(projects, processes, (p) => mayStartCase(session, p)),
+    [projects, processes, session],
+  );
+}
+
+/** The one process the reader may start, when there is exactly one, which New case opens at once. */
+export function onlyProcess(groups: readonly StartableGroup[]) {
+  const [group, other] = groups;
+  if (!group || other || group.processes.length !== 1) return undefined;
+  return { projectSlug: group.project.slug, process: group.processes[0] as StartableProcess };
+}
 
 /** How long a start's dry run of one body is taken as current, so hovering again asks nothing. */
 const START_PREVIEW_MS = 30_000;

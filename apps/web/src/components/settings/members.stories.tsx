@@ -697,7 +697,7 @@ export const Keys: Story = {
   decorators: [
     (Story: () => ReactNode) => (
       <>
-        <GlobalKeys project={purchasing()} session={administrator()} />
+        <GlobalKeys project={purchasing()} projects={[purchasing()]} session={administrator()} />
         <Story />
       </>
     ),
