@@ -1,12 +1,22 @@
 import { createHmac } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { sessionSettings } from "@ofrecord/db/session";
+import { databaseUrl } from "@ofrecord/db/testing";
 import type { AppManifest } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CallerContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
-import { asOwner, createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  asOwner,
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  untilWaiting,
+} from "../testing/harness.ts";
 import { RETRY_MINUTES } from "./deliveries.ts";
 import { post } from "./send.ts";
 
@@ -25,7 +35,8 @@ interface Received {
 interface Receiver {
   url: string;
   received: Received[];
-  answer: (n: number, res: ServerResponse) => number;
+  /** The status to answer the nth request with, which may wait on something first. */
+  answer: (n: number, res: ServerResponse) => number | Promise<number>;
   close(): Promise<void>;
 }
 
@@ -36,9 +47,9 @@ async function receiver(): Promise<Receiver> {
     req.on("data", (c) => {
       body += c;
     });
-    req.on("end", () => {
+    req.on("end", async () => {
       r.received.push({ headers: req.headers, body });
-      res.statusCode = r.answer(r.received.length, res);
+      res.statusCode = await r.answer(r.received.length, res);
       res.end("ok");
     });
   });
@@ -500,6 +511,182 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     );
     expect(sent).toBe(2);
     expect(logged?.n).toBe(sent);
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  /** A Case an App starts with a callback to the receiver, and the App's caller. */
+  async function waitingCase(expiresAt?: Date) {
+    const app = await asApp({
+      scopes: [
+        ...manifest().scopes,
+        { operation: "cancel-case-callback", purpose: "Stop waiting on a purchase." },
+      ],
+    });
+    const started = await h.run<{ case: { id: string }; callback: { id: string } }>(
+      "start-case",
+      app,
+      {
+        project_id: h.organization.projectId,
+        process_id: processId,
+        intake_values: {
+          amount: { amount: "300", currency: "USD" },
+          item: "Contoso",
+          vendor: "Contoso",
+          reason: "Chairs",
+        },
+        callback: {
+          url: `${hooks.url}?sig=wait-secret`,
+          ...(expiresAt ? { expires_at: expiresAt.toISOString() } : {}),
+        },
+      },
+    );
+    const wait = () =>
+      h.sql("system", (tx) =>
+        one<{ end_reason: string | null; sealed: boolean }>(
+          tx,
+          sql`SELECT end_reason, url_sealed IS NOT NULL AS sealed FROM case_callbacks WHERE id = ${started.callback.id}`,
+        ),
+      );
+    return { app, started, wait };
+  }
+
+  it("forgets a callback's address at once when its own App cancels the wait, which sends nothing", async () => {
+    hooks.answer = () => 200;
+    const { app, started, wait } = await waitingCase();
+    await h.drain();
+    hooks.received.length = 0;
+    await h.run("cancel-case-callback", app, { case_callback_id: started.callback.id });
+    await h.drain();
+    expect(await wait()).toEqual({ end_reason: "cancelled", sealed: false });
+    expect(hooks.received).toEqual([]);
+  });
+
+  it("ends a callback past its expiry in maintenance, though its Case is quiet, and forgets its address", async () => {
+    hooks.answer = () => 200;
+    const { wait } = await waitingCase(new Date(h.clock.now().getTime() + 3_600_000));
+    await h.drain();
+    expect(await wait()).toEqual({ end_reason: null, sealed: true });
+    h.clock.advance(2 * 3_600_000);
+    await h.worker.maintenance();
+    expect(await wait()).toEqual({ end_reason: "expired", sealed: false });
+  });
+
+  it("leaves a delivery cancelled when its webhook is deleted while a try that fails is in flight", async () => {
+    hooks.received.length = 0;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    hooks.answer = async () => {
+      await h.run("delete-webhook", "admin", { webhook_id: made.id });
+      return 500;
+    };
+    try {
+      await h.drain();
+    } finally {
+      hooks.answer = () => 200;
+    }
+    expect(hooks.received).toHaveLength(1);
+    const [ping] = await h.sql("system", (tx) =>
+      rows<{ id: string; status: string; next_attempt_at: Date | null }>(
+        tx,
+        sql`SELECT id, status, next_attempt_at FROM webhook_deliveries WHERE webhook_id = ${made.id}`,
+      ),
+    );
+    expect(ping).toMatchObject({ status: "cancelled", next_attempt_at: null });
+    const queued = await h.sql("system", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM jobs WHERE kind = 'webhook-deliver' AND completed_at IS NULL AND payload->>'delivery_id' = ${ping?.id ?? ""}`,
+      ),
+    );
+    expect(queued).toEqual([]);
+  });
+
+  it("neither turns off nor tells the owner of a webhook deleted while a try its receiver ends is in flight", async () => {
+    hooks.received.length = 0;
+    const made = await h.run<{ id: string }>("create-webhook", "requester", { url: hooks.url });
+    hooks.answer = async () => {
+      await h.run("delete-webhook", "requester", { webhook_id: made.id });
+      return 410;
+    };
+    try {
+      await h.drain();
+    } finally {
+      hooks.answer = () => 200;
+    }
+    expect(hooks.received).toHaveLength(1);
+    const hook = await h.sql("system", (tx) =>
+      one<{ status: string }>(tx, sql`SELECT status FROM webhooks WHERE id = ${made.id}`),
+    );
+    expect(hook?.status).toBe("active");
+    expect(await h.auditDetails("webhook.disabled", made.id)).toEqual([]);
+    const told = await h.sql("system", (tx) =>
+      rows(
+        tx,
+        sql`SELECT n.id FROM notifications n JOIN webhook_deliveries d ON n.key LIKE 'job_failed:' || d.id || ':%'
+             WHERE d.webhook_id = ${made.id}`,
+      ),
+    );
+    expect(told).toEqual([]);
+  });
+
+  it("queues one dispatch for a burst of writes while it waits", async () => {
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    await h.drain();
+    const pending = () =>
+      h.sql("system", (tx) =>
+        rows(
+          tx,
+          sql`SELECT id FROM jobs WHERE kind = 'webhooks-dispatch' AND completed_at IS NULL AND locked_at IS NULL`,
+        ),
+      );
+    expect(await pending()).toEqual([]);
+    await h.startPurchase({ amount: "10", vendor: "Burst one", reason: "Pens" });
+    await h.startPurchase({ amount: "10", vendor: "Burst two", reason: "Pens" });
+    expect(await pending()).toHaveLength(1);
+    await h.drain();
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("rotates a secret twice at once and leaves one secret without an expiry", async () => {
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    await h.drain();
+    // Both rotations wait on the current secret, so neither sees the other's new one first.
+    const blocker = new Client({ connectionString: databaseUrl() });
+    await blocker.connect();
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("SET LOCAL ROLE ofrecord_app");
+      const settings = sessionSettings({
+        actorId: h.people.admin.id,
+        organizationId: h.organization.organizationId,
+      });
+      for (const [name, value] of settings)
+        await blocker.query("SELECT set_config($1, $2, true)", [name, value]);
+      const locked = await blocker.query(
+        "SELECT 1 FROM signing_secrets WHERE webhook_id = $1 FOR UPDATE",
+        [made.id],
+      );
+      expect(locked.rowCount).toBe(1);
+      const rotate = () =>
+        h.run("rotate-webhook-secret", "admin", {
+          webhook_id: made.id,
+          previous_expires_in_hours: 1,
+        });
+      const both = Promise.allSettled([rotate(), rotate()]);
+      await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2);
+      await blocker.query("COMMIT");
+      expect((await both).map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    } finally {
+      await blocker.query("ROLLBACK").catch(() => undefined);
+      await blocker.end();
+    }
+    const current = await h.sql("system", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM signing_secrets WHERE webhook_id = ${made.id} AND expires_at IS NULL`,
+      ),
+    );
+    expect(current).toHaveLength(1);
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });
 });

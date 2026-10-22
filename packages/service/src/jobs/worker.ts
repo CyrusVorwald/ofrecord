@@ -14,6 +14,7 @@ import type { ActingActor, OperationContext, ServiceDeps } from "../registry/def
 import { startDisposals } from "../retention/disposal.ts";
 import { one, type Tx, withSession } from "../session/index.ts";
 import { purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
+import { endExpiredWaits } from "../webhooks/waits.ts";
 import type { JobKind, RegistryExecute, WorkerView } from "./kind.ts";
 import {
   type ClaimedJob,
@@ -102,7 +103,7 @@ export interface Worker {
    * idempotency keys, sessions, emailed links, App tokens a month past their expiry, unsent words
    * and import drafts untouched for 30 days, applied imports' file copies once their Undo is over,
    * webhook deliveries last tried 30 days ago, removes expired uploads with the bytes of those never
-   * confirmed, tells each Organization of a changed profile ceiling (A), starts the hourly
+   * confirmed, ends callbacks' waits past their expiry, tells each Organization of a changed profile ceiling (A), starts the hourly
    * daily-summary run in each Organization with none waiting, and queues the renewal of each Audit
    * package's archive timestamp that is due (audit-package/renewal.ts). One instance at a time;
    * null when another holds the turn.
@@ -122,6 +123,8 @@ export type Maintenance = Awaited<ReturnType<typeof purge>> & {
   lapsed: number;
   /** A person's unsent words untouched for 30 days (wave 4). */
   unsent: number;
+  /** Callbacks' waits ended at their expiry, each address forgotten (service D-1). */
+  waits: number;
   ceilings: number;
   digests: number;
   /** Audit packages whose archive timestamp is due for renewal, queued (wave 5 fix phase). */
@@ -472,6 +475,9 @@ export function createWorker(options: WorkerOptions): Worker {
       lapsed: turn.lapsed.length,
       ...turn.purged,
       unsent: await purgeUnsent(options.db),
+      waits: await endExpiredWaits(options.db, options.clock.now(), (error) =>
+        options.onError?.("worker: waits", error),
+      ),
       ceilings: await noticeCeilingChanges(options, told),
       digests: await startDigests(options, options.clock.now(), started),
       renewals: await startRenewals(options.db, options.clock.now(), (error) =>

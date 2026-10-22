@@ -13,7 +13,7 @@ import { uuidArray } from "../sql.ts";
 import { createDelivery, deliver } from "./deliveries.ts";
 import { destinationRefusal } from "./destination.ts";
 import { requireApprovedHost } from "./hosts.ts";
-import { expireSecrets, newSigningSecret, storeSecret } from "./signing.ts";
+import { newSigningSecret, rotateSecret, storeSecret } from "./signing.ts";
 
 /**
  * Webhooks (ADR 0014, section 2): a Member or an App subscribes a URL to the events it reads, and
@@ -271,9 +271,8 @@ const rotateWebhookSecret = implement(contracts.rotateWebhookSecret, {
     const row = await ownWebhook(ctx, input.webhook_id);
     const hours = input.previous_expires_in_hours ?? 24;
     const owner = ownerOf(ctx.session.organizationId, row.id);
-    await expireSecrets(ctx.tx, owner, new Date(ctx.now.getTime() + hours * 3_600_000));
-    const secret = newSigningSecret();
-    await storeSecret(ctx.tx, ctx.ports.kms, owner, secret, {
+    const until = new Date(ctx.now.getTime() + hours * 3_600_000);
+    const secret = await rotateSecret(ctx.tx, ctx.ports.kms, owner, until, {
       id: uuidv7(),
       actorId: ctx.actor.id,
       now: ctx.now,

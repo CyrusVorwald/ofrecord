@@ -11,6 +11,7 @@ import { createDelivery } from "./deliveries.ts";
 import { addressRefusal } from "./destination.ts";
 import { callbackBody } from "./dispatch.ts";
 import { requireApprovedHost } from "./hosts.ts";
+import { endWaits, forgetIfDone } from "./waits.ts";
 
 /**
  * A system waiting on a Case (ADR 0014, section 3; the Attio lesson, whose waiting step's URL was an
@@ -103,10 +104,11 @@ const cancelCaseCallback = implement(contracts.cancelCaseCallback, {
     if (!found || (!ownApp && !ctx.permissions.project(found.project_id).has("project.manage")))
       throw notFound("That callback was not found.");
     if (found.ended_at) return asRow(found);
-    await ctx.tx.execute(
-      sql`UPDATE case_callbacks SET ended_at = ${ctx.now}, end_reason = 'cancelled' WHERE id = ${found.id}`,
-    );
-    // A person's cancel tells the waiting system once; the App cancelling its own wait knows.
+    // A wait that ended meanwhile, as at the Case's end, is answered as it stands, with no message.
+    const ended = await endWaits(ctx.tx, sql`id = ${found.id}`, "cancelled", ctx.now);
+    if (ended.length === 0) return asRow((await read(ctx, found.id)) as CallbackDbRow);
+    // A person's cancel tells the waiting system once; the App cancelling its own wait knows, and
+    // its address is forgotten at once.
     if (!ownApp)
       await createDelivery(
         ctx.tx,
@@ -123,6 +125,8 @@ const cancelCaseCallback = implement(contracts.cancelCaseCallback, {
           }),
         },
       );
+    // The message just queued keeps the address until it settles.
+    await forgetIfDone(ctx.tx, found.id);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "case_callback.cancelled",
       actorId: ctx.actor.id,
