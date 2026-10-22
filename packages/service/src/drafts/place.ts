@@ -58,6 +58,7 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "file_id",
   "item_id",
   "base_version_id",
+  "restored_from_version_id",
   "decision_id",
   "process_version_id",
   "intake_form_response_id",
