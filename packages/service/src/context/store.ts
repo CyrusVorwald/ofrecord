@@ -2,6 +2,7 @@ import { uuidFromKey, uuidv7 } from "@ofrecord/db/ids";
 import {
   CONTEXT_LIMITS,
   candidateProblems,
+  contextKey,
   excerptOf,
   type LinkStep,
   linkStep,
@@ -73,7 +74,8 @@ export interface Recorded {
 }
 
 /**
- * An item's id, derived from its key (RFC 9562 version 8, from SHA-256): a second person's link
+ * An item's id, derived from its key (the engine's `contextKey`, scoped to the Organization and
+ * the Project; RFC 9562 version 8, from SHA-256): a second person's link
  * finds the item by computing it, without reading a row they may not read yet, and their tie then
  * shares it with their Case (DECISIONS.md, context items).
  */
@@ -82,7 +84,7 @@ export const contextItemId = (
   projectId: string,
   source: string,
   externalId: string,
-): string => uuidFromKey(`${organizationId}\n${projectId}\n${source}\n${externalId.trim()}`);
+): string => uuidFromKey(`${organizationId}\n${projectId}\n${contextKey(source, externalId)}`);
 
 interface Author {
   actorId: string | null;
