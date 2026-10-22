@@ -37,14 +37,11 @@ export const InboxAskStanding = z
   })
   .meta({ id: "InboxAskStanding" });
 
-/** A notice's kind, marked with the API version each kind added after the first arrived in. */
-const inboxNoticeKind = enumSince(z.enum(inboxNoticeKinds), { no_one_able: "2026-10-21" });
-
 /** One notice in a group, with what its reason line says and what the pane opens at. */
 export const InboxNotice = z
   .object({
     id: z.string(),
-    kind: inboxNoticeKind,
+    kind: enumSince(z.enum(inboxNoticeKinds), { no_one_able: "2026-10-21" }),
     created_at: z.string(),
     /** Newer than the caller's read mark of its group. */
     unread: z.boolean(),
@@ -129,7 +126,7 @@ export const listInbox = contract({
     /** The caller's snoozed groups: left out unless named. */
     snoozed: z.enum(snoozedFilters).default("exclude"),
     /** Only groups whose notices include one of these kinds. */
-    kinds: z.array(inboxNoticeKind).optional(),
+    kinds: z.array(enumSince(z.enum(inboxNoticeKinds), { no_one_able: "2026-10-21" })).optional(),
     /** Only groups with a notice caused by this member. */
     from_actor_id: rowId.optional(),
     /** Only groups about a case of this process. */

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { enumSince, since } from "../api-versions.ts";
-import { eventTypes, eventTypesSince } from "../events.ts";
+import { eventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -31,7 +31,7 @@ const webhookEvent = enumSince(
   z
     .enum(eventTypes)
     .exclude(["draft.changed", "meeting.changed", "transcript.changed", "context.changed"]),
-  eventTypesSince,
+  { "case.requirement_unattended": "2026-10-21" },
 );
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })
