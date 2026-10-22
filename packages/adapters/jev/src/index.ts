@@ -5,12 +5,12 @@ import {
   type AnswerOutput,
   answerInputProblems,
   answerOutputProblems,
-  boundedFetch,
   confidenceOf,
   type ModelDescription,
   type ModelPort,
   PortError,
   type Question,
+  vendorClient,
   visibleText,
 } from "@ofrecord/ports";
 
@@ -173,9 +173,10 @@ async function post(options: JevModelOptions, input: AnswerInput): Promise<Answe
     body: JSON.stringify({ state, model: JEV.model, questions: Object.fromEntries(sent) }),
   };
   const url = options.url ?? `https://${JEV.host}/v1/systemone`;
-  const text = await boundedFetch(url, init, { who: "Jev API", timeoutMs: input.timeoutMs });
+  const jev = vendorClient({ who: "Jev API", timeoutMs: input.timeoutMs });
+  const answered = await jev.ok(url, init);
   try {
-    return read(input, sent, JSON.parse(text), Math.round(performance.now() - started));
+    return read(input, sent, answered.json(), Math.round(performance.now() - started));
   } catch (error) {
     throw error instanceof PortError ? error : notAnAnswer();
   }

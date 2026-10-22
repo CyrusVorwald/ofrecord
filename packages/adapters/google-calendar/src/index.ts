@@ -1,6 +1,5 @@
 import {
   authorizationUrl,
-  boundedFetch,
   type CalendarEvent,
   type CalendarGrant,
   type CalendarPort,
@@ -11,6 +10,7 @@ import {
   PortError,
   textOf,
   tokenGrant,
+  vendorClient,
 } from "@ofrecord/ports";
 import type { GoogleHosts } from "./hosts.ts";
 
@@ -82,6 +82,12 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
   const client = { client_id: options.clientId, client_secret: options.clientSecret };
   const token = (fields: Record<string, string>, grant: "code" | "refresh") =>
     tokenGrant(`${hosts.oauth}/token`, { ...client, ...fields }, SIGN_IN, grant);
+  const signIn = vendorClient({ who: SIGN_IN, timeoutMs: 10_000 });
+  const calendar = vendorClient({
+    who: "Google Calendar API",
+    timeoutMs: 10_000,
+    refusal: calendarRefusal,
+  });
 
   return {
     provider: "google",
@@ -121,15 +127,11 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
 
     // Google's revocation endpoint ends the grant and every token from it (RFC 7009).
     async revoke(refreshToken) {
-      await boundedFetch(
-        `${hosts.oauth}/revoke`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ token: refreshToken }),
-        },
-        { who: SIGN_IN, timeoutMs: 10_000 },
-      );
+      await signIn.ok(`${hosts.oauth}/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: refreshToken }),
+      });
     },
 
     async events({ refreshToken, from, to }) {
@@ -144,17 +146,11 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
         orderBy: "startTime",
         maxResults: "100",
       });
-      const read: unknown = JSON.parse(
-        await boundedFetch(
-          url,
-          { headers: { authorization: `Bearer ${String(answered.access_token)}` } },
-          {
-            who: "Google Calendar",
-            timeoutMs: 10_000,
-            refusal: calendarRefusal("Google Calendar"),
-          },
-        ),
-      );
+      const read = (
+        await calendar.ok(url, {
+          headers: { authorization: `Bearer ${String(answered.access_token)}` },
+        })
+      ).json();
       const events = listOf(jsonAt(read, "items"))
         .filter((e) => e.status !== "cancelled")
         .map(eventOf)

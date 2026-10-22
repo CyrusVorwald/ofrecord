@@ -5,11 +5,11 @@ import {
   type AnswerOutput,
   answerInputProblems,
   answerOutputProblems,
-  boundedFetch,
   descriptionProblems,
   type ModelDescription,
   type ModelPort,
   PortError,
+  vendorClient,
 } from "@ofrecord/ports";
 
 /**
@@ -37,15 +37,14 @@ const headers = (key: string) => ({
 
 const failed = (what: string) => new PortError("provider_error", `The model endpoint ${what}.`);
 
-/** One request's body, or a `PortError` naming what happened (`boundedFetch`). */
-const call = (url: string, init: RequestInit, timeoutMs: number) =>
-  boundedFetch(url, init, { who: "model endpoint", timeoutMs });
+/** The endpoint's client: the describing `GET`'s limit, each answer's the port input's. */
+const endpoint = vendorClient({ who: "model endpoint", timeoutMs: DESCRIBE_TIMEOUT_MS });
 
 /** The body's description from its declared fields alone. */
 async function describeModel(options: EndpointModelOptions): Promise<ModelDescription> {
-  const text = await call(options.url, { headers: headers(options.key) }, DESCRIBE_TIMEOUT_MS);
+  const answered = await endpoint.ok(options.url, { headers: headers(options.key) });
   try {
-    const d = JSON.parse(text);
+    const d = answered.json() as unknown as ModelDescription;
     const description: ModelDescription = {
       adapter: "endpoint",
       model: { name: d.model?.name, version: d.model?.version },
@@ -85,9 +84,9 @@ async function post(options: EndpointModelOptions, input: AnswerInput): Promise<
     headers: { ...headers(options.key), "Content-Type": "application/json" },
     body: JSON.stringify(input),
   };
-  const text = await call(options.url, init, input.timeoutMs);
+  const answered = await endpoint.ok(options.url, init, { timeoutMs: input.timeoutMs });
   try {
-    const raw = JSON.parse(text);
+    const raw = answered.json() as unknown as AnswerOutput;
     const output: AnswerOutput = {
       answers: raw.answers.map(declared),
       model: { name: raw.model?.name, version: raw.model?.version },

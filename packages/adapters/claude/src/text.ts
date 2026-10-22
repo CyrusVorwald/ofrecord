@@ -170,7 +170,8 @@ export async function claudeText(options: ClaudeTextOptions): Promise<TextComple
       const builder = new MessageBuilder(options.onText);
       await postStream(api, requestBody(input), { ...own, signal }, (body) =>
         readEvents(body, (type, data) => builder.event(type, data)).catch((error) => {
-          throw error instanceof PortError
+          // A stop mid-stream goes through as it is, so postStream answers it as `timeout`.
+          throw error instanceof PortError || signal.aborted
             ? error
             : failed("streamed a body that is not a message");
         }),

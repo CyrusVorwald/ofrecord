@@ -1,4 +1,11 @@
-import { boundedFetch, PortError } from "@ofrecord/ports";
+import {
+  accessTokenOf,
+  boundedFetch,
+  codeOfStatus,
+  isJsonObject,
+  PortError,
+  retryAfterMs,
+} from "@ofrecord/ports";
 
 /** Workload identity federation's settings, the `ANTHROPIC_` ones (docs/deployment-profiles.md). */
 interface Federation {
@@ -28,6 +35,20 @@ type Authenticate = (deadline?: Deadline) => Promise<Record<string, string>>;
 
 type Token = { token: string; expiresAt: number };
 
+/**
+ * A refusal by its status (`codeOfStatus`), carrying the status and the wait `Retry-After` names,
+ * as the vendor client's are; until the adapter takes Anthropic's SDK, which reads them itself.
+ */
+const byStatus =
+  (who: string) =>
+  ({ status, headers }: { status: number; headers: Headers }) => {
+    const wait = retryAfterMs(headers.get("retry-after"));
+    return new PortError(codeOfStatus(status), `The ${who} answered ${status}.`, {
+      status,
+      ...(wait === undefined ? {} : { retryAfterMs: wait }),
+    });
+  };
+
 /** How long a token exchange may take when no call waits on it. */
 const EXCHANGE_TIMEOUT_MS = 10_000;
 /** A token with fewer than this many milliseconds left is renewed beside the call. */
@@ -43,7 +64,8 @@ async function exchange(f: Federation, base: string, metadataUrl: string, deadli
   const query = new URLSearchParams({ audience: f.audience, format: "full" });
   const identity = `${metadataUrl}/computeMetadata/v1/instance/service-accounts/default/identity?${query}`;
   const init = { headers: { "Metadata-Flavor": "Google" } };
-  const assertion = await boundedFetch(identity, init, { who: "metadata server", ...deadline });
+  const metadata = { who: "metadata server", refusal: byStatus("metadata server"), ...deadline };
+  const assertion = await boundedFetch(identity, init, metadata);
   const body = JSON.stringify({
     grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
     assertion: assertion.trim(),
@@ -54,13 +76,18 @@ async function exchange(f: Federation, base: string, metadataUrl: string, deadli
   });
   const post = { method: "POST", headers: { "content-type": "application/json" }, body };
   const who = "Claude token exchange";
-  const text = await boundedFetch(`${base}/v1/oauth/token`, post, { who, ...deadline });
+  const exchanged = { who, refusal: byStatus(who), ...deadline };
+  const text = await boundedFetch(`${base}/v1/oauth/token`, post, exchanged);
+  let answered: unknown;
   try {
-    const { access_token, expires_in } = JSON.parse(text);
-    if (typeof access_token === "string" && access_token && Number(expires_in) > 0)
-      return { token: access_token, expiresAt: Date.now() + Number(expires_in) * 1000 };
+    answered = JSON.parse(text);
   } catch {}
-  throw new PortError("provider_error", `The ${who} answered a body that is not a token.`);
+  const { value, expiresAt } = accessTokenOf(
+    isJsonObject(answered) ? answered : {},
+    who,
+    Date.now(),
+  );
+  return { token: value, expiresAt: expiresAt as number };
 }
 
 /**
@@ -142,7 +169,8 @@ export async function postMessage(
     "content-type": "application/json",
   };
   const init = { method: "POST", headers, body };
-  return boundedFetch(`${base}/v1/messages`, init, { who: "Claude API", ...deadline });
+  const who = "Claude API";
+  return boundedFetch(`${base}/v1/messages`, init, { who, refusal: byStatus(who), ...deadline });
 }
 
 /**
@@ -171,13 +199,13 @@ export async function postStream(
     });
     if (!response.ok || !response.body) {
       await response.body?.cancel();
-      throw new PortError("provider_error", `The Claude API answered ${response.status}.`);
+      throw byStatus("Claude API")(response);
     }
     await read(response.body);
   } catch (error) {
     if (error instanceof PortError) throw error;
-    const name = (error as Error).name;
-    if (name === "TimeoutError" || name === "AbortError")
+    // The time limit or the caller's stop, before the answer or while it streams: `timeout`.
+    if (deadline.signal.aborted)
       throw new PortError(
         "timeout",
         `The Claude API did not finish within ${deadline.timeoutMs} ms.`,

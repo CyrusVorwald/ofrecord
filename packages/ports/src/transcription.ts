@@ -104,7 +104,8 @@ export interface TranscriptionSession {
   write(input: TranscriptionInput): Promise<void>;
   /**
    * Interim and final events in the order the adapter heard them. Ends once `end` has drained every
-   * final; throws the `PortError` that ended the session (`timeout` or `provider_error`).
+   * final; throws the `PortError` that ended the session (`timeout`, `provider_error`,
+   * `rate_limited`, `access_revoked`, or `invalid_request`).
    */
   events: AsyncIterable<TranscriptionEvent>;
   /** No more input: resolves once every final is in `events`, or refuses as the session failed. */

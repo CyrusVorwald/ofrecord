@@ -6,9 +6,11 @@
  */
 export interface ModelPort {
   /**
-   * One answer per question, by id, or `unsupported` for one it cannot answer. Throws `timeout` or
-   * `provider_error` for a failure worth trying again, `refused` for the provider's refusal, and
-   * `invalid_input` for input outside the port's limits, before anything is sent. Reads nothing but
+   * One answer per question, by id, or `unsupported` for one it cannot answer. Throws `timeout`,
+   * `provider_error`, or `rate_limited` for a failure worth trying again; `access_revoked` or
+   * `invalid_request` for a provider's refusal by its status that would repeat (`codeOfStatus`);
+   * `refused` for the provider's refusal to answer; and `invalid_input` for input outside the
+   * port's limits, before anything is sent. Reads nothing but
    * its input and keeps nothing.
    */
   answer?(input: AnswerInput): Promise<AnswerOutput>;

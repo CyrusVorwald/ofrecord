@@ -139,16 +139,16 @@ describe("endpoint model", () => {
   });
 
   it.each([
-    ["/unauthorized", "answered 401"],
-    ["/failing", "answered 500"],
-    ["/garbled", "answered a body that is not an AnswerOutput"],
-    ["/wrong-id", "answered a body that is not an AnswerOutput"],
-    ["/over-one", "answered a body that is not an AnswerOutput"],
-    ["/moved", "redirected"],
-    ["/big", "answered a body over 1 MB"],
+    ["/unauthorized", "answered 401", "access_revoked"],
+    ["/failing", "answered 500", "provider_error"],
+    ["/garbled", "answered a body that is not an AnswerOutput", "provider_error"],
+    ["/wrong-id", "answered a body that is not an AnswerOutput", "provider_error"],
+    ["/over-one", "answered a body that is not an AnswerOutput", "provider_error"],
+    ["/moved", "redirected", "provider_error"],
+    ["/big", "answered a body over 1 MB", "provider_error"],
   ])(
-    "refuses %s with provider_error, saying it %s, echoing neither the key nor the body nor the state",
-    async (path, what) => {
+    "refuses %s, saying it %s, as %s, echoing neither the key nor the body nor the state",
+    async (path, what, code) => {
       const model = await build(path);
       const choice = {
         id: "kind",
@@ -162,7 +162,7 @@ describe("endpoint model", () => {
       const error = await model
         .answer({ ...input, questions: [...input.questions, choice] })
         .catch((e) => e);
-      expect(isPortError(error, "provider_error"), String(error)).toBe(true);
+      expect(isPortError(error, code as "provider_error"), String(error)).toBe(true);
       expect(error.message).toBe(`The model endpoint ${what}.`);
     },
   );
