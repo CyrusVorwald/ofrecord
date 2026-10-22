@@ -26,7 +26,8 @@ export function retryOf(error: unknown, now: Date): { final: boolean; notBefore?
   let wait: number | undefined;
   for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; depth++) {
     const named = (e as { retryAfterMs?: unknown }).retryAfterMs;
-    if (typeof named === "number") {
+    // Only a real wait: a NaN or an infinite one would make no instant to wait until.
+    if (typeof named === "number" && Number.isFinite(named) && named >= 0) {
       wait = named;
       break;
     }

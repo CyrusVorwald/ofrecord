@@ -383,6 +383,13 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         Object.assign(new PortError("rate_limited", "Slack answered 429."), {
           retryAfterMs: 10 * 60_000,
         }),
+      // A wait that is no instant to wait until leaves the backoff's own.
+      "nan-wait": () =>
+        Object.assign(new PortError("rate_limited", "x"), { retryAfterMs: Number.NaN }),
+      "endless-wait": () =>
+        Object.assign(new PortError("rate_limited", "x"), {
+          retryAfterMs: Number.POSITIVE_INFINITY,
+        }),
       "checks-wait": () =>
         new Error("The model did not answer. The job tries again.", {
           cause: new ProviderRefusal("rate_limited", "The API answered 429.", {
@@ -443,6 +450,10 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       ).getTime() - started;
     expect(await runAt("rate-limited")).toBe(20 * 60_000);
     expect(await runAt("own-refusal")).toBe(10 * 60_000);
+    for (const name of ["nan-wait", "endless-wait"]) {
+      expect((await state(name))?.last_error, name).toBe("x");
+      expect(await runAt(name), name).toBeLessThanOrEqual(10_000);
+    }
     // A wait past an hour is held to the hour.
     expect(await runAt("checks-wait")).toBe(3_600_000);
     // The failures trying again will not change are recorded once, as when attempts run out.
