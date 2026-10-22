@@ -127,7 +127,7 @@ export const listDrafts = contract({
   method: "GET",
   path: "/drafts",
   input: z.strictObject({
-    status: z.enum(["open", "sent", "discarded"]).optional(),
+    status: z.enum(draftStatuses).extract(["open", "sent", "discarded"]).optional(),
     case_id: rowId.optional(),
     // A page of 200 when no limit is named, as before paging (wave 5 DT-11).
     limit: limitUpTo(200, 200),

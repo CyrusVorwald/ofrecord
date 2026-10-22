@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { contextKinds, contextLinkModes, contextOrigins, contextVisibilities } from "../context.ts";
 import { rowId } from "../inputs.ts";
+import { referenceTargetKinds } from "../page-text.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -56,7 +57,10 @@ const ContextItem = z
     linked: ContextLink,
     /** What a reference to it names; null for a Meeting, whose transcript segments are cited. */
     cite: z
-      .object({ target_kind: z.enum(["context_item", "evidence"]), target_id: z.string() })
+      .object({
+        target_kind: z.enum(referenceTargetKinds).extract(["context_item", "evidence"]),
+        target_id: z.string(),
+      })
       .nullable(),
   })
   .meta({ id: "ContextItem" });
@@ -215,15 +219,17 @@ const RecordHit = z
     outside_author: z.string().nullable(),
     /** What a reference to it names. */
     cite: z.object({
-      target_kind: z.enum([
-        "policy_version",
-        "decision",
-        "evidence",
-        "case",
-        "transcript_segment",
-        "context_item",
-        "page_block",
-      ]),
+      target_kind: z
+        .enum(referenceTargetKinds)
+        .extract([
+          "policy_version",
+          "decision",
+          "evidence",
+          "case",
+          "transcript_segment",
+          "context_item",
+          "page_block",
+        ]),
       target_id: z.string(),
       /** The version a reference pins: a policy's number, or a frozen page's. */
       target_version: z.number().int().nullable(),

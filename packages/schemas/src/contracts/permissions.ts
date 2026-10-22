@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PermissionDecision, RuleRef } from "../drafts.ts";
-import { rowId } from "../inputs.ts";
+import { named, rowId } from "../inputs.ts";
 import { channelKinds, channelModes, permissionEffects, ruleLayers } from "../lists.ts";
 import { contract } from "../registry.ts";
 
@@ -124,7 +124,7 @@ export const savePermissionRule = contract({
     rule_id: rowId.optional(),
     ...layerInput,
     effect: z.enum(permissionEffects),
-    name: z.string().trim().min(1).max(200),
+    name: named(),
     operations: z.array(operationName).min(1).max(100),
     channels: z.array(channel).max(20).optional(),
     processes: z.array(processSlug).max(50).optional(),
