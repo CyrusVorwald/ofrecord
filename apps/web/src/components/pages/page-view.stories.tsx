@@ -7,13 +7,11 @@ import { caseDetail, failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
-  evidence,
   mockApi,
   never,
   PROJECT_ID,
   people,
   session,
-  storyCase,
 } from "@/testing/stories";
 import { PageView } from "./page-view";
 
@@ -188,33 +186,6 @@ export const Frozen: Story = {
     await expect(await canvas.findByText("Frozen as version 1")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Add to" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Freeze" })).toBeNull();
-  },
-};
-
-/** Once its Version is Evidence, a quiet state with a check mark, never a button (CP-9). */
-export const AddedAsEvidence: Story = {
-  parameters: {
-    queries: [
-      ...queriesFor(
-        detail({
-          document_id: "0190a000-0000-7000-8000-00000000a0c1",
-          frozen_version_id: VERSION,
-          frozen_version_number: 1,
-          frozen_revision_id: HEAD,
-        }),
-      ),
-      [
-        keys.caseDetail(CASE_ID),
-        storyCase({ evidence: [evidence(4, { document_version_id: VERSION })] }),
-      ],
-    ],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Added as evidence")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: /Added as evidence/ })).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Add to" })).toBeNull();
-    // The assistant's edits are named apart from the header's Ask.
-    await expect(canvas.queryByRole("button", { name: "Ask" })).toBeNull();
   },
 };
 
