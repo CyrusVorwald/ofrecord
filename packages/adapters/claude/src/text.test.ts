@@ -98,6 +98,11 @@ const server = createServer(async (req, res) => {
     return void res
       .writeHead(200, { "content-type": "text/event-stream" })
       .write(`${sse(replies.answer).split("\n\n")[0]}\n\n`);
+  // A stream that runs on past any answer the model sends.
+  if (scenario === "flood")
+    return void res
+      .writeHead(200, { "content-type": "text/event-stream" })
+      .end(`${sse(replies.answer).split("\n\n")[0]}\n\n: ${"x".repeat(9 * 1024 * 1024)}\n\n`);
   if (scenario === "status") return void res.writeHead(500).end(`{"error":"${KEY}"}`);
   if (scenario === "throttled")
     return void res.writeHead(429, { "retry-after": "20" }).end(`{"error":"${KEY}"}`);
@@ -256,6 +261,12 @@ describe("the claude text adapter", () => {
       expect(isPortError(error, "provider_error"), scenario).toBe(true);
       expect(String(error.message)).not.toContain(KEY);
     }
+  });
+
+  it("reads a stream to its 8 MB cap and no further", async () => {
+    const error = await (await make("flood")).complete(contractConversation()).catch((e) => e);
+    expect(error).toMatchObject({ code: "provider_error" });
+    expect(error.message).toBe("The Claude API answered a body over 8 MB.");
   });
 
   it("names a 429 rate_limited with the wait the API asked for", async () => {

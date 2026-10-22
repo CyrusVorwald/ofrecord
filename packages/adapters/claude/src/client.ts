@@ -6,6 +6,7 @@ import Anthropic, {
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
 import {
   accessTokenOf,
+  cappedResponse,
   codeOfStatus,
   deadlineSignal,
   heldToken,
@@ -124,17 +125,17 @@ export type ClaudeClient = (deadline: Deadline) => Promise<{ api: Anthropic; dro
  */
 export async function claudeClient(
   options: ClaudeOptions,
-  host: string,
-  what: string,
+  { host, what, maxBytes }: { host: string; what: string; maxBytes: number },
 ): Promise<ClaudeClient | null> {
   const baseURL = options.url ?? `https://${host}`;
   const common = {
     baseURL,
     maxRetries: 0,
     logLevel: "off",
-    // A redirect is refused, as the vendor client refuses one, so a key never follows it elsewhere.
-    fetch: (url: string | URL | Request, init?: RequestInit) =>
-      fetch(url, { ...init, redirect: "error" }),
+    // As the vendor client does: a redirect is refused, so a key never follows it elsewhere, and
+    // the body is read to `maxBytes` alone, an error's to 64 KB.
+    fetch: async (url: string | URL | Request, init?: RequestInit) =>
+      cappedResponse(await fetch(url, { ...init, redirect: "error" }), "Claude API", maxBytes),
   } as const;
   if ("key" in options.credentials) {
     const { key, workspaceId } = options.credentials;
@@ -180,6 +181,8 @@ function refusalOf(
   drop: () => void,
 ): PortError {
   if (error instanceof PortError) return error;
+  // The SDK wraps an error its stream's body raised, such as the byte cap's.
+  if ((error as Error).cause instanceof PortError) return (error as Error).cause as PortError;
   // The SDK's own timer, or an abort, whichever fired before the deadline's: the time limit.
   if (error instanceof APIConnectionTimeoutError || error instanceof APIUserAbortError)
     return late();
