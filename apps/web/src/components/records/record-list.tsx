@@ -1,4 +1,5 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
+import { Dialog, DialogContent, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UploadIcon } from "lucide-react";
@@ -9,7 +10,7 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import { inGroup, useActions } from "@/lib/actions";
 import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
-import { focusShown, useFocusOn } from "@/lib/focus";
+import { focusShown } from "@/lib/focus";
 import {
   namingAttribute,
   type RecordDisplay,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/record-display";
 import type { RecordListPlace } from "@/lib/record-steps";
 import { attributeList, type DataObject, type Project, processList, records } from "@/lib/tables";
+import { unsentList } from "@/lib/unsent";
 import { RecordDisplayMenu, type RecordDisplayProps } from "./record-display-menu";
 import { RecordForm } from "./record-form";
 import { linksOf, RecordTable, type ShownCase } from "./record-table";
@@ -50,7 +52,8 @@ export function RecordList({
   const { display } = shape.own;
   const read = useRecordRows(project.id, object, shown, q, display);
   const [creating, setCreating] = useState(false);
-  const focusOn = useFocusOn();
+  // New record's kept values, read with the list so the form opens with them (review S4).
+  useQuery({ ...unsentList({ object_id: object.id }), enabled: mayCreate });
   const params = { projectSlug: project.slug, objectSlug: object.slug };
   const importFile = () =>
     navigate({ to: "/projects/$projectSlug/objects/$objectSlug/import", params });
@@ -63,7 +66,7 @@ export function RecordList({
     await navigate({
       to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
       params: { ...params, recordId },
-      state: { recordList: place },
+      state: { recordList: { ...place, index: read.rows.findIndex((r) => r.id === recordId) } },
     });
     focusShown(document.getElementById(RECORD_HEADING));
   };
@@ -173,17 +176,33 @@ export function RecordList({
           </>
         }
       />
-      {mayCreate && creating && (
-        <RecordForm
-          object={object}
-          projectSlug={project.slug}
-          onDone={(created) => {
-            if (created) return void open(created);
-            setCreating(false);
-            focusOn(NEW);
-          }}
-        />
-      )}
+      {/*
+       * New record opens over the list, which never moves (wave 7, CT-3): a dialog near the top
+       * from 768 px, a sheet from the bottom on a phone; Escape or Cancel closes it with focus back
+       * on New, and what was typed is kept for the next.
+       */}
+      <Dialog
+        open={mayCreate && creating}
+        onOpenChange={(opened) => {
+          if (!opened) setCreating(false);
+        }}
+      >
+        <DialogContent
+          initialFocus={false}
+          finalFocus={() => document.getElementById(NEW)}
+          className="max-h-svh max-w-full overflow-y-auto sm:max-w-full md:top-24 md:max-w-lg md:translate-y-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none"
+        >
+          <DialogTitle>New {object.name.toLowerCase()}</DialogTitle>
+          <RecordForm
+            object={object}
+            projectSlug={project.slug}
+            onDone={(created) => {
+              if (created) return void open(created);
+              setCreating(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
       {list}
     </div>
   );

@@ -163,9 +163,9 @@ const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;
  * `version`) waits for its save or Discard, as Linear's, Attio's, and ServiceNow's drafts do (AU-11).
  */
 const UNSENT_STALE = `${WORKER_STALE} AND place <> 'version'`;
-/** An unsent text's case, Record, Process, Form, or Policy, which its writer reads. */
+/** An unsent text's case, Record, Process, Form, Policy, or Object, which its writer reads. */
 const UNSENT_SUBJECT =
-  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records)) AND (process_id IS NULL OR process_id IN (SELECT id FROM processes)) AND (form_id IS NULL OR form_id IN (SELECT id FROM forms)) AND (policy_id IS NULL OR policy_id IN (SELECT id FROM policies))";
+  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records)) AND (process_id IS NULL OR process_id IN (SELECT id FROM processes)) AND (form_id IS NULL OR form_id IN (SELECT id FROM forms)) AND (policy_id IS NULL OR policy_id IN (SELECT id FROM policies)) AND (object_id IS NULL OR object_id IN (SELECT id FROM objects))";
 /**
  * The worker, on a try made 30 days ago, or a delivery last tried then (each try moves its
  * `updated_at`): the delivery log's retention.
@@ -1143,6 +1143,7 @@ export const ownerScopes: Partial<
     ["process_id", "processes", "process"],
     ["form_id", "forms", "form"],
     ["policy_id", "policies", "policy"],
+    ["object_id", "objects", "object"],
   ],
   delivery_failures: [
     ["case_id", "cases", "case"],

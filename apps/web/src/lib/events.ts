@@ -6,7 +6,7 @@ import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { deliveryFailingKey } from "./shown-views";
 import { auditPackage, packageList } from "./tables";
-import { unsentList } from "./unsent";
+import { type UnsentSubject, unsentList } from "./unsent";
 import { otherDrafts } from "./version-drafts";
 
 type Event = Extract<EventMessage, { type: EventType }>;
@@ -159,15 +159,12 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
 };
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {
-  const subject = message.case_id
-    ? { case_id: message.case_id }
-    : message.process_id
-      ? { process_id: message.process_id }
-      : message.form_id
-        ? { form_id: message.form_id }
-        : message.policy_id
-          ? { policy_id: message.policy_id }
-          : { record_id: message.record_id ?? "" };
+  // The one subject the place is on, a record's when none other is named.
+  const keys = ["case_id", "process_id", "form_id", "policy_id", "object_id"] as const;
+  const named = keys.find((key) => message[key]);
+  const subject = (named
+    ? { [named]: message[named] }
+    : { record_id: message.record_id ?? "" }) as unknown as UnsentSubject;
   return unsentList(subject).queryKey;
 }
 

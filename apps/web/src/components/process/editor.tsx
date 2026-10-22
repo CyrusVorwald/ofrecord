@@ -86,7 +86,11 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
   const definitionOf = (versionId: string | null) =>
     versions.find((v) => v.id === versionId)?.definition ?? starter;
   const save = useWrite("save-process-version", {
-    invalidates: [keys.lists("processes", { project_id: project.id })],
+    // And what uses each attribute, which a version's parts change (review N6).
+    invalidates: [
+      keys.lists("processes", { project_id: project.id }),
+      keys.lists("attribute-uses"),
+    ],
   });
   const draft = useVersionDraft(
     "process",

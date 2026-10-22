@@ -177,7 +177,7 @@ function Table({
         </tr>
       </thead>
       <tbody>
-        {rows.map((record) => (
+        {rows.map((record, index) => (
           // A press anywhere on the row opens it, as on Attio's and Linear's lists; the keys reach
           // the row's link, its name.
           <tr
@@ -189,7 +189,7 @@ function Table({
           >
             <th scope="row" className={cn(cellClass, nameCell, "bg-background p-0 font-normal")}>
               <Link
-                {...recordLink(projectSlug, objectSlug, record.id, place)}
+                {...recordLink(projectSlug, objectSlug, record.id, place && { ...place, index })}
                 {...itemProps(record.id)}
                 className={cn(rowLink, "flex h-9 items-center truncate px-3 font-medium")}
                 // The whole name, where the column cuts a long one.
@@ -438,7 +438,7 @@ function Rows({
   return (
     <div className="flex flex-col">
       <ul aria-label={names.many} className="flex flex-col divide-y border-y">
-        {rows.map((record) => {
+        {rows.map((record, index) => {
           const shown = cases?.get(record.id);
           const facts = columns
             .flatMap((a) => record.facts.find((f) => f.slug === a.slug) ?? [])
@@ -446,7 +446,7 @@ function Rows({
           return (
             <li key={record.id} className="relative">
               <Link
-                {...recordLink(projectSlug, objectSlug, record.id, place)}
+                {...recordLink(projectSlug, objectSlug, record.id, place && { ...place, index })}
                 {...itemProps(record.id)}
                 className={cn(
                   rowLink,

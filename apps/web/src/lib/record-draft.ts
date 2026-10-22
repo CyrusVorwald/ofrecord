@@ -1,30 +1,10 @@
 import type { ValueField } from "./intake";
 
-// What New record keeps between openings (wave 7, OR-9): closing the form keeps what was typed for
-// the next New record of the same object, as Linear keeps a new issue's draft, and Discard alone
-// empties it. For the life of the tab, as the list's cursor is: nothing is stored.
+// New record's form (wave 7, OR-9): which fields lead, and which changed since the server answered.
+// What was typed is kept on the server as the reader's unsent words (review S4).
 
 /** A form's values by attribute key, as `formValues` shapes them. */
 export type RecordValues = Record<string, unknown>;
-
-const drafts = new Map<string, RecordValues>();
-const creatingMore = new Set<string>();
-
-/** The draft kept for the object's next New record; empty when none. */
-export const draftOf = (objectId: string): RecordValues => drafts.get(objectId) ?? {};
-
-/** Keeps `values` for the object's next New record, or forgets the draft when they are empty. */
-export function keepDraft(objectId: string, values: RecordValues) {
-  if (Object.keys(values).length) drafts.set(objectId, values);
-  else drafts.delete(objectId);
-}
-
-/** Whether Create more is on for the object, which stays as the reader left it. */
-export const createsMore = (objectId: string) => creatingMore.has(objectId);
-export function setCreatesMore(objectId: string, on: boolean) {
-  if (on) creatingMore.add(objectId);
-  else creatingMore.delete(objectId);
-}
 
 /**
  * The form's fields in two parts: first those a record must have and the one that names it, then

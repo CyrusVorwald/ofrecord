@@ -13,21 +13,19 @@ import { InlineConfirm } from "@/components/inline-confirm";
 import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
 import { focusShown } from "@/lib/focus";
+import { uuidv7 } from "@/lib/ids";
 import { fieldOfAttribute, formValues, type ValueField } from "@/lib/intake";
+import { keptIntake, keptText, tooLong } from "@/lib/kept-intake";
 import { keys } from "@/lib/keys";
 import { namingAttribute } from "@/lib/record-display";
-import {
-  changedKeys,
-  createsMore,
-  draftOf,
-  fieldOrder,
-  keepDraft,
-  type RecordValues,
-  setCreatesMore,
-} from "@/lib/record-draft";
+import { changedKeys, fieldOrder, type RecordValues } from "@/lib/record-draft";
 import { SEND_KEYS, sendKeys } from "@/lib/send-keys";
 import { attributeList, type DataObject } from "@/lib/tables";
+import { useUnsentText } from "@/lib/unsent";
 import { useWrite } from "@/lib/writes";
+
+/** Where New record's values are kept unsent on an Object (review S4). */
+const NEW_PLACE = "new";
 
 export const useRecordFields = (objectId: string): ValueField[] =>
   useSuspenseQuery(attributeList({ object_id: objectId }))
@@ -38,8 +36,8 @@ export const useRecordFields = (objectId: string): ValueField[] =>
  * New record's form (wave 7, OR-9), as Attio's create dialog: the attributes a record must have
  * and the one that names it first, the rest under More fields; Create record, Cmd or Ctrl with
  * Enter; and Create more, which keeps the form open for the next one and says which was made.
- * Escape and Cancel close it and keep what was typed for the next New record; Discard alone
- * empties it, asked first. The form's values are TanStack Form's, read from its fields as they
+ * Escape and Cancel close it and keep what was typed for the next New record, on the server as the
+ * reader's unsent words; Discard alone empties it, asked first. The form's values are TanStack Form's, read from its fields as they
  * change; the server's contract checks them, each problem at its field until that field changes.
  */
 export function RecordForm({
@@ -59,37 +57,73 @@ export function RecordForm({
   const { lead, more } = fieldOrder(fields, namingAttribute(object, attributes)?.slug);
   // Each Create more starts the fields afresh, as they hold what is typed themselves.
   const [round, setRound] = useState(0);
+  // Kept on the server as unsent words for the reader alone (review S4), so a reload, another tab,
+  // or another device opens New record with what was typed; drawn again as it arrives while
+  // nothing has been typed here.
+  const typed = useRef(false);
+  const [draft, setDraft] = useState<RecordValues>({});
+  const unsent = useUnsentText({ object_id: object.id }, NEW_PLACE, (body) => {
+    if (typed.current) return;
+    setDraft(keptIntake(body).values);
+    setRound((n) => n + 1);
+  });
+  const [kept] = useState(() => keptIntake(unsent.text).values);
+  const shownDraft = round === 0 ? kept : draft;
+  // One key for each round of the form, so a second press or a retry is the same write (S5).
+  const roundKey = useRef(uuidv7());
+  const sending = useRef(false);
   const [made, setMade] = useState<{ id: string; name: string } | null>(null);
   const [discarding, setDiscarding] = useState(false);
-  const [foldOpen, setFoldOpen] = useState(() =>
-    more.some((f) => draftOf(object.id)[f.slug] !== undefined),
-  );
+  const [foldOpen, setFoldOpen] = useState(() => more.some((f) => kept[f.slug] !== undefined));
   const create = useWrite("create-record", { invalidates: [keys.lists("records")] });
   const [sent, setSent] = useState<RecordValues>({});
+  /** Empties the form for its next round: the fields drawn afresh, nothing kept, a new key. */
+  const empty = (more: boolean) => {
+    unsent.clear();
+    typed.current = false;
+    setDraft({});
+    form.reset({ values: {}, more });
+    setSent({});
+    setRound((n) => n + 1);
+    roundKey.current = uuidv7();
+  };
   const form = useForm({
-    defaultValues: { values: draftOf(object.id), more: createsMore(object.id) },
+    defaultValues: { values: kept, more: false },
     onSubmit: ({ value }) => {
+      // One send at a time: a second Enter before the first answers sends nothing (S5).
+      if (sending.current) return;
+      sending.current = true;
       setSent(value.values);
       setMade(null);
       create.mutate(
         { object_id: object.id, values: value.values },
         {
+          onSettled: () => {
+            sending.current = false;
+          },
+          // The server's answer is final for this round's values; the next send is a new write.
+          onError: () => {
+            roundKey.current = uuidv7();
+          },
           onSuccess: (row) => {
-            keepDraft(object.id, {});
-            if (!value.more) return onDone(row.id);
+            if (!value.more) {
+              unsent.clear();
+              return onDone(row.id);
+            }
             setMade({ id: row.id, name: row.title ?? object.name });
-            form.reset({ values: {}, more: true });
-            setSent({});
-            setRound((n) => n + 1);
+            empty(true);
           },
         },
+        roundKey.current,
       );
     },
   });
-  /** The fields' values as they stand, into the form's state. */
+  /** The fields' values as they stand, into the form's state, and kept unsent on the server. */
   const read = () => {
     const values = element.current ? formValues(fields, new FormData(element.current)) : {};
     form.setFieldValue("values", values);
+    const text = keptText(values);
+    if (!tooLong(text)) unsent.keep(text);
     return values;
   };
   const values = useStore(form.store, (state) => state.values.values);
@@ -105,15 +139,12 @@ export function RecordForm({
   // Focus goes to the first field as the form opens and as each Create more starts it again.
   useEffect(() => focusShown(document.getElementById(first)), [first]);
   const close = () => {
-    keepDraft(object.id, read());
+    read();
     onDone();
   };
   const sendByKeys = sendKeys(`${id}-save`);
   const byKeys = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === "Escape" && !event.defaultPrevented) {
-      event.preventDefault();
-      close();
-    }
+    // Escape is the dialog's: it closes it, and what was typed is kept as it was typed.
     sendByKeys(event);
   };
   const control = (field: ValueField) => (
@@ -121,7 +152,7 @@ export function RecordForm({
       key={`${round}-${field.slug}`}
       field={field}
       id={`${id}-${round}-${field.slug}`}
-      value={draftOf(object.id)[field.slug]}
+      value={shownDraft[field.slug]}
       problem={problemOf(field.slug)}
     />
   );
@@ -136,10 +167,13 @@ export function RecordForm({
         read();
         void form.handleSubmit();
       }}
-      onInput={read}
+      onInput={() => {
+        typed.current = true;
+        read();
+      }}
       onChange={read}
       onKeyDown={byKeys}
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      className="flex flex-col gap-4"
     >
       <FieldGroup>{lead.map(control)}</FieldGroup>
       {more.length > 0 && (
@@ -173,11 +207,8 @@ export function RecordForm({
           text={`Discard this ${object.name.toLowerCase()}? What you typed is not kept.`}
           action="Discard"
           onConfirm={() => {
-            keepDraft(object.id, {});
-            form.reset({ values: {}, more: form.state.values.more });
-            setSent({});
+            empty(form.state.values.more);
             setDiscarding(false);
-            setRound((n) => n + 1);
           }}
           onCancel={() => {
             setDiscarding(false);
@@ -216,10 +247,7 @@ export function RecordForm({
                   id={`${id}-more`}
                   label="Create more"
                   checked={field.state.value}
-                  onChange={(on) => {
-                    field.handleChange(on);
-                    setCreatesMore(object.id, on);
-                  }}
+                  onChange={(on) => field.handleChange(on)}
                 />
               )}
             </form.Field>

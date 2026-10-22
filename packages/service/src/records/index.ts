@@ -40,6 +40,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from "../sql.ts";
+import { clearNewRecord } from "../unsent/index.ts";
 import { archiveRefusal, listAttributeUses } from "./attribute-uses.ts";
 import { displayNameOf, recordDisplayNames } from "./display-name.ts";
 import {
@@ -1028,6 +1029,8 @@ const createRecord = implement(contracts.createRecord, {
       attributes,
       values,
     );
+    // The maker's New record draft on this Object is spent (OR-9).
+    await clearNewRecord(ctx, object.id);
     ctx.emit([
       {
         type: "record.created",

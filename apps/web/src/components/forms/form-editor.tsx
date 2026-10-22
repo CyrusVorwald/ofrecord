@@ -61,8 +61,9 @@ function FormEditor({
   const focusOn = useFocusOn();
   const { form, versions, takers, targets, params, crumb } = useForm(project, slug);
   const save = useWrite("save-form-version", {
-    // The forms and their versions, and the processes, whose intake the new case page reads.
-    invalidates: [keys.lists("forms"), keys.lists("processes")],
+    // The forms and their versions, and the processes, whose intake the new case page reads; and
+    // what uses each attribute, which a form's fields change (review N6).
+    invalidates: [keys.lists("forms"), keys.lists("processes"), keys.lists("attribute-uses")],
   });
   const draft = useVersionDraft(
     "form",

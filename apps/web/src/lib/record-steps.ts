@@ -10,6 +10,11 @@ export interface RecordListPlace {
   input: Input<"list-records">;
   /** The View shown, else the object's plural name: "Parties", "Vendors to renew". */
   name: string;
+  /**
+   * Where the record stood when it was opened or stepped to, from 0, so a reload reads the pages
+   * up to it before it can be found (review S6).
+   */
+  index?: number;
 }
 
 declare module "@tanstack/react-router" {
@@ -48,3 +53,7 @@ export function stepOf(
     more: index + 1 < count && ids[index + 1] === undefined,
   };
 }
+
+/** Whether the list must read another page before `index`, the record's place, can be among the rows. */
+export const readsOnTo = (read: number, index: number | undefined, hasMore: boolean): boolean =>
+  index !== undefined && index >= read && hasMore;

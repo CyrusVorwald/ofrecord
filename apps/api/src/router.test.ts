@@ -169,42 +169,15 @@ describe("registry binding", async () => {
         | { content: { "application/json": { schema: { oneOf: unknown[] } } } }
         | undefined
     )?.content["application/json"].schema.oneOf;
+    // Each later alternative excludes every other subject of its own version (wave 7: process,
+    // form, policy, and object, review S4).
+    const later = ["process_id", "form_id", "policy_id", "object_id"];
+    const others = (key: string) =>
+      ["case_id", "record_id", ...later].filter((k) => k !== key).map((k) => ({ required: [k] }));
     expect(body).toEqual([
       { required: ["case_id"], not: { anyOf: [{ required: ["record_id"] }] } },
       { required: ["record_id"], not: { anyOf: [{ required: ["case_id"] }] } },
-      {
-        required: ["process_id"],
-        not: {
-          anyOf: [
-            { required: ["case_id"] },
-            { required: ["record_id"] },
-            { required: ["form_id"] },
-            { required: ["policy_id"] },
-          ],
-        },
-      },
-      {
-        required: ["form_id"],
-        not: {
-          anyOf: [
-            { required: ["case_id"] },
-            { required: ["record_id"] },
-            { required: ["process_id"] },
-            { required: ["policy_id"] },
-          ],
-        },
-      },
-      {
-        required: ["policy_id"],
-        not: {
-          anyOf: [
-            { required: ["case_id"] },
-            { required: ["record_id"] },
-            { required: ["process_id"] },
-            { required: ["form_id"] },
-          ],
-        },
-      },
+      ...later.map((key) => ({ required: [key], not: { anyOf: others(key) } })),
     ]);
   });
 

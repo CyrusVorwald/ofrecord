@@ -106,10 +106,10 @@ export const attributeList = (owner: { object_id?: string; process_id?: string }
 export type Attribute = Output<"list-attribute-definitions">["items"][number];
 /**
  * What uses each attribute of an object or a process, in every project, for who may define it
- * (wave 7, OR-10), under the attributes so a change to one reads it again.
+ * (wave 7, OR-10), read again on a change to an attribute, a process's version, or a form's.
  */
 export const attributeUseList = (owner: { object_id: string } | { process_id: string }) =>
-  readUnder("attributes", "list-attribute-uses", owner);
+  readUnder("attribute-uses", "list-attribute-uses", owner);
 export type AttributeUses = Output<"list-attribute-uses">["items"][number];
 export type DataObject = Output<"list-objects">["items"][number];
 export const records = defineCollection("records", "list-records");

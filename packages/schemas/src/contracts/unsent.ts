@@ -7,7 +7,8 @@ import { contract } from "../registry.ts";
 /**
  * Unsent words (wave 4; docs/api-surface.md, Collaboration): what a person typed in a comment, a
  * reply, a decision's reason, or a Return's own asks and has not sent, the values of a Process's
- * intake form before the case is started (wave 7), or an editor's unsaved draft of a Process's, a
+ * intake form before the case is started (wave 7), New record's values on an Object (wave 7, OR-9),
+ * or an editor's unsaved draft of a Process's, a
  * Form's, or a Policy's next version (wave 7, AU-11), kept on the server so it survives a reload and
  * follows them to another device, as Slack keeps drafts. The caller's own alone, never part of the
  * record, an event anyone else reads, or an Audit package; emptied when sent, saved, or cleared,
@@ -18,9 +19,9 @@ const place = z
   .string()
   .regex(
     new RegExp(
-      `^(comment|reply:${UUID}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version)$`,
+      `^(comment|reply:${UUID}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version|new)$`,
     ),
-    "That is not a place a comment, a reason, an ask, an intake form, or a version's draft is written.",
+    "That is not a place a comment, a reason, an ask, an intake form, a version's draft, or a new record is written.",
   )
   .meta({ id: "UnsentPlace" });
 
@@ -34,6 +35,8 @@ const subject = {
   process_id: since(rowId.optional(), "2026-10-21"),
   form_id: since(rowId.optional(), "2026-10-21"),
   policy_id: since(rowId.optional(), "2026-10-21"),
+  /** An Object whose New record is being filled (wave 7, OR-9), at the place `new`. */
+  object_id: since(rowId.optional(), "2026-10-21"),
 };
 type Named = {
   case_id?: string | undefined;
@@ -41,19 +44,28 @@ type Named = {
   process_id?: string | undefined;
   form_id?: string | undefined;
   policy_id?: string | undefined;
+  object_id?: string | undefined;
 };
 const named = (input: Named) =>
-  [input.case_id, input.record_id, input.process_id, input.form_id, input.policy_id].filter(
-    (v) => v !== undefined,
-  ).length;
+  [
+    input.case_id,
+    input.record_id,
+    input.process_id,
+    input.form_id,
+    input.policy_id,
+    input.object_id,
+  ].filter((v) => v !== undefined).length;
 const oneSubject = (input: Named) => named(input) === 1;
 const subjectError = {
-  message: "Name one case, record, process, form, or policy.",
+  message: "Name one case, record, process, form, policy, or object.",
   path: ["case_id"],
 };
 /** A definition is named on its own, for its editor's drafts. */
 const oneDefinition = (input: Named) =>
-  named(input) === 1 && input.case_id === undefined && input.record_id === undefined;
+  named(input) === 1 &&
+  input.case_id === undefined &&
+  input.record_id === undefined &&
+  input.object_id === undefined;
 const definitionError = { message: "Name one process, form, or policy.", path: ["process_id"] };
 /**
  * Where each subject's words are kept: a case's and a Record's at their fields; a Process's at its
@@ -65,10 +77,12 @@ const placeFits = (input: Named & { place: string }) =>
     ? input.place !== "intake" && input.place !== "version"
     : input.process_id !== undefined
       ? input.place === "intake" || input.place === "version"
-      : input.place === "version");
+      : input.object_id !== undefined
+        ? input.place === "new"
+        : input.place === "version");
 const placeError = {
   message:
-    "A process's unsent words are its intake form's or its next version's; a form's and a policy's, their next version's.",
+    "A process's unsent words are its intake form's or its next version's; a form's and a policy's, their next version's; an object's, its new record's.",
   path: ["place"],
 };
 /** Words are at most UNSENT_TEXT_MAX; a version's draft, which is JSON, at most VERSION_DRAFT_MAX. */
@@ -86,6 +100,7 @@ const UnsentText = z
     process_id: since(z.string().nullable(), "2026-10-21"),
     form_id: since(z.string().nullable(), "2026-10-21"),
     policy_id: since(z.string().nullable(), "2026-10-21"),
+    object_id: since(z.string().nullable(), "2026-10-21"),
     place: z.string(),
     /** What was typed; empty once it was sent or cleared. */
     body: z.string(),
@@ -116,11 +131,12 @@ export const listUnsentTexts = contract({
     ["process_id"],
     ["form_id"],
     ["policy_id"],
+    ["object_id"],
   ),
   output: z.object({ items: z.array(UnsentText) }),
   permissions: [],
   description:
-    "What the caller typed on a case, a record, a process, a form, or a policy and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, or an editor's draft of the next version. Only the caller's own, and only on what they can read.",
+    "What the caller typed on a case, a record, a process, a form, a policy, or an object and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, an editor's draft of the next version, or New record's values on an object. Only the caller's own, and only on what they can read.",
 });
 
 export const saveUnsentText = contract({
@@ -152,10 +168,11 @@ export const saveUnsentText = contract({
     ["process_id"],
     ["form_id"],
     ["policy_id"],
+    ["object_id"],
   ),
   output: UnsentText,
   description:
-    "Keeps what the caller has typed and not sent at one place on a case or a record, a process's intake form's values as JSON at the place intake, or an editor's unsaved draft of a process's, a form's, or a policy's next version as JSON at the place version, for them alone, so it survives a reload and follows them to another device. A blank body clears it; starting a case clears the intake form's, and saving a version clears the saver's draft of it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
+    "Keeps what the caller has typed and not sent at one place on a case or a record, a process's intake form's values as JSON at the place intake, an editor's unsaved draft of a process's, a form's, or a policy's next version as JSON at the place version, or New record's values on an object as JSON at the place new, for them alone, so it survives a reload and follows them to another device. A blank body clears it; starting a case clears the intake form's, making a record clears the maker's new record's, and saving a version clears the saver's draft of it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
 });
 
 /**

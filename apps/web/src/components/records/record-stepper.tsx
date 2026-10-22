@@ -3,9 +3,10 @@ import { Tip } from "@ofrecord/ui/components/tip";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
-import { type RecordListPlace, type RecordStep, stepOf } from "@/lib/record-steps";
+import { type RecordListPlace, type RecordStep, readsOnTo, stepOf } from "@/lib/record-steps";
 import { records } from "@/lib/tables";
 import { RECORD_HEADING } from "./record-list";
 
@@ -16,7 +17,7 @@ const STEP_KEYS = { next: bind("j"), previous: bind("k") };
  * Where the record sits in the list it was opened from (wave 7, OR-8): Previous and Next record,
  * then "2 of 34 in Parties", Attio's record header. A step replaces the record's history entry and
  * carries the list on, so Back still returns to the list. Nothing shows for a record opened by its
- * address, or one the list no longer holds.
+ * address; one the list no longer holds keeps the neighbours it had (review S3).
  */
 export function RecordStepper({
   projectSlug,
@@ -35,32 +36,39 @@ export function RecordStepper({
     enabled: place !== undefined,
   });
   const pages = read.data?.pages ?? [];
-  const step = place
-    ? stepOf(
-        pages.flatMap((page) => page.items.map((row) => row.id)),
-        recordId,
-        pages[0]?.total,
-      )
-    : undefined;
-  const go = async (to: string | undefined, list: RecordListPlace) => {
+  const ids = pages.flatMap((page) => page.items.map((row) => row.id));
+  const fresh = place ? stepOf(ids, recordId, pages[0]?.total) : undefined;
+  // The last step found, kept while the record is no longer in the list it came from, as a change
+  // to the value the list filters or orders on takes it out (review S3): the reader keeps stepping.
+  const held = useRef<RecordStep | undefined>(undefined);
+  if (fresh) held.current = fresh;
+  const step = fresh ?? held.current;
+  // After a reload past the first page, the pages up to where the record stood are read again.
+  const more = read.hasNextPage && !read.isFetchingNextPage;
+  useEffect(() => {
+    if (!fresh && readsOnTo(ids.length, place?.index, more)) void read.fetchNextPage();
+  }, [fresh, ids.length, place?.index, more, read.fetchNextPage]);
+  const go = async (to: string | undefined, list: RecordListPlace, index: number) => {
     if (!to) return;
     await navigate({
       to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
       params: { projectSlug, objectSlug, recordId: to },
-      state: { recordList: list },
+      state: { recordList: { ...list, index } },
       replace: true,
     });
     focusShown(document.getElementById(RECORD_HEADING));
   };
   const next = async () => {
     if (!step || !place) return;
-    if (step.next || !step.more) return go(step.next, place);
-    // Past the rows read: the next page first, then its first row.
-    const more = await read.fetchNextPage();
-    const ids = (more.data?.pages ?? []).flatMap((page) => page.items.map((row) => row.id));
-    return go(ids[ids.indexOf(recordId) + 1], place);
+    if (step.next || !step.more) return go(step.next, place, step.position);
+    // Past the rows read: the next page first, then the row after this one, or, with this one gone
+    // from the list, the row now where it stood.
+    const loaded = await read.fetchNextPage();
+    const after = (loaded.data?.pages ?? []).flatMap((page) => page.items.map((row) => row.id));
+    const at = after.indexOf(recordId);
+    return go(at < 0 ? after[step.position - 1] : after[at + 1], place, step.position);
   };
-  const previous = () => (step && place ? go(step.previous, place) : undefined);
+  const previous = () => (step && place ? go(step.previous, place, step.position - 2) : undefined);
   useActions(step ? stepActions(step, next, previous) : []);
   if (!step || !place) return null;
   return (

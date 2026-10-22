@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { expect, waitFor } from "storybook/test";
@@ -79,5 +80,42 @@ export const Direct: Story = {
   parameters: { fromList: false },
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("button", { name: "Next record" })).toBeNull();
+  },
+};
+
+/** Takes the record out of the list's read, as a change to the value its filter reads would. */
+function DropsTheRecord() {
+  const queryClient = useQueryClient();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        queryClient.setQueryData(listed(2, [1, 3])[0] as readonly unknown[], listed(2, [1, 3])[1])
+      }
+    >
+      Change the record
+    </button>
+  );
+}
+
+/**
+ * The record leaves the list it came from, as setting the value a View filters on does: the
+ * stepper keeps the place and the neighbours it had, so J still moves on (review S3).
+ */
+export const LeftTheList: Story = {
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <DropsTheRecord />
+      </>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(canvas.getByText("2 of 3 in Sentinel requests")).toBeVisible());
+    await userEvent.click(canvas.getByRole("button", { name: "Change the record" }));
+    await expect(canvas.getByText("2 of 3 in Sentinel requests")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Next record" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Previous record" })).toBeEnabled();
   },
 };

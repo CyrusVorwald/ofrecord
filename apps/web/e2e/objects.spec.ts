@@ -73,7 +73,9 @@ test("an administrator creates an object, then adds a choice with two options, r
     await page.keyboard.press("Escape");
     await expect(row("Priority")).toBeFocused();
 
-    // Amount is in use: Archive is not offered, and says why where it stands.
+    // Amount is in use: Archive is not offered, and says why where it stands. The browser never
+    // sends it, so the server's own attribute-in-use refusal is proved by the service's
+    // attribute-in-use.test.ts and attribute-uses.test.ts, the race included (review S7).
     await row("Amount").click();
     const archiveAmount = page.getByRole("button", { name: "Archive", exact: true });
     await expect(archiveAmount).toBeDisabled();

@@ -1437,6 +1437,9 @@
             },
             "type": "array"
           },
+          "hidden": {
+            "type": "integer"
+          },
           "processes": {
             "items": {
               "properties": {
@@ -1470,6 +1473,7 @@
           "attribute_id",
           "processes",
           "forms",
+          "hidden",
           "archive_refusal"
         ],
         "type": "object"
@@ -21640,7 +21644,7 @@
         "type": "object"
       },
       "UnsentPlace": {
-        "pattern": "^(comment|reply:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version)$",
+        "pattern": "^(comment|reply:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version|new)$",
         "type": "string"
       },
       "UnsentText": {
@@ -21655,6 +21659,13 @@
             ]
           },
           "form_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "object_id": {
             "type": [
               "string",
               "null"
@@ -21697,6 +21708,7 @@
           "process_id",
           "form_id",
           "policy_id",
+          "object_id",
           "place",
           "body",
           "updated_at"
@@ -23647,7 +23659,7 @@
     },
     "/api/v1/attribute-uses": {
       "get": {
-        "description": "What uses each attribute of an object or a process: the processes whose current version names it, by the parts that do, and the intake forms that set it, in every project, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
+        "description": "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
         "operationId": "list-attribute-uses",
         "parameters": [
           {
@@ -85622,7 +85634,7 @@
     },
     "/api/v1/unsent-texts": {
       "get": {
-        "description": "What the caller typed on a case, a record, a process, a form, or a policy and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, or an editor's draft of the next version. Only the caller's own, and only on what they can read.",
+        "description": "What the caller typed on a case, a record, a process, a form, a policy, or an object and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, an editor's draft of the next version, or New record's values on an object. Only the caller's own, and only on what they can read.",
         "operationId": "list-unsent-texts",
         "parameters": [
           {
@@ -85666,6 +85678,16 @@
           {
             "in": "query",
             "name": "policy_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_id",
             "required": false,
             "schema": {
               "format": "uuid",
@@ -85782,13 +85804,16 @@
           ],
           [
             "policy_id"
+          ],
+          [
+            "object_id"
           ]
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, a process's intake form's values as JSON at the place intake, or an editor's unsaved draft of a process's, a form's, or a policy's next version as JSON at the place version, for them alone, so it survives a reload and follows them to another device. A blank body clears it; starting a case clears the intake form's, and saving a version clears the saver's draft of it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
+        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, a process's intake form's values as JSON at the place intake, an editor's unsaved draft of a process's, a form's, or a policy's next version as JSON at the place version, or New record's values on an object as JSON at the place new, for them alone, so it survives a reload and follows them to another device. A blank body clears it; starting a case clears the intake form's, making a record clears the maker's new record's, and saving a version clears the saver's draft of it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
         "operationId": "save-unsent-text",
         "parameters": [
           {
@@ -85866,6 +85891,11 @@
                           "required": [
                             "policy_id"
                           ]
+                        },
+                        {
+                          "required": [
+                            "object_id"
+                          ]
                         }
                       ]
                     },
@@ -85894,6 +85924,11 @@
                         {
                           "required": [
                             "policy_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "object_id"
                           ]
                         }
                       ]
@@ -85924,11 +85959,50 @@
                           "required": [
                             "form_id"
                           ]
+                        },
+                        {
+                          "required": [
+                            "object_id"
+                          ]
                         }
                       ]
                     },
                     "required": [
                       "policy_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "case_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "form_id"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "policy_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "object_id"
                     ]
                   }
                 ],
@@ -85946,6 +86020,11 @@
                     "type": "string"
                   },
                   "form_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "object_id": {
                     "format": "uuid",
                     "type": "string",
                     "x-ofrecord-since": "2026-10-21"

@@ -1,4 +1,4 @@
-import { boolean, foreignKey, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, foreignKey, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, updatedAt, versionedHeader } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -24,6 +24,8 @@ export const processes = pgTable(
       c.ref(t.currentVersionId, (): Scoped => processVersions),
       c.actor(t.archivedByActorId, "archived_by"),
       c.unique(t.projectId, t.slug),
+      // What uses an Object's Attributes reads its Processes in every Project (wave 7, OR-10).
+      index("processes_object_id_idx").on(t.objectId),
     ];
   },
 );
