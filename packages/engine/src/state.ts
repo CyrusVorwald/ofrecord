@@ -13,11 +13,6 @@ import type {
 } from "@ofrecord/schemas";
 import type { WorkingCalendar } from "./calendar.ts";
 
-/**
- * Everything the engine reads about one Case (docs/case-model.md, Evaluation). The service assembles
- * it from the tables; nothing here is a stored projection. Items with a `sequence` are history-derived
- * events in the order they happened.
- */
 export type Scalar = number | string | boolean;
 export type Fact = Scalar | null | Scalar[];
 
@@ -120,6 +115,11 @@ export interface Names {
   parties?: Record<string, string>;
 }
 
+/**
+ * Everything the engine reads about one Case (docs/case-model.md, Evaluation). The service assembles
+ * it from the tables; nothing here is a stored projection. Items with a `sequence` are history-derived
+ * events in the order they happened.
+ */
 export interface CaseState {
   definition: ProcessDefinition;
   facts: Record<string, Fact>;

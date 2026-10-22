@@ -68,7 +68,7 @@ type Changes = ReturnType<typeof changesOf>;
  * "introduces Legal review", "requires Budget review to reconfirm", leaving out `named`; with
  * `opened`, those a dependency held back, which only a confirmation names.
  */
-function requirementClauses(c: Changes, named: readonly string[] = [], opened: string[] = []) {
+function changeClauses(c: Changes, named: readonly string[] = [], opened: string[] = []) {
   const list = (ids: string[]) => joinNames(ids.filter((id) => !named.includes(id)).map(c.name));
   return [
     ["opens", list(opened)],
@@ -122,7 +122,7 @@ export function difference(
   notes: string[] = [],
 ): Difference {
   const c = changesOf(before, after);
-  const clauses = [...(c.caseReopened ? ["reopens the case"] : []), ...requirementClauses(c)];
+  const clauses = [...(c.caseReopened ? ["reopens the case"] : []), ...changeClauses(c)];
   const milestoneClauses = [
     ...reachedClause(c),
     ...(c.ended ? [`ends the case as ${c.ended}`] : []),
@@ -233,7 +233,7 @@ export function consequence(before: Evaluation, after: Evaluation, act: CommandA
     ...(c.caseReopened ? ["returns it to active"] : []),
     ...(decided ? [decided.lead] : []),
     ...set.asks,
-    ...requirementClauses(c, named, c.opened),
+    ...changeClauses(c, named, c.opened),
     ...reachedClause(c),
   ];
   // With nothing else to say, a lost Milestone leads: "means the Reviewed milestone would ...".

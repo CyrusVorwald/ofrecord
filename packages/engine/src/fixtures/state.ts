@@ -193,7 +193,7 @@ export const okAt =
 export const decide = (
   requirementId: string,
   outcome: string,
-  more: object = {},
+  more: Partial<Extract<CommandInput, { command: "decide" }>> = {},
 ): CommandInput => ({
   command: "decide",
   requirementId,
