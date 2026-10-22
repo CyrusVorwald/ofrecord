@@ -21,6 +21,8 @@ let origin = "";
 let fake: ReturnType<typeof fakeTeams>;
 /** Graph's answers for the refusal test, in order; the fake's otherwise. */
 let script: Response[] = [];
+/** The tenant key service's answers for the outage test, in order; the fake's otherwise. */
+let keyScript: Response[] = [];
 
 beforeAll(async () => {
   let surface: ((r: Request) => Promise<Response>) | undefined;
@@ -33,7 +35,11 @@ beforeAll(async () => {
       headers: req.headers as Record<string, string>,
       ...(body && req.method !== "GET" ? { body } : {}),
     });
-    const scripted = req.url?.includes("/graph/") ? script.shift() : undefined;
+    const scripted = req.url?.includes("/graph/")
+      ? script.shift()
+      : req.url?.includes("/discovery/")
+        ? keyScript.shift()
+        : undefined;
     const answered =
       scripted ?? (surface ? await surface(request) : new Response(null, { status: 404 }));
     res.writeHead(answered.status, Object.fromEntries(answered.headers));
@@ -138,6 +144,34 @@ describe("the Teams tab", () => {
     await expect(
       port().post({ user: { tenantId: TENANT, userId: "oid-gone" } }, card),
     ).rejects.toSatisfy((e) => isPortError(e, "gone"));
+  });
+
+  it("asks for a new token once when Graph answers 401, and sends the entry", async () => {
+    script = [new Response(null, { status: 401 })];
+    const sent = await port().post({ user: { tenantId: TENANT, userId: "oid-ada" } }, card);
+    expect(sent.messageId).toMatch(/^activity:/);
+    expect(script).toEqual([]);
+  });
+
+  it("fails a sign-in with provider_error, never as a token that does not hold, when the tenant's keys cannot be read", async () => {
+    const tab = port().tab;
+    if (!tab) throw new Error("no tab");
+    const token = await new SignJWT({ tid: TENANT, oid: "oid-ada" })
+      .setProtectedHeader({ alg: "RS256", kid: "k" })
+      .setExpirationTime("1h")
+      .sign((await generateKeyPair("RS256")).privateKey);
+    for (const answer of [
+      new Response(null, { status: 503 }),
+      new Response("<html>Down for maintenance</html>", { status: 200 }),
+      Response.json({ keys: "none" }),
+    ]) {
+      keyScript = [answer];
+      await expect(port().tab?.signIn(token)).rejects.toMatchObject({
+        name: "PortError",
+        code: "provider_error",
+      });
+    }
+    keyScript = [];
   });
 
   it("signs a person in to the tab by a single sign-on token of the app's tenant, for the app, alone", async () => {

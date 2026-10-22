@@ -406,7 +406,8 @@ describe("the Teams adapter", () => {
     script = [refused(403, "MessageWritesBlocked")];
     expect(await errorOf(chat.update(at, card))).toMatchObject({
       code: "gone",
-      message: "Teams answered 403 MessageWritesBlocked.",
+      message: "The Teams Bot Connector answered 403 MessageWritesBlocked.",
+      status: 403,
     });
     script = [refused(404, "ConversationNotFound")];
     expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "gone" });
@@ -419,6 +420,19 @@ describe("the Teams adapter", () => {
     const before = scripted.length;
     expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "rate_limited" });
     expect(scripted.length - before).toBe(1);
+    // One that names no wait is the job's at once, never tried again here.
+    script = [refused(412)];
+    const unnamed = scripted.length;
+    expect(await errorOf(chat.update(at, card))).toMatchObject({
+      code: "rate_limited",
+      status: 412,
+    });
+    expect(scripted.length - unnamed).toBe(1);
+    // A second try after a 401 never waits in place on top of it.
+    script = [refused(401), refused(429, undefined, { "retry-after": "0" })];
+    const stacked = scripted.length;
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "rate_limited" });
+    expect(scripted.length - stacked).toBe(2);
     // A 401 drops the held token and tries once with a new one.
     script = [refused(401)];
     const first = scripted.length;
