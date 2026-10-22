@@ -11,6 +11,7 @@ import {
   isJsonObject,
   jsonAt,
   PortError,
+  ProviderRefusal,
   type RefreshGrant,
   textOf,
   tokenGrant,
@@ -50,6 +51,8 @@ const SIGN_IN = "Google sign-in service";
 const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly";
 /** An events list is read to 10 pages of 100, far past what 14 days hold. */
 const EVENT_PAGES = 10;
+/** The refresh tokens whose access tokens are held at once; past this, the map starts over. */
+const HELD_GRANTS = 500;
 type Json = Record<string, unknown>;
 const listOf = (v: unknown) => (Array.isArray(v) ? v.filter(isJsonObject) : []);
 const text = (v: unknown): string | null => textOf(v) ?? null;
@@ -109,10 +112,10 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
    * the grant whose read renewed is told.
    */
   const held = new Map<string, { grant: RefreshGrant; token: HeldToken<string> }>();
-  const accessFor = (grant: RefreshGrant) => {
+  const tokenFor = (grant: RefreshGrant) => {
     let entry = held.get(grant.refreshToken);
     if (!entry) {
-      if (held.size > 500) held.clear();
+      if (held.size > HELD_GRANTS) held.clear();
       const asked = grant.refreshToken;
       const made: { grant: RefreshGrant; token: HeldToken<string> } = {
         grant,
@@ -133,7 +136,25 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
       held.set(asked, entry);
     }
     entry.grant = grant;
-    return entry.token.get();
+    return entry.token;
+  };
+  /**
+   * One read with the grant's access token, read once more with a new one after a 401 Google
+   * answered, since the held one may have been revoked before its end.
+   */
+  const withAccess = async (grant: RefreshGrant, url: string) => {
+    const token = tokenFor(grant);
+    const read = async () =>
+      (
+        await calendar.ok(url, { headers: { authorization: `Bearer ${await token.get()}` } })
+      ).json();
+    try {
+      return await read();
+    } catch (error) {
+      if (!(error instanceof ProviderRefusal && error.status === 401)) throw error;
+      token.drop();
+      return read();
+    }
   };
 
   return {
@@ -190,7 +211,6 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
     },
 
     async events({ grant, from, to }) {
-      const headers = { authorization: `Bearer ${await accessFor(grant)}` };
       const items: Json[] = [];
       let pageToken: string | null = null;
       // Every page of the list, following `nextPageToken` to a cap.
@@ -203,7 +223,7 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
           maxResults: "100",
           ...(pageToken ? { pageToken } : {}),
         });
-        const read = (await calendar.ok(url, { headers })).json();
+        const read = await withAccess(grant, url);
         items.push(...listOf(read.items));
         pageToken = text(read.nextPageToken);
         if (!pageToken) break;
