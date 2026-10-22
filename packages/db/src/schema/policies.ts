@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { date, foreignKey, index, integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
-import { archivedAt, createdAt, id, searchVector, updatedAt } from "./columns.ts";
+import { createdAt, id, searchVector, versionedHeader } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const policies = pgTable(
@@ -12,12 +12,7 @@ export const policies = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     citation: text("citation"),
-    currentVersionId: uuid("current_version_id"),
-    archivedAt: archivedAt(),
-    /** Who archived it, with `archived_at`; null while it is not (wave 7, AU-4). */
-    archivedByActorId: uuid("archived_by_actor_id"),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
+    ...versionedHeader(),
     createdByActorId: createdByActorId(),
   },
   (t) => {

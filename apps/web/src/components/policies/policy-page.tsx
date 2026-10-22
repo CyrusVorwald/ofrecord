@@ -328,12 +328,8 @@ export function PolicyVersionPage({
     id: policy.id,
     number,
     editable: editable && version.id !== policy.current_version_id,
-    open: (replace) =>
-      void navigate({
-        to: "/projects/$projectSlug/policies/$policySlug/edit",
-        params,
-        search: { restore: number, ...(replace ? { asked: true as const } : {}) },
-      }),
+    open: (search) =>
+      void navigate({ to: "/projects/$projectSlug/policies/$policySlug/edit", params, search }),
   });
   return (
     <ProjectPage

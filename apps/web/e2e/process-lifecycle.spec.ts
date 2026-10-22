@@ -28,6 +28,20 @@ async function inOwnProject(
   }
 }
 
+/** Saves a second version of the purchase request in `slug`, its description changed; answers the process's id. */
+async function secondVersion(admin: SignedIn, slug: string) {
+  const project = await projectId(admin.ctx, slug);
+  const processId = await processIdOf(admin.ctx, slug);
+  const calls = api(admin.ctx);
+  const versions = `/api/v1/projects/${project}/processes/${processId}/versions`;
+  const [v1] = (await calls.get<{ items: { definition: Record<string, unknown> }[] }>(versions))
+    .items;
+  await calls.post(versions, {
+    definition: { ...v1?.definition, description: "A second version." },
+  });
+  return processId;
+}
+
 test.describe("a process's lifecycle", () => {
   test("an earlier version is compared with the current one and restored as a new version", async ({
     page,
@@ -35,17 +49,7 @@ test.describe("a process's lifecycle", () => {
   }, testInfo) => {
     const run = marker();
     await inOwnProject(signedIn, testInfo, `Restore ${run}`, async (admin, slug) => {
-      const project = await projectId(admin.ctx, slug);
-      const processId = await processIdOf(admin.ctx, slug);
-      const calls = api(admin.ctx);
-      const [v1] = (
-        await calls.get<{ items: { id: string; definition: Record<string, unknown> }[] }>(
-          `/api/v1/projects/${project}/processes/${processId}/versions`,
-        )
-      ).items;
-      await calls.post(`/api/v1/projects/${project}/processes/${processId}/versions`, {
-        definition: { ...v1?.definition, description: "A second version." },
-      });
+      await secondVersion(admin, slug);
 
       await page.goto(`/projects/${slug}/processes/purchase-request/versions/1`);
       const compare = page.getByRole("region", { name: "Compare" });
@@ -164,17 +168,7 @@ test.describe("a process's lifecycle", () => {
   }, testInfo) => {
     const run = marker();
     await inOwnProject(signedIn, testInfo, `Replace ${run}`, async (admin, slug) => {
-      const project = await projectId(admin.ctx, slug);
-      const processId = await processIdOf(admin.ctx, slug);
-      const calls = api(admin.ctx);
-      const [v1] = (
-        await calls.get<{ items: { definition: Record<string, unknown> }[] }>(
-          `/api/v1/projects/${project}/processes/${processId}/versions`,
-        )
-      ).items;
-      await calls.post(`/api/v1/projects/${project}/processes/${processId}/versions`, {
-        definition: { ...v1?.definition, description: "A second version." },
-      });
+      const processId = await secondVersion(admin, slug);
       // A draft kept on the server.
       await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
       await page.getByRole("textbox", { name: "Description" }).fill("Kept, not saved.");
