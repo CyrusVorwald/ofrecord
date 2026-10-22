@@ -33,7 +33,7 @@ export interface MeetingPlatformPort {
   /** Ends a subscription; one already gone is ended. */
   unsubscribe(tenantId: string, subscriptionId: string): Promise<void>;
   /**
-   * Reads one request the platform posted to `deliverTo`: its challenge, answered, or the notices
+   * Reads one request the platform posted to `deliverTo`: its challenge, answered, or the events
    * it carries, each with the secret it came with. Refuses `invalid_input` for a body that is not
    * the platform's shape.
    */
@@ -100,7 +100,7 @@ export interface PlatformSummary {
 export interface SubscriptionTarget {
   /** Where the platform posts what it tells, its challenge included: OfRecord's own address. */
   deliverTo: string;
-  /** A secret every notice carries back, so a forged one is told apart. */
+  /** A secret every event carries back, so a forged one is told apart. */
   secret: string;
   expiresAt: Date;
 }
@@ -111,26 +111,26 @@ export interface PlatformSubscription {
 }
 
 /**
- * What a notice tells, in the product's words: a transcript was made; the subscription must be
- * renewed soon or it lapses; the platform ended it; or notices were missed, so what they would
+ * What the platform tells, in the product's words: a transcript was made; the subscription must be
+ * renewed soon or it lapses; the platform ended it; or posts were missed, so what they would
  * have said must be asked. The adapter maps the platform's own words onto these, and a word it does
  * not know onto `missed`, which makes the caller ask.
  */
-export type PlatformEvent = "transcript_ready" | "renew_soon" | "ended" | "missed";
+export type PlatformEventKind = "transcript_ready" | "renew_soon" | "ended" | "missed";
 
-export interface PlatformNotice {
+export interface PlatformEvent {
   subscriptionId: string;
-  /** The secret the notice carried, null when it carried none. */
+  /** The secret the event carried, null when it carried none. */
   secret: string | null;
-  event: PlatformEvent;
+  kind: PlatformEventKind;
 }
 
 /**
  * One post to the address read: the answer to the platform's challenge, built as the platform
  * asks (Graph echoes a token as plain text; Zoom answers JSON with a keyed hash), to send as it is;
- * or the notices it carries.
+ * or the events it carries.
  */
-export type PlatformNotifications = { reply: Response } | { notices: PlatformNotice[] };
+export type PlatformNotifications = { reply: Response } | { events: PlatformEvent[] };
 
 /** The most text a transcript may hold, as the transcription port reads it. */
 export const PLATFORM_TRANSCRIPT_MAX_BYTES = 5_000_000;

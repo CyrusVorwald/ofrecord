@@ -5,7 +5,7 @@ import {
   jsonAt,
   type MeetingPlatformPort,
   PLATFORM_TRANSCRIPT_MAX_BYTES,
-  type PlatformEvent,
+  type PlatformEventKind,
   type PlatformMeeting,
   type PlatformMeetingRef,
   type PlatformNotifications,
@@ -123,7 +123,7 @@ function summaryOf(insight: Json): PlatformSummary {
 }
 
 /** Graph's change type and lifecycle events in the port's words; an unknown one makes the caller ask. */
-const GRAPH_EVENTS: Record<string, PlatformEvent> = {
+const GRAPH_EVENTS: Record<string, PlatformEventKind> = {
   created: "transcript_ready",
   reauthorizationRequired: "renew_soon",
   subscriptionRemoved: "ended",
@@ -141,7 +141,7 @@ export function graphNotifications(body: string): PlatformNotifications {
   const value = jsonAt(parsed, "value");
   if (!Array.isArray(value)) throw new PortError("invalid_input", "The notification has no value.");
   return {
-    notices: value.map((v) => {
+    events: value.map((v) => {
       const n = isJsonObject(v) ? v : {};
       const subscriptionId = text(n.subscriptionId);
       if (!subscriptionId)
@@ -150,7 +150,9 @@ export function graphNotifications(body: string): PlatformNotifications {
       return {
         subscriptionId,
         secret: text(n.clientState),
-        event: Object.hasOwn(GRAPH_EVENTS, word) ? (GRAPH_EVENTS[word] as PlatformEvent) : "missed",
+        kind: Object.hasOwn(GRAPH_EVENTS, word)
+          ? (GRAPH_EVENTS[word] as PlatformEventKind)
+          : "missed",
       };
     }),
   };

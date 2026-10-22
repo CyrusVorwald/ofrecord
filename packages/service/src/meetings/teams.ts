@@ -9,8 +9,8 @@ import {
 import {
   isPortError,
   type MeetingPlatformPort,
+  type PlatformEvent,
   type PlatformMeetingRef,
-  type PlatformNotice,
   type PlatformSummary,
 } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
@@ -419,8 +419,8 @@ function secretMatches(given: string | null, hash: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** One notice, as the System of the Organization its address names: what it asks done. */
-async function onNotice(ctx: Ctx, item: PlatformNotice): Promise<void> {
+/** One event, as the System of the Organization its address names: what it asks done. */
+async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<void> {
   const s = await one<SubscriptionRow & { client_state_hash: string }>(
     ctx.tx,
     sql`SELECT s.id, s.subscription_id, s.meeting_id, s.expires_at, s.ended_at, s.client_state_hash,
@@ -437,21 +437,21 @@ async function onNotice(ctx: Ctx, item: PlatformNotice): Promise<void> {
       ...(s ? { subjectId: s.meeting_id } : {}),
       detail: {
         subscription_id: item.subscriptionId.slice(0, 100),
-        event: item.event,
+        event: item.kind,
       },
     });
     return;
   }
   if (s.ended_at || s.platform_state !== "waiting") return;
   const now = ctx.now.toISOString();
-  switch (item.event) {
+  switch (item.kind) {
     case "renew_soon":
       await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id, at: now });
       return;
     case "ended":
       await subscribeMeeting.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id });
       return;
-    // A transcript made, or notices missed: either way the System asks the platform itself.
+    // A transcript made, or posts missed: either way the System asks the platform itself.
     case "transcript_ready":
     case "missed":
       await fetchTranscript.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id, at: now });
@@ -462,7 +462,7 @@ const answer = (status: number) => new Response(null, { status });
 
 /**
  * What a post to `/platforms/teams/notifications/<organization>` answers: the platform's
- * challenge answered as the adapter built the reply, or 202 once each notice is checked and its
+ * challenge answered as the adapter built the reply, or 202 once each event is checked and its
  * work queued. Answers 404 where the deployment takes no notifications or the Organization is not
  * one, and 400 for a body that is not the platform's.
  */
@@ -499,7 +499,7 @@ export async function receiveTeamsNotification(
       auditSubject: { kind: "job", detail: { platform: "teams" } },
     },
     async (ctx) => {
-      for (const notice of read.notices.slice(0, 100)) await onNotice(ctx, notice);
+      for (const event of read.events.slice(0, 100)) await onEvent(ctx, event);
     },
   );
   return answer(202);
