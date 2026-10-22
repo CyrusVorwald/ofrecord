@@ -27,16 +27,21 @@ describe.skipIf(!hasDatabase())("the check ceiling in force", () => {
   const models = {
     decide: scriptedModel(),
     advise: scriptedModel({ describe: { reportsConfidence: false } }),
-    off: {},
+    off: undefined,
   } as const;
 
+  /** The harness's ports with `model`, or with none. */
+  const withModel = (model: (typeof models)[keyof typeof models]) => {
+    const { model: _held, ...ports } = h.deps.ports;
+    return model ? { ...ports, model } : ports;
+  };
   const inForce = (defaults: Partial<ServiceDefaults>, model: keyof typeof models = "decide") =>
     h.sql("admin", (tx) =>
       checksCeilingInForce(
         tx,
         {
           defaults: { ...h.deps.defaults, ...defaults },
-          ports: { ...h.deps.ports, model: models[model] },
+          ports: withModel(models[model]),
         },
         h.organization.organizationId,
       ),
@@ -115,7 +120,7 @@ describe.skipIf(!hasDatabase())("the ceiling on each run (A7)", () => {
     await setting("off");
     await fails(draft(), "checks-unavailable", "Checks are unavailable in this deployment.");
     await setting(null);
-    h.useModel({});
+    h.useModel(undefined);
     await fails(draft(), "checks-unavailable");
     expect(counting.calls).toHaveLength(0);
     expect(await stored()).toBe(0);

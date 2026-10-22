@@ -38,7 +38,7 @@ export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
     deprecation: op.deprecation ?? null,
   })),
   features: {
-    model_decisions: ports.model.answer !== undefined,
+    model_decisions: ports.model !== undefined,
     assistant: ports.text !== undefined,
     inbound_mail: false,
     webhooks: true,

@@ -298,7 +298,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     expect((await runsOf(c.id)).map((r) => r.result)).toEqual(
       candidateKeys.map(() => "unavailable"),
     );
-    h.useModel({});
+    h.useModel(undefined);
     const off = await suggest(c.id, "The quote is wrong again.");
     expect(off.line).toBe(UNAVAILABLE);
     expect(off.candidates.map((x) => x.text)).toEqual(away.candidates.map((x) => x.text));
@@ -743,7 +743,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       h.useModel(scriptedModel({ fail: "provider_error" }));
       await resubmit(caseId);
       const off = await returned();
-      h.useModel({});
+      h.useModel(undefined);
       await setVendor(off, "Acme");
       const runs = (await runsOf(off)).length;
       await resubmit(off);

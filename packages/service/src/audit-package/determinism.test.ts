@@ -576,10 +576,11 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     const released = Promise.withResolvers<void>();
     const answered = Promise.withResolvers<void>();
     let first = true;
-    const model = h.deps.ports.model as NonNullable<typeof h.deps.ports.model>;
-    const answer = model.answer?.bind(model) as NonNullable<typeof model.answer>;
+    const model = h.deps.ports.model;
+    if (!model) throw new Error("The harness answers with a model.");
+    const answer = model.answer.bind(model);
     h.useModel({
-      describe: model.describe?.bind(model) as NonNullable<typeof model.describe>,
+      describe: model.describe.bind(model),
       answer: async (input) => {
         await answered.promise;
         return answer(input);

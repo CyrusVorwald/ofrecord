@@ -628,7 +628,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       ],
     });
 
-    h.useModel({});
+    h.useModel(undefined);
     await h.service.emailAddEvidence(link, {
       file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",

@@ -15,9 +15,9 @@ export interface ModelPort {
    * port's limits, before anything is sent. Reads nothing but
    * its input and keeps nothing.
    */
-  answer?(input: AnswerInput): Promise<AnswerOutput>;
+  answer(input: AnswerInput): Promise<AnswerOutput>;
   /** What the typed-decision model can do, and which model and version answer; read once at startup. */
-  describe?(): ModelDescription;
+  describe(): ModelDescription;
 }
 
 export interface AnswerInput {

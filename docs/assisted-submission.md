@@ -331,15 +331,14 @@ The baseline the workspace is measured against (wave 6): what a person's judgeme
 
 ## The model port
 
-The model port arrives with this slice, a typed-decision method beside `complete`; Phase 1 declares no port and refuses any `model_text` but `none`. Each method is present when the profile selects an adapter for it, so a deployment may have either, both, or neither. Every adapter is called from the API process, and no gateway service stands between them and their providers. A gateway is weighed when Phase 3's second consumer arrives or a profile requires one egress point ([Roadmap](roadmap.md), ADR 0009).
+The model port arrives with this slice. Typed decisions are one port and text completion another (`TextCompletionPort`, ADR 0009, section 2), each present when the profile selects an adapter for it and absent otherwise, so a deployment may have either, both, or neither; a port that is present has every member. Every adapter is called from the API process, and no gateway service stands between them and their providers. A gateway is weighed when Phase 3's second consumer arrives or a profile requires one egress point ([Roadmap](roadmap.md), ADR 0009).
 
 ```ts
 export interface ModelPort {
-  complete?(input: { prompt: string; maxTokens: number }): Promise<{ text: string }>;
   /** Typed decisions: a state and typed questions in, one typed answer per question out. */
-  answer?(input: AnswerInput): Promise<AnswerOutput>;
+  answer(input: AnswerInput): Promise<AnswerOutput>;
   /** What the typed-decision model can do, and which model and version answer; read once at startup. */
-  describe?(): ModelDescription;
+  describe(): ModelDescription;
 }
 
 export type AnswerInput = {

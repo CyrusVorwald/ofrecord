@@ -430,7 +430,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
   });
 
   it("asks again on a re-submit of a satisfied submission, and holds a file with no text", async () => {
-    h.useModel({});
+    h.useModel(undefined);
     const { caseId } = await ready("Northwind quote");
     await submit(caseId);
     const m = model();
@@ -610,7 +610,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     }
 
     // With no adapter, or the ceiling off, nothing runs, nothing holds, and reasons are dropped.
-    h.useModel({});
+    h.useModel(undefined);
     const away = await ready("Northwind quote");
     await submit(away.caseId);
     expect((await runsOf(away.caseId)).items).toEqual([]);

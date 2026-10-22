@@ -4,7 +4,6 @@ import {
   type Answer,
   type AnswerBody,
   type AnswerInput,
-  type AnswerOutput,
   answerInputProblems,
   answerOutputProblems,
   answerTypes,
@@ -46,15 +45,6 @@ export interface ModelFixture {
 const sentOf = (fixture: { sent?(): SentRequest[] }): SentRequest[] => {
   if (!fixture.sent) throw new Error("An adapter that calls out gives the requests it sent.");
   return fixture.sent();
-};
-
-const answerOf = (model: ModelPort, input: AnswerInput): Promise<AnswerOutput> => {
-  if (!model.answer) throw new Error("The adapter has no typed decisions.");
-  return model.answer(input);
-};
-const describeOf = (model: ModelPort): ModelDescription => {
-  if (!model.describe) throw new Error("The adapter does not describe its model.");
-  return model.describe();
 };
 
 /** One question of each answer type, and a second yes or no. */
@@ -129,25 +119,25 @@ export function modelDecisionsContract(
 
     it("describes its model the same way each time", async () => {
       const { model } = await make();
-      const d = describeOf(model);
+      const d = model.describe();
       expect(descriptionProblems(d)).toEqual([]);
-      expect(describeOf(model)).toEqual(d);
+      expect(model.describe()).toEqual(d);
     });
 
     it("answers each question once, in range, with a complete record, under the model it describes, within the time limit", async () => {
       const { model } = await make();
       const started = performance.now();
       const sent = input();
-      const output = await answerOf(model, sent);
+      const output = await model.answer(sent);
       expect(performance.now() - started).toBeLessThan(sent.timeoutMs + 500);
       expect(answerOutputProblems(sent, output)).toEqual([]);
-      expect(output.model).toEqual(describeOf(model).model);
+      expect(output.model).toEqual(model.describe().model);
     });
 
     it("answers the types it declares and only those", async () => {
       const { model } = await make();
-      const { answerTypes: declared, reportsConfidence } = describeOf(model);
-      const output = await answerOf(model, input());
+      const { answerTypes: declared, reportsConfidence } = model.describe();
+      const output = await model.answer(input());
       for (const q of questions) {
         const a = output.answers.find((x) => x.id === q.id);
         expect(a?.type, q.id).toBe(declared.includes(q.type) ? q.type : "unsupported");
@@ -158,7 +148,7 @@ export function modelDecisionsContract(
     it("refuses with timeout once the time limit passes", async () => {
       const { stalled } = await make();
       const started = performance.now();
-      await expect(answerOf(stalled, input({ timeoutMs: 100 }))).rejects.toSatisfy((e) =>
+      await expect(stalled.answer(input({ timeoutMs: 100 }))).rejects.toSatisfy((e) =>
         isPortError(e, "timeout"),
       );
       expect(performance.now() - started).toBeLessThan(1000);
@@ -179,7 +169,7 @@ export function modelDecisionsContract(
           cut: i === 1,
         }));
         const sentInput = input({ state });
-        await answerOf(fixture.model, sentInput);
+        await fixture.model.answer(sentInput);
         const sent = sentOf(fixture);
         expect(sent).toHaveLength(1 + (fixture.exchanges ?? 0));
         expectStateOnly(fixture, sent.at(-1) as SentRequest, sentInput);
@@ -200,7 +190,7 @@ export function modelDecisionsContract(
         { id: "clarity", question: "How?", type: "score", min: 3, max: 3 },
       ];
       for (const qs of [[], many, repeated, one, empty]) {
-        await expect(answerOf(fixture.model, input({ questions: qs }))).rejects.toSatisfy((e) =>
+        await expect(fixture.model.answer(input({ questions: qs }))).rejects.toSatisfy((e) =>
           isPortError(e, "invalid_input"),
         );
       }
@@ -226,9 +216,7 @@ interface ScriptedOptions {
  * carries the probability of the answer it gives as its confidence unless that is null. `calls`
  * holds every input it was asked, so it counts and records.
  */
-export function scriptedModel(
-  options: ScriptedOptions = {},
-): ModelPort & Required<Pick<ModelPort, "answer" | "describe">> & { calls: AnswerInput[] } {
+export function scriptedModel(options: ScriptedOptions = {}): ModelPort & { calls: AnswerInput[] } {
   const description: ModelDescription = {
     adapter: "scripted",
     model: { name: "scripted", version: "1" },

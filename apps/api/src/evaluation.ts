@@ -109,10 +109,7 @@ export interface Call {
  * no item of a type the adapter does not declare, and an output that breaks the contract is the
  * error `contract`, never scored.
  */
-export async function runSet(
-  model: Required<Pick<ModelPort, "answer" | "describe">>,
-  set: EvaluationSet,
-): Promise<Call[]> {
+export async function runSet(model: ModelPort, set: EvaluationSet): Promise<Call[]> {
   const types = model.describe().answerTypes;
   const calls: Call[] = [];
   for (const item of set.items) {

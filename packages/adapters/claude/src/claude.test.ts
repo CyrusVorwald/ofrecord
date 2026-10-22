@@ -96,8 +96,8 @@ beforeEach(() => {
 const at = (scenario: string) => (scenario ? `${base}/${scenario}` : base);
 /** The adapter, which must have built. */
 const ready = (model: ModelPort | null) => {
-  if (!model?.answer || !model.describe) throw new Error("The claude adapter did not build.");
-  return model as Required<ModelPort>;
+  if (!model) throw new Error("The claude adapter did not build.");
+  return model;
 };
 const keyed = async (more: string | { workspaceId: string } = "") =>
   ready(

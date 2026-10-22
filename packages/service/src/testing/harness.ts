@@ -149,7 +149,8 @@ export interface Harness {
   /** The public origin links point at. */
   publicUrl: string;
   /** Swaps the typed-decision adapter the service calls from now on. */
-  useModel(model: ModelPort): void;
+  /** The typed-decision adapter the next calls use; none, as a profile that selects none. */
+  useModel(model: ModelPort | undefined): void;
   /** Serves text completion with `text`, or none (ADR 0009, section 2). */
   useText(text: TextCompletionPort | undefined): void;
   /**
@@ -768,7 +769,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     revokeGrants,
     publicUrl,
     useModel: (model) => {
-      deps.ports.model = model;
+      if (model) deps.ports.model = model;
+      else delete deps.ports.model;
     },
     useText: (text) => {
       if (text) deps.ports.text = text;

@@ -292,7 +292,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     expect(again.map((r) => r.id)).toEqual(first.map((r) => r.id));
     expect(m.calls).toHaveLength(2);
     // With no adapter, the planned Checks are refused before any is described or asked.
-    h.useModel({});
+    h.useModel(undefined);
     try {
       await fails(runPlanned(h.deps, h.caller("requester"), planned), "checks-unavailable");
     } finally {

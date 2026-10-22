@@ -34,11 +34,10 @@ export const highest = (...values: ChecksCeiling[]): ChecksCeiling =>
   checksCeilings[Math.max(...values.map((v) => checksCeilings.indexOf(v)))] ?? "off";
 
 /** What the typed-decision adapter describes of itself, or null where it makes no typed decisions. */
-export const describedModel = (model: ModelPort) =>
-  model.answer && model.describe ? model.describe() : null;
+export const describedModel = (model: ModelPort | undefined) => model?.describe() ?? null;
 
 /** `off` without typed decisions, `advise` for a model that reports no confidence, else `decide`. */
-const adapterCeiling = (model: ModelPort): ChecksCeiling => {
+const adapterCeiling = (model: ModelPort | undefined): ChecksCeiling => {
   const described = describedModel(model);
   return !described ? "off" : described.reportsConfidence ? "decide" : "advise";
 };

@@ -28,7 +28,7 @@ export const yesNoCheck = (
  */
 export async function unasked<T>(h: Harness, fn: () => Promise<T>): Promise<T> {
   const asking = h.deps.ports.model;
-  h.useModel({});
+  h.useModel(undefined);
   try {
     const out = await fn();
     await h.drain();
