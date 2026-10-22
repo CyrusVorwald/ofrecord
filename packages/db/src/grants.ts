@@ -135,7 +135,12 @@ export const tableGrants = {
     // The worker deletes a draft untouched for 30 days (S7).
     delete: true,
   },
-  processes: { policy: "project", update: ["current_version_id"], delete: false },
+  /** Renamed and archived by whoever saves its versions (wave 7, AU-4). */
+  processes: {
+    policy: "project",
+    update: ["current_version_id", "name", "archived_at"],
+    delete: false,
+  },
   process_versions: { policy: "project", update: [], delete: false },
   cases: {
     policy: "project",
@@ -201,11 +206,19 @@ export const tableGrants = {
     delete: true,
     freeze: [],
   },
-  forms: { policy: "nullable_project", update: ["current_version_id"], delete: false },
+  forms: {
+    policy: "nullable_project",
+    update: ["current_version_id", "name", "archived_at"],
+    delete: false,
+  },
   form_versions: { policy: "nullable_project", update: [], delete: false },
   form_responses: { policy: "project", update: [], delete: false },
   evidence: { policy: "case", update: [], delete: false },
-  policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
+  policies: {
+    policy: "nullable_project",
+    update: ["current_version_id", "name", "archived_at"],
+    delete: false,
+  },
   policy_versions: { policy: "nullable_project", update: [], delete: false },
   case_history: { policy: "case", update: [], delete: false },
   /** A person's own unsent words; written, read, and deleted by them alone, purged by the worker. */

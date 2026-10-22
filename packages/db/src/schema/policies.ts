@@ -44,6 +44,8 @@ export const policyVersions = pgTable(
     sourceUrl: text("source_url"),
     /** Its text's words for search (wave 6, slice K2). */
     searchVector: searchVector(sql`text`),
+    /** The earlier version this one was restored from, whose text it copies (wave 7, AU-3); null otherwise. */
+    restoredFromVersionId: uuid("restored_from_version_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -52,6 +54,7 @@ export const policyVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.policyId, (): Scoped => policies),
+      c.ref(t.restoredFromVersionId, (): Scoped => policyVersions),
       c.unique(t.policyId, t.versionNumber),
       index("policy_versions_project_search_idx").using("gin", t.projectId, t.searchVector),
       c.check(

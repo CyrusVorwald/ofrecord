@@ -47,6 +47,8 @@ export const processVersions = pgTable(
     changes: jsonb("changes").$type<string[]>().notNull(),
     /** `{ kind, text?, file_id? }`: how the definition was authored; null from the editor. */
     source: jsonb("source").$type<Record<string, unknown>>(),
+    /** The earlier version this one was restored from, which it copies (wave 7, AU-3); null otherwise. */
+    restoredFromVersionId: uuid("restored_from_version_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -55,6 +57,7 @@ export const processVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.processId, (): Scoped => processes),
+      c.ref(t.restoredFromVersionId, (): Scoped => processVersions),
       c.unique(t.processId, t.versionNumber),
     ];
   },

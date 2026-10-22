@@ -38,6 +38,8 @@ export const formVersions = pgTable(
     versionNumber: integer("version_number").notNull(),
     schema: jsonb("schema").$type<Record<string, unknown>>().notNull(),
     schemaVersion: integer("schema_version").notNull(),
+    /** The earlier version this one was restored from, which it copies (wave 7, AU-3); null otherwise. */
+    restoredFromVersionId: uuid("restored_from_version_id"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -46,6 +48,7 @@ export const formVersions = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.formId, (): Scoped => forms),
+      c.ref(t.restoredFromVersionId, (): Scoped => formVersions),
       c.unique(t.formId, t.versionNumber),
     ];
   },
