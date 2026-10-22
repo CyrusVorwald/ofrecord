@@ -64,7 +64,7 @@ export interface DeliveryReport {
 }
 
 export interface EmailPort {
-  /** Refuses with `provider_error`. */
+  /** Refuses with `timeout` or `provider_error`. */
   send(message: OutboundEmail): Promise<SendResult>;
   /**
    * The provider's delivery reports, for a provider that posts them to the API: reads one request,

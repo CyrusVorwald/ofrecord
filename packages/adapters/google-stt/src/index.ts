@@ -1,17 +1,20 @@
 import { type ClientHttp2Session, type ClientHttp2Stream, connect } from "node:http2";
 import {
   AUDIO_BYTES_PER_MS,
-  boundedFetch,
+  accessTokenOf,
   type CaptureChannel,
   eventStream,
   type FinalSegment,
+  heldToken,
   PortError,
+  type PortErrorCode,
   refuseInput,
   type TranscriptionDescription,
   type TranscriptionEvent,
   type TranscriptionPort,
   type TranscriptionSession,
   transcriptionInputProblems,
+  vendorClient,
 } from "@ofrecord/ports";
 import { audioRequest, CHIRP, configRequest, recognizerOf, resultsOf } from "./messages.ts";
 
@@ -46,8 +49,10 @@ export interface GoogleTranscriptionOptions {
 
 /** Google's limit is about 305 seconds a stream; four minutes leaves room for a slow start. */
 const ROLL_OVER_MS = 240_000;
-/** A held token is renewed once fewer than this many milliseconds are left. */
+/** A held token is renewed beside the call once fewer than this many milliseconds are left. */
 const RENEW_WITHIN_MS = 300_000;
+/** A held token no longer serves once fewer than this many milliseconds are left. */
+const SERVES_UNTIL_MS = 60_000;
 /** The largest gRPC message the adapter reads. */
 const MAX_MESSAGE_BYTES = 4_000_000;
 
@@ -62,24 +67,17 @@ const description: TranscriptionDescription = {
 
 /** The metadata server's access token for the workload's service account, renewed before it ends. */
 function metadataTokens(metadataUrl: string): () => Promise<string> {
-  let held: { token: string; until: number } | undefined;
-  return async () => {
-    if (held && held.until - Date.now() > RENEW_WITHIN_MS) return held.token;
-    const url = `${metadataUrl}/computeMetadata/v1/instance/service-accounts/default/token`;
-    const body = await boundedFetch(
-      url,
-      { headers: { "Metadata-Flavor": "Google" } },
-      { who: "metadata server", timeoutMs: 10_000 },
-    );
-    try {
-      const { access_token, expires_in } = JSON.parse(body);
-      if (typeof access_token === "string" && access_token && Number(expires_in) > 0) {
-        held = { token: access_token, until: Date.now() + Number(expires_in) * 1000 };
-        return access_token;
-      }
-    } catch {}
-    throw failed("token from the metadata server was not a token");
-  };
+  const metadata = vendorClient({ who: "metadata server", timeoutMs: 10_000 });
+  const url = `${metadataUrl}/computeMetadata/v1/instance/service-accounts/default/token`;
+  const clock = { now: () => new Date() };
+  const token = heldToken(
+    async () => {
+      const answered = await metadata.ok(url, { headers: { "Metadata-Flavor": "Google" } });
+      return accessTokenOf(answered.json(), "metadata server", Date.now());
+    },
+    { advisoryMs: RENEW_WITHIN_MS, mandatoryMs: SERVES_UNTIL_MS, clock },
+  );
+  return token.get;
 }
 
 /** A gRPC message frame: not compressed, its length, its bytes. */
@@ -109,9 +107,23 @@ function frames(onMessage: (m: Uint8Array) => void) {
   };
 }
 
-/** A gRPC status as the port's error: a deadline is `timeout`, every other failure `provider_error`. */
+/** The port's code for a gRPC status (google.aip.dev/194), the rest `provider_error`. */
+const GRPC_CODES: Record<string, PortErrorCode> = {
+  "3": "invalid_request",
+  "5": "invalid_request",
+  "7": "access_revoked",
+  "8": "rate_limited",
+  "16": "access_revoked",
+};
+
+/** A gRPC status as the port's error: a deadline is `timeout`; none names Google's message. */
 const statusError = (status: string | undefined) =>
-  status === "4" ? late("answer") : failed(`ended the stream (status ${status ?? "none"})`);
+  status === "4"
+    ? late("answer")
+    : new PortError(
+        GRPC_CODES[status ?? ""] ?? "provider_error",
+        `Speech-to-Text ended the stream (status ${status ?? "none"}).`,
+      );
 
 /** One channel's place: its stream, where the stream's audio began, and how far the channel has gone. */
 interface Lane {

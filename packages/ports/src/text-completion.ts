@@ -9,9 +9,10 @@ import { recordProblems } from "./model.ts";
  */
 export interface TextCompletionPort {
   /**
-   * One round of the conversation. Throws `timeout` or `provider_error` for a failure worth trying
-   * again, `refused` for the provider's refusal, which would repeat, and `invalid_input` for input
-   * outside the port's limits, before anything is sent. Keeps nothing.
+   * One round of the conversation. Throws `timeout`, `provider_error`, or `rate_limited` for a
+   * failure worth trying again; `access_revoked` or `invalid_request` for a refusal by its status
+   * that would repeat (`codeOfStatus`); `refused` for the provider's refusal, which would repeat;
+   * and `invalid_input` for input outside the port's limits, before anything is sent. Keeps nothing.
    */
   complete(input: CompletionInput, options?: CompletionOptions): Promise<CompletionOutput>;
   /** Which adapter, model, and version answer; read once at startup. */

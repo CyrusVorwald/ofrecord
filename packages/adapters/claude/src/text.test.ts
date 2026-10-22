@@ -86,7 +86,14 @@ const server = createServer(async (req, res) => {
     body: Buffer.concat(chunks).toString("utf8"),
   });
   if (scenario === "stall") return;
+  // The answer starts, then nothing more arrives.
+  if (scenario === "midstream")
+    return void res
+      .writeHead(200, { "content-type": "text/event-stream" })
+      .write(sse(replies.answer).split("\n\n")[0] + "\n\n");
   if (scenario === "status") return void res.writeHead(500).end(`{"error":"${KEY}"}`);
+  if (scenario === "throttled")
+    return void res.writeHead(429, { "retry-after": "20" }).end(`{"error":"${KEY}"}`);
   // With nothing read yet, the model asks for a tool first, as it would.
   const fresh = JSON.parse(requests.at(-1)?.body || "{}").messages?.length === 1;
   const reply = scenario === "answer" && fresh ? replies.tool : replies[scenario];
@@ -143,7 +150,13 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+afterAll(
+  () =>
+    new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    }),
+);
 beforeEach(() => {
   requests.length = 0;
 });
@@ -232,5 +245,23 @@ describe("the claude text adapter", () => {
       expect(isPortError(error, "provider_error"), scenario).toBe(true);
       expect(String(error.message)).not.toContain(KEY);
     }
+  });
+
+  it("names a 429 rate_limited with the wait the API asked for", async () => {
+    const error = await (await make("throttled")).complete(contractConversation()).catch((e) => e);
+    expect(error).toMatchObject({ code: "rate_limited", status: 429, retryAfterMs: 20_000 });
+  });
+
+  it("answers timeout when the time limit or the caller's stop lands after the answer began", async () => {
+    const model = await make("midstream");
+    const late = await model.complete(contractConversation({ timeoutMs: 300 })).catch((e) => e);
+    expect(isPortError(late, "timeout"), String(late)).toBe(true);
+    expect(late.message).toBe("The Claude API did not finish within 300 ms.");
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new Error("The person pressed stop.")), 200);
+    const stopped = await model
+      .complete(contractConversation({ timeoutMs: 5000 }), { signal: stop.signal })
+      .catch((e) => e);
+    expect(isPortError(stopped, "timeout"), String(stopped)).toBe(true);
   });
 });

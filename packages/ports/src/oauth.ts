@@ -1,5 +1,5 @@
-import { PortError } from "./errors.ts";
-import { boundedFetch } from "./fetch.ts";
+import type { PortErrorCode } from "./errors.ts";
+import { type Answered, vendorClient } from "./fetch.ts";
 import { isJsonObject, type JsonObject } from "./json.ts";
 
 /**
@@ -25,30 +25,21 @@ export async function tokenGrant(
   who: string,
   grant: "code" | "refresh",
 ): Promise<JsonObject> {
-  const answered: unknown = JSON.parse(
-    await boundedFetch(
-      url,
-      {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams(fields),
-      },
-      {
-        who,
-        timeoutMs: 10_000,
-        refusal: ({ status, body }) => {
-          const said = `The ${who} answered ${status}.`;
-          if (status === 400 && body.includes("invalid_grant"))
-            return new PortError(grant === "code" ? "invalid_input" : "access_revoked", said);
-          if (status === 429) return new PortError("rate_limited", said);
-          return new PortError("provider_error", said);
-        },
-      },
-    ),
-  );
-  if (!isJsonObject(answered))
-    throw new PortError("provider_error", `The ${who} answered no token.`);
-  return answered;
+  const client = vendorClient({
+    who,
+    timeoutMs: 10_000,
+    refusal: (answered) => {
+      if (answered.status === 400 && answered.text().includes("invalid_grant"))
+        return grant === "code" ? "invalid_input" : "access_revoked";
+      return answered.status === 429 ? "rate_limited" : "provider_error";
+    },
+  });
+  const answered = await client.ok(url, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields),
+  });
+  return answered.json();
 }
 
 /** The claims of a JWT read without checking it, as `tokenGrant` received it over TLS. */
@@ -64,10 +55,5 @@ export function idTokenClaims(token: unknown): JsonObject {
 }
 
 /** A read of a calendar's events that the grant no longer allows is `access_revoked`. */
-export const calendarRefusal =
-  (who: string) =>
-  ({ status }: { status: number }) =>
-    new PortError(
-      status === 401 || status === 403 ? "access_revoked" : "provider_error",
-      `${who} answered ${status}.`,
-    );
+export const calendarRefusal = ({ status }: Answered): PortErrorCode =>
+  status === 401 || status === 403 ? "access_revoked" : "provider_error";

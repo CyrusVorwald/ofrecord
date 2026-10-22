@@ -27,7 +27,10 @@ const server = createServer(async (req, res) => {
     return void setTimeout(() => res.end("}"), 1000);
   }
   const status = /^\/status\/(\d+)$/.exec(path)?.[1];
-  if (status) return void res.writeHead(Number(status)).end(`{"error":"${KEY} MARK-77"}`);
+  if (status)
+    return void res
+      .writeHead(Number(status), status === "429" ? { "retry-after": "3" } : {})
+      .end(`{"error":"${KEY} MARK-77"}`);
   const reply = replies[path.slice(1) || "clear"];
   res.writeHead(reply ? 200 : 404).end(JSON.stringify(reply ?? {}));
 });
@@ -247,17 +250,24 @@ describe("jev model", () => {
     expect(error.message).toBe(`The Jev API ${what}.`);
   });
 
-  it("refuses 401, 422, 429, and 529 with provider_error, naming the status and echoing neither key, body, nor state", async () => {
-    for (const status of [401, 422, 429, 529]) {
+  it.each([
+    [401, "access_revoked"],
+    [422, "invalid_request"],
+    [429, "rate_limited"],
+    [529, "provider_error"],
+  ] as const)(
+    "refuses %i as %s, naming the status and echoing neither key, body, nor state",
+    async (status, code) => {
       const error = await build(`/status/${status}`)
         .answer(input)
         .catch((e) => e);
-      expect(isPortError(error, "provider_error"), String(error)).toBe(true);
-      expect(error.message).toBe(`The Jev API answered ${status}.`);
+      expect(isPortError(error, code), String(error)).toBe(true);
+      expect(error).toMatchObject({ status, message: `The Jev API answered ${status}.` });
+      expect(error.retryAfterMs).toBe(status === 429 ? 3000 : undefined);
       const said = inspect(error, { depth: 5 });
       for (const secret of [KEY, "MARK-"]) expect(said).not.toContain(secret);
-    }
-  });
+    },
+  );
 
   it("answers timeout when the body is still arriving past the limit", async () => {
     const error = await build("/drip")

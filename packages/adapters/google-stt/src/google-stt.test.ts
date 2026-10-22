@@ -43,9 +43,9 @@ const grpcFrame = (m: Uint8Array) => {
 /**
  * Speech-to-Text as the adapter meets it: each second of a stream's audio is heard as an interim
  * and then a final, "second n", ending at that second of the stream. One that stalls never answers
- * or reads; one that fails ends with gRPC status 7 (permission denied).
+ * or reads; one that fails ends with the gRPC status given, 7 (permission denied) by default.
  */
-async function speech(behaviour: Behaviour = "answers") {
+async function speech(behaviour: Behaviour = "answers", grpcStatus = "7") {
   const calls: Call[] = [];
   const server: Http2Server = createServer();
   const sessions = new Set<import("node:http2").ServerHttp2Session>();
@@ -66,7 +66,7 @@ async function speech(behaviour: Behaviour = "answers") {
     );
     if (behaviour === "fails") {
       stream.on("wantTrailers", () =>
-        stream.sendTrailers({ "grpc-status": "7", "grpc-message": "secret detail" }),
+        stream.sendTrailers({ "grpc-status": grpcStatus, "grpc-message": "secret detail" }),
       );
       stream.end();
       return;
@@ -231,16 +231,28 @@ describe("google-stt transcription", () => {
     }
   });
 
-  it("answers provider_error for a gRPC failure, naming neither the token nor Google's message", async () => {
-    const fails = await speech("fails");
-    try {
-      const error = await transcribe(fails.url, [second(0)]).catch((e) => e);
-      expect(error.code).toBe("provider_error");
-      expect(error.message).not.toMatch(/secret detail|test-token/);
-    } finally {
-      await fails.close();
-    }
-  });
+  it.each([
+    ["3", "invalid_request"],
+    ["5", "invalid_request"],
+    ["7", "access_revoked"],
+    ["16", "access_revoked"],
+    ["8", "rate_limited"],
+    ["4", "timeout"],
+    ["14", "provider_error"],
+    ["13", "provider_error"],
+  ])(
+    "answers gRPC status %s as %s, naming neither the token nor Google's message",
+    async (status, code) => {
+      const fails = await speech("fails", status);
+      try {
+        const error = await transcribe(fails.url, [second(0)]).catch((e) => e);
+        expect(error.code).toBe(code);
+        expect(error.message).not.toMatch(/secret detail|test-token/);
+      } finally {
+        await fails.close();
+      }
+    },
+  );
 
   it("reads a response written by hand, and refuses one whose field runs past its bytes", () => {
     expect(resultsOf(handWritten)).toEqual([{ transcript: "Hello.", isFinal: true, endMs: 1500 }]);

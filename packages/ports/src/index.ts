@@ -78,7 +78,13 @@ export {
   simulatedFailure,
   simulatedFailureDomains,
 } from "./email.ts";
-export { type IdentityErrorCode, isFinal, isPortError, PortError } from "./errors.ts";
+export {
+  type IdentityErrorCode,
+  isFinal,
+  isPortError,
+  PortError,
+  type PortErrorCode,
+} from "./errors.ts";
 export {
   type Answered,
   boundedFetch,
