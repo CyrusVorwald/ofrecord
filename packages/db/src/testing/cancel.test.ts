@@ -30,4 +30,16 @@ describe.skipIf(!databaseUrl())("cancelling a failed test's sessions", () => {
       await runaway.end();
     }
   });
+
+  /** Quality sweep (db B-17): a cancel reaches only a running statement, not one idle in its transaction. */
+  it("sets the clone to end a session left idle in its transaction after ten seconds", async () => {
+    const runaway = new Client({ connectionString: databaseUrl() });
+    await runaway.connect();
+    try {
+      const { rows } = await runaway.query("SHOW idle_in_transaction_session_timeout");
+      expect(rows[0]?.idle_in_transaction_session_timeout).toBe("10s");
+    } finally {
+      await runaway.end();
+    }
+  });
 });

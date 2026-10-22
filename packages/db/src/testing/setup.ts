@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import type { TestProject } from "vitest/node";
 import { migrate } from "../migrate.ts";
@@ -10,7 +11,9 @@ import { migrate } from "../migrate.ts";
  * (`database.ts`), with the database's clock to start the tests' clock at. A superuser owner would
  * hide the two ways this design fails closed in production: FORCE ROW LEVEL SECURITY binds the
  * owner, and a definer-rights function owned by a plain role sees nothing. Roles are cluster-wide
- * and are never dropped; teardown drops the template and any clone a cut-off file left behind.
+ * and are never dropped. A reaper drops each clone a finished file closed to connections
+ * (`database.ts`), one at a time, as each drop waits on a checkpoint of the whole cluster; teardown
+ * stops it and drops the template and every clone left, a cut-off file's among them.
  */
 const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
@@ -55,18 +58,17 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   ownerUrl.username = OWNER_ROLE;
   ownerUrl.password = OWNER_PASSWORD;
   ownerUrl.pathname = `/${databaseName}`;
-  const teardown = async () => {
-    const client = new Client({ connectionString: adminUrl });
-    await client.connect();
-    try {
-      const { rows } = await client.query<{ datname: string }>(
-        "SELECT datname FROM pg_database WHERE datname = $1 OR datname LIKE $1 || '\\_%'",
+  const clones = (onlyClosed: boolean) =>
+    asAdmin(adminUrl, (client) =>
+      client.query<{ datname: string }>(
+        `SELECT datname FROM pg_database WHERE datname LIKE $1 || '\\_%'${onlyClosed ? " AND NOT datallowconn" : ""}`,
         [databaseName],
-      );
-      for (const { datname } of rows) await client.query(`DROP DATABASE ${datname} WITH (FORCE)`);
-    } finally {
-      await client.end();
-    }
+      ),
+    ).then((r) => r.rows.map((row) => row.datname));
+  const reaper = reap(adminUrl, () => clones(true));
+  const teardown = async () => {
+    await reaper.stop();
+    await dropAll(adminUrl, [databaseName, ...(await clones(false))]);
   };
   try {
     await migrate(ownerUrl.href);
@@ -78,4 +80,46 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   project.provide("adminUrl", adminUrl);
   project.provide("databaseNow", databaseNow);
   return teardown;
+}
+
+/** Runs `fn` on a connection of its own as the cluster's administrator. */
+async function asAdmin<T>(adminUrl: string, fn: (client: Client) => Promise<T>): Promise<T> {
+  const client = new Client({ connectionString: adminUrl });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Drops `names` at once, each on its own connection. Each drop waits on a checkpoint of the whole
+ * cluster, eight seconds and more under load, and drops that wait together share one: four took
+ * 16 s at once and 42 s one after another.
+ */
+const dropAll = (adminUrl: string, names: string[]) =>
+  Promise.allSettled(
+    names.map((name) =>
+      asAdmin(adminUrl, (client) => client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)),
+    ),
+  ).then((results) => {
+    for (const r of results) if (r.status === "rejected") console.warn("could not drop", r.reason);
+  });
+
+/** Drops every database `closed` lists, polling each second until stopped. */
+function reap(adminUrl: string, closed: () => Promise<string[]>): { stop(): Promise<void> } {
+  let stopped = false;
+  const done = (async () => {
+    while (!stopped) {
+      await dropAll(adminUrl, await closed());
+      await sleep(1000);
+    }
+  })().catch((error: unknown) => console.warn("the test database reaper stopped", error));
+  return {
+    async stop() {
+      stopped = true;
+      await done;
+    },
+  };
 }
